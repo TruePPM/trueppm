@@ -55,11 +55,3 @@ such parameter yet and the harness refuses `slim` without one instead of inventi
 All signals are taken from outside the app; the harness adds no production code. The
 bars canvas is read by position (`canvas[1]`: bg, bars, interaction), so a change to the
 layer order in `CanvasScheduleTimeline.tsx` needs the index updated here.
-
-## Known blocker (not yet resolved)
-
-`seed_capacity` writes CPM dates (`early_start`) but no committed start
-(`planned_start` / `scheduled_start`), so the Schedule shows every seeded task as
-unscheduled and the bars canvas stays empty: `firstBarMs` never resolves. The seeder
-needs to write committed starts before this harness can produce a number. Until then
-`administration/sizing.md` lists every cell as not yet measured.

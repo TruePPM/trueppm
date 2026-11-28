@@ -47,7 +47,7 @@ A team of about 250 running a large program should look at [Profile B](#profile-
 
 - **Monte Carlo forecasts** (P50/P80/P95) run on projects of up to **5,000 tasks**.
 - **CSV and Excel import** takes up to **5,000 rows** per file.
-- The web app has **not yet been measured** in a browser on very large projects. A benchmark now exists to do it (see [Browser-side measurement](#browser-side-measurement)), but it has produced no published figures yet. See [#3832](https://gitlab.com/trueppm/trueppm/-/issues/3832).
+- The web app has **not yet been measured** in a browser on very large projects. A benchmark now exists to do it, and one 10,000-task run is published under [Browser-side measurement](#browser-side-measurement); 50,000 and 100,000 tasks are not yet measured. See [#3832](https://gitlab.com/trueppm/trueppm/-/issues/3832).
 
 ## What to tell your IT team
 
@@ -626,15 +626,28 @@ See [Deployment](/administration/deployment/) for the underlying Helm chart and 
 
 Every figure above is server-side: the time to fetch the task list. The browser then has to parse, hold, number and paint the whole set, and that cost has not been measured. A Playwright benchmark (`packages/web/playwright.bench.config.ts`, `packages/web/e2e/bench/`) records, for one seeded project: time to first bar, time to interactive, JavaScript heap after load, long tasks during load, and `pointermove`-to-next-frame latency while scrolling. Each result file carries the OS, CPU, core count, RAM and browser version of the machine that produced it. It runs by hand or from the schedule-only `web:schedule-bench` CI job, never on a merge request.
 
-**No browser figures are published yet.** The harness ran against a locally seeded 10,000-task project (Apple M5 Pro, macOS 26.2, Chromium from Playwright 1.62.1), but the run did not produce a valid measurement: the `seed_capacity` fixture carries computed CPM dates (`early_start`) and no committed start (`planned_start`), so the Schedule lists every task as unscheduled and draws no bars, and the "first bar" signal never fires. Until the seeder writes committed starts, a number from it would be a number for an empty canvas. The 10,000, 50,000 and 100,000-task cells below stay unmeasured rather than estimated.
+**One size has been measured, once.** The figures below are a single run of the harness against a locally seeded 10,000-task project on the current payload. A single run is a data point, not a distribution: treat the numbers as indicative of the order of magnitude and expect them to move between runs, machines and builds.
+
+Measured 2026-11-28 on an Apple M5 Pro (18 cores, 64 GiB RAM), macOS (Darwin 25.6.0, arm64), Chromium 151.0.7922.34 driven by Playwright 1.62.1, a production web build served by `vite preview`, and the API, PostgreSQL and the browser all on that one machine, so the 27 MB fetch is a loopback transfer with no network latency. The project was seeded by `seed_capacity --tasks 10000 --edge-ratio 1.2` and scheduled once by the CPM engine.
+
+| Measure (10,000 tasks, current payload) | Result |
+|---|---|
+| Task payload fetched (20 keyset pages of 500) | 27,965,150 bytes (about 2.8 KB per task) |
+| Time to first bar | 21.3 s |
+| Time to interactive (first bar followed by a second without a long task) | 21.3 s (the long tasks all fell before the first bar) |
+| Long tasks during load | 3, totalling 4,007 ms, longest 3,866 ms |
+| JavaScript heap in use after load, after a forced garbage collection | 421.6 MiB (457.5 MiB reserved) |
+| `pointermove` to next animation frame, 300 moves while scrolling | median 0.1 ms, 95th percentile 0.2 ms, maximum 35.5 ms |
+
+The pointer figure is the time from the event to the next frame callback in a headless browser, which includes the hit test but also an idle main thread and no display refresh to wait for. It shows that a pointer move is not itself expensive here; it is not a measure of how smooth scrolling feels on a real display.
 
 | Tasks | Payload | Result |
 |---|---|---|
-| 10,000 | current | not yet measured |
+| 10,000 | current | measured, above |
 | 50,000 | current | not yet measured |
 | 100,000 | current | not yet measured |
 | any | slim | not yet measured: the slim projection ([#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382)) has not shipped, so there is no payload to compare against |
 
 To produce them, follow `packages/web/e2e/bench/README.md`: seed with `seed_capacity --tasks N`, serve a production build, and run `BENCH_PROJECT_NAME=<name> npx playwright test -c playwright.bench.config.ts`. Once #3382 ships, add its query parameter as `BENCH_SLIM_PARAM` and rerun with `BENCH_PAYLOAD=slim`.
 
-Two fixture findings from setting this up: `seed_capacity` used to emit a repeated predecessor/successor pair now and then (44 of about 190,000 edges at 160,000 tasks), which the scheduling engine rejects, so those fixtures could not be scheduled at all; the seeder now skips a repeated pair. And deleting a large capacity program with `seed_capacity --reset` runs through the ORM cascade and took more than seven minutes at 160,000 tasks.
+Three fixture findings from setting this up: `seed_capacity` used to write no committed start, so the Schedule listed every seeded task as unscheduled and drew no bars; it now writes one. It used to emit a repeated predecessor/successor pair now and then (44 of about 190,000 edges at 160,000 tasks), which the scheduling engine rejects, so those fixtures could not be scheduled at all; the seeder now skips a repeated pair. And deleting a large capacity program with `seed_capacity --reset` runs through the ORM cascade and took more than seven minutes at 160,000 tasks.
