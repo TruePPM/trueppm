@@ -491,3 +491,38 @@ test('a stale ?person= falls back to the first person and rewrites the URL', asy
   );
   await expect(page).toHaveURL(/[?&]person=res-1/);
 });
+
+test('a plain /resources load auto-selects the first person', async ({ page }) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page, '/resources');
+
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page).toHaveURL(/[?&]person=res-1/);
+});
+
+test('a search that excludes the selected person does not reselect or rewrite the URL', async ({
+  page,
+}) => {
+  await mockResourceRoutes(page);
+  // Registered after the helper's catalog route, so it wins (last-registered wins).
+  await page.route('**/api/v1/resources/?**', (route) => {
+    const q = (new URL(route.request().url()).searchParams.get('search') ?? '').toLowerCase();
+    const results = FIXTURE_RESOURCES.filter((r) => r.name.toLowerCase().includes(q));
+    return route.fulfill({ json: { count: results.length, next: null, previous: null, results } });
+  });
+  await seedAuthAndNavigate(page, '/resources?person=res-1');
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await page.getByLabel('Search resources').fill('bob');
+  await expect(page.getByRole('button', { name: /bob carter/i })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(page).toHaveURL(/[?&]person=res-1/);
+});

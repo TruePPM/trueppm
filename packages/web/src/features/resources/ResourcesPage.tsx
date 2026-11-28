@@ -45,13 +45,22 @@ export function ResourcesPage() {
   // must not be mistaken for a stale id by the fallback below.
   const createdIdRef = useRef<string | null>(null);
 
+  // One-shot: the stale-id fallback applies only when the list first arrives. Later list
+  // changes (a search that excludes the person, "Show deactivated" turned off) must not
+  // silently reselect someone else.
+  const initialResolvedRef = useRef(false);
+
   // Auto-select the first row on initial load, and fall back to it when `?person=`
   // names someone not in the loaded list (a stale link, or a person beyond the page).
   // The fallback rewrites the param so the URL never names a person the pane isn't showing.
   useEffect(() => {
-    if (mode !== 'view' || isLoading || resources.length === 0) return;
+    if (createdIdRef.current && resources.some((r) => r.id === createdIdRef.current)) {
+      createdIdRef.current = null;
+    }
+    if (mode !== 'view' || isLoading || resources.length === 0 || initialResolvedRef.current) return;
+    initialResolvedRef.current = true;
     const known = selectedId !== null && resources.some((r) => r.id === selectedId);
-    if (known || selectedId === createdIdRef.current) return;
+    if (known || (selectedId !== null && selectedId === createdIdRef.current)) return;
     setSelectedId(resources[0].id);
     writePerson(resources[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- writePerson only wraps setSearchParams
@@ -74,6 +83,7 @@ export function ResourcesPage() {
   }
 
   function handleSelect(id: string) {
+    createdIdRef.current = null;
     setSelectedId(id);
     writePerson(id);
     setMode('view');
@@ -81,6 +91,7 @@ export function ResourcesPage() {
   }
 
   function handleAddClick() {
+    createdIdRef.current = null;
     setSelectedId(null);
     writePerson(null);
     setMode('create');
