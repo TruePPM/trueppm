@@ -94,7 +94,7 @@ interface UseResourcesParams {
 }
 
 export function useResources({ search = '', includeDeleted = false }: UseResourcesParams = {}) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ['org-resources', { search, includeDeleted }],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -104,9 +104,12 @@ export function useResources({ search = '', includeDeleted = false }: UseResourc
       const res = await apiClient.get<ApiPaginatedResponse<ApiResource>>(
         `/resources/?${params.toString()}`,
       );
-      return res.data.results.map(mapResource);
+      return { resources: res.data.results.map(mapResource), count: res.data.count };
     },
   });
+  // `count` is the server's total; the page returned can be shorter (the catalog
+  // paginator ignores `page_size`), so callers surface "N of M" when they differ.
+  return { ...query, data: query.data?.resources, count: query.data?.count };
 }
 
 // ---------------------------------------------------------------------------

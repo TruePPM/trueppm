@@ -85,6 +85,16 @@ beforeEach(() => {
 });
 
 describe('useResources', () => {
+  it('exposes the server total so callers can say how many people a short page hides', async () => {
+    getMock.mockResolvedValueOnce({
+      data: { count: 120, next: 'x', previous: null, results: [apiResource()] },
+    });
+    const { result } = renderHook(() => useResources(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.count).toBe(120);
+    expect(result.current.data).toHaveLength(1);
+  });
+
   it('maps the snake_case payload onto the domain type, including nested skills', async () => {
     getMock.mockResolvedValueOnce(
       page([

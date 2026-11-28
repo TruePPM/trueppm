@@ -437,3 +437,46 @@ test('resource controls meet the 44px touch-target floor on mobile (#2168)', asy
   await atLeast44(page.getByRole('button', { name: 'Deactivate', exact: true }));
   await atLeast44(page.getByRole('button', { name: 'Save changes', exact: true }));
 });
+
+// ---------------------------------------------------------------------------
+// Findability polish (#2060, #2188)
+// ---------------------------------------------------------------------------
+
+test('selecting a person writes ?person= and a deep link restores the selection', async ({
+  page,
+}) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page);
+
+  await page.getByRole('button', { name: /bob carter/i }).click();
+  await expect(page).toHaveURL(/[?&]person=res-2/);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: /bob carter/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
+test('the list says how many people are hidden when the page is truncated', async ({ page }) => {
+  await mockResourceRoutes(page);
+  // Registered after the helper's catalog route, so it wins (last-registered wins).
+  await page.route('**/api/v1/resources/?**', (route) =>
+    route.fulfill({ json: { count: 120, next: 'x', previous: null, results: FIXTURE_RESOURCES } }),
+  );
+  await seedAuthAndNavigate(page);
+
+  await expect(page.getByText('Showing 2 of 120 people', { exact: false })).toBeVisible();
+});
+
+test('no truncation cue when every person is loaded', async ({ page }) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page);
+
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
+  await expect(page.getByText(/Showing \d+ of \d+ people/)).toHaveCount(0);
+});

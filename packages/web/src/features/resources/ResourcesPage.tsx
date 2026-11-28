@@ -29,41 +29,58 @@ export function ResourcesPage() {
   // Seed the search box from `?q=` so the command palette's people tier can
   // deep-link here pre-filtered to a name (ADR-0401/#1940). Read once on mount —
   // the field is user-owned thereafter.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [showDeactivated, setShowDeactivated] = useState(false);
   // Fails closed while /auth/me is loading or absent, matching the server's floor.
   const { user } = useCurrentUser();
   const canSeeDeactivated = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('person'));
   const [mode, setMode] = useState<'view' | 'create'>('view');
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
 
-  const { data: resources = [], isLoading, error } = useResources({ search, includeDeleted: showDeactivated });
+  const { data: resources = [], count, isLoading, error } = useResources({ search, includeDeleted: showDeactivated });
 
   // Auto-select first row on initial load
   useEffect(() => {
-    if (!selectedId && resources.length > 0) {
+    if (!selectedId && mode === 'view' && resources.length > 0) {
       setSelectedId(resources[0].id);
     }
-  }, [resources, selectedId]);
+  }, [resources, selectedId, mode]);
 
   const selectedResource = resources.find((r) => r.id === selectedId) ?? null;
 
+  // Selection lives in the URL (`?person=`) so a person is linkable and survives
+  // reload. `replace` keeps Back from stepping through every row click.
+  function writePerson(id: string | null) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set('person', id);
+        else next.delete('person');
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
   function handleSelect(id: string) {
     setSelectedId(id);
+    writePerson(id);
     setMode('view');
     setMobileShowDetail(true);
   }
 
   function handleAddClick() {
     setSelectedId(null);
+    writePerson(null);
     setMode('create');
     setMobileShowDetail(true);
   }
 
   function handleCreated(id: string) {
     setSelectedId(id);
+    writePerson(id);
     setMode('view');
   }
 
@@ -148,11 +165,18 @@ export function ResourcesPage() {
           ) : resources.length === 0 && !search ? (
             <EmptyState onAdd={handleAddClick} />
           ) : (
-            <ResourceList
-              resources={resources}
-              selectedId={selectedId}
-              onSelect={handleSelect}
-            />
+            <>
+              <ResourceList
+                resources={resources}
+                selectedId={selectedId}
+                onSelect={handleSelect}
+              />
+              {count !== undefined && count > resources.length && (
+                <p role="status" className="px-3 py-2 text-xs text-neutral-text-secondary">
+                  Showing {resources.length} of {count} people. Search to narrow the list.
+                </p>
+              )}
+            </>
           )}
         </div>
 

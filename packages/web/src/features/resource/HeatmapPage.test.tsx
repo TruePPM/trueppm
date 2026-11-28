@@ -19,7 +19,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLE_SCHEDULER, ROLE_MEMBER } from '@/lib/roles';
 import { HeatmapPage } from './HeatmapPage';
 import { registry } from '@/lib/widget-registry';
-import { renderWithProviders } from '@/test/utils';
+import { currentWeekMonday } from './HeatmapPage';
+import { renderWithProvidersAndRouter } from '@/test/utils';
 import type {
   HeatmapResource,
   UseResourceHeatmapResult,
@@ -156,7 +157,7 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
   it('shows the permission notice for a role below Scheduler, not the grid', () => {
     roleMock.mockReturnValue({ role: ROLE_MEMBER, roleLabel: 'Member', isLoading: false });
     heatmapMock.mockReturnValue(heatmapSuccess([person()]));
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(
       screen.getByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
@@ -167,7 +168,7 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
 
   it('shows the permission notice when the role resolves to null', () => {
     roleMock.mockReturnValue({ role: null, roleLabel: null, isLoading: false });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(
       screen.getByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
     ).toBeInTheDocument();
@@ -177,7 +178,7 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
     // The gate must stop the query before it fires, not just hide the result —
     // the API confirms named per-person utilization data on these two actions.
     roleMock.mockReturnValue({ role: ROLE_MEMBER, roleLabel: 'Member', isLoading: false });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(heatmapMock).toHaveBeenCalledWith(undefined, expect.anything(), expect.anything(), expect.anything());
     expect(summaryMock).toHaveBeenCalledWith(undefined);
@@ -185,7 +186,7 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
 
   it('defers the decision (does not deny) while the role is still loading', () => {
     roleMock.mockReturnValue({ role: null, roleLabel: null, isLoading: true });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(
       screen.queryByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
     ).not.toBeInTheDocument();
@@ -197,7 +198,7 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
   // lack access they already hold.
   it('does not claim a permission denial when the role read failed', () => {
     roleMock.mockReturnValue({ role: null, roleLabel: null, isLoading: false, isError: true });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(
       screen.queryByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
     ).not.toBeInTheDocument();
@@ -212,7 +213,7 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
       isError: true,
       refetch,
     });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       /Couldn.t check your role on this project/,
@@ -224,7 +225,7 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
   it('still allows a Scheduler-or-above role through to the grid', () => {
     roleMock.mockReturnValue({ role: ROLE_SCHEDULER, roleLabel: 'Scheduler', isLoading: false });
     heatmapMock.mockReturnValue(heatmapSuccess([person()]));
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(
       screen.queryByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
@@ -237,7 +238,7 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
 
 describe('HeatmapPage — level_loads extension slot', () => {
   it('renders no "Level loads" control when the slot has no override (OSS)', () => {
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.queryByRole('button', { name: /Level loads/i })).not.toBeInTheDocument();
   });
 
@@ -247,14 +248,14 @@ describe('HeatmapPage — level_loads extension slot', () => {
       priority: 0,
       component: () => <button type="button">⚡ Level loads</button>,
     });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.getByRole('button', { name: /Level loads/i })).toBeInTheDocument();
   });
 });
 
 describe('HeatmapPage — KPI section', () => {
   it('shows the KPI skeleton, not KPI values, while the summary is loading', () => {
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.queryByText('Avg utilization')).not.toBeInTheDocument();
     expect(screen.queryByText(/Could not load summary/)).not.toBeInTheDocument();
   });
@@ -265,7 +266,7 @@ describe('HeatmapPage — KPI section', () => {
       status: 'success',
       error: null,
     });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByText('Avg utilization')).toBeInTheDocument();
     expect(screen.getByText('82%')).toBeInTheDocument();
@@ -278,7 +279,7 @@ describe('HeatmapPage — KPI section', () => {
       status: 'error',
       error: new Error('500'),
     });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByText(/Could not load summary/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
@@ -288,7 +289,7 @@ describe('HeatmapPage — KPI section', () => {
   it('reloads the page when the summary retry link is used', async () => {
     const stub = stubReload();
     summaryMock.mockReturnValue({ data: undefined, status: 'error', error: new Error('500') });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
@@ -307,7 +308,7 @@ describe('HeatmapPage — KPI section', () => {
       error: null,
     });
     heatmapMock.mockReturnValue(heatmapSuccess([]));
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByText('0 active')).toBeInTheDocument();
     expect(screen.queryByText('3 active')).not.toBeInTheDocument();
@@ -320,7 +321,7 @@ describe('HeatmapPage — KPI section', () => {
       error: null,
     });
     // heatmapMock stays 'loading' (beforeEach default).
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByText('5 active')).toBeInTheDocument();
   });
@@ -332,7 +333,7 @@ describe('HeatmapPage — KPI section', () => {
       error: null,
     });
     heatmapMock.mockReturnValue(heatmapSuccess([]));
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     // Avg utilization card is muted with the shared reason, not a bare "0%".
     expect(screen.getByText('No assignments yet')).toBeInTheDocument();
@@ -346,7 +347,7 @@ describe('HeatmapPage — KPI section', () => {
       error: null,
     });
     heatmapMock.mockReturnValue(heatmapSuccess([person()]));
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByText('0%')).toBeInTheDocument();
     expect(screen.queryByText('No assignments yet')).not.toBeInTheDocument();
@@ -355,14 +356,14 @@ describe('HeatmapPage — KPI section', () => {
 
 describe('HeatmapPage — heatmap section', () => {
   it('renders neither the grid nor an error while the heatmap is loading', () => {
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
     expect(screen.queryByText(/Could not load heatmap/)).not.toBeInTheDocument();
   });
 
   it('renders the utilization grid when resources are returned', () => {
     heatmapMock.mockReturnValue(heatmapSuccess([person()]));
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     const grid = screen.getByRole('grid', { name: 'Resource utilization heatmap' });
     expect(within(grid).getByText('Alice Adams')).toBeInTheDocument();
@@ -373,19 +374,19 @@ describe('HeatmapPage — heatmap section', () => {
 
   it('prompts the user toward the Roster tab when the team is empty', () => {
     heatmapMock.mockReturnValue(heatmapSuccess([]));
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     const empty = screen.getByRole('status');
     expect(empty).toHaveTextContent('No team members yet');
     expect(
       within(empty).getByRole('link', { name: 'add resources via the Roster tab' }),
-    ).toHaveAttribute('href', '../roster');
+    ).toHaveAttribute('href', expect.stringMatching(/\/roster$/));
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   });
 
   it('offers a retry line instead of the grid when the heatmap errors', () => {
     heatmapMock.mockReturnValue({ data: undefined, status: 'error', error: new Error('500') });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByText(/Could not load heatmap/)).toBeInTheDocument();
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
@@ -394,7 +395,7 @@ describe('HeatmapPage — heatmap section', () => {
   it('reloads the page when the heatmap retry link is used', async () => {
     const stub = stubReload();
     heatmapMock.mockReturnValue({ data: undefined, status: 'error', error: new Error('500') });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
@@ -406,7 +407,7 @@ describe('HeatmapPage — heatmap section', () => {
     projectIdMock.mockReturnValue(undefined);
     heatmapMock.mockReturnValue({ data: undefined, status: 'idle', error: null });
     summaryMock.mockReturnValue({ data: undefined, status: 'idle', error: null });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     // Header still renders, body is empty of grid / empty-state / error.
     expect(screen.getByRole('heading', { name: 'Team' })).toBeInTheDocument();
@@ -417,7 +418,7 @@ describe('HeatmapPage — heatmap section', () => {
 
   it('renders nothing when the query reports success but carries no payload', () => {
     heatmapMock.mockReturnValue({ data: undefined, status: 'success', error: null });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -431,7 +432,7 @@ describe('HeatmapPage — header derived state', () => {
       status: 'success',
       error: null,
     });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.queryByText(/over-allocated$/)).not.toBeInTheDocument();
   });
 
@@ -441,12 +442,12 @@ describe('HeatmapPage — header derived state', () => {
       status: 'success',
       error: null,
     });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.getByText('3 over-allocated')).toBeInTheDocument();
   });
 
   it('treats a still-loading summary as zero over-allocated', () => {
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.queryByText(/over-allocated/)).not.toBeInTheDocument();
   });
 
@@ -454,25 +455,25 @@ describe('HeatmapPage — header derived state', () => {
     // Empty roster keeps the grid (whose column headers repeat the labels) out
     // of the DOM, so the assertion targets the header nav unambiguously.
     heatmapMock.mockReturnValue(heatmapSuccess([], ['2026-W23', '2026-W24']));
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.getByText('W23')).toBeInTheDocument();
   });
 
   it('falls back to a placeholder week label before any data has landed', () => {
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.getByText('W01')).toBeInTheDocument();
   });
 
   it('shows a non-ISO week label verbatim rather than mangling it', () => {
     heatmapMock.mockReturnValue(heatmapSuccess([], ['week-one', 'week-two']));
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.getByText('week-one')).toBeInTheDocument();
   });
 });
 
 describe('HeatmapPage — controls', () => {
   it('moves the requested window back one week', async () => {
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     const before = lastHeatmapArgs()[1];
 
     await userEvent.click(screen.getByRole('button', { name: 'Previous week' }));
@@ -482,7 +483,7 @@ describe('HeatmapPage — controls', () => {
   });
 
   it('moves the requested window forward one week', async () => {
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     const before = lastHeatmapArgs()[1];
 
     await userEvent.click(screen.getByRole('button', { name: 'Next week' }));
@@ -492,7 +493,7 @@ describe('HeatmapPage — controls', () => {
   });
 
   it('cycles the group-by toggle none → role → none', async () => {
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(lastHeatmapArgs()[3]).toBe('none');
     expect(screen.getByRole('button', { name: 'Group by: None' })).toBeInTheDocument();
 
@@ -506,7 +507,7 @@ describe('HeatmapPage — controls', () => {
   });
 
   it('requests the selected week window and remembers it', async () => {
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(lastHeatmapArgs()[2]).toBe(8);
 
     const group = screen.getByRole('group', { name: 'Week window' });
@@ -522,7 +523,7 @@ describe('HeatmapPage — controls', () => {
 
   it('starts from the persisted week window on a fresh mount', () => {
     localStorage.setItem('trueppm.heatmap.window.v1', '12');
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
     expect(lastHeatmapArgs()[2]).toBe(12);
   });
 });
@@ -535,7 +536,7 @@ describe('HeatmapPage — schedule-not-run empty state', () => {
       status: 'success',
       error: null,
     });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByText('Schedule not yet computed')).toBeInTheDocument();
     expect(screen.queryByText('Avg utilization')).not.toBeInTheDocument();
@@ -545,7 +546,7 @@ describe('HeatmapPage — schedule-not-run empty state', () => {
   it('also triggers on a 409 from the summary alone', () => {
     heatmapMock.mockReturnValue(heatmapSuccess([person()]));
     summaryMock.mockReturnValue({ data: undefined, status: 'schedule-not-run', error: null });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByText('Schedule not yet computed')).toBeInTheDocument();
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
@@ -553,7 +554,7 @@ describe('HeatmapPage — schedule-not-run empty state', () => {
 
   it('runs the scheduler from the empty-state CTA', async () => {
     heatmapMock.mockReturnValue({ data: undefined, status: 'schedule-not-run', error: null });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Run Scheduler' }));
 
@@ -562,9 +563,22 @@ describe('HeatmapPage — schedule-not-run empty state', () => {
 
   it('keeps the header controls usable while the empty state is shown', () => {
     heatmapMock.mockReturnValue({ data: undefined, status: 'schedule-not-run', error: null });
-    renderWithProviders(<HeatmapPage />);
+    renderWithProvidersAndRouter(<HeatmapPage />);
 
     expect(screen.getByRole('button', { name: 'Next week' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Week window' })).toBeInTheDocument();
+  });
+});
+
+describe('currentWeekMonday', () => {
+  // Pin the clock and derive LOCAL expectations: a UTC `toISOString()` would
+  // shift this late-evening local Sunday into the next UTC day in UTC+ zones.
+  it('returns the local-calendar Monday of the current week', () => {
+    const late = new Date(2026, 2, 8, 23, 30); // Sun 8 Mar 2026, 23:30 local
+    expect(currentWeekMonday(late)).toBe('2026-03-02');
+    const early = new Date(2026, 2, 9, 0, 15); // Mon 9 Mar 2026, 00:15 local
+    expect(currentWeekMonday(early)).toBe('2026-03-09');
+    const mid = new Date(2026, 2, 11, 12, 0);
+    expect(currentWeekMonday(mid)).toBe('2026-03-09');
   });
 });

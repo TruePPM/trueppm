@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useResourceHeatmap } from '@/hooks/useResourceHeatmap';
@@ -30,13 +31,18 @@ function roleIsDenied(roleLoading: boolean, roleError: boolean, role: number | n
   return role === null || role < ROLE_SCHEDULER;
 }
 
-/** ISO date string for the Monday of the current week. */
-function currentWeekMonday(): string {
-  const today = new Date();
-  const diff = today.getDay() === 0 ? -6 : 1 - today.getDay(); // getDay: 0=Sun
-  const monday = new Date(today);
-  monday.setDate(today.getDate() + diff);
-  return monday.toISOString().slice(0, 10);
+/**
+ * ISO calendar date (YYYY-MM-DD) of the Monday of the current week, in the
+ * viewer's LOCAL calendar. Built from local Y/M/D parts: `toISOString()` would
+ * serialize the instant in UTC, so an evening user east of UTC would open the
+ * heatmap a week off (instant-vs-calendar-date, #1953).
+ */
+export function currentWeekMonday(now: Date = new Date()): string {
+  const diff = now.getDay() === 0 ? -6 : 1 - now.getDay(); // getDay: 0=Sun
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
+  const mm = String(monday.getMonth() + 1).padStart(2, '0');
+  const dd = String(monday.getDate()).padStart(2, '0');
+  return `${monday.getFullYear()}-${mm}-${dd}`;
 }
 
 /** Format an ISO week label into a display string, e.g. "W18" → "W18". */
@@ -106,12 +112,12 @@ function HeatmapSection({
           role="status"
         >
           No team members yet —{' '}
-          <a
-            href={`../roster`}
+          <Link
+            to="../roster"
             className="ml-1 underline text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           >
             add resources via the Roster tab
-          </a>
+          </Link>
           .
         </div>
       );
