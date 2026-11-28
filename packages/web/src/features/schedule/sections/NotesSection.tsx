@@ -18,7 +18,6 @@ import { PinIcon, ScaleIcon } from '@/components/Icons';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from '@/components/Toast';
-import { useTaskDrawerStore } from '@/stores/taskDrawerStore';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import { canEditTask, ROLE_ADMIN } from '@/lib/roles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -33,6 +32,7 @@ import { useNotesSearch } from '@/hooks/useNotesSearch';
 import { formatRelative } from '@/lib/formatRelative';
 import type { TaskNote } from '@/types';
 import { NotesComposer } from './NotesComposer';
+import { requestLeave } from '../leaveGuard';
 import { ConfirmDialog } from '@/features/settings/components/integrations/WebhooksManager';
 
 /** ADR-0143 — the author's self-edit window (mirrors NOTE_EDIT_WINDOW_SECONDS). */
@@ -102,7 +102,8 @@ function NoteRow({
   const [isEditing, setIsEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Confirm a flag (not an unflag) and offer the way to the log it landed in
-  // (#1783). The global drawer is closed first so it does not cover Reports.
+  // (#1783). Leaving goes through the host's unsaved-changes guard, which also
+  // closes the drawer so it does not cover Reports.
   const toggleDecision = () =>
     decision.mutate(
       { projectId, taskId, noteId: note.id },
@@ -113,10 +114,8 @@ function NoteRow({
             'Flagged as a decision',
             {
               label: 'View Decisions',
-              onClick: () => {
-                useTaskDrawerStore.getState().close();
-                void navigate(`/projects/${projectId}/reports?tab=decisions`);
-              },
+              onClick: () =>
+                requestLeave(() => void navigate(`/projects/${projectId}/reports?tab=decisions`)),
             },
             { variant: 'success' },
           );
@@ -267,7 +266,10 @@ function NoteRow({
                   : 'border-neutral-border text-neutral-text-secondary hover:bg-neutral-surface'
               }`}
           >
-            <ScaleIcon className="inline-block h-3.5 w-3.5 align-[-0.125em] mr-1" aria-hidden="true" />
+            <ScaleIcon
+              className="inline-block h-3.5 w-3.5 align-[-0.125em] mr-1"
+              aria-hidden="true"
+            />
             Decision
           </button>
           {canEditBody && (
@@ -311,7 +313,10 @@ function NoteRow({
           onConfirm={() =>
             del.mutate(
               { projectId, taskId, noteId: note.id },
-              { onSuccess: () => setConfirmingDelete(false), onError: () => setConfirmingDelete(false) },
+              {
+                onSuccess: () => setConfirmingDelete(false),
+                onError: () => setConfirmingDelete(false),
+              },
             )
           }
         />
@@ -342,7 +347,12 @@ export function NotesSection({ taskId, projectId, userRole, canEdit }: DrawerSec
 
   if (isLoading) {
     return (
-      <div role="status" className="flex flex-col gap-2" aria-busy="true" aria-label="Loading notes">
+      <div
+        role="status"
+        className="flex flex-col gap-2"
+        aria-busy="true"
+        aria-label="Loading notes"
+      >
         {[0, 1, 2].map((i) => (
           <div
             key={i}
@@ -398,7 +408,10 @@ export function NotesSection({ taskId, projectId, userRole, canEdit }: DrawerSec
           {editable ? 'No notes yet — capture the first decision or why.' : 'No notes yet.'}
         </p>
       ) : (
-        <ol aria-label={`Notes — ${notes.length} total`} className="flex flex-col gap-2 list-none p-0">
+        <ol
+          aria-label={`Notes — ${notes.length} total`}
+          className="flex flex-col gap-2 list-none p-0"
+        >
           {entries.map(({ note: n, matches }) => (
             <NoteRow
               key={n.id}

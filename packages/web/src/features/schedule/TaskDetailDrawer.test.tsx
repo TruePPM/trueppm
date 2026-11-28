@@ -9,6 +9,8 @@ import { registry, type DrawerSectionContext } from '@/lib/widget-registry';
 import { useDrawerSectionStore } from '@/stores/drawerSectionStore';
 import { TaskDetailDrawer, SectionList } from './TaskDetailDrawer';
 import { useReportComposerDirty } from './ComposerDirtyContext';
+import { NotesSection } from './sections/NotesSection';
+import { useToastStore } from '@/components/Toast';
 import { useTaskDraft } from './TaskDraftContext';
 import { axiosRefusal } from '@/test/axiosError';
 import { useLastTaskStore } from '@/stores/lastTaskStore';
@@ -66,6 +68,35 @@ vi.mock('react-router', async (importOriginal) => {
 });
 
 let TASKS: Partial<Task>[] | undefined = [];
+// The real NotesSection (section 'test-notes') over one unflagged note.
+vi.mock('@/hooks/useTaskNotes', () => {
+  const idle = () => ({ mutate: vi.fn(), isPending: false, isError: false });
+  const note = {
+    id: 'n1',
+    task: 'notestest',
+    author: null,
+    body: 'Use Postgres',
+    pinned: false,
+    decision: false,
+    edited_at: null,
+    created_at: '2026-05-19T00:00:00Z',
+  };
+  return {
+    useTaskNotes: () => ({ notes: [note], isLoading: false, error: null }),
+    useToggleDecision: () => ({
+      mutate: (_vars: unknown, opts: { onSuccess: (n: unknown) => void }) =>
+        opts.onSuccess({ ...note, decision: true }),
+      isPending: false,
+    }),
+    usePinNote: idle,
+    useDeleteNote: idle,
+    useUpdateNote: idle,
+    useCreateNote: idle,
+  };
+});
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: null, isLoading: false }),
+}));
 vi.mock('@/hooks/useScheduleTasks', () => ({
   useScheduleTasks: () => ({ tasks: TASKS, isLoading: false }),
 }));
@@ -263,6 +294,16 @@ beforeAll(() => {
     canRender: (ctx: unknown) =>
       (ctx as DrawerSectionContext).task != null &&
       ((ctx as DrawerSectionContext).task as Task).id === 'estimatetest',
+  });
+  registry.register('task_detail.section', {
+    id: 'test-notes',
+    priority: 6,
+    title: 'Notes',
+    tab: 'details',
+    component: NotesSection,
+    canRender: (ctx: unknown) =>
+      (ctx as DrawerSectionContext).task != null &&
+      ((ctx as DrawerSectionContext).task as Task).id === 'notestest',
   });
   registry.register('task_detail.section', {
     id: 'test-composer',
@@ -954,6 +995,51 @@ describe('TaskDetailDrawer close guard', () => {
     await user.click(within(guard).getByRole('button', { name: 'Keep editing' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+// The board, schedule and global drawers are this one component and differ only
+// in `onClose`, so the harness covers each (#1783).
+describe('TaskDetailDrawer "View Decisions" leave guard', () => {
+  async function flagThenView(typeDraft: boolean) {
+    const user = userEvent.setup({ delay: null });
+    const task = makeTask({ id: 'notestest' });
+    TASKS = [task];
+    useToastStore.setState({ action: null });
+    const harness = renderDrawerHarness(task);
+    await user.click(desktop().getByRole('button', { name: /^Notes/ }));
+    if (typeDraft) {
+      await user.type(desktop().getByRole('textbox', { name: /Note body/ }), 'half a note');
+    }
+    await user.click(desktop().getByRole('button', { name: 'Mark as decision' }));
+    act(() => useToastStore.getState().action?.action?.onClick());
+    return { user, ...harness };
+  }
+
+  it('holds navigation behind the discard prompt while a note is unsent', async () => {
+    const { user, onClose } = await flagThenView(true);
+    const guard = screen.getByRole('alertdialog');
+    expect(within(guard).getByText('Discard unsaved changes?')).toBeInTheDocument();
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(within(guard).getByRole('button', { name: 'Keep editing' }));
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(desktop().getByRole('textbox', { name: /Note body/ })).toHaveValue('half a note');
+
+    act(() => useToastStore.getState().action?.action?.onClick());
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /Discard/ }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith('/projects/p1/reports?tab=decisions');
+  });
+
+  it('closes the drawer and navigates at once when clean', async () => {
+    const { onClose } = await flagThenView(false);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith('/projects/p1/reports?tab=decisions');
   });
 });
 

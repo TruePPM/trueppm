@@ -29,6 +29,7 @@ import {
 } from '@/components/dialog';
 import { TaskDraftProvider, type TaskDraftBinding } from './TaskDraftContext';
 import { ComposerDirtyProvider } from './ComposerDirtyContext';
+import { useLeaveGuard } from './leaveGuard';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useUpdateTask } from '@/hooks/useTaskMutations';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
@@ -654,10 +655,20 @@ export function TaskDetailDrawer({
     setSearchParam(setSearchParams, DRAWER_SECTION_PARAM, null);
     onClose();
   }, [restoreFocus, reset, onClose, setSearchParams]);
+  // A section navigating away (the "View Decisions" toast) unmounts or covers
+  // the drawer, so it is guarded like Expand: Discard closes, then navigates.
+  const leaveGuard = useLeaveGuard({
+    dirty: guardDirty,
+    onLeave: () => {
+      if (!task) return;
+      reset();
+      onClose();
+    },
+  });
   const { requestClose, guardOpen, keepEditing, discard } = useUnsavedChangesGuard({
     dirty: guardDirty,
     onClose: closeAndReset,
-    escapeToClose: isOpen && !expandGuardOpen && !swapGuardOpen,
+    escapeToClose: isOpen && !expandGuardOpen && !swapGuardOpen && !leaveGuard.guardOpen,
   });
 
   // Deleted-externally banner verbs (#2054). "Copy my text" lets the user
@@ -831,7 +842,7 @@ export function TaskDetailDrawer({
   // StoryDetailDrawer). Suspended while any guard dialog is up so the guard's own
   // trap owns the Tab cycle.
   const mobileTrapRef = useFocusTrap<HTMLDivElement>(
-    isMobile && isOpen && !guardOpen && !expandGuardOpen && !swapGuardOpen,
+    isMobile && isOpen && !guardOpen && !expandGuardOpen && !swapGuardOpen && !leaveGuard.guardOpen,
   );
 
   // Read sections from the registry once per render. The registry sorts by
@@ -910,8 +921,7 @@ export function TaskDetailDrawer({
   // The schedule task list carries `totalFloat` but no band, so a near-critical
   // task is recognized from the project's threshold until the payload's own
   // band arrives (the band is what WhyCriticalSection reports back via onBand).
-  const floatNearCritical =
-    task !== null && isNearCriticalByFloat(task, nearCriticalThresholdDays);
+  const floatNearCritical = task !== null && isNearCriticalByFloat(task, nearCriticalThresholdDays);
   const qualifiesForWhyCritical =
     showWhyCritical &&
     task !== null &&
@@ -1106,6 +1116,12 @@ export function TaskDetailDrawer({
             setExpandGuardOpen(false);
             doExpand();
           }}
+        />
+      )}
+      {leaveGuard.guardOpen && (
+        <UnsavedChangesDialog
+          onKeepEditing={leaveGuard.keepEditing}
+          onDiscard={leaveGuard.discard}
         />
       )}
       {/* Swap-while-dirty guard (#1978, web-rule 264c) — three verbs, all of

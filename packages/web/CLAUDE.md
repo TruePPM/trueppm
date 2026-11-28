@@ -273,6 +273,7 @@ These rules are enforced at review time. Violations block merge.
 279. **An effect that needs a DOM node takes the node from `useElementRef` and lists it as a dependency — never `someRef.current` read inside an effect that cannot re-run when the node mounts (#2365).** → [rule](../../docs/design/invariants/279-an-effect-that-needs-a-dom-node-takes-the-node-from.md)
 411. **`disabled` on a form control removes it from the tab order and takes its `aria-describedby` explanation with it — so the state that most needs explaining becomes the one a keyboard or screen-reader user cannot reach. Use `readOnly` + an `onChange` guard for "inert right now", and reserve `disabled` for controls with no explanation to offer.** → [rule](../../docs/design/invariants/411-disabled-on-a-form-control-removes-it-from-the-tab-order.md)
 469. **A write that outlives the surface that started it (a closed sheet, an Undo-window post) reports its outcome through `mutateAsync(...).then`, never through per-call `mutate` callbacks, which TanStack drops on unmount.** → [rule](../../docs/design/invariants/469-a-write-that-outlives-its-surface-uses-mutateasync.md)
+479. **A control that navigates away from a task surface (a section link, a toast action) goes through `requestLeave`, so an unsaved draft or unsent composer text prompts first.** → [rule](../../docs/design/invariants/479-leaving-a-task-surface-goes-through-the-leave-guard.md)
 
 ## Canvas
 

@@ -16,6 +16,9 @@ import { registerOssDrawerSections } from './sections';
 // Importing SectionList loads the drawer module, whose init registers the OSS
 // sections; the explicit call below is a defensive idempotent guarantee.
 import { SectionList } from './TaskDetailDrawer';
+import { UnsavedChangesDialog } from '@/components/dialog';
+import { ComposerDirtyProvider } from './ComposerDirtyContext';
+import { useLeaveGuard } from './leaveGuard';
 import { TaskDescriptionField } from './TaskDescriptionField';
 import { TaskScheduleStrip } from './TaskScheduleStrip';
 
@@ -101,6 +104,10 @@ export function TaskDetailPage() {
   const [draftName, setDraftName] = useState(task?.name ?? '');
   const [draftNotes, setDraftNotes] = useState(task?.notes ?? '');
   const descScrollRef = useRef(0);
+  // Name and Description commit on blur, but unstaged composer text does not, so
+  // a section navigating away asks first.
+  const [composerDirty, setComposerDirty] = useState(false);
+  const leaveGuard = useLeaveGuard({ dirty: composerDirty });
   useEffect(() => {
     setDraftName(task?.name ?? '');
     setDraftNotes(task?.notes ?? '');
@@ -256,15 +263,23 @@ export function TaskDetailPage() {
 
         {/* The full task detail — the same sections the drawer hosts. */}
         <div className="mt-5 overflow-hidden rounded-card border border-neutral-border bg-neutral-surface">
-          <SectionList
-            sections={sections}
-            taskId={task.id}
-            projectId={projectId ?? ''}
-            userRole={userRole}
-            canEdit={canEdit}
-          />
+          <ComposerDirtyProvider onDirtyChange={setComposerDirty}>
+            <SectionList
+              sections={sections}
+              taskId={task.id}
+              projectId={projectId ?? ''}
+              userRole={userRole}
+              canEdit={canEdit}
+            />
+          </ComposerDirtyProvider>
         </div>
       </div>
+      {leaveGuard.guardOpen && (
+        <UnsavedChangesDialog
+          onKeepEditing={leaveGuard.keepEditing}
+          onDiscard={leaveGuard.discard}
+        />
+      )}
     </div>
   );
 }

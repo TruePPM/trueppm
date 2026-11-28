@@ -281,11 +281,13 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
 
 The redesigned board drops some of what the board above has. These are decisions,
 not gaps waiting to be filled, and they will be revisited only if users ask
-for them. Apart from the card popover, they have no replacement. The board
-above still has them.
+for them. Apart from the card popover, and person grouping as noted below, they
+have no replacement. The board above still has them.
 
 - **Saved views**.
-- **Grouping** and **density**.
+- **Epic grouping**. Grouping by person survives only as **Swimlane by person**
+  in the **⋯** overflow.
+- **Density**.
 - The **standup** and **activity** panels.
 - The **card popover**. A card opens in the task drawer instead.
 

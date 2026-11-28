@@ -269,9 +269,16 @@ test.describe('Task notes — detail page section (#740)', () => {
     );
     await openNotesSection(page);
 
+    // An unsent note must survive the toast's link until the user discards it.
+    await page.getByRole('textbox', { name: 'Note body' }).fill('Half-written follow-up.');
     await page.getByRole('button', { name: 'Mark as decision' }).click();
     await expect(page.getByText('Flagged as a decision')).toBeVisible();
     await page.getByRole('button', { name: 'View Decisions' }).click();
+
+    const guard = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+    await expect(guard).toBeVisible();
+    await expect(page).toHaveURL(/\/tasks\/t1$/);
+    await guard.getByRole('button', { name: /Discard/ }).click();
 
     await expect(page).toHaveURL(/\/reports\?tab=decisions$/);
     await expect(page.getByRole('tab', { name: 'Decisions' })).toHaveAttribute(
