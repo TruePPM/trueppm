@@ -593,7 +593,8 @@ describe('currentWeekMonday in a UTC+ zone (#2188)', () => {
     vi.stubEnv('TZ', 'Pacific/Auckland'); // NZDT, UTC+13 on this date
     const instant = new Date('2026-03-08T12:30:00Z'); // Mon 9 Mar 01:30 local
     expect(instant.getDate()).toBe(9); // guard: the zone override took effect
-    // The old toISOString() serialization returned 2026-03-02 (previous week).
+    // The old toISOString() serialization returned 2026-03-08, the UTC Sunday, which the
+    // heatmap reads as the previous week.
     expect(currentWeekMonday(instant)).toBe('2026-03-09');
   });
 });

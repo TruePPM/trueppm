@@ -150,7 +150,9 @@ export function useCreateResource() {
       });
       return mapResource(res.data);
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
+      // The new person may sort past the loaded page; the page renders them from here.
+      queryClient.setQueryData(['org-resource', created.id], created);
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
     },
   });

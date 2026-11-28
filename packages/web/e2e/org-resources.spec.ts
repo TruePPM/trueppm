@@ -132,9 +132,11 @@ async function mockResourceRoutes(
       const id = /\/resources\/([^/]+)\/$/.exec(url.pathname)?.[1];
       if (id) {
         const found = active.find((r) => r.id === id);
-        return found
-          ? route.fulfill({ json: found })
-          : route.fulfill({ status: 404, json: { detail: 'Not found.' } });
+        if (!found) return route.fulfill({ status: 404, json: { detail: 'Not found.' } });
+        // The detail schema declares no `is_deleted`.
+        const detail: Partial<typeof found> = { ...found };
+        delete detail.is_deleted;
+        return route.fulfill({ json: detail });
       }
       return route.fulfill({ json: paginated(active) });
     }
@@ -531,6 +533,7 @@ test('a search that excludes the selected person does not reselect or rewrite th
     'aria-pressed',
     'false',
   );
+  await expect(page.getByRole('textbox', { name: /^Name/ })).toHaveValue('Alice Nguyen');
   await expect(page).toHaveURL(/[?&]person=res-1/);
 });
 

@@ -111,4 +111,52 @@ describe('ResourcesPage selection (#2188)', () => {
     expect(screen.getByDisplayValue('Maria')).toBeInTheDocument();
     expect(url()).toBe('?person=res-new');
   });
+
+  it('keeps a new person who sorts past the loaded page selected', async () => {
+    const user = userEvent.setup();
+    serve(() => [wire('res-1', 'Alice')]);
+    postMock.mockResolvedValue({ data: wire('res-new', 'Zed') });
+    renderPage();
+
+    await screen.findByDisplayValue('Alice');
+    await user.click(screen.getByRole('button', { name: '+ Add resource' }));
+    await user.type(screen.getByRole('textbox', { name: /^Name/ }), 'Zed');
+    await user.click(screen.getByRole('button', { name: 'Create resource' }));
+
+    expect(await screen.findByDisplayValue('Zed')).toBeInTheDocument();
+    expect(url()).toBe('?person=res-new');
+  });
+
+  it('keeps the selected person when a search excludes them', async () => {
+    const user = userEvent.setup();
+    let people = [wire('res-1', 'Alice'), wire('res-2', 'Bob')];
+    serve(() => people, { 'res-2': wire('res-2', 'Bob') });
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: /Bob/ }));
+    people = [wire('res-1', 'Alice')];
+    await user.type(screen.getByRole('searchbox', { name: 'Search resources' }), 'Ali');
+
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Bob/ })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByDisplayValue('Bob')).toBeInTheDocument();
+    expect(url()).toBe('?person=res-2');
+  });
+
+  it('does not reselect someone else when a later by-id lookup 404s', async () => {
+    const user = userEvent.setup();
+    let people = [wire('res-1', 'Alice'), wire('res-2', 'Bob')];
+    serve(() => people);
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: /Bob/ }));
+    people = [wire('res-1', 'Alice')];
+    await user.type(screen.getByRole('searchbox', { name: 'Search resources' }), 'Ali');
+
+    await vi.waitFor(() => expect(getMock).toHaveBeenCalledWith('/resources/res-2/'));
+    expect(await screen.findByText('Select a resource to view details.')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Alice')).not.toBeInTheDocument();
+    expect(url()).toBe('?person=res-2');
+  });
 });

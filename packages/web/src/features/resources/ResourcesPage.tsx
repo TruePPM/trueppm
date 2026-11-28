@@ -40,34 +40,34 @@ export function ResourcesPage() {
   const [mode, setMode] = useState<'view' | 'create'>('view');
   // An incoming `?person=` opens the detail on mobile too; a plain load shows the list.
   const [mobileShowDetail, setMobileShowDetail] = useState(() => !!searchParams.get('person'));
-  // A linked person absent from the first page of the list, fetched by id.
+  // A selected person absent from the loaded list, fetched by id.
   const [linkedId, setLinkedId] = useState<string | null>(null);
   const linked = useResource(linkedId);
 
   const { data: resources = [], count, isLoading, error } = useResources({ search, includeDeleted: showDeactivated });
 
-  // A just-created person is selected before the list refetch includes them, so it
-  // must not be mistaken for a stale id by the fallback below.
-  const createdIdRef = useRef<string | null>(null);
-
-  // One-shot: selection is resolved only when the list first arrives. Later list
+  // One-shot: auto-selection happens only when the list first arrives. Later list
   // changes (a search that excludes the person, "Show deactivated" turned off) must not
   // silently reselect someone else.
   const initialResolvedRef = useRef(false);
+  // The incoming `?person=`, until it is seen in the list. Only this id may trigger the
+  // 404 fallback below: the detail endpoint also 404s for someone deactivated in this
+  // session, and that must not move the selection.
+  const incomingIdRef = useRef(selectedId);
 
-  // On initial load, select the first row when the URL names nobody. A `?person=` absent
-  // from the list may just be beyond the first page, so it is looked up by id. Neither
-  // path writes the param: a plain load followed by a reload must still be a plain load.
+  // On initial load, select the first row when the URL names nobody. A selection absent
+  // from the list may just be beyond the first page (a link, a new person, a narrowing
+  // search), so it is looked up by id. Neither path writes the param: a plain load
+  // followed by a reload must still be a plain load.
   useEffect(() => {
-    if (createdIdRef.current && resources.some((r) => r.id === createdIdRef.current)) {
-      createdIdRef.current = null;
+    if (mode !== 'view' || isLoading) return;
+    if (!initialResolvedRef.current && resources.length > 0) {
+      initialResolvedRef.current = true;
+      if (selectedId === null) setSelectedId(resources[0].id);
     }
-    if (mode !== 'view' || isLoading || resources.length === 0 || initialResolvedRef.current) return;
-    initialResolvedRef.current = true;
-    if (selectedId === null) setSelectedId(resources[0].id);
-    else if (!resources.some((r) => r.id === selectedId) && selectedId !== createdIdRef.current) {
-      setLinkedId(selectedId);
-    }
+    if (selectedId === null) return;
+    if (!resources.some((r) => r.id === selectedId)) setLinkedId(selectedId);
+    else if (incomingIdRef.current === selectedId) incomingIdRef.current = null;
   }, [resources, selectedId, mode, isLoading]);
 
   // Only a 404 means the link is stale (any other failure keeps it for a reload). Drop
@@ -76,6 +76,7 @@ export function ResourcesPage() {
     !linked.data && isAxiosError(linked.error) && linked.error.response?.status === 404;
   useEffect(() => {
     if (!linkedNotFound || mode !== 'view' || selectedId !== linkedId) return;
+    if (incomingIdRef.current !== linkedId) return;
     setLinkedId(null);
     setSelectedId(resources[0]?.id ?? null);
     writePerson(null);
@@ -102,7 +103,6 @@ export function ResourcesPage() {
   }
 
   function handleSelect(id: string) {
-    createdIdRef.current = null;
     setSelectedId(id);
     writePerson(id);
     setMode('view');
@@ -110,7 +110,6 @@ export function ResourcesPage() {
   }
 
   function handleAddClick() {
-    createdIdRef.current = null;
     setSelectedId(null);
     writePerson(null);
     setMode('create');
@@ -118,7 +117,6 @@ export function ResourcesPage() {
   }
 
   function handleCreated(id: string) {
-    createdIdRef.current = id;
     setSelectedId(id);
     writePerson(id);
     setMode('view');
