@@ -191,7 +191,8 @@ sprint start dates used as planned starts), task progress and three-point estima
 A single-project export does not include cross-project dependencies, so a date merged
 across a program may not reproduce from it.
 
-See [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
+In the web app, Scheduler and above can download this file from **Settings >
+Diagnostics** in a project (ships in 0.5). See [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
 
 ### Driving chain
 

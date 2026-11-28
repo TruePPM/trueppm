@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { canAuthorPlan } from '@/lib/roles';
 import {
   buildProjectSettingsMemberNav,
+  canExportScheduleForBugReport,
   buildProjectSettingsNav,
   resolveProjectSettingsRail,
   shouldShowProjectMemberRail,
@@ -26,6 +27,9 @@ vi.mock('@/hooks/usePrograms', () => ({ usePrograms: () => ({ data: [] }) }));
 vi.mock('@/hooks/useProjects', () => ({ useProjects: () => ({ data: [] }) }));
 vi.mock('./project/ProjectTemplateDivergencePage', () => ({
   ProjectTemplateDivergencePage: () => <div>divergence stub</div>,
+}));
+vi.mock('./project/ProjectDiagnosticsPage', () => ({
+  ProjectDiagnosticsPage: () => <div>diagnostics stub</div>,
 }));
 vi.mock('./project/ProjectGeneralPage', () => ({
   ProjectGeneralPage: () => <div>general stub</div>,
@@ -68,6 +72,23 @@ describe('project settings — member view', () => {
     // even though it looks like it just restates the builder.
     const ids = buildProjectSettingsMemberNav().flatMap((g) => g.items.map((i) => i.id));
     expect(ids).toEqual(['template-divergence']);
+  });
+
+  it('adds Diagnostics, and only that, for a Scheduler (#5197)', () => {
+    const ids = buildProjectSettingsMemberNav({ canExportSchedule: true }).flatMap((g) =>
+      g.items.map((i) => i.id),
+    );
+    expect(ids).toEqual(['template-divergence', 'diagnostics']);
+  });
+
+  it('gates the export on Scheduler or above on THIS project, with no workspace-admin bypass', () => {
+    const f = (myRole: number | null | undefined) => canExportScheduleForBugReport({ myRole });
+    expect(f(200)).toBe(true);
+    expect(f(300)).toBe(true);
+    expect(f(100)).toBe(false);
+    expect(f(1)).toBe(false);
+    expect(f(null)).toBe(false);
+    expect(f(undefined)).toBe(false);
   });
 
   it('uses the same section id as the admin rail, so one anchor serves both', () => {
@@ -157,6 +178,31 @@ describe('project settings — member view', () => {
       renderPage();
       expect(screen.getAllByText('Your project').length).toBeGreaterThan(0);
       expect(screen.queryByText('How this team works')).toBeNull();
+    });
+
+    it('gives a Scheduler (member rail) the Diagnostics section, and a Member not (#5197)', () => {
+      mockUser.user = { can_access_admin_settings: false };
+      mockProject.data = { name: 'S', my_role: 200 };
+      const { unmount } = renderPage();
+      expect(screen.getAllByText('Diagnostics').length).toBeGreaterThan(0);
+      expect(screen.getByText('diagnostics stub')).toBeInTheDocument();
+      expect(screen.queryByText('How this team works')).toBeNull();
+      unmount();
+
+      mockProject.data = { name: 'M', my_role: 100 };
+      renderPage();
+      expect(screen.queryByText('Diagnostics')).toBeNull();
+      expect(screen.queryByText('diagnostics stub')).toBeNull();
+    });
+
+    it('withholds Diagnostics from a workspace admin who is not a project member (#5197)', () => {
+      mockUser.user = { can_access_admin_settings: true };
+      mockWs.isAdmin = true;
+      mockProject.data = { name: 'W', my_role: null };
+      renderPage();
+      expect(screen.getAllByText('How this team works').length).toBeGreaterThan(0);
+      expect(screen.queryByText('Diagnostics')).toBeNull();
+      expect(screen.queryByText('diagnostics stub')).toBeNull();
     });
 
     it('renders the full rail for an Admin on this project', () => {
