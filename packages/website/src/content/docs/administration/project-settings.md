@@ -381,6 +381,20 @@ The **Lifecycle** page handles a project's end-of-life:
   Deleting a *program* is different: its projects are detached and kept intact rather
   than deleted.
 
+## Diagnostics
+
+:::note[Ships in 0.5]
+The Diagnostics section ships in 0.5.
+:::
+
+Visible to Scheduler and above, including roles below Admin who see no other section
+except template divergence. **Download schedule file** saves the project's redacted
+engine input as `trueppm-schedule-<id>.json` to attach to a scheduling bug report.
+Names and team velocity are left out; dates, durations, dependencies and calendars stay in,
+so review the file before posting it publicly. If the engine is busy, or you export too
+often, the section shows how long to wait and you can try again. See
+[How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
+
 ## Sprint guardrails
 
 A block within [How this team works](#how-this-team-works).

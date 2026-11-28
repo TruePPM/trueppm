@@ -4,7 +4,7 @@ import { useIsWorkspaceAdmin } from '@/hooks/useIsWorkspaceAdmin';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProject } from '@/hooks/useProject';
-import { ROLE_ADMIN } from '@/lib/roles';
+import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
 import { iterationLabelForms } from '@/lib/iterationLabel';
 import { usePrograms } from '@/hooks/usePrograms';
 import { useProjects } from '@/hooks/useProjects';
@@ -32,6 +32,7 @@ import { ProjectVisibilityPage } from './project/ProjectVisibilityPage';
 import { ProjectSharingPage } from './project/ProjectSharingPage';
 import { ProjectAgentsPage } from './project/ProjectAgentsPage';
 import { ProjectArchivePage } from './project/ProjectArchivePage';
+import { ProjectDiagnosticsPage } from './project/ProjectDiagnosticsPage';
 import { ProjectTemplatesPage } from './project/ProjectTemplatesPage';
 import { ProjectTemplateDivergencePage } from './project/ProjectTemplateDivergencePage';
 import {
@@ -51,6 +52,7 @@ import {
   AgentIcon,
   CopyIcon,
   SeededUntouchedIcon,
+  ToolsIcon,
 } from '@/components/Icons';
 
 function NavIcon({ children }: { children: ReactNode }) {
@@ -178,8 +180,35 @@ export function shouldShowProjectMemberRail(rail: ProjectSettingsRail): boolean 
   return rail !== 'admin';
 }
 
-export function buildProjectSettingsMemberNav(): SettingsNavGroup[] {
-  return [
+/**
+ * May this caller download the redacted schedule export (#5197)? Scheduler or above on THIS
+ * project, or a workspace admin. Pessimistic on an unknown role: an affordance that 403s
+ * is worse than a beat of absence. The server (`IsProjectScheduler`) stays the authority.
+ */
+export function canExportScheduleForBugReport(input: {
+  myRole: number | null | undefined;
+  isWorkspaceAdmin: boolean | null | undefined;
+}): boolean {
+  return (
+    input.isWorkspaceAdmin === true || (input.myRole != null && input.myRole >= ROLE_SCHEDULER)
+  );
+}
+
+const DIAGNOSTICS_NAV_ITEM = {
+  id: 'diagnostics',
+  label: 'Diagnostics',
+  keywords: 'bug report export schedule download engine input redacted support issue',
+  icon: (
+    <NavIcon>
+      <ToolsIcon aria-hidden="true" />
+    </NavIcon>
+  ),
+};
+
+export function buildProjectSettingsMemberNav(
+  options: { canExportSchedule?: boolean } = {},
+): SettingsNavGroup[] {
+  const groups: SettingsNavGroup[] = [
     {
       label: 'Your project',
       items: [
@@ -196,6 +225,12 @@ export function buildProjectSettingsMemberNav(): SettingsNavGroup[] {
       ],
     },
   ];
+  // A Scheduler is below the admin rail but is entitled to this one action, so it is the
+  // single allow-listed addition to the member rail.
+  if (options.canExportSchedule === true) {
+    groups.push({ label: 'Support', items: [DIAGNOSTICS_NAV_ITEM] });
+  }
+  return groups;
 }
 
 export function buildProjectSettingsNav({
@@ -384,6 +419,7 @@ export function buildProjectSettingsNav({
             </NavIcon>
           ),
         },
+        DIAGNOSTICS_NAV_ITEM,
       ],
     },
     {
@@ -463,8 +499,12 @@ export function ProjectSettingsPage() {
     }),
   );
 
+  const canExportSchedule = canExportScheduleForBugReport({
+    myRole: project?.my_role,
+    isWorkspaceAdmin,
+  });
   const navGroups: SettingsNavGroup[] = memberView
-    ? buildProjectSettingsMemberNav()
+    ? buildProjectSettingsMemberNav({ canExportSchedule })
     : buildProjectSettingsNav({ showTeamTab, iterationSingular });
 
   if (memberView) {
@@ -502,6 +542,11 @@ export function ProjectSettingsPage() {
         <SettingsSection id="template-divergence">
           <ProjectTemplateDivergencePage />
         </SettingsSection>
+        {canExportSchedule && (
+          <SettingsSection id="diagnostics">
+            <ProjectDiagnosticsPage />
+          </SettingsSection>
+        )}
       </SettingsShell>
     );
   }
@@ -591,6 +636,9 @@ export function ProjectSettingsPage() {
       </SettingsSection>
       <SettingsSection id="notifications">
         <ProjectNotificationsPage />
+      </SettingsSection>
+      <SettingsSection id="diagnostics">
+        <ProjectDiagnosticsPage />
       </SettingsSection>
       <SettingsSection id="lifecycle">
         <ProjectArchivePage />

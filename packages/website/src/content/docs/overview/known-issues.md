@@ -402,7 +402,8 @@ submitting.
 ### How to report a scheduling bug
 
 :::note[Ships in 0.5]
-The schedule export below ships in 0.5. On 0.4, describe the dates you expected and
+The schedule export below, including the **Diagnostics** button in project settings,
+ships in 0.5. On 0.4, describe the dates you expected and
 the dates you got, and list the tasks and dependencies involved.
 :::
 
@@ -410,14 +411,14 @@ If a date looks wrong, attach the project's **schedule export** to the issue. It
 "a date looks wrong" into a file a maintainer can run.
 
 1. You need the **Scheduler** role or higher on the project.
-2. Download the export from the API:
+2. Open the project's **Settings**, choose **Diagnostics**, and select
+   **Download schedule file**. Your browser saves a file named
+   `trueppm-schedule-<id>.json`. If the engine is busy or you have exported too often
+   in a short time, the page tells you how long to wait before you try again.
+3. Attach that file to the issue.
 
-   ```bash
-   curl -H "Authorization: Bearer $TOKEN" -o schedule-export.json \
-     https://trueppm.example.com/api/v1/projects/<project-id>/schedule/bug-report-export/
-   ```
-
-3. Attach `schedule-export.json` to the issue.
+To script the download instead, call the [export endpoint](/api/reference/projects/#schedule-export-for-a-bug-report)
+with an API token.
 
 The file's `engine_input` key holds the input the scheduling engine reads: task
 durations, dependencies, calendars, actuals and the data date. That key, not the whole

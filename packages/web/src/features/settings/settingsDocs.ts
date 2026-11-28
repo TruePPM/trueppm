@@ -105,6 +105,7 @@ const PROJECT_DOCS: Record<string, string> = {
   integrations: 'administration/project-settings/#integrations',
   notifications: 'features/settings/project-notifications/',
   lifecycle: 'administration/project-settings/#lifecycle',
+  diagnostics: 'administration/project-settings/#diagnostics',
 };
 
 /** The full section-id → docs-slug map, keyed by settings scope. */
