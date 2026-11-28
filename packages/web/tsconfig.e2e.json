@@ -21,6 +21,7 @@
     "playwright.config.ts",
     "playwright.integration.config.ts",
     "playwright.marketing.config.ts",
+    "playwright.bench.config.ts",
     "playwright.merge.config.ts"
   ]
 }

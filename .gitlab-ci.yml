@@ -4322,6 +4322,81 @@ perf:load:
       - perf-summary.json
     expire_in: 30 days
 
+web:schedule-bench:
+  # Browser-side Schedule scale benchmark (#3832): time to first bar, time to
+  # interactive, JS heap, long tasks and pointermove latency for a seeded
+  # project. Standalone, not folded into an aggregate: it needs a live Django
+  # stack plus a production web build, so it shares no image or `changes:` scope
+  # with the static checks.
+  #
+  # Schedule-only and non-gating, like perf:load: it never runs on an MR, and
+  # `allow_failure` keeps a breach a triage signal. A shared runner's absolute
+  # numbers are NOT the published figures in administration/sizing.md; those were
+  # taken on a named machine and carry its spec. This job's value is the trend
+  # across runs. Size via BENCH_TASKS; payload via BENCH_PAYLOAD (`slim` needs
+  # BENCH_SLIM_PARAM, which does not exist until #3382 ships).
+  stage: test
+  timeout: 45m
+  allow_failure: true
+  image: $CI_REGISTRY_IMAGE/ci-integration:$PLAYWRIGHT_BASE_TAG
+  needs:
+    - job: ci:build-integration-image
+      optional: true
+  services:
+    - name: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+      alias: postgres
+    - name: valkey/valkey:8-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507
+      alias: valkey
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  variables:
+    DJANGO_SETTINGS_MODULE: trueppm_api.settings.dev
+    TRUEPPM_ALLOW_DEV_SETTINGS: "1"
+    DATABASE_URL: "postgres://trueppm:trueppm@postgres/trueppm_test"
+    REDIS_URL: "redis://valkey:6379"
+    SECRET_KEY: "ci-bench-secret-not-for-production"
+    API_URL: "http://127.0.0.1:8000"
+    INTEGRATION_USER_EMAIL: "ci@trueppm.test"
+    INTEGRATION_USER_PASSWORD: "ci-bench-pw"
+    TRUEPPM_THROTTLE_LOGIN_ACCOUNT_RATE: "1000/min"
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+    BENCH_TASKS: "10000"
+    BENCH_PAYLOAD: "current"
+    BENCH_BASE_URL: "http://127.0.0.1:4173"
+    BENCH_PROJECT_NAME: "Capacity project 1"
+  before_script:
+    - *retry-fn
+    - retry pip install -e "packages/scheduler[dev]" --quiet
+    - retry pip install -e "packages/api[binary]" --quiet
+    - cd packages/api
+    - python manage.py migrate --noinput
+    - python manage.py seed_integration_fixtures
+    - export TRUEPPM_CAPACITY_PASSWORD=$(python -c 'import secrets; print(secrets.token_urlsafe(16))')
+    - >
+      python manage.py seed_capacity
+      --projects 1
+      --tasks "$BENCH_TASKS"
+      --edge-ratio 1.2
+      --member-email "$INTEGRATION_USER_EMAIL"
+    - >
+      PYTHONPATH=src uvicorn trueppm_api.asgi:application
+      --host 127.0.0.1 --port 8000 &
+    - cd ../web
+    - npm ci --prefer-offline
+    - npm run build
+    - npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+    - >
+      timeout 60 sh -c
+      'until curl -sf http://127.0.0.1:8000/api/v1/health/ > /dev/null
+       && curl -sf http://127.0.0.1:4173/ > /dev/null; do sleep 1; done'
+  script:
+    - BENCH_PASSWORD="$INTEGRATION_USER_PASSWORD" npx playwright test -c playwright.bench.config.ts
+  artifacts:
+    when: always
+    paths:
+      - packages/web/test-results/bench/
+    expire_in: 30 days
+
 wasm:check:
   # The WASM crate's four gates as checks in one job (#5097). They share the
   # ci-wasm image and rules-wasm, and they already ran as a strict chain (lint,
