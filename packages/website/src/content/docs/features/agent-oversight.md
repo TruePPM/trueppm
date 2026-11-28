@@ -139,13 +139,42 @@ areas to use them. Without one, the export is refused and the refusal names the
 first area missing.
 
 A call refused for scope is answered with the area's name, not the data. The table
-lists the endpoints each area refuses; it does not yet cover every field that carries
-an area's data inside another read. A few such fields are still served under
-Schedule & tasks to an agent that has **Read** there: the baseline fields on a task,
-dependency edges in task history, a program's schedule links, utilization in a
-project's overview, cost figures in a program's rollup, and sprint member hours.
-Moving them under their own areas is tracked in
-[#5118](https://gitlab.com/trueppm/trueppm/-/issues/5118). The resource list
+lists the endpoints each area refuses. Where a read in one area carries another
+area's figures, the server leaves those fields out of the response for an agent that
+lacks the other area, rather than sending them empty:
+
+- **Baselines** governs the baseline reads (including a baseline's variance) and
+  the figures computed against the active baseline in these reads: on a task, the baseline dates,
+  baseline finish variance, schedule variance, SPI and its band; in a project's
+  overview, SPI, the schedule band and the next milestone's baseline date; in a
+  program's rollup, the baseline and schedule variance, schedule health, program
+  health, the on-track count and each project's commitment date and slip; and in a
+  status update, the baseline finish and its variance. A status update's PDF prints
+  those figures, so the agent needs Baselines read as well as Schedule to download it.
+- **Dependencies** governs the dependency links in a program's schedule and the
+  cross-project link count in its rollup.
+- **Resources** governs the budget on a project, team utilization in a project's overview, the cost variance
+  and budget utilization figures in a program's rollup, the per-person hours in a
+  sprint's capacity, and, because a budget-weighted rollup would reveal budget ratios,
+  budget-weighted program health, which is reported as restricted.
+
+Three gaps remain:
+
+- The program overview still lists its projects in order of slip against the
+  commitment, so an agent without Baselines read can infer that ranking, though not
+  the dates or day counts
+  ([#5201](https://gitlab.com/trueppm/trueppm/-/issues/5201)).
+- The program projects list still returns each project's `baseline_count` to an agent
+  without Baselines read, and the sprint reforecast preview still returns
+  `unmodeled_predecessor_ids` to an agent without Dependencies read
+  ([#5201](https://gitlab.com/trueppm/trueppm/-/issues/5201)).
+- The project forecast and the Monte Carlo reads are not yet covered. They still return
+  the commitment date, its source and the P80 slip against it to an agent without
+  Baselines read, and the commitment date is the active baseline's finish when one
+  exists ([#5202](https://gitlab.com/trueppm/trueppm/-/issues/5202)).
+
+A person is never affected. The aggregated project changelog, which includes
+dependency history, is not on the agent read surface at all. The resource list
 endpoints themselves are not on the agent read surface at all, so no agent can read
 them whatever its scope.
 

@@ -1611,6 +1611,17 @@ class ProjectSerializer(serializers.ModelSerializer[Project]):
             return {k: v for k, v in data.items() if k in WORKSPACE_NON_MEMBER_PROJECT_FIELDS}
         if "budget" in data and not self._caller_sees_cost(instance):
             data.pop("budget")
+        # Capability scope (#5118): the budget is Resources data ("project cost and
+        # rates") on a Schedule-area row, so an agent without Resources read does not
+        # get it even when the person it acts for is a Project Manager.
+        from trueppm_api.apps.projects.agent_scope import (
+            PROJECT_RESOURCE_FIELDS,
+            agent_lacks_read,
+            strip_paths,
+        )
+
+        if agent_lacks_read(self.context.get("request"), "resources"):
+            strip_paths(data, PROJECT_RESOURCE_FIELDS)
         return data
 
     def get_my_role_label(self, obj: Project) -> str | None:
@@ -7517,9 +7528,16 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         # Capability scope (#4814): an agent without Resources read gets the task
         # without its resource assignments and load flags. The keys are DROPPED, as
         # above, so "no assignments" is never asserted by an empty list.
-        from trueppm_api.apps.projects.agent_scope import strip_resource_task_fields
+        # Same for baseline-derived fields (#5118): without Baselines read the task
+        # carries neither the snapshot dates nor anything computed against them.
+        from trueppm_api.apps.projects.agent_scope import (
+            strip_baseline_task_fields,
+            strip_resource_task_fields,
+        )
 
-        return strip_resource_task_fields(data, self.context.get("request"))
+        request = self.context.get("request")
+        strip_baseline_task_fields(data, request)
+        return strip_resource_task_fields(data, request)
 
     def create(self, validated_data: dict[str, Any]) -> Task:
         """Create the task, auto-shifting the project start earlier when needed.

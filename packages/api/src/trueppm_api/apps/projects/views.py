@@ -112,7 +112,13 @@ from trueppm_api.apps.integrations.registry import LINK_STATUS_RANK, LINK_STATUS
 from trueppm_api.apps.profiles.serializers import RecentProjectSerializer
 from trueppm_api.apps.profiles.services import annotate_is_pinned
 from trueppm_api.apps.projects import amend
-from trueppm_api.apps.projects.agent_scope import ALL_AREAS
+from trueppm_api.apps.projects.agent_scope import (
+    ALL_AREAS,
+    BASELINE_TASK_FIELDS,
+    PROJECT_RESOURCE_FIELDS,
+    RESOURCE_TASK_FIELDS,
+    apply_agent_strips,
+)
 from trueppm_api.apps.projects.baseline_variance_views import EXPERIMENTAL_EXTENSIONS
 from trueppm_api.apps.projects.commitment_status_serializers import (
     SprintCommitmentStatusSerializer,
@@ -1785,6 +1791,11 @@ class ProjectViewSet(
     # scope. The JSON export and the bundle download carry resources, dependencies,
     # baselines and assignments in one response, so they need every area. Every other
     # action on this viewset is Schedule.
+    # The budget on a project row is Resources data; ``ProjectSerializer`` drops it
+    # for an agent without Resources read (#5118).
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        action: {"resources": PROJECT_RESOURCE_FIELDS} for action in ("list", "retrieve")
+    }
     agent_action_areas: ClassVar[dict[str, str | tuple[str, ...]]] = {
         "utilization": "resources",
         "resource_allocation": "resources",
@@ -7133,6 +7144,12 @@ class TaskViewSet(
     """
 
     # ADR-0678 (#2482): Task.project FK.
+    # Task fields withheld from an agent without the area (#5118). The strip lives in
+    # ``TaskSerializer.to_representation`` and reads the same two constants.
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        action: {"baselines": BASELINE_TASK_FIELDS, "resources": RESOURCE_TASK_FIELDS}
+        for action in ("list", "retrieve")
+    }
     mcp_scope = McpScope.QUERYSET
 
     permission_classes = [IsAuthenticated, IsProjectMemberWrite, IsProjectNotArchived]
@@ -14571,6 +14588,26 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
     # returns True for everyone — the gate reads as live in review and enforces
     # nothing. Declared per view because `pk` means something else on other routes.
     project_url_kwarg = "pk"
+    # Fields withheld from an agent without the area (#5118). The declaration drives the
+    # strip (``apply_agent_strips``). Resources: the team-utilization figure. Baselines:
+    # the SPI ratio, the schedule band derived from it, and the next milestone's
+    # baseline date.
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        None: {
+            "resources": (
+                "team_utilization_pct",
+                "team_utilization_reason",
+                "definitions.team_utilization_pct",
+            ),
+            "baselines": (
+                "spi",
+                "schedule_health",
+                "definitions.schedule_health",
+                "next_milestone.baseline_date",
+                "definitions.next_milestone_baseline_date",
+            ),
+        }
+    }
     permission_classes = [IsAuthenticated, IsProjectMember, IsProjectNotArchived]
 
     @extend_schema(
@@ -14825,36 +14862,39 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
             )
         )
 
-        return Response(
-            {
-                "schedule_health": health,
-                "spi": spi,
-                **risk_premium,
-                **staleness,
-                "tasks_late_count": tasks_late,
-                "critical_task_count": critical_count,
-                "total_tasks": total,
-                "complete_tasks": complete,
-                "tasks_with_duration_count": with_duration,
-                "next_milestone": next_milestone,
-                "team_utilization_pct": team_utilization["pct"],
-                # Machine-readable cause when the ratio is undefined (rule 119); the
-                # web package maps it to a sentence. `None` whenever `pct` is set.
-                "team_utilization_reason": team_utilization["reason"],
-                **over_allocated,
-                "changes_since": changes_since,
-                "owner_name": owner_name,
-                "open_risk_count": open_risk_count,
-                "high_risk_count": high_risk_count,
-                "start_date": project.start_date.isoformat(),
-                # Provenance (ADR-1314): this endpoint owns open risks, team
-                # utilization and the SPI schedule band — the last one is NOT the
-                # project health band, and its definition says so.
-                "as_of": timezone.now(),
-                "definitions": definitions_for(OVERVIEW_DEFINED),
-            },
-            status=status.HTTP_200_OK,
-        )
+        # Capability scope (#5118): the utilization ratio (Resources) and the SPI band
+        # and baseline date (Baselines) are other areas' figures on a Schedule-area view.
+        overview = {
+            "schedule_health": health,
+            "spi": spi,
+            **risk_premium,
+            **staleness,
+            "tasks_late_count": tasks_late,
+            "critical_task_count": critical_count,
+            "total_tasks": total,
+            "complete_tasks": complete,
+            "tasks_with_duration_count": with_duration,
+            "next_milestone": next_milestone,
+            "team_utilization_pct": team_utilization["pct"],
+            # Machine-readable cause when the ratio is undefined (rule 119); the
+            # web package maps it to a sentence. `None` whenever `pct` is set.
+            "team_utilization_reason": team_utilization["reason"],
+            **over_allocated,
+            "changes_since": changes_since,
+            "owner_name": owner_name,
+            "open_risk_count": open_risk_count,
+            "high_risk_count": high_risk_count,
+            "start_date": project.start_date.isoformat(),
+            # Provenance (ADR-1314): this endpoint owns open risks, team
+            # utilization and the SPI schedule band — the last one is NOT the
+            # project health band, and its definition says so.
+            "as_of": timezone.now(),
+            "definitions": definitions_for(OVERVIEW_DEFINED),
+        }
+        from trueppm_api.apps.projects.agent_scope import apply_agent_strips
+
+        apply_agent_strips(overview, request, self.agent_strips[None])
+        return Response(overview, status=status.HTTP_200_OK)
 
 
 class ProjectAttentionView(APIView):
@@ -17318,6 +17358,16 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
     queryset = Sprint.objects.select_related(
         "project", "created_by", "target_milestone", "milestone_bound_by"
     ).filter(is_deleted=False)
+    # Other-area fields withheld from an agent without that area (#5118); read by the
+    # classification test. ``capacity``: per-member hours (Resources).
+    # ``commitment_status``: ``cause`` is the engine's derivation sentence and names the
+    # driving predecessor and its link type and lag ("Driven by 'X' (FS link, ...)"), which
+    # is Dependencies data on a Schedule-area read; ``derivation_ref`` is the argument pair
+    # for the Dependencies-area derivation read, so it is withheld with it.
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        "capacity": {"resources": ("members",)},
+        "commitment_status": {"dependencies": ("at_risk[].cause", "at_risk[].derivation_ref")},
+    }
     serializer_class = SprintSerializer
     filter_backends = [filters.OrderingFilter]
     ordering_fields = ["start_date", "finish_date", "name", "state"]
@@ -18496,10 +18546,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
 
         sprint = self._sprint_or_404(pk)
         self.check_object_permissions(request, sprint)
-        return Response(
-            SprintCommitmentStatusSerializer(commitment_status_payload(sprint)).data,
-            status=status.HTTP_200_OK,
-        )
+        data = SprintCommitmentStatusSerializer(commitment_status_payload(sprint)).data
+        apply_agent_strips(data, request, self.agent_strips["commitment_status"])
+        return Response(data, status=status.HTTP_200_OK)
 
     @extend_schema(
         summary="Duration-change audit events captured during a sprint (ADR-0151, #1254)",
@@ -18843,9 +18892,19 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
             definitions_by_field,
         )
 
+        summary = capacity_summary_for(request, sprint)
+        # Capability scope (#5118): per-member committed/available hours are resource
+        # capacity (each person's availability), so they follow the Resources area, not
+        # Schedule, where the sprint itself lives. Reuse the ADR-0104 suppression shape;
+        # the name-free aggregate ``totals`` stay, as they do for a below-tier reader.
+        from trueppm_api.apps.projects.agent_scope import agent_lacks_read
+        from trueppm_api.apps.projects.signal_privacy_services import suppress_capacity_summary
+
+        if agent_lacks_read(request, "resources"):
+            summary = suppress_capacity_summary(summary)
         return Response(
             {
-                **capacity_summary_for(request, sprint),
+                **summary,
                 "as_of": timezone.now().isoformat(),
                 "definitions": definitions_by_field(SPRINT_CAPACITY_DEFINED),
             },

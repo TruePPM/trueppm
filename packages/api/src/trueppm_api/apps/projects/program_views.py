@@ -70,7 +70,7 @@ from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 # the module-level import is cycle-safe) and shared so /programs/ matches /projects/
 # on the raised page ceiling (ADR-0401).
 from trueppm_api.apps.profiles.services import annotate_is_pinned
-from trueppm_api.apps.projects.agent_scope import ALL_AREAS
+from trueppm_api.apps.projects.agent_scope import ALL_AREAS, agent_lacks_read, apply_agent_strips
 from trueppm_api.apps.projects.bulk_settings import (
     BulkFieldsRequestSerializer,
     ProgramBulkFieldsSerializer,
@@ -811,6 +811,26 @@ def _group_contention_assignments(rows: Iterable[Any]) -> list[dict[str, Any]]:
     return sorted(resources_map.values(), key=lambda r: r["name"])
 
 
+#: Rollup KPIs computed against the active baseline: both variances and the SPI-proxy
+#: schedule band.
+_BASELINE_ROLLUP_KPIS: tuple[str, ...] = (
+    "baseline_variance",
+    "schedule_variance",
+    "schedule_health",
+)
+
+#: Withheld from a rollup row without Baselines read. ``commitment_date`` is the active
+#: baseline's finish, falling back to the program target date; the row does not say
+#: which, so every commitment field goes: over-withholding a program target is the safe
+#: side of a read the agent cannot tell apart.
+_BASELINE_ROLLUP_ROW_FIELDS: tuple[str, ...] = (
+    "schedule_health",
+    "commitment_date",
+    "p80_delta_vs_commitment_days",
+    "p80_delta_vs_commitment_reason",
+)
+
+
 class ProgramViewSet(
     DetailLookupIgnoresSearchMixin[Program],
     McpReadableViewMixin,
@@ -849,6 +869,40 @@ class ProgramViewSet(
     # it is a Resources read. The JSON export and the bundle download carry every
     # area's data in one response, so they need all of them. Everything else is
     # Schedule.
+    # Schedule-area actions that embed another area's fields and withhold them from an
+    # agent without that area (#5118); read by the classification test.
+    # The declaration drives the strip (``apply_agent_strips``). Each Baselines figure is
+    # the active baseline subtracted from, or divided into, the live plan: the variance
+    # KPIs, the SPI-proxy schedule band and every figure reduced from it (the headline
+    # program health and its reason, the on-track count, each row's band and
+    # commitment fields).
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        "rollup": {
+            "resources": (
+                "kpis.cost_variance",
+                "kpis.budget_utilization",
+                "definitions.cost_variance",
+                "definitions.budget_utilization",
+            ),
+            "dependencies": (
+                "summary.cross_project_link_count",
+                "definitions.cross_project_link_count",
+            ),
+            "baselines": (
+                *(f"kpis.{key}" for key in _BASELINE_ROLLUP_KPIS),
+                *(f"definitions.{key}" for key in _BASELINE_ROLLUP_KPIS),
+                "program_health",
+                "program_health_reason",
+                "definitions.program_health",
+                "summary.projects_on_track",
+                "definitions.projects_on_track",
+                *(f"projects[].{key}" for key in _BASELINE_ROLLUP_ROW_FIELDS),
+            ),
+        },
+        # The merged graph's leaf-level edges are Dependencies data. Tasks, the
+        # program-true dates and the critical path stay.
+        "schedule": {"dependencies": ("links", "cross_project_edge_count")},
+    }
     agent_action_areas: ClassVar[dict[str, str | tuple[str, ...]]] = {
         "resource_contention": "resources",
         "export": ALL_AREAS,
@@ -3411,7 +3465,17 @@ class ProgramViewSet(
             exclude_project_ids=excluded,
             # Program Admin+ here; project Admin+ on every contributing project
             # is checked inside (ADR-1324 §4 — program roles do not cascade).
-            cost_viewer=request.user if role is not None and role >= Role.ADMIN else None,
+            # An agent without Resources read is judged as a caller who cannot see cost
+            # (#5118): ``None`` takes the existing ``cost_restricted`` path, which also
+            # refuses ``weighted_by_budget`` (the weighting would leak budget ratios), so
+            # a budget-weighted program's health is not a back door to the budgets.
+            cost_viewer=(
+                request.user
+                if role is not None
+                and role >= Role.ADMIN
+                and not agent_lacks_read(request, "resources")
+                else None
+            ),
         )
         # The overview's rows and lead figure (#4799). Built here rather than in
         # compute_program_rollup so the weekly digest, which has no viewer, never
@@ -3454,6 +3518,8 @@ class ProgramViewSet(
         payload["definitions"]["projects"] = METRIC_DEFINITIONS["rollup.project_row"]
         for key in ("projects_on_track", "open_risk_count", "cross_project_link_count"):
             payload["definitions"][key] = METRIC_DEFINITIONS[f"rollup.{key}"]
+        # Capability scope (#5118): this Schedule-area rollup embeds other areas' figures.
+        apply_agent_strips(payload, request, self.agent_strips["rollup"])
         return Response(payload)
 
     @extend_schema(
@@ -3523,6 +3589,8 @@ class ProgramViewSet(
                     _membership_role(request, project_id)
                 ),
             )
+        # Capability scope (#5118): the edge list is Dependencies data.
+        apply_agent_strips(payload, request, self.agent_strips["schedule"])
         return Response(payload)
 
     @extend_schema(
