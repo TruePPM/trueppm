@@ -380,7 +380,7 @@ describe('HeatmapPage — heatmap section', () => {
     expect(empty).toHaveTextContent('No team members yet');
     expect(
       within(empty).getByRole('link', { name: 'add resources via the Roster tab' }),
-    ).toHaveAttribute('href', expect.stringMatching(/\/roster$/));
+    ).toHaveAttribute('href', '/roster');
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   });
 
@@ -580,5 +580,19 @@ describe('currentWeekMonday', () => {
     expect(currentWeekMonday(early)).toBe('2026-03-09');
     const mid = new Date(2026, 2, 11, 12, 0);
     expect(currentWeekMonday(mid)).toBe('2026-03-09');
+  });
+});
+
+describe('currentWeekMonday in a UTC+ zone (#2188)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('does not drift a day east of UTC: Mon 01:30 in Auckland is still Sunday in UTC', () => {
+    vi.stubEnv('TZ', 'Pacific/Auckland'); // NZDT, UTC+13 on this date
+    const instant = new Date('2026-03-08T12:30:00Z'); // Mon 9 Mar 01:30 local
+    expect(instant.getDate()).toBe(9); // guard: the zone override took effect
+    // The old toISOString() serialization returned 2026-03-02 (previous week).
+    expect(currentWeekMonday(instant)).toBe('2026-03-09');
   });
 });

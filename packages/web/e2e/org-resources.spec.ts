@@ -480,3 +480,14 @@ test('no truncation cue when every person is loaded', async ({ page }) => {
   await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
   await expect(page.getByText(/Showing \d+ of \d+ people/)).toHaveCount(0);
 });
+
+test('a stale ?person= falls back to the first person and rewrites the URL', async ({ page }) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page, '/resources?person=nonexistent');
+
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page).toHaveURL(/[?&]person=res-1/);
+});

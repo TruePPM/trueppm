@@ -6,7 +6,7 @@
  *
  * Route: /resources
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useResources } from '@/hooks/useResources';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -41,12 +41,21 @@ export function ResourcesPage() {
 
   const { data: resources = [], count, isLoading, error } = useResources({ search, includeDeleted: showDeactivated });
 
-  // Auto-select first row on initial load
+  // A just-created person is selected before the list refetch includes them, so it
+  // must not be mistaken for a stale id by the fallback below.
+  const createdIdRef = useRef<string | null>(null);
+
+  // Auto-select the first row on initial load, and fall back to it when `?person=`
+  // names someone not in the loaded list (a stale link, or a person beyond the page).
+  // The fallback rewrites the param so the URL never names a person the pane isn't showing.
   useEffect(() => {
-    if (!selectedId && mode === 'view' && resources.length > 0) {
-      setSelectedId(resources[0].id);
-    }
-  }, [resources, selectedId, mode]);
+    if (mode !== 'view' || isLoading || resources.length === 0) return;
+    const known = selectedId !== null && resources.some((r) => r.id === selectedId);
+    if (known || selectedId === createdIdRef.current) return;
+    setSelectedId(resources[0].id);
+    writePerson(resources[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- writePerson only wraps setSearchParams
+  }, [resources, selectedId, mode, isLoading]);
 
   const selectedResource = resources.find((r) => r.id === selectedId) ?? null;
 
@@ -79,6 +88,7 @@ export function ResourcesPage() {
   }
 
   function handleCreated(id: string) {
+    createdIdRef.current = id;
     setSelectedId(id);
     writePerson(id);
     setMode('view');
