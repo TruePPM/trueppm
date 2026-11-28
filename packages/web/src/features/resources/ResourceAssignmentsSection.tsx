@@ -78,7 +78,7 @@ function AssignmentsSectionInner({ resourceId }: { resourceId: string }) {
           );
         }
         if (!data || data.length === 0) {
-          return <p className="text-xs text-neutral-text-disabled">No current assignments.</p>;
+          return <p className="text-xs text-neutral-text-secondary">No current assignments.</p>;
         }
         return <AssignmentsList assignments={data} />;
       })()}
@@ -142,7 +142,7 @@ function AssignmentRow({ assignment: a }: { assignment: ResourceAssignment }) {
         className="block rounded-card px-1 py-1.5 hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >
         <span
-          className={`block text-xs truncate ${done ? 'line-through text-neutral-text-disabled' : 'text-neutral-text-primary'}`}
+          className={`block text-xs truncate ${done ? 'line-through text-neutral-text-secondary' : 'text-neutral-text-primary'}`}
           title={a.taskName}
         >
           {a.taskName}

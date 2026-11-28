@@ -58,3 +58,19 @@ describe('ResourceList accessible name (#3220)', () => {
     expect(screen.getByRole('button')).toHaveAccessibleName(/Deactivated/);
   });
 });
+
+describe('ResourceList selected-row fill', () => {
+  it('uses theme tokens, not white overlays, so selection shows in light mode', () => {
+    render(
+      <ResourceList
+        resources={[res({ id: 'a', name: 'Ann' }), res({ id: 'b', name: 'Ben' })]}
+        selectedId="a"
+        onSelect={vi.fn()}
+      />,
+    );
+    const selected = screen.getByRole('button', { name: /Ann/ });
+    expect(selected.className).toContain('bg-brand-primary/10');
+    expect(selected.className).not.toContain('bg-white');
+    expect(screen.getByRole('button', { name: /Ben/ }).className).not.toContain('bg-white');
+  });
+});

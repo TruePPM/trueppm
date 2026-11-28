@@ -6,9 +6,10 @@
  *
  * Route: /resources
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
-import { useResources } from '@/hooks/useResources';
+import { isAxiosError } from 'axios';
+import { useResource, useResources } from '@/hooks/useResources';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { ResourceList, ResourceListSkeleton } from './ResourceList';
@@ -29,42 +30,106 @@ export function ResourcesPage() {
   // Seed the search box from `?q=` so the command palette's people tier can
   // deep-link here pre-filtered to a name (ADR-0401/#1940). Read once on mount —
   // the field is user-owned thereafter.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [showDeactivated, setShowDeactivated] = useState(false);
   // Fails closed while /auth/me is loading or absent, matching the server's floor.
   const { user } = useCurrentUser();
   const canSeeDeactivated = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('person') || null);
   const [mode, setMode] = useState<'view' | 'create'>('view');
-  const [mobileShowDetail, setMobileShowDetail] = useState(false);
+  // An incoming `?person=` opens the detail on mobile too; a plain load shows the list.
+  const [mobileShowDetail, setMobileShowDetail] = useState(() => !!searchParams.get('person'));
+  // A selected person absent from the loaded list, fetched by id.
+  const [linkedId, setLinkedId] = useState<string | null>(null);
+  const linked = useResource(linkedId);
 
-  const { data: resources = [], isLoading, error } = useResources({ search, includeDeleted: showDeactivated });
+  const { data: resources = [], count, isLoading, error } = useResources({ search, includeDeleted: showDeactivated });
 
-  // Auto-select first row on initial load
+  // One-shot: auto-selection happens only when the list first arrives. Later list
+  // changes (a search that excludes the person, "Show deactivated" turned off) must not
+  // silently reselect someone else.
+  const initialResolvedRef = useRef(false);
+  // The incoming `?person=`, until it is seen in the list. Only this id may trigger the
+  // 404 fallback below: the detail endpoint also 404s for someone deactivated in this
+  // session, and that must not move the selection.
+  const incomingIdRef = useRef(selectedId);
+
+  // On initial load, select the first row when the URL names nobody. A selection absent
+  // from the list may just be beyond the first page (a link, a new person, a narrowing
+  // search), so it is looked up by id. Neither path writes the param: a plain load
+  // followed by a reload must still be a plain load.
   useEffect(() => {
-    if (!selectedId && resources.length > 0) {
-      setSelectedId(resources[0].id);
+    if (mode !== 'view' || isLoading) return;
+    if (!initialResolvedRef.current && resources.length > 0) {
+      initialResolvedRef.current = true;
+      if (selectedId === null) setSelectedId(resources[0].id);
     }
-  }, [resources, selectedId]);
+    if (selectedId === null) return;
+    if (!resources.some((r) => r.id === selectedId)) setLinkedId(selectedId);
+    else if (incomingIdRef.current === selectedId) incomingIdRef.current = null;
+  }, [resources, selectedId, mode, isLoading]);
 
-  const selectedResource = resources.find((r) => r.id === selectedId) ?? null;
+  // Only a 404 means the link is stale (any other failure keeps it for a reload). Drop
+  // the param so that, on initial load, the URL does not name someone who does not exist.
+  const linkedNotFound =
+    !linked.data && isAxiosError(linked.error) && linked.error.response?.status === 404;
+  useEffect(() => {
+    if (!linkedNotFound || mode !== 'view' || selectedId !== linkedId) return;
+    if (incomingIdRef.current !== linkedId) return;
+    setLinkedId(null);
+    setSelectedId(resources[0]?.id ?? null);
+    writePerson(null);
+    setMobileShowDetail(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- writePerson only wraps setSearchParams
+  }, [linkedNotFound, linkedId, selectedId, mode, resources]);
+
+  const selectedResource =
+    resources.find((r) => r.id === selectedId) ??
+    (selectedId !== null && selectedId === linkedId ? (linked.data ?? null) : null);
+
+  // Selection lives in the URL (`?person=`) so a person is linkable and survives
+  // reload. `replace` keeps Back from stepping through every row click.
+  function writePerson(id: string | null) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set('person', id);
+        else next.delete('person');
+        return next;
+      },
+      { replace: true },
+    );
+  }
 
   function handleSelect(id: string) {
     setSelectedId(id);
+    writePerson(id);
     setMode('view');
     setMobileShowDetail(true);
   }
 
   function handleAddClick() {
     setSelectedId(null);
+    writePerson(null);
     setMode('create');
     setMobileShowDetail(true);
   }
 
   function handleCreated(id: string) {
     setSelectedId(id);
+    writePerson(id);
     setMode('view');
+  }
+
+  // "Add resource" cleared the selection; the one-shot auto-select will not run
+  // again, so cancel restores the first row here (without writing the param, like
+  // any auto-select).
+  function handleCreateCancel() {
+    const first = resources[0]?.id ?? null;
+    setSelectedId(first);
+    setMode('view');
+    setMobileShowDetail(false);
   }
 
   const showDetail = mode === 'create' || selectedResource !== null;
@@ -148,11 +213,18 @@ export function ResourcesPage() {
           ) : resources.length === 0 && !search ? (
             <EmptyState onAdd={handleAddClick} />
           ) : (
-            <ResourceList
-              resources={resources}
-              selectedId={selectedId}
-              onSelect={handleSelect}
-            />
+            <>
+              <ResourceList
+                resources={resources}
+                selectedId={selectedId}
+                onSelect={handleSelect}
+              />
+              {count !== undefined && count > resources.length && (
+                <p role="status" className="px-3 py-2 text-xs text-neutral-text-secondary">
+                  Showing {resources.length} of {count} people. Search to narrow the list.
+                </p>
+              )}
+            </>
           )}
         </div>
 
@@ -183,7 +255,7 @@ export function ResourcesPage() {
               <ResourceDetailPanel
                 mode="create"
                 onCreated={handleCreated}
-                onCancel={() => { setMode('view'); setMobileShowDetail(false); }}
+                onCancel={handleCreateCancel}
               />
             ) : selectedResource ? (
               <ResourceDetailPanel
@@ -195,7 +267,7 @@ export function ResourcesPage() {
             ) : null
           ) : (
             <div className="flex-1 flex items-center justify-center">
-              <p className="text-sm text-neutral-text-disabled">Select a resource to view details.</p>
+              <p className="text-sm text-neutral-text-secondary">Select a resource to view details.</p>
             </div>
           )}
         </div>

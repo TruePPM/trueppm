@@ -435,6 +435,8 @@ describe('ResourceDetailPanel — skills list', () => {
 
     const remove = await screen.findByRole('button', { name: 'Remove React skill' });
     expect(screen.queryByText('No skills tagged.')).not.toBeInTheDocument();
+    expect(remove.className).toContain('text-neutral-text-secondary');
+    expect(remove.className).not.toContain('text-neutral-text-disabled');
 
     await user.click(remove);
     await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/resource-skills/rs-1/'));

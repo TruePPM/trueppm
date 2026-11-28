@@ -129,6 +129,15 @@ async function mockResourceRoutes(
         return route.fulfill({ json: paginated(FIXTURE_RESOURCES_WITH_DEACTIVATED) });
       }
       const active = [...resources, ...created].filter((r) => !deletedIds.has(r.id));
+      const id = /\/resources\/([^/]+)\/$/.exec(url.pathname)?.[1];
+      if (id) {
+        const found = active.find((r) => r.id === id);
+        if (!found) return route.fulfill({ status: 404, json: { detail: 'Not found.' } });
+        // The detail schema declares no `is_deleted`.
+        const detail: Partial<typeof found> = { ...found };
+        delete detail.is_deleted;
+        return route.fulfill({ json: detail });
+      }
       return route.fulfill({ json: paginated(active) });
     }
     if (route.request().method() === 'POST' && url.pathname.endsWith('/restore/')) {
@@ -436,4 +445,130 @@ test('resource controls meet the 44px touch-target floor on mobile (#2168)', asy
   await page.getByRole('button', { name: /alice nguyen/i }).click();
   await atLeast44(page.getByRole('button', { name: 'Deactivate', exact: true }));
   await atLeast44(page.getByRole('button', { name: 'Save changes', exact: true }));
+});
+
+// ---------------------------------------------------------------------------
+// Findability polish (#2060, #2188)
+// ---------------------------------------------------------------------------
+
+test('selecting a person writes ?person= and a deep link restores the selection', async ({
+  page,
+}) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page);
+
+  await page.getByRole('button', { name: /bob carter/i }).click();
+  await expect(page).toHaveURL(/[?&]person=res-2/);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: /bob carter/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
+test('the list says how many people are hidden when the page is truncated', async ({ page }) => {
+  await mockResourceRoutes(page);
+  // Registered after the helper's catalog route, so it wins (last-registered wins).
+  await page.route('**/api/v1/resources/?**', (route) =>
+    route.fulfill({ json: { count: 120, next: 'x', previous: null, results: FIXTURE_RESOURCES } }),
+  );
+  await seedAuthAndNavigate(page);
+
+  await expect(page.getByText('Showing 2 of 120 people', { exact: false })).toBeVisible();
+});
+
+test('no truncation cue when every person is loaded', async ({ page }) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page);
+
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
+  await expect(page.getByText(/Showing \d+ of \d+ people/)).toHaveCount(0);
+});
+
+test('a stale ?person= falls back to the first person and drops the param', async ({ page }) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page, '/resources?person=nonexistent');
+
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page).not.toHaveURL(/[?&]person=/);
+});
+
+test('a plain /resources load auto-selects the first person', async ({ page }) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page, '/resources');
+
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page).not.toHaveURL(/[?&]person=/);
+});
+
+test('a search that excludes the selected person does not reselect or rewrite the URL', async ({
+  page,
+}) => {
+  await mockResourceRoutes(page);
+  // Registered after the helper's catalog route, so it wins (last-registered wins).
+  await page.route('**/api/v1/resources/?**', (route) => {
+    const q = (new URL(route.request().url()).searchParams.get('search') ?? '').toLowerCase();
+    const results = FIXTURE_RESOURCES.filter((r) => r.name.toLowerCase().includes(q));
+    return route.fulfill({ json: { count: results.length, next: null, previous: null, results } });
+  });
+  await seedAuthAndNavigate(page, '/resources?person=res-1');
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await page.getByLabel('Search resources').fill('bob');
+  await expect(page.getByRole('button', { name: /bob carter/i })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(page.getByRole('textbox', { name: /^Name/ })).toHaveValue('Alice Nguyen');
+  await expect(page).toHaveURL(/[?&]person=res-1/);
+});
+
+test('canceling "Add resource" restores a selection', async ({ page }) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page, '/resources?person=res-2');
+  await expect(page.getByRole('button', { name: /bob carter/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await page.getByRole('button', { name: '+ Add resource' }).click();
+  await expect(page).not.toHaveURL(/[?&]person=/);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page).not.toHaveURL(/[?&]person=/);
+});
+
+test('on mobile a ?person= link opens the detail, a plain load and reload show the list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page, '/resources?person=res-2');
+
+  await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Name')).toHaveValue('Bob Carter');
+
+  await page.goto('/resources');
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]person=/);
 });

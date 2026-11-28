@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import { useProjectId } from '@/hooks/useProjectId';
+import { useProjectRef } from '@/hooks/useProjectRef';
 import { useResourceHeatmap } from '@/hooks/useResourceHeatmap';
 import { useResourceSummary } from '@/hooks/useResourceSummary';
 import { useTriggerScheduler } from '@/hooks/useTriggerScheduler';
@@ -30,13 +32,26 @@ function roleIsDenied(roleLoading: boolean, roleError: boolean, role: number | n
   return role === null || role < ROLE_SCHEDULER;
 }
 
-/** ISO date string for the Monday of the current week. */
-function currentWeekMonday(): string {
-  const today = new Date();
-  const diff = today.getDay() === 0 ? -6 : 1 - today.getDay(); // getDay: 0=Sun
-  const monday = new Date(today);
-  monday.setDate(today.getDate() + diff);
-  return monday.toISOString().slice(0, 10);
+/**
+ * YYYY-MM-DD from a date's LOCAL Y/M/D parts. `toISOString()` would serialize the
+ * instant in UTC, which is the previous day for local midnight east of UTC.
+ */
+function localIsoDate(date: Date): string {
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${mm}-${dd}`;
+}
+
+/**
+ * ISO calendar date (YYYY-MM-DD) of the Monday of the current week, in the
+ * viewer's LOCAL calendar. Built from local Y/M/D parts: `toISOString()` would
+ * serialize the instant in UTC, so an evening user east of UTC would open the
+ * heatmap a week off (instant-vs-calendar-date, #1953).
+ */
+export function currentWeekMonday(now: Date = new Date()): string {
+  const diff = now.getDay() === 0 ? -6 : 1 - now.getDay(); // getDay: 0=Sun
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
+  return localIsoDate(monday);
 }
 
 /** Format an ISO week label into a display string, e.g. "W18" → "W18". */
@@ -87,6 +102,8 @@ function HeatmapSection({
   weeks: WeeksWindow;
   projectId: string | undefined;
 }) {
+  // The URL segment (key or UUID), so the link matches the address bar.
+  const projectRef = useProjectRef() ?? projectId ?? '';
   if (heatmap.status === 'loading') return <ResourcesHeatmapSkeleton cols={weeks} />;
   if (heatmap.status === 'error') {
     return (
@@ -106,12 +123,12 @@ function HeatmapSection({
           role="status"
         >
           No team members yet —{' '}
-          <a
-            href={`../roster`}
+          <Link
+            to={`/projects/${projectRef}/resources/roster`}
             className="ml-1 underline text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           >
             add resources via the Roster tab
-          </a>
+          </Link>
           .
         </div>
       );
@@ -192,7 +209,7 @@ export function HeatmapPage() {
   function shiftWeeks(direction: -1 | 1) {
     const date = new Date(weekStart + 'T00:00:00');
     date.setDate(date.getDate() + direction * 7);
-    setWeekStart(date.toISOString().slice(0, 10));
+    setWeekStart(localIsoDate(date));
   }
 
   function cycleGroupBy() {

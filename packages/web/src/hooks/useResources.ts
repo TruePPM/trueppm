@@ -94,7 +94,7 @@ interface UseResourcesParams {
 }
 
 export function useResources({ search = '', includeDeleted = false }: UseResourcesParams = {}) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ['org-resources', { search, includeDeleted }],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -104,9 +104,12 @@ export function useResources({ search = '', includeDeleted = false }: UseResourc
       const res = await apiClient.get<ApiPaginatedResponse<ApiResource>>(
         `/resources/?${params.toString()}`,
       );
-      return res.data.results.map(mapResource);
+      return { resources: res.data.results.map(mapResource), count: res.data.count };
     },
   });
+  // `count` is the server's total; the page returned can be shorter (the catalog
+  // paginator ignores `page_size`), so callers surface "N of M" when they differ.
+  return { ...query, data: query.data?.resources, count: query.data?.count };
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +150,9 @@ export function useCreateResource() {
       });
       return mapResource(res.data);
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
+      // The new person may sort past the loaded page; the page renders them from here.
+      queryClient.setQueryData(['org-resource', created.id], created);
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
     },
   });
@@ -197,7 +202,12 @@ export function useDeactivateResource() {
       await apiClient.delete(`/resources/${id}/`);
       return id;
     },
-    onSuccess: () => {
+    onSuccess: (id) => {
+      // A person opened by link from beyond the first page is rendered from this
+      // entry, and the detail endpoint 404s once deactivated — patch, don't refetch.
+      queryClient.setQueryData<OrgResource>(['org-resource', id], (old) =>
+        old ? { ...old, isDeleted: true } : old,
+      );
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
     },
   });

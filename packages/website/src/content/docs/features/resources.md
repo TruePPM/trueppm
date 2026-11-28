@@ -23,6 +23,17 @@ availability), and a **max units** value expressing capacity — `1.0` is a full
 equivalent, `0.5` is half-time. Resources are Workspace-level: create them once and use
 them across projects.
 
+Selecting a person in the catalog adds `?person=<id>` to the address, so a person can be
+linked and survives a reload, even when that person is beyond the first page of the list; on a
+phone the link opens their details directly. A link naming someone who no longer exists or is
+deactivated opens the list with the first person selected and drops `?person=`. When more people exist than one page returns, a line under the list
+reads "Showing N of M people" — search to narrow it.
+
+:::note[Ships in 0.5]
+The `?person=` link and the "Showing N of M people" line land in 0.5. In the current release
+a selection is not kept in the address, and a long catalog is cut off without a notice.
+:::
+
 A resource can also carry an **employee ID** — your organization's own reference for the
 person (a payroll or HR number, a badge number, a directory username). It is free text of
 up to 64 characters, optional, and not required to be unique. Like `email`, it is HR data:

@@ -9,7 +9,7 @@ interface Props {
 export function ResourceList({ resources, selectedId, onSelect }: Props) {
   if (resources.length === 0) {
     return (
-      <p className="px-3 py-4 text-xs text-neutral-text-disabled">No resources found.</p>
+      <p className="px-3 py-4 text-xs text-neutral-text-secondary">No resources found.</p>
     );
   }
 
@@ -51,8 +51,8 @@ function ResourceRow({ resource, isSelected, onSelect }: RowProps) {
           // :focus-visible on pointer focus, so a clicked row shows no ring (rule 214).
           'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset',
           isSelected
-            ? 'bg-white/10 border-l-2 border-brand-primary'
-            : 'border-l-2 border-transparent hover:bg-white/5',
+            ? 'bg-brand-primary/10 border-l-2 border-brand-primary'
+            : 'border-l-2 border-transparent hover:bg-neutral-surface-sunken',
           resource.isDeleted ? 'opacity-60' : '',
         ]
           .filter(Boolean)
@@ -72,7 +72,7 @@ function ResourceRow({ resource, isSelected, onSelect }: RowProps) {
               {resource.name}
             </span>
             {resource.isDeleted && (
-              <span className="shrink-0 text-xs px-1.5 py-0.5 rounded border border-neutral-border text-neutral-text-disabled">
+              <span className="shrink-0 text-xs px-1.5 py-0.5 rounded border border-neutral-border text-neutral-text-secondary">
                 Deactivated
               </span>
             )}
@@ -81,7 +81,7 @@ function ResourceRow({ resource, isSelected, onSelect }: RowProps) {
             {[resource.jobRole, resource.email].filter(Boolean).join(' · ')}
           </p>
           {skillCount > 0 && (
-            <p className="text-xs text-neutral-text-disabled mt-0.5">
+            <p className="text-xs text-neutral-text-secondary mt-0.5">
               {skillCount} skill{skillCount !== 1 ? 's' : ''}
             </p>
           )}
