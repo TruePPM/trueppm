@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import { useProjectId } from '@/hooks/useProjectId';
+import { useProjectRef } from '@/hooks/useProjectRef';
 import { useResourceHeatmap } from '@/hooks/useResourceHeatmap';
 import { useResourceSummary } from '@/hooks/useResourceSummary';
 import { useTriggerScheduler } from '@/hooks/useTriggerScheduler';
@@ -93,6 +94,8 @@ function HeatmapSection({
   weeks: WeeksWindow;
   projectId: string | undefined;
 }) {
+  // The URL segment (key or UUID), so the link matches the address bar.
+  const projectRef = useProjectRef() ?? projectId ?? '';
   if (heatmap.status === 'loading') return <ResourcesHeatmapSkeleton cols={weeks} />;
   if (heatmap.status === 'error') {
     return (
@@ -113,7 +116,7 @@ function HeatmapSection({
         >
           No team members yet —{' '}
           <Link
-            to="../roster"
+            to={`/projects/${projectRef}/resources/roster`}
             className="ml-1 underline text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           >
             add resources via the Roster tab

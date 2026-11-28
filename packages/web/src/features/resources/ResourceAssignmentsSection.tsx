@@ -78,7 +78,7 @@ function AssignmentsSectionInner({ resourceId }: { resourceId: string }) {
           );
         }
         if (!data || data.length === 0) {
-          return <p className="text-xs text-neutral-text-disabled">No current assignments.</p>;
+          return <p className="text-xs text-neutral-text-secondary">No current assignments.</p>;
         }
         return <AssignmentsList assignments={data} />;
       })()}

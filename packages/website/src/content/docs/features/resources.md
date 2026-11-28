@@ -28,6 +28,11 @@ linked and survives a reload; a link naming someone who is not in the loaded lis
 first person instead. When more people exist than one page returns, a line under the list
 reads "Showing N of M people" — search to narrow it.
 
+:::note[Ships in 0.5]
+The `?person=` link and the "Showing N of M people" line land in 0.5. In the current release
+a selection is not kept in the address, and a long catalog is cut off without a notice.
+:::
+
 A resource can also carry an **employee ID** — your organization's own reference for the
 person (a payroll or HR number, a badge number, a directory username). It is free text of
 up to 64 characters, optional, and not required to be unique. Like `email`, it is HR data:

@@ -208,7 +208,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
             Skills
           </p>
           {skills.length === 0 ? (
-            <p className="text-xs text-neutral-text-disabled">No skills tagged.</p>
+            <p className="text-xs text-neutral-text-secondary">No skills tagged.</p>
           ) : (
             <ul className="flex flex-wrap gap-1.5">
               {skills.map((rs) => (

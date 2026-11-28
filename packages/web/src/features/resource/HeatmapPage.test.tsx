@@ -47,6 +47,7 @@ const { heatmapMock, summaryMock, triggerMock, projectIdMock, roleMock } = vi.ho
 }));
 
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => projectIdMock() }));
+vi.mock('@/hooks/useProjectRef', () => ({ useProjectRef: () => 'APOLLO' }));
 vi.mock('@/hooks/useTriggerScheduler', () => ({ useTriggerScheduler: () => triggerMock }));
 vi.mock('@/hooks/useCurrentUserRole', () => ({ useCurrentUserRole: roleMock }));
 vi.mock('@/hooks/useResourceHeatmap', () => ({
@@ -380,7 +381,7 @@ describe('HeatmapPage — heatmap section', () => {
     expect(empty).toHaveTextContent('No team members yet');
     expect(
       within(empty).getByRole('link', { name: 'add resources via the Roster tab' }),
-    ).toHaveAttribute('href', '/roster');
+    ).toHaveAttribute('href', '/projects/APOLLO/resources/roster');
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   });
 

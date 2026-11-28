@@ -526,3 +526,19 @@ test('a search that excludes the selected person does not reselect or rewrite th
   );
   await expect(page).toHaveURL(/[?&]person=res-1/);
 });
+
+test('canceling "Add resource" restores a selection', async ({ page }) => {
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page, '/resources');
+  await expect(page).toHaveURL(/[?&]person=res-1/);
+
+  await page.getByRole('button', { name: '+ Add resource' }).click();
+  await expect(page).not.toHaveURL(/[?&]person=/);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  await expect(page).toHaveURL(/[?&]person=res-1/);
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});

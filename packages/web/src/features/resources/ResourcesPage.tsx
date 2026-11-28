@@ -105,6 +105,16 @@ export function ResourcesPage() {
     setMode('view');
   }
 
+  // "Add resource" cleared the selection; the one-shot auto-select will not run
+  // again, so cancel restores the first row here.
+  function handleCreateCancel() {
+    const first = resources[0]?.id ?? null;
+    setSelectedId(first);
+    writePerson(first);
+    setMode('view');
+    setMobileShowDetail(false);
+  }
+
   const showDetail = mode === 'create' || selectedResource !== null;
 
   return (
@@ -228,7 +238,7 @@ export function ResourcesPage() {
               <ResourceDetailPanel
                 mode="create"
                 onCreated={handleCreated}
-                onCancel={() => { setMode('view'); setMobileShowDetail(false); }}
+                onCancel={handleCreateCancel}
               />
             ) : selectedResource ? (
               <ResourceDetailPanel
@@ -240,7 +250,7 @@ export function ResourcesPage() {
             ) : null
           ) : (
             <div className="flex-1 flex items-center justify-center">
-              <p className="text-sm text-neutral-text-disabled">Select a resource to view details.</p>
+              <p className="text-sm text-neutral-text-secondary">Select a resource to view details.</p>
             </div>
           )}
         </div>
