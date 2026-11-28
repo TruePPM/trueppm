@@ -209,11 +209,19 @@ The read-only demo will open the same way with the preview flag on: today's phas
 
 ### Removed from the redesigned page
 
-These current-toolbar options will not be part of the redesigned page, by decision rather than as unfinished work. Turn the preview flag off to use them:
+These current-toolbar options will not be part of the redesigned page. This is a
+decision, not unfinished work: they will be revisited only if users ask for
+them. Turn the preview flag off to use them:
 
-- **Focus mode**.
-- The critical-path-only view (**CP only**). The redesigned toolbar's **Critical only** filter is its critical-path view.
-- Display options for where task names sit on the bar, **progress pills** and **sprint bands**.
+- **Focus mode** (**Focus chain** in the current toolbar).
+- The critical-path-only view (**CP only**), which collapses the task list to the
+  critical path. The redesigned toolbar's **Critical only** filter is its
+  critical-path view, and is the current toolbar's **Critical path** bar filter.
+- Display options for where task names sit on the bar (**name placement**),
+  **progress pills** and **sprint bands**.
+
+The redesigned toolbar will keep the page's actions, gathered into one overflow
+menu.
 
 ### Not in the redesigned Schedule page yet
 

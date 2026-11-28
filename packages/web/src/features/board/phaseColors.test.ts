@@ -5,23 +5,51 @@
  * the contract that matters downstream is determinism (the same phase keeps its
  * color across renders and reloads) and that the result is always a real
  * palette entry — a hash bug that returned undefined would paint a transparent
- * rail. The palette is pinned here so a silent reorder/trim is caught.
+ * rail.
  */
 import { describe, expect, it } from 'vitest';
-import { phaseColor } from './phaseColors';
+import { phaseColor, RAIL_PALETTE } from './phaseColors';
 
-const PALETTE = [
-  '#3E8C6D',
-  '#E8A020',
-  '#3B82F6',
-  '#8B5CF6',
-  '#EC4899',
-  '#14B8A6',
-  '#F97316',
-  '#64748B',
-];
+/** Hue angle in degrees of a `#RRGGBB` color. */
+function hue(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const max = Math.max(r, g, b);
+  const delta = max - Math.min(r, g, b);
+  const sector =
+    max === r ? (g - b) / delta : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  return (sector * 60 + 360) % 360;
+}
 
 describe('phaseColor', () => {
+  // Pinned: appending a swatch to the shared set must not recolor existing rails.
+  it('hashes over its own fixed list', () => {
+    expect(RAIL_PALETTE).toEqual([
+      '#3E8C6D',
+      '#C17A10',
+      '#7C3AED',
+      '#0EA5E9',
+      '#4D7C0F',
+      '#DB2777',
+    ]);
+  });
+
+  // Near-identical hues make neighboring phases read as the same phase (#1783).
+  it('keeps every pair of rail colors at least 30 degrees apart in hue', () => {
+    for (const [i, a] of RAIL_PALETTE.entries()) {
+      for (const b of RAIL_PALETTE.slice(i + 1)) {
+        const gap = Math.abs(hue(a) - hue(b));
+        expect(Math.min(gap, 360 - gap), `${a} vs ${b}`).toBeGreaterThanOrEqual(30);
+      }
+    }
+  });
+
+  it('never returns a red or a gray', () => {
+    const redsAndGrays = ['#DC2626', '#EF4444', '#6B6965', '#94A3B8', '#64748B'];
+    const reachable = new Set(Array.from({ length: 500 }, (_, i) => phaseColor(`phase-${i}`)));
+    expect(reachable.size).toBe(RAIL_PALETTE.length);
+    for (const color of reachable) expect(redsAndGrays).not.toContain(color);
+  });
+
   it('is deterministic for a given id', () => {
     expect(phaseColor('design')).toBe(phaseColor('design'));
     expect(phaseColor('a-uuid-1234')).toBe(phaseColor('a-uuid-1234'));
@@ -29,7 +57,7 @@ describe('phaseColor', () => {
 
   it('always returns a member of the rail palette', () => {
     for (const id of ['design', 'build', 'test', 'release', '', 'x', 'phase-42']) {
-      expect(PALETTE).toContain(phaseColor(id));
+      expect(RAIL_PALETTE).toContain(phaseColor(id));
     }
   });
 
@@ -38,7 +66,7 @@ describe('phaseColor', () => {
   });
 
   it('handles the empty string (hash 0 → first palette entry)', () => {
-    expect(phaseColor('')).toBe(PALETTE[0]);
+    expect(phaseColor('')).toBe(RAIL_PALETTE[0]);
   });
 
   it('spreads distinct ids across more than one palette entry', () => {
