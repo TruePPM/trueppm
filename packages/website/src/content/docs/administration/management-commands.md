@@ -281,6 +281,12 @@ python manage.py seed_capacity --reset
 | `--reset` | Delete the existing capacity program's projects first, leaving all other data alone |
 | `--member-email <EMAIL>` | Also grant an **existing** user `Owner` on every created project, so a harness that authenticates as some other seeded account can read the fixture. Fails if no such user exists — it never creates one |
 
+Every seeded task carries a `planned_start` equal to its project's start date (a
+start-no-earlier-than floor, so the Schedule draws bars and CPM still places each task),
+and a repeated predecessor/successor pair is skipped rather than emitted twice. Capacity
+results recorded before this change used the earlier fixture, which set no start on any
+task and could contain repeated pairs.
+
 Reach for `--member-email` when the thing measuring the fixture signs in as somebody
 other than `capacity@trueppm.local`. Project reads are membership-scoped, so without a
 membership row the caller gets a `200` with an empty page and silently measures nothing.

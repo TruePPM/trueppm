@@ -390,8 +390,10 @@ class Command(BaseCommand):
         the engine refuses a graph that declares two relationships for one pair
         (``InvalidScheduleInput``), so a cross-link that repeats a spine edge
         made the whole fixture unschedulable and no CPM run could ever populate
-        its dates. The rng is still drawn for a skipped link, so the rest of the
-        graph is identical to before for a given seed.
+        its dates. The rng is still drawn for a skipped link, so every other edge
+        is unchanged for a given seed; but a link that previously repeated an
+        earlier pair is now absent, so a graph that held a duplicate has fewer
+        edges than before (and than ``edge_ratio`` targets).
         """
         edges: list[Dependency] = []
         if len(tasks) < 2:

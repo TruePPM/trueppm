@@ -35,6 +35,8 @@ tree, and seeding is not a measured path.
 
 `CAPACITY_FULL_LOAD_PAGINATION` selects how `full_project_load` walks the task list: `keyset` (default) or `offset` for the old page-number walk. The figures published in `administration/sizing.md` were taken with `offset`.
 
+`seed_capacity` now sets `planned_start` to the project start on every task and skips a repeated predecessor/successor pair. Capacity results recorded before this change used the earlier fixture, which set no start on any task and could contain repeated pairs.
+
 ## Running it
 
 ```bash

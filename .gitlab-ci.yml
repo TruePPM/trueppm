@@ -4336,6 +4336,7 @@ web:schedule-bench:
   # across runs. Size via BENCH_TASKS; payload via BENCH_PAYLOAD (`slim` needs
   # BENCH_SLIM_PARAM, which does not exist until #3382 ships).
   stage: test
+  timeout: 45m
   allow_failure: true
   image: $CI_REGISTRY_IMAGE/ci-integration:$PLAYWRIGHT_BASE_TAG
   needs:
