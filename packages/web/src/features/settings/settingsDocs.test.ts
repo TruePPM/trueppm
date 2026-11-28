@@ -93,7 +93,13 @@ const NAV_BY_SCOPE: Record<SettingsScope, string[]> = {
   // non-admin can reach still needs a help entry, and the orphan check below must
   // not read the member rail's ids as leftovers.
   project: [
-    ...navSectionIds(buildProjectSettingsNav({ showTeamTab: true, iterationSingular: 'Sprint' })),
+    ...navSectionIds(
+      buildProjectSettingsNav({
+        showTeamTab: true,
+        iterationSingular: 'Sprint',
+        canExportSchedule: true,
+      }),
+    ),
     ...navSectionIds(buildProjectSettingsMemberNav()),
     // Not nav rows: the three former sections "How this team works" absorbed
     // (#2969). Each is still a rendered "Learn more" link on that page, so it is

@@ -23,7 +23,7 @@ const FIXTURE_ME = {
   email: 'sam@example.com',
 };
 
-async function setup(page: Page, myRole: number) {
+async function setup(page: Page, myRole: number | null, meExtra: Record<string, unknown> = {}) {
   await page.addInitScript(() => {
     localStorage.setItem(
       'trueppm-auth',
@@ -46,7 +46,11 @@ async function setup(page: Page, myRole: number) {
   };
   await setupCatchAll(page);
   await page.route('**/api/v1/auth/me/', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: pj(FIXTURE_ME) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({ ...FIXTURE_ME, ...meExtra }),
+    }),
   );
   await page.route('**/api/v1/edition/', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: pj({ edition: 'community' }) }),
@@ -112,7 +116,9 @@ test.describe('Project Diagnostics: schedule export for a bug report', () => {
         status: 429,
         contentType: 'application/json',
         headers: { 'Retry-After': '42' },
-        body: JSON.stringify({ detail: 'Request was throttled. Expected available in 42 seconds.' }),
+        body: JSON.stringify({
+          detail: 'Request was throttled. Expected available in 42 seconds.',
+        }),
       }),
     );
     await page.goto(`/projects/${PROJECT_ID}/settings#diagnostics`);
@@ -135,4 +141,14 @@ test.describe('Project Diagnostics: schedule export for a bug report', () => {
       await expect(page.getByRole('button', { name: 'Diagnostics' })).toHaveCount(0);
     });
   }
+
+  test('a workspace admin who is not a project member sees no Diagnostics (server 403s non-members)', async ({
+    page,
+  }) => {
+    await setup(page, null, { workspace_role: 300, can_access_admin_settings: true });
+    await page.goto(`/projects/${PROJECT_ID}/settings`);
+    await expect(page.getByRole('button', { name: 'General' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Diagnostics' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Download schedule file' })).toHaveCount(0);
+  });
 });

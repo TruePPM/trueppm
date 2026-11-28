@@ -81,16 +81,14 @@ describe('project settings — member view', () => {
     expect(ids).toEqual(['template-divergence', 'diagnostics']);
   });
 
-  it('gates the export on Scheduler or above, or a workspace admin', () => {
-    const f = (myRole: number | null | undefined, isWorkspaceAdmin = false) =>
-      canExportScheduleForBugReport({ myRole, isWorkspaceAdmin });
+  it('gates the export on Scheduler or above on THIS project, with no workspace-admin bypass', () => {
+    const f = (myRole: number | null | undefined) => canExportScheduleForBugReport({ myRole });
     expect(f(200)).toBe(true);
     expect(f(300)).toBe(true);
     expect(f(100)).toBe(false);
     expect(f(1)).toBe(false);
     expect(f(null)).toBe(false);
     expect(f(undefined)).toBe(false);
-    expect(f(null, true)).toBe(true);
   });
 
   it('uses the same section id as the admin rail, so one anchor serves both', () => {
@@ -193,6 +191,16 @@ describe('project settings — member view', () => {
 
       mockProject.data = { name: 'M', my_role: 100 };
       renderPage();
+      expect(screen.queryByText('Diagnostics')).toBeNull();
+      expect(screen.queryByText('diagnostics stub')).toBeNull();
+    });
+
+    it('withholds Diagnostics from a workspace admin who is not a project member (#5197)', () => {
+      mockUser.user = { can_access_admin_settings: true };
+      mockWs.isAdmin = true;
+      mockProject.data = { name: 'W', my_role: null };
+      renderPage();
+      expect(screen.getAllByText('How this team works').length).toBeGreaterThan(0);
       expect(screen.queryByText('Diagnostics')).toBeNull();
       expect(screen.queryByText('diagnostics stub')).toBeNull();
     });

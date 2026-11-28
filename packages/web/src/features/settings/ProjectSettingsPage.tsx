@@ -182,16 +182,15 @@ export function shouldShowProjectMemberRail(rail: ProjectSettingsRail): boolean 
 
 /**
  * May this caller download the redacted schedule export (#5197)? Scheduler or above on THIS
- * project, or a workspace admin. Pessimistic on an unknown role: an affordance that 403s
- * is worse than a beat of absence. The server (`IsProjectScheduler`) stays the authority.
+ * project, and nothing else: the server's `IsProjectScheduler` is a pure ProjectMembership
+ * lookup with no workspace-admin bypass, so a non-member admin would be shown a button
+ * the server refuses. Pessimistic on an unknown role: an affordance that 403s is worse
+ * than a beat of absence.
  */
 export function canExportScheduleForBugReport(input: {
   myRole: number | null | undefined;
-  isWorkspaceAdmin: boolean | null | undefined;
 }): boolean {
-  return (
-    input.isWorkspaceAdmin === true || (input.myRole != null && input.myRole >= ROLE_SCHEDULER)
-  );
+  return input.myRole != null && input.myRole >= ROLE_SCHEDULER;
 }
 
 const DIAGNOSTICS_NAV_ITEM = {
@@ -236,9 +235,11 @@ export function buildProjectSettingsMemberNav(
 export function buildProjectSettingsNav({
   showTeamTab,
   iterationSingular,
+  canExportSchedule = false,
 }: {
   showTeamTab: boolean;
   iterationSingular: string;
+  canExportSchedule?: boolean;
 }): SettingsNavGroup[] {
   return [
     {
@@ -419,7 +420,7 @@ export function buildProjectSettingsNav({
             </NavIcon>
           ),
         },
-        DIAGNOSTICS_NAV_ITEM,
+        ...(canExportSchedule ? [DIAGNOSTICS_NAV_ITEM] : []),
       ],
     },
     {
@@ -501,11 +502,10 @@ export function ProjectSettingsPage() {
 
   const canExportSchedule = canExportScheduleForBugReport({
     myRole: project?.my_role,
-    isWorkspaceAdmin,
   });
   const navGroups: SettingsNavGroup[] = memberView
     ? buildProjectSettingsMemberNav({ canExportSchedule })
-    : buildProjectSettingsNav({ showTeamTab, iterationSingular });
+    : buildProjectSettingsNav({ showTeamTab, iterationSingular, canExportSchedule });
 
   if (memberView) {
     return (
@@ -637,9 +637,11 @@ export function ProjectSettingsPage() {
       <SettingsSection id="notifications">
         <ProjectNotificationsPage />
       </SettingsSection>
-      <SettingsSection id="diagnostics">
-        <ProjectDiagnosticsPage />
-      </SettingsSection>
+      {canExportSchedule && (
+        <SettingsSection id="diagnostics">
+          <ProjectDiagnosticsPage />
+        </SettingsSection>
+      )}
       <SettingsSection id="lifecycle">
         <ProjectArchivePage />
       </SettingsSection>
