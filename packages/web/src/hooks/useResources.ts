@@ -200,7 +200,12 @@ export function useDeactivateResource() {
       await apiClient.delete(`/resources/${id}/`);
       return id;
     },
-    onSuccess: () => {
+    onSuccess: (id) => {
+      // A person opened by link from beyond the first page is rendered from this
+      // entry, and the detail endpoint 404s once deactivated — patch, don't refetch.
+      queryClient.setQueryData<OrgResource>(['org-resource', id], (old) =>
+        old ? { ...old, isDeleted: true } : old,
+      );
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
     },
   });

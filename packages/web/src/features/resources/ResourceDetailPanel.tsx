@@ -221,7 +221,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
                       onClick={() => removeSkill.mutate(rs.id)}
                       /* Standalone chip-remove button: focus: not focus-visible: — Firefox/Safari
                          skip :focus-visible on pointer focus (rule 214). Inputs above keep focus-visible:. */
-                      className="ml-0.5 text-neutral-text-disabled hover:text-semantic-critical
+                      className="ml-0.5 text-neutral-text-secondary hover:text-semantic-critical
                         focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
                     >
                       <svg

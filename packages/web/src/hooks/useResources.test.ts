@@ -436,6 +436,22 @@ describe('useDeactivateResource', () => {
     await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
   });
 
+  it('marks a person fetched by id as deactivated without refetching them', async () => {
+    getMock.mockResolvedValueOnce({ data: apiResource({ id: 'res-7', is_deleted: false }) });
+    deleteMock.mockResolvedValueOnce({ data: null });
+
+    const { result } = renderHook(
+      () => ({ one: useResource('res-7'), deactivate: useDeactivateResource() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.one.data?.isDeleted).toBe(false));
+
+    await result.current.deactivate.mutateAsync('res-7');
+
+    await waitFor(() => expect(result.current.one.data?.isDeleted).toBe(true));
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+
   it('does not refetch when the delete is rejected', async () => {
     getMock.mockResolvedValue(page([]));
     deleteMock.mockRejectedValueOnce(new Error('forbidden'));

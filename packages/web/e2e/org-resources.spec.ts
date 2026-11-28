@@ -129,6 +129,13 @@ async function mockResourceRoutes(
         return route.fulfill({ json: paginated(FIXTURE_RESOURCES_WITH_DEACTIVATED) });
       }
       const active = [...resources, ...created].filter((r) => !deletedIds.has(r.id));
+      const id = /\/resources\/([^/]+)\/$/.exec(url.pathname)?.[1];
+      if (id) {
+        const found = active.find((r) => r.id === id);
+        return found
+          ? route.fulfill({ json: found })
+          : route.fulfill({ status: 404, json: { detail: 'Not found.' } });
+      }
       return route.fulfill({ json: paginated(active) });
     }
     if (route.request().method() === 'POST' && url.pathname.endsWith('/restore/')) {
@@ -481,7 +488,7 @@ test('no truncation cue when every person is loaded', async ({ page }) => {
   await expect(page.getByText(/Showing \d+ of \d+ people/)).toHaveCount(0);
 });
 
-test('a stale ?person= falls back to the first person and rewrites the URL', async ({ page }) => {
+test('a stale ?person= falls back to the first person and drops the param', async ({ page }) => {
   await mockResourceRoutes(page);
   await seedAuthAndNavigate(page, '/resources?person=nonexistent');
 
@@ -489,7 +496,7 @@ test('a stale ?person= falls back to the first person and rewrites the URL', asy
     'aria-pressed',
     'true',
   );
-  await expect(page).toHaveURL(/[?&]person=res-1/);
+  await expect(page).not.toHaveURL(/[?&]person=/);
 });
 
 test('a plain /resources load auto-selects the first person', async ({ page }) => {
@@ -500,7 +507,7 @@ test('a plain /resources load auto-selects the first person', async ({ page }) =
     'aria-pressed',
     'true',
   );
-  await expect(page).toHaveURL(/[?&]person=res-1/);
+  await expect(page).not.toHaveURL(/[?&]person=/);
 });
 
 test('a search that excludes the selected person does not reselect or rewrite the URL', async ({
@@ -529,16 +536,36 @@ test('a search that excludes the selected person does not reselect or rewrite th
 
 test('canceling "Add resource" restores a selection', async ({ page }) => {
   await mockResourceRoutes(page);
-  await seedAuthAndNavigate(page, '/resources');
-  await expect(page).toHaveURL(/[?&]person=res-1/);
+  await seedAuthAndNavigate(page, '/resources?person=res-2');
+  await expect(page.getByRole('button', { name: /bob carter/i })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 
   await page.getByRole('button', { name: '+ Add resource' }).click();
   await expect(page).not.toHaveURL(/[?&]person=/);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-  await expect(page).toHaveURL(/[?&]person=res-1/);
   await expect(page.getByRole('button', { name: /alice nguyen/i })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
+  await expect(page).not.toHaveURL(/[?&]person=/);
+});
+
+test('on mobile a ?person= link opens the detail, a plain load and reload show the list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockResourceRoutes(page);
+  await seedAuthAndNavigate(page, '/resources?person=res-2');
+
+  await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Name')).toHaveValue('Bob Carter');
+
+  await page.goto('/resources');
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]person=/);
 });

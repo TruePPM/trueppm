@@ -33,6 +33,16 @@ function roleIsDenied(roleLoading: boolean, roleError: boolean, role: number | n
 }
 
 /**
+ * YYYY-MM-DD from a date's LOCAL Y/M/D parts. `toISOString()` would serialize the
+ * instant in UTC, which is the previous day for local midnight east of UTC.
+ */
+function localIsoDate(date: Date): string {
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${mm}-${dd}`;
+}
+
+/**
  * ISO calendar date (YYYY-MM-DD) of the Monday of the current week, in the
  * viewer's LOCAL calendar. Built from local Y/M/D parts: `toISOString()` would
  * serialize the instant in UTC, so an evening user east of UTC would open the
@@ -41,9 +51,7 @@ function roleIsDenied(roleLoading: boolean, roleError: boolean, role: number | n
 export function currentWeekMonday(now: Date = new Date()): string {
   const diff = now.getDay() === 0 ? -6 : 1 - now.getDay(); // getDay: 0=Sun
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
-  const mm = String(monday.getMonth() + 1).padStart(2, '0');
-  const dd = String(monday.getDate()).padStart(2, '0');
-  return `${monday.getFullYear()}-${mm}-${dd}`;
+  return localIsoDate(monday);
 }
 
 /** Format an ISO week label into a display string, e.g. "W18" → "W18". */
@@ -201,7 +209,7 @@ export function HeatmapPage() {
   function shiftWeeks(direction: -1 | 1) {
     const date = new Date(weekStart + 'T00:00:00');
     date.setDate(date.getDate() + direction * 7);
-    setWeekStart(date.toISOString().slice(0, 10));
+    setWeekStart(localIsoDate(date));
   }
 
   function cycleGroupBy() {

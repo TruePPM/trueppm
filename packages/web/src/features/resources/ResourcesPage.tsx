@@ -8,7 +8,8 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
-import { useResources } from '@/hooks/useResources';
+import { isAxiosError } from 'axios';
+import { useResource, useResources } from '@/hooks/useResources';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { ResourceList, ResourceListSkeleton } from './ResourceList';
@@ -35,9 +36,13 @@ export function ResourcesPage() {
   // Fails closed while /auth/me is loading or absent, matching the server's floor.
   const { user } = useCurrentUser();
   const canSeeDeactivated = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
-  const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('person'));
+  const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('person') || null);
   const [mode, setMode] = useState<'view' | 'create'>('view');
-  const [mobileShowDetail, setMobileShowDetail] = useState(false);
+  // An incoming `?person=` opens the detail on mobile too; a plain load shows the list.
+  const [mobileShowDetail, setMobileShowDetail] = useState(() => !!searchParams.get('person'));
+  // A linked person absent from the first page of the list, fetched by id.
+  const [linkedId, setLinkedId] = useState<string | null>(null);
+  const linked = useResource(linkedId);
 
   const { data: resources = [], count, isLoading, error } = useResources({ search, includeDeleted: showDeactivated });
 
@@ -45,28 +50,42 @@ export function ResourcesPage() {
   // must not be mistaken for a stale id by the fallback below.
   const createdIdRef = useRef<string | null>(null);
 
-  // One-shot: the stale-id fallback applies only when the list first arrives. Later list
+  // One-shot: selection is resolved only when the list first arrives. Later list
   // changes (a search that excludes the person, "Show deactivated" turned off) must not
   // silently reselect someone else.
   const initialResolvedRef = useRef(false);
 
-  // Auto-select the first row on initial load, and fall back to it when `?person=`
-  // names someone not in the loaded list (a stale link, or a person beyond the page).
-  // The fallback rewrites the param so the URL never names a person the pane isn't showing.
+  // On initial load, select the first row when the URL names nobody. A `?person=` absent
+  // from the list may just be beyond the first page, so it is looked up by id. Neither
+  // path writes the param: a plain load followed by a reload must still be a plain load.
   useEffect(() => {
     if (createdIdRef.current && resources.some((r) => r.id === createdIdRef.current)) {
       createdIdRef.current = null;
     }
     if (mode !== 'view' || isLoading || resources.length === 0 || initialResolvedRef.current) return;
     initialResolvedRef.current = true;
-    const known = selectedId !== null && resources.some((r) => r.id === selectedId);
-    if (known || (selectedId !== null && selectedId === createdIdRef.current)) return;
-    setSelectedId(resources[0].id);
-    writePerson(resources[0].id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- writePerson only wraps setSearchParams
+    if (selectedId === null) setSelectedId(resources[0].id);
+    else if (!resources.some((r) => r.id === selectedId) && selectedId !== createdIdRef.current) {
+      setLinkedId(selectedId);
+    }
   }, [resources, selectedId, mode, isLoading]);
 
-  const selectedResource = resources.find((r) => r.id === selectedId) ?? null;
+  // Only a 404 means the link is stale (any other failure keeps it for a reload). Drop
+  // the param so that, on initial load, the URL does not name someone who does not exist.
+  const linkedNotFound =
+    !linked.data && isAxiosError(linked.error) && linked.error.response?.status === 404;
+  useEffect(() => {
+    if (!linkedNotFound || mode !== 'view' || selectedId !== linkedId) return;
+    setLinkedId(null);
+    setSelectedId(resources[0]?.id ?? null);
+    writePerson(null);
+    setMobileShowDetail(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- writePerson only wraps setSearchParams
+  }, [linkedNotFound, linkedId, selectedId, mode, resources]);
+
+  const selectedResource =
+    resources.find((r) => r.id === selectedId) ??
+    (selectedId !== null && selectedId === linkedId ? (linked.data ?? null) : null);
 
   // Selection lives in the URL (`?person=`) so a person is linkable and survives
   // reload. `replace` keeps Back from stepping through every row click.
@@ -106,11 +125,11 @@ export function ResourcesPage() {
   }
 
   // "Add resource" cleared the selection; the one-shot auto-select will not run
-  // again, so cancel restores the first row here.
+  // again, so cancel restores the first row here (without writing the param, like
+  // any auto-select).
   function handleCreateCancel() {
     const first = resources[0]?.id ?? null;
     setSelectedId(first);
-    writePerson(first);
     setMode('view');
     setMobileShowDetail(false);
   }

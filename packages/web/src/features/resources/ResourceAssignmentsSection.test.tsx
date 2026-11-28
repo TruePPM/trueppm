@@ -107,6 +107,19 @@ describe('ResourceAssignmentsSection (#2047)', () => {
     ).toHaveAttribute('href', '/projects/p1/resources/allocation');
   });
 
+  it('keeps a done task title readable, still struck through', () => {
+    mockUseCurrentUser.mockReturnValue({ user: { workspace_role: 300 } });
+    mockUseResourceAssignments.mockReturnValue(
+      query({ data: rows([{ taskName: 'Build', status: 'COMPLETE' }]) }),
+    );
+    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" />);
+
+    const title = screen.getByTitle('Build');
+    expect(title.className).toContain('line-through');
+    expect(title.className).toContain('text-neutral-text-secondary');
+    expect(title.className).not.toContain('text-neutral-text-disabled');
+  });
+
   it('shows an empty state for an admin with no assignments', () => {
     mockUseCurrentUser.mockReturnValue({ user: { workspace_role: 300 } });
     mockUseResourceAssignments.mockReturnValue(query({ data: [] }));

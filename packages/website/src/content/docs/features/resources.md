@@ -24,8 +24,9 @@ equivalent, `0.5` is half-time. Resources are Workspace-level: create them once 
 them across projects.
 
 Selecting a person in the catalog adds `?person=<id>` to the address, so a person can be
-linked and survives a reload; a link naming someone who is not in the loaded list opens the
-first person instead. When more people exist than one page returns, a line under the list
+linked and survives a reload, even when that person is beyond the first page of the list; on a
+phone the link opens their details directly. A link naming someone who no longer exists or is
+deactivated opens the list with the first person selected and drops `?person=`. When more people exist than one page returns, a line under the list
 reads "Showing N of M people" — search to narrow it.
 
 :::note[Ships in 0.5]

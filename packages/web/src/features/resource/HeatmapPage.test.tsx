@@ -597,3 +597,29 @@ describe('currentWeekMonday in a UTC+ zone (#2188)', () => {
     expect(currentWeekMonday(instant)).toBe('2026-03-09');
   });
 });
+
+describe('HeatmapPage — week navigation east of UTC (#2188)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('requests the exact adjacent Mondays in Europe/Berlin', async () => {
+    vi.stubEnv('TZ', 'Europe/Berlin');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-11T12:00:00Z')); // Wed of the week of 9 Mar
+    expect(new Date().getTimezoneOffset()).toBe(-60); // guard: the zone override took effect
+    projectIdMock.mockReturnValue('p1');
+    heatmapMock.mockReturnValue(loadingHeatmap);
+    summaryMock.mockReturnValue(loadingSummary);
+    roleMock.mockReturnValue({ role: ROLE_SCHEDULER, isLoading: false });
+    renderWithProvidersAndRouter(<HeatmapPage />);
+    expect(lastHeatmapArgs()[1]).toBe('2026-03-09');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next week' }));
+    expect(lastHeatmapArgs()[1]).toBe('2026-03-16');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Previous week' }));
+    expect(lastHeatmapArgs()[1]).toBe('2026-03-09');
+  });
+});
