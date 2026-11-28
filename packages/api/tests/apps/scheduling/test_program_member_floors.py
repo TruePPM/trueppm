@@ -229,6 +229,16 @@ def test_a_lagged_successor_of_a_start_held_milestone_matches_the_single_pass(
 
 
 @pytest.mark.django_db
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Known residual of #5178, tracked in #5204: a task marked complete with no "
+        "recorded actuals is laid back to finish on its project's data date by the single pass "
+        "(#4539), which reads the engine-level status_date; the merged program "
+        "project carries none. Exact parity needs a per-member data-date anchor in "
+        "the engine (engine-first)."
+    ),
+)
 def test_a_completed_task_without_actuals_matches_the_single_pass(calendar: Calendar) -> None:
     t = _fixture(calendar)
     done = Task.objects.create(
