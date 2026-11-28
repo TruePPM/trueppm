@@ -220,6 +220,9 @@ them. Turn the preview flag off to use them:
 - Display options for where task names sit on the bar (**name placement**),
   **progress pills** and **sprint bands**.
 
+The redesigned toolbar will keep the page's actions, gathered into one overflow
+menu.
+
 ### Not in the redesigned Schedule page yet
 
 These are not part of the redesigned page yet, and no release is promised for any of them, and the two below are tracked in [#5200](https://gitlab.com/trueppm/trueppm/-/issues/5200):

@@ -492,7 +492,7 @@ options on purpose. They will be revisited only if users ask for them:
 - Schedule: Focus mode, CP only, task-name placement, progress pills and sprint
   bands. See
   [Removed from the redesigned Schedule page](/features/schedule/#removed-from-the-redesigned-page).
-- Board: saved views, grouping, density, the standup and activity panels, and the
+- Board: saved views, epic grouping, density, the standup and activity panels, and the
   card popover. See
   [Removed from the redesigned board](/features/board/#removed-from-the-redesigned-board-on-purpose).
 
