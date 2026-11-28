@@ -198,6 +198,12 @@ The most recent result is also available without re-running the simulation:
 GET /api/v1/projects/<project_id>/monte-carlo/latest/
 ```
 
+::::note[Ships in 0.5]
+In 0.4 and earlier, a run from any project member replaces the latest result.
+::::
+
+Only a **Scheduler** or above can replace the project's latest forecast, and only with a run of at least 100 simulations. Everyone from Viewer up can still run a simulation and receive the result, but a Viewer's or Member's run, or any run of fewer than 100 simulations, is returned to the caller and is not stored: the latest forecast other members read is unchanged. The **Run** and **Rerun** controls are shown only to a Scheduler or above; a Viewer or Member sees a note saying so where the control would be. The `POST` always answers `202` with a task-run id; `stored_as_latest` is on the finished task run's `result_summary`, and when it is `false` the caller's own forecast is in `result_summary.result` (read it with `GET /projects/<project_id>/task-runs/<id>/`). That result is not broadcast to other members. A project whose operator caps (`MC_SIMULATION_CAP`, or `MC_CELL_CAP` divided by the project's task count) admit fewer than 100 runs lowers the minimum to that admitted count, so a default Scheduler run on such a project is stored and `latest/` keeps serving it after the 24 hour cache entry expires.
+
 ## Which forecast a project headlines
 
 ::::note[Ships in 0.5]
@@ -230,7 +236,8 @@ weeks ago, now it's Aug 28." Each recorded run carries its P50/P80/P95 as of tha
 moment, so the history is a true before/after, not just the latest snapshot.
 
 Since **0.4**, a run is recorded only when it is triggered by a **Scheduler** or
-above — the members who own the schedule. Everyone from Viewer up can still run
+above — the members who own the schedule — and, from 0.5, only when it also meets
+the minimum run count (100 simulations, or fewer when an operator cap admits fewer). Everyone from Viewer up can still run
 the forecast and read the result and the drift history; their runs simply do not
 add a history row. This keeps the drift timeline a signal about deliberate
 re-planning rather than a log of every incidental read, and prevents a

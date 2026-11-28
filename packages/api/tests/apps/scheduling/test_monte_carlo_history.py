@@ -18,6 +18,11 @@ from rest_framework.test import APIClient
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Project, Task
 from trueppm_api.apps.scheduling.models import MonteCarloRun
+from trueppm_api.apps.scheduling.views import (
+    MC_LATEST_MIN_RUNS,
+    mc_latest_cache_key,
+    mc_latest_read_floor,
+)
 
 User = get_user_model()
 
@@ -137,8 +142,8 @@ class TestPersistOnRun:
     def test_each_run_appends_a_row(
         self, admin_client: APIClient, project: Project, pert_task: Task
     ) -> None:
-        admin_client.post(run_url(project.pk), {"n_simulations": 50}, format="json")
-        admin_client.post(run_url(project.pk), {"n_simulations": 50}, format="json")
+        admin_client.post(run_url(project.pk), {"n_simulations": 100}, format="json")
+        admin_client.post(run_url(project.pk), {"n_simulations": 100}, format="json")
         assert MonteCarloRun.objects.filter(project=project).count() == 2
 
     def test_scheduler_run_persists_a_row(
@@ -151,7 +156,7 @@ class TestPersistOnRun:
         # Scheduler is the write floor (#1502): a Scheduler holds schedule
         # authority, so their run is attributed and retained — the persistence
         # gate is role >= SCHEDULER, not a hardcoded Admin/Owner check.
-        res = scheduler_client.post(run_url(project.pk), {"n_simulations": 50}, format="json")
+        res = scheduler_client.post(run_url(project.pk), {"n_simulations": 100}, format="json")
         assert res.status_code == 200
         assert "run_id" in res.json()
         runs = MonteCarloRun.objects.filter(project=project)
@@ -165,12 +170,15 @@ class TestPersistOnRun:
         # #1502: a Member may read the forecast but holds no schedule authority, so
         # no attributed history row is written. The read succeeds in full — the
         # record does not — so the response omits run_id.
-        res = member_client.post(run_url(project.pk), {"n_simulations": 50}, format="json")
-        assert res.status_code == 200
+        res = member_client.post(run_url(project.pk), {"n_simulations": 100}, format="json")
+        assert res.status_code == 200, res.content
         body = res.json()
         assert "last_run_at" in body  # the full computed forecast is still returned
         assert "run_id" not in body
+        assert body["stored_as_latest"] is False
         assert MonteCarloRun.objects.filter(project=project).count() == 0
+        # ...and the shared latest forecast other members read is untouched (#5181).
+        assert cache.get(mc_latest_cache_key(project.pk)) is None
 
     def test_viewer_run_returns_forecast_but_persists_no_row(
         self, viewer_client: APIClient, project: Project, pert_task: Task
@@ -178,10 +186,113 @@ class TestPersistOnRun:
         # #1502 root case: a Viewer (role 0) POSTing repeatedly to grow history and
         # pollute drift attribution over a schedule they cannot own. Read stays open;
         # the write is gated, so no row and no run_id.
-        res = viewer_client.post(run_url(project.pk), {"n_simulations": 50}, format="json")
+        res = viewer_client.post(run_url(project.pk), {"n_simulations": 100}, format="json")
         assert res.status_code == 200
         assert "run_id" not in res.json()
+        assert res.json()["stored_as_latest"] is False
         assert MonteCarloRun.objects.filter(project=project).count() == 0
+        assert cache.get(mc_latest_cache_key(project.pk)) is None
+
+    def test_scheduler_run_below_the_minimum_is_not_the_shared_latest(
+        self, scheduler_client: APIClient, project: Project, pert_task: Task
+    ) -> None:
+        # #5181: a one-run result reports P50 = P80 = P95 and must never be served as
+        # the project's forecast, neither from the cache nor from the history fallback.
+        res = scheduler_client.post(run_url(project.pk), {"n_simulations": 1}, format="json")
+        assert res.status_code == 200
+        assert res.json()["stored_as_latest"] is False
+        assert cache.get(mc_latest_cache_key(project.pk)) is None
+        assert MonteCarloRun.objects.filter(project=project).count() == 0
+        assert (
+            scheduler_client.get(f"/api/v1/projects/{project.pk}/monte-carlo/latest/").status_code
+            == 404
+        )
+
+    def test_scheduler_run_at_the_minimum_is_the_shared_latest(
+        self, scheduler_client: APIClient, project: Project, pert_task: Task
+    ) -> None:
+        res = scheduler_client.post(
+            run_url(project.pk), {"n_simulations": MC_LATEST_MIN_RUNS}, format="json"
+        )
+        assert res.status_code == 200
+        assert res.json()["stored_as_latest"] is True
+        assert cache.get(mc_latest_cache_key(project.pk)) is not None
+
+    def test_scheduler_run_one_below_the_minimum_is_not_stored(
+        self, scheduler_client: APIClient, project: Project, pert_task: Task
+    ) -> None:
+        res = scheduler_client.post(
+            run_url(project.pk), {"n_simulations": MC_LATEST_MIN_RUNS - 1}, format="json"
+        )
+        assert res.status_code == 200
+        assert res.json()["stored_as_latest"] is False
+        assert cache.get(mc_latest_cache_key(project.pk)) is None
+        assert MonteCarloRun.objects.filter(project=project).count() == 0
+
+    def test_default_scheduler_run_stores_under_an_operator_cap_below_the_minimum(
+        self, scheduler_client: APIClient, project: Project, pert_task: Task, settings: object
+    ) -> None:
+        # An operator cap under MC_LATEST_MIN_RUNS must not make every run unstorable:
+        # the effective minimum is lowered to what the server admits.
+        settings.MC_SIMULATION_CAP = 50  # type: ignore[attr-defined]
+        res = scheduler_client.post(run_url(project.pk), {}, format="json")
+        assert res.status_code == 200
+        assert res.json()["n_simulations"] == 50
+        assert res.json()["stored_as_latest"] is True
+        assert cache.get(mc_latest_cache_key(project.pk)) is not None
+
+    def test_latest_fallback_ignores_a_sub_minimum_run(
+        self, member_client: APIClient, project: Project
+    ) -> None:
+        # A pre-upgrade run below the minimum is never served as the latest forecast.
+        MonteCarloRun.objects.create(project=project, p80=date(2026, 6, 1), n_simulations=50)
+        assert member_client.get(latest_url(project.pk)).status_code == 404
+
+    def test_default_run_still_served_after_cache_expiry_under_a_lowered_cell_cap(
+        self, scheduler_client: APIClient, project: Project, pert_task: Task, settings: object
+    ) -> None:
+        # The write side lowers the minimum per project (here 60 admitted runs), so the
+        # read fallback must not apply the unlowered 100 or the stored run vanishes
+        # once the 24 h cache entry expires.
+        settings.MC_CELL_CAP = 60  # type: ignore[attr-defined]
+        res = scheduler_client.post(run_url(project.pk), {}, format="json")
+        assert res.status_code == 200
+        assert res.json()["n_simulations"] == 60
+        assert res.json()["stored_as_latest"] is True
+        cache.clear()
+        assert scheduler_client.get(latest_url(project.pk)).status_code == 200
+
+    def test_latest_fallback_serves_the_older_qualifying_run(
+        self, member_client: APIClient, project: Project
+    ) -> None:
+        good = MonteCarloRun.objects.create(
+            project=project, p80=date(2026, 6, 1), n_simulations=MC_LATEST_MIN_RUNS
+        )
+        MonteCarloRun.objects.filter(pk=good.pk).update(taken_at=timezone.now() - timedelta(days=2))
+        MonteCarloRun.objects.create(project=project, p80=date(2026, 7, 1), n_simulations=50)
+        res = member_client.get(latest_url(project.pk))
+        assert res.status_code == 200
+        assert res.json()["p80"] == "2026-06-01"
+
+    def test_a_cache_entry_under_the_retired_key_version_is_not_served(
+        self, member_client: APIClient, project: Project
+    ) -> None:
+        cache.set(f"mc_latest:v3:{project.pk}", {"p80": "2026-07-15"}, timeout=60)
+        assert member_client.get(latest_url(project.pk)).status_code == 404
+
+    def test_viewer_run_cannot_replace_the_scheduler_forecast(
+        self,
+        scheduler_client: APIClient,
+        viewer_client: APIClient,
+        project: Project,
+        pert_task: Task,
+    ) -> None:
+        scheduler_client.post(run_url(project.pk), {"n_simulations": 100}, format="json")
+        before = cache.get(mc_latest_cache_key(project.pk))
+        assert before is not None
+        res = viewer_client.post(run_url(project.pk), {"n_simulations": 1}, format="json")
+        assert res.status_code == 200
+        assert cache.get(mc_latest_cache_key(project.pk)) == before
 
 
 @pytest.mark.django_db
@@ -326,3 +437,33 @@ class TestRetentionPurge:
             MonteCarloRun.objects.create(project=project, p80=date(2026, 9, 1), n_simulations=10)
         _do_monte_carlo_run_purge()
         assert MonteCarloRun.objects.filter(project=project).count() == 5
+
+
+class TestMcLatestReadFloor:
+    """``mc_latest_read_floor()``: the smallest write-side minimum any project can use."""
+
+    @staticmethod
+    def _caps(settings: object, sim: int | None, task: int | None, cell: int | None) -> None:
+        settings.MC_SIMULATION_CAP = sim  # type: ignore[attr-defined]
+        settings.MC_TASK_CAP = task  # type: ignore[attr-defined]
+        settings.MC_CELL_CAP = cell  # type: ignore[attr-defined]
+
+    def test_default_caps_leave_the_minimum(self, settings: object) -> None:
+        self._caps(settings, 1000, 500, 1_000_000)
+        assert mc_latest_read_floor() == MC_LATEST_MIN_RUNS == 100
+
+    def test_lowered_simulation_cap_lowers_the_floor(self, settings: object) -> None:
+        self._caps(settings, 50, 500, 1_000_000)
+        assert mc_latest_read_floor() == 50
+
+    def test_lowered_cell_cap_divided_by_task_cap(self, settings: object) -> None:
+        self._caps(settings, 1000, 1000, 40_000)
+        assert mc_latest_read_floor() == 40
+
+    def test_cell_cap_with_unbounded_task_cap_is_one(self, settings: object) -> None:
+        self._caps(settings, 1000, None, 1_000_000)
+        assert mc_latest_read_floor() == 1
+
+    def test_all_caps_unbounded_leaves_the_minimum(self, settings: object) -> None:
+        self._caps(settings, None, None, None)
+        assert mc_latest_read_floor() == 100

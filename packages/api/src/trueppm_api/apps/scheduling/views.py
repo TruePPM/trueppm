@@ -84,6 +84,7 @@ from trueppm_api.apps.scheduling.mc_admission import (
     admit_runs,
     busy_response,
     is_time_exceeded,
+    max_runs_for,
     mc_deadline_kwargs,
     simulation_slot,
     time_exceeded_response,
@@ -152,7 +153,54 @@ logger = logging.getLogger(__name__)
 #
 # v3 (#4204): percentiles are ordered by working-time finish and every delta is
 # measured in working time; a v2 entry's `delta_vs_cpm` diffed shown days.
-MC_LATEST_CACHE_VERSION = 3
+#
+# v4 (#5181): only Scheduler+ runs of at least MC_LATEST_MIN_RUNS simulations may
+# write the entry; a v3 entry may have been written by a Member or by a sub-minimum
+# run, so it is retired rather than served.
+MC_LATEST_CACHE_VERSION = 4
+
+
+# Smallest run count whose result may become the project's shared latest forecast.
+# Below it the P50/P80/P95 order statistics collapse toward one another (a single run
+# reports P50 = P80 = P95), so the band would present false precision to every member.
+# Runs under the minimum are still computed and returned to the caller. It sits below
+# the server default (MC_SIMULATION_CAP, 1,000) so ordinary use is unaffected.
+MC_LATEST_MIN_RUNS = 100
+
+
+def mc_latest_min_runs(n_tasks: int) -> int:
+    """Effective minimum run count for a result to become the shared latest forecast.
+
+    ``MC_LATEST_MIN_RUNS``, lowered to the most runs the server admits for a network
+    of ``n_tasks`` (computed by the helper that clamps ``n_simulations``) so an
+    operator cap below the minimum cannot make every run unstorable.
+    """
+    admitted = max_runs_for(n_tasks)
+    return MC_LATEST_MIN_RUNS if admitted is None else min(MC_LATEST_MIN_RUNS, admitted)
+
+
+def mc_latest_read_floor() -> int:
+    """Lowest storable run count across every project the server can admit.
+
+    Read paths do not know the network size, and the write side lowers the minimum
+    per project (``mc_latest_min_runs(n_tasks)``). A read filter must therefore sit at
+    or below the smallest value the write side can ever use, or a stored default run
+    on a large project disappears from the read. The cell cap divided by the task cap
+    is that smallest admission (1 when a cell cap is set but the task cap is
+    unbounded); the cost is that a pre-upgrade sub-minimum row on a
+    project that qualifies for a lower write-side minimum is also served.
+    """
+    floor = MC_LATEST_MIN_RUNS
+    sim_cap: int | None = settings.MC_SIMULATION_CAP
+    cell_cap: int | None = getattr(settings, "MC_CELL_CAP", None)
+    task_cap: int | None = settings.MC_TASK_CAP
+    if sim_cap is not None:
+        floor = min(floor, sim_cap)
+    if cell_cap is not None:
+        # With no task cap a project can be arbitrarily large, so the cell cap can
+        # admit as few as one run; the floor must then sit at 1.
+        floor = min(floor, cell_cap // task_cap if task_cap else 1)
+    return max(floor, 1)
 
 
 def mc_latest_cache_key(pk: object) -> str:
@@ -563,8 +611,8 @@ def _persist_mc_run_if_authorized(
     author and grows the retained-run set (#1502). Gating the read at Member and the
     write at Scheduler stops a Viewer/Member from spamming ``run_monte_carlo`` to
     inflate history and pollute drift attribution over a schedule they cannot own. The
-    ``mc_latest`` cache is a per-project read cache, not per-user history, so it stays
-    refreshed for every caller — only the attributed row is gated here.
+    ``mc_latest`` cache is the shared forecast every member reads, so the caller gates it
+    the same way (see ``simulate_and_record_monte_carlo``).
 
     Best-effort: a write failure inside the service is logged and swallowed by
     ``record_monte_carlo_run``; ``result_dict`` gains ``run_id`` only when persistence
@@ -697,12 +745,15 @@ class MonteCarloRunThrottle(ScopedRateThrottle):
                 "The simulation was queued on a Celery worker (#2273). Body "
                 "{task_run_id, status, n_simulations}: poll GET "
                 "/projects/{pk}/task-runs/{task_run_id}/ until status is success or "
-                "failed. On success the result is the project's latest forecast — read "
+                "failed. On success a stored run is the project's latest forecast — read "
                 "it from GET /projects/{pk}/monte-carlo/latest/ (the same payload this "
                 "endpoint returned synchronously before #2273), and result_summary "
-                "carries {run_id, n_simulations, last_run_at}; run_id is null when the "
-                "caller is below Scheduler, which refreshes the forecast but records no "
-                "attributed history row (#1502). On failed, result_summary carries the "
+                "carries {run_id, n_simulations, last_run_at, stored_as_latest}; only a "
+                "Scheduler-or-above run of at least 100 simulations becomes the "
+                "project's latest forecast and gets a run_id. Any other run leaves the "
+                "latest forecast unchanged, has stored_as_latest false and run_id null "
+                "(#1502, #5181), and its own result is returned in result_summary.result "
+                "because latest/ does not hold it. On failed, result_summary carries the "
                 "refusal body below plus status_code (400 or 503), exactly as this "
                 "endpoint returned it before the move: a cyclic graph, MC_CELL_CAP, "
                 "the engine caps, a busy worker slot or the wall-clock budget."
@@ -1270,15 +1321,16 @@ def simulate_and_record_monte_carlo(
         "last_run_at": run_at.isoformat(),
         # The plan version this run was computed against (#3140), captured above
         # before the task set was read. Carried on the cache entry — not only on
-        # the persisted row below — because a run triggered by a *Member* refreshes
-        # the cache but persists no attributed row (#1502), so for those runs the
-        # cache entry is the only place this observation exists. Unlike the
-        # risk-premium family, this is not derivable at read time from anything.
+        # the persisted row below — because the cache entry is what readers serve
+        # for the first 24 hours and the row is only the fallback after it expires.
+        # Only a Scheduler+ run of at least the minimum writes either one (#5181).
+        # Unlike the risk-premium family, this is not derivable at read time from
+        # anything.
         "plan_version": plan_version,
         # The correctness epoch this run was computed under (#5064), carried on the
-        # cache entry for the same reason as `plan_version`: a Member's run exists only
-        # here. An entry written before #5064 has no key and reads as unknown on this
-        # axis, never as superseded.
+        # cache entry for the same reason as `plan_version`: it is the entry readers
+        # serve until the TTL. An entry written before #5064 has no key and reads as
+        # unknown on this axis, never as superseded.
         "engine_epoch": MC_ENGINE_EPOCH,
         # The data date this run was actually computed against (ADR-0132, #2638):
         # the project's explicit status_date, or today when unset. Carried on the
@@ -1287,14 +1339,21 @@ def simulate_and_record_monte_carlo(
         # row below so history stays re-derivable after the fact.
         "status_date": mc_status_date.isoformat(),
     }
-    cache.set(mc_latest_cache_key(pk), result_dict, timeout=86400)
+    # The shared latest forecast (cache entry AND history row, which the latest read
+    # falls back to) is written only for Scheduler+ callers, using the same role
+    # decision as the attributed history row (`persist`), and only for a run count at
+    # or above the effective minimum (`mc_latest_min_runs`). Anyone else still
+    # receives their own result.
+    store_as_latest = persist and mc_result.runs >= mc_latest_min_runs(len(graph.tasks))
+    if store_as_latest:
+        cache.set(mc_latest_cache_key(pk), result_dict, timeout=86400)
 
     # Persist a forecast-drift history row (ADR-0175, #961) only for Scheduler+
     # callers; the read is Member-level but the attributed write is not (#1502).
     _persist_mc_run_if_authorized(
         project,
         user=user,
-        persist=persist,
+        persist=store_as_latest,
         mc_result=mc_result,
         n_simulations=n_simulations,
         cpm_finish=cpm_finish,
@@ -1307,6 +1366,8 @@ def simulate_and_record_monte_carlo(
         plan_version=plan_version,
         cpm_finish_at_day_start=cpm_finish_at_day_start,
     )
+    # Not cached: tells the caller whether their run became the shared latest forecast.
+    result_dict["stored_as_latest"] = store_as_latest
     return result_dict
 
 
@@ -3201,9 +3262,9 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
 
         Reads the shared ``mc_latest`` cache first, falling back to the most recent
         persisted ``MonteCarloRun`` — the same order as ``MonteCarloLatestView``.
-        The cache-first read matters since #1502: a Member/Viewer-triggered run
-        refreshes the cache but persists no attributed row, and the derivation is
-        part of the open read surface, so it must see cache-only forecasts.
+        The cache-first read keeps the derivation on the same value the owner serves
+        for the first 24 hours; only a Scheduler+ run of at least the minimum writes
+        the cache or the row (#5181), so a lower role's result is never cited here.
         """
         # This endpoint exists so an agent can cite the *why* beside the value
         # (ADR-0218). A percentile whose run predates the current plan is a stale
