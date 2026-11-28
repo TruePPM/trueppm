@@ -82,10 +82,16 @@ def test_frozen_clear_nulls_output_outside_committed_set_in_chunks(
     assert backfill.frozen_clear_all_uncommitted_cpm_output(Task, Project) == 0
 
 
-def test_frozen_mc_latest_cache_key_matches_live_today() -> None:
+def test_frozen_mc_latest_cache_key_is_pinned_to_the_shape_sync_0008_bumps() -> None:
+    """The frozen key stays at v3 while the live key moves on (#5181 bumped it to v4).
+
+    sync.0008 bumps entries written under the v3 shape; following the live constant
+    would make the migration touch a different set of cache entries.
+    """
     from trueppm_api.apps.scheduling.views import mc_latest_cache_key
 
-    assert sync_backfill._frozen_mc_latest_cache_key("abc") == mc_latest_cache_key("abc")
+    assert sync_backfill._frozen_mc_latest_cache_key("abc") == "mc_latest:v3:abc"
+    assert mc_latest_cache_key("abc") != sync_backfill._frozen_mc_latest_cache_key("abc")
 
 
 @pytest.mark.django_db
@@ -102,16 +108,21 @@ def test_frozen_tombstone_floor_backfill_matches_live_today() -> None:
 
     cal = Calendar.objects.create(name="FrozenFloor")
     results = []
-    for fn, bump in (
-        (backfill_tombstone_floors, bump_cached_forecast_plan_versions),
+    from trueppm_api.apps.scheduling.views import mc_latest_cache_key
+
+    # Each copy bumps the cache key shape it was written for: the live function the
+    # current key, the frozen one the v3 key sync.0008 shipped against.
+    for fn, bump, key_for in (
+        (backfill_tombstone_floors, bump_cached_forecast_plan_versions, mc_latest_cache_key),
         (
             sync_backfill.frozen_backfill_tombstone_floors,
             sync_backfill.frozen_bump_cached_forecast_plan_versions,
+            sync_backfill._frozen_mc_latest_cache_key,
         ),
     ):
         project = Project.objects.create(name="F", start_date=date(2026, 1, 5), calendar=cal)
         Project.objects.filter(pk=project.pk).update(last_sync_version=5, tombstone_floor=0)
-        key = sync_backfill._frozen_mc_latest_cache_key(project.pk)
+        key = key_for(project.pk)
         cache.set(key, {"plan_version": 5}, 60)
         try:
             fn(Project, ProgramSyncSequence, MonteCarloRun)
