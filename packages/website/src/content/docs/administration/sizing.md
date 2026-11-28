@@ -47,7 +47,7 @@ A team of about 250 running a large program should look at [Profile B](#profile-
 
 - **Monte Carlo forecasts** (P50/P80/P95) run on projects of up to **5,000 tasks**.
 - **CSV and Excel import** takes up to **5,000 rows** per file.
-- The web app has **not yet been measured** in a browser on very large projects. See [#3832](https://gitlab.com/trueppm/trueppm/-/issues/3832).
+- The web app has **not yet been measured** in a browser on very large projects. A benchmark now exists to do it (see [Browser-side measurement](#browser-side-measurement)), but it has produced no published figures yet. See [#3832](https://gitlab.com/trueppm/trueppm/-/issues/3832).
 
 ## What to tell your IT team
 
@@ -621,3 +621,20 @@ Two things follow. A green nightly means "no gross regression," not "this page's
 Load-test against your own workload before committing budget or hardware. The dominant cost is workload-specific — how many schedules are active and how often reforecasts and Monte Carlo runs fire matters far more than raw user count. The project-size figures on this page are measured, on one machine; the team-size hardware figures are still **estimates** until a multi-user benchmark exists.
 
 See [Deployment](/administration/deployment/) for the underlying Helm chart and Docker Compose topology, and [Networking](/administration/networking/#scaling-out) for where the load balancer sits and the checklist to work through before raising `replicaCount` past one.
+
+## Browser-side measurement
+
+Every figure above is server-side: the time to fetch the task list. The browser then has to parse, hold, number and paint the whole set, and that cost has not been measured. A Playwright benchmark (`packages/web/playwright.bench.config.ts`, `packages/web/e2e/bench/`) records, for one seeded project: time to first bar, time to interactive, JavaScript heap after load, long tasks during load, and `pointermove`-to-next-frame latency while scrolling. Each result file carries the OS, CPU, core count, RAM and browser version of the machine that produced it. It runs by hand or from the schedule-only `web:schedule-bench` CI job, never on a merge request.
+
+**No browser figures are published yet.** The harness ran against a locally seeded 10,000-task project (Apple M5 Pro, macOS 26.2, Chromium from Playwright 1.62.1), but the run did not produce a valid measurement: the `seed_capacity` fixture carries computed CPM dates (`early_start`) and no committed start (`planned_start`), so the Schedule lists every task as unscheduled and draws no bars, and the "first bar" signal never fires. Until the seeder writes committed starts, a number from it would be a number for an empty canvas. The 10,000, 50,000 and 100,000-task cells below stay unmeasured rather than estimated.
+
+| Tasks | Payload | Result |
+|---|---|---|
+| 10,000 | current | not yet measured |
+| 50,000 | current | not yet measured |
+| 100,000 | current | not yet measured |
+| any | slim | not yet measured: the slim projection ([#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382)) has not shipped, so there is no payload to compare against |
+
+To produce them, follow `packages/web/e2e/bench/README.md`: seed with `seed_capacity --tasks N`, serve a production build, and run `BENCH_PROJECT_NAME=<name> npx playwright test -c playwright.bench.config.ts`. Once #3382 ships, add its query parameter as `BENCH_SLIM_PARAM` and rerun with `BENCH_PAYLOAD=slim`.
+
+Two fixture findings from setting this up: `seed_capacity` used to emit a repeated predecessor/successor pair now and then (44 of about 190,000 edges at 160,000 tasks), which the scheduling engine rejects, so those fixtures could not be scheduled at all; the seeder now skips a repeated pair. And deleting a large capacity program with `seed_capacity --reset` runs through the ORM cascade and took more than seven minutes at 160,000 tasks.

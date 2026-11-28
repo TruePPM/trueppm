@@ -80,6 +80,16 @@ def test_edge_ratio_drives_dependency_count() -> None:
 
 
 @pytest.mark.django_db
+def test_one_dependency_per_task_pair() -> None:
+    """The engine refuses two relationships for one pair, so a repeat would make
+    the whole fixture unschedulable (CPM could never populate its dates)."""
+    call_command("seed_capacity", tasks=60, projects=1, edge_ratio=3.0)
+
+    pairs = list(Dependency.objects.values_list("predecessor_id", "successor_id"))
+    assert len(pairs) == len(set(pairs))
+
+
+@pytest.mark.django_db
 def test_dependencies_are_acyclic_forward_only() -> None:
     """A cycle in the seed would trip the engine rather than measure it."""
     call_command("seed_capacity", tasks=40, projects=1, edge_ratio=2.0)

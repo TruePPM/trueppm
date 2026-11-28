@@ -379,14 +379,23 @@ class Command(BaseCommand):
 
         Forward-only (predecessor index < successor index) makes the graph acyclic
         by construction, so the seed can never trip the engine's cycle detection.
+
+        A (predecessor, successor) pair appears at most once whatever its type:
+        the engine refuses a graph that declares two relationships for one pair
+        (``InvalidScheduleInput``), so a cross-link that repeats a spine edge
+        made the whole fixture unschedulable and no CPM run could ever populate
+        its dates. The rng is still drawn for a skipped link, so the rest of the
+        graph is identical to before for a given seed.
         """
         edges: list[Dependency] = []
         if len(tasks) < 2:
             return edges
 
         # The spine: every task depends on the one before it.
+        seen: set[tuple[int, int]] = set()
         for i in range(1, len(tasks)):
             edges.append(Dependency(predecessor=tasks[i - 1], successor=tasks[i], dep_type="FS"))
+            seen.add((i - 1, i))
 
         target = int(len(tasks) * edge_ratio)
         extra = max(0, target - len(edges))
@@ -395,13 +404,15 @@ class Command(BaseCommand):
             # Reach back up to 50 rows, so cross-links stay local rather than
             # spanning the whole project — closer to how real plans are wired.
             predecessor_idx = max(0, successor_idx - rng.randint(2, 50))
-            if predecessor_idx >= successor_idx:
+            dep_type = rng.choice(["FS", "SS", "FF"])
+            if predecessor_idx >= successor_idx or (predecessor_idx, successor_idx) in seen:
                 continue
+            seen.add((predecessor_idx, successor_idx))
             edges.append(
                 Dependency(
                     predecessor=tasks[predecessor_idx],
                     successor=tasks[successor_idx],
-                    dep_type=rng.choice(["FS", "SS", "FF"]),
+                    dep_type=dep_type,
                 )
             )
         return edges
