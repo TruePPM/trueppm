@@ -1541,7 +1541,14 @@ def rich_world(world: dict[str, Any]) -> dict[str, Any]:
     from decimal import Decimal
 
     from trueppm_api.apps.projects import signal_privacy_services as svc
-    from trueppm_api.apps.projects.models import Baseline, BaselineTask, Dependency, Sprint, Task
+    from trueppm_api.apps.projects.models import (
+        Baseline,
+        BaselineTask,
+        Dependency,
+        Sprint,
+        SprintState,
+        Task,
+    )
     from trueppm_api.apps.resources.models import Resource, TaskResource
 
     project = world["project"]
@@ -1590,6 +1597,24 @@ def rich_world(world: dict[str, Any]) -> dict[str, Any]:
     sprint = Sprint.objects.create(
         project=project, name="S1", start_date=date(2026, 4, 1), finish_date=date(2026, 4, 14)
     )
+    # An ACTIVE sprint whose committed task finishes after the sprint ends, so the
+    # commitment-status read carries an ``at_risk`` row (with its ``cause``).
+    commit_sprint = Sprint.objects.create(
+        project=project,
+        name="S2",
+        start_date=date(2026, 4, 1),
+        finish_date=date(2026, 4, 14),
+        state=SprintState.ACTIVE,
+    )
+    Task.objects.create(
+        project=project,
+        name="Late committed",
+        duration=3,
+        sprint=commit_sprint,
+        planned_start=date(2026, 4, 1),
+        early_start=date(2026, 4, 1),
+        early_finish=date(2026, 4, 20),
+    )
     policy = svc.get_or_create_policy(project)
     svc.raise_signal_ceiling(policy, "capacity", svc.SignalAudience.TEAM_SM_PM)
     svc.set_signal_audience(policy, "capacity", svc.SignalAudience.TEAM_SM_PM)
@@ -1607,6 +1632,7 @@ def rich_world(world: dict[str, Any]) -> dict[str, Any]:
         **world,
         "task": a,
         "sprint": sprint,
+        "commit_sprint": commit_sprint,
         "baseline": baseline,
         "status_detail": detail,
     }
@@ -1623,6 +1649,9 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
         "TaskViewSet.retrieve": f"/api/v1/tasks/{w['task'].id}/",
         "ProjectOverviewView": f"/api/v1/projects/{pid}/overview/",
         "SprintViewSet.capacity": f"/api/v1/sprints/{w['sprint'].id}/capacity/",
+        "SprintViewSet.commitment_status": (
+            f"/api/v1/sprints/{w['commit_sprint'].id}/commitment-status/"
+        ),
         "ProjectStatusUpdateListCreateView": f"/api/v1/projects/{pid}/status-updates/",
         "ProjectStatusUpdateDetailView": w["status_detail"],
     }

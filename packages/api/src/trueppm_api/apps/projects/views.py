@@ -117,6 +117,7 @@ from trueppm_api.apps.projects.agent_scope import (
     BASELINE_TASK_FIELDS,
     PROJECT_RESOURCE_FIELDS,
     RESOURCE_TASK_FIELDS,
+    apply_agent_strips,
 )
 from trueppm_api.apps.projects.baseline_variance_views import EXPERIMENTAL_EXTENSIONS
 from trueppm_api.apps.projects.commitment_status_serializers import (
@@ -17357,10 +17358,15 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
     queryset = Sprint.objects.select_related(
         "project", "created_by", "target_milestone", "milestone_bound_by"
     ).filter(is_deleted=False)
-    # Per-member hours withheld from an agent without Resources (#5118); read by the
-    # classification test.
+    # Other-area fields withheld from an agent without that area (#5118); read by the
+    # classification test. ``capacity``: per-member hours (Resources).
+    # ``commitment_status``: ``cause`` is the engine's derivation sentence and names the
+    # driving predecessor and its link type and lag ("Driven by 'X' (FS link, ...)"), which
+    # is Dependencies data on a Schedule-area read; ``derivation_ref`` is the argument pair
+    # for the Dependencies-area derivation read, so it is withheld with it.
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
-        "capacity": {"resources": ("members",)}
+        "capacity": {"resources": ("members",)},
+        "commitment_status": {"dependencies": ("at_risk[].cause", "at_risk[].derivation_ref")},
     }
     serializer_class = SprintSerializer
     filter_backends = [filters.OrderingFilter]
@@ -18540,10 +18546,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
 
         sprint = self._sprint_or_404(pk)
         self.check_object_permissions(request, sprint)
-        return Response(
-            SprintCommitmentStatusSerializer(commitment_status_payload(sprint)).data,
-            status=status.HTTP_200_OK,
-        )
+        data = SprintCommitmentStatusSerializer(commitment_status_payload(sprint)).data
+        apply_agent_strips(data, request, self.agent_strips["commitment_status"])
+        return Response(data, status=status.HTTP_200_OK)
 
     @extend_schema(
         summary="Duration-change audit events captured during a sprint (ADR-0151, #1254)",
