@@ -368,6 +368,12 @@ class Command(BaseCommand):
                     wbs_path=wbs,
                     duration=rng.randint(1, 15),
                     percent_complete=0.0,
+                    # A committed start is what takes a task out of the Schedule's
+                    # Unscheduled lane and onto the canvas; without it the web
+                    # client draws no bars however many tasks exist, so no browser
+                    # measurement of the Schedule is possible (#3832). It is a
+                    # start-no-earlier-than floor, so CPM still places each task.
+                    planned_start=project.start_date,
                 )
             )
         return tasks

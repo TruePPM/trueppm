@@ -80,6 +80,19 @@ def test_edge_ratio_drives_dependency_count() -> None:
 
 
 @pytest.mark.django_db
+def test_every_task_has_a_committed_start() -> None:
+    """Without planned_start the Schedule lists every task as unscheduled and draws
+    no bars, so the fixture could not exercise the canvas at all (#3832)."""
+    call_command("seed_capacity", tasks=30, projects=1)
+
+    project = Project.objects.get(program__code=CAPACITY_PROGRAM_CODE)
+    tasks = Task.objects.filter(project=project)
+    assert tasks.count() == 30
+    assert not tasks.filter(planned_start__isnull=True).exists()
+    assert set(tasks.values_list("planned_start", flat=True)) == {project.start_date}
+
+
+@pytest.mark.django_db
 def test_one_dependency_per_task_pair() -> None:
     """The engine refuses two relationships for one pair, so a repeat would make
     the whole fixture unschedulable (CPM could never populate its dates)."""
