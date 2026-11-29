@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -264,6 +264,56 @@ describe('AgentsPage', () => {
     });
     renderWithRouter(<AgentsPage />);
     expect(screen.getByText('Agents could not be loaded.')).toBeTruthy();
+  });
+
+  describe('on a phone (Pass 5 frame 5A-5)', () => {
+    beforeEach(() => {
+      // Every min-width query fails: useBreakpoint reports the phone tier.
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }));
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('collapses the grid into one row per area, headed by who the agent acts for', () => {
+      renderWithRouter(<AgentsPage />);
+      expect(screen.queryByRole('table')).toBeNull();
+      const list = screen.getByRole('list', { name: 'Capability scope for Claude' });
+      expect(within(list).getAllByRole('listitem')).toHaveLength(AREAS.length);
+      expect(screen.getByText('Claude · acts for Priya Shah')).toBeTruthy();
+      expect(
+        screen.getByText(
+          /Write ships in 0.6. An agent can never have more than the person it acts for./,
+        ),
+      ).toBeTruthy();
+    });
+
+    it('edits Read and Dry run as switches and never renders Write as a control', () => {
+      renderWithRouter(<AgentsPage />);
+      const list = screen.getByRole('list', { name: 'Capability scope for Claude' });
+      for (const item of within(list).getAllByRole('listitem')) {
+        expect(within(item).getByText(/Ships in 0.6/)).toBeTruthy();
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Edit scope' }));
+      expect(screen.getAllByRole('switch')).toHaveLength(AREAS.length * 2);
+      expect(screen.queryAllByRole('switch', { name: /Write/ })).toHaveLength(0);
+      expect(screen.queryAllByRole('checkbox', { name: /Write/ })).toHaveLength(0);
+      fireEvent.click(screen.getByRole('switch', { name: 'Dry run · Off, Dependencies' }));
+      fireEvent.click(screen.getByRole('switch', { name: 'Read · On, Resources' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save scope' }));
+      expect(m.scope.mock.calls[0][0]).toEqual({
+        scope: { schedule: 'read', dependencies: 'propose', resources: 'none', baselines: 'read' },
+      });
+    });
   });
 
   describe('opened from a refused-agent Inbox item (#5110)', () => {

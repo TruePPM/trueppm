@@ -13,7 +13,9 @@ import type { AgentDetail, AgentRow, AgentScope, AgentScopeLevel } from '@/api/t
 import { EmptyState } from '@/components/EmptyState';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { PageFrame } from '@/components/page2/PageFrame';
+import { Toggle } from '@/features/settings/components/Toggle';
 import { formatRelative } from '@/lib/formatRelative';
 import { LEVEL_LABEL, VerdictChip, includes, scopeInWords } from './agentWords';
 import {
@@ -119,6 +121,86 @@ function AgentListRow({
   );
 }
 
+/**
+ * The scope list on a phone (Pass 5 frame 5A-5): one row per area. Read and Dry run
+ * are switches while editing; Write is a statement and never a control, because the
+ * server refuses a write grant until the committing write path ships in 0.6, and a
+ * disabled switch would read as a setting someone turned off.
+ */
+function PhoneScope({
+  agent,
+  areas,
+  editing,
+  draft,
+  onSet,
+}: {
+  agent: AgentDetail;
+  areas: Area[];
+  editing: boolean;
+  draft: AgentScope;
+  onSet: (key: string, column: 'read' | 'propose', on: boolean) => void;
+}) {
+  return (
+    <div>
+      <p className="text-sm font-medium text-neutral-text-primary">
+        {agent.name} · acts for {agent.principal.name}
+      </p>
+      <ul aria-label={`Capability scope for ${agent.name}`} className="mt-1">
+        {areas.map((a) => {
+          const level = editing ? draft[a.key] : agent.scope[a.key];
+          return (
+            <li key={a.key} className="border-t border-neutral-border py-2">
+              <span className="block text-sm text-neutral-text-primary">{a.label}</span>
+              {a.covers && (
+                <span className="block text-xs text-neutral-text-secondary">{a.covers}</span>
+              )}
+              <span className="mt-1 flex flex-wrap items-center gap-x-4">
+                {(['read', 'propose'] as const).map((column) => {
+                  const on = includes(level, column);
+                  if (editing) {
+                    return (
+                      // Toggle only guarantees a 44px target under shell_v2; /agents is routed with the
+                      // flag off too, so this wrapper forces the target on the inner switch in both states.
+                      <span
+                        key={column}
+                        className="inline-flex [&>button]:min-h-11 [&>button]:min-w-11"
+                      >
+                        <Toggle
+                          on={on}
+                          onChange={(next) => onSet(a.key, column, next)}
+                          onLabel={`${LEVEL_LABEL[column]} · On`}
+                          offLabel={`${LEVEL_LABEL[column]} · Off`}
+                          // WCAG 2.5.3: the name starts with the visible text ("Read · On") and adds the area.
+                          ariaLabel={`${LEVEL_LABEL[column]} · ${on ? 'On' : 'Off'}, ${a.label}`}
+                        />
+                      </span>
+                    );
+                  }
+                  return (
+                    <span
+                      key={column}
+                      className="inline-flex min-h-11 items-center text-sm text-neutral-text-primary"
+                    >
+                      {LEVEL_LABEL[column]}:<span aria-hidden="true">&nbsp;{on ? '✓' : '–'}</span>
+                      &nbsp;{on ? 'Yes' : 'No'}
+                    </span>
+                  );
+                })}
+                <span
+                  className="inline-flex min-h-11 items-center text-sm text-neutral-text-secondary"
+                  data-testid="agents-phone-write"
+                >
+                  Write:<span aria-hidden="true">&nbsp;◌</span>&nbsp;Ships in 0.6
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function ScopeMatrix({
   agent,
   areas,
@@ -133,6 +215,9 @@ function ScopeMatrix({
   const edit = useEditAgentScope(agent.id);
   const writeNote = useId();
   const capped = areas.some((a) => agent.scope[a.key] !== agent.effective_scope[a.key]);
+  // Phone frame 5A-5 (Pass 5): below the md breakpoint the four-column grid does not
+  // fit, so each area becomes one row. Same draft, same save, same server rule.
+  const phone = useBreakpoint() === 'sm';
 
   const set = (key: string, column: 'read' | 'propose', on: boolean) => {
     let level: AgentScopeLevel;
@@ -177,57 +262,68 @@ function ScopeMatrix({
 
   return (
     <div>
-      <table className="w-full border-collapse text-left">
-        <caption className="sr-only">Capability scope for {agent.name}</caption>
-        <thead>
-          <tr className="text-xs text-neutral-text-secondary">
-            <th scope="col" className="px-2 py-2 font-medium">
-              Area
-            </th>
-            <th scope="col" className="px-2 py-2 font-medium">
-              Read
-            </th>
-            <th scope="col" className="px-2 py-2 font-medium">
-              Dry run
-            </th>
-            <th scope="col" className="px-2 py-2 font-medium" id={writeNote}>
-              Write · <span aria-hidden="true">◌</span> Ships in 0.6
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {areas.map((a) => (
-            <tr key={a.key} className="border-t border-neutral-border">
-              <th scope="row" className="px-2 py-2 text-sm font-normal text-neutral-text-primary">
-                {a.label}
-                {a.covers && (
-                  <span className="mt-0.5 block text-xs text-neutral-text-secondary">
-                    {a.covers}
-                  </span>
-                )}
+      {phone ? (
+        <PhoneScope agent={agent} areas={areas} editing={editing} draft={draft} onSet={set} />
+      ) : (
+        <table className="w-full border-collapse text-left">
+          <caption className="sr-only">Capability scope for {agent.name}</caption>
+          <thead>
+            <tr className="text-xs text-neutral-text-secondary">
+              <th scope="col" className="px-2 py-2 font-medium">
+                Area
               </th>
-              {cell(a.key, 'read', a.label)}
-              {cell(a.key, 'propose', a.label)}
-              <td className="px-2 py-1">
-                <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
-                  <input
-                    type="checkbox"
-                    checked={false}
-                    disabled
-                    aria-label={`${a.label}: Write`}
-                    aria-describedby={writeNote}
-                    className="h-4 w-4"
-                  />
-                </label>
-              </td>
+              <th scope="col" className="px-2 py-2 font-medium">
+                Read
+              </th>
+              <th scope="col" className="px-2 py-2 font-medium">
+                Dry run
+              </th>
+              <th scope="col" className="px-2 py-2 font-medium" id={writeNote}>
+                Write · <span aria-hidden="true">◌</span> Ships in 0.6
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="mt-2 text-xs text-neutral-text-secondary">
-        Dry run is saved now and takes effect when plan mode ships: the agent will be able to ask
-        what a change would do without changing anything. Write ships in 0.6.
-      </p>
+          </thead>
+          <tbody>
+            {areas.map((a) => (
+              <tr key={a.key} className="border-t border-neutral-border">
+                <th scope="row" className="px-2 py-2 text-sm font-normal text-neutral-text-primary">
+                  {a.label}
+                  {a.covers && (
+                    <span className="mt-0.5 block text-xs text-neutral-text-secondary">
+                      {a.covers}
+                    </span>
+                  )}
+                </th>
+                {cell(a.key, 'read', a.label)}
+                {cell(a.key, 'propose', a.label)}
+                <td className="px-2 py-1">
+                  <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
+                    <input
+                      type="checkbox"
+                      checked={false}
+                      disabled
+                      aria-label={`${a.label}: Write`}
+                      aria-describedby={writeNote}
+                      className="h-4 w-4"
+                    />
+                  </label>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {phone ? (
+        <p className="mt-2 text-xs text-neutral-text-secondary">
+          Dry run takes effect when plan mode ships. Write ships in 0.6. An agent can never have
+          more than the person it acts for.
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-neutral-text-secondary">
+          Dry run is saved now and takes effect when plan mode ships: the agent will be able to ask
+          what a change would do without changing anything. Write ships in 0.6.
+        </p>
+      )}
       <p className="mt-1 text-xs text-neutral-text-secondary" data-testid="agents-export-note">
         Project and program exports carry every area, so they need Read on all four.
       </p>
