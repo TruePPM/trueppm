@@ -335,11 +335,7 @@ function reachableFrom(startTaskId: string, outgoing: Map<string, TaskLink[]>): 
  * link that leaves the subgraph imposes nothing on the preview, since its
  * target is not recomputed.
  */
-function internalEdges(
-  links: TaskLink[],
-  inputs: Set<string>,
-  anchors: Set<string>,
-): CpmEdge[] {
+function internalEdges(links: TaskLink[], inputs: Set<string>, anchors: Set<string>): CpmEdge[] {
   const edges: CpmEdge[] = [];
   for (const link of links) {
     // An anchor contributes only its OUTGOING edges into the cone; an edge into
