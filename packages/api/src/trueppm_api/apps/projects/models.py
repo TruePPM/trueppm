@@ -1559,9 +1559,10 @@ class Project(VersionedModel):
     )
     # IANA timezone identifier for this project (issue #520). Empty string defers
     # to ``Workspace.timezone``, then to ``settings.TIME_ZONE`` (#3377).
-    # Its single reader is ``notifications.services._project_timezone``, which
-    # interprets a project's notification quiet-hours window in it. It does NOT
-    # drive due dates, Gantt rendering, or sprint cutovers — those are calendar-
+    # It has two readers, both through ``notifications.services.resolve_quiet_hours_timezone``:
+    # the project's notification quiet-hours window, and the default CPM / Monte Carlo
+    # data date ("today" on this zone's wall clock, ``scheduling.services.project_today``,
+    # #5189). It does NOT drive due dates, Gantt rendering, or sprint cutovers — those are calendar-
     # and date-based, and instants shown to a person are re-clocked from that
     # person's ``profiles.Profile.timezone`` (ADR-0410). This comment previously
     # claimed all three; none was ever wired.

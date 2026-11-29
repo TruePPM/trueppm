@@ -61,20 +61,35 @@ RECALC_ORPHAN_AFTER = timedelta(minutes=10)
 VELOCITY_ROLLING_WINDOW = 6
 
 
-def resolve_cpm_status_date(status_date: date | None) -> date:
+def project_today(project: Any) -> date:
+    """Today's date on the project's wall clock — the default CPM / Monte Carlo data date.
+
+    A data date is a calendar date, and "today" depends on where the project runs: with
+    the server on UTC, a project in the Americas would be floored at tomorrow for its
+    whole local evening, and one at UTC+13 at yesterday for part of its morning (#5189).
+
+    The zone comes from the same chain the quiet-hours window uses
+    (``notifications.services.resolve_quiet_hours_timezone``): ``Project.timezone``,
+    then ``Workspace.timezone``, then ``settings.TIME_ZONE``, then UTC; an unparseable
+    value at any tier walks to the next one, and nothing here raises.
+    """
+    from trueppm_api.apps.notifications.services import resolve_quiet_hours_timezone
+
+    zone, _source = resolve_quiet_hours_timezone(project)
+    return timezone.localdate(timezone=zone)
+
+
+def resolve_cpm_status_date(project: Any) -> date:
     """Resolve a project's CPM data date, flooring a null value at today.
 
-    Mirrors the Monte Carlo resolution that already lived at each call site
-    (``mc_status_date = project.status_date or timezone.localdate()``) so the
-    deterministic CPM pass and the read-time ``current`` block use the exact
-    same convention (ADR-0752 §4, correcting ADR-0132 §1). Before this, a null
-    ``status_date`` passed raw to the CPM path meant "no floor at all" — this
-    function is the single place that resolution happens, so the persisted
-    recalculation (``scheduling/tasks.py::_run_schedule``) and every read-time
-    caller (the Monte Carlo what-if ``current`` block, the schedule-derivation
-    builder) cannot drift on which data date they used.
+    "Today" is :func:`project_today` — the project's own wall-clock date, not the
+    server's. The deterministic CPM pass, the Monte Carlo run and the read-time
+    ``current`` block all resolve through here (ADR-0752 §4, correcting ADR-0132 §1),
+    so the persisted recalculation (``scheduling/tasks.py::_run_schedule``) and every
+    read-time caller (the Monte Carlo what-if ``current`` block, the
+    schedule-derivation builder) cannot drift on which data date they used.
     """
-    return status_date or timezone.localdate()
+    return project.status_date or project_today(project)
 
 
 def enqueue_recalculate(
@@ -485,7 +500,7 @@ def record_monte_carlo_run(
     see the field docstring on :class:`MonteCarloRun` (#2483).
 
     ``status_date`` is the data date the simulation was actually computed against —
-    the caller's already-resolved ``project.status_date or timezone.localdate()``
+    the caller's already-resolved ``resolve_cpm_status_date(project)``
     (ADR-0132) — so a persisted run states which "today" produced its percentiles
     instead of leaving that substitution unrecorded (#2638).
 

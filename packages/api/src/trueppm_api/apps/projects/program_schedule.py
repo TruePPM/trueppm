@@ -250,7 +250,7 @@ def _apply_member_floors(
     for st in leaf_tasks:
         project = project_by_task_id[st.id]
         if project.id not in data_dates:
-            data_dates[project.id] = resolve_cpm_status_date(project.status_date)
+            data_dates[project.id] = resolve_cpm_status_date(project)
         data_date = data_dates[project.id]
         if st.actual_finish is not None or (st.percent_complete or 0) >= 100:
             floor = project.start_date

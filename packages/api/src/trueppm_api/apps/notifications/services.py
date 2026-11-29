@@ -304,7 +304,9 @@ def resolve_quiet_hours_timezone(project: Any, *, workspace: Any = None) -> tupl
     fan-out down.
 
     This function is the **only** consumer of ``Workspace.timezone`` — see the comment
-    on that field. It is deliberately not a *display* timezone: an instant rendered to
+    on that field. ``scheduling.services.project_today`` also resolves through it, so a
+    project's default CPM / Monte Carlo data date is "today" on the same wall clock.
+    It is deliberately not a *display* timezone: an instant rendered to
     a person is re-clocked from that person's own ``profiles.Profile.timezone``
     (ADR-0410). Quiet hours cannot use that value because the window is one stored
     range per project preference row, not a per-viewer rendering.

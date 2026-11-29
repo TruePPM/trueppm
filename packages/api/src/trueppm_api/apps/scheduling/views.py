@@ -1210,7 +1210,7 @@ def simulate_and_record_monte_carlo(
     # and pins completed work to its actuals. Named so the resolved value can be
     # persisted on the run and echoed in the response (#2638) — previously this
     # substitution happened inline and was never recorded anywhere.
-    mc_status_date = project.status_date or timezone.localdate()
+    mc_status_date = resolve_cpm_status_date(project)
 
     # runs x n_tasks admission (#2839): the per-dimension caps let the product reach
     # 5M cells (~234 MB traced per simulation); MC_CELL_CAP bounds the product.
@@ -1933,8 +1933,8 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
         # (`scheduling/tasks.py::_run_schedule`) on which data date it used —
         # keeping current.cpm_finish identical to the persisted deterministic
         # finish and current P50/P80/P95 identical to run_monte_carlo.
-        cpm_status_date = resolve_cpm_status_date(project.status_date)
-        mc_status_date = resolve_cpm_status_date(project.status_date)
+        cpm_status_date = resolve_cpm_status_date(project)
+        mc_status_date = resolve_cpm_status_date(project)
 
         def _make_project(tasks: list[Any], status_date: _date | None) -> Any:
             return SchedProject(
@@ -3050,7 +3050,7 @@ def _build_cpm_sched_inputs(project: Project, pk: str) -> tuple[Any, Any, list[A
         tasks=graph.tasks,
         dependencies=graph.dependencies,
         calendar=sched_calendar,
-        status_date=resolve_cpm_status_date(project.status_date),
+        status_date=resolve_cpm_status_date(project),
         velocity_samples=velocity_samples or None,
         sprint_length_days=sprint_length_days,
     )

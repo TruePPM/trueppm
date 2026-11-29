@@ -1838,7 +1838,7 @@ def _run_schedule(
     # project was loaded in — before anything below can mutate it. A project
     # with no explicit status_date and no prior arming is about to have its
     # floor armed for the first time by *this* recalculation.
-    resolved_status_date = resolve_cpm_status_date(db_project.status_date)
+    resolved_status_date = resolve_cpm_status_date(db_project)
     is_first_status_date_floor_use = _is_first_status_date_floor_use(db_project)
 
     # ADR-0120 D3: if this project belongs to a program that has ≥1 accepted
