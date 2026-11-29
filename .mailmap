@@ -1,0 +1,3 @@
+# A leaked test identity in a local git config authored commits from 2026-11-20 on.
+# This maps them for git log, shortlog and blame; history is not rewritten.
+Kelly Hair <kelly@routerlab.net> t <t@example.com>
