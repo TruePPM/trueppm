@@ -61,7 +61,7 @@ vi.mock('../hooks/useUpdateWorkspaceSettings', () => ({
 vi.mock('../hooks/useDirtyForm', () => ({
   useDirtyForm: () => undefined,
 }));
-// EnterpriseBadge reads the edition — community so the upsell badge renders.
+// The page reads the edition to show a stored ENFORCE as its effective value.
 vi.mock('@/hooks/useEdition', () => ({
   useEdition: vi.fn(() => ({ edition: 'community', isLoading: false })),
 }));
@@ -82,13 +82,16 @@ describe('WorkspaceAttachmentsPage — override policy (#2014)', () => {
     ).toBeChecked();
   });
 
-  it('gates the attachments Enforce radio as an Enterprise affordance (disabled + sr hint)', () => {
+  it('omits the Enterprise Enforce radio in the community edition (rule 231 / #4398)', () => {
     render(<WorkspaceAttachmentsPage />);
-    const enforce = screen.getByRole('radio', { name: /Enforce attachments workspace-wide/i });
-    expect(enforce).toBeDisabled();
-    const hintId = enforce.getAttribute('aria-describedby');
-    expect(hintId).toBeTruthy();
-    expect(document.getElementById(hintId as string)?.textContent).toMatch(/Enterprise/i);
+    expect(screen.queryByRole('radio', { name: /Enforce attachments/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Available in TruePPM Enterprise/i })).toBeNull();
+  });
+
+  it('shows a stored ENFORCE as its effective "may narrow or widen" in community (#4398)', () => {
+    mockState.ws = { ...WS, attachmentsOverridePolicy: 'enforce' };
+    render(<WorkspaceAttachmentsPage />);
+    expect(screen.getByRole('radio', { name: /May narrow or widen these types/i })).toBeChecked();
   });
 
   it('renders FieldHelp ⓘ triggers on the attachment fields (web-rule 263 / #2266)', () => {

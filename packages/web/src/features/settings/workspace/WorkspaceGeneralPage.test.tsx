@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { WorkspaceGeneralPage } from './WorkspaceGeneralPage';
 import type { WorkspaceSettings } from '../hooks/useWorkspaceSettings';
+import { useEdition } from '@/hooks/useEdition';
 
 // Mutable so a test can vary the loaded settings (e.g. an empty subdomain on a
 // self-hosted install) without re-mocking the module (#2013). `isError`/`refetch`
@@ -229,28 +230,14 @@ describe('WorkspaceGeneralPage — forecast history', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders the duration-change Enforce policy as a disabled Enterprise affordance', () => {
+  it('omits the duration-change Enforce policy in community (rule 231 / #4398)', () => {
     renderPage();
-    const enforce = screen.getByRole('radio', {
-      name: /Force this policy everywhere; overrides are ignored\./i,
-    });
-    expect(enforce).toBeDisabled();
+    expect(screen.queryByRole('radio', { name: /Force this policy everywhere/i })).toBeNull();
     expect(
       screen.getByRole('radio', {
         name: /Programs and projects can choose their own policy\./i,
       }),
     ).toBeChecked();
-    const ee = within(enforce.closest('span') as HTMLElement).getByRole('link', {
-      name: /Available in TruePPM Enterprise/i,
-    });
-    expect(ee).toHaveAttribute('href', 'https://trueppm.com/enterprise');
-    // The Enterprise gate must reach screen readers, not just the visual badge
-    // (web-rule 265 / #2001): the disabled radio points at an sr-only hint node.
-    const hintId = enforce.getAttribute('aria-describedby');
-    expect(hintId).toBe('duration-change-enforce-enterprise-hint');
-    expect(document.getElementById(hintId as string)?.textContent).toMatch(
-      /requires TruePPM Enterprise/i,
-    );
   });
 
   it('clamps the retention input to the 500 hard cap', async () => {
@@ -262,35 +249,16 @@ describe('WorkspaceGeneralPage — forecast history', () => {
     expect(cap).toHaveValue(500);
   });
 
-  it('renders the Lock policy as a disabled Enterprise affordance with an EE badge', () => {
+  it('omits the forecast-history Lock policy in community (rule 231 / #4398)', () => {
     renderPage();
-    const lock = screen.getByRole('radio', { name: /Lock workspace-wide/i });
-    expect(lock).toBeDisabled();
-    // The "May override" radio is the live OSS default.
+    expect(screen.queryByRole('radio', { name: /Lock workspace-wide/i })).toBeNull();
     expect(screen.getByRole('radio', { name: /May override these settings/i })).toBeChecked();
-    // The EE badge sits beside the disabled Lock option.
-    const ee = within(lock.closest('span') as HTMLElement).getByRole('link', {
-      name: /Available in TruePPM Enterprise/i,
-    });
-    expect(ee).toHaveAttribute('href', 'https://trueppm.com/enterprise');
-    // The Enterprise gate must reach screen readers, not just the visual badge
-    // (web-rule 265 / #2001): the disabled radio points at an sr-only hint node.
-    const hintId = lock.getAttribute('aria-describedby');
-    expect(hintId).toBe('mc-history-enforce-enterprise-hint');
-    expect(document.getElementById(hintId as string)?.textContent).toMatch(
-      /requires TruePPM Enterprise/i,
-    );
   });
 
-  it('exposes the iteration-terminology Enforce gate to screen readers (web-rule 265 / #2001)', () => {
+  it('omits the iteration-terminology Enforce radio in community (rule 231 / #4398)', () => {
     renderPage();
-    const enforce = screen.getByRole('radio', { name: /Enforce workspace-wide/i });
-    expect(enforce).toBeDisabled();
-    const hintId = enforce.getAttribute('aria-describedby');
-    expect(hintId).toBe('iteration-enforce-enterprise-hint');
-    expect(document.getElementById(hintId as string)?.textContent).toMatch(
-      /requires TruePPM Enterprise/i,
-    );
+    expect(screen.queryByRole('radio', { name: /Enforce workspace-wide/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Available in TruePPM Enterprise/i })).toBeNull();
   });
 });
 
@@ -348,13 +316,45 @@ describe('WorkspaceGeneralPage — public-sharing override policy (#2014)', () =
     expect(screen.getByRole('radio', { name: /May narrow or widen this default/i })).toBeChecked();
   });
 
-  it('gates the sharing Enforce radio as an Enterprise affordance (disabled + EE badge + sr hint)', () => {
+  it('omits the sharing Enforce radio in community (rule 231 / #4398)', () => {
     renderPage();
-    const enforce = screen.getByRole('radio', { name: /Enforce sharing workspace-wide/i });
-    expect(enforce).toBeDisabled();
-    const hintId = enforce.getAttribute('aria-describedby');
-    expect(hintId).toBeTruthy();
-    expect(document.getElementById(hintId as string)?.textContent).toMatch(/Enterprise/i);
+    expect(screen.queryByRole('radio', { name: /Enforce sharing workspace-wide/i })).toBeNull();
+  });
+});
+
+describe('WorkspaceGeneralPage — a stored ENFORCE with no Enforce option (#4398)', () => {
+  const ALL_ENFORCE = {
+    iterationLabelOverridePolicy: 'enforce',
+    publicSharingOverridePolicy: 'enforce',
+    taskDurationChangePercentOverridePolicy: 'enforce',
+    mcHistoryOverridePolicy: 'enforce',
+  } as const;
+  const MAY_OVERRIDE = [
+    /May override this default/i,
+    /May narrow or widen this default/i,
+    /Programs and projects can choose their own policy\./i,
+    /May override these settings/i,
+  ];
+
+  afterEach(() => {
+    vi.mocked(useEdition).mockReturnValue({ edition: 'community', isLoading: false });
+  });
+
+  it('shows the effective SUGGEST as selected in community, never an empty group', () => {
+    mockState.ws = { ...WS, ...ALL_ENFORCE };
+    renderPage();
+    for (const name of MAY_OVERRIDE) {
+      expect(screen.getByRole('radio', { name })).toBeChecked();
+    }
+  });
+
+  it('does not claim "may override" in enterprise, where ENFORCE is real', () => {
+    vi.mocked(useEdition).mockReturnValue({ edition: 'enterprise', isLoading: false });
+    mockState.ws = { ...WS, ...ALL_ENFORCE };
+    renderPage();
+    for (const name of MAY_OVERRIDE) {
+      expect(screen.getByRole('radio', { name })).not.toBeChecked();
+    }
   });
 });
 

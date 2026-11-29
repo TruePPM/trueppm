@@ -2,13 +2,13 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { DangerZoneLink } from '../components/DangerZoneLink';
 import { SettingsPageTitle, FieldRow } from '../SettingsShell';
+import { useEdition } from '@/hooks/useEdition';
 import { FieldHelp } from '@/components/FieldHelp';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings';
 import { useUpdateWorkspaceSettings } from '../hooks/useUpdateWorkspaceSettings';
 import { useDirtyForm } from '../hooks/useDirtyForm';
 import { FiscalYearStartField } from '../components/FiscalYearStartField';
-import { EnterpriseBadge } from '../components/EnterpriseBadge';
 import { docsUrl } from '@/lib/docsUrl';
 import { IterationLabelField } from '../project/IterationLabelField';
 import { WorkspaceLogoField } from './WorkspaceLogoField';
@@ -104,6 +104,12 @@ const SELECT_STYLE = {
 
 /** Workspace > General settings page. */
 export function WorkspaceGeneralPage() {
+  // A stored ENFORCE has no option on this page (#4398); in the community edition its
+  // effective value is SUGGEST (the server never enforces the lock without an
+  // enterprise provider), so the "may override" radio reads as selected rather than
+  // leaving the group with nothing checked.
+  const { edition } = useEdition();
+  const enforceReadsAsSuggest = edition === 'community';
   const { data: ws, isLoading, isError, error, refetch } = useWorkspaceSettings();
   const updateSettings = useUpdateWorkspaceSettings();
   const timezoneId = useId();
@@ -610,36 +616,12 @@ export function WorkspaceGeneralPage() {
                 <input
                   type="radio"
                   name="iteration-policy"
-                  checked={iterationLabelPolicy !== 'enforce'}
+                  checked={enforceReadsAsSuggest || iterationLabelPolicy !== 'enforce'}
                   onChange={() => setIterationLabelPolicy('suggest')}
                   className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
                 />
                 May override this default
               </label>
-              {/* ENFORCE locks the term so lower scopes cannot override it — an
-                  Enterprise capability (ADR-0116). Disabled on the OSS surface; the
-                  EnterpriseBadge (community-only) is the reachable upsell link. */}
-              <span className="inline-flex items-center gap-1.5">
-                <label className="flex items-center gap-2 text-[13px] text-neutral-text-disabled cursor-not-allowed">
-                  <input
-                    type="radio"
-                    name="iteration-policy"
-                    checked={iterationLabelPolicy === 'enforce'}
-                    disabled
-                    readOnly
-                    // A disabled radio conveys only "unavailable" to a screen reader;
-                    // the visual EnterpriseBadge doesn't reach non-visual users, so the
-                    // reason is spelled out via an sr-only span (web-rule 265 / #2001).
-                    aria-describedby="iteration-enforce-enterprise-hint"
-                    className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                  />
-                  Enforce workspace-wide
-                </label>
-                <EnterpriseBadge />
-                <span id="iteration-enforce-enterprise-hint" className="sr-only">
-                  Enforce workspace-wide requires TruePPM Enterprise.
-                </span>
-              </span>
             </fieldset>
           </div>
         </FieldRow>
@@ -727,37 +709,12 @@ export function WorkspaceGeneralPage() {
               <input
                 type="radio"
                 name="public-sharing-policy"
-                checked={publicSharingPolicy !== 'enforce'}
+                checked={enforceReadsAsSuggest || publicSharingPolicy !== 'enforce'}
                 onChange={() => setPublicSharingPolicy('suggest')}
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               />{' '}
               May narrow or widen this default
             </label>
-            {/* ENFORCE locks the workspace setting so lower scopes cannot override
-                — an Enterprise capability (ADR-0135). Disabled on the OSS surface;
-                the EnterpriseBadge (community-only) is the reachable upsell link.
-                OSS stores the value but never enforces the lock downstream. */}
-            <span className="inline-flex items-center gap-1.5">
-              <label className="flex items-center gap-2 text-[13px] text-neutral-text-disabled cursor-not-allowed">
-                <input
-                  type="radio"
-                  name="public-sharing-policy"
-                  checked={publicSharingPolicy === 'enforce'}
-                  disabled
-                  readOnly
-                  // A disabled radio conveys only "unavailable" to a screen reader;
-                  // the visual EnterpriseBadge doesn't reach non-visual users, so the
-                  // reason is spelled out via an sr-only span (web-rule 265 / #2001).
-                  aria-describedby="public-sharing-enforce-enterprise-hint"
-                  className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                />{' '}
-                Enforce sharing workspace-wide
-              </label>
-              <EnterpriseBadge />
-              <span id="public-sharing-enforce-enterprise-hint" className="sr-only">
-                Enforcing sharing workspace-wide requires TruePPM Enterprise.
-              </span>
-            </span>
           </fieldset>
         </FieldRow>
 
@@ -951,7 +908,7 @@ export function WorkspaceGeneralPage() {
           help={
             <FieldHelp
               label="Program & project overrides"
-              body="Whether programs and projects may choose their own duration-change policy, or must follow the workspace setting. Forcing a single policy workspace-wide requires TruePPM Enterprise."
+              body="Whether programs and projects may choose their own duration-change policy, or must follow the workspace setting."
               docHref="administration/workspace-settings/"
             />
           }
@@ -962,37 +919,12 @@ export function WorkspaceGeneralPage() {
               <input
                 type="radio"
                 name="duration-change-policy"
-                checked={taskDurationChangePercentOverridePolicy !== 'enforce'}
+                checked={enforceReadsAsSuggest || taskDurationChangePercentOverridePolicy !== 'enforce'}
                 onChange={() => setTaskDurationChangePercentOverridePolicy('suggest')}
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               />
               Programs and projects can choose their own policy.
             </label>
-            {/* ENFORCE pins the workspace policy so lower scopes cannot override — an
-                Enterprise capability (ADR-0151). Disabled on the OSS surface; the
-                EnterpriseBadge (community-only) is the reachable upsell link. OSS
-                stores the value but never enforces the lock downstream. */}
-            <span className="inline-flex items-center gap-1.5">
-              <label className="flex items-center gap-2 text-[13px] text-neutral-text-disabled cursor-not-allowed">
-                <input
-                  type="radio"
-                  name="duration-change-policy"
-                  checked={taskDurationChangePercentOverridePolicy === 'enforce'}
-                  disabled
-                  readOnly
-                  // A disabled radio conveys only "unavailable" to a screen reader;
-                  // the visual EnterpriseBadge doesn't reach non-visual users, so the
-                  // reason is spelled out via an sr-only span (web-rule 265 / #2001).
-                  aria-describedby="duration-change-enforce-enterprise-hint"
-                  className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                />
-                Force this policy everywhere; overrides are ignored.
-              </label>
-              <EnterpriseBadge />
-              <span id="duration-change-enforce-enterprise-hint" className="sr-only">
-                Forcing this policy everywhere requires TruePPM Enterprise.
-              </span>
-            </span>
           </fieldset>
         </FieldRow>
 
@@ -1002,7 +934,7 @@ export function WorkspaceGeneralPage() {
           help={
             <FieldHelp
               label="Forecast-history overrides"
-              body="Whether programs and projects may override these forecast-history settings, or must follow the workspace values. Locking them workspace-wide requires TruePPM Enterprise."
+              body="Whether programs and projects may override these forecast-history settings, or must follow the workspace values."
               docHref="administration/retention/#forecast-snapshots"
             />
           }
@@ -1013,37 +945,12 @@ export function WorkspaceGeneralPage() {
               <input
                 type="radio"
                 name="mc-history-policy"
-                checked={mcHistoryOverridePolicy !== 'enforce'}
+                checked={enforceReadsAsSuggest || mcHistoryOverridePolicy !== 'enforce'}
                 onChange={() => setMcHistoryOverridePolicy('suggest')}
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               />
               May override these settings
             </label>
-            {/* ENFORCE pins the workspace values so lower scopes cannot override — an
-                Enterprise capability (ADR-0144). Disabled on the OSS surface; the
-                EnterpriseBadge (community-only) is the reachable upsell link. OSS
-                stores the value but never enforces the lock downstream. */}
-            <span className="inline-flex items-center gap-1.5">
-              <label className="flex items-center gap-2 text-[13px] text-neutral-text-disabled cursor-not-allowed">
-                <input
-                  type="radio"
-                  name="mc-history-policy"
-                  checked={mcHistoryOverridePolicy === 'enforce'}
-                  disabled
-                  readOnly
-                  // A disabled radio conveys only "unavailable" to a screen reader;
-                  // the visual EnterpriseBadge doesn't reach non-visual users, so the
-                  // reason is spelled out via an sr-only span (web-rule 265 / #2001).
-                  aria-describedby="mc-history-enforce-enterprise-hint"
-                  className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                />
-                Lock workspace-wide
-              </label>
-              <EnterpriseBadge />
-              <span id="mc-history-enforce-enterprise-hint" className="sr-only">
-                Locking these settings workspace-wide requires TruePPM Enterprise.
-              </span>
-            </span>
           </fieldset>
         </FieldRow>
       </div>

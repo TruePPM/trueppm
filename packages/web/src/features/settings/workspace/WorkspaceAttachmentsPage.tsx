@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SettingsPageTitle, FieldRow } from '../SettingsShell';
+import { useEdition } from '@/hooks/useEdition';
 import { FieldHelp } from '@/components/FieldHelp';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { Toggle } from '../components/Toggle';
-import { EnterpriseBadge } from '../components/EnterpriseBadge';
 import { AttachmentTypesChecklist } from '../components/AttachmentTypesChecklist';
 import { useDirtyForm } from '../hooks/useDirtyForm';
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings';
@@ -21,6 +21,12 @@ import { ATTACHMENT_TYPE_CATALOG, DENIED_ATTACHMENT_TYPES } from '@/lib/attachme
  * state in which no file could be uploaded anywhere that inherits this policy.
  */
 export function WorkspaceAttachmentsPage() {
+  // A stored ENFORCE has no option on this page (#4398); in the community edition its
+  // effective value is SUGGEST (the server never enforces the lock without an
+  // enterprise provider), so the "may override" radio reads as selected rather than
+  // leaving the group with nothing checked.
+  const { edition } = useEdition();
+  const enforceReadsAsSuggest = edition === 'community';
   const {
     data: ws,
     isLoading,
@@ -178,7 +184,7 @@ export function WorkspaceAttachmentsPage() {
           help={
             <FieldHelp
               label="Attachment overrides"
-              body="Whether programs and projects may narrow or widen this attachment policy, or must follow the workspace setting. Enforcing it workspace-wide requires TruePPM Enterprise."
+              body="Whether programs and projects may narrow or widen this attachment policy, or must follow the workspace setting."
               docHref="administration/attachment-policy/"
             />
           }
@@ -194,37 +200,12 @@ export function WorkspaceAttachmentsPage() {
               <input
                 type="radio"
                 name="attachments-policy"
-                checked={policy !== 'enforce'}
+                checked={enforceReadsAsSuggest || policy !== 'enforce'}
                 onChange={() => setPolicy('suggest')}
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               />{' '}
               May narrow or widen these types
             </label>
-            {/* ENFORCE pins the workspace policy so lower scopes cannot override —
-                an Enterprise capability (ADR-0153). Disabled on the OSS surface;
-                the EnterpriseBadge (community-only) is the reachable upsell link.
-                OSS stores the value but never enforces the lock downstream. */}
-            <span className="inline-flex items-center gap-1.5">
-              <label className="flex items-center gap-2 text-[13px] text-neutral-text-disabled cursor-not-allowed">
-                <input
-                  type="radio"
-                  name="attachments-policy"
-                  checked={policy === 'enforce'}
-                  disabled
-                  readOnly
-                  // A disabled radio conveys only "unavailable" to a screen reader;
-                  // the visual EnterpriseBadge doesn't reach non-visual users, so the
-                  // reason is spelled out via an sr-only span (web-rule 265 / #2001).
-                  aria-describedby="attachments-enforce-enterprise-hint"
-                  className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                />{' '}
-                Enforce attachments workspace-wide
-              </label>
-              <EnterpriseBadge />
-              <span id="attachments-enforce-enterprise-hint" className="sr-only">
-                Enforcing attachments workspace-wide requires TruePPM Enterprise.
-              </span>
-            </span>
           </fieldset>
         </FieldRow>
       </div>

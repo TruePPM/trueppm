@@ -3,7 +3,6 @@ import { type FormEvent, useId, useState } from 'react';
 import { SettingsPageTitle } from '../SettingsShell';
 import { useWorkspaceGroups, type WorkspaceGroup } from '../hooks/useWorkspaceGroups';
 import { useCreateGroup, useDeleteGroup } from '../hooks/useWorkspaceGroupMutations';
-import { EnterpriseBadge } from '../components/EnterpriseBadge';
 import { GroupManageDrawer } from './GroupManageDrawer';
 import { FieldHelp } from '@/components/FieldHelp';
 import { CloseIcon } from '@/components/Icons';
@@ -292,21 +291,6 @@ export function WorkspaceGroupsPage() {
         subtitle="Groups bundle members to grant project access in bulk and roll up resource capacity. They aren't for @-mentioning — to notify a named audience in comments, use a project's Mention groups."
         action={
           <div className="flex items-center gap-2">
-            {/* Directory (LDAP/AD) sync is an Enterprise capability
-                (enterprise-check 2026-05-27). Manual group creation stays OSS;
-                this button is disabled with the EnterpriseBadge (community-only)
-                as the reachable upsell link. */}
-            <span className="inline-flex items-center">
-              <button
-                type="button"
-                disabled
-                title="Directory sync is available in TruePPM Enterprise"
-                className="px-3 py-1.5 rounded-control border border-neutral-border text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
-              >
-                Sync from directory
-              </button>
-              <EnterpriseBadge />
-            </span>
             <Button
               type="button"
               onClick={() => setShowCreateForm((v) => !v)}

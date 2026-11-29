@@ -303,7 +303,7 @@ test.describe('Settings v2: a11y and phone viewport (#4800)', () => {
       const root = document.querySelector('[data-testid="settings-content-scroll"]')!;
       return [
         ...root.querySelectorAll<HTMLElement>(
-          'button, select, input:not([type=checkbox]):not([type=radio]):not([type=file])',
+          'button, select, input:not([type=checkbox]):not([type=radio]):not([type=file]), label:has(input[type=radio]:not(.sr-only)), label:has(input[type=checkbox]:not(.sr-only))',
         ),
       ]
         .filter((el) => !el.classList.contains('sr-only'))
@@ -326,6 +326,39 @@ test.describe('Settings v2: a11y and phone viewport (#4800)', () => {
     expect(await shortControls(page)).toEqual([]);
   });
 
+  test('phone (390px): override-policy radio rows are >= 44px (inline groups and the shared group)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setupWorkspace(page);
+    await page.route('**/api/v1/edition/', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: '{"edition":"community"}' }),
+    );
+    const heightOf = async (loc: import('@playwright/test').Locator) => {
+      await expect(loc).toBeVisible();
+      return (await loc.boundingBox())!.height;
+    };
+
+    // The inline groups (General) are a native radio in a one-line `flex items-center`
+    // label, about 20px tall on its own: only the shell's phone label floor lifts it to
+    // 44px, so this assertion is what fails if that rule is dropped.
+    await page.goto(`/settings/general${V2}`);
+    for (const name of ['iteration-policy', 'public-sharing-policy', 'mc-history-policy']) {
+      const label = page.locator(`label:has(input[type=radio][name=${name}])`).first();
+      expect(await heightOf(label), name).toBeGreaterThanOrEqual(44);
+    }
+
+    // OverridePolicyRadioGroup rows (Calendar, Methodology) wrap an sr-only input, which
+    // the shell rule skips; they are sized by their own padding and two-line text.
+    for (const path of ['calendar', 'methodology']) {
+      await page.goto(`/settings/${path}${V2}`);
+      for (const value of ['suggest', 'inherit']) {
+        const row = page.locator(`label:has(input[type=radio][value=${value}])`).first();
+        expect(await heightOf(row), `${path} ${value}`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
   test('phone (390px): Workspace > Archive / Delete (select, text input, buttons) is >= 44px', async ({
     page,
   }) => {
@@ -335,6 +368,25 @@ test.describe('Settings v2: a11y and phone viewport (#4800)', () => {
     await expect(page.getByRole('button', { name: 'Delete workspace permanently' })).toBeVisible();
     await expect(page.locator('#new-owner')).toBeVisible();
     expect(await shortControls(page)).toEqual([]);
+
+    // Destructive actions stack on a phone: the transfer select and its button share a
+    // left edge instead of sitting side by side.
+    const selectBox = await page.locator('#new-owner').boundingBox();
+    const transferBtn = page.getByRole('button', { name: /transfer/i }).first();
+    const btnBox = await transferBtn.boundingBox();
+    expect(selectBox).not.toBeNull();
+    expect(btnBox).not.toBeNull();
+    expect(Math.abs(selectBox!.x - btnBox!.x)).toBeLessThan(2);
+    expect(btnBox!.y).toBeGreaterThan(selectBox!.y);
+
+    // The export row stacks too: its one action stretches to the row's width instead of
+    // sitting shrink-wrapped beside the status line.
+    const exportBtn = page.getByRole('button', { name: 'Export all data' });
+    const exportBox = await exportBtn.boundingBox();
+    const exportRow = await exportBtn.locator('..').boundingBox();
+    expect(exportBox).not.toBeNull();
+    expect(exportRow).not.toBeNull();
+    expect(Math.abs(exportBox!.width - exportRow!.width)).toBeLessThan(2);
   });
 
   test('phone (390px): Project > Lifecycle buttons are >= 44px', async ({ page }) => {

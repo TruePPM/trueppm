@@ -8,6 +8,7 @@ import {
   type SyncStatus,
 } from './syncStatus';
 import type { PendingWrite } from '@/hooks/useSyncStatus';
+import { REFUSED_POLL_INTERVAL_MS, useWsConnectionStore } from '@/stores/wsConnectionStore';
 
 interface Props {
   status: SyncStatus;
@@ -41,6 +42,7 @@ export function SyncStatusModal({
   onClose,
 }: Props) {
   const [retrying, setRetrying] = useState(false);
+  const wsState = useWsConnectionStore((s) => s.state);
   // `retrying` is the focusKey (web-rule 362): it disables "Retry now", the only
   // control the user can press here, so the browser drops focus to <body>.
   const trapRef = useFocusTrap<HTMLDivElement>(true, onClose, retrying);
@@ -115,6 +117,20 @@ export function SyncStatusModal({
             <p className="mt-1 text-xs text-semantic-at-risk">
               Changes from others may not appear right away. This view refreshes
               periodically until the connection returns. Your own changes still save.
+            </p>
+          </div>
+        )}
+
+        {/* No live channel for this role (#4412, #4375): neutral, not a fault — the
+            phone has no StatusBar, so this is where a Viewer learns their view runs
+            on a slow refresh. Deliberately not the amber/critical fault vocabulary. */}
+        {wsState === 'refused' && (
+          <div className="rounded-control border border-neutral-border bg-neutral-surface-sunken p-3">
+            <p className="text-xs font-semibold text-neutral-text-primary">No live updates</p>
+            <p className="mt-1 text-xs text-neutral-text-secondary">
+              Live updates are not available for your role on this project. Tasks and the
+              forecast refresh every {REFUSED_POLL_INTERVAL_MS / 60_000} minutes; reopen other
+              views to refresh them.
             </p>
           </div>
         )}

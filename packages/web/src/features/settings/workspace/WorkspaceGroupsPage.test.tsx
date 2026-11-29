@@ -258,22 +258,18 @@ describe('WorkspaceGroupsPage — member roster (#2295)', () => {
   });
 });
 
-describe('WorkspaceGroupsPage — directory sync is an Enterprise affordance (#791)', () => {
+describe('WorkspaceGroupsPage — no disabled Enterprise directory-sync control (rule 231 / #4398)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupMocks();
   });
 
-  it('disables "Sync from directory" and surfaces an Enterprise upsell badge', async () => {
+  it('renders no "Sync from directory" button or Enterprise badge', async () => {
     render(<WorkspaceGroupsPage />, { wrapper: makeWrapper() });
     await waitFor(() => expect(screen.getByText('Avionics')).toBeInTheDocument());
 
-    expect(screen.getByRole('button', { name: 'Sync from directory' })).toBeDisabled();
-    // The EnterpriseBadge is the reachable upsell link (rule 121 / #541).
-    const ee = screen.getByRole('link', { name: /Available in TruePPM Enterprise/i });
-    expect(ee).toHaveAttribute('href', 'https://trueppm.com/enterprise');
-
-    // Manual group creation stays OSS — the adjacent action is still live.
+    expect(screen.queryByRole('button', { name: 'Sync from directory' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Available in TruePPM Enterprise/i })).toBeNull();
     expect(screen.getByRole('button', { name: '+ Create group' })).toBeEnabled();
   });
 });

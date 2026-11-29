@@ -279,7 +279,9 @@ export function WorkspaceDangerPage() {
             label="Backup and restore runbook"
             className="mt-1"
           />
-          <div className="mt-3 flex items-center gap-3">
+          <div
+            className={`mt-3 flex items-center gap-3 ${v2 ? 'max-md:flex-col max-md:items-stretch' : ''}`}
+          >
             <ExportActionButton
               ready={exportStatus === 'success' && exportJob != null}
               downloading={downloading}
@@ -305,7 +307,9 @@ export function WorkspaceDangerPage() {
             after the transfer.
           </p>
           <LearnMoreLink href="administration/rbac" label="Learn more" />
-          <div className="mt-3 flex items-center gap-2">
+          <div
+            className={`mt-3 flex items-center gap-2 ${v2 ? 'max-md:flex-col max-md:items-stretch' : ''}`}
+          >
             <label htmlFor="new-owner" className="sr-only">
               New owner
             </label>

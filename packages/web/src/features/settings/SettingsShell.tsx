@@ -916,9 +916,14 @@ export function SettingsShell({
             // Shell v2 phone pass (#5102): pages that predate FieldRow keep their own
             // markup, so the 44px touch floor is applied to every control in the page body
             // at phone width rather than page by page. Checkboxes and radios keep their
-            // native box; their labels carry the target.
+            // native box; their labels carry the target. min-height is ignored on an
+            // inline box, so a label that is not already flex becomes inline-flex (inline,
+            // so it keeps its place in the text flow) and centers its box. A label that is
+            // already flex keeps its own alignment: an `items-start` label with two lines of
+            // text must keep its box on the first line. Labels wrapping an sr-only input are
+            // custom rows (OverridePolicyRadioGroup, chip pickers) that size themselves.
             v2
-              ? 'max-md:[&_button:not(.sr-only)]:min-h-11 max-md:[&_select]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.sr-only)]:min-h-11'
+              ? 'max-md:[&_button:not(.sr-only)]:min-h-11 max-md:[&_select]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.sr-only)]:min-h-11 max-md:[&_label:has(input[type=radio]):not(:has(.sr-only))]:min-h-11 max-md:[&_label:has(input[type=checkbox]):not(:has(.sr-only))]:min-h-11 max-md:[&_label:has(input[type=radio]):not(:has(.sr-only)):not([class*=flex])]:inline-flex max-md:[&_label:has(input[type=checkbox]):not(:has(.sr-only)):not([class*=flex])]:inline-flex max-md:[&_label:has(input[type=radio]):not(:has(.sr-only)):not([class*=flex])]:items-center max-md:[&_label:has(input[type=checkbox]):not(:has(.sr-only)):not([class*=flex])]:items-center'
               : '',
           ].join(' ')}
           data-testid="settings-content-scroll"

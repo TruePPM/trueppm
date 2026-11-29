@@ -5,6 +5,7 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { OverridePolicyRadioGroup } from '../components/OverridePolicyRadioGroup';
 import { ReadOnlyIndicator } from '../components/ReadOnlyIndicator';
 import { useIsWorkspaceAdmin } from '@/hooks/useIsWorkspaceAdmin';
+import { useEdition } from '@/hooks/useEdition';
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings';
 import { useUpdateWorkspaceSettings } from '../hooks/useUpdateWorkspaceSettings';
 import { useDirtyForm } from '../hooks/useDirtyForm';
@@ -100,6 +101,7 @@ const METHODS: Array<{
 ];
 
 export function WorkspaceMethodologyPage() {
+  const { edition } = useEdition();
   const { data: ws, isLoading, isError, error, refetch } = useWorkspaceSettings();
   const updateSettings = useUpdateWorkspaceSettings();
 
@@ -388,7 +390,7 @@ export function WorkspaceMethodologyPage() {
               </h2>
               <FieldHelp
                 label="Override policy"
-                body="Controls whether programs and projects may deviate from the workspace methodology. Suggest pre-fills the default but lets each scope change it; Inherit makes the default win everywhere and per-scope pickers read-only; Enforce is a hard lock available in TruePPM Enterprise."
+                body="Controls whether programs and projects may deviate from the workspace methodology. Suggest pre-fills the default but lets each scope change it; Inherit makes the default win everywhere and per-scope pickers read-only."
                 docHref="features/methodology-preset/#methodology-inheritance"
               />
             </div>
@@ -400,14 +402,18 @@ export function WorkspaceMethodologyPage() {
             <div className="px-4 py-3">
               <ReadOnlyIndicator
                 label="Program and project override policy"
-                value={POLICY_LABEL[overridePolicy] ?? overridePolicy}
+                value={
+                  // Community never enforces a stored ENFORCE; show its effective value.
+                  edition === 'community' && overridePolicy === 'enforce'
+                    ? POLICY_LABEL.suggest
+                    : (POLICY_LABEL[overridePolicy] ?? overridePolicy)
+                }
                 provenance="managed by a workspace admin"
               />
             </div>
           ) : (
             <OverridePolicyRadioGroup
               name="methodology-override-policy"
-              enforceHintId="methodology-enforce-enterprise-hint"
               value={overridePolicy}
               onChange={setOverridePolicy}
               options={[
