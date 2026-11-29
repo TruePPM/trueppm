@@ -2,7 +2,7 @@
  * Hooks for the org-level resource catalog (issue #155).
  *
  * Resources are org-scoped — not filtered by project. Any authenticated user
- * may read; writes require IsOrgAdmin on the API (PM or Owner on any project).
+ * may read; catalog writes require the stored workspace ADMIN role on the API (#3583).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';

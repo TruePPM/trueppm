@@ -414,6 +414,13 @@ The catalog and assignment surfaces are exposed under
 `/api/v1/resources/`, `/api/v1/skills/`, `/api/v1/resource-skills/`,
 `/api/v1/project-resources/`, `/api/v1/task-resources/`, and
 `/api/v1/task-skill-requirements/`. Reading resources requires any authenticated user.
+:::note[Ships in 0.5]
+Starting with the 0.5 release, creating and editing catalog resources and editing the skill catalog (including
+tagging a resource with a skill) require the **workspace Admin** role instead of a
+project role, since a project role is self-grantable by creating a project. The
+paragraph below describes the current release.
+:::
+
 Creating and editing catalog resources requires the **Project Manager** or **Project
 Admin** role on at least one **active** project; editing the skill catalog, rosters,
 and task assignments requires the **Resource Manager** role or above on at least one

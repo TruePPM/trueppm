@@ -30,8 +30,6 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.permissions import (
     CanAssignResource,
     IsNotTokenAuthenticated,
-    IsOrgAdmin,
-    IsOrgScheduler,
     IsProjectMember,
     IsProjectNotArchived,
     ProjectScopedViewSet,
@@ -104,8 +102,8 @@ def _skill_reference_describer(user: Any) -> Callable[[models.Model], dict[str, 
     task whose requirement to drop.
 
     **Task names are membership-scoped, and this endpoint's gate is not.**
-    ``IsOrgScheduler`` only proves the caller holds SCHEDULER+ on *some* project, so
-    a naive describer would let anyone with one project turn repeated delete attempts
+    the workspace-ADMIN gate does not make the caller a member of any project, so
+    a naive describer would let a workspace admin turn repeated delete attempts
     into an oracle for task names across every project in the install — and a task
     name describes actual work, unlike a resource name. Tasks in projects the caller
     is not a member of are therefore reported by type and id only, with the name
@@ -203,10 +201,10 @@ class SkillViewSet(
     ordering_fields = ["name"]
 
     def get_permissions(self) -> list[BasePermission]:
-        """Read open to any authenticated user; writes require SCHEDULER+ on any project."""
+        """Read open to any authenticated user; writes require stored workspace ADMIN (#3583)."""
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
             return [IsAuthenticated()]
-        return [IsAuthenticated(), IsOrgScheduler()]
+        return [IsAuthenticated(), IsWorkspaceAdminStrict()]
 
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Delete the skill, or 409 when a resource or task still uses it.
@@ -275,11 +273,9 @@ class ResourceSkillViewSet(IdempotencyMixin, viewsets.ModelViewSet[ResourceSkill
     """CRUD for skill tags on resources.
 
     Read: any authenticated user (resource catalog is org-shared).
-    Write: SCHEDULER+ on at least one active project (``IsOrgScheduler``). The
-    route is not project-nested so ``IsProjectMember`` alone would not gate writes.
-    The docstring here claimed an ADMIN+ floor via ``IsOrgAdmin``; the code has
-    returned ``IsOrgScheduler`` since #254. Corrected to the code, not the reverse
-    — skill tagging is curation, which is what the SCHEDULER floor is for.
+    Write: stored workspace ADMIN (``IsWorkspaceAdminStrict``, #3583). The route is
+    not project-nested so ``IsProjectMember`` alone would not gate writes, and the
+    former "SCHEDULER+ on any project" floor was self-grantable by creating a project.
     """
 
     serializer_class = ResourceSkillSerializer
@@ -289,7 +285,7 @@ class ResourceSkillViewSet(IdempotencyMixin, viewsets.ModelViewSet[ResourceSkill
     def get_permissions(self) -> list[BasePermission]:
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
             return [IsAuthenticated()]
-        return [IsAuthenticated(), IsOrgScheduler()]
+        return [IsAuthenticated(), IsWorkspaceAdminStrict()]
 
     def get_queryset(self) -> QuerySet[ResourceSkill]:
         # ``.active()`` (#3572): the resource row itself is admin-only once
@@ -1024,11 +1020,10 @@ class ResourceViewSet(
     Permission model (ADR-0034):
       Read (GET/HEAD/OPTIONS): any authenticated user — supports self-view
         for team members and the AddToRosterCombobox picker.
-      Write (POST/PATCH/PUT): IsOrgAdmin — any user with PM (ADMIN) or Owner
-        role on at least one *active* project (#3569). ``email`` is an exception:
-        ``ResourceSerializer.validate`` rejects it below the stored workspace ADMIN
-        role (#3625) — this view-level gate alone was self-grantable and left
-        writing the field wide open even after #3569 raised reading it.
+      Write (POST/PATCH/PUT): IsWorkspaceAdminStrict — the stored workspace ADMIN
+        role (#3583). It was ADMIN+ on any one project, which any account
+        self-granted by creating a throwaway project. ``ResourceSerializer.validate``
+        still enforces the same floor on ``email`` (#3625) as defense in depth.
       DELETE, ``restore``, ``assignments``, and ``?include_deleted=true``:
         IsWorkspaceAdminStrict (stored workspace ADMIN role). Raised in #3569 —
         these reach across every project in the install, and the org-admin
@@ -1132,7 +1127,7 @@ class ResourceViewSet(
             return [IsAuthenticated(), IsWorkspaceAdminStrict()]
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
             return [IsAuthenticated()]
-        return [IsAuthenticated(), IsOrgAdmin()]
+        return [IsAuthenticated(), IsWorkspaceAdminStrict()]
 
     def get_queryset(self) -> QuerySet[Resource]:
         qs = (

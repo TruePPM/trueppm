@@ -161,7 +161,8 @@ def _revive_revoked_membership(
 # ---------------------------------------------------------------------------
 # Lock-acquisition order (#3438)
 # ---------------------------------------------------------------------------
-# `create` and `partial_update` on both membership viewsets, `_check_last_owner_
+# `create`, `partial_update` and `destroy` (another member's removal, #3687) on both
+# membership viewsets, `_check_last_owner_
 # guard` (both viewsets), and `workspace.services.reconcile_group_access` all
 # take `SELECT ... FOR UPDATE` locks on ProjectMembership / ProgramMembership
 # rows inside a transaction. Whenever a request needs more than one such row —
@@ -804,14 +805,43 @@ class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Project
                     "You can only remove members with a role lower than your own."
                 )
 
-        # Last-Owner guard — atomic with select_for_update, pk-ordered like every
-        # other multi-row lock on this table (see the module-level "Lock-
-        # acquisition order" comment). `destroy` never locks the actor's own row —
-        # unlike `create`/`partial_update` it does not assign a role, so there is
-        # no ceiling to protect from a concurrent demotion; the actor's removal
-        # *authority* (`actor_role` above) is read unlocked, same as before #3438,
-        # which is scoped to the role-ceiling TOCTOU on grants, not this one.
-        if instance.role == Role.OWNER:
+        # Removal authority is read UNDER LOCK (#3687). `_require_actor_role` above is
+        # an unlocked, request-cached read, so a just-demoted Owner could complete one
+        # more removal. Re-verify inside the transaction against the locked actor row
+        # and the locked target row, taken together in one statement ordered by
+        # ascending pk (see the module-level "Lock-acquisition order" comment). Every
+        # Owner row is folded into the same statement for the same reason
+        # `partial_update` does it: `_check_last_owner_guard` then only re-locks rows
+        # already held, instead of reaching for a second lock set in a different order.
+        if not is_self:
+            with transaction.atomic():
+                locked_rows = list(
+                    ProjectMembership.objects.select_for_update()
+                    .filter(
+                        Q(pk=instance.pk)
+                        | Q(project=project, user=request.user, is_deleted=False)
+                        | Q(project=project, role=Role.OWNER, is_deleted=False)
+                    )
+                    .order_by("pk")
+                )
+                actor_membership = next(
+                    (m for m in locked_rows if m.user_id == request.user.pk and not m.is_deleted),
+                    None,
+                )
+                if actor_membership is None:
+                    raise PermissionDenied(_NOT_PROJECT_MEMBER_DETAIL)
+                if actor_membership.role < Role.OWNER:
+                    raise PermissionDenied(_PERMISSION_DENIED_DETAIL)
+                locked_target = next(m for m in locked_rows if m.pk == instance.pk)
+                if locked_target.role >= actor_membership.role:
+                    raise PermissionDenied(
+                        "You can only remove members with a role lower than your own."
+                    )
+                if locked_target.role == Role.OWNER:
+                    self._check_last_owner_guard(project.pk, exclude_pk=instance.pk)
+                instance.role = locked_target.role
+                instance.soft_delete()
+        elif instance.role == Role.OWNER:
             with transaction.atomic():
                 self._check_last_owner_guard(project.pk, exclude_pk=instance.pk)
                 instance.soft_delete()
@@ -2041,10 +2071,43 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
                     "You can only remove members with a role lower than your own."
                 )
 
-        # See the project twin: `destroy` never locks the actor's own row (no role
-        # is assigned here), so `_check_last_owner_guard`'s pk-ordered lock is the
-        # only one this path takes.
-        if instance.role == Role.OWNER:
+        # Removal authority is read UNDER LOCK (#3687). `_require_actor_role` above is
+        # an unlocked, request-cached read, so a just-demoted Owner could complete one
+        # more removal. Re-verify inside the transaction against the locked actor row
+        # and the locked target row, taken together in one statement ordered by
+        # ascending pk (see the module-level "Lock-acquisition order" comment). Every
+        # Owner row is folded into the same statement for the same reason
+        # `partial_update` does it: `_check_last_owner_guard` then only re-locks rows
+        # already held, instead of reaching for a second lock set in a different order.
+        if not is_self:
+            with transaction.atomic():
+                locked_rows = list(
+                    ProgramMembership.objects.select_for_update()
+                    .filter(
+                        Q(pk=instance.pk)
+                        | Q(program=program, user=request.user, is_deleted=False)
+                        | Q(program=program, role=Role.OWNER, is_deleted=False)
+                    )
+                    .order_by("pk")
+                )
+                actor_membership = next(
+                    (m for m in locked_rows if m.user_id == request.user.pk and not m.is_deleted),
+                    None,
+                )
+                if actor_membership is None:
+                    raise PermissionDenied(_NOT_PROGRAM_MEMBER_DETAIL)
+                if actor_membership.role < Role.OWNER:
+                    raise PermissionDenied(_PERMISSION_DENIED_DETAIL)
+                locked_target = next(m for m in locked_rows if m.pk == instance.pk)
+                if locked_target.role >= actor_membership.role:
+                    raise PermissionDenied(
+                        "You can only remove members with a role lower than your own."
+                    )
+                if locked_target.role == Role.OWNER:
+                    self._check_last_owner_guard(program.pk, exclude_pk=instance.pk)
+                instance.role = locked_target.role
+                instance.soft_delete()
+        elif instance.role == Role.OWNER:
             with transaction.atomic():
                 self._check_last_owner_guard(program.pk, exclude_pk=instance.pk)
                 instance.soft_delete()

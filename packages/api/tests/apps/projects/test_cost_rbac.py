@@ -72,15 +72,22 @@ def test_resource_rate_hidden_from_non_admin(world: dict[str, Any]) -> None:
 
 
 def test_resource_patch_refuses_cost_rate(world: dict[str, Any]) -> None:
-    # A project Admin passes the catalog's IsOrgAdmin write gate, so this reaches
+    # A workspace Admin passes the catalog's write gate (#3583), so this reaches
     # the serializer: a read-only field must be refused, not silently dropped.
-    resp = h.client(world["admin"]).patch(
+    resp = h.client(world["wsadmin"]).patch(
         f"/api/v1/resources/{world['r'].pk}/", {"cost_rate": "1.00"}, format="json"
     )
     assert resp.status_code == 400
     assert "cost_rate" in resp.json()
     world["r"].refresh_from_db()
     assert world["r"].cost_rate == Decimal(RATE)
+
+
+def test_project_admin_cannot_write_the_resource_catalog(world: dict[str, Any]) -> None:
+    resp = h.client(world["admin"]).patch(
+        f"/api/v1/resources/{world['r'].pk}/", {"max_units": "0.5"}, format="json"
+    )
+    assert resp.status_code == 403
 
 
 def test_rate_endpoint_requires_workspace_admin(world: dict[str, Any]) -> None:

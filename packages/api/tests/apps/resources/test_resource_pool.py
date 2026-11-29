@@ -123,6 +123,15 @@ def workspace_admin_user(db: object) -> object:
 
 
 @pytest.fixture
+def workspace_admin_api_client(workspace_admin_user: object) -> APIClient:
+    """A stored workspace ADMIN with no project membership (#3583): the principal
+    that writes the skill catalogs."""
+    c = APIClient()
+    c.force_authenticate(user=workspace_admin_user)
+    return c
+
+
+@pytest.fixture
 def workspace_admin_project_member_client(
     workspace_admin_user: object, project: Project
 ) -> APIClient:
@@ -182,18 +191,16 @@ class TestSkillViewSet:
 
     def test_create_normalises_name(
         self,
-        scheduler_client: APIClient,
-        scheduler_membership: ProjectMembership,
+        workspace_admin_api_client: APIClient,
     ) -> None:
-        res = scheduler_client.post("/api/v1/skills/", {"name": "  TypeScript  "})
+        res = workspace_admin_api_client.post("/api/v1/skills/", {"name": "  TypeScript  "})
         assert res.status_code == 201
         assert res.data["normalized_name"] == "typescript"
         assert res.data["name"] == "TypeScript"
 
     def test_create_new_skill_returns_201(
         self,
-        scheduler_client: APIClient,
-        scheduler_membership: ProjectMembership,
+        workspace_admin_api_client: APIClient,
     ) -> None:
         """A skill that did not exist is an insert and must answer 201 (#3573).
 
@@ -202,18 +209,17 @@ class TestSkillViewSet:
         ``status_code in (200, 201)`` passed on the build where every create
         answered 200.
         """
-        res = scheduler_client.post("/api/v1/skills/", {"name": "Rust"})
+        res = workspace_admin_api_client.post("/api/v1/skills/", {"name": "Rust"})
         assert res.status_code == 201
         assert Skill.objects.filter(normalized_name="rust").count() == 1
 
     def test_create_dedup_returns_existing(
         self,
-        scheduler_client: APIClient,
+        workspace_admin_api_client: APIClient,
         react_skill: Skill,
-        scheduler_membership: ProjectMembership,
     ) -> None:
         """Creating a skill with same normalised name returns the existing row with 200."""
-        res = scheduler_client.post("/api/v1/skills/", {"name": "REACT"})
+        res = workspace_admin_api_client.post("/api/v1/skills/", {"name": "REACT"})
         assert res.status_code == 200
         assert res.data["id"] == str(react_skill.pk)
         assert Skill.objects.filter(normalized_name="react").count() == 1
@@ -230,10 +236,17 @@ class TestSkillViewSet:
         assert len(res.data["results"]) == 1
         assert res.data["results"][0]["name"] == "React"
 
+    def test_scheduler_cannot_write_catalog(
+        self, scheduler_client: APIClient, scheduler_membership: ProjectMembership
+    ) -> None:
+        """#3583: SCHEDULER on a project is self-grantable, so it no longer writes."""
+        res = scheduler_client.post("/api/v1/skills/", {"name": "Go"})
+        assert res.status_code == 403
+
     def test_create_rejected_for_user_without_scheduler_role(
         self, viewer_client: APIClient, viewer_user: object, project: Project
     ) -> None:
-        """#254: a user without SCHEDULER+ on any project cannot write to the catalog."""
+        """#254: a user without workspace ADMIN cannot write to the catalog."""
         ProjectMembership.objects.create(project=project, user=viewer_user, role=Role.VIEWER)
         res = viewer_client.post("/api/v1/skills/", {"name": "Kotlin"})
         assert res.status_code == 403
@@ -253,18 +266,31 @@ class TestSkillViewSet:
 class TestResourceSkillViewSet:
     def test_create_skill_on_resource(
         self,
-        scheduler_client: APIClient,
+        workspace_admin_api_client: APIClient,
         resource: Resource,
         react_skill: Skill,
-        scheduler_membership: ProjectMembership,
     ) -> None:
-        res = scheduler_client.post(
+        res = workspace_admin_api_client.post(
             "/api/v1/resource-skills/",
             {"resource": str(resource.pk), "skill": str(react_skill.pk), "proficiency": 3},
         )
         assert res.status_code == 201
         assert res.data["proficiency"] == 3
         assert res.data["skill_name"] == "React"
+
+    def test_scheduler_cannot_tag_resource(
+        self,
+        scheduler_client: APIClient,
+        resource: Resource,
+        react_skill: Skill,
+        scheduler_membership: ProjectMembership,
+    ) -> None:
+        """#3583: tagging needs the stored workspace ADMIN, not a project role."""
+        res = scheduler_client.post(
+            "/api/v1/resource-skills/",
+            {"resource": str(resource.pk), "skill": str(react_skill.pk), "proficiency": 3},
+        )
+        assert res.status_code == 403
 
     def test_list_by_resource(
         self,
@@ -280,13 +306,12 @@ class TestResourceSkillViewSet:
 
     def test_duplicate_returns_400(
         self,
-        scheduler_client: APIClient,
+        workspace_admin_api_client: APIClient,
         resource: Resource,
         react_skill: Skill,
-        scheduler_membership: ProjectMembership,
     ) -> None:
         ResourceSkill.objects.create(resource=resource, skill=react_skill, proficiency=1)
-        res = scheduler_client.post(
+        res = workspace_admin_api_client.post(
             "/api/v1/resource-skills/",
             {"resource": str(resource.pk), "skill": str(react_skill.pk), "proficiency": 2},
         )
@@ -294,25 +319,25 @@ class TestResourceSkillViewSet:
 
     def test_update_proficiency(
         self,
-        scheduler_client: APIClient,
+        workspace_admin_api_client: APIClient,
         resource: Resource,
         react_skill: Skill,
-        scheduler_membership: ProjectMembership,
     ) -> None:
         rs = ResourceSkill.objects.create(resource=resource, skill=react_skill, proficiency=1)
-        res = scheduler_client.patch(f"/api/v1/resource-skills/{rs.pk}/", {"proficiency": 3})
+        res = workspace_admin_api_client.patch(
+            f"/api/v1/resource-skills/{rs.pk}/", {"proficiency": 3}
+        )
         assert res.status_code == 200
         assert res.data["proficiency"] == 3
 
     def test_delete(
         self,
-        scheduler_client: APIClient,
+        workspace_admin_api_client: APIClient,
         resource: Resource,
         react_skill: Skill,
-        scheduler_membership: ProjectMembership,
     ) -> None:
         rs = ResourceSkill.objects.create(resource=resource, skill=react_skill, proficiency=2)
-        res = scheduler_client.delete(f"/api/v1/resource-skills/{rs.pk}/")
+        res = workspace_admin_api_client.delete(f"/api/v1/resource-skills/{rs.pk}/")
         assert res.status_code == 204
         assert not ResourceSkill.objects.filter(pk=rs.pk).exists()
 

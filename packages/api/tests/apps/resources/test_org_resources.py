@@ -205,12 +205,12 @@ class TestResourceRead:
 
 
 class TestResourceWrite:
-    def test_admin_can_create(self, admin_client: APIClient) -> None:
+    def test_admin_can_create(self, workspace_admin_client: APIClient) -> None:
         # No ``email`` here: an org-admin-derived caller (project ADMIN, not
         # workspace ADMIN) is below the #3625 write floor for that field — see
         # TestResourceEmailWriteGate for that behavior. This test covers ordinary
         # catalog creation.
-        res = admin_client.post(
+        res = workspace_admin_client.post(
             "/api/v1/resources/",
             {"name": "Bob", "max_units": "0.50"},
             format="json",
@@ -244,9 +244,9 @@ class TestResourceWrite:
         assert res.status_code == 201
         assert res.data["email"] == ""
 
-    def test_malformed_email_is_rejected(self, admin_client: APIClient) -> None:
+    def test_malformed_email_is_rejected(self, workspace_admin_client: APIClient) -> None:
         """Non-blank input is still validated as an email (#2127 preserves validation)."""
-        res = admin_client.post(
+        res = workspace_admin_client.post(
             "/api/v1/resources/",
             {"name": "Bad", "email": "not-an-email", "max_units": "1.00"},
             format="json",
@@ -254,8 +254,22 @@ class TestResourceWrite:
         assert res.status_code == 400
         assert "email" in res.data
 
-    def test_admin_can_patch(self, admin_client: APIClient, resource: Resource) -> None:
+    def test_project_admin_cannot_create_or_patch(
+        self, admin_client: APIClient, resource: Resource
+    ) -> None:
+        """#3583: ADMIN on a project is self-grantable, so it no longer writes the catalog."""
+        res = admin_client.post(
+            "/api/v1/resources/", {"name": "Nope", "max_units": "0.50"}, format="json"
+        )
+        assert res.status_code == 403
+        assert not Resource.objects.filter(name="Nope").exists()
         res = admin_client.patch(
+            f"/api/v1/resources/{resource.pk}/", {"job_role": "Engineer"}, format="json"
+        )
+        assert res.status_code == 403
+
+    def test_admin_can_patch(self, workspace_admin_client: APIClient, resource: Resource) -> None:
+        res = workspace_admin_client.patch(
             f"/api/v1/resources/{resource.pk}/",
             {"job_role": "Engineer"},
             format="json",
@@ -589,14 +603,13 @@ class TestResourceEmailWriteGate:
     """
 
     def test_admin_cannot_set_email_on_create(self, admin_client: APIClient) -> None:
-        """Project ADMIN (org-admin derivation) is below the write floor for email."""
+        """Project ADMIN is refused at the view gate (#3583), so email is unreachable."""
         res = admin_client.post(
             "/api/v1/resources/",
             {"name": "Mallory", "email": "mallory@example.com", "max_units": "1.00"},
             format="json",
         )
-        assert res.status_code == 400
-        assert "email" in res.data
+        assert res.status_code == 403
         assert not Resource.objects.filter(name="Mallory").exists()
 
     def test_admin_cannot_patch_email(self, admin_client: APIClient, resource: Resource) -> None:
@@ -606,8 +619,7 @@ class TestResourceEmailWriteGate:
             {"email": "attacker@example.com"},
             format="json",
         )
-        assert res.status_code == 400
-        assert "email" in res.data
+        assert res.status_code == 403
         resource.refresh_from_db()
         assert resource.email == "alice@example.com"
 
@@ -625,12 +637,11 @@ class TestResourceEmailWriteGate:
         assert not Resource.objects.filter(name="Trent").exists()
 
     def test_admin_can_still_patch_other_fields(
-        self, admin_client: APIClient, resource: Resource
+        self, workspace_admin_client: APIClient, resource: Resource
     ) -> None:
         """The write gate is scoped to ``email`` alone — ordinary catalog curation
-        (name, job role, capacity, calendar) stays on the project-derived gate
-        (ADR-0034), per the issue's stated scope."""
-        res = admin_client.patch(
+        (name, job role, capacity, calendar) is open to the workspace ADMIN."""
+        res = workspace_admin_client.patch(
             f"/api/v1/resources/{resource.pk}/",
             {"job_role": "Carpenter", "max_units": "0.75"},
             format="json",
@@ -961,10 +972,10 @@ class TestOrgAuthorityIgnoresDeadProjects:
     project's own ``is_deleted`` / ``is_archived`` were never read and a project
     deleted years ago still handed out live org-wide authority.
 
-    Both gates are covered: ``IsOrgAdmin`` via ``POST /resources/`` and
-    ``IsOrgScheduler`` via ``POST /skills/``. Each dead-project case is paired with
-    the same request on a live project, so a 403 can never be mistaken for a
-    generally broken endpoint.
+    Both catalogs are covered (``POST /resources/`` and ``POST /skills/``), each
+    paired with a workspace-ADMIN positive control so a 403 can never be mistaken
+    for a generally broken endpoint. Since #3583 project membership of any kind,
+    live or dead, confers no catalog write.
     """
 
     @staticmethod
@@ -992,11 +1003,11 @@ class TestOrgAuthorityIgnoresDeadProjects:
     def _create_skill(client: APIClient, name: str) -> Any:
         return client.post("/api/v1/skills/", {"name": name}, format="json")
 
-    def test_live_project_admin_is_the_control(self, project: Project) -> None:
-        """Positive control: the same setup on a live project passes both gates."""
+    def test_live_project_admin_is_refused(self, project: Project) -> None:
+        """#3583: even an ADMIN on a live project no longer writes the catalogs."""
         c, _ = self._client_with_admin_on("live_admin", project)
-        assert self._create_resource(c, "Live").status_code == 201
-        assert self._create_skill(c, "live-skill").status_code in (200, 201)
+        assert self._create_resource(c, "Live").status_code == 403
+        assert self._create_skill(c, "live-skill").status_code == 403
 
     def test_archived_project_admin_is_refused(self, project: Project) -> None:
         project.is_archived = True
@@ -1012,6 +1023,11 @@ class TestOrgAuthorityIgnoresDeadProjects:
         assert self._create_resource(c, "Deleted").status_code == 403
         assert self._create_skill(c, "deleted-skill").status_code == 403
 
+    def test_workspace_admin_writes_both_catalogs(self, workspace_admin_client: APIClient) -> None:
+        """Positive control: the stored workspace role passes both gates."""
+        assert self._create_resource(workspace_admin_client, "WS").status_code == 201
+        assert self._create_skill(workspace_admin_client, "ws-skill").status_code in (200, 201)
+
     def test_dead_project_admin_does_not_see_catalog_email(
         self, project: Project, resource: Resource
     ) -> None:
@@ -1022,15 +1038,6 @@ class TestOrgAuthorityIgnoresDeadProjects:
         res = c.get(f"/api/v1/resources/{resource.pk}/")
         assert res.status_code == 200
         assert "email" not in res.data
-
-    def test_live_membership_elsewhere_still_counts(self, project: Project) -> None:
-        """One archived project must not mask a live one — the filter is per-row."""
-        c, user = self._client_with_admin_on("mixed_admin", project)
-        project.is_archived = True
-        project.save(update_fields=["is_archived"])
-        live = Project.objects.create(name="Live", start_date="2026-01-01")
-        ProjectMembership.objects.create(user=user, project=live, role=Role.ADMIN)
-        assert self._create_resource(c, "Mixed").status_code == 201
 
 
 class TestEmployeeIdExposure:
@@ -1054,8 +1061,7 @@ class TestEmployeeIdExposure:
         res = admin_client.patch(
             f"/api/v1/resources/{resource.pk}/", {"employee_id": "X-1"}, format="json"
         )
-        assert res.status_code == 400
-        assert "employee_id" in res.data
+        assert res.status_code == 403
         resource.refresh_from_db()
         assert resource.employee_id == ""
 
