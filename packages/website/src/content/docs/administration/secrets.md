@@ -98,11 +98,14 @@ If the backend entry's property names already match the contract keys, use
 
 - With `appSecret.existingSecret` empty, the produced Secret is named
   `<release>-trueppm-app`. Set `appSecret.existingSecret` to choose the name.
-- The render fails with a message naming ESO when the cluster does not serve
-  `external-secrets.io/v1beta1/ExternalSecret`. Install ESO first. A pipeline that
-  only runs `helm template` has no cluster to ask, so pass
-  `--api-versions external-secrets.io/v1beta1/ExternalSecret`.
-- Set `externalSecrets.apiVersion` if your ESO release serves a different version.
+- The chart renders `external-secrets.io/v1`, which ESO serves from v0.16.0 on.
+  ESO v0.17.0 stopped serving `v1beta1`. On an ESO older than v0.16.0, set
+  `externalSecrets.apiVersion: external-secrets.io/v1beta1`.
+- The render fails with a message naming ESO and `externalSecrets.apiVersion` when
+  the cluster does not serve that version's `ExternalSecret`. Install ESO first, or,
+  if ESO is installed, set `externalSecrets.apiVersion` to a version it serves. A
+  pipeline that only runs `helm template` has no cluster to ask, so pass
+  `--api-versions external-secrets.io/v1/ExternalSecret`.
 - The render also fails if `secretStoreRef.name` is empty or neither `data` nor
   `dataFrom` maps a key, because the API cannot boot on an empty Secret.
 
@@ -160,6 +163,14 @@ which a renderer cannot do. Each sync therefore mints a new value, and
 sync the Secret holds a password that does not match the admin account. Under
 Argo CD or Flux, set `admin.existingSecret` to a Secret you own (an
 `ExternalSecret` works), or set `admin.bootstrapSecret.enabled: false`.
+
+**Rendered manifests carry the password in plaintext.** With the default
+`admin.bootstrapSecret.enabled: true`, `helm template` output includes the
+bootstrap Secret with the password in `stringData`, even when
+`appSecret.existingSecret` is set. A pipeline that commits rendered manifests to
+Git or prints them to a CI log publishes the first sync's value, which is the live
+admin password. To keep it out of rendered manifests, set `admin.existingSecret`,
+or set `admin.bootstrapSecret.enabled: false`.
 
 **`admin.existingSecret` is permanent.** Every API pod's `bootstrap` init container
 carries a required `secretKeyRef` to it for as long as the value is set. The Secret

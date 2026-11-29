@@ -48,7 +48,9 @@ which pod), so at `replicaCount >= 2`, the default in `values-prod.yaml` and
    envFrom. The documented key list lives in `administration/secrets`.
 
 2. **ESO renders that Secret.** `externalSecrets.enabled` renders an
-   `external-secrets.io/v1beta1` `ExternalSecret` whose target is the contract Secret
+   `external-secrets.io/v1` `ExternalSecret` (ESO v0.16.0+; v0.17.0 stopped serving
+   `v1beta1`, which `externalSecrets.apiVersion` can still select for an older ESO)
+   whose target is the contract Secret
    (`<release>-trueppm-app` unless `appSecret.existingSecret` names it). `data` and
    `dataFrom` render verbatim. The render fails, naming ESO, when the cluster does not
    serve the CRD (`.Capabilities.APIVersions`), when no store is named, or when no

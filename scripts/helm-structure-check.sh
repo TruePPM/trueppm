@@ -2890,7 +2890,21 @@ if eso_err="$(helm template trueppm "$CHART" "${eso_args[@]}" 2>&1)"; then
 fi
 grep -q "External Secrets Operator" <<<"$eso_err" \
   || fail "the externalSecrets CRD refusal does not name the External Secrets Operator (#3405)"
-eso_render="$(helm template trueppm "$CHART" "${eso_args[@]}" --api-versions external-secrets.io/v1beta1/ExternalSecret --set 'envFrom[0].secretRef.name=extra')"
+# ESO v0.16.0 promoted ExternalSecret to v1 and v0.17.0 stopped serving v1beta1,
+# so the default must be v1. A cluster with only v1beta1 (an ESO older than
+# v0.16.0) HAS ESO installed: the refusal must point at externalSecrets.apiVersion,
+# not only at "install ESO".
+if eso_old_err="$(helm template trueppm "$CHART" "${eso_args[@]}" --api-versions external-secrets.io/v1beta1/ExternalSecret 2>&1)"; then
+  fail "the default externalSecrets.apiVersion rendered against a cluster serving only v1beta1 — the default must be external-secrets.io/v1 (#3405)"
+fi
+grep -q "externalSecrets.apiVersion" <<<"$eso_old_err" && grep -q "external-secrets.io/v1beta1" <<<"$eso_old_err" \
+  || fail "the externalSecrets CRD refusal does not name externalSecrets.apiVersion and the v1beta1 fallback for an older ESO (#3405)"
+eso_render="$(helm template trueppm "$CHART" "${eso_args[@]}" --api-versions external-secrets.io/v1/ExternalSecret --set 'envFrom[0].secretRef.name=extra')"
+[ "$(yq 'select(.kind == "ExternalSecret") | .apiVersion' <<<"$eso_render" | grep -vx -e '---' -e '')" = "external-secrets.io/v1" ] \
+  || fail "the ExternalSecret does not default to external-secrets.io/v1 (ESO v0.17.0 stopped serving v1beta1) (#3405)"
+eso_beta="$(helm template trueppm "$CHART" "${eso_args[@]}" --set externalSecrets.apiVersion=external-secrets.io/v1beta1 --api-versions external-secrets.io/v1beta1/ExternalSecret)"
+[ "$(yq 'select(.kind == "ExternalSecret") | .apiVersion' <<<"$eso_beta" | grep -vx -e '---' -e '')" = "external-secrets.io/v1beta1" ] \
+  || fail "externalSecrets.apiVersion=external-secrets.io/v1beta1 does not render a v1beta1 ExternalSecret for an older ESO (#3405)"
 eso_target="$(yq 'select(.kind == "ExternalSecret") | .spec.target.name' <<<"$eso_render" | grep -vx -e '---' -e '' || true)"
 [ "$eso_target" = "trueppm-trueppm-app" ] \
   || fail "ExternalSecret target is '$eso_target', want trueppm-trueppm-app (#3405)"
@@ -2913,13 +2927,25 @@ ck_c="$(ck --set image.tag=latest --set postgresql.auth.password=pw-two --set va
 
 # A fully externalized release (prod overlay, URLs by reference, the app Secret
 # and the admin password both operator-owned) renders no credential at all: the
-# only Secret left is the connection Secret, and it is empty.
+# only Secret left is the connection Secret, and it is empty. This holds ONLY
+# because admin.existingSecret is set too: appSecret.existingSecret alone leaves
+# the default admin bootstrap Secret, whose stringData carries the generated admin
+# password into the rendered output (pinned by the sibling case below).
 ext_render="$(url_render --set env.DATABASE_URL.secretKeyRef.name=op-db --set env.DATABASE_URL.secretKeyRef.key=url \
   --set env.REDIS_URL.secretKeyRef.name=op-cache --set env.REDIS_URL.secretKeyRef.key=cache-url \
   --set appSecret.existingSecret=op-app --set admin.existingSecret=op-admin)"
 ext_secrets="$(yq 'select(.kind == "Secret") | .metadata.name + "=" + ((.stringData // {}) + (.data // {}) | keys | join(","))' <<<"$ext_render" | grep -vx -e '---' -e '' || true)"
 [ "$ext_secrets" = "trueppm-trueppm-connection=" ] \
-  || fail "a fully externalized release still renders credential material: $ext_secrets (#3405, extends #2810)"
+  || fail "a fully externalized release (admin.existingSecret set) still renders credential material: $ext_secrets (#3405, extends #2810)"
+# Sibling: the same release WITHOUT admin.existingSecret renders the bootstrap
+# Secret's password in stringData. The docs warn rendered-manifest GitOps about
+# exactly this; if it stops being true, the warning and this case change together.
+ext_adm_render="$(url_render --set env.DATABASE_URL.secretKeyRef.name=op-db --set env.DATABASE_URL.secretKeyRef.key=url \
+  --set env.REDIS_URL.secretKeyRef.name=op-cache --set env.REDIS_URL.secretKeyRef.key=cache-url \
+  --set appSecret.existingSecret=op-app)"
+ext_adm_pw="$(yq 'select(.kind == "Secret" and .metadata.name == "trueppm-trueppm-admin-bootstrap") | .stringData.password' <<<"$ext_adm_render" | grep -vx -e '---' -e '' || true)"
+[ "${#ext_adm_pw}" -ge 24 ] \
+  || fail "with appSecret.existingSecret but no admin.existingSecret, the render no longer carries the bootstrap password in stringData — update the plaintext-in-rendered-manifests warning in secrets.md, admin-password.md and helm-values.md (#4043)"
 
 # NOTES admin-password notice (#4043). It must key on whether the chart RENDERED
 # the bootstrap Secret, not on whether it is wired: on an upgraded pre-0.5
@@ -2952,9 +2978,15 @@ adm_n_upgrade="$(adm_notice --is-upgrade --set networkPolicy.ingressControllerCo
 if grep -q 'jsonpath=' <<<"$adm_n_upgrade"; then
   fail "NOTES on an upgrade that rendered no admin bootstrap Secret still tells the operator to read it with kubectl get secret (#4043)"
 fi
-grep -q 'predates the admin bootstrap Secret' <<<"$adm_n_upgrade" \
+grep -q 'No admin bootstrap Secret exists' <<<"$adm_n_upgrade" \
   && grep -q 'changepassword' <<<"$adm_n_upgrade" \
-  || fail "NOTES on an upgraded pre-0.5 install does not say no Secret was created and how to reset the existing password (#4043)"
+  || fail "NOTES on an upgrade with no admin bootstrap Secret does not say none exists and how to reset the existing password (#4043)"
+# The same render follows the documented deletion of the Secret after first
+# sign-in on a 0.5-native install, so the notice must not claim the install
+# predates 0.5: it names both causes.
+grep -q 'deleted after first sign-in' <<<"$adm_n_upgrade" \
+  && grep -q 'The install predates 0.5' <<<"$adm_n_upgrade" \
+  || fail "NOTES on an upgrade with no admin bootstrap Secret does not name both causes (deleted after first sign-in, or a pre-0.5 install) (#4043)"
 if grep -q 'this password was not applied' <<<"$adm_n_upgrade"; then
   fail "NOTES prints the install-only reinstall warning on an upgrade (#4043)"
 fi
@@ -3014,4 +3046,4 @@ echo "  - web readinessProbe.httpGet.path is not '/' (the SPA fallback answers i
 
 echo "  - celery queues (#2276): the default worker consumes --queues=celery,heavy until heavyWorker.enabled splits it (then celery vs heavy, no overlap); the heavy Deployment and the KEDA ScaledObject are absent by default, KEDA needs a redisAddress, and KEDA leaves replicas unset"
 echo "  - pgbouncer (#2275): absent by default; refuses the bundled database and a missing upstream; digest-pinned image, transaction pool_mode, per-connection jit=off; TRUEPPM_DB_TRANSACTION_POOLING set on api/worker/beat only when enabled; no client TLS by default, client_tls_sslmode=require plus the mounted cert/key with pgbouncer.tls.existingSecret; a NetworkPolicy admits only the datastore clients (heavy worker included when enabled) on 6432"
-echo "  - secret contract (#3405, #4043): fresh install renders the admin bootstrap Secret and the bootstrap init container (only) reads it, optional; an upgrade never mints one; admin.existingSecret is a required ref; the generated password renders nowhere else; externalSecrets refuses without the ESO CRD and otherwise targets the app Secret, which leads envFrom on every settings-importing container; checksum/secret is stable, moves with the connection Secret, and podAnnotations reach the pods; a fully externalized release renders no credential; NOTES keys the admin notice on the RENDERED Secret (install: kubectl get secret + reinstall warning; --is-upgrade: no Secret, changepassword), names the existingSecret dependency, and the boot guard teaches appSecret.existingSecret"
+echo "  - secret contract (#3405, #4043): fresh install renders the admin bootstrap Secret and the bootstrap init container (only) reads it, optional; an upgrade never mints one; admin.existingSecret is a required ref; the generated password renders nowhere else; externalSecrets defaults to external-secrets.io/v1, refuses without the CRD (naming externalSecrets.apiVersion and the v1beta1 fallback), honors a v1beta1 override, and otherwise targets the app Secret, which leads envFrom on every settings-importing container; checksum/secret is stable, moves with the connection Secret, and podAnnotations reach the pods; a fully externalized release (admin.existingSecret set) renders no credential, and without admin.existingSecret the bootstrap password does render; NOTES keys the admin notice on the RENDERED Secret (install: kubectl get secret + reinstall warning; --is-upgrade: no Secret, both causes named, changepassword), names the existingSecret dependency, and the boot guard teaches appSecret.existingSecret"

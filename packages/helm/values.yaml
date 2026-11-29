@@ -1587,10 +1587,12 @@ appSecret:
 # Secret (#3405). Vault, AWS Secrets Manager, GCP Secret Manager and Azure Key Vault
 # all sit behind ESO, so one template covers them. Requires the ESO CRDs: the render
 # fails with a message naming ESO when the cluster does not serve the apiVersion.
-# For `helm template`, pass --api-versions external-secrets.io/v1beta1/ExternalSecret.
+# For `helm template`, pass --api-versions external-secrets.io/v1/ExternalSecret.
 externalSecrets:
   enabled: false
-  apiVersion: external-secrets.io/v1beta1
+  # ESO v0.16.0 and later serve external-secrets.io/v1 (v0.17.0 stopped serving
+  # v1beta1). On an ESO older than v0.16.0, set external-secrets.io/v1beta1.
+  apiVersion: external-secrets.io/v1
   # How often ESO re-reads the backend and rewrites the Secret. A rewrite does NOT
   # restart pods; see podAnnotations below.
   refreshInterval: 1h

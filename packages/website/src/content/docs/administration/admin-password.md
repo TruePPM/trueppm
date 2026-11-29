@@ -136,11 +136,23 @@ with a password that does not match the account. Set `admin.existingSecret`, or
 `admin.bootstrapSecret.enabled: false`, in that topology. This is the same caveat
 as the [generated datastore passwords](/administration/deployment/).
 
-**Upgrading from before 0.5.** The install already has its superuser, so the
-chart does not create the Secret on upgrade, and `helm upgrade` prints the old
-retrieval path instead of a `kubectl get secret` command. The existing password
-stays as it is; if the original pod's file is gone, reset it with
-[`changepassword`](#rotate-the-password-after-first-run).
+Rendered manifests also carry the password in plaintext. With the default
+`admin.bootstrapSecret.enabled: true`, `helm template` output includes the
+bootstrap Secret with the password in `stringData`, even when
+`appSecret.existingSecret` is set, so a pipeline that commits rendered manifests to
+Git or prints them to a CI log publishes the first sync's value: the live admin
+password. Set `admin.existingSecret`, or `admin.bootstrapSecret.enabled: false`, to
+keep it out of rendered manifests.
+
+**Upgrading with no bootstrap Secret.** An upgrade never creates the Secret. That
+covers two installs: one that predates 0.5, whose superuser already exists, and
+one whose Secret you deleted after first sign-in, as above. In both, `helm upgrade`
+prints that no admin bootstrap Secret exists, names both causes, and gives the
+[`changepassword`](#rotate-the-password-after-first-run) command, instead of a
+`kubectl get secret` command. The existing password stays as it is. On a pre-0.5
+install it was delivered once, in the first pod's `/run/trueppm/admin_password`
+file, which an upgrade's pod replacement removes. If you no longer have the
+password, reset it with `changepassword`.
 
 **Get the Deployment name right.** The chart's `fullname` helper yields
 `<release>-trueppm-api`, not `<release>-api` — unless the release name already

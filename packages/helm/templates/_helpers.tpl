@@ -1954,11 +1954,17 @@ After you sign in and change the password, delete the Secret
 (`kubectl delete secret {{ $name }} -n {{ $ns }}`); a later upgrade does not
 recreate it.
 {{- else if include "trueppm.adminBootstrapSecretWired" . }}
-This install predates the admin bootstrap Secret, so none was created and
-`kubectl get secret {{ $name }}` will find nothing. The superuser keeps the
-password it already has. It was delivered once, at first install, in
-{{ $file }} on one api pod; an upgrade replaces the pods, so that copy is
-gone. If you no longer have it, reset it:
+No admin bootstrap Secret exists, so `kubectl get secret {{ $name }}` will find
+nothing and the superuser keeps the password it already has. An upgrade never
+mints one. There are two reasons it can be absent:
+
+- The Secret was deleted after first sign-in, as the install notes advise. The
+  password is the one you set when you changed it.
+- The install predates 0.5 and the admin bootstrap Secret. The generated password
+  was delivered once, at first install, in {{ $file }} on one api pod; an
+  upgrade replaces the pods, so that copy is gone.
+
+Either way, if you no longer have the password, reset it:
 
   kubectl exec -n {{ $ns }} deploy/{{ include "trueppm.fullname" . }}-api -c api \
     -- python manage.py changepassword <admin-username>
