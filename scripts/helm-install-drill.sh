@@ -961,7 +961,7 @@ print("superusers=%d login=%s" % (len(supers), "ok" if ok else "refused"))
 
   for pod in $(kubectl get pods -n "$WALKTHROUGH_NAMESPACE" -o name \
       -l "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=api"); do
-    if kubectl logs -n "$WALKTHROUGH_NAMESPACE" "$pod" -c bootstrap 2>/dev/null | grep -q "Created admin:"; then
+    if grep -q "Created admin:" <<<"$(kubectl logs -n "$WALKTHROUGH_NAMESPACE" "$pod" -c bootstrap 2>/dev/null || true)"; then
       created=$((created + 1))
       holders="${holders} ${pod}"
     fi
