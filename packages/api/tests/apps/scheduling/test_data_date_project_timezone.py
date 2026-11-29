@@ -15,6 +15,8 @@ date rather than passing by the luck of the hour the suite ran at.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from typing import Any
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -23,8 +25,9 @@ from django.utils import timezone as dj_timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Project, Task
+from trueppm_api.apps.projects.models import Calendar, Dependency, Program, Project, Task
 from trueppm_api.apps.scheduling.services import project_today, resolve_cpm_status_date
+from trueppm_api.apps.scheduling.tasks import _run_program_schedule, _run_schedule
 from trueppm_api.apps.workspace.models import Workspace
 
 User = get_user_model()
@@ -104,6 +107,91 @@ class TestProjectToday:
         assert resolve_cpm_status_date(project) == date(2026, 2, 1)
         project.status_date = None
         assert resolve_cpm_status_date(project) == date(2026, 3, 9)
+
+    def test_the_cached_zone_follows_a_changed_project_zone(
+        self, monkeypatch: pytest.MonkeyPatch, calendar: Calendar
+    ) -> None:
+        """``project_today`` caches the zone per instance, keyed on ``timezone``."""
+        _pin_now(monkeypatch, AFTER_UTC_MIDNIGHT)
+        project = _project(calendar, "America/New_York")
+        assert project_today(project) == date(2026, 3, 9)
+        project.timezone = "Pacific/Auckland"
+        assert project_today(project) == date(2026, 3, 10)
+
+
+def _quiet_broadcasts() -> Any:
+    """Silence the post-commit fan-out a stored CPM pass sends."""
+    from contextlib import ExitStack
+
+    stack = ExitStack()
+    stack.enter_context(patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"))
+    stack.enter_context(patch("trueppm_api.apps.webhooks.dispatch.dispatch_webhooks"))
+    return stack
+
+
+@pytest.mark.django_db
+class TestStoredPassesFloorAtTheLocalDate:
+    """The persisted CPM passes write the project-local data date into early start.
+
+    Each case is a project whose local date and the UTC date differ at the pinned
+    instant, so a pass that floored at the server's date stores the other day. The
+    two instants land on Monday 9 and Tuesday 10 March 2026, both working days.
+    """
+
+    @pytest.mark.parametrize(
+        ("tz", "instant", "expected"),
+        [
+            ("America/New_York", AFTER_UTC_MIDNIGHT, date(2026, 3, 9)),
+            ("Pacific/Auckland", BEFORE_UTC_MIDNIGHT, date(2026, 3, 10)),
+        ],
+    )
+    def test_single_project_pass_stores_the_local_floor(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        calendar: Calendar,
+        tz: str,
+        instant: datetime,
+        expected: date,
+    ) -> None:
+        _pin_now(monkeypatch, instant)
+        project = _project(calendar, tz)
+        task = Task.objects.create(project=project, name="Unstarted", duration=3, wbs_path="1")
+
+        with _quiet_broadcasts():
+            _run_schedule(str(project.pk))
+
+        task.refresh_from_db()
+        assert task.early_start == expected
+
+    def test_program_pass_floors_each_member_at_its_own_local_date(
+        self, monkeypatch: pytest.MonkeyPatch, calendar: Calendar
+    ) -> None:
+        """At 00:30 UTC on 10 March, New York is on the 9th and Auckland on the 10th."""
+        _pin_now(monkeypatch, AFTER_UTC_MIDNIGHT)
+        program = Program.objects.create(name="Two zones")
+        ny = _project(calendar, "America/New_York")
+        akl = _project(calendar, "Pacific/Auckland")
+        Project.objects.filter(pk__in=[ny.pk, akl.pk]).update(program=program)
+        ny_free = Task.objects.create(project=ny, name="NY free", duration=2, wbs_path="1")
+        ny_pred = Task.objects.create(project=ny, name="NY pred", duration=1, wbs_path="2")
+        akl_free = Task.objects.create(project=akl, name="AKL free", duration=2, wbs_path="1")
+        akl_succ = Task.objects.create(project=akl, name="AKL succ", duration=1, wbs_path="2")
+        # One accepted cross edge makes this a program-scoped pass (ADR-0120 D3).
+        Dependency.objects.create(
+            predecessor=ny_pred,
+            successor=akl_succ,
+            dep_type="FS",
+            pending_acceptance=False,
+            accepted_at=dj_timezone.now(),
+        )
+
+        with _quiet_broadcasts():
+            _run_program_schedule(str(program.pk))
+
+        ny_free.refresh_from_db()
+        akl_free.refresh_from_db()
+        assert ny_free.early_start == date(2026, 3, 9)
+        assert akl_free.early_start == date(2026, 3, 10)
 
 
 @pytest.mark.django_db

@@ -890,6 +890,45 @@ class TestImporter:
 
         assert count(3) == count(30)
 
+    def test_actual_date_bound_does_not_query_per_task(self, calendar: Calendar) -> None:
+        """The per-task actual-date bound resolves the project's zone once (#5189).
+
+        ``check_actual_dates`` runs for every imported task, and its future bound reads
+        "today" in the project's zone. A project with no zone of its own falls back to
+        the workspace row, which used to be one query per task.
+        """
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from trueppm_api.apps.workspace.models import Workspace
+
+        Workspace.objects.update_or_create(defaults={"timezone": "America/New_York"})
+
+        def count(n: int) -> int:
+            target = Project.objects.create(
+                name=f"Zone {n}", start_date=date(2026, 1, 5), calendar=calendar
+            )
+            data = ProjectData(
+                tasks=[
+                    TaskData(
+                        uid=i,
+                        name=f"T{i}",
+                        duration_days=2,
+                        outline_number=str(i),
+                        percent_complete=50.0,
+                        actual_start="2026-01-06",
+                    )
+                    for i in range(1, n + 1)
+                ]
+            )
+            with CaptureQueriesContext(connection) as ctx:
+                summary = import_project(str(target.pk), data)
+            assert summary["tasks_created"] == n
+            assert summary["tasks_with_invalid_actuals_dropped"] == 0
+            return len(ctx)
+
+        assert count(10) == count(50)
+
     def test_import_milestones(self, project: Project) -> None:
         data = ProjectData(
             tasks=[

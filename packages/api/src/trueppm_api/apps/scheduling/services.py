@@ -20,6 +20,7 @@ Call sites:
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import statistics
 import uuid
@@ -61,6 +62,10 @@ RECALC_ORPHAN_AFTER = timedelta(minutes=10)
 VELOCITY_ROLLING_WINDOW = 6
 
 
+#: Instance attribute ``project_today`` caches ``(project.timezone, zone)`` under.
+_PROJECT_ZONE_CACHE_ATTR = "_project_today_zone"
+
+
 def project_today(project: Any) -> date:
     """Today's date on the project's wall clock — the default CPM / Monte Carlo data date.
 
@@ -72,10 +77,27 @@ def project_today(project: Any) -> date:
     (``notifications.services.resolve_quiet_hours_timezone``): ``Project.timezone``,
     then ``Workspace.timezone``, then ``settings.TIME_ZONE``, then UTC; an unparseable
     value at any tier walks to the next one, and nothing here raises.
+
+    The resolved zone is cached on the ``project`` instance, keyed on its own
+    ``timezone`` string. A project with no zone of its own reads the workspace row, and
+    a per-task caller (``actual_date_rules._bound_upper`` under the MS Project import
+    and seed replay) would otherwise pay that query once per task. The date itself is
+    not cached, so a long-lived instance still crosses midnight correctly; a workspace
+    zone changed while one instance is in use is picked up by the next instance.
     """
     from trueppm_api.apps.notifications.services import resolve_quiet_hours_timezone
 
-    zone, _source = resolve_quiet_hours_timezone(project)
+    key = (getattr(project, "timezone", "") or "") if project is not None else ""
+    cached = getattr(project, _PROJECT_ZONE_CACHE_ATTR, None)
+    if cached is not None and cached[0] == key:
+        zone = cached[1]
+    else:
+        zone, _source = resolve_quiet_hours_timezone(project)
+        if project is not None:
+            # An object that refuses attributes (slots, a frozen stub) just resolves
+            # every time.
+            with contextlib.suppress(AttributeError):
+                setattr(project, _PROJECT_ZONE_CACHE_ATTR, (key, zone))
     return timezone.localdate(timezone=zone)
 
 
