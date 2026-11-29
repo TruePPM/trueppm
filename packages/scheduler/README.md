@@ -1032,15 +1032,10 @@ release it is scheduled for:
   as a lower bound rather than a full forecast. From 0.5 the result will report
   how many runs were clamped (`velocity_saturated_runs`), but the bias itself
   will not be removed
-  ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)); a zero-duration task drawing real work back-solves through
-  FF/SF, so the Monte Carlo P50 can land before the CPM date
-  ([#4822](https://gitlab.com/trueppm/trueppm/-/issues/4822)); a what-if pull-in can
+  ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)); a what-if pull-in can
   move a band later when a velocity task's points reach 0 and it falls to its PERT
   estimate
-  ([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)); Monte Carlo can
-  finish before the CPM date when an FF/SF link pulls a scrum story's start
-  earlier and an SS successor inherits it
-  ([#5042](https://gitlab.com/trueppm/trueppm/-/issues/5042)); and one shared
+  ([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)); and one shared
   random stream couples unrelated tasks, so adding an estimate to one task
   changes another task's draws under the same seed
   ([#5020](https://gitlab.com/trueppm/trueppm/-/issues/5020)).
@@ -1072,11 +1067,7 @@ they will ship with 0.5 or that release will slip:
   phase 2 brings the engine itself into scope
   ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468)).
 - **Monte Carlo correctness** — the sprint-horizon clamp bug above will be
-  fixed ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)). The FF/SF
-  back-solve that can put a Monte Carlo run before the CPM date is a documented
-  exception with no engine change planned
-  ([#4822](https://gitlab.com/trueppm/trueppm/-/issues/4822),
-  [#5042](https://gitlab.com/trueppm/trueppm/-/issues/5042)).
+  fixed ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)).
 - **Progress and actuals correctness** — the CPM defects above that move a
   date, float, or percentile on a project with recorded actuals or a
   milestone: closing a milestone ahead of an open
