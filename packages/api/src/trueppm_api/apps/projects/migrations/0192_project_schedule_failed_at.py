@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0190_sprint_commitment_status"),
+        ("projects", "0191_rollup_existing_phase_status"),
     ]
 
     operations = [
