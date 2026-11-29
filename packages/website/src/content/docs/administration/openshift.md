@@ -278,21 +278,24 @@ PostgreSQL/Valkey there.
 :::
 
 `restricted-v2`'s `MustRunAsRange` strategy rejects a pod that requests a
-specific UID outside the namespace's assigned range. Once 0.5 ships, null the
-three ids so the SCC assigns them:
+specific UID outside the namespace's assigned range. Once 0.5 ships, set the
+three ids to an empty string so the SCC assigns them:
 
 ```yaml
 postgresql:
   podSecurityContext:
-    runAsUser: null
-    runAsGroup: null
-    fsGroup: null
+    runAsUser: ""
+    runAsGroup: ""
+    fsGroup: ""
 valkey:
   podSecurityContext:
-    runAsUser: null
-    runAsGroup: null
-    fsGroup: null
+    runAsUser: ""
+    runAsGroup: ""
+    fsGroup: ""
 ```
+
+Use `""` here, not `null`. Helm releases before 3.17 ignore a `null` on a
+subchart value and render `999` anyway, without an error.
 
 `runAsNonRoot: true` is still rendered. This is a render-level change only:
 neither image has been started under `restricted-v2` on a real OpenShift
