@@ -2064,8 +2064,8 @@ class IsWorkspaceOperator(BasePermission):
     what sent #3569's first pass to superuser.
     A second stale claim: "Enterprise may widen this via a registered override"
     describes no seam that exists — there is no registration hook for this class
-    anywhere in the tree. It is the same false-seam class :class:`IsOrgAdmin` records
-    for itself under #2609. Treat the superuser test as the whole story until such a
+    anywhere in the tree. (The since-removed ``IsOrgAdmin`` carried the same false-seam
+    claim, recorded under #2609.) Treat the superuser test as the whole story until such a
     seam is actually built.
     """
 

@@ -555,7 +555,7 @@ describe('ResourceDetailPanel — create mode', () => {
 
 describe('ResourceDetailPanel — catalog-write gate (#3583)', () => {
   it('makes the row read-only for a non-admin: fields disabled, no save, no skill add', async () => {
-    userRef.role = 200;
+    userRef.role = 100;
     renderWithProviders(
       <MemoryRouter>
         <ResourceDetailPanel mode="view" resource={RESOURCE} onDeactivated={vi.fn()} onRestored={vi.fn()} />

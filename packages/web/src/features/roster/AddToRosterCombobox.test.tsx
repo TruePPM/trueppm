@@ -296,7 +296,7 @@ describe('AddToRosterCombobox — inline create (#155)', () => {
 
 describe('AddToRosterCombobox — catalog-create gate (#3583)', () => {
   it('hides the inline create option from a non-admin', async () => {
-    userRef.role = 200;
+    userRef.role = 100;
     resolveWith([]);
     const { input } = renderCombobox();
     fireEvent.change(input, { target: { value: 'Nobody' } });
@@ -309,7 +309,7 @@ describe('AddToRosterCombobox — catalog-create gate (#3583)', () => {
   });
 
   it('still lists existing resources for a non-admin', async () => {
-    userRef.role = 200;
+    userRef.role = 100;
     resolveWith(PEOPLE);
     renderCombobox();
     expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();

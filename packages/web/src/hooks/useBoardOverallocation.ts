@@ -130,9 +130,13 @@ export function useBoardOverallocation(
   projectId: string | null | undefined,
 ): BoardOverallocationResult {
   // The endpoint is Scheduler+ server-side, so a Viewer/Member request is a guaranteed
-  // 403 on every Board mount. Fail closed while the role is unresolved: no request.
-  const { role } = useCurrentUserRole(projectId ?? undefined);
-  const canReadAllocation = role !== null && role !== undefined && role >= ROLE_SCHEDULER;
+  // 403 on every Board mount. No request while the role is still loading or for a
+  // resolved sub-Scheduler role. A *failed* role read is "unsettled, never denial"
+  // (#2961): it requests anyway, so a blip does not silently drop a Scheduler's chips;
+  // the server stays the authority and answers 403 if the user truly lacks access.
+  const { role, isError: roleError } = useCurrentUserRole(projectId ?? undefined);
+  const canReadAllocation =
+    roleError === true || (role !== null && role !== undefined && role >= ROLE_SCHEDULER);
   const allocation = useResourceAllocation(
     canReadAllocation ? (projectId ?? undefined) : undefined,
   );

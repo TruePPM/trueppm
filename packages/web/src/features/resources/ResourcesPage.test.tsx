@@ -165,7 +165,7 @@ describe('ResourcesPage selection (#2188)', () => {
 
 describe('ResourcesPage catalog-write gate (#3583)', () => {
   it('hides the add controls from a non-admin', async () => {
-    userRef.user = { workspace_role: 200 };
+    userRef.user = { workspace_role: 100 };
     serve(() => [wire('res-1', 'Alice')]);
     renderPage();
     await screen.findByDisplayValue('Alice');
@@ -173,7 +173,7 @@ describe('ResourcesPage catalog-write gate (#3583)', () => {
   });
 
   it('hides the empty-state add button from a non-admin', async () => {
-    userRef.user = { workspace_role: 200 };
+    userRef.user = { workspace_role: 100 };
     serve(() => []);
     renderPage();
     expect(await screen.findByText('No resources yet')).toBeInTheDocument();

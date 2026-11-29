@@ -8,9 +8,9 @@ vi.mock('./useResourceAllocation', () => ({
   useResourceAllocation: vi.fn(),
 }));
 
-const roleRef = vi.hoisted(() => ({ role: 200 as number | null }));
+const roleRef = vi.hoisted(() => ({ role: 200 as number | null, isError: false }));
 vi.mock('./useCurrentUserRole', () => ({
-  useCurrentUserRole: () => ({ role: roleRef.role, isLoading: false }),
+  useCurrentUserRole: () => ({ role: roleRef.role, isLoading: false, isError: roleRef.isError }),
 }));
 
 import { useResourceAllocation } from './useResourceAllocation';
@@ -20,6 +20,7 @@ describe('useBoardOverallocation', () => {
   beforeEach(() => {
     mocked.mockReset();
     roleRef.role = 200;
+    roleRef.isError = false;
     localStorage.clear();
   });
 
@@ -33,6 +34,14 @@ describe('useBoardOverallocation', () => {
       expect(mocked).not.toHaveBeenCalledWith('p1');
     },
   );
+
+  it('still requests allocation when the role read FAILED — unsettled, never denial (#2961)', () => {
+    roleRef.role = null;
+    roleRef.isError = true;
+    mocked.mockReturnValue({ data: undefined, status: 'loading', error: null });
+    renderHook(() => useBoardOverallocation('p1'));
+    expect(mocked).toHaveBeenCalledWith('p1');
+  });
 
   it('requests allocation for a Scheduler', () => {
     roleRef.role = 200;

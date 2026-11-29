@@ -591,8 +591,8 @@ test('a non-admin sees the catalog read-only: no add button, disabled fields, no
         initials: 'PM',
         email: 'pm@example.com',
         can_access_admin_settings: false,
-        // 200 = WorkspaceRole.MEMBER — a project Admin without workspace Admin
-        workspace_role: 200,
+        // 100 = WorkspaceRole.MEMBER — a project Admin without workspace Admin
+        workspace_role: 100,
       },
     }),
   );
