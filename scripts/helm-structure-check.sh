@@ -1112,6 +1112,19 @@ done
 web_svc="$(yq eval 'select(.kind == "Service" and .metadata.name == "trueppm-web") | (.spec.type + ":" + (.spec.ports[0].port | tostring))' - <<<"$layout_new" | grep -v '^---$' | grep -v '^$')"
 [ "$web_svc" = "NodePort:8081" ] \
   || fail "service.web.type/port did not reach the web Service (got '$web_svc', want NodePort:8081) — the moved keys are not wired (ADR-1248)"
+#    (d) replicas.worker (#4092) sizes the light Celery worker independently of
+#        the API, and an empty or zero value behaves like replicas.web's.
+for case in "3:3" "unset:2" "0:0"; do
+  set_worker=()
+  [ "${case%%:*}" = "unset" ] || set_worker=(--set "replicas.worker=${case%%:*}")
+  worker_render="$(helm template trueppm "$CHART" --set image.tag=latest --set replicaCount=2 \
+    ${set_worker[@]+"${set_worker[@]}"} --set networkPolicy.ingressControllerConfirmed=true)"
+  for pair in "trueppm-celery-worker:${case##*:}" "trueppm-api:2"; do
+    got="$(yq eval "select(.kind == \"Deployment\" and .metadata.name == \"${pair%%:*}\") | .spec.replicas" - <<<"$worker_render" | grep -v '^---$' | grep -v '^$')"
+    [ "$got" = "${pair##*:}" ] \
+      || fail "replicas.worker=${case%%:*} with replicaCount=2 rendered ${pair%%:*}=${got}, want ${pair##*:} (#4092)"
+  done
+done
 
 # M+1. Sprig's `| default` treats 0 and false as unset, which clobbered four
 #      documented, legitimate falsy settings back to their non-zero/non-false
@@ -2245,6 +2258,71 @@ valkey_grace="$(echo "$valkey_place_render" | yq eval '.spec.template.spec.termi
 [ "$valkey_grace" = "45" ] \
   || fail "valkey.terminationGracePeriodSeconds does not reach the rendered StatefulSet pod spec (#3934): got '$valkey_grace'"
 
+# 12c. In-cluster replicated Valkey (#3404, ADR-1532). Asserts the shape, not a
+#      failover: no single-endpoint Service a client could write to a replica
+#      through, every REDIS_URL consumer pointed at the chart's own Sentinels by
+#      the same per-pod names the StatefulSet creates, a drainable PDB, and the
+#      refusals. A live failover is the kind drill #3404 still owes.
+repl_render="$(helm template trueppm "$CHART" --set image.tag=latest --set valkey.replication.enabled=true \
+  --set networkPolicy.ingressControllerConfirmed=true)"
+repl_primary_svc="$(yq eval 'select(.kind == "Service" and .metadata.name == "trueppm-valkey-primary") | .metadata.name' - <<<"$repl_render" | grep -v '^---$' | grep -v '^$' || true)"
+[ -z "$repl_primary_svc" ] \
+  || fail "valkey.replication.enabled rendered a trueppm-valkey-primary Service — a ClusterIP over every data pod sends writes to read-only replicas (#3404)"
+repl_sts="$(yq eval 'select(.kind == "StatefulSet" and .metadata.name == "trueppm-valkey") | (.spec.replicas | tostring) + ":" + .spec.serviceName + ":" + ([.spec.template.spec.containers[].name] | join(","))' - <<<"$repl_render" | grep -v '^---$' | grep -v '^$')"
+[ "$repl_sts" = "3:trueppm-valkey-headless:valkey,sentinel" ] \
+  || fail "replicated Valkey StatefulSet is '$repl_sts', want 3:trueppm-valkey-headless:valkey,sentinel (#3404)"
+repl_headless="$(yq eval 'select(.kind == "Service" and .metadata.name == "trueppm-valkey-headless") | (.spec.clusterIP + ":" + (.spec.publishNotReadyAddresses | tostring))' - <<<"$repl_render" | grep -v '^---$' | grep -v '^$')"
+[ "$repl_headless" = "None:true" ] \
+  || fail "trueppm-valkey-headless is '$repl_headless', want None:true — peers must resolve each other before any pod is Ready (#3404)"
+want_sentinels="trueppm-valkey-0.trueppm-valkey-headless.default.svc.cluster.local:26379,trueppm-valkey-1.trueppm-valkey-headless.default.svc.cluster.local:26379,trueppm-valkey-2.trueppm-valkey-headless.default.svc.cluster.local:26379"
+for tier in api celery-worker celery-beat; do
+  got="$(yq eval "select(.kind == \"Deployment\" and .metadata.name == \"trueppm-${tier}\") | .spec.template.spec.containers[0].env[] | select(.name == \"TRUEPPM_VALKEY_SENTINELS\") | .value" - <<<"$repl_render" | grep -v '^---$' | grep -v '^$')"
+  [ "$got" = "$want_sentinels" ] \
+    || fail "replicated Valkey: ${tier} TRUEPPM_VALKEY_SENTINELS='${got}', want the StatefulSet's own per-pod Sentinel names (#3404)"
+  for var in TRUEPPM_VALKEY_PASSWORD TRUEPPM_VALKEY_SENTINEL_PASSWORD; do
+    key="$(yq eval "select(.kind == \"Deployment\" and .metadata.name == \"trueppm-${tier}\") | .spec.template.spec.containers[0].env[] | select(.name == \"${var}\") | .valueFrom.secretKeyRef.key" - <<<"$repl_render" | grep -v '^---$' | grep -v '^$')"
+    [ "$key" = "valkey-password" ] \
+      || fail "replicated Valkey: ${tier} ${var} comes from key '${key}', want the existing valkey-password key — never a literal (#3404)"
+  done
+done
+repl_pdb="$(yq eval 'select(.kind == "PodDisruptionBudget" and .metadata.name == "trueppm-valkey") | .spec.maxUnavailable' - <<<"$repl_render" | grep -v '^---$' | grep -v '^$')"
+[ "$repl_pdb" = "1" ] \
+  || fail "replicated Valkey PDB maxUnavailable is '$repl_pdb', want 1 — 0 would wedge every drain on a topology built to survive one (#3404)"
+repl_np_ports="$(yq eval 'select(.kind == "NetworkPolicy" and .metadata.name == "trueppm-valkey") | [.spec.egress[].ports[].port] | join(",")' - <<<"$repl_render" | grep -v '^---$' | grep -v '^$')"
+[ "$repl_np_ports" = "53,53,6379,26379" ] \
+  || fail "replicated Valkey NetworkPolicy egress ports are '$repl_np_ports', want DNS plus 6379/26379 to peers only (#3404)"
+for bad in "--set valkey.replication.replicas=2" "--set valkey.replication.quorum=1" \
+  "--set valkey.enabled=false --set env.REDIS_URL=redis://x:6379" \
+  "--set valkey.enabled=false --set valkey.sentinel.enabled=true --set valkey.sentinel.nodes=a:26379 --set valkey.sentinel.masterName=m"; do
+  # shellcheck disable=SC2086
+  if helm template trueppm "$CHART" --set image.tag=latest --set valkey.replication.enabled=true $bad >/dev/null 2>&1; then
+    fail "valkey.replication.enabled rendered with '$bad' — it must refuse (#3404)"
+  fi
+done
+# Default stays the single-node pod: same Service name, no Sentinel env.
+default_render="$(helm template trueppm "$CHART" --set image.tag=latest)"
+yq eval 'select(.kind == "Service" and .metadata.name == "trueppm-valkey-primary") | .metadata.name' - <<<"$default_render" | grep -q trueppm-valkey-primary \
+  || fail "the default render lost the single-node trueppm-valkey-primary Service (#3404 must leave the default unchanged)"
+! grep -q TRUEPPM_VALKEY_SENTINELS <<<"$default_render" \
+  || fail "the default render carries TRUEPPM_VALKEY_SENTINELS — replication is opt-in (#3404)"
+
+# 12d. Subchart pod ids are values (#3731): 999 by default, null omits each one
+#      so OpenShift restricted-v2 can assign an id; runAsNonRoot always stays.
+for sts in trueppm-postgresql trueppm-valkey-primary; do
+  got="$(yq eval "select(.kind == \"StatefulSet\" and .metadata.name == \"${sts}\") | .spec.template.spec.securityContext | to_entries | map(.key + \"=\" + (.value | tostring)) | join(\",\")" - <<<"$default_render" | grep -v '^---$' | grep -v '^$')"
+  [ "$got" = "runAsNonRoot=true,runAsUser=999,runAsGroup=999,fsGroup=999" ] \
+    || fail "${sts} default securityContext is '$got', want the unchanged 999 ids (#3731)"
+done
+null_ids="$(helm template trueppm "$CHART" --set image.tag=latest \
+  --set postgresql.podSecurityContext.runAsUser=null --set postgresql.podSecurityContext.runAsGroup=null --set postgresql.podSecurityContext.fsGroup=null \
+  --set valkey.podSecurityContext.runAsUser=null --set valkey.podSecurityContext.runAsGroup=null --set valkey.podSecurityContext.fsGroup=null \
+  --set valkey.replication.enabled=true)"
+for sts in trueppm-postgresql trueppm-valkey; do
+  got="$(yq eval "select(.kind == \"StatefulSet\" and .metadata.name == \"${sts}\") | .spec.template.spec.securityContext | to_entries | map(.key + \"=\" + (.value | tostring)) | join(\",\")" - <<<"$null_ids" | grep -v '^---$' | grep -v '^$')"
+  [ "$got" = "runAsNonRoot=true" ] \
+    || fail "${sts} with every podSecurityContext id nulled rendered '$got', want only runAsNonRoot=true (#3731)"
+done
+
 # 13. NOTES.txt must warn on a split-origin deploy with no CSRF_TRUSTED_ORIGINS
 #     (#3945). CSRF_TRUSTED_ORIGINS is read by the API at settings/base.py:310
 #     and is required whenever TRUEPPM_FRONTEND_BASE_URL and
@@ -2720,6 +2798,9 @@ echo "  - interactive demo edge hardening: method fence + auth carve-outs + /adm
 echo "  - podSecurityContext.fsGroup=1000 on all $fsg_checked workloads plus the helm test pod (PVC writable under a root:root CSI volume); fsGroup: null still removes it for OpenShift"
 echo "  - no Deployment/Job/CronJob container invokes bare 'manage.py migrate' — every migrate call goes through migrate_locked (#3188, #3933)"
 echo "  - valkey has a PDB (maxUnavailable: 0, gated by valkey.podDisruptionBudget.enabled) and priorityClassName/terminationGracePeriodSeconds reach its StatefulSet, matching postgresql (#3934)"
+echo "  - replicated Valkey (#3404): no -valkey-primary Service, a 3-pod valkey+sentinel StatefulSet on a not-ready-publishing headless Service, api/worker/beat pointed at its per-pod Sentinels with both passwords from valkey-password, PDB maxUnavailable 1, egress DNS+peers only; refuses <3 pods, a non-majority quorum, valkey.enabled=false and external sentinel; the default render is unchanged"
+echo "  - subchart pod ids (#3731): postgresql/valkey default to 999, and nulling each omits it while runAsNonRoot stays"
+echo "  - replicas.worker (#4092) sizes the light worker independently: 3 and 0 honored, unset follows replicaCount, api unaffected"
 echo "  - NOTES.txt warns on a split-origin deploy (differing TRUEPPM_FRONTEND_BASE_URL/TRUEPPM_PUBLIC_API_BASE_URL) with no CSRF_TRUSTED_ORIGINS, and stays quiet when same-origin or once it is set (#3945)"
 echo "  - NOTES.txt warns when TRUEPPM_FRONTEND_BASE_URL is unset (invite emails have no link to send), and stays quiet once it is set (#4188)"
 echo "  - app-tier ingress NetworkPolicy: an upgrade that first introduces it refuses to render on the unconfirmed default selector; the peer renders verbatim (ipBlock works) and never empty; k3s/RKE2 also admit kube-system only while the selector is the default; monitoringSelector widens api only (#4000, #4001)"

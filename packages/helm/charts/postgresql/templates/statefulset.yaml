@@ -29,9 +29,16 @@ spec:
       # group-writable so the non-root process can initialise PGDATA.
       securityContext:
         runAsNonRoot: true
-        runAsUser: 999
-        runAsGroup: 999
-        fsGroup: 999
+        {{- /* #3731: each id is a value so OpenShift restricted-v2 (which assigns
+        a UID from the namespace range and rejects a fixed one) can null it out.
+        Absent or null omits the field; any integer is rendered as written. */}}
+        {{- $psc := .Values.podSecurityContext | default dict }}
+        {{- range $field := list "runAsUser" "runAsGroup" "fsGroup" }}
+        {{- $id := get $psc $field }}
+        {{- if not (or (kindIs "invalid" $id) (and (kindIs "string" $id) (eq $id ""))) }}
+        {{ $field }}: {{ $id }}
+        {{- end }}
+        {{- end }}
       containers:
         - name: postgresql
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"

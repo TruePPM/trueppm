@@ -93,8 +93,51 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+        {{- if include "trueppm.valkeyReplicated" . }}
+        - protocol: TCP
+          port: 26379
+        {{- end }}
+  {{- if include "trueppm.valkeyReplicated" . }}
+    {{- /* Replicated mode (#3404): the data nodes replicate from each other and
+         the Sentinels gossip and probe across pods, so peers need both ports,
+         and every node resolves its peers by per-pod DNS name. Still nothing
+         outside the release's own Valkey pods and the cluster DNS. */}}
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: valkey
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - protocol: TCP
+          port: 6379
+        - protocol: TCP
+          port: 26379
+  {{- $valkeyDns := .Values.networkPolicy.dnsSelector | default dict }}
+  egress:
+    - to:
+        - namespaceSelector:
+            {{- toYaml ($valkeyDns.namespaceSelector | default dict) | nindent 12 }}
+          podSelector:
+            {{- toYaml ($valkeyDns.podSelector | default dict) | nindent 12 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: valkey
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - protocol: TCP
+          port: 6379
+        - protocol: TCP
+          port: 26379
+  {{- else }}
   # No egress rules → default-deny egress from the Valkey pod.
   egress: []
+  {{- end }}
 {{- end }}
 {{- if .Values.pgbouncer.enabled }}
 {{- /* The optional PgBouncer (#2275) holds the database credential's upstream
@@ -366,6 +409,10 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+        {{- if include "trueppm.valkeyReplicated" . }}
+        - protocol: TCP
+          port: 26379
+        {{- end }}
     {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -414,6 +461,10 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+        {{- if include "trueppm.valkeyReplicated" . }}
+        - protocol: TCP
+          port: 26379
+        {{- end }}
     {{- end }}
 {{- end }}
 {{- end }}

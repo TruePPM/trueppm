@@ -8,7 +8,10 @@ documentedFor: "0.5"
 `web.realIpFrom`, the render-time refusal of `web.adminAccess.allowCIDRs` behind an
 Ingress without it, and the per-route web-tier body limits (2M default, 10M bulk,
 `web.maxBodySize` for uploads) ship in 0.5. In 0.4 the web tier has no trusted-proxy
-knob and `web.maxBodySize` is the ceiling for every route.
+knob and `web.maxBodySize` is the ceiling for every route. `replicas.worker`,
+`valkey.replication` and the bundled datastores' `podSecurityContext` keys also
+ship in 0.5; in 0.4 the worker follows `replicaCount`, the bundled Valkey is a
+single pod, and the datastore ids are fixed at `999`.
 `web.securityHeaders.permissionsPolicy`, the `Permissions-Policy` header and
 `web.rateLimit` ([edge rate limits](/administration/networking/#edge-rate-limits))
 also ship in 0.5, as does the tight `2m` Ingress body ceiling with
@@ -106,8 +109,9 @@ no new structure, because none of them is keyed by tier.
 
 | Key | Default | What it does |
 |---|---|---|
-| `replicaCount` | `1` | Fleet-wide replica count: the API and Celery worker replicas, and the fallback for every `replicas.<tier>` entry. Celery Beat never reads it (a pinned singleton). Raise to `2+` for production (the prod overlay sets 2). Request throughput scales with this because uvicorn runs one worker per pod by default — raise `processes.api.workers` below to also scale within a pod. |
+| `replicaCount` | `1` | Fleet-wide replica count: the API replicas, and the fallback for every `replicas.<tier>` entry (so the Celery worker and web tier follow it unless overridden). Celery Beat never reads it (a pinned singleton). Raise to `2+` for production (the prod overlay sets 2). Request throughput scales with this because uvicorn runs one worker per pod by default — raise `processes.api.workers` below to also scale within a pod. |
 | `replicas.web` | `""` (empty) | Web-tier replicas. Empty follows the top-level `replicaCount`; set a number to scale the web tier independently. `values-prod.yaml` leaves it empty, so the web tier runs two pods and survives a node drain. `values-demo.yaml` pins it to `1`. Two or more pods widen the rolling-update version-skew window (#4341), and the client recovers from it with an automatic reload (#4408). One pod does not close the window, because the default rolling update surges a new pod before the old one stops. |
+| `replicas.worker` | `""` (empty) | Default (light) Celery worker replicas. Ships in 0.5. Empty follows the top-level `replicaCount`, which is the 0.4 behavior; set a number (including `0`) to size the worker independently of the API. Ignored while `autoscaling.worker` owns the count. The heavy worker has its own `heavyWorker.replicas`. |
 | `processes.api.workers` | `1` | Uvicorn worker processes per API pod (`--workers`). `1` is the shipped image's own single-process behavior, unchanged. Each additional worker is its own process (~160 MiB resident, measured) counted against `resources.api.limits.memory`, and holds its own persistent PostgreSQL connection (`CONN_MAX_AGE=600` under `ATOMIC_REQUESTS` in `trueppm_api.settings.prod`) — so `replicaCount x processes.api.workers` counts against PostgreSQL's `max_connections` ([#2275](https://gitlab.com/trueppm/trueppm/-/issues/2275)). On Kubernetes, `replicaCount` buys the same throughput and redundancy besides, which a second worker in the same pod does not — prefer replicas; see [Raising the uvicorn worker count](/administration/sizing/#raising-the-uvicorn-worker-count). Must be `>= 1`; the render fails rather than passing `0` through to uvicorn. |
 | `image.repository` | `registry.gitlab.com/trueppm/trueppm/api` | API container image. |
 | `image.webRepository` | `registry.gitlab.com/trueppm/trueppm/web` | Web (nginx SPA) image; shares `tag`/`pullPolicy` with the API so a release deploys a matching pair. |
@@ -338,6 +342,8 @@ Availability](/administration/valkey-ha/). A managed PostgreSQL must allow the
 | Key | Default | What it does |
 |---|---|---|
 | `postgresql.enabled` | `true` | Deploy the bundled PostgreSQL. |
+| `postgresql.podSecurityContext.runAsUser` / `.runAsGroup` / `.fsGroup` | `999` each | Pod-level ids for the bundled PostgreSQL. Ships in 0.5 (0.4 hard-codes `999`). Set each to `null` to omit it, for example on OpenShift `restricted-v2`, which assigns ids from the namespace range. `runAsNonRoot: true` is always rendered. `valkey.podSecurityContext.*` takes the same three keys for the bundled Valkey. |
+| `valkey.replication.enabled` | `false` | In-cluster replicated Valkey with chart-managed Sentinels. Ships in 0.5. Renders `valkey.replication.replicas` pods (default `3`, minimum `3`), each a data node plus a Sentinel, and points every TruePPM process at the Sentinels. `valkey.replication.quorum` (default `2`) must be a strict majority. Needs `valkey.enabled: true`; cannot be combined with `valkey.sentinel`. See [In-cluster replicated Valkey](/administration/valkey-ha/#in-cluster-replicated-valkey). |
 | `postgresql.auth.username` / `.database` | `trueppm` / `trueppm` | Bundled DB credentials. |
 | `postgresql.auth.password` | `""` | Empty ⇒ chart generates a strong random password and persists it in the connection Secret (never churned on re-render). Set explicitly only to control the credential. |
 | `valkey.enabled` | `true` | Deploy the bundled Valkey. Load-bearing for Channels, the Celery broker, **and** the cache at once. |

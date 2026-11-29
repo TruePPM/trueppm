@@ -1,0 +1,32 @@
+{{- if include "valkey.replicated" . }}
+{{- /*
+Replicated mode has no `-valkey-primary` Service on purpose (#3404): a ClusterIP
+over every data pod would send writes to read-only replicas. Clients reach the
+current primary through the Sentinels instead, which is why the parent chart
+switches every TruePPM process to TRUEPPM_VALKEY_SENTINELS in this mode.
+
+The headless Service gives each pod the stable DNS name the nodes announce
+themselves by. publishNotReadyAddresses lets a bootstrapping pod resolve its
+peers (and itself) before any readiness probe has passed; without it the first
+pod could never find the others.
+*/}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "valkey.headlessName" . }}
+  labels:
+    {{- include "valkey.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: valkey
+    - name: sentinel
+      port: 26379
+      targetPort: sentinel
+  selector:
+    {{- include "valkey.selectorLabels" . | nindent 4 }}
+{{- end }}

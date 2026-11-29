@@ -1,7 +1,15 @@
 ---
 title: Valkey High Availability
 description: Why Valkey is load-bearing for real-time, async, and caching at once, which HA topologies TruePPM actually supports, and how to run it highly available without a commercial Redis license.
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+The chart's **in-cluster replicated Valkey** (`valkey.replication`, a three-pod
+primary/replica set with chart-managed Sentinels) ships in 0.5. In 0.4 the
+bundled Valkey is a single pod with no failover, and the only Sentinel option is
+pointing TruePPM at Sentinels you run yourself.
+:::
 
 TruePPM uses **Valkey** — the BSD-3-Clause, Linux Foundation fork of Redis — for
 four distinct roles **at the same time**. A single Valkey outage therefore
@@ -56,6 +64,7 @@ whether a given topology can work at all:
 | **Replicated Valkey behind one stable endpoint** | Yes | Primary with one or more replicas, fronted by a managed service endpoint, Kubernetes Service, or VIP that always resolves to the current primary. **The simplest production path.** |
 | **Managed Valkey / Redis-compatible service** | Yes | Cluster mode must be **disabled** — see below. The provider handles failover, patching, and backups. |
 | **Sentinel** | **Experimental** | Shipped in 0.4 as experimental. Configure it with the `TRUEPPM_VALKEY_*` settings below; all four databases are wired to follow the primary across a failover with no restart. **Not yet verified against a live Sentinel quorum** — see the caution below. |
+| **In-cluster replicated Valkey (chart-managed Sentinel)** | **Ships in 0.5, not yet drill-verified** | `valkey.replication.enabled: true`: three pods, each a Valkey data node plus a Sentinel. Every TruePPM process connects through the Sentinels. See [In-cluster replicated Valkey](#in-cluster-replicated-valkey). Until the kind failover drill ([#3404](https://gitlab.com/trueppm/trueppm/-/issues/3404)) runs in CI, it carries the same caveat as external Sentinel. |
 | **Cluster mode** | **No** | Not supported, and not planned. A clustered endpoint exposes only database `0`, and TruePPM uses four. The Channels layer has no cluster support in any case. |
 
 :::caution[Do not enable Cluster mode]
@@ -233,6 +242,56 @@ If you want HA with no vendor bill at all, run a replicated Valkey StatefulSet i
 your own cluster with a Kubernetes Service fronting the primary, and give it a
 PersistentVolume so the Celery broker survives a pod restart.
 
+## In-cluster replicated Valkey
+
+This mode ships in 0.5. It is for an operator with no managed Valkey who still
+needs this tier to survive the loss of a pod or a node. It keeps the bundled
+Valkey and runs it as three pods:
+
+```yaml
+valkey:
+  enabled: true
+  replication:
+    enabled: true
+    replicas: 3   # data nodes AND Sentinels (one Sentinel per pod); 3 is the minimum
+    quorum: 2     # must be a strict majority of replicas
+```
+
+- **What it renders.** A StatefulSet `<release>-valkey` whose pods each run a
+  Valkey data node and a Sentinel sidecar, plus a headless Service
+  `<release>-valkey-headless`. There is no `<release>-valkey-primary` Service in
+  this mode: a Service over every pod would send writes to read-only replicas.
+- **How clients connect.** The chart sets `TRUEPPM_VALKEY_SENTINELS` (each pod's
+  stable DNS name on port 26379), `TRUEPPM_VALKEY_MASTER_NAME=trueppm` and both
+  passwords on every TruePPM container. The app then finds the primary through
+  the Sentinels, exactly as in [Configuring Sentinel](#configuring-sentinel), and
+  follows a failover with no restart.
+- **Bootstrap and recovery.** Pod 0 starts as the primary on a fresh install. A
+  pod that starts later asks the Sentinels who the primary is and joins it as a
+  replica. A rescheduled old primary therefore comes back as a replica, not as a
+  second primary.
+- **Credentials.** The data nodes, the Sentinels and the clients all use the
+  bundled Valkey password (`valkey.auth.password`, or the chart-generated one).
+- **Disruption.** The PodDisruptionBudget is `maxUnavailable: 1`, so a node drain
+  takes one pod at a time and the other two Sentinels keep a quorum.
+- **What it does not protect.** Replication is asynchronous. A write the old
+  primary acknowledged just before it died can be lost; for the broker, that is
+  a task enqueued in that window. It is single-cluster HA. Surviving the loss of
+  the cluster or the region is out of scope.
+- **Not combinable** with `valkey.enabled: false` or with the external
+  `valkey.sentinel` block; the render fails and names the conflict.
+- **KEDA.** `heavyWorker.keda.redisAddress` still takes one host, so the
+  queue-depth scaler reads a single node in this mode.
+
+:::caution[Not yet verified by a CI failover drill]
+The topology has been exercised by hand (a three-node Sentinel set in Docker
+promoted a replica about six seconds after the primary hung, kept the data, and
+a rescheduled pod rejoined as a replica). The kind-based drill #3404 requires,
+covering a WebSocket replay, a Celery task enqueued during failover and
+`/readyz` recovery, is not built yet. Validate a failover in staging before you
+depend on it, and record it in the table under the manual runbook below.
+:::
+
 ## Helm guidance — point TruePPM at external Valkey
 
 The bundled Valkey subchart is **single-node**. For production, disable it and
@@ -287,6 +346,7 @@ precisely, because it is a deliberate design choice rather than an accident:
 | **Real-time (Channels / WebSockets)** | **Disrupted.** WebSocket clients disconnect and live updates stop. This is the reason readiness gates on the cache at all: the same Valkey carries the Channels layer, so a pod that cannot reach it cannot serve real-time collaboration and should not claim to be ready. |
 | **Async (Celery broker)** | **Halted.** New tasks cannot be enqueued and queued work is not processed; drains (CPM recalculation, imports, webhooks, notification email) stall until Valkey returns. |
 | **Cache** | Cold on recovery. Throttle counters reset, and in-flight SSO logins fail and must be retried — the PKCE verifier and nonce live in the cache. |
+| **Primary lost, Sentinel fails over** (Sentinel topologies only) | **A short blip, then recovery with no restart.** Until a quorum of Sentinels agrees the primary is down (`downAfterMilliseconds`, 5 s by default, plus the election), writes fail and `/readyz` can report not-ready. Once a replica is promoted, every client finds it through the Sentinels. WebSockets reconnect. Writes the old primary acknowledged but had not yet replicated are lost, including any Celery task enqueued in that window. |
 
 **Queued work is delayed, not lost.** The Celery queue is not the record of what
 needs doing — PostgreSQL is. Fourteen outbox drains run every 30 seconds and

@@ -77,3 +77,36 @@ resources:
     cpu: "1"
     memory: 1Gi
     ephemeral-storage: 512Mi
+
+# In-cluster replicated topology (#3404, ADR-1532). OFF by default: the
+# single-node StatefulSet above is unchanged. When on, the chart renders a
+# StatefulSet of `replicas` pods, each a Valkey data node plus a Sentinel
+# sidecar; pod 0 bootstraps as the primary, the rest replicate from it, and the
+# Sentinels promote a replica when the primary is lost. The parent chart then
+# points every TruePPM process at the Sentinels (TRUEPPM_VALKEY_SENTINELS), so
+# failover needs no restart and no config change. Replication is asynchronous:
+# a write acknowledged by the old primary in the last moment before it died can
+# be lost (for the Celery broker, a task enqueued in that window).
+replication:
+  enabled: false
+  # Data nodes AND Sentinels (one Sentinel per pod). Three is the minimum that
+  # survives losing one pod with a quorum left to authorize the failover.
+  replicas: 3
+  # Sentinels that must agree the primary is down before a failover starts.
+  # Keep it a strict majority of `replicas`.
+  quorum: 2
+  # How long the primary must be unreachable before a Sentinel marks it down.
+  downAfterMilliseconds: 5000
+  failoverTimeoutMilliseconds: 60000
+  # The cluster DNS suffix the per-pod Sentinel addresses are built on.
+  clusterDomain: cluster.local
+
+# Pod-level ids (#3731). The image's user is uid/gid 999 (`valkey`). OpenShift's
+# restricted-v2 SCC assigns a UID (and fsGroup) from the namespace's range and
+# REJECTS a pod that pins one, so set each of these to null there to omit it and
+# let the SCC choose. runAsNonRoot: true is always rendered. Defaults keep
+# existing installs unchanged.
+podSecurityContext:
+  runAsUser: 999
+  runAsGroup: 999
+  fsGroup: 999

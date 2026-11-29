@@ -1,0 +1,108 @@
+{{- if include "valkey.replicated" . }}
+{{- /*
+Bootstrap scripts for the replicated topology (#3404, ADR-1532).
+
+Both containers in every pod answer one question at start: who is the primary
+right now? They ask each peer's Sentinel in turn (`SENTINEL
+get-master-addr-by-name`) and take the first answer. Only when no Sentinel
+answers at all — a fresh install, or every pod restarting at once — do they fall
+back to pod 0. Asking first is what keeps a restarted old primary from coming
+back as a second primary after a failover moved the role elsewhere: it rejoins as
+a replica of whoever Sentinel promoted.
+
+Every node announces itself by its stable per-pod DNS name, never its pod IP,
+because a pod IP changes on reschedule and Sentinel would keep a dead address.
+That needs `resolve-hostnames` / `announce-hostnames` on the Sentinels and
+`replica-announce-ip <hostname>` on the data nodes.
+
+The password is passed on the server command line or written to the Sentinel
+config on a pod-local emptyDir, exactly as the single-node pod passes
+--requirepass. It is never rendered into this ConfigMap or the pod spec.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "valkey.replicatedName" . }}-scripts
+  labels:
+    {{- include "valkey.labels" . | nindent 4 }}
+data:
+  discover-primary.sh: |
+    #!/bin/sh
+    # Prints the current primary's hostname. Never fails.
+    set -u
+    auth=""
+    if [ -n "${VALKEY_PASSWORD:-}" ]; then
+      auth="--no-auth-warning -a ${VALKEY_PASSWORD}"
+    fi
+    i=0
+    while [ "$i" -lt "$VALKEY_REPLICAS" ]; do
+      peer="${VALKEY_STS}-${i}.${VALKEY_HEADLESS}.${POD_NAMESPACE}.svc.${VALKEY_CLUSTER_DOMAIN}"
+      # shellcheck disable=SC2086
+      out="$(timeout 3 valkey-cli -h "$peer" -p 26379 $auth --raw SENTINEL get-master-addr-by-name "$VALKEY_MASTER_NAME" 2>/dev/null | head -n 1)"
+      if [ -n "$out" ]; then
+        echo "$out"
+        exit 0
+      fi
+      i=$((i + 1))
+    done
+    echo "${VALKEY_STS}-0.${VALKEY_HEADLESS}.${POD_NAMESPACE}.svc.${VALKEY_CLUSTER_DOMAIN}"
+  start-valkey.sh: |
+    #!/bin/sh
+    set -eu
+    me="$(hostname).${VALKEY_HEADLESS}.${POD_NAMESPACE}.svc.${VALKEY_CLUSTER_DOMAIN}"
+    primary="$(sh /scripts/discover-primary.sh)"
+    set -- --appendonly yes --replica-announce-ip "$me"
+    if [ -n "${VALKEY_MAXMEMORY:-}" ]; then
+      set -- "$@" --maxmemory "$VALKEY_MAXMEMORY"
+    fi
+    if [ -n "${VALKEY_MAXMEMORY_POLICY:-}" ]; then
+      set -- "$@" --maxmemory-policy "$VALKEY_MAXMEMORY_POLICY"
+    fi
+    if [ -n "${VALKEY_PASSWORD:-}" ]; then
+      # masterauth too: after a failover this node may be told to replicate from
+      # a peer, and every peer requires the same password.
+      set -- "$@" --requirepass "$VALKEY_PASSWORD" --masterauth "$VALKEY_PASSWORD"
+    fi
+    if [ "$primary" != "$me" ]; then
+      echo "valkey: starting as a replica of $primary"
+      set -- "$@" --replicaof "$primary" 6379
+    else
+      echo "valkey: starting as the primary"
+    fi
+    exec valkey-server "$@"
+  start-sentinel.sh: |
+    #!/bin/sh
+    set -eu
+    me="$(hostname).${VALKEY_HEADLESS}.${POD_NAMESPACE}.svc.${VALKEY_CLUSTER_DOMAIN}"
+    primary="$(sh /scripts/discover-primary.sh)"
+    # Sentinel rewrites its own config file at runtime, so it must live on a
+    # writable volume, rebuilt from scratch on every start.
+    conf=/sentinel/sentinel.conf
+    umask 077
+    {
+      echo "port 26379"
+      echo "sentinel resolve-hostnames yes"
+      echo "sentinel announce-hostnames yes"
+      echo "sentinel announce-ip $me"
+      echo "sentinel monitor $VALKEY_MASTER_NAME $primary 6379 $VALKEY_QUORUM"
+      echo "sentinel down-after-milliseconds $VALKEY_MASTER_NAME $VALKEY_DOWN_AFTER_MS"
+      echo "sentinel failover-timeout $VALKEY_MASTER_NAME $VALKEY_FAILOVER_TIMEOUT_MS"
+      echo "sentinel parallel-syncs $VALKEY_MASTER_NAME 1"
+      if [ -n "${VALKEY_PASSWORD:-}" ]; then
+        # One credential for the data nodes, the Sentinels themselves, and
+        # Sentinel-to-Sentinel traffic: the chart owns all three.
+        echo "sentinel auth-pass $VALKEY_MASTER_NAME $VALKEY_PASSWORD"
+        echo "sentinel sentinel-pass $VALKEY_PASSWORD"
+        echo "requirepass $VALKEY_PASSWORD"
+      fi
+    } > "$conf"
+    echo "sentinel: monitoring $primary as $VALKEY_MASTER_NAME (quorum $VALKEY_QUORUM)"
+    exec valkey-sentinel "$conf"
+  ping.sh: |
+    #!/bin/sh
+    # Readiness/liveness for either container: $1 is the port.
+    if [ -n "${VALKEY_PASSWORD:-}" ]; then
+      exec valkey-cli --no-auth-warning -a "$VALKEY_PASSWORD" -p "$1" ping
+    fi
+    exec valkey-cli -p "$1" ping
+{{- end }}
