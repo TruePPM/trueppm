@@ -99,8 +99,8 @@ held back to the CPM finish. The exception is part of the contract:
 - **Related, not the same.** Backward steps where a draw crosses the half-day rounding
   threshold belong to #4698/#4697.
 
-The README states the same exception under Monte Carlo conventions and Known
-limitations, and tests pin it (`test_monte_carlo_shared_capacity.py`,
+The README states the same exception under Monte Carlo conventions and the scrum-capacity
+section, and tests pin it (`test_monte_carlo_shared_capacity.py`,
 `test_monte_carlo_milestones.py`).
 
 ### 4. Horizon and the #2469 clamp

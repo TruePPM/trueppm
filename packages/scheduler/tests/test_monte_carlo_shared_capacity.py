@@ -203,7 +203,7 @@ def test_a_non_positive_sprint_length_is_refused_everywhere(bad: int) -> None:
 # --- #5042: documented exception, the plan is not a floor behind an FF/SF link ---
 
 
-def test_known_gap_monte_carlo_can_land_before_schedule_behind_an_ff_link() -> None:
+def test_documented_exception_monte_carlo_can_land_before_schedule_behind_an_ff_link() -> None:
     """Pins the documented exception of #5042 (option A, no engine change; ADR-1412 3a).
 
     An FF link pulls the story's start earlier and an SS successor inherits it, so the
