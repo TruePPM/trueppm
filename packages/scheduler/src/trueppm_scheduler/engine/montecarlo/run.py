@@ -46,7 +46,7 @@ from trueppm_scheduler.engine.milestones import (
     _ONE_DAY,
 )
 from trueppm_scheduler.engine.montecarlo.capacity import (
-    _capacity_block_runs,
+    _CAPACITY_BLOCK_RUNS,
     _VelocityCapacity,
 )
 from trueppm_scheduler.engine.montecarlo.forward import (
@@ -1109,7 +1109,7 @@ def monte_carlo(
                 "Monte Carlo team capacity runs past the representable date range; "
                 "reduce story points or the sprint length."
             ) from None
-        capacity_seeds = _draw_velocity_capacity_seeds(runs, sprints, rng)
+        capacity_seeds = _draw_velocity_capacity_seeds(runs, rng)
         _check_deadline(deadline)
     index_size = _mc_index_size(
         _mc_horizon(project, task_map, g, topo_order, cal_of, capacity_end=capacity_end),
@@ -1322,7 +1322,7 @@ def monte_carlo(
         # The chunk also holds its runs' capacity and claims, two (rows, sprints)
         # float matrices; keep them near the sampler's old 1M-cell budget (#4694),
         # in whole draw blocks so no block is drawn twice.
-        block = _capacity_block_runs(sprints)
+        block = _CAPACITY_BLOCK_RUNS
         chunk_rows = max(1, min(chunk_rows, _VELOCITY_CHUNK_CELLS // max(1, sprints)))
         chunk_rows = block * max(1, chunk_rows // block)
 

@@ -39,17 +39,17 @@ import numpy as np
 # k float draws can land an ulp short of a target that is exactly k*v on paper.
 _REACH_RTOL = 1e-12
 
-# Cells (runs x sprints) per capacity draw block, and the most runs in one. Each
-# block's velocity vectors come from their own generator, seeded from the run's
-# stream, so a forward-pass chunk draws only the blocks it covers and the values
-# never depend on the chunk size (#5011). ~8 MB of draws per block.
-_CAPACITY_BLOCK_CELLS = 1 << 20
-_CAPACITY_BLOCK_MAX_RUNS = 1024
-
-
-def _capacity_block_runs(sprints: int) -> int:
-    """Runs per capacity draw block at a horizon of ``sprints``: a function of it alone."""
-    return max(1, min(_CAPACITY_BLOCK_MAX_RUNS, _CAPACITY_BLOCK_CELLS // max(1, sprints)))
+# Runs per capacity draw block. Each block's velocity vectors come from their own
+# generator, seeded from the run's stream, so a forward-pass chunk draws only the
+# blocks it covers and the values never depend on the chunk size (#5011). The block
+# is a constant, not a function of the horizon, and each block draws sprint-major
+# (every run's sprint 0, then every run's sprint 1, ...), so a run's first ``k``
+# sprints are the same draws at any horizon of ``k`` sprints or more. A what-if that
+# moves the story points moves the horizon; it must not move the draws, or the
+# perturbed and current forecasts stop sharing random numbers run by run and a
+# pull-in can land a seeded band later (#4910). 64 runs x the 10,000-sprint ceiling
+# is ~5 MB of draws per block.
+_CAPACITY_BLOCK_RUNS = 64
 
 
 # Sprints the consumer examines per step, doubling up to the cap: a story that fits
@@ -65,7 +65,7 @@ class _VelocityCapacity:
     Attributes:
         observations: The usable velocity history, bootstrapped per sprint.
         sprints: Sprints of capacity each run draws (the horizon, #2469).
-        block_seeds: One seed per :func:`_capacity_block_runs` runs, drawn from
+        block_seeds: One seed per :data:`_CAPACITY_BLOCK_RUNS` runs, drawn from
             the seeded Monte Carlo stream.
         saturated: ``(runs,)`` boolean, set in place for every run in which some
             velocity task reached the end of the drawn capacity un-burned-down.
@@ -103,14 +103,15 @@ class _VelocityCapacity:
         ``saturated`` is a view, so saturation recorded on a chunk reaches the whole.
         """
         draws = np.empty((hi - lo, self.sprints), dtype=np.float64)
-        b = _capacity_block_runs(self.sprints)
+        b = _CAPACITY_BLOCK_RUNS
         for block in range(lo // b, -(-hi // b)):
             start = block * b
             gen = np.random.default_rng(int(self.block_seeds[block]))
             # The whole block is drawn even when the chunk covers part of it, so a
-            # run's vector is the same whichever chunk asks for it.
+            # run's vector is the same whichever chunk asks for it. Sprint-major, so
+            # it is also the same whatever the horizon (#4910).
             rows = min(b, self.saturated.shape[0] - start)
-            values = gen.choice(self.observations, size=(rows, self.sprints), replace=True)
+            values = gen.choice(self.observations, size=(self.sprints, rows), replace=True).T
             a, z = max(lo, start), min(hi, start + rows)
             draws[a - lo : z - lo] = values[a - start : z - start]
         return replace(self, draws=draws, saturated=self.saturated[lo:hi])

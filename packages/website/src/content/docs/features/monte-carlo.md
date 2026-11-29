@@ -375,13 +375,14 @@ capacity rather than in sprint-sized steps
 When a pull-in uses up the remaining work of a task that has already started, its bands
 can still move further than the days you pulled in.
 
-Do not rely on a bigger pull-in never landing a band later in two cases. A task that has
+Do not rely on a bigger pull-in never landing a band later in one case. A task that has
 a three-point estimate and whose story points the what-if reduces to zero falls back to
 the estimate, and a bigger pull-in can land a band later
-([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)). And because the number of
-sprints sampled depends on the backlog's total story points, a what-if that changes the
-points can change the sampled runs, so seeded percentiles for a velocity history or
-sprint length outside the tested range need not be ordered by the pull-in
+([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)). From 0.5, a what-if that
+changes story points will no longer change the sampled sprint velocities: every run draws
+the same velocity for each sprint whatever the backlog size, so the current and
+pulled-in forecasts share their random numbers run by run under the same seed, and a
+seeded pull-in will not land a band later
 ([#4910](https://gitlab.com/trueppm/trueppm/-/issues/4910)).
 
 Before the fix
