@@ -2012,10 +2012,10 @@ def is_workspace_operator(user: Any) -> bool:
 class IsWorkspaceOperator(BasePermission):
     """Install-operator gate for workspace-global infrastructure config (#712).
 
-    Stricter than :class:`IsOrgAdmin`. Some workspace settings — the outbound
+    Stricter than the workspace-Admin gate. Some workspace settings — the outbound
     mail transport being the first — govern the *entire installation*, not one
-    project. ``IsOrgAdmin`` grants write access off a single project's ADMIN
-    role, which would let a low-trust project admin repoint every outbound
+    project. A project's ADMIN role (self-grantable by creating a project)
+    would otherwise suffice, which would let a low-trust project admin repoint every outbound
     message (including reset/invite mail) at an attacker relay (ADR-0213 C1).
     Mail-transport writes therefore require the install operator: a Django
     superuser. In OSS there is no separate org-operator entity, so superuser is

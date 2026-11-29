@@ -8,13 +8,37 @@ vi.mock('./useResourceAllocation', () => ({
   useResourceAllocation: vi.fn(),
 }));
 
+const roleRef = vi.hoisted(() => ({ role: 200 as number | null }));
+vi.mock('./useCurrentUserRole', () => ({
+  useCurrentUserRole: () => ({ role: roleRef.role, isLoading: false }),
+}));
+
 import { useResourceAllocation } from './useResourceAllocation';
 const mocked = useResourceAllocation as unknown as ReturnType<typeof vi.fn>;
 
 describe('useBoardOverallocation', () => {
   beforeEach(() => {
     mocked.mockReset();
+    roleRef.role = 200;
     localStorage.clear();
+  });
+
+  it.each([0, 100, null])(
+    'does not request allocation for a sub-Scheduler role (%s) — the endpoint is Scheduler+ (#3608)',
+    (role) => {
+      roleRef.role = role;
+      mocked.mockReturnValue({ data: undefined, status: 'idle', error: null });
+      renderHook(() => useBoardOverallocation('p1'));
+      expect(mocked).toHaveBeenCalledWith(undefined);
+      expect(mocked).not.toHaveBeenCalledWith('p1');
+    },
+  );
+
+  it('requests allocation for a Scheduler', () => {
+    roleRef.role = 200;
+    mocked.mockReturnValue({ data: undefined, status: 'loading', error: null });
+    renderHook(() => useBoardOverallocation('p1'));
+    expect(mocked).toHaveBeenCalledWith('p1');
   });
 
   it('returns empty map when no allocation data', () => {

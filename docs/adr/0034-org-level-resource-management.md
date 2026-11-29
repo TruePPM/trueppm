@@ -498,3 +498,10 @@ This entry is suppressed when `directorySync.enabled=true`.
    deactivation itself is a single DB write — failure modes are uniqueness
    collisions (handled by DRF) or DB unavailability (returns 503; client
    retries).
+
+> **Amendment 2026-11-29 (#3583).** `IsOrgAdmin` and `IsOrgScheduler` are retired and
+> deleted. Catalog writes (resource create/edit, skill create/edit, resource-skill
+> tagging) are now gated on the stored workspace `ADMIN` role, because a project role is
+> self-grantable by creating a project. The statements above that catalog create/edit
+> is "unchanged" or that `IsOrgAdmin` has a remaining site describe the state at the time
+> they were written and are kept for history.

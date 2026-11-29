@@ -48416,7 +48416,7 @@
         "/api/v1/skills/": {
             "get": {
                 "operationId": "v1_skills_list",
-                "description": "CRUD for the org-level skill catalog.\n\nAny authenticated user may read. Writes require ``SCHEDULER+`` on at least\none project (#254 — IsProjectMember alone would not gate writes here\nbecause the route is not project-nested). Skill creation normalises the\nname and returns the existing row if the normalised name already exists\n(de-dup by normalized_name unique constraint).",
+                "description": "CRUD for the org-level skill catalog.\n\nAny authenticated user may read. Writes require the workspace ``ADMIN`` role\n(#3583 — a project role is self-grantable by creating a project, and the\nroute is not project-nested). Skill creation normalises the\nname and returns the existing row if the normalised name already exists\n(de-dup by normalized_name unique constraint).",
                 "parameters": [
                     {
                         "name": "ordering",
@@ -48637,7 +48637,7 @@
         "/api/v1/skills/{id}/": {
             "get": {
                 "operationId": "v1_skills_retrieve",
-                "description": "CRUD for the org-level skill catalog.\n\nAny authenticated user may read. Writes require ``SCHEDULER+`` on at least\none project (#254 — IsProjectMember alone would not gate writes here\nbecause the route is not project-nested). Skill creation normalises the\nname and returns the existing row if the normalised name already exists\n(de-dup by normalized_name unique constraint).",
+                "description": "CRUD for the org-level skill catalog.\n\nAny authenticated user may read. Writes require the workspace ``ADMIN`` role\n(#3583 — a project role is self-grantable by creating a project, and the\nroute is not project-nested). Skill creation normalises the\nname and returns the existing row if the normalised name already exists\n(de-dup by normalized_name unique constraint).",
                 "parameters": [
                     {
                         "in": "path",
@@ -48696,7 +48696,7 @@
             },
             "put": {
                 "operationId": "v1_skills_update",
-                "description": "CRUD for the org-level skill catalog.\n\nAny authenticated user may read. Writes require ``SCHEDULER+`` on at least\none project (#254 — IsProjectMember alone would not gate writes here\nbecause the route is not project-nested). Skill creation normalises the\nname and returns the existing row if the normalised name already exists\n(de-dup by normalized_name unique constraint).",
+                "description": "CRUD for the org-level skill catalog.\n\nAny authenticated user may read. Writes require the workspace ``ADMIN`` role\n(#3583 — a project role is self-grantable by creating a project, and the\nroute is not project-nested). Skill creation normalises the\nname and returns the existing row if the normalised name already exists\n(de-dup by normalized_name unique constraint).",
                 "parameters": [
                     {
                         "in": "path",
@@ -48830,7 +48830,7 @@
             },
             "patch": {
                 "operationId": "v1_skills_partial_update",
-                "description": "CRUD for the org-level skill catalog.\n\nAny authenticated user may read. Writes require ``SCHEDULER+`` on at least\none project (#254 — IsProjectMember alone would not gate writes here\nbecause the route is not project-nested). Skill creation normalises the\nname and returns the existing row if the normalised name already exists\n(de-dup by normalized_name unique constraint).",
+                "description": "CRUD for the org-level skill catalog.\n\nAny authenticated user may read. Writes require the workspace ``ADMIN`` role\n(#3583 — a project role is self-grantable by creating a project, and the\nroute is not project-nested). Skill creation normalises the\nname and returns the existing row if the normalised name already exists\n(de-dup by normalized_name unique constraint).",
                 "parameters": [
                     {
                         "in": "path",

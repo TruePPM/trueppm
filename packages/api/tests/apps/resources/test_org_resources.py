@@ -1,6 +1,6 @@
 """Tests for org-level resource management (issue #155).
 
-Covers: the IsOrgAdmin permission gate on ordinary catalog writes, the
+Covers: the workspace-Admin gate on ordinary catalog writes (#3583), the
 IsWorkspaceOperator floor on the deactivation lifecycle and email exposure
 (#3569), soft-delete, restore action, ?include_deleted query param,
 ?exclude_project filter, and transaction atomicity on perform_destroy
@@ -144,7 +144,7 @@ def workspace_admin_client(workspace_admin_user: object) -> APIClient:
 def admin_and_workspace_admin_client(
     admin_user: object, admin_membership: ProjectMembership
 ) -> APIClient:
-    """A caller with BOTH project ADMIN (passes the base ``IsOrgAdmin`` catalog-write
+    """A caller with BOTH project ADMIN (passes the base catalog-write
     gate) and stored workspace ADMIN (passes the #3625 ``email`` write floor).
 
     ``workspace_admin_user`` deliberately holds no project membership (it exists to
@@ -173,7 +173,7 @@ def resource(db: object) -> Resource:
 
 
 # ---------------------------------------------------------------------------
-# IsOrgAdmin: read access
+# Workspace-Admin gate: read access
 # ---------------------------------------------------------------------------
 
 
@@ -200,7 +200,7 @@ class TestResourceRead:
 
 
 # ---------------------------------------------------------------------------
-# IsOrgAdmin: write access
+# Workspace-Admin gate: write access
 # ---------------------------------------------------------------------------
 
 
@@ -449,7 +449,7 @@ class TestResourceRestore:
 
 
 # ---------------------------------------------------------------------------
-# IsOrgAdmin: superuser bypass
+# Workspace-Admin gate: superuser bypass
 # ---------------------------------------------------------------------------
 
 

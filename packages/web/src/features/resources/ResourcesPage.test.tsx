@@ -10,7 +10,8 @@ const { getMock, postMock } = vi.hoisted(() => ({ getMock: vi.fn(), postMock: vi
 vi.mock('@/api/client', () => ({
   apiClient: { get: getMock, post: postMock, patch: vi.fn(), delete: vi.fn() },
 }));
-vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: undefined }) }));
+const userRef = vi.hoisted(() => ({ user: undefined as { workspace_role: number } | undefined }));
+vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: userRef.user }) }));
 
 const wire = (id: string, name: string) => ({
   id,
@@ -62,6 +63,7 @@ const url = () => screen.getByTestId('url').textContent;
 beforeEach(() => {
   getMock.mockReset();
   postMock.mockReset();
+  userRef.user = { workspace_role: 300 };
 });
 
 describe('ResourcesPage selection (#2188)', () => {
@@ -158,5 +160,31 @@ describe('ResourcesPage selection (#2188)', () => {
     expect(await screen.findByText('Select a resource to view details.')).toBeInTheDocument();
     expect(screen.queryByDisplayValue('Alice')).not.toBeInTheDocument();
     expect(url()).toBe('?person=res-2');
+  });
+});
+
+describe('ResourcesPage catalog-write gate (#3583)', () => {
+  it('hides the add controls from a non-admin', async () => {
+    userRef.user = { workspace_role: 200 };
+    serve(() => [wire('res-1', 'Alice')]);
+    renderPage();
+    await screen.findByDisplayValue('Alice');
+    expect(screen.queryByRole('button', { name: '+ Add resource' })).not.toBeInTheDocument();
+  });
+
+  it('hides the empty-state add button from a non-admin', async () => {
+    userRef.user = { workspace_role: 200 };
+    serve(() => []);
+    renderPage();
+    expect(await screen.findByText('No resources yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add your first resource/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the add controls to a workspace Admin', async () => {
+    userRef.user = { workspace_role: 300 };
+    serve(() => [wire('res-1', 'Alice')]);
+    renderPage();
+    await screen.findByDisplayValue('Alice');
+    expect(screen.getByRole('button', { name: '+ Add resource' })).toBeInTheDocument();
   });
 });

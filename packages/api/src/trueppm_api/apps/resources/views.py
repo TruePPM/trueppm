@@ -187,9 +187,9 @@ class SkillViewSet(
 ):
     """CRUD for the org-level skill catalog.
 
-    Any authenticated user may read. Writes require ``SCHEDULER+`` on at least
-    one project (#254 — IsProjectMember alone would not gate writes here
-    because the route is not project-nested). Skill creation normalises the
+    Any authenticated user may read. Writes require the workspace ``ADMIN`` role
+    (#3583 — a project role is self-grantable by creating a project, and the
+    route is not project-nested). Skill creation normalises the
     name and returns the existing row if the normalised name already exists
     (de-dup by normalized_name unique constraint).
     """

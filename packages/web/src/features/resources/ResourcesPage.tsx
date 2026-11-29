@@ -35,8 +35,11 @@ export function ResourcesPage() {
   const [showDeactivated, setShowDeactivated] = useState(false);
   // Fails closed while /auth/me is loading or absent, matching the server's floor.
   const { user } = useCurrentUser();
+  const canManageCatalog = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
   const canSeeDeactivated = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
-  const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('person') || null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => searchParams.get('person') || null,
+  );
   const [mode, setMode] = useState<'view' | 'create'>('view');
   // An incoming `?person=` opens the detail on mobile too; a plain load shows the list.
   const [mobileShowDetail, setMobileShowDetail] = useState(() => !!searchParams.get('person'));
@@ -44,7 +47,12 @@ export function ResourcesPage() {
   const [linkedId, setLinkedId] = useState<string | null>(null);
   const linked = useResource(linkedId);
 
-  const { data: resources = [], count, isLoading, error } = useResources({ search, includeDeleted: showDeactivated });
+  const {
+    data: resources = [],
+    count,
+    isLoading,
+    error,
+  } = useResources({ search, includeDeleted: showDeactivated });
 
   // One-shot: auto-selection happens only when the list first arrives. Later list
   // changes (a search that excludes the person, "Show deactivated" turned off) must not
@@ -139,7 +147,9 @@ export function ResourcesPage() {
       {/* Toolbar */}
       <div className="shrink-0 border-b border-neutral-border px-4 py-2 flex items-center gap-3 flex-wrap">
         <div className="flex-1 min-w-[160px]">
-          <label htmlFor="resource-search" className="sr-only">Search resources</label>
+          <label htmlFor="resource-search" className="sr-only">
+            Search resources
+          </label>
           <input
             id="resource-search"
             type="search"
@@ -175,16 +185,18 @@ export function ResourcesPage() {
         {/* Slot: resources_page.toolbar_end — Enterprise injects sync button here */}
         <div data-slot="resources_page.toolbar_end" />
 
-        <button
-          type="button"
-          onClick={handleAddClick}
-          /* Standalone trigger button: focus: not focus-visible: — Firefox/Safari skip
+        {canManageCatalog && (
+          <button
+            type="button"
+            onClick={handleAddClick}
+            /* Standalone trigger button: focus: not focus-visible: — Firefox/Safari skip
              :focus-visible on pointer focus (rule 214). The search input above keeps focus-visible:. */
-          className="shrink-0 min-h-11 md:min-h-7 px-3 rounded text-xs bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary/90
+            className="shrink-0 min-h-11 md:min-h-7 px-3 rounded text-xs bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary/90
             focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
-        >
-          + Add resource
-        </button>
+          >
+            + Add resource
+          </button>
+        )}
       </div>
 
       {/* Body — two-pane on md+ */}
@@ -202,23 +214,15 @@ export function ResourcesPage() {
           ) : error ? (
             <div role="alert" className="px-4 py-3 text-xs text-semantic-critical">
               Couldn&apos;t load resources.{' '}
-              <button
-                type="button"
-                className="underline"
-                onClick={() => window.location.reload()}
-              >
+              <button type="button" className="underline" onClick={() => window.location.reload()}>
                 Retry
               </button>
             </div>
           ) : resources.length === 0 && !search ? (
-            <EmptyState onAdd={handleAddClick} />
+            <EmptyState onAdd={canManageCatalog ? handleAddClick : undefined} />
           ) : (
             <>
-              <ResourceList
-                resources={resources}
-                selectedId={selectedId}
-                onSelect={handleSelect}
-              />
+              <ResourceList resources={resources} selectedId={selectedId} onSelect={handleSelect} />
               {count !== undefined && count > resources.length && (
                 <p role="status" className="px-3 py-2 text-xs text-neutral-text-secondary">
                   Showing {resources.length} of {count} people. Search to narrow the list.
@@ -243,8 +247,21 @@ export function ResourcesPage() {
               className="flex items-center gap-1 text-xs text-neutral-text-secondary
                 focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
             >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-                <path d="M9 11L5 7l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d="M9 11L5 7l4-4"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
               </svg>
               Resources
             </button>
@@ -267,7 +284,9 @@ export function ResourcesPage() {
             ) : null
           ) : (
             <div className="flex-1 flex items-center justify-center">
-              <p className="text-sm text-neutral-text-secondary">Select a resource to view details.</p>
+              <p className="text-sm text-neutral-text-secondary">
+                Select a resource to view details.
+              </p>
             </div>
           )}
         </div>
@@ -276,21 +295,25 @@ export function ResourcesPage() {
   );
 }
 
-function EmptyState({ onAdd }: { onAdd: () => void }) {
+function EmptyState({ onAdd }: { onAdd?: () => void }) {
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
       <p className="text-sm font-medium text-neutral-text-primary">No resources yet</p>
       <p className="text-xs text-neutral-text-secondary max-w-xs">
-        Add the people on your team so they can be assigned to tasks.
+        {onAdd
+          ? 'Add the people on your team so they can be assigned to tasks.'
+          : 'Ask a workspace Admin to add the people on your team.'}
       </p>
-      <button
-        type="button"
-        onClick={onAdd}
-        className="mt-1 h-8 px-4 rounded text-xs bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary/90
+      {onAdd && (
+        <button
+          type="button"
+          onClick={onAdd}
+          className="mt-1 h-8 px-4 rounded text-xs bg-brand-primary text-neutral-text-inverse hover:bg-brand-primary/90
           focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
-      >
-        + Add your first resource
-      </button>
+        >
+          + Add your first resource
+        </button>
+      )}
     </div>
   );
 }

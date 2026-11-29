@@ -419,6 +419,13 @@ Starting with the 0.5 release, creating and editing catalog resources and editin
 tagging a resource with a skill) require the **workspace Admin** role instead of a
 project role, since a project role is self-grantable by creating a project. The
 paragraph below describes the current release.
+
+In the web UI, the **+ Add resource** button, the resource edit form, skill tagging,
+and the roster's inline "Create as a new resource" option are shown only to a
+workspace Admin. Everyone else sees the catalog read-only and picks from existing
+resources when building a roster. A Project Manager gets workspace Admin from
+**Settings → Members**, granted by an existing workspace Admin (or by your identity
+provider).
 :::
 
 Creating and editing catalog resources requires the **Project Manager** or **Project

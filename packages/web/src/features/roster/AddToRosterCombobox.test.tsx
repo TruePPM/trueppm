@@ -19,6 +19,11 @@ const { getMock, postMock, toastErrorMock } = vi.hoisted(() => ({
 vi.mock('@/api/client', () => ({ apiClient: { get: getMock, post: postMock } }));
 vi.mock('@/components/Toast/toast', () => ({ toast: { error: toastErrorMock } }));
 
+const userRef = vi.hoisted(() => ({ role: 300 as number }));
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { workspace_role: userRef.role } }),
+}));
+
 const PEOPLE = [
   { id: 'r1', name: 'Ada Lovelace', job_role: 'Engineer' },
   { id: 'r2', name: 'Grace Hopper', job_role: '' },
@@ -34,6 +39,7 @@ beforeEach(() => {
   resolveWith([]);
   postMock.mockReset();
   toastErrorMock.mockReset();
+  userRef.role = 300;
 });
 
 function renderCombobox(overrides: Partial<{ onSelect: () => void; onDismiss: () => void }> = {}) {
@@ -285,5 +291,23 @@ describe('AddToRosterCombobox — inline create (#155)', () => {
       expect(toastErrorMock).toHaveBeenCalledWith("Couldn't create the resource — try again."),
     );
     expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('AddToRosterCombobox — catalog-create gate (#3583)', () => {
+  it('hides the inline create option from a non-admin', async () => {
+    userRef.role = 200;
+    resolveWith([]);
+    const { input } = renderCombobox();
+    fireEvent.change(input, { target: { value: 'Nobody' } });
+    await waitFor(() => expect(getMock).toHaveBeenCalledWith('/resources/', expect.objectContaining({ params: expect.objectContaining({ search: 'Nobody' }) })));
+    expect(screen.queryByText(/as a new resource/i)).not.toBeInTheDocument();
+  });
+
+  it('still lists existing resources for a non-admin', async () => {
+    userRef.role = 200;
+    resolveWith(PEOPLE);
+    renderCombobox();
+    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
   });
 });

@@ -766,3 +766,8 @@ template — but D3 and D4 add UI that does not exist today, which pulls in the
 - #3760 — the public "no seat count, no feature flags, no telemetry" positioning that D8's email collection is in tension with
 - #1350 — the fixed-weak-password guard this mode deliberately and knowingly inverts
 - #1672 — ephemeral writable trial instances; the demo this one is not
+
+> **Amendment 2026-11-29 (#3583).** T4's surviving `IsOrgAdmin`/`IsOrgScheduler`
+> derivations are gone: both classes are retired and catalog writes are workspace-Admin
+> only, so Owner-on-own-project no longer reaches shared `Calendar` and `Resource`
+> catalog writes. The "5 call sites remain" figure above is historical.

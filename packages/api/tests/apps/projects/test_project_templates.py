@@ -1415,6 +1415,9 @@ class TestProgramScopedVisibility:
 
         resp = self._as(root).get("/api/v1/project-templates/")
 
+        # Assert the request succeeded first: a refusal also lacks the template, which
+        # would make the not-in check pass without proving the bypass is closed.
+        assert resp.status_code == 200
         assert str(program_a_template.pk) not in {r["id"] for r in resp.data.get("results", [])}
 
     def test_workspace_admin_sees_a_program_scoped_template(
