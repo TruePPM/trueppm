@@ -159,15 +159,21 @@ function PhoneScope({
                   const on = includes(level, column);
                   if (editing) {
                     return (
-                      <Toggle
+                      // Toggle only guarantees a 44px target under shell_v2; /agents is routed with the
+                      // flag off too, so this wrapper forces the target on the inner switch in both states.
+                      <span
                         key={column}
-                        on={on}
-                        onChange={(next) => onSet(a.key, column, next)}
-                        onLabel={`${LEVEL_LABEL[column]} · On`}
-                        offLabel={`${LEVEL_LABEL[column]} · Off`}
-                        // WCAG 2.5.3: the name starts with the visible text ("Read · On") and adds the area.
-                        ariaLabel={`${LEVEL_LABEL[column]} · ${on ? 'On' : 'Off'}, ${a.label}`}
-                      />
+                        className="inline-flex [&>button]:min-h-11 [&>button]:min-w-11"
+                      >
+                        <Toggle
+                          on={on}
+                          onChange={(next) => onSet(a.key, column, next)}
+                          onLabel={`${LEVEL_LABEL[column]} · On`}
+                          offLabel={`${LEVEL_LABEL[column]} · Off`}
+                          // WCAG 2.5.3: the name starts with the visible text ("Read · On") and adds the area.
+                          ariaLabel={`${LEVEL_LABEL[column]} · ${on ? 'On' : 'Off'}, ${a.label}`}
+                        />
+                      </span>
                     );
                   }
                   return (

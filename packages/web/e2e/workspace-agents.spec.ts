@@ -179,7 +179,14 @@ test.describe('Workspace Agents page', () => {
 
     await panel.getByRole('button', { name: 'Edit scope' }).click();
     await expect(panel.getByRole('switch', { name: /^Read · (On|Off), Resources$/ })).toBeEnabled();
-    await expect(panel.getByRole('switch', { name: /^Dry run · (On|Off), Resources$/ })).toBeEnabled();
+    const readSwitch = panel.getByRole('switch', { name: /^Read · (On|Off), Resources$/ });
+    const box = await readSwitch.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    await expectNoA11yViolations(page, testInfo);
+    await expect(
+      panel.getByRole('switch', { name: /^Dry run · (On|Off), Resources$/ }),
+    ).toBeEnabled();
     // Presence is anchored above, so these zero counts are not vacuous.
     await expect(panel.getByRole('switch', { name: /Write/ })).toHaveCount(0);
     await expect(panel.getByRole('checkbox', { name: /Write/ })).toHaveCount(0);
