@@ -172,6 +172,8 @@ interface TaskState {
   name: string;
   /** Original earlyFinish before this recalc (baseline for deltaDays). */
   baselineFinishMs: number;
+  /** A predecessor from outside the dragged cone (#5193): constrains, is not reported. */
+  fixedInput: boolean;
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -720,6 +722,7 @@ function toTaskState(t: CpmTask): TaskState {
     atDayEndHint: t.milestoneAtDayEnd,
     name: t.name,
     baselineFinishMs: earlyFinishMs,
+    fixedInput: t.fixedInput ?? false,
   };
 }
 
@@ -1017,6 +1020,7 @@ function collectResults(stateMap: Map<string, TaskState>): {
   let worstDelta = 0;
 
   for (const task of stateMap.values()) {
+    if (task.fixedInput) continue;
     const deltaDays = Math.round((task.earlyFinishMs - task.baselineFinishMs) / MS_PER_DAY);
     // Real float check (issue #1493): critical ⇔ total float (lateFinish -
     // earlyFinish) has hit zero or gone negative. `>=` (not `>`) so a task

@@ -43,6 +43,30 @@ function edge(sourceId: string, targetId: string, type: CpmEdge['type'] = 'FS', 
   return { sourceId, targetId, type, lag };
 }
 
+describe('runCpmForwardPass — external join predecessor (#5193)', () => {
+  it('holds a successor behind a fixed predecessor outside the dragged cone', () => {
+    // A (3d) -> C and B (5d) -> C; drag A earlier. C must stay behind B.
+    const tasks: CpmTask[] = [
+      task('A', '2025-01-06', '2025-01-08'),
+      { ...task('B', '2025-01-06', '2025-01-10'), fixedInput: true },
+      task('C', '2025-01-13', '2025-01-15'),
+    ];
+    const edges = [edge('A', 'C'), edge('B', 'C')];
+    const { results } = runCpmForwardPass(tasks, edges, 'A', '2025-01-01');
+    expect(results.find((r) => r.taskId === 'C')?.earlyStart).toBe('2025-01-13');
+    expect(results.some((r) => r.taskId === 'B')).toBe(false);
+  });
+
+  it('without the join predecessor the successor would slide ahead of it', () => {
+    const tasks: CpmTask[] = [
+      task('A', '2025-01-06', '2025-01-08'),
+      task('C', '2025-01-13', '2025-01-15'),
+    ];
+    const { results } = runCpmForwardPass(tasks, [edge('A', 'C')], 'A', '2025-01-01');
+    expect(results.find((r) => r.taskId === 'C')?.earlyStart).toBe('2025-01-06');
+  });
+});
+
 describe('runCpmForwardPass', () => {
   it('moves a single task to the new start with correct finish', () => {
     const tasks: CpmTask[] = [task('A', '2025-01-06', '2025-01-10')]; // 5 days

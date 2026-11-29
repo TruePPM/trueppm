@@ -228,6 +228,35 @@ describe('buildSubgraph', () => {
 // places this deliberately deviates from it.
 // ---------------------------------------------------------------------------
 
+describe('buildSubgraph — external predecessors (#5193)', () => {
+  const tasks = [
+    task('A', { start: '2025-01-06', finish: '2025-01-08', duration: 3 }),
+    task('B', { start: '2025-01-06', finish: '2025-01-10', duration: 5 }),
+    task('C', { start: '2025-01-13', finish: '2025-01-15', duration: 3 }),
+  ];
+  const links = [link('l1', 'A', 'C'), link('l2', 'B', 'C')];
+
+  it('carries the join predecessor in as a fixed input with its edge', () => {
+    const sub = buildSubgraph('A', tasks, links);
+    expect(sub.tasks.map((t) => t.id).sort()).toEqual(['A', 'B', 'C']);
+    expect(sub.tasks.find((t) => t.id === 'B')?.fixedInput).toBe(true);
+    expect(sub.tasks.find((t) => t.id === 'C')?.fixedInput).toBeUndefined();
+    expect(sub.edges.map((e) => `${e.sourceId}>${e.targetId}`).sort()).toEqual(['A>C', 'B>C']);
+  });
+
+  it('never gives a fixed input a predecessor edge', () => {
+    const more = [...tasks, task('P')];
+    const sub = buildSubgraph('A', more, [...links, link('l3', 'P', 'B')]);
+    expect(sub.tasks.map((t) => t.id)).not.toContain('P');
+    expect(sub.edges.some((e) => e.targetId === 'B')).toBe(false);
+  });
+
+  it('does not pull in the drag root predecessors', () => {
+    const sub = buildSubgraph('A', [...tasks, task('U')], [...links, link('l3', 'U', 'A')]);
+    expect(sub.tasks.map((t) => t.id)).not.toContain('U');
+  });
+});
+
 describe('buildSubgraph — summary dependency expansion', () => {
   /** S is a summary over C1/C2; A → C1 is a leaf link and S → B gates B. */
   function phaseFixture() {
@@ -246,8 +275,10 @@ describe('buildSubgraph — summary dependency expansion', () => {
   it('reaches a summary-gated successor from a drag inside the phase', () => {
     const { tasks, links } = phaseFixture();
     const { tasks: subTasks } = buildSubgraph('A', tasks, links);
-    // Pre-#3535: ['A', 'C1'] — B was never reached.
-    expect(subTasks.map((t) => t.id).sort()).toEqual(['A', 'B', 'C1']);
+    // Pre-#3535: ['A', 'C1'] — B was never reached. C2 rides along as a fixed
+    // input (#5193): B is gated on the whole phase, not just the dragged leaf.
+    expect(subTasks.map((t) => t.id).sort()).toEqual(['A', 'B', 'C1', 'C2']);
+    expect(subTasks.find((t) => t.id === 'C2')?.fixedInput).toBe(true);
   });
 
   it('rewrites the summary edge onto the leaf that is actually in the subgraph', () => {
