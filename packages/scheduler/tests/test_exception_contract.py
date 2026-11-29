@@ -153,6 +153,9 @@ def test_dependency_field_mutation_conforms(field: str, value: Any) -> None:
 
 from trueppm_scheduler import (  # noqa: E402
     DateRange,
+    InvalidScheduleInput,
+    Quantity,
+    UnknownTaskError,
     derive_value,
     perturb_task_duration,
     to_graph,
@@ -258,6 +261,32 @@ def test_derive_value_quantity_error_lists_allowed() -> None:
     p = _base_project()
     with pytest.raises(SchedulerError, match="early_start"):
         derive_value(p, p.tasks[0].id, "nope")
+
+
+@pytest.mark.parametrize("quantity", [None, 3, "EARLY_START", "bogus"])
+def test_derive_value_unknown_quantity_is_a_scheduler_error(quantity: Any) -> None:
+    """#2182: an unknown quantity is InvalidScheduleInput, still a ValueError."""
+    p = _base_project()
+    with pytest.raises(InvalidScheduleInput) as exc:
+        derive_value(p, "A", quantity)
+    assert isinstance(exc.value, SchedulerError)
+    assert isinstance(exc.value, ValueError)
+
+
+@pytest.mark.parametrize("task_id", [["A"], {"A": 1}, None, 7])
+def test_derive_value_unhashable_or_non_string_task_id(task_id: Any) -> None:
+    """#2182: a non-string task id is UnknownTaskError, never a bare TypeError."""
+    with pytest.raises(UnknownTaskError):
+        derive_value(_base_project(), task_id, "early_start")
+
+
+def test_derive_value_dangling_dependency_in_prebuilt_result() -> None:
+    """#2182: a dependency naming a task absent from ``result`` is UnknownTaskError."""
+    p = _base_project()
+    res = schedule(p)
+    stale = dataclasses.replace(res, tasks=[t for t in res.tasks if t.id != "A"])
+    with pytest.raises(UnknownTaskError, match="A"):
+        derive_value(p, "B", Quantity.EARLY_START, result=stale)
 
 
 @pytest.mark.parametrize("delta", [True, False, 10**9, -(10**9), 1.5])

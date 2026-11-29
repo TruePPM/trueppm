@@ -76,6 +76,33 @@ because the data date moves with progress; at a fixed data date the forecast shr
 `perturb_task_duration` moves the remaining points by `delta_days` at the mean pace, so
 the #4820 whole-sprint exhaustion ceiling is no longer needed and is removed.
 
+### 3a. Documented exception: FF/SF start inheritance (#5042, #4822)
+
+Decision (maintainer, 2026-11-29): option A. The engine is not changed, and no run is
+held back to the CPM finish. The exception is part of the contract:
+
+- **Where it applies.** A task whose start is derived backward from its finish through an
+  incoming FF or SF link (start = predecessor-driven finish minus the duration the run
+  drew), with an SS or SF successor that inherits that earlier start. It needs all three
+  parts: an FF/SF link in, the back-solved start, and an SS/SF link out.
+- **What it does.** A run can finish before the CPM finish, so the smallest Monte Carlo
+  finish, and at the extreme the P50, can read earlier than `schedule()`. The #3765
+  duration floor clamps a story's duration, not its start, so it does not prevent this.
+- **Same class, two cases.** (a) A scrum story behind an FF/SF link with an SS successor
+  (#5042; on main it already reproduces for large stories). (b) A zero-duration task whose
+  PERT or velocity draw is work-sized (at least half a day): it back-solves exactly as a
+  real task of that drawn length would (#4822). Holding the zero-duration case back would
+  make it finish later than a real task of the same drawn length, so it is deliberately
+  not held back.
+- **Where the floor still holds.** Networks of FS and SS links only. A run never lands
+  before CPM on those.
+- **Related, not the same.** Backward steps where a draw crosses the half-day rounding
+  threshold belong to #4698/#4697.
+
+The README states the same exception under Monte Carlo conventions and the scrum-capacity
+section, and tests pin it (`test_monte_carlo_shared_capacity.py`,
+`test_monte_carlo_milestones.py`).
+
 ### 4. Horizon and the #2469 clamp
 
 The drawn capacity spans `ceil(remaining backlog / mean velocity) * 4 + 10` sprints, the
@@ -118,8 +145,8 @@ gives identical results, chunked and unchunked runs are bit-identical, and the
   day.
 - Hybrid velocity forecasting is marked **experimental** in the README and on the
   website until the model has been checked against real projects.
-- Monte Carlo can land before `schedule()` behind an FF/SF link (#5042); the floor holds
-  for FS and SS networks only.
+- Monte Carlo can land before `schedule()` behind an FF/SF link (#5042, #4822), a
+  documented exception (section 3a); the floor holds for FS and SS networks only.
 - `_sample_velocity_durations` (the per-task primitive) is no longer called by
   `monte_carlo()`. It stays because the API's sprint-forecast sampler is held to it by
   `packages/api/tests/apps/projects/test_velocity_sampler_conformance.py`.
