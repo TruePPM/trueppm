@@ -161,6 +161,30 @@ test.describe('Workspace Agents page', () => {
     await expect(panel.getByRole('button', { name: 'Resume' })).toBeVisible();
   });
 
+  test('on a phone the scope is one row per area and Write is never a switch', async ({
+    page,
+  }, testInfo) => {
+    // Pass 5 frame 5A-5: below the md breakpoint the four-column grid collapses.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setup(page);
+    await page.goto('/agents');
+
+    const panel = page.getByRole('region', { name: 'Claude', exact: true });
+    const scope = panel.getByRole('list', { name: 'Capability scope for Claude' });
+    await expect(scope).toBeVisible();
+    await expect(panel.getByText('Claude · acts for Alice')).toBeVisible();
+    await expect(panel.getByRole('table')).toHaveCount(0);
+    await expect(scope.getByTestId('agents-phone-write').first()).toContainText('Ships in 0.6');
+    await expectNoA11yViolations(page, testInfo);
+
+    await panel.getByRole('button', { name: 'Edit scope' }).click();
+    await expect(panel.getByRole('switch', { name: 'Resources: Read' })).toBeEnabled();
+    await expect(panel.getByRole('switch', { name: 'Resources: Dry run' })).toBeEnabled();
+    // Presence is anchored above, so these zero counts are not vacuous.
+    await expect(panel.getByRole('switch', { name: /Write/ })).toHaveCount(0);
+    await expect(panel.getByRole('checkbox', { name: /Write/ })).toHaveCount(0);
+  });
+
   test('empty state when no agents are configured', async ({ page }) => {
     await setup(page, { agents: false });
     await page.goto('/agents');

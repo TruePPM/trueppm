@@ -121,6 +121,9 @@ see. Select a row to open its panel:
   which will let the agent ask what a change would do without changing anything.
   **Write** is shown but disabled: the write path ships in 0.6, and
   the server refuses a write grant whatever the page sends.
+  On a phone, the scope is a list with one row per area, headed by the agent and
+  the person it acts for: **Read** and **Dry run** are switches, and **Write** reads
+  "Ships in 0.6" with no control at all.
 - **Revoke token** ends the agent for good, on its next call.
 
 **What each area covers.** The server decides which area every read falls in, and
