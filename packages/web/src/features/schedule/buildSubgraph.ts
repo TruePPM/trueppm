@@ -67,10 +67,41 @@ export function buildSubgraph(
   }
 
   const visited = reachableFrom(startTaskId, outgoing);
+  const anchors = externalPredecessors(startTaskId, effectiveLinks, visited, taskIndex);
+  const inputs = new Set([...visited, ...anchors]);
   return {
-    tasks: toCpmTasks(visited, taskIndex),
-    edges: internalEdges(effectiveLinks, visited),
+    tasks: [
+      ...toCpmTasks(visited, taskIndex),
+      ...toCpmTasks(anchors, taskIndex).map((t) => ({ ...t, fixedInput: true })),
+    ],
+    edges: internalEdges(effectiveLinks, inputs, anchors),
   };
+}
+
+/**
+ * Predecessors of cone members that sit OUTSIDE the cone (#5193). A pull-in
+ * drag lets a successor move earlier, and the server holds it behind every
+ * predecessor — including one the dragged task never touches (a join: A -> C
+ * and B -> C, drag A). Without B the preview slid C back before B finished.
+ * They ride along as fixed inputs: their own predecessors are not included, so
+ * the pass leaves them where the last server run put them, and the result
+ * collector omits them. The drag root's own predecessors are skipped — its
+ * start is the user's input, not something the network derives.
+ */
+function externalPredecessors(
+  startTaskId: string,
+  links: TaskLink[],
+  cone: Set<string>,
+  taskIndex: Map<string, Task>,
+): Set<string> {
+  const anchors = new Set<string>();
+  for (const link of links) {
+    if (link.targetId === startTaskId) continue;
+    if (cone.has(link.targetId) && !cone.has(link.sourceId) && taskIndex.has(link.sourceId)) {
+      anchors.add(link.sourceId);
+    }
+  }
+  return anchors;
 }
 
 /**
@@ -300,13 +331,21 @@ function reachableFrom(startTaskId: string, outgoing: Map<string, TaskLink[]>): 
 }
 
 /**
- * Links with both endpoints inside the subgraph. A link that leaves the
- * subgraph imposes nothing on the preview, since its target is not recomputed.
+ * Links with both endpoints inside the subgraph (cone plus fixed anchors). A
+ * link that leaves the subgraph imposes nothing on the preview, since its
+ * target is not recomputed.
  */
-function internalEdges(links: TaskLink[], visited: Set<string>): CpmEdge[] {
+function internalEdges(
+  links: TaskLink[],
+  inputs: Set<string>,
+  anchors: Set<string>,
+): CpmEdge[] {
   const edges: CpmEdge[] = [];
   for (const link of links) {
-    if (visited.has(link.sourceId) && visited.has(link.targetId)) {
+    // An anchor contributes only its OUTGOING edges into the cone; an edge into
+    // an anchor would make it derived rather than fixed.
+    if (anchors.has(link.targetId)) continue;
+    if (inputs.has(link.sourceId) && inputs.has(link.targetId)) {
       edges.push({
         sourceId: link.sourceId,
         targetId: link.targetId,

@@ -95,6 +95,11 @@ export interface CpmTask {
    * wrong one. `buildSubgraph` always sends it.
    */
   plannedStart?: string | null;
+  /**
+   * True for a predecessor from OUTSIDE the dragged cone (#5193): it constrains
+   * cone members but is not itself previewed, so its result is not reported.
+   */
+  fixedInput?: boolean;
 }
 
 /** Dependency edge in the subgraph. */
