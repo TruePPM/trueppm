@@ -2301,7 +2301,7 @@ for bad in "--set valkey.replication.replicas=2" "--set valkey.replication.quoru
 done
 # Default stays the single-node pod: same Service name, no Sentinel env.
 default_render="$(helm template trueppm "$CHART" --set image.tag=latest)"
-yq eval 'select(.kind == "Service" and .metadata.name == "trueppm-valkey-primary") | .metadata.name' - <<<"$default_render" | grep -q trueppm-valkey-primary \
+grep -q trueppm-valkey-primary <<<"$(yq eval 'select(.kind == "Service" and .metadata.name == "trueppm-valkey-primary") | .metadata.name' - <<<"$default_render")" \
   || fail "the default render lost the single-node trueppm-valkey-primary Service (#3404 must leave the default unchanged)"
 ! grep -q TRUEPPM_VALKEY_SENTINELS <<<"$default_render" \
   || fail "the default render carries TRUEPPM_VALKEY_SENTINELS — replication is opt-in (#3404)"
