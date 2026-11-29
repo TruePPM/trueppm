@@ -165,7 +165,8 @@ function PhoneScope({
                         onChange={(next) => onSet(a.key, column, next)}
                         onLabel={`${LEVEL_LABEL[column]} · On`}
                         offLabel={`${LEVEL_LABEL[column]} · Off`}
-                        ariaLabel={`${a.label}: ${LEVEL_LABEL[column]}`}
+                        // WCAG 2.5.3: the name starts with the visible text ("Read · On") and adds the area.
+                        ariaLabel={`${LEVEL_LABEL[column]} · ${on ? 'On' : 'Off'}, ${a.label}`}
                       />
                     );
                   }

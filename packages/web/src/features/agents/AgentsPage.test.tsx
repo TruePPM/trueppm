@@ -307,8 +307,8 @@ describe('AgentsPage', () => {
       expect(screen.getAllByRole('switch')).toHaveLength(AREAS.length * 2);
       expect(screen.queryAllByRole('switch', { name: /Write/ })).toHaveLength(0);
       expect(screen.queryAllByRole('checkbox', { name: /Write/ })).toHaveLength(0);
-      fireEvent.click(screen.getByRole('switch', { name: 'Dependencies: Dry run' }));
-      fireEvent.click(screen.getByRole('switch', { name: 'Resources: Read' }));
+      fireEvent.click(screen.getByRole('switch', { name: 'Dry run · Off, Dependencies' }));
+      fireEvent.click(screen.getByRole('switch', { name: 'Read · On, Resources' }));
       fireEvent.click(screen.getByRole('button', { name: 'Save scope' }));
       expect(m.scope.mock.calls[0][0]).toEqual({
         scope: { schedule: 'read', dependencies: 'propose', resources: 'none', baselines: 'read' },
