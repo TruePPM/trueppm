@@ -370,7 +370,9 @@ From 0.5 the semantics will be:
   Monte Carlo does not land before `schedule()`. An FF or SF link that pulls a
   story's start earlier, and an SS successor that inherits that start, can still
   land a run before the CPM finish ([#5042](https://gitlab.com/trueppm/trueppm/-/issues/5042)).
-  A test pins that behavior so it flips when the issue is fixed.
+  This is a documented exception, not a defect to be fixed: the engine does not hold
+  such a run back. It is the same class as the zero-duration back-solve below
+  ([#4822](https://gitlab.com/trueppm/trueppm/-/issues/4822)), and a test pins it.
 - **Why 0% and 50% can forecast the same date.** The data date moves with progress:
   a story that is 50% done at a later `status_date` needs half the points but starts
   later, so at a data date that follows the progress the two can land together.
@@ -611,7 +613,7 @@ convention. The same list, with the comparison spelled out, is on
 
 - Three-point estimates sample a Beta **fitted by method of moments to the classic PERT mean `(O + 4M + P) / 6` and σ = `(P − O) / 6`** — not the λ=4 Beta-PERT. Same mean; on a symmetric estimate the band is ~12% narrower (P80/P95 slightly earlier), on one whose mode sits at an end it is wider. **Differs** from @RISK's default. ([ADR-1245](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1245-pert-sampler-moment-fit-convention.md), [#4133](https://gitlab.com/trueppm/trueppm/-/issues/4133))
 - Every sampled duration is **floored at `Task.duration`** — the optimistic tail below the plan is not expressed. **Differs** — risk tools sample the whole estimate. ([#3765](https://gitlab.com/trueppm/trueppm/-/issues/3765))
-- A zero-duration task with a sampled duration (a three-point estimate, or story points on the velocity path) is decided **run by run**. A draw under half a day rounds away: it leaves the task the instant `schedule()` places, links and lags included, and hands no fraction on to the work after it. Three 0.2-day draws in a chain therefore cost nothing, although they add up to 0.6 of a day of work. A larger draw is simulated as work. With no recorded start that is the same as a task of that length with the same link; a started zero-duration task can differ from a started real task. A `(0, 0, 1)` estimate therefore leaves P50 on the CPM finish. On a network with FF or SF links a work-sized draw can back-solve a start, so a run can finish before CPM ([#4822](https://gitlab.com/trueppm/trueppm/-/issues/4822)). ([#4698](https://gitlab.com/trueppm/trueppm/-/issues/4698))
+- A zero-duration task with a sampled duration (a three-point estimate, or story points on the velocity path) is decided **run by run**. A draw under half a day rounds away: it leaves the task the instant `schedule()` places, links and lags included, and hands no fraction on to the work after it. Three 0.2-day draws in a chain therefore cost nothing, although they add up to 0.6 of a day of work. A larger draw is simulated as work. With no recorded start that is the same as a task of that length with the same link; a started zero-duration task can differ from a started real task. A `(0, 0, 1)` estimate therefore leaves P50 on the CPM finish. On a network with FF or SF links a work-sized draw can back-solve a start, so a run can finish before CPM. This is a documented exception, the same one as a story behind an FF/SF link ([#4822](https://gitlab.com/trueppm/trueppm/-/issues/4822), [#5042](https://gitlab.com/trueppm/trueppm/-/issues/5042)): a task with an FF or SF link in, a start derived backward from its finish, and an SS or SF successor inheriting that start. It does not occur on FS/SS-only networks. ([#4698](https://gitlab.com/trueppm/trueppm/-/issues/4698))
 - Sampled durations are continuous, and a run's finish is shown on **the day its work ends in** (`ceil(offset) - 1`): work ending 0.3 of the way into a Monday finishes on Monday. Lagged links read the same day and carry the fraction while the lag lands in working time, and a milestone after fractional work sits at that point in working time. A run with no spread lands exactly on the CPM finish. A zero-duration task's draw under half a day is exempt and rounds away. A percentile interpolated between two whole-day positions is read on the later day. ([#4697](https://gitlab.com/trueppm/trueppm/-/issues/4697))
 - Percentiles are `numpy.percentile`'s linear interpolation over all runs, so a reading can fall on a day no run finished on, between two runs far apart. Its precision then depends on the run count: with `n` runs a P*q* reading has **more than `q × (1 − 1/n)` percent** of runs on or before it, never fewer. At the default 10,000 runs that is within 0.01 points; at 10 runs a P95 can have only 90% of runs on or before it. Use at least a few hundred runs before quoting P95 as a commitment. An exact midpoint between two runs (an even run count's P50 between two days) is read on the later day, not rounded half-to-even. ([#4540](https://gitlab.com/trueppm/trueppm/-/issues/4540))
 - "Never before the CPM finish" holds **only on FS/SS-only networks**; on an FF/SF network a percentile can land earlier, because CPM itself is non-monotone there. ([#3806](https://gitlab.com/trueppm/trueppm/-/issues/3806))
@@ -832,6 +834,10 @@ distinct leaf IDs under a summary task); the old `engine._WorkingDayCounter` and
 `engine._collect_leaves` names remain as aliases for one release. The graph export
 (see [Exporting the graph](#exporting-the-graph)) will be public in 0.5 too: `to_graph`,
 `GraphExport`, `GraphNode`, `GraphEdge` and `GRAPH_FORMAT_VERSION`.
+The derivation API is public too (see [Explaining a result](#explaining-a-result)):
+`derive_value`, `Derivation`, `DerivationContribution`, `Quantity` and
+`UnknownTaskError`. Bad input to `derive_value` raises a `SchedulerError`: an unknown
+`quantity` is an `InvalidScheduleInput`, and an unknown `task_id` is an `UnknownTaskError`.
 Everything else — the `trueppm_scheduler.engine` internals, any underscore-
 prefixed helper, and module layout — is **unstable** and may move or change
 without notice.
@@ -1066,9 +1072,11 @@ they will ship with 0.5 or that release will slip:
   phase 2 brings the engine itself into scope
   ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468)).
 - **Monte Carlo correctness** — the sprint-horizon clamp bug above will be
-  fixed ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)), and so
-  will the zero-duration back-solve that can put a Monte Carlo P50 before the
-  CPM date ([#4822](https://gitlab.com/trueppm/trueppm/-/issues/4822)).
+  fixed ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)). The FF/SF
+  back-solve that can put a Monte Carlo run before the CPM date is a documented
+  exception with no engine change planned
+  ([#4822](https://gitlab.com/trueppm/trueppm/-/issues/4822),
+  [#5042](https://gitlab.com/trueppm/trueppm/-/issues/5042)).
 - **Progress and actuals correctness** — the CPM defects above that move a
   date, float, or percentile on a project with recorded actuals or a
   milestone: closing a milestone ahead of an open

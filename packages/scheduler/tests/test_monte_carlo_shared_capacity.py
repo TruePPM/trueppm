@@ -200,11 +200,11 @@ def test_a_non_positive_sprint_length_is_refused_everywhere(bad: int) -> None:
         Project.from_dict(data)
 
 
-# --- #5042: the plan is not a floor behind an FF/SF link -----------------------------
+# --- #5042: documented exception, the plan is not a floor behind an FF/SF link ---
 
 
 def test_known_gap_monte_carlo_can_land_before_schedule_behind_an_ff_link() -> None:
-    """Pins the CURRENT behavior of #5042; flip the final assertion when it is fixed.
+    """Pins the documented exception of #5042 (option A, no engine change; ADR-1412 3a).
 
     An FF link pulls the story's start earlier and an SS successor inherits it, so the
     simulated finish lands before the CPM finish even though every story's duration is
@@ -236,4 +236,4 @@ def test_known_gap_monte_carlo_can_land_before_schedule_behind_an_ff_link() -> N
     result = monte_carlo(project, runs=200, seed=1)
     assert cpm_finish == date(2026, 2, 5)
     assert min(result.distribution) == date(2026, 2, 3)
-    assert min(result.distribution) < cpm_finish  # #5042: should become >= when fixed
+    assert min(result.distribution) < cpm_finish  # documented exception
