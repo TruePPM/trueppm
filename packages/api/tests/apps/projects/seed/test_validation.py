@@ -755,6 +755,58 @@ def test_dependency_cycle_is_refused_before_any_write() -> None:
     _expect_error(seed, "dependency cycle")
 
 
+def _seed_with_summary(dependencies: list[dict[str, Any]]) -> dict[str, Any]:
+    """platform-core with ``1`` as a summary over ``1.1``, plus the leaf ``2``."""
+    seed = _valid_seed()
+    seed["projects"][0]["tasks"].append({"wbs_path": "1.1", "name": "Auth leaf"})
+    seed["projects"][0]["dependencies"] = dependencies
+    return seed
+
+
+def test_typed_summary_link_collision_is_refused() -> None:
+    """``1 -FS-> 2`` expands onto ``1.1 -> 2``, which a direct ``1.1 -FF-> 2`` also
+    links with a different type: every recalculation would raise (#5154, #4828). The
+    pair-only cycle check cannot see it; the typed expansion check must."""
+    seed = _seed_with_summary(
+        [
+            {"predecessor": "1", "successor": "2", "dep_type": "FS"},
+            {"predecessor": "1.1", "successor": "2", "dep_type": "FF"},
+        ]
+    )
+    with pytest.raises(SeedValidationError) as exc:
+        validate_seed(seed)
+    joined = "\n".join(exc.value.errors)
+    assert "could not be recalculated" in joined
+    # The refusal names the tasks, in the seed's own ``<project>:<wbs>`` ids.
+    assert "platform-core:1.1" in joined
+    assert "platform-core:2" in joined
+
+
+def test_same_typed_summary_and_leaf_links_still_pass() -> None:
+    """Same-type links onto one leaf pair merge in the engine — not a refusal."""
+    validate_seed(
+        _seed_with_summary(
+            [
+                {"predecessor": "1", "successor": "2", "dep_type": "FS"},
+                {"predecessor": "1.1", "successor": "2", "dep_type": "FS"},
+            ]
+        )
+    )
+
+
+def test_summary_start_link_the_importer_skips_is_not_refused() -> None:
+    """An SS link out of a summary is dropped with a warning at import (ADR-0370), so
+    validation must not refuse the whole file over it."""
+    validate_seed(
+        _seed_with_summary(
+            [
+                {"predecessor": "1", "successor": "2", "dep_type": "SS"},
+                {"predecessor": "1.1", "successor": "2", "dep_type": "FF"},
+            ]
+        )
+    )
+
+
 def test_self_referencing_dependency_is_refused() -> None:
     seed = _valid_seed()
     seed["projects"][1]["dependencies"] = [{"predecessor": "1", "successor": "1", "dep_type": "FS"}]

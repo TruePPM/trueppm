@@ -149,10 +149,12 @@ rates and budgets.
 ### Default timezone
 
 **Default timezone** is the fallback for a project that sets no timezone of its
-own. From 0.4 it has exactly one effect: it decides what wall-clock time a
+own. In 0.4 it has exactly one effect: it decides what wall-clock time a
 project's [notification quiet
 hours](/features/settings/project-notifications/#quiet-hours) mean. A window of
-20:00–07:00 is 20:00–07:00 *here*.
+20:00–07:00 is 20:00–07:00 *here*. From 0.5 it will also decide which date is
+"today" for a project with no status date, the date the schedule and Monte Carlo
+floor remaining work at.
 
 The chain resolves top-down and stops at the first usable value:
 

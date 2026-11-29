@@ -1,0 +1,119 @@
+"""A failed recalculation leaves a persistent marker on the project (#5186).
+
+When the engine refuses stored data (``SchedulerError``) or the pass times out, no
+dates are written and ``recalculated_at`` does not move. The only signal used to be a
+transient ``task_run_failed`` / ``cpm_error`` broadcast, so anyone who was not
+connected at that moment saw the previous dates as current. ``schedule_failed_at`` is
+set on failure, cleared by the next successful pass, and readable by every role on
+the project detail without the engine's message.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
+from datetime import date
+from unittest.mock import MagicMock, patch
+from uuid import UUID
+
+import pytest
+from celery.exceptions import SoftTimeLimitExceeded
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+from trueppm_scheduler import SchedulerError
+
+from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.models import Project
+from trueppm_api.apps.scheduling import tasks as sched_tasks
+from trueppm_api.apps.scheduling.services import retire_schedule_requests
+
+pytestmark = pytest.mark.django_db
+
+ENGINE_MESSAGE = "Task 'Secret launch' links SS from a summary"
+
+
+@pytest.fixture
+def project() -> Project:
+    return Project.objects.create(name="P", start_date=date(2026, 1, 5))
+
+
+@pytest.fixture
+def runs() -> Iterator[MagicMock]:
+    """Stand in for the CPM pass; a pass retires the outbox rows it claimed."""
+
+    def _pass(project_id: str, tracker: object = None, claimed_ids: Iterable[UUID] = ()) -> bool:
+        retire_schedule_requests(claimed_ids)
+        return False
+
+    with (
+        patch.object(sched_tasks, "_run_schedule", side_effect=_pass) as mock,
+        patch("trueppm_api.apps.taskruns.tracker.TaskRunTracker"),
+        # The timeout path broadcasts cpm_error on commit; no channel layer here.
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"),
+    ):
+        yield mock
+
+
+def _execute(project: Project) -> None:
+    task = sched_tasks.recalculate_schedule
+    task.push_request(id="m1")
+    try:
+        with patch("trueppm_api.core.idempotent.valkey.client"):
+            task.run(str(project.pk))
+    finally:
+        task.pop_request()
+
+
+@pytest.mark.parametrize(
+    "failure", [SchedulerError(ENGINE_MESSAGE), SoftTimeLimitExceeded()], ids=["refused", "timeout"]
+)
+def test_failure_marks_the_project_and_recovery_clears_it(
+    project: Project, runs: MagicMock, failure: BaseException
+) -> None:
+    runs.side_effect = failure
+    _execute(project)
+
+    project.refresh_from_db()
+    assert project.schedule_failed_at is not None
+    assert project.recalculated_at is None, "a failed pass must not read as a completed one"
+
+    runs.side_effect = lambda pid, tracker=None, claimed_ids=(): (
+        retire_schedule_requests(claimed_ids) or False
+    )
+    _execute(project)
+
+    project.refresh_from_db()
+    assert project.schedule_failed_at is None
+    assert project.recalculated_at is not None
+
+
+def test_a_later_failure_keeps_the_last_good_recalculated_at(
+    project: Project, runs: MagicMock
+) -> None:
+    _execute(project)
+    project.refresh_from_db()
+    good = project.recalculated_at
+    assert good is not None and project.schedule_failed_at is None
+
+    runs.side_effect = SchedulerError(ENGINE_MESSAGE)
+    _execute(project)
+
+    project.refresh_from_db()
+    assert project.recalculated_at == good
+    assert project.schedule_failed_at is not None
+
+
+def test_every_role_reads_the_marker_but_not_the_engine_message(
+    project: Project, runs: MagicMock
+) -> None:
+    runs.side_effect = SchedulerError(ENGINE_MESSAGE)
+    _execute(project)
+
+    viewer = get_user_model().objects.create_user(username="marker_viewer", password="pw")
+    ProjectMembership.objects.create(project=project, user=viewer, role=Role.VIEWER)
+    client = APIClient()
+    client.force_authenticate(user=viewer)
+
+    res = client.get(f"/api/v1/projects/{project.pk}/")
+    assert res.status_code == 200, res.data
+    assert res.data["schedule_failed_at"] is not None
+    assert "Secret launch" not in res.content.decode()

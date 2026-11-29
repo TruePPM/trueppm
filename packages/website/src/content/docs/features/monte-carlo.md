@@ -454,7 +454,11 @@ consistent.
 Whichever date actually anchors a given simulation — the project's explicit
 `status_date`, or today when it is unset — is recorded as `status_date` on that
 run's response and on its history row, so a forecast is always traceable to the
-data date that produced it. Once a project is underway, re-running it unchanged
+data date that produced it. From 0.5, "today" will be the date on the project's own clock: the
+project's time zone (**Project settings → General**), else the workspace time zone,
+else the server's, so a New York project will still read the evening of the 9th after
+UTC midnight. The deterministic CPM pass will resolve the same date the same way.
+Once a project is underway, re-running it unchanged
 on two different days with no status date set will show different percentiles,
 because today floors the remaining work, and each run records its own
 `status_date`, so the change is explained rather than mysterious. A project that

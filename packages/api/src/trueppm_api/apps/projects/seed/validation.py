@@ -987,10 +987,23 @@ def _dependency_graph_errors(projects: list[dict[str, Any]], errors: list[str]) 
 
     Edges whose endpoints do not resolve are skipped: ``_check_dependencies`` has
     already reported them, and a dangling ref cannot form a cycle.
-    """
-    from trueppm_scheduler import InvalidScheduleInput
 
-    from trueppm_api.apps.scheduling.graph_guard import InfeasibleGraphError, validate_task_graph
+    The pair-only cycle check cannot see a summary link and a differently typed leaf
+    link that expand onto the same leaf pair, which makes every later recalculation
+    raise (#4828). So the typed half of the guard, the engine's own summary expansion
+    (``validate_summary_expansion``), runs too, over the edges the importer will
+    actually write: the SS/SF-out-of / FF/SF-into-a-summary links that
+    ``_link_dependencies`` skips with a warning are left out here as well, or this
+    would refuse a file the importer accepts (#5154).
+    """
+    from trueppm_scheduler import DependencyType, InvalidScheduleInput
+
+    from trueppm_api.apps.scheduling.graph_guard import (
+        InfeasibleGraphError,
+        find_summary_start_links,
+        validate_summary_expansion,
+        validate_task_graph,
+    )
 
     known = {
         f"{p.get('slug', '')}:{t.get('wbs_path')}" for p in projects for t in p.get("tasks", [])
@@ -1008,7 +1021,9 @@ def _dependency_graph_errors(projects: list[dict[str, Any]], errors: list[str]) 
         node = ref if ":" in ref else f"{slug}:{ref}"
         return node if node in known else None
 
+    valid_types = {t.value for t in DependencyType}
     edges: list[tuple[str, str]] = []
+    typed: list[tuple[str, str, str]] = []
     for project in projects:
         slug = project.get("slug", "")
         for dep in project.get("dependencies", []):
@@ -1016,6 +1031,9 @@ def _dependency_graph_errors(projects: list[dict[str, Any]], errors: list[str]) 
             succ = qualify(dep.get("successor"), slug)
             if pred is not None and succ is not None:
                 edges.append((pred, succ))
+                dep_type = dep.get("dep_type")
+                if dep_type in valid_types:
+                    typed.append((pred, succ, dep_type))
     try:
         validate_task_graph(edges, children_map=children)
     except InfeasibleGraphError as exc:
@@ -1023,8 +1041,18 @@ def _dependency_graph_errors(projects: list[dict[str, Any]], errors: list[str]) 
         errors.append(
             f"$.projects[*].dependencies: {what}: {_bounded_message(' -> '.join(exc.offending))}"
         )
+        return
     except InvalidScheduleInput as exc:
         errors.append(f"$.projects[*].dependencies: malformed dependency graph: {exc}")
+        return
+    skipped = set(find_summary_start_links(typed, children))
+    try:
+        validate_summary_expansion([e for e in typed if e not in skipped], children)
+    except InvalidScheduleInput as exc:
+        errors.append(
+            "$.projects[*].dependencies: the schedule could not be recalculated with these "
+            f"links: {_bounded_message(str(exc))}"
+        )
 
 
 def _build_project_index(

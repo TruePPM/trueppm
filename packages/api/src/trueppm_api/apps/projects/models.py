@@ -1559,9 +1559,10 @@ class Project(VersionedModel):
     )
     # IANA timezone identifier for this project (issue #520). Empty string defers
     # to ``Workspace.timezone``, then to ``settings.TIME_ZONE`` (#3377).
-    # Its single reader is ``notifications.services._project_timezone``, which
-    # interprets a project's notification quiet-hours window in it. It does NOT
-    # drive due dates, Gantt rendering, or sprint cutovers — those are calendar-
+    # It has two readers, both through ``notifications.services.resolve_quiet_hours_timezone``:
+    # the project's notification quiet-hours window, and the default CPM / Monte Carlo
+    # data date ("today" on this zone's wall clock, ``scheduling.services.project_today``,
+    # #5189). It does NOT drive due dates, Gantt rendering, or sprint cutovers — those are calendar-
     # and date-based, and instants shown to a person are re-clocked from that
     # person's ``profiles.Profile.timezone`` (ADR-0410). This comment previously
     # claimed all three; none was ever wired.
@@ -1868,6 +1869,16 @@ class Project(VersionedModel):
     # never reads as broken with uncomputed dates (#1053). Not a domain field
     # (excluded from history); updated via bulk .update() to avoid a sync bump.
     recalculated_at = models.DateTimeField(null=True, blank=True)
+    # When the most recent recalculation failed — the engine refused the stored data
+    # (per-project or program pass) or a per-project pass timed out — and null once
+    # one succeeds (#5186). A program-pass timeout and exhausted retries do not set
+    # it yet (#5214). A failed pass
+    # writes no dates and leaves ``recalculated_at`` where it was, so without this
+    # the previous dates read as current to everyone who missed the transient
+    # ``task_run_failed`` / ``cpm_error`` broadcast. It carries no reason: the
+    # engine's message stays in the Admin-only ``FailedTask.error_detail``. Bulk
+    # ``.update()`` bookkeeping like ``recalculated_at``, excluded from history.
+    schedule_failed_at = models.DateTimeField(null=True, blank=True)
 
     # The project's sync sequence (ADR-0686, #2491). Every synced row in this
     # project draws its `sync_seq` from here via
@@ -1948,6 +1959,7 @@ class Project(VersionedModel):
         excluded_fields=[
             *_HISTORY_EXCLUDED_BASE,
             "recalculated_at",
+            "schedule_failed_at",
             "last_sync_version",
             "tombstone_floor",
             "deleted_at",

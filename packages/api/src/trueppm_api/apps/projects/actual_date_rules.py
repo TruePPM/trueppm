@@ -51,7 +51,7 @@ SIGNOFF_STATUSES: frozenset[str] = frozenset({TaskStatus.REVIEW, TaskStatus.COMP
 def _bound_upper(project: Project) -> date:
     from trueppm_api.apps.scheduling.services import resolve_cpm_status_date
 
-    return max(resolve_cpm_status_date(project.status_date), timezone.localdate())
+    return max(resolve_cpm_status_date(project), timezone.localdate())
 
 
 def check_actual_date_bound(

@@ -20,6 +20,7 @@ Call sites:
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import statistics
 import uuid
@@ -61,20 +62,56 @@ RECALC_ORPHAN_AFTER = timedelta(minutes=10)
 VELOCITY_ROLLING_WINDOW = 6
 
 
-def resolve_cpm_status_date(status_date: date | None) -> date:
+#: Instance attribute ``project_today`` caches ``(project.timezone, zone)`` under.
+_PROJECT_ZONE_CACHE_ATTR = "_project_today_zone"
+
+
+def project_today(project: Any) -> date:
+    """Today's date on the project's wall clock — the default CPM / Monte Carlo data date.
+
+    A data date is a calendar date, and "today" depends on where the project runs: with
+    the server on UTC, a project in the Americas would be floored at tomorrow for its
+    whole local evening, and one at UTC+13 at yesterday for part of its morning (#5189).
+
+    The zone comes from the same chain the quiet-hours window uses
+    (``notifications.services.resolve_quiet_hours_timezone``): ``Project.timezone``,
+    then ``Workspace.timezone``, then ``settings.TIME_ZONE``, then UTC; an unparseable
+    value at any tier walks to the next one, and nothing here raises.
+
+    The resolved zone is cached on the ``project`` instance, keyed on its own
+    ``timezone`` string. A project with no zone of its own reads the workspace row, and
+    a per-task caller (``actual_date_rules._bound_upper`` under the MS Project import
+    and seed replay) would otherwise pay that query once per task. The date itself is
+    not cached, so a long-lived instance still crosses midnight correctly; a workspace
+    zone changed while one instance is in use is picked up by the next instance.
+    """
+    from trueppm_api.apps.notifications.services import resolve_quiet_hours_timezone
+
+    key = (getattr(project, "timezone", "") or "") if project is not None else ""
+    cached = getattr(project, _PROJECT_ZONE_CACHE_ATTR, None)
+    if cached is not None and cached[0] == key:
+        zone = cached[1]
+    else:
+        zone, _source = resolve_quiet_hours_timezone(project)
+        if project is not None:
+            # An object that refuses attributes (slots, a frozen stub) just resolves
+            # every time.
+            with contextlib.suppress(AttributeError):
+                setattr(project, _PROJECT_ZONE_CACHE_ATTR, (key, zone))
+    return timezone.localdate(timezone=zone)
+
+
+def resolve_cpm_status_date(project: Any) -> date:
     """Resolve a project's CPM data date, flooring a null value at today.
 
-    Mirrors the Monte Carlo resolution that already lived at each call site
-    (``mc_status_date = project.status_date or timezone.localdate()``) so the
-    deterministic CPM pass and the read-time ``current`` block use the exact
-    same convention (ADR-0752 §4, correcting ADR-0132 §1). Before this, a null
-    ``status_date`` passed raw to the CPM path meant "no floor at all" — this
-    function is the single place that resolution happens, so the persisted
-    recalculation (``scheduling/tasks.py::_run_schedule``) and every read-time
-    caller (the Monte Carlo what-if ``current`` block, the schedule-derivation
-    builder) cannot drift on which data date they used.
+    "Today" is :func:`project_today` — the project's own wall-clock date, not the
+    server's. The deterministic CPM pass, the Monte Carlo run and the read-time
+    ``current`` block all resolve through here (ADR-0752 §4, correcting ADR-0132 §1),
+    so the persisted recalculation (``scheduling/tasks.py::_run_schedule``) and every
+    read-time caller (the Monte Carlo what-if ``current`` block, the
+    schedule-derivation builder) cannot drift on which data date they used.
     """
-    return status_date or timezone.localdate()
+    return project.status_date or project_today(project)
 
 
 def enqueue_recalculate(
@@ -485,7 +522,7 @@ def record_monte_carlo_run(
     see the field docstring on :class:`MonteCarloRun` (#2483).
 
     ``status_date`` is the data date the simulation was actually computed against —
-    the caller's already-resolved ``project.status_date or timezone.localdate()``
+    the caller's already-resolved ``resolve_cpm_status_date(project)``
     (ADR-0132) — so a persisted run states which "today" produced its percentiles
     instead of leaving that substitution unrecorded (#2638).
 
