@@ -42,7 +42,7 @@ OpenAPI schema. The two that say how current the stored schedule is:
 | Field | Type | Meaning |
 |---|---|---|
 | `recalculated_at` | `date-time \| null` | When the last CPM pass completed; `null` before the first one |
-| `schedule_failed_at` | `date-time \| null` | When the latest CPM pass failed (the engine refused the stored data, or the pass timed out); `null` once a pass succeeds. While it is set, task dates are the last ones that computed, not current. A refused program pass sets it on every member project. Readable by every role; the reason is not included (it stays in the Admin-only failed-task record) |
+| `schedule_failed_at` | `date-time \| null` | When the latest CPM pass failed (the engine refused the stored data, or a single-project pass timed out; a program pass that times out, or a pass whose retries are exhausted, does not set it yet); `null` once a pass succeeds. While it is set, task dates are the last ones that computed, not current. A refused program pass sets it on every member project. Readable by every role; the reason is not included (it stays in the Admin-only failed-task record) |
 
 :::note[Ships in 0.5]
 `schedule_failed_at` ships in 0.5. In 0.4 nothing on the project records a failed

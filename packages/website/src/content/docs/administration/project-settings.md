@@ -63,9 +63,9 @@ The **General** page edits the project's identity:
 - **Health** indicator and **visibility** — see [Visibility](#visibility) below
 - **Time zone** — the clock this project's
   [quiet hours](/features/settings/project-notifications/#quiet-hours) are read in, and
-  the clock that decides what "today" is when the project has no status date: the
-  schedule and Monte Carlo then floor remaining work at today's date in this zone.
-  Nothing else reads it. It does not change how dates are displayed to you: task dates are calendar
+  the clock that decides what "today" is when the project has no status date: from
+  0.5, the schedule and Monte Carlo will floor remaining work at today's date in this
+  zone. Nothing else reads it. It does not change how dates are displayed to you: task dates are calendar
   dates, so no time zone moves them, and timestamps follow your own
   [personal time zone](/features/timezone-and-date-format/#timezone). Leaving it on
   **Workspace default** uses the workspace's

@@ -1870,7 +1870,9 @@ class Project(VersionedModel):
     # (excluded from history); updated via bulk .update() to avoid a sync bump.
     recalculated_at = models.DateTimeField(null=True, blank=True)
     # When the most recent recalculation failed — the engine refused the stored data
-    # or the pass timed out — and null once one succeeds (#5186). A failed pass
+    # (per-project or program pass) or a per-project pass timed out — and null once
+    # one succeeds (#5186). A program-pass timeout and exhausted retries do not set
+    # it yet (#5214). A failed pass
     # writes no dates and leaves ``recalculated_at`` where it was, so without this
     # the previous dates read as current to everyone who missed the transient
     # ``task_run_failed`` / ``cpm_error`` broadcast. It carries no reason: the
