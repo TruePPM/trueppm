@@ -1,7 +1,8 @@
 /**
  * Rule-231 / rule-480 gate (#4398): an element that is `disabled` and also carries
- * `EnterpriseBadge` or literal "Enterprise" copy — in its own JSX subtree or in an
- * immediate sibling — is a disabled upsell control on an OSS surface. It fails unless
+ * `EnterpriseBadge` or literal "Enterprise" copy — in its own JSX subtree, in its enclosing
+ * `<label>` (up to 3 levels), or in a sibling within +-2 positions (element siblings and
+ * `{cond && <X/>}` / `{c ? <X/> : null}` expression children) — is a disabled upsell control on an OSS surface. It fails unless
  * the file is an explicit seam. Without this gate, "the review sweep only runs on
  * diffs" is how ~10 such controls accumulated in workspace settings.
  */
@@ -95,10 +96,21 @@ export function findDisabledUpsells(source: string, fileName = 'x.tsx'): string[
       // `<span><label><input disabled/>…</label><EnterpriseBadge/><span>…Enterprise…</span></span>`.
       const control = controlOf(node);
       const scope: ts.Node[] = [control];
-      const parent = control.parent;
-      if (ts.isJsxElement(parent) || ts.isJsxFragment(parent)) {
-        const kids = parent.children.filter(isElement);
-        const i = kids.indexOf(control);
+      // Climb out of `{cond && (<control/>)}` / ternary wrappers to the child slot of the wrapper.
+      let slot: ts.Node = control;
+      while (
+        slot.parent &&
+        (ts.isParenthesizedExpression(slot.parent) ||
+          ts.isBinaryExpression(slot.parent) ||
+          ts.isConditionalExpression(slot.parent) ||
+          ts.isJsxExpression(slot.parent))
+      ) {
+        slot = slot.parent;
+      }
+      const parent = slot.parent;
+      if (parent && (ts.isJsxElement(parent) || ts.isJsxFragment(parent))) {
+        const kids = parent.children.filter((c): c is ts.JsxChild => isElement(c) || ts.isJsxExpression(c));
+        const i = kids.indexOf(slot as ts.JsxChild);
         for (let j = Math.max(0, i - 2); j <= Math.min(kids.length - 1, i + 2); j++) {
           if (j !== i) scope.push(kids[j]);
         }
@@ -157,6 +169,24 @@ describe('no disabled Enterprise upsell controls outside seams (rules 231/480, #
         'const A = () => <span><label><input type="radio" disabled />Enforce</label><span className="sr-only">Requires Enterprise.</span></span>;',
       ),
     ).toHaveLength(1);
+  });
+
+  it('detects a conditional badge sibling and a ternary badge sibling', () => {
+    expect(
+      findDisabledUpsells(
+        'const A = () => <span><label><input type="radio" disabled />Enforce</label>{cond && <EnterpriseBadge />}</span>;',
+      ),
+    ).toHaveLength(1);
+    expect(
+      findDisabledUpsells(
+        'const A = () => <span><label><input type="radio" disabled />Enforce</label>{x ? <EnterpriseBadge /> : null}</span>;',
+      ),
+    ).toHaveLength(1);
+    expect(
+      findDisabledUpsells(
+        'const A = () => <span><label><input type="radio" disabled />Enforce</label>{x ? <b>ok</b> : null}</span>;',
+      ),
+    ).toHaveLength(0);
   });
 
   it('ignores a comment that mentions Enterprise', () => {

@@ -122,9 +122,10 @@ field exists but there is no enforcement provider registered, so **Enforce silen
 degrades to Suggest** — no lock is applied and downstream overrides still work normally.
 Do not rely on Enforce to restrict calendar overrides on a community-edition deployment.
 
-The community-edition settings page offers only **Suggest** and **Inherit**; Enforce is
-not shown. A workspace whose stored policy is already `enforce` (set through the API, or
-before a downgrade) is shown as **Suggest**, its effective value.
+From 0.5, the community-edition settings page offers only **Suggest** and **Inherit**, and
+Enforce is not shown (earlier releases show it disabled, with an Enterprise badge). From 0.5, a
+workspace whose stored policy is already `enforce` (set through the API, or before a
+downgrade) will be shown as **Suggest**, its effective value.
 :::
 
 ## Who can change it
