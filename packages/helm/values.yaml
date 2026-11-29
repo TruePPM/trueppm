@@ -446,8 +446,8 @@ valkey:
     failoverTimeoutMilliseconds: 60000
     clusterDomain: cluster.local
 
-  # Pod-level ids for the bundled pod(s) (#3731). Set each to null on OpenShift
-  # restricted-v2, which assigns ids from the namespace range and rejects fixed
+  # Pod-level ids for the bundled pod(s) (#3731). Set each to "" on OpenShift
+  # restricted-v2 (null works only on Helm 3.17+), which assigns ids from the namespace range and rejects fixed
   # ones. postgresql.podSecurityContext takes the same three keys.
   podSecurityContext:
     runAsUser: 999

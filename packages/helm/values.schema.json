@@ -377,13 +377,13 @@
           "type": "object"
         },
         "podSecurityContext": {
-          "description": "Pod-level ids for the bundled subchart (#3731). Default 999 each; null omits the field so OpenShift restricted-v2 can assign one from the namespace range. runAsNonRoot is always rendered.",
+          "description": "Pod-level ids for the bundled subchart (#3731). Default 999 each; an empty string (or null, Helm 3.17+) omits the field so OpenShift restricted-v2 can assign one from the namespace range. runAsNonRoot is always rendered.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "runAsUser": { "type": ["integer", "null"], "minimum": 0 },
-            "runAsGroup": { "type": ["integer", "null"], "minimum": 0 },
-            "fsGroup": { "type": ["integer", "null"], "minimum": 0 }
+            "runAsUser": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 },
+            "runAsGroup": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 },
+            "fsGroup": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 }
           }
         },
         "resources": {
@@ -444,13 +444,13 @@
           "type": "object"
         },
         "podSecurityContext": {
-          "description": "Pod-level ids for the bundled subchart (#3731). Default 999 each; null omits the field so OpenShift restricted-v2 can assign one from the namespace range. runAsNonRoot is always rendered.",
+          "description": "Pod-level ids for the bundled subchart (#3731). Default 999 each; an empty string (or null, Helm 3.17+) omits the field so OpenShift restricted-v2 can assign one from the namespace range. runAsNonRoot is always rendered.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "runAsUser": { "type": ["integer", "null"], "minimum": 0 },
-            "runAsGroup": { "type": ["integer", "null"], "minimum": 0 },
-            "fsGroup": { "type": ["integer", "null"], "minimum": 0 }
+            "runAsUser": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 },
+            "runAsGroup": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 },
+            "fsGroup": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 }
           }
         },
         "resources": {

@@ -103,8 +103,8 @@ replication:
 
 # Pod-level ids (#3731). The image's user is uid/gid 999 (`valkey`). OpenShift's
 # restricted-v2 SCC assigns a UID (and fsGroup) from the namespace's range and
-# REJECTS a pod that pins one, so set each of these to null there to omit it and
-# let the SCC choose. runAsNonRoot: true is always rendered. Defaults keep
+# REJECTS a pod that pins one, so set each of these to "" there to omit it and
+# let the SCC choose (null also omits it, but only on Helm 3.17+). runAsNonRoot: true is always rendered. Defaults keep
 # existing installs unchanged.
 podSecurityContext:
   runAsUser: 999

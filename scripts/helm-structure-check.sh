@@ -2351,21 +2351,23 @@ grep -q trueppm-valkey-primary <<<"$(yq eval 'select(.kind == "Service" and .met
 ! grep -q TRUEPPM_VALKEY_SENTINELS <<<"$default_render" \
   || fail "the default render carries TRUEPPM_VALKEY_SENTINELS — replication is opt-in (#3404)"
 
-# 12d. Subchart pod ids are values (#3731): 999 by default, null omits each one
-#      so OpenShift restricted-v2 can assign an id; runAsNonRoot always stays.
+# 12d. Subchart pod ids are values (#3731): 999 by default, an empty string omits
+#      each one so OpenShift restricted-v2 can assign an id; runAsNonRoot always
+#      stays. null is deliberately not asserted: Helm before 3.17 (CI pins 3.14)
+#      restores the subchart's default over a null.
 for sts in trueppm-postgresql trueppm-valkey-primary; do
   got="$(yq eval "select(.kind == \"StatefulSet\" and .metadata.name == \"${sts}\") | .spec.template.spec.securityContext | to_entries | map(.key + \"=\" + (.value | tostring)) | join(\",\")" - <<<"$default_render" | grep -v '^---$' | grep -v '^$')"
   [ "$got" = "runAsNonRoot=true,runAsUser=999,runAsGroup=999,fsGroup=999" ] \
     || fail "${sts} default securityContext is '$got', want the unchanged 999 ids (#3731)"
 done
-null_ids="$(helm template trueppm "$CHART" --set image.tag=latest \
-  --set postgresql.podSecurityContext.runAsUser=null --set postgresql.podSecurityContext.runAsGroup=null --set postgresql.podSecurityContext.fsGroup=null \
-  --set valkey.podSecurityContext.runAsUser=null --set valkey.podSecurityContext.runAsGroup=null --set valkey.podSecurityContext.fsGroup=null \
+empty_ids="$(helm template trueppm "$CHART" --set image.tag=latest \
+  --set-string postgresql.podSecurityContext.runAsUser= --set-string postgresql.podSecurityContext.runAsGroup= --set-string postgresql.podSecurityContext.fsGroup= \
+  --set-string valkey.podSecurityContext.runAsUser= --set-string valkey.podSecurityContext.runAsGroup= --set-string valkey.podSecurityContext.fsGroup= \
   --set valkey.replication.enabled=true)"
 for sts in trueppm-postgresql trueppm-valkey; do
-  got="$(yq eval "select(.kind == \"StatefulSet\" and .metadata.name == \"${sts}\") | .spec.template.spec.securityContext | to_entries | map(.key + \"=\" + (.value | tostring)) | join(\",\")" - <<<"$null_ids" | grep -v '^---$' | grep -v '^$')"
+  got="$(yq eval "select(.kind == \"StatefulSet\" and .metadata.name == \"${sts}\") | .spec.template.spec.securityContext | to_entries | map(.key + \"=\" + (.value | tostring)) | join(\",\")" - <<<"$empty_ids" | grep -v '^---$' | grep -v '^$')"
   [ "$got" = "runAsNonRoot=true" ] \
-    || fail "${sts} with every podSecurityContext id nulled rendered '$got', want only runAsNonRoot=true (#3731)"
+    || fail "${sts} with every podSecurityContext id emptied rendered '$got', want only runAsNonRoot=true (#3731)"
 done
 # The single-node valkey (no replication) must omit the ids too, and the same
 # must hold through a -f values file, the form openshift.md documents.
@@ -2373,31 +2375,31 @@ ids_file="$(mktemp)"
 cat > "$ids_file" <<'IDS_YAML'
 postgresql:
   podSecurityContext:
-    runAsUser: null
-    runAsGroup: null
-    fsGroup: null
+    runAsUser: ""
+    runAsGroup: ""
+    fsGroup: ""
 valkey:
   podSecurityContext:
-    runAsUser: null
-    runAsGroup: null
-    fsGroup: null
+    runAsUser: ""
+    runAsGroup: ""
+    fsGroup: ""
 IDS_YAML
 for mode in set file; do
   if [ "$mode" = set ]; then
     single_ids="$(helm template trueppm "$CHART" --set image.tag=latest \
-      --set valkey.podSecurityContext.runAsUser=null --set valkey.podSecurityContext.runAsGroup=null --set valkey.podSecurityContext.fsGroup=null \
-      --set postgresql.podSecurityContext.runAsUser=null --set postgresql.podSecurityContext.runAsGroup=null --set postgresql.podSecurityContext.fsGroup=null)"
+      --set-string valkey.podSecurityContext.runAsUser= --set-string valkey.podSecurityContext.runAsGroup= --set-string valkey.podSecurityContext.fsGroup= \
+      --set-string postgresql.podSecurityContext.runAsUser= --set-string postgresql.podSecurityContext.runAsGroup= --set-string postgresql.podSecurityContext.fsGroup=)"
   else
     single_ids="$(helm template trueppm "$CHART" --set image.tag=latest -f "$ids_file")"
     repl_ids="$(helm template trueppm "$CHART" --set image.tag=latest -f "$ids_file" --set valkey.replication.enabled=true)"
     got="$(yq eval 'select(.kind == "StatefulSet" and .metadata.name == "trueppm-valkey") | .spec.template.spec.securityContext | to_entries | map(.key + "=" + (.value | tostring)) | join(",")' - <<<"$repl_ids" | grep -v '^---$' | grep -v '^$')"
     [ "$got" = "runAsNonRoot=true" ] \
-      || fail "replicated trueppm-valkey with ids nulled via -f rendered '$got', want only runAsNonRoot=true (#3731)"
+      || fail "replicated trueppm-valkey with ids emptied via -f rendered '$got', want only runAsNonRoot=true (#3731)"
   fi
   for sts in trueppm-postgresql trueppm-valkey-primary; do
     got="$(yq eval "select(.kind == \"StatefulSet\" and .metadata.name == \"${sts}\") | .spec.template.spec.securityContext | to_entries | map(.key + \"=\" + (.value | tostring)) | join(\",\")" - <<<"$single_ids" | grep -v '^---$' | grep -v '^$')"
     [ "$got" = "runAsNonRoot=true" ] \
-      || fail "${sts} with ids nulled (${mode}) rendered '$got', want only runAsNonRoot=true (#3731)"
+      || fail "${sts} with ids emptied (${mode}) rendered '$got', want only runAsNonRoot=true (#3731)"
   done
 done
 rm -f "$ids_file"
@@ -2878,7 +2880,7 @@ echo "  - podSecurityContext.fsGroup=1000 on all $fsg_checked workloads plus the
 echo "  - no Deployment/Job/CronJob container invokes bare 'manage.py migrate' — every migrate call goes through migrate_locked (#3188, #3933)"
 echo "  - valkey has a PDB (maxUnavailable: 0, gated by valkey.podDisruptionBudget.enabled) and priorityClassName/terminationGracePeriodSeconds reach its StatefulSet, matching postgresql (#3934)"
 echo "  - replicated Valkey (#3404): no -valkey-primary Service, a 3-pod valkey+sentinel StatefulSet on a not-ready-publishing headless Service, api/worker/beat pointed at its per-pod Sentinels with both passwords from valkey-password, PDB maxUnavailable 1, egress DNS+peers only; refuses <3 pods, a non-majority quorum, valkey.enabled=false and external sentinel; the default render is unchanged"
-echo "  - subchart pod ids (#3731): postgresql/valkey default to 999, and nulling each omits it while runAsNonRoot stays (single-node and replicated, via --set and via -f)"
+echo "  - subchart pod ids (#3731): postgresql/valkey default to 999, and an empty string omits each while runAsNonRoot stays (single-node and replicated, via --set and via -f)"
 echo "  - [#3404 fix-round] sentinel/discovery password quoting is proven by a Docker run, not by this script"
 echo "  - replicas.worker (#4092) sizes the light worker independently: 3 and 0 honored, unset follows replicaCount, api unaffected"
 echo "  - NOTES.txt warns on a split-origin deploy (differing TRUEPPM_FRONTEND_BASE_URL/TRUEPPM_PUBLIC_API_BASE_URL) with no CSRF_TRUSTED_ORIGINS, and stays quiet when same-origin or once it is set (#3945)"
