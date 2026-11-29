@@ -1028,9 +1028,7 @@ release it is scheduled for:
   will not be removed
   ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)); a zero-duration task drawing real work back-solves through
   FF/SF, so the Monte Carlo P50 can land before the CPM date
-  ([#4822](https://gitlab.com/trueppm/trueppm/-/issues/4822)); what-if changes the
-  velocity draw layout, so seeded bands are not ordered by the pull-in
-  ([#4910](https://gitlab.com/trueppm/trueppm/-/issues/4910)); a what-if pull-in can
+  ([#4822](https://gitlab.com/trueppm/trueppm/-/issues/4822)); a what-if pull-in can
   move a band later when a velocity task's points reach 0 and it falls to its PERT
   estimate
   ([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)); Monte Carlo can

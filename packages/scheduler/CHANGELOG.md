@@ -197,6 +197,15 @@ change between releases. Pin an exact version (e.g.
 
 ### Fixed
 
+- **A velocity what-if shares its random draws with the current forecast
+  ([#4910](https://gitlab.com/trueppm/trueppm/-/issues/4910)).** The shared-capacity
+  horizon is sized from the backlog's story points, and each run's sprint velocities
+  were drawn row by row at that width, so a what-if that moved the points re-dealt every
+  run's draws and a seeded pull-in could land a band later than current. Capacity is
+  now drawn sprint-major in fixed 64-run blocks, so a run's first `k` sprints are the
+  same draws at any horizon. Seeded velocity percentiles move once; the distribution
+  does not.
+
 - **A progress-derived start near `date.min` is refused, not a crash
   ([#5190](https://gitlab.com/trueppm/trueppm/-/issues/5190)).** `schedule()` raised
   a bare `OverflowError` for a started task with no `actual_start` (for example 50%
@@ -414,9 +423,7 @@ change between releases. Pin an exact version (e.g.
   the remaining story points by the pulled-in days at the team's mean pace (ADR-1412),
   so a bigger pull-in does not land a band later than the last pull-in that leaves work
   open. It is not guaranteed for a task that also has a three-point estimate once its
-  points reach zero (#4909), nor when the what-if changes the sampled-run layout under
-  other velocity histories or sprint lengths (#4910), because the capacity horizon
-  depends on the backlog's total points. At exhaustion the bands can move further than
+  points reach zero (#4909). At exhaustion the bands can move further than
   the days pulled in ([#4820](https://gitlab.com/trueppm/trueppm/-/issues/4820)).
 
 ## [0.4.0] - 2026-10-31

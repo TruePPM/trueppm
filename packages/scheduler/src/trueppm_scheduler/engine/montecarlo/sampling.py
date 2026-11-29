@@ -52,7 +52,7 @@ from trueppm_scheduler.engine.milestones import (
     _ONE_DAY,
 )
 from trueppm_scheduler.engine.montecarlo.capacity import (
-    _capacity_block_runs,
+    _CAPACITY_BLOCK_RUNS,
 )
 from trueppm_scheduler.engine.results import (
     TaskSensitivity,
@@ -297,7 +297,7 @@ def _velocity_capacity_horizon(
     return max(1, min(sprints, MAX_VELOCITY_SPRINTS, MAX_PROJECT_SPAN_DAYS // sprint_days))
 
 
-def _draw_velocity_capacity_seeds(runs: int, sprints: int, rng: np.random.Generator) -> np.ndarray:
+def _draw_velocity_capacity_seeds(runs: int, rng: np.random.Generator) -> np.ndarray:
     """One seed per block of runs for the shared-capacity draws (ADR-1412).
 
     The velocity vectors themselves are drawn per forward-pass chunk from these
@@ -305,9 +305,10 @@ def _draw_velocity_capacity_seeds(runs: int, sprints: int, rng: np.random.Genera
     whole: at a 10,000-sprint horizon it would be 800 MB for 10,000 runs (#4694). The
     seeds come from the seeded stream, after every per-task column, so a fixed seed
     gives identical results and a project without velocity consumes the stream
-    exactly as before.
+    exactly as before. The count depends on ``runs`` alone, not on the horizon, so a
+    what-if that moves the story points draws the same seeds (#4910).
     """
-    blocks = -(-runs // _capacity_block_runs(sprints))
+    blocks = -(-runs // _CAPACITY_BLOCK_RUNS)
     return rng.integers(0, np.iinfo(np.int64).max, size=blocks, dtype=np.int64)
 
 

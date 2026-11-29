@@ -155,3 +155,5 @@ Monte Carlo counterpart and keeps its own bootstrap. API call sites found on 202
   Monte Carlo response (the view spreads `MonteCarloResult.to_dict()`).
 - `packages/api/src/trueppm_api/apps/projects/project_templates.py` and
   `bundled_templates.py`: carry `sprint_length_days` on templates.
+
+> **Amended 2026-11-28 (#4910):** blocks are now a constant 64 runs drawn sprint-major, so a run's first k sprints are the same draws at any horizon and a what-if that moves the backlog's points shares its draws with the current forecast.
