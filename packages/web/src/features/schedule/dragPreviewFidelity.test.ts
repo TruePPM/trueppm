@@ -133,7 +133,9 @@ describe('#3535 mechanism 2 — a task gated on a summary is reached by the prev
 
     // Pre-fix CLIENT: ['A', 'C1'] — B absent, not miscalculated.
     expect(visited).toContain('B');
-    expect(visited).toEqual(['A', 'B', 'C1']);
+    // C2 is visited as a fixed-input anchor: it is an out-of-cone predecessor of
+    // B (via the expanded S -> B link), so it constrains B but is never moved.
+    expect(visited).toEqual(['A', 'B', 'C1', 'C2']);
   });
 
   it('slips the summary-gated successor by the amount the server will', () => {
@@ -148,5 +150,38 @@ describe('#3535 mechanism 2 — a task gated on a summary is reached by the prev
     expect(b!.earlyStart).toBe('2024-01-15');
     expect(b!.earlyFinish).toBe('2024-01-16');
     expect(b!.deltaDays).toBe(7);
+  });
+});
+
+describe('#5193 — a join from outside the dragged cone keeps its constraint', () => {
+  // A -> C and B -> C, B outside A's cone. B ends Fri 01-12, so C cannot start
+  // before Mon 01-15 however early A is dragged. Pre-fix CLIENT: B was dropped
+  // from the subgraph, so C was pulled back to follow A alone.
+  const tasks = [
+    task('A', '2024-01-08', '2024-01-10'),
+    task('B', '2024-01-08', '2024-01-12'),
+    task('C', '2024-01-15', '2024-01-16'),
+  ];
+
+  it('holds C at the later out-of-cone predecessor (FS join)', () => {
+    const links = [link('l1', 'A', 'C'), link('l2', 'B', 'C')];
+    const { byId, visited } = preview('A', tasks, links, '2024-01-01');
+
+    expect(visited).toContain('B');
+    expect(byId.has('B'), 'anchor B must not be previewed').toBe(false);
+    // Server value: B finishes 01-12, so C stays on 01-15.
+    expect(byId.get('C')!.earlyStart).toBe('2024-01-15');
+    expect(byId.get('C')!.earlyFinish).toBe('2024-01-16');
+  });
+
+  it('holds C at an out-of-cone SS join', () => {
+    // B -SS-> C: C may not start before B starts (Mon 01-08); A -FS-> C pulls
+    // C to 01-04 after the drag, so B's SS bound (01-08) governs.
+    const links = [link('l1', 'A', 'C'), link('l2', 'B', 'C', 'SS')];
+    const { byId, visited } = preview('A', tasks, links, '2024-01-01');
+
+    expect(visited).toContain('B');
+    expect(byId.has('B')).toBe(false);
+    expect(byId.get('C')!.earlyStart).toBe('2024-01-08');
   });
 });

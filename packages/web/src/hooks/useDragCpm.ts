@@ -236,7 +236,7 @@ export function useDragCpm({
       if (!worker) return;
 
       const subgraph = buildSubgraph(ev.id, tasksRef.current, linksRef.current);
-      subgraphIdsRef.current = { taskId: ev.id, ids: new Set(subgraph.tasks.map((t) => t.id)) };
+      subgraphIdsRef.current = { taskId: ev.id, ids: new Set(subgraph.tasks.filter((t) => !t.fixedInput).map((t) => t.id)) };
       const startMsg: DragStartMessage = {
         type: 'DRAG_START',
         draggedTaskId: ev.id,
@@ -321,7 +321,7 @@ export function useDragCpm({
       if (!worker) return;
 
       const subgraph = buildSubgraph(ev.id, tasksRef.current, linksRef.current);
-      subgraphIdsRef.current = { taskId: ev.id, ids: new Set(subgraph.tasks.map((t) => t.id)) };
+      subgraphIdsRef.current = { taskId: ev.id, ids: new Set(subgraph.tasks.filter((t) => !t.fixedInput).map((t) => t.id)) };
       const startMsg: ResizeStartMessage = {
         type: 'RESIZE_START',
         resizedTaskId: ev.id,
