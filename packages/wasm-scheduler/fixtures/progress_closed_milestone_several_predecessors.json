@@ -1,0 +1,405 @@
+{
+  "id": "p-progress-closed-milestone-several-predecessors",
+  "name": "#4915: a milestone signed off Thu 2026-03-05 with one to three predecessors (open, closed on time, closed late; negative and positive lags; FS/SS/FF/SF), M -FS-> B (1d), Mon-Fri calendar. The sign-off pin decides the edge (ADR-0136, #5017), so no predecessor mix moves B. Hand-computed: rows 1-2 hand nothing back, so M sits at the start of Thu and B runs Thu 03-05..Thu 03-05; rows 3-8 hand back the end of Thu, so M sits at Fri 00:00 and B runs Fri 03-06..Fri 03-06. Rows 6-8 are the link-places-M-after-its-day shape (FF+2/SS+2/SF+2 from work closed on the sign-off day) whose hand-back re-read moved B to Mon 03-09 before #5017.",
+  "start_date": "2026-03-02",
+  "tasks": [
+    {
+      "id": "P1_1",
+      "name": "Row 1 predecessor 1: 0d, FS-1d into M1, open",
+      "duration": 0.0
+    },
+    {
+      "id": "P1_2",
+      "name": "Row 1 predecessor 2: 0d, SS+1d into M1, open",
+      "duration": 0.0
+    },
+    {
+      "id": "P1_3",
+      "name": "Row 1 predecessor 3: 0d, SS+2d into M1, open",
+      "duration": 0.0
+    },
+    {
+      "id": "M1",
+      "name": "Row 1: open milestone predecessors FS-1/SS+1/SS+2, nothing handed back; M signed off Thu 03-05 at the start of the day",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-05",
+      "actual_finish": "2026-03-05"
+    },
+    {
+      "id": "B1",
+      "name": "FS successor (1d): Thu 03-05",
+      "duration": 86400.0
+    },
+    {
+      "id": "P2_1",
+      "name": "Row 2 predecessor 1: 0d, FS-1d into M2, closed 2026-03-09",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-09",
+      "actual_finish": "2026-03-09"
+    },
+    {
+      "id": "P2_2",
+      "name": "Row 2 predecessor 2: 0d, SS+1d into M2, closed 2026-03-09",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-09",
+      "actual_finish": "2026-03-09"
+    },
+    {
+      "id": "P2_3",
+      "name": "Row 2 predecessor 3: 0d, SS+2d into M2, closed 2026-03-09",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-09",
+      "actual_finish": "2026-03-09"
+    },
+    {
+      "id": "M2",
+      "name": "Row 2: the same predecessors closed late on Mon 03-09, nothing handed back; M signed off Thu 03-05 at the start of the day",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-05",
+      "actual_finish": "2026-03-05"
+    },
+    {
+      "id": "B2",
+      "name": "FS successor (1d): Thu 03-05",
+      "duration": 86400.0
+    },
+    {
+      "id": "P3_1",
+      "name": "Row 3 predecessor 1: 0d, FS-1d into M3, open",
+      "duration": 0.0
+    },
+    {
+      "id": "P3_2",
+      "name": "Row 3 predecessor 2: 0d, SS+1d into M3, open",
+      "duration": 0.0
+    },
+    {
+      "id": "P3_3",
+      "name": "Row 3 predecessor 3: 0d, SS+2d into M3, open",
+      "duration": 0.0
+    },
+    {
+      "id": "M3",
+      "name": "Row 3: open milestone predecessors FS-1/SS+1/SS+2, end of Thu handed back; M signed off Thu 03-05 at the end of the day",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-05",
+      "actual_finish": "2026-03-05",
+      "live_day_end_on": "2026-03-05"
+    },
+    {
+      "id": "B3",
+      "name": "FS successor (1d): Fri 03-06",
+      "duration": 86400.0
+    },
+    {
+      "id": "P4_1",
+      "name": "Row 4 predecessor 1: 0d, FS-1d into M4, closed 2026-03-09",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-09",
+      "actual_finish": "2026-03-09"
+    },
+    {
+      "id": "P4_2",
+      "name": "Row 4 predecessor 2: 0d, SS+1d into M4, closed 2026-03-09",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-09",
+      "actual_finish": "2026-03-09"
+    },
+    {
+      "id": "P4_3",
+      "name": "Row 4 predecessor 3: 0d, SS+2d into M4, closed 2026-03-09",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-09",
+      "actual_finish": "2026-03-09"
+    },
+    {
+      "id": "M4",
+      "name": "Row 4: the same predecessors closed late on Mon 03-09, end of Thu handed back; M signed off Thu 03-05 at the end of the day",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-05",
+      "actual_finish": "2026-03-05",
+      "live_day_end_on": "2026-03-05"
+    },
+    {
+      "id": "B4",
+      "name": "FS successor (1d): Fri 03-06",
+      "duration": 86400.0
+    },
+    {
+      "id": "P5_1",
+      "name": "Row 5 predecessor 1: 2d, SF+1d into M5, closed 2026-03-03",
+      "duration": 172800.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-02",
+      "actual_finish": "2026-03-03"
+    },
+    {
+      "id": "P5_2",
+      "name": "Row 5 predecessor 2: 3d, SS+2d into M5, closed 2026-03-09",
+      "duration": 259200.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-02",
+      "actual_finish": "2026-03-09"
+    },
+    {
+      "id": "P5_3",
+      "name": "Row 5 predecessor 3: 1d, FF-3d into M5, closed 2026-03-09",
+      "duration": 86400.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-02",
+      "actual_finish": "2026-03-09"
+    },
+    {
+      "id": "M5",
+      "name": "Row 5: work predecessors SF+1 (closed Tue 03-03), SS+2 and FF-3 (closed late Mon 03-09), end of Thu handed back; M signed off Thu 03-05 at the end of the day",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-05",
+      "actual_finish": "2026-03-05",
+      "live_day_end_on": "2026-03-05"
+    },
+    {
+      "id": "B5",
+      "name": "FS successor (1d): Fri 03-06",
+      "duration": 86400.0
+    },
+    {
+      "id": "P6_1",
+      "name": "Row 6 predecessor 1: 1d, FF+2d into M6, closed 2026-03-05",
+      "duration": 86400.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-02",
+      "actual_finish": "2026-03-05"
+    },
+    {
+      "id": "M6",
+      "name": "Row 6: A (1d, closed Thu 03-05) -FF+2-> M, end of Thu handed back; M signed off Thu 03-05 at the end of the day",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-05",
+      "actual_finish": "2026-03-05",
+      "live_day_end_on": "2026-03-05"
+    },
+    {
+      "id": "B6",
+      "name": "FS successor (1d): Fri 03-06",
+      "duration": 86400.0
+    },
+    {
+      "id": "P7_1",
+      "name": "Row 7 predecessor 1: 1d, SS+2d into M7, closed 2026-03-05",
+      "duration": 86400.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-02",
+      "actual_finish": "2026-03-05"
+    },
+    {
+      "id": "M7",
+      "name": "Row 7: A (1d, closed Thu 03-05) -SS+2-> M, end of Thu handed back; M signed off Thu 03-05 at the end of the day",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-05",
+      "actual_finish": "2026-03-05",
+      "live_day_end_on": "2026-03-05"
+    },
+    {
+      "id": "B7",
+      "name": "FS successor (1d): Fri 03-06",
+      "duration": 86400.0
+    },
+    {
+      "id": "P8_1",
+      "name": "Row 8 predecessor 1: 1d, SF+2d into M8, closed 2026-03-05",
+      "duration": 86400.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-02",
+      "actual_finish": "2026-03-05"
+    },
+    {
+      "id": "M8",
+      "name": "Row 8: A (1d, closed Thu 03-05) -SF+2-> M, end of Thu handed back; M signed off Thu 03-05 at the end of the day",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-05",
+      "actual_finish": "2026-03-05",
+      "live_day_end_on": "2026-03-05"
+    },
+    {
+      "id": "B8",
+      "name": "FS successor (1d): Fri 03-06",
+      "duration": 86400.0
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor_id": "P1_1",
+      "successor_id": "M1",
+      "dep_type": "FS",
+      "lag": -86400.0
+    },
+    {
+      "predecessor_id": "P1_2",
+      "successor_id": "M1",
+      "dep_type": "SS",
+      "lag": 86400.0
+    },
+    {
+      "predecessor_id": "P1_3",
+      "successor_id": "M1",
+      "dep_type": "SS",
+      "lag": 172800.0
+    },
+    {
+      "predecessor_id": "M1",
+      "successor_id": "B1",
+      "dep_type": "FS",
+      "lag": 0.0
+    },
+    {
+      "predecessor_id": "P2_1",
+      "successor_id": "M2",
+      "dep_type": "FS",
+      "lag": -86400.0
+    },
+    {
+      "predecessor_id": "P2_2",
+      "successor_id": "M2",
+      "dep_type": "SS",
+      "lag": 86400.0
+    },
+    {
+      "predecessor_id": "P2_3",
+      "successor_id": "M2",
+      "dep_type": "SS",
+      "lag": 172800.0
+    },
+    {
+      "predecessor_id": "M2",
+      "successor_id": "B2",
+      "dep_type": "FS",
+      "lag": 0.0
+    },
+    {
+      "predecessor_id": "P3_1",
+      "successor_id": "M3",
+      "dep_type": "FS",
+      "lag": -86400.0
+    },
+    {
+      "predecessor_id": "P3_2",
+      "successor_id": "M3",
+      "dep_type": "SS",
+      "lag": 86400.0
+    },
+    {
+      "predecessor_id": "P3_3",
+      "successor_id": "M3",
+      "dep_type": "SS",
+      "lag": 172800.0
+    },
+    {
+      "predecessor_id": "M3",
+      "successor_id": "B3",
+      "dep_type": "FS",
+      "lag": 0.0
+    },
+    {
+      "predecessor_id": "P4_1",
+      "successor_id": "M4",
+      "dep_type": "FS",
+      "lag": -86400.0
+    },
+    {
+      "predecessor_id": "P4_2",
+      "successor_id": "M4",
+      "dep_type": "SS",
+      "lag": 86400.0
+    },
+    {
+      "predecessor_id": "P4_3",
+      "successor_id": "M4",
+      "dep_type": "SS",
+      "lag": 172800.0
+    },
+    {
+      "predecessor_id": "M4",
+      "successor_id": "B4",
+      "dep_type": "FS",
+      "lag": 0.0
+    },
+    {
+      "predecessor_id": "P5_1",
+      "successor_id": "M5",
+      "dep_type": "SF",
+      "lag": 86400.0
+    },
+    {
+      "predecessor_id": "P5_2",
+      "successor_id": "M5",
+      "dep_type": "SS",
+      "lag": 172800.0
+    },
+    {
+      "predecessor_id": "P5_3",
+      "successor_id": "M5",
+      "dep_type": "FF",
+      "lag": -259200.0
+    },
+    {
+      "predecessor_id": "M5",
+      "successor_id": "B5",
+      "dep_type": "FS",
+      "lag": 0.0
+    },
+    {
+      "predecessor_id": "P6_1",
+      "successor_id": "M6",
+      "dep_type": "FF",
+      "lag": 172800.0
+    },
+    {
+      "predecessor_id": "M6",
+      "successor_id": "B6",
+      "dep_type": "FS",
+      "lag": 0.0
+    },
+    {
+      "predecessor_id": "P7_1",
+      "successor_id": "M7",
+      "dep_type": "SS",
+      "lag": 172800.0
+    },
+    {
+      "predecessor_id": "M7",
+      "successor_id": "B7",
+      "dep_type": "FS",
+      "lag": 0.0
+    },
+    {
+      "predecessor_id": "P8_1",
+      "successor_id": "M8",
+      "dep_type": "SF",
+      "lag": 172800.0
+    },
+    {
+      "predecessor_id": "M8",
+      "successor_id": "B8",
+      "dep_type": "FS",
+      "lag": 0.0
+    }
+  ],
+  "calendar": {
+    "working_days": 31,
+    "exceptions": []
+  }
+}

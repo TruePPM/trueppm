@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import itertools
+import random
 from datetime import date, timedelta
 
 import pytest
@@ -2954,3 +2955,254 @@ def test_cpmf3_a_lag_on_a_completed_link_never_flips_the_edge(lag: int, handed_b
     by_id = {t.id: t for t in schedule(p).tasks}
     assert by_id["M"].milestone_at_day_end is handed_back
     assert by_id["B"].early_start == (date(2026, 3, 5) if handed_back else date(2026, 3, 4))
+
+
+class TestSignedOffMilestoneWithSeveralPredecessors:
+    """Closing out-of-sequence work leaves a signed-off milestone's gate alone (#4915).
+
+    #4703 left two shapes that moved the successors of an already signed-off
+    milestone when late work was closed: with several late predecessors (mostly
+    negative lags) one late link could flip M to the end of its day, and a handed
+    back end-of-day edge was re-read from the completed work. #5017 made the edge
+    the sign-off pin's alone, which removes both mechanisms; these rows and the
+    faithful-history sweep below re-verify that with several predecessors. The
+    cross-engine half is the ``progress_closed_milestone_several_predecessors``
+    conformance fixture.
+
+    What the sweep does not assert is that a successor behind a calendar-day lag
+    out of M stays put: which midnight that lag counts from is still read from the
+    completed predecessors (the link instant, #4690), the mechanism #4740 and
+    #5089 track.
+    """
+
+    START = date(2026, 3, 2)
+    SIGN = date(2026, 3, 5)
+
+    def _run(
+        self,
+        preds: list[tuple[int, DependencyType, int, date | None]],
+        handed_back: bool,
+    ) -> tuple[bool, date | None]:
+        """``(M at the end of its day, B's start)``; each pred is ``(days, type, lag, finish)``.
+
+        A ``finish`` closes that predecessor (``actual_start`` = project start); ``None``
+        leaves it open. M is signed off Thu 03-05, ``M -FS-> B(1d)``.
+        """
+        tasks: list[Task] = []
+        deps: list[Dependency] = []
+        for i, (days, dep_type, lag, finish) in enumerate(preds):
+            tid = f"P{i}"
+            if finish is None:
+                tasks.append(_task(tid, days))
+            else:
+                tasks.append(
+                    Task(
+                        id=tid,
+                        name=tid,
+                        duration=timedelta(days=days),
+                        actual_start=self.START if days else finish,
+                        actual_finish=finish,
+                        percent_complete=100.0,
+                    )
+                )
+            deps.append(_dep(tid, "M", dep_type, lag))
+        tasks.append(
+            Task(
+                id="M",
+                name="M",
+                duration=timedelta(0),
+                actual_finish=self.SIGN,
+                percent_complete=100.0,
+                live_day_end_on=self.SIGN if handed_back else None,
+            )
+        )
+        tasks.append(_task("B", 1))
+        deps.append(_dep("M", "B"))
+        p = Project(id="p", name="p", start_date=self.START, tasks=tasks, dependencies=deps)
+        by_id = {t.id: t for t in schedule(p).tasks}
+        return by_id["M"].milestone_at_day_end, by_id["B"].early_start
+
+    FS, SS, SF, FF = DependencyType.FS, DependencyType.SS, DependencyType.SF, DependencyType.FF
+    LATE = date(2026, 3, 9)
+    EARLY = date(2026, 3, 3)
+    MIXES = (
+        # The issue's example: FS-1 / SS+1 / SS+2 from milestone predecessors open at
+        # sign-off, then each closed late.
+        pytest.param([(0, FS, -1, None), (0, SS, 1, None), (0, SS, 2, None)], id="ms-open"),
+        pytest.param([(0, FS, -1, LATE), (0, SS, 1, LATE), (0, SS, 2, LATE)], id="ms-closed-late"),
+        pytest.param([(0, FS, -1, EARLY), (0, SS, 1, None), (0, SS, 2, LATE)], id="ms-mixed"),
+        # Work predecessors: an earlier one closed on time, a late one open or closed.
+        pytest.param([(2, FS, 0, EARLY), (3, FS, -2, None)], id="work-late-open"),
+        pytest.param([(2, FS, 0, EARLY), (3, FS, -2, LATE)], id="work-late-closed"),
+        pytest.param([(2, SF, 1, EARLY), (3, SS, 2, LATE), (1, FF, -3, LATE)], id="work-sf-ss-ff"),
+        pytest.param([(1, FF, 2, None), (2, SF, -1, date(2026, 3, 10))], id="work-ff-sf-open"),
+    )
+
+    @pytest.mark.parametrize("handed_back", [False, True], ids=["no-hand-back", "hand-back"])
+    @pytest.mark.parametrize("preds", MIXES)
+    def test_several_predecessors_open_or_late_never_move_the_gate(
+        self, preds: list[tuple[int, DependencyType, int, date | None]], handed_back: bool
+    ) -> None:
+        """Hand-computed: start of Thu 03-05 gives B Thu 03-05; end of it, Fri 03-06."""
+        expected = (True, date(2026, 3, 6)) if handed_back else (False, self.SIGN)
+        assert self._run(preds, handed_back) == expected
+
+    @pytest.mark.parametrize("a_open", [True, False], ids=["a-open", "a-closed"])
+    @pytest.mark.parametrize("dep_type", [FS, SS, FF, SF], ids=lambda d: d.value)
+    def test_a_link_placing_m_after_its_day_keeps_the_handed_back_edge(
+        self, dep_type: DependencyType, a_open: bool
+    ) -> None:
+        """FF+2 / SS+2 / SF+2 (and FS+2): A's link places M after Thursday (#4915 shape 2).
+
+        A (1d) finishes Thu 03-05, so every +2d link proposes a midnight shown on a
+        later day. With the end of Thursday handed back, M stays at the end of
+        Thursday and B starts Fri 03-06; the re-read before #5017 moved B to Mon 03-09.
+        """
+        finish = None if a_open else self.SIGN
+        assert self._run([(1, dep_type, 2, finish)], handed_back=True) == (True, date(2026, 3, 6))
+
+
+def _faithful_history_cases(
+    n: int, seed: int
+) -> list[tuple[str, int, tuple[tuple[object, ...], tuple[object, ...]]]]:
+    """Run a faithful-history sweep; return ``(axis, out_lag, (before, after))`` per case.
+
+    Each case is a live network ``L_i -FS-> P_i -X+lag-> M -FS|SS+out_lag-> B`` with
+    one to three predecessors (work or milestones, every type, lag -3..+2). M is
+    signed off on the day the live run showed it, handing back the edge that run
+    produced; the work forecast to finish by then is closed on its forecast, the
+    rest is left open. Axes: ``close_late`` closes the open work late; ``lag_edit``
+    and ``finish_edit`` then change one completed predecessor's lag or recorded
+    finish. ``before``/``after`` are ``(M shown day, M at day end, B start)``.
+    """
+    rng = random.Random(seed)
+    start = date(2026, 3, 2)
+    out: list[tuple[str, int, tuple[tuple[object, ...], tuple[object, ...]]]] = []
+
+    def build(
+        preds: list[tuple[int, DependencyType, int, int]],
+        out_link: tuple[DependencyType, int],
+        states: dict[str, tuple[date, date]],
+        m_close: tuple[date, bool] | None,
+        lag_override: dict[str, int] | None = None,
+    ) -> Project:
+        tasks: list[Task] = []
+        deps: list[Dependency] = []
+
+        def add(tid: str, days: int) -> None:
+            state = states.get(tid)
+            if state is None:
+                tasks.append(_task(tid, days))
+            else:
+                tasks.append(
+                    Task(
+                        id=tid,
+                        name=tid,
+                        duration=timedelta(days=days),
+                        actual_start=state[0],
+                        actual_finish=state[1],
+                        percent_complete=100.0,
+                    )
+                )
+
+        for i, (days, dep_type, lag, lead) in enumerate(preds):
+            tid = f"P{i}"
+            add(tid, days)
+            if lead:
+                add(f"L{i}", lead)
+                deps.append(_dep(f"L{i}", tid))
+            lag = (lag_override or {}).get(tid, lag)
+            deps.append(_dep(tid, "M", dep_type, lag))
+        if m_close is None:
+            tasks.append(_task("M", 0))
+        else:
+            day, end = m_close
+            tasks.append(
+                Task(
+                    id="M",
+                    name="M",
+                    duration=timedelta(0),
+                    actual_start=day,
+                    actual_finish=day,
+                    percent_complete=100.0,
+                    live_day_end_on=day if end else None,
+                )
+            )
+        tasks.append(_task("B", 1))
+        deps.append(_dep("M", "B", out_link[0], out_link[1]))
+        return Project(id="p", name="p", start_date=start, tasks=tasks, dependencies=deps)
+
+    def run(p: Project) -> dict[str, Task]:
+        return {t.id: t for t in schedule(p).tasks}
+
+    def gate(r: dict[str, Task]) -> tuple[object, ...]:
+        return r["M"].early_start, r["M"].milestone_at_day_end, r["B"].early_start
+
+    for _ in range(n):
+        k = rng.randint(1, 3)
+        preds = [
+            (
+                rng.choice([0, 1, 2, 3]),
+                rng.choice(list(DependencyType)),
+                rng.randint(-3, 2),
+                rng.choice([0, 0, 2, 3, 4, 5, 6]),
+            )
+            for _ in range(k)
+        ]
+        out_link = (rng.choice([DependencyType.FS, DependencyType.SS]), rng.randint(0, 3))
+        out_lag = out_link[1]
+        live = run(build(preds, out_link, {}, None))
+        day, end = live["M"].early_finish, live["M"].milestone_at_day_end
+        assert day is not None
+        closed: dict[str, tuple[date, date]] = {}
+        late: list[str] = []
+        for tid in sorted(x for x in live if x not in ("M", "B")):
+            t = live[tid]
+            assert t.early_start is not None and t.early_finish is not None
+            if t.early_finish <= day and (tid.startswith("L") or rng.random() < 0.8):
+                closed[tid] = (t.early_start, t.early_finish)
+            else:
+                late.append(tid)
+        signed = gate(run(build(preds, out_link, closed, (day, end))))
+        if late:
+            for tid in late:
+                t = live[tid]
+                assert t.early_start is not None and t.early_finish is not None
+                slip = timedelta(days=rng.randint(0, 3))
+                closed[tid] = (t.early_start, max(t.early_finish, day) + slip)
+            after = gate(run(build(preds, out_link, closed, (day, end))))
+            out.append(("close_late", out_lag, (signed, after)))
+        done = sorted(x for x in closed if x.startswith("P"))
+        if not done:
+            continue
+        base = gate(run(build(preds, out_link, closed, (day, end))))
+        tid = rng.choice(done)
+        lag = preds[int(tid[1:])][2] + rng.choice([-1, 1])
+        edited = gate(run(build(preds, out_link, closed, (day, end), {tid: lag})))
+        out.append(("lag_edit", out_lag, (base, edited)))
+        s, f = closed[tid]
+        moved = dict(closed)
+        moved[tid] = (s, f + timedelta(days=rng.choice([-1, 1]) if f > s else 1))
+        finish_edited = gate(run(build(preds, out_link, moved, (day, end))))
+        out.append(("finish_edit", out_lag, (base, finish_edited)))
+    return out
+
+
+def test_faithful_history_sweep_never_moves_a_signed_off_gate() -> None:
+    """#4915, re-verified on the pin rule (#5017) with one to three predecessors.
+
+    The sweep the #4703 fix-diff audit ran (seed 31337), rebuilt: sign M off on the
+    day it was forecast with its own previous edge handed back, then close the late
+    work, or edit a completed predecessor's lag or recorded finish. M's day and edge
+    never change, and without a calendar-day lag out of M neither does B. Behind a
+    calendar-day lag B can still move, by the midnight the lag counts from (#4740,
+    #5089), so those rows assert only M.
+    """
+    cases = _faithful_history_cases(3000, seed=31337)
+    axes = {axis for axis, _, _ in cases}
+    assert axes == {"close_late", "lag_edit", "finish_edit"}
+    assert sum(1 for axis, _, _ in cases if axis == "close_late") > 1500
+    for axis, out_lag, (before, after) in cases:
+        assert before[:2] == after[:2], (axis, before, after)
+        if out_lag == 0:
+            assert before == after, (axis, before, after)
