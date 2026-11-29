@@ -328,6 +328,11 @@ export interface ApiProjectDetail {
    * "recalculating" badge while this is null on a sample project.
    */
   recalculated_at: string | null;
+  /**
+   * When the latest recalculation failed; null once one succeeds (#5186). While
+   * set, task dates are the last ones that computed, not current.
+   */
+  schedule_failed_at?: string | null;
   /** True when this project is bundled demo data (#375 / #1053). */
   is_sample: boolean;
   /**

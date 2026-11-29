@@ -83285,6 +83285,13 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "schedule_failed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "When the latest schedule recalculation failed; null once one succeeds. While set, the task dates are the last ones that computed, not current."
+                    },
                     "is_sample": {
                         "type": "boolean",
                         "readOnly": true
@@ -83387,6 +83394,7 @@
                     "program_detail",
                     "recalculated_at",
                     "retired_key_count",
+                    "schedule_failed_at",
                     "scheduling_calendar",
                     "server_date",
                     "server_version",

@@ -132,7 +132,9 @@ def recalculate_schedule(
 
         from trueppm_api.apps.projects.models import Project
 
-        Project.objects.filter(pk=project_id).update(recalculated_at=timezone.now())
+        Project.objects.filter(pk=project_id).update(
+            recalculated_at=timezone.now(), schedule_failed_at=None
+        )
 
         from trueppm_api.apps.scheduling.forecast_recompute import notify_if_forecast_stale
 
@@ -174,6 +176,7 @@ def recalculate_schedule(
         )
         retire_schedule_requests(claimed_ids)
         _dead_letter_current(self, project_id, exc)
+        _mark_schedule_failed(project_id)
         return
     except SoftTimeLimitExceeded:
         logger.error(
@@ -192,6 +195,7 @@ def recalculate_schedule(
                 self, project_id, SoftTimeLimitExceeded("CPM computation timed out")
             )
             retire_schedule_requests(claimed_ids)
+            _mark_schedule_failed(project_id)
 
             def _broadcast_error(pid: str = project_id) -> None:
                 broadcast_board_event(
@@ -823,6 +827,23 @@ def _do_prune_forecast_snapshots() -> int:
     if total_deleted:
         logger.info("prune_forecast_snapshots: deleted %d row(s)", total_deleted)
     return total_deleted
+
+
+def _mark_schedule_failed(project_id: str) -> None:
+    """Record on the project that its stored dates were not recomputed (#5186).
+
+    The transient ``task_run_failed`` / ``cpm_error`` broadcast reaches only the
+    clients connected at that moment; this column is what every later reader, of any
+    role, sees until a recalculation succeeds and clears it. A bulk ``.update()``
+    like ``recalculated_at``: bookkeeping, not a domain write, so no history row and
+    no sync bump. Deliberately carries no reason — the engine's message names tasks
+    and stays in the Admin-only ``FailedTask.error_detail``.
+    """
+    from django.utils import timezone
+
+    from trueppm_api.apps.projects.models import Project
+
+    Project.objects.filter(pk=project_id).update(schedule_failed_at=timezone.now())
 
 
 def _dead_letter_current(task: object, project_id: str, exc: BaseException) -> None:
@@ -2966,7 +2987,9 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
 
         # Stamp recalculated_at on every member project so each project's Schedule
         # view clears its "recalculating" badge (#1053), bulk to skip history.
-        Project.objects.filter(pk__in=member_ids).update(recalculated_at=now)
+        Project.objects.filter(pk__in=member_ids).update(
+            recalculated_at=now, schedule_failed_at=None
+        )
 
         # ADR-0752 §7: persist the one-shot arming flag with the dates it armed.
         _persist_status_date_floor_armed(first_use_ids)

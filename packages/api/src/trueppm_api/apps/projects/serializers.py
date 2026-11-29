@@ -13087,6 +13087,18 @@ class ProjectDetailSerializer(ProjectSerializer):
     # ``allow_null`` so the schema matches the null emitted before the first CPM
     # pass stamps a timestamp (#2127).
     recalculated_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    # Set when the latest recalculation failed and cleared by the next success
+    # (#5186): non-null means the dates on this project are the last ones that
+    # computed, not current. Exposed to every role that can read the project; the
+    # reason is not, it stays in the Admin-only dead-letter detail.
+    schedule_failed_at = serializers.DateTimeField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "When the latest schedule recalculation failed; null once one succeeds. "
+            "While set, the task dates are the last ones that computed, not current."
+        ),
+    )
     is_sample = serializers.BooleanField(read_only=True)
     program_detail = serializers.SerializerMethodField()
     my_facets = serializers.SerializerMethodField()
@@ -13099,6 +13111,7 @@ class ProjectDetailSerializer(ProjectSerializer):
             "unresolved_assignee_count",
             "start_floor",
             "recalculated_at",
+            "schedule_failed_at",
             "is_sample",
             "program_detail",
             "my_facets",

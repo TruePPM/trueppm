@@ -52,6 +52,7 @@ to fan out.
 | `monte_carlo_p80` | `date \| null` | An echo of `p80` on `GET /projects/{id}/monte-carlo/latest/`, which owns the figure. Reads the same latest result, so the two agree |
 | `last_saved` | `date-time \| null` | Newest human-caused write to any live task |
 | `recalculated_at` | `date-time \| null` | When the last CPM pass completed |
+| `schedule_failed_at` | `date-time \| null` | When the latest CPM pass failed (the engine refused the stored data, or the pass timed out); `null` once a pass succeeds. While it is set, task dates are the last ones that computed, not current. Readable by every role; the reason is not included (it stays in the Admin-only failed-task record) |
 | `as_of` | `date-time` | When the server computed this payload |
 | `definitions` | `object` | One sentence per figure (`health_band`, `at_risk_count`, `critical_count`, `blocked_count`). See [Metric vocabulary](/features/metric-vocabulary/) |
 
