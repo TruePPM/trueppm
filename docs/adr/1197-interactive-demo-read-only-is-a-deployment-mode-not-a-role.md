@@ -771,3 +771,5 @@ template — but D3 and D4 add UI that does not exist today, which pulls in the
 > derivations are gone: both classes are retired and catalog writes are workspace-Admin
 > only, so Owner-on-own-project no longer reaches shared `Calendar` and `Resource`
 > catalog writes. The "5 call sites remain" figure above is historical.
+>
+> The seed import and MS Project import can still create catalog rows without workspace Admin; that is tracked in #5216.

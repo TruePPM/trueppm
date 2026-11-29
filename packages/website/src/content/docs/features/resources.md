@@ -374,10 +374,11 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
 ## What a resource manager can do today
 
 1. Maintain the Workspace resource catalog (name, role, capacity, calendar). From
-   0.4, email addresses can be **set only by a workspace Admin** — an ordinary
-   Project Manager or Project Admin can still create and edit a catalog row, but a
-   write that includes `email` is rejected unless the caller holds the workspace
-   Admin role, the same floor that already governs reading it back. Anywhere the
+   0.4, email addresses can be **set only by a workspace Admin** — creating and
+   editing a catalog row needs the workspace Admin role (a Project Manager or Project
+   Admin no longer can), and a write that includes `email` is held to the same floor
+   that already governs reading it back. The seed import and MS Project import can
+   still create catalog rows without it; that is tracked in #5216. Anywhere the
    resource serializer renders a resource — the Workspace catalog **and** a
    project's roster (`resource_detail` on `GET /api/v1/project-resources/` expands
    the same serializer) — email is not returned to anyone except a workspace Admin
@@ -388,7 +389,7 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
    **resource-allocation** views and the project **seed export** build their
    responses separately from that serializer and still include `email` for
    resources attached to a project you administer.
-2. Maintain the Workspace skill catalog and tag resources with proficiency.
+2. Maintain the Workspace skill catalog and tag resources with proficiency (in 0.5 this needs the workspace Admin role).
 3. Build per-project rosters with role and capacity overrides.
 4. Assign resources to tasks at fractional capacity.
 5. Define per-task skill requirements and see skill-fit on assignment.

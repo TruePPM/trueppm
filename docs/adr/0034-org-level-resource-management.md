@@ -505,3 +505,5 @@ This entry is suppressed when `directorySync.enabled=true`.
 > self-grantable by creating a project. The statements above that catalog create/edit
 > is "unchanged" or that `IsOrgAdmin` has a remaining site describe the state at the time
 > they were written and are kept for history.
+>
+> The seed import and MS Project import can still create catalog rows without workspace Admin; that is tracked in #5216.
