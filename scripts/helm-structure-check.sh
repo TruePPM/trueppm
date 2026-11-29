@@ -2871,12 +2871,12 @@ adm_main="$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[]
 [ -z "$adm_main" ] || fail "a long-running container reads DJANGO_SUPERUSER_PASSWORD; only the bootstrap init container may (#4043)"
 
 adm_upgrade="$(helm template trueppm "$CHART" --set image.tag=latest --is-upgrade --set networkPolicy.ingressControllerConfirmed=true)"
-if yq 'select(.kind == "Secret") | .metadata.name' <<<"$adm_upgrade" | grep -qx 'trueppm-trueppm-admin-bootstrap'; then
+if grep -qx 'trueppm-trueppm-admin-bootstrap' <<<"$(yq 'select(.kind == "Secret") | .metadata.name' <<<"$adm_upgrade")"; then
   fail "an upgrade with no existing admin bootstrap Secret minted one — that install already has its superuser, so the value would never apply (#4043)"
 fi
 
 adm_own="$(helm template trueppm "$CHART" --set image.tag=latest --set admin.existingSecret=op-admin --set admin.existingSecretKey=pw)"
-if yq 'select(.kind == "Secret") | .metadata.name' <<<"$adm_own" | grep -qx 'trueppm-trueppm-admin-bootstrap'; then
+if grep -qx 'trueppm-trueppm-admin-bootstrap' <<<"$(yq 'select(.kind == "Secret") | .metadata.name' <<<"$adm_own")"; then
   fail "admin.existingSecret set, but the chart still rendered its own admin bootstrap Secret (#4043)"
 fi
 [ "$(adm_q "$adm_own" '.env[] | select(.name == "DJANGO_SUPERUSER_PASSWORD") | .valueFrom.secretKeyRef | .name + "/" + .key + "/" + (.optional // false | tostring)')" = "op-admin/pw/false" ] \
