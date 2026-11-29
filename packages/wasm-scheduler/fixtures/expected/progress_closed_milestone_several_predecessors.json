@@ -1,0 +1,468 @@
+{
+  "project_id": "p-progress-closed-milestone-several-predecessors",
+  "project_start": "2026-03-02",
+  "project_finish": "2026-03-09",
+  "tasks": [
+    {
+      "id": "P1_1",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 432000.0,
+      "free_float": 432000.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "P1_2",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 432000.0,
+      "free_float": 432000.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "P1_3",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 432000.0,
+      "free_float": 432000.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "M1",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-05",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05"
+    },
+    {
+      "id": "B1",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 172800.0,
+      "free_float": 172800.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05"
+    },
+    {
+      "id": "P2_1",
+      "early_start": "2026-03-09",
+      "early_finish": "2026-03-09",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-09"
+    },
+    {
+      "id": "P2_2",
+      "early_start": "2026-03-09",
+      "early_finish": "2026-03-09",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-09"
+    },
+    {
+      "id": "P2_3",
+      "early_start": "2026-03-09",
+      "early_finish": "2026-03-09",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-09"
+    },
+    {
+      "id": "M2",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-05",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05"
+    },
+    {
+      "id": "B2",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 172800.0,
+      "free_float": 172800.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05"
+    },
+    {
+      "id": "P3_1",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 432000.0,
+      "free_float": 432000.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "P3_2",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 432000.0,
+      "free_float": 432000.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "P3_3",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 432000.0,
+      "free_float": 432000.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "M3",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-05",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05",
+      "milestone_at_day_end": true
+    },
+    {
+      "id": "B3",
+      "early_start": "2026-03-06",
+      "early_finish": "2026-03-06",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 86400.0,
+      "free_float": 86400.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-06"
+    },
+    {
+      "id": "P4_1",
+      "early_start": "2026-03-09",
+      "early_finish": "2026-03-09",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-09"
+    },
+    {
+      "id": "P4_2",
+      "early_start": "2026-03-09",
+      "early_finish": "2026-03-09",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-09"
+    },
+    {
+      "id": "P4_3",
+      "early_start": "2026-03-09",
+      "early_finish": "2026-03-09",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-09"
+    },
+    {
+      "id": "M4",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-05",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05",
+      "milestone_at_day_end": true
+    },
+    {
+      "id": "B4",
+      "early_start": "2026-03-06",
+      "early_finish": "2026-03-06",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 86400.0,
+      "free_float": 86400.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-06"
+    },
+    {
+      "id": "P5_1",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-03",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-03",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "P5_2",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-09",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-09",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "P5_3",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-09",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-09",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "M5",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-05",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05",
+      "milestone_at_day_end": true
+    },
+    {
+      "id": "B5",
+      "early_start": "2026-03-06",
+      "early_finish": "2026-03-06",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 86400.0,
+      "free_float": 86400.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-06"
+    },
+    {
+      "id": "P6_1",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "M6",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-05",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05",
+      "milestone_at_day_end": true
+    },
+    {
+      "id": "B6",
+      "early_start": "2026-03-06",
+      "early_finish": "2026-03-06",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 86400.0,
+      "free_float": 86400.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-06"
+    },
+    {
+      "id": "P7_1",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "M7",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-05",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05",
+      "milestone_at_day_end": true
+    },
+    {
+      "id": "B7",
+      "early_start": "2026-03-06",
+      "early_finish": "2026-03-06",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 86400.0,
+      "free_float": 86400.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-06"
+    },
+    {
+      "id": "P8_1",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "M8",
+      "early_start": "2026-03-05",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-05",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-05",
+      "milestone_at_day_end": true
+    },
+    {
+      "id": "B8",
+      "early_start": "2026-03-06",
+      "early_finish": "2026-03-06",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 86400.0,
+      "free_float": 86400.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-06"
+    },
+    {
+      "id": "P9_1",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "M9",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-02",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "B9",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 432000.0,
+      "free_float": 432000.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    }
+  ],
+  "critical_path": [],
+  "driving_edges": [
+    {
+      "predecessor_id": "M1",
+      "successor_id": "B1",
+      "dep_type": "FS"
+    },
+    {
+      "predecessor_id": "M2",
+      "successor_id": "B2",
+      "dep_type": "FS"
+    },
+    {
+      "predecessor_id": "M3",
+      "successor_id": "B3",
+      "dep_type": "FS"
+    },
+    {
+      "predecessor_id": "M4",
+      "successor_id": "B4",
+      "dep_type": "FS"
+    },
+    {
+      "predecessor_id": "M5",
+      "successor_id": "B5",
+      "dep_type": "FS"
+    },
+    {
+      "predecessor_id": "M6",
+      "successor_id": "B6",
+      "dep_type": "FS"
+    },
+    {
+      "predecessor_id": "M7",
+      "successor_id": "B7",
+      "dep_type": "FS"
+    },
+    {
+      "predecessor_id": "M8",
+      "successor_id": "B8",
+      "dep_type": "FS"
+    },
+    {
+      "predecessor_id": "M9",
+      "successor_id": "B9",
+      "dep_type": "FS"
+    }
+  ]
+}

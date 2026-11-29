@@ -539,7 +539,9 @@ def _live_milestone_edge(
     out of a milestone closed at the start of its day can still count from an
     earlier equivalent midnight read from completed predecessors
     (:func:`_closed_milestone_link`, #4690), so a completed predecessor's change can
-    move lagged successors later, never earlier — an exception the owner accepted;
+    move lagged successors in the same direction as the change (a later finish or a
+    longer lag later, an earlier finish or a shorter lag earlier) — an exception the
+    owner accepted;
     a pin-only link instant is #5089. The cost is that a caller that does not hand
     ``live_day_end_on`` back always gets the start of the recorded day.
 
