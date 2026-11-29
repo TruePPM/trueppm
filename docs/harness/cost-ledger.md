@@ -195,7 +195,8 @@ measured line, and never added to a measured figure.
   `scripts/orchestrator-tokens.py` takes) plus the agents `scripts/subagent-tokens.py` takes
   (`--agent <id>` and their descendants, up to `--until`), each response priced with its own
   `message.model` and four usage classes, once per message id. The line is omitted when any piece
-  is missing, except a model with no price row: that model is left out and the total is marked
+  is missing (an orchestrator transcript that opens but cannot be measured counts as missing, #5217),
+  except a model with no price row: that model is left out and the total is marked
   partial (see *The price table*), because a lower bound that says so does not read as a whole figure.
   `scripts/est-cost.py` (reference only; `scripts/post-mr-cost.py --measure` runs it for you, with the
   right windows) prints the line on stdout; the per-model figures, or the reason for an omission as a `note:`
@@ -262,6 +263,19 @@ Work on an MR after its first comment is a further comment, never an edit:
   `orchestrator-tokens: 0` and `scripts/est-cost.py` prices the agents alone, so the Subagents
   row keeps its per-model USD (#4918). A transcript that cannot be read still prints no line (exit 2
   for `orchestrator-tokens.py`, an omitted estimate for `est-cost.py`).
+  **A transcript that opens but cannot be measured is unread, not a measured 0** (#5217, a port of
+  visiban#2810): one with no line that parses as a JSON object (zero bytes, whitespace only, only a
+  truncated line), or with no usage in the window and a line that could be that usage (not JSON, a
+  main-side entry with no valid timestamp, or bad usage or a non-object `message` on the main side
+  inside the window; a bad sidechain or outside-window entry does not count). `orchestrator-tokens.py`
+  exits 2 with `ERROR: the orchestrator window could not be measured` and no ledger line, and
+  `est-cost.py` omits its line (with or without `--no-agents`), so the record shows the
+  Orchestrator row and the totals as `n/a`, never a whole figure. Exit 2 is therefore
+  unmeasured or a usage error, and exit 0 with `orchestrator-tokens: 0` is read and empty, subject
+  to the limit below.
+  Limits: a file cut cleanly at a line boundary before `--since` cannot be told apart from a real
+  empty window, and a partly damaged transcript (good and bad lines, with usage in the window) or
+  a damaged subagent transcript still prices as whole (trueppm#5218, visiban#2811).
 - **Record 1 and `budget-exceeded:`.** The hook carries the MR description's well-formed
   `budget-exceeded:` line into record 1, so its row renders that value; a record K never has one.
 - **A window with no subagent** (a typical `/fix-mr` pass) shows a **measured 0** for the
@@ -271,7 +285,8 @@ Work on an MR after its first comment is a further comment, never an edit:
   `scripts/est-cost.py` (prices the orchestrator alone). A forgotten `--agent` is not a 0: without
   `--agent` and without `--no-agents` both exit 2. A `subagent-tokens: 0` beside real subagent
   split lines is not trusted: the record says the split does not sum to the line. An orchestrator
-  with no usage in the window still prints no line, so its cells stay `n/a`.
+  with no usage in the window is the measured 0 above when its transcript was read and measured; its
+  cells are `n/a` only when it could not be (unreadable or unmeasurable, #5217).
 
 ### Non-overlap: per-session state and attribution
 

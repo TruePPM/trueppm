@@ -43,7 +43,12 @@ Output: `orchestrator-tokens: <N>` on stdout; the breakdown, skip counts and one
         `orchestrator-tokens: model <id> <N>` line per model on stderr.
 Exit:   0 measured; a transcript read successfully with no orchestrator message in the window
         prints `orchestrator-tokens: 0` (a measured 0: the orchestrator may genuinely have been idle
-        while subagents ran, #4918), with a note on stderr - 1 unused - 2 usage error or unreadable input
+        while subagents ran, #4918), with a note on stderr - 1 unused - 2 usage error, unreadable input,
+        or a transcript that opened but cannot be measured (#5217): no line that parses as a JSON
+        object (zero bytes, whitespace only, only a truncated line), or no usage in the window and
+        a line that could be that usage (not JSON, no valid timestamp, or bad usage in the window;
+        not a bad sidechain or outside-window entry). That is never the measured 0: exit 2 prints no ledger line, so a
+        consumer tells "read and empty" (exit 0, `orchestrator-tokens: 0`) from "unmeasured" (exit 2)
         - 3 the cost ledger is off or its setting is unreadable (nothing read, nothing printed)
 """
 
@@ -64,6 +69,7 @@ from transcript_usage import (  # noqa: E402,F401
     default_projects_dir,
     measure_detail,
     parse_time,
+    unmeasured,
     usage_of,
 )
 
@@ -186,6 +192,15 @@ def run(argv, out=sys.stdout, err=sys.stderr, enabled=ledger_enabled):
             "orchestrator-tokens: model %s %d" % (model, sum(per_model[model])),
             file=err,
         )
+    if unmeasured(stats):
+        # #5217 (visiban#2810): opened but not measured. Exit 2 like an unreadable file, never the
+        # measured 0 below: a damaged transcript's "no usage" would make a partial cost read as whole.
+        print(
+            "ERROR: the orchestrator window could not be measured: the transcript holds no parseable "
+            "entry, or it holds no usage in the window and a damaged line that could be that usage",
+            file=err,
+        )
+        return 2
     if stats["messages"] == 0:
         print(
             "note: no orchestrator usage in the window (measured 0); check --since/--until if that is unexpected",
@@ -333,12 +348,45 @@ def _self_test_cases(tmp, lines, check):
         rc == 0 and out.strip().endswith(" 3344"),
         repr(out),
     )
-    rc, out, err = call(path, "--since", "2027-01-01T00:00:00Z")
+    # The fixture holds malformed lines, so an empty window of IT is unmeasured (#5217); a clean
+    # transcript's empty window is the measured 0 of #4918.
+    clean = os.path.join(tmp, "clean.jsonl")
+    with open(clean, "w", encoding="utf-8") as f:
+        f.write(lines[0] + "\n")
+    rc, out, err = call(clean, "--since", "2027-01-01T00:00:00Z")
     check(
         "empty window is a measured 0 (exit 0, orchestrator-tokens: 0), never a missing line",
         rc == 0 and out == "orchestrator-tokens: 0\n" and "measured 0" in err,
         repr((rc, out)),
     )
+    rc, out, err = call(path, "--since", "2027-01-01T00:00:00Z")
+    check(
+        "#5217: no usage in the window plus a malformed line is unmeasured (exit 2), not a measured 0",
+        rc == 2
+        and out == ""
+        and "could not be measured" in err
+        and "measured 0" not in err,
+        repr((rc, out, err)),
+    )
+    for label, text in (
+        ("a transcript of only a truncated line", '{"type": "assistant", "timest'),
+        ("a zero-byte transcript", ""),
+        ("a whitespace-only transcript", " \n\n\t\n"),
+        ("a transcript of only non-object JSON lines", '[1, 2]\n"text"\n'),
+    ):
+        bad = os.path.join(tmp, "unmeasured-5217.jsonl")
+        with open(bad, "w", encoding="utf-8") as f:
+            f.write(text)
+        rc, out, err = call(bad, *win)
+        check(
+            "#5217: %s is unmeasured (exit 2): no ledger line, never a measured 0"
+            % label,
+            rc == 2
+            and out == ""
+            and "could not be measured" in err
+            and "measured 0" not in err,
+            repr((rc, out, err)),
+        )
     for name, args in [
         ("unreadable file", (os.path.join(tmp, "missing.jsonl"),)),
         (
@@ -394,6 +442,80 @@ def _self_test_cases(tmp, lines, check):
             repr((rc, out)),
         )
     check("the default gate asks scripts/cost-ledger", ledger_enabled() in (0, 1, 2))
+
+    # Only a line that could be this window's usage makes an idle window unmeasured (#5217).
+    def entry(mid, ts, usage, side=False):
+        return json.dumps(
+            {
+                "type": "assistant",
+                "isSidechain": side,
+                "timestamp": ts,
+                "message": {"id": mid, "usage": usage},
+            }
+        )
+
+    def u(i, cw, cr, o):
+        return {
+            "input_tokens": i,
+            "cache_creation_input_tokens": cw,
+            "cache_read_input_tokens": cr,
+            "output_tokens": o,
+        }
+
+    idle = entry(
+        "k1", "2026-11-01T09:00:00Z", u(1, 1, 1, 1)
+    )  # clean, before the window
+    for label, extra, want in (
+        (
+            "bad usage before the window",
+            u("5", 0, 0, 0),
+            ("2026-11-01T09:30:00Z", False),
+        ),
+        (
+            "bad usage after the window",
+            u("5", 0, 0, 0),
+            ("2026-11-01T13:00:00Z", False),
+        ),
+        (
+            "bad sidechain usage in the window",
+            u("5", 0, 0, 0),
+            ("2026-11-01T10:30:00Z", True),
+        ),
+        ("a sidechain entry with no valid time", u(1, 1, 1, 1), ("not a time", True)),
+        ("bad usage in the window", u("5", 0, 0, 0), ("2026-11-01T10:30:00Z", False)),
+        ("bad usage with no valid time", u("5", 0, 0, 0), ("not a time", False)),
+        ("an entry with no valid time", u(1, 1, 1, 1), ("not a time", False)),
+    ):
+        mixed = os.path.join(tmp, "placed-5217.jsonl")
+        with open(mixed, "w", encoding="utf-8") as f:
+            f.write(idle + "\n" + entry("k2", want[0], extra, side=want[1]) + "\n")
+        rc, out, err = call(mixed, *win)
+        measured = "before" in label or "after" in label or "sidechain" in label
+        check(
+            "#5217: no usage plus %s is %s"
+            % (label, "a measured 0" if measured else "unmeasured"),
+            (rc == 0 and out == "orchestrator-tokens: 0\n" and "1 " in err)
+            if measured
+            else (rc == 2 and out == "" and "could not be measured" in err),
+            repr((rc, out, err)),
+        )
+
+    # An in-window entry whose `message` is not an object may be the window's usage (#5217).
+    mpath = os.path.join(tmp, "message-5217.jsonl")
+    with open(mpath, "w", encoding="utf-8") as f:
+        bad = {
+            "type": "assistant",
+            "isSidechain": False,
+            "timestamp": "2026-11-01T10:30:00Z",
+            "message": "x",
+        }
+        f.write(idle + "\n" + json.dumps(bad) + "\n")
+    rc, out, err = call(mpath, *win)
+    check(
+        "#5217: no usage plus a non-object message in the window is unmeasured",
+        rc == 2 and out == "" and "could not be measured" in err,
+        repr((rc, out, err)),
+    )
 
     # An all-zero `<synthetic>` response (written on an interrupt or error) is dropped, so it can
     # not become a phantom `model unknown 0` line in the split (macrodream/blueprint#387).

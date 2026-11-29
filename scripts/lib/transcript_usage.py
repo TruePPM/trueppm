@@ -71,9 +71,12 @@ def parse_time(text):
 
 def usage_of(entry):
     """(message id or None, (4 ints)) for an assistant entry with usage;
-    None for an entry that carries no usage; False for a malformed one."""
+    None for an entry that carries no usage; False for a malformed one, which includes a
+    `message` that is absent or not an object (#5217: its usage cannot be read)."""
     msg = entry.get("message")
-    if not isinstance(msg, dict) or "usage" not in msg:
+    if not isinstance(msg, dict):
+        return False
+    if "usage" not in msg:
         return None
     u = msg.get("usage")
     if not isinstance(u, dict):
@@ -127,13 +130,32 @@ def modifier_of(entry):
 
 def _new_stats():
     return {
+        "parsed": 0,
         "messages": 0,
         "malformed": 0,
+        "unplaced": 0,
         "sidechain": 0,
         "duplicate": 0,
         "outside": 0,
         "empty": 0,
     }
+
+
+def unmeasured(stats):
+    """True when a transcript that OPENED must still count as not read (#5217, port of visiban#2810).
+
+    It holds no line that parses as a JSON object (zero bytes, whitespace only, only a truncated
+    line), or it yielded no usage in the window while holding a line that could be that usage
+    (stats["unplaced"]: not JSON, an entry on the measured side with no valid timestamp, or bad
+    usage or a non-object `message` on that side inside the window). A bad entry on the other side or outside the window is
+    in stats["malformed"] but says nothing about this window. Either way "no
+    usage" is not a measurement, so it must never become the measured 0 of an idle orchestrator
+    (#4918): that 0 would make a partial cost read as a whole one.
+
+    Limits: a file cut cleanly at a line boundary before the window cannot be told apart from a
+    real empty window. A partly damaged transcript (good and bad lines, with usage in the window)
+    and a damaged subagent transcript still price as whole (trueppm#5218, visiban#2811)."""
+    return stats["parsed"] == 0 or (stats["messages"] == 0 and stats["unplaced"] > 0)
 
 
 def _collect(lines, since, until, side, stats, by_id, anon):
@@ -148,23 +170,35 @@ def _collect(lines, since, until, side, stats, by_id, anon):
             RecursionError,
         ):  # deep nesting raises RecursionError, not ValueError
             stats["malformed"] += 1
+            stats["unplaced"] += 1
             continue
-        if not isinstance(entry, dict) or entry.get("type") != "assistant":
+        if not isinstance(entry, dict):
+            continue
+        # Read by unmeasured(): a file with no parseable entry is not a measurement.
+        stats["parsed"] += 1
+        if entry.get("type") != "assistant":
             continue
         got = usage_of(entry)
         if got is None:
             continue
+        on_side = (entry.get("isSidechain") is True) == (side == "sidechain")
+        ts = parse_time(entry.get("timestamp"))
+        outside = ts is not None and bool(
+            (since and ts < since) or (until and ts > until)
+        )
         if got is False:
             stats["malformed"] += 1
+            if on_side and not outside:
+                stats["unplaced"] += 1
             continue
-        if (entry.get("isSidechain") is True) != (side == "sidechain"):
+        if not on_side:
             stats["sidechain"] += 1
             continue
-        ts = parse_time(entry.get("timestamp"))
         if ts is None:
             stats["malformed"] += 1
+            stats["unplaced"] += 1
             continue
-        if (since and ts < since) or (until and ts > until):
+        if outside:
             stats["outside"] += 1
             continue
         mid, vals = got

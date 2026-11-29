@@ -6,7 +6,9 @@ What it prices: the same two figures as the measured token lines, per response, 
 its own model and its four usage classes: the orchestrating session over --since/--until
 (scripts/orchestrator-tokens.py's window) plus the named subagents, their descendants, up to
 --until (scripts/subagent-tokens.py's set). The line is omitted when any piece is missing: a
-partial price would read as a whole one.
+partial price would read as a whole one. An orchestrator window that was read and holds no usage
+is a measured 0 (#4918); one whose transcript opened but cannot be measured (no line that parses
+as a JSON object, or no usage in the window and a line that could be that usage) is missing, not 0 (#5217).
 
 It is a LIST-PRICE EQUIVALENT: what the same tokens would cost at the public API rates in
 .claude/model-prices.json, not what a subscription charged. `cost: usd` stays reserved for a
@@ -64,7 +66,7 @@ Output: `est-cost-usd: <N.NN> (prices <checked date>)` on stdout and nothing els
         the MR's `## Notes`), on stderr.
 Exit:   0 priced (possibly partial) - 1 omitted (stale or bad table, no model with a row, a response in fast
         mode or with a non-global inference_geo or non-standard service_tier, a missing agent or
-        session, no usage) - 2 usage error - 3 the cost ledger is off or unreadable
+        session, an unreadable or unmeasurable transcript, no usage) - 2 usage error - 3 the cost ledger is off or unreadable
 """
 
 import datetime
@@ -253,6 +255,14 @@ def estimate(
         )
     except OSError:
         raise Omit("a transcript could not be read")
+    # #5217 (visiban#2810): a transcript that OPENED can still be unmeasured (zero bytes, whitespace, only
+    # a truncated line, or no usage in the window and a damaged line that could be that usage). Its "no usage" is no measurement,
+    # so it is omitted like an unreadable one, never priced as the idle orchestrator's measured 0.
+    if tu.unmeasured(ostats):
+        raise Omit(
+            "the orchestrator transcript could not be measured (no parseable entry, or no usage "
+            "in the window and a damaged line that could be that usage)"
+        )
     # An orchestrator window that was read and holds no message is a measured 0, not an unmeasurable
     # estimate: the agents' own usage still prices (#4918). Unreadable transcripts raised above.
     if not sstats["messages"] and not orchestrator_only:
@@ -891,6 +901,147 @@ def _cases(tmp, check):
         "no usage before --until omits the line",
         rc == 1 and o.getvalue() == "",
         e.getvalue(),
+    )
+    # #5217 (visiban#2810): an orchestrator transcript that opens but cannot be measured is omitted like
+    # an unreadable one, never the measured 0 above, with or without agents; and the whole chain agrees
+    # (orchestrator-tokens exits 2 with no line, cost-table renders n/a, never a whole total).
+    import importlib.util as _ilu
+
+    mods = []
+    for name, fname in (
+        ("orch_tokens_est_5217", "orchestrator-tokens.py"),
+        ("cost_table_est_5217", "cost-table.py"),
+    ):
+        spec = _ilu.spec_from_file_location(name, os.path.join(HERE, fname))
+        mods.append(_ilu.module_from_spec(spec))
+        spec.loader.exec_module(mods[-1])
+    sid6, a6 = "6a6b6c6d-1111-2222-3333-444455556666", "a6666666666666666"
+    write(
+        os.path.join(base, sid6, "subagents", "agent-%s.jsonl" % a6),
+        [entry("s7", ts, u(0, 0, 0, 1000000), True, "m-b")],
+    )
+    with open(
+        os.path.join(base, sid6, "subagents", "agent-%s.meta.json" % a6), "w"
+    ) as f:
+        json.dump({}, f)
+    win6 = [
+        "--since",
+        "2026-11-01T09:00:00Z",
+        "--until",
+        "2026-11-01T11:00:00Z",
+        "--projects-dir",
+        projects,
+    ]
+    clean_user = json.dumps({"type": "user", "timestamp": ts})
+    for label, text in (
+        ("only a truncated line", '{"type": "assistant", "timest'),
+        ("zero bytes", ""),
+        ("whitespace only", " \n\n\t\n"),
+        ("malformed lines and no usage in the window", clean_user + "\n{not json\n"),
+    ):
+        with open(os.path.join(base, sid6 + ".jsonl"), "w", encoding="utf-8") as f:
+            f.write(text)
+        for agents in (["--agent", a6], ["--no-agents"]):
+            o, e = io.StringIO(), io.StringIO()
+            rc = run(
+                agents + ["--prices", good, "--session", sid6] + win6,
+                o,
+                e,
+                enabled=lambda: 0,
+                today=TODAY,
+            )
+            check(
+                "#5217: an orchestrator transcript of %s (%s) omits the line, never a measured 0"
+                % (label, agents[0]),
+                rc == 1
+                and o.getvalue() == ""
+                and "could not be measured" in e.getvalue()
+                and "orchestrator 0 messages" not in e.getvalue(),
+                repr((rc, o.getvalue(), e.getvalue())),
+            )
+        oo, oe = io.StringIO(), io.StringIO()
+        orc = mods[0].run([sid6] + win6, oo, oe, enabled=lambda: 0)
+        body = "## Gates\n\nsubagent-tokens: 1000000\n%s%s" % (
+            oo.getvalue(),
+            o.getvalue(),
+        )
+        table_ = "\n".join(
+            mods[1].comment_lines(body, 5217, None, oe.getvalue() + e.getvalue())
+        )
+        row = next(
+            (r for r in table_.split("\n") if r.startswith("| Orchestrator")), ""
+        )
+        check(
+            "#5217: the chain agrees for %s: orchestrator-tokens exit 2, n/a Orchestrator row and total"
+            % label,
+            orc == 2
+            and oo.getvalue() == ""
+            and "n/a" in row
+            and "| Orchestrator | 0 |" not in table_
+            and "n/a (needs both" in table_
+            and "30.00" not in table_,
+            repr((orc, oo.getvalue(), table_)),
+        )
+    # The absent-input pair: a CLEAN transcript with no usage in the window is still the measured 0.
+    with open(os.path.join(base, sid6 + ".jsonl"), "w", encoding="utf-8") as f:
+        f.write(clean_user + "\n")
+    o, e = io.StringIO(), io.StringIO()
+    rc = run(
+        ["--agent", a6, "--prices", good, "--session", sid6] + win6,
+        o,
+        e,
+        enabled=lambda: 0,
+        today=TODAY,
+    )
+    check(
+        "#5217: a clean transcript with no usage in the window is still a measured 0 (#4918)",
+        rc == 0 and o.getvalue() == "est-cost-usd: 30.00 (prices 2026-11-03)\n",
+        repr((rc, o.getvalue(), e.getvalue())),
+    )
+    bad_usage = {"input_tokens": "5"}
+    for label, line in (
+        (
+            "outside the window",
+            entry("x1", "2026-11-01T08:00:00Z", bad_usage, False, "m-b"),
+        ),
+        ("on the sidechain side", entry("x2", ts, bad_usage, True, "m-b")),
+    ):
+        with open(os.path.join(base, sid6 + ".jsonl"), "w", encoding="utf-8") as f:
+            f.write(clean_user + "\n" + line + "\n")
+        o, e = io.StringIO(), io.StringIO()
+        rc = run(
+            ["--agent", a6, "--prices", good, "--session", sid6] + win6,
+            o,
+            e,
+            enabled=lambda: 0,
+            today=TODAY,
+        )
+        check(
+            "#5217: a bad entry %s leaves an idle window a measured 0" % label,
+            rc == 0 and o.getvalue() == "est-cost-usd: 30.00 (prices 2026-11-03)\n",
+            repr((rc, o.getvalue(), e.getvalue())),
+        )
+    # An in-window entry whose `message` is not an object may be the window's usage (#5217).
+    bad_message = {
+        "type": "assistant",
+        "isSidechain": False,
+        "timestamp": ts,
+        "message": "x",
+    }
+    with open(os.path.join(base, sid6 + ".jsonl"), "w", encoding="utf-8") as f:
+        f.write(clean_user + "\n" + json.dumps(bad_message) + "\n")
+    o, e = io.StringIO(), io.StringIO()
+    rc = run(
+        ["--agent", a6, "--prices", good, "--session", sid6] + win6,
+        o,
+        e,
+        enabled=lambda: 0,
+        today=TODAY,
+    )
+    check(
+        "#5217: a non-object message in the window omits the line, never a measured 0",
+        rc != 0 and o.getvalue() == "",
+        repr((rc, o.getvalue(), e.getvalue())),
     )
     # Orchestrator-only: 5.80 USD, no subagent lines.
     rc, out, err = call("--no-agents")
