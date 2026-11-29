@@ -396,3 +396,24 @@ def test_phase_containers_are_not_wip_or_remaining_flow_items(project: Project) 
     ):
         out = throughput_forecast(project.pk)
     assert out is not None and out["remaining_count"] == 1
+
+
+@pytest.mark.django_db
+def test_one_time_repair_rolls_up_phases_that_predate_the_rollup(project: Project) -> None:
+    """The migration's frozen helper repairs a stale phase and reaches sync (#3531)."""
+    from trueppm_api.apps.projects.backfill import frozen_rollup_phase_statuses
+
+    phase = _t(project, "1", own_status=S.IN_PROGRESS)
+    _t(project, "1.1", S.COMPLETE)
+    _t(project, "1.2", S.COMPLETE)
+    before = Task.objects.get(pk=phase.pk)
+    assert before.status == S.NOT_STARTED
+
+    assert frozen_rollup_phase_statuses(Task, Project) == 1
+
+    phase.refresh_from_db()
+    assert phase.status == S.COMPLETE
+    assert phase.own_status == S.IN_PROGRESS
+    assert phase.server_version > before.server_version
+    assert phase.sync_seq > before.sync_seq
+    assert frozen_rollup_phase_statuses(Task, Project) == 0  # idempotent

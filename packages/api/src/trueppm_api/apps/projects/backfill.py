@@ -551,3 +551,76 @@ def frozen_clear_all_uncommitted_cpm_output(task_model: Any, project_model: Any)
     if total:
         logger.info("cleared CPM output on %d task(s) outside the committed set", total)
     return total
+
+
+def _frozen_derive_phase_status(statuses: list[str]) -> str | None:
+    """Frozen copy of ``scheduling.services.derive_phase_status`` as of #3531."""
+    if not statuses:
+        return None
+    pool = [s for s in statuses if s != "BACKLOG"]
+    if not pool:
+        return "BACKLOG"
+    if all(s == "COMPLETE" for s in pool):
+        return "COMPLETE"
+    if all(s in ("COMPLETE", "REVIEW") for s in pool):
+        return "REVIEW"
+    if any(s in ("IN_PROGRESS", "REVIEW") for s in pool) or any(s == "COMPLETE" for s in pool):
+        return "IN_PROGRESS"
+    return "NOT_STARTED"
+
+
+def frozen_rollup_phase_statuses(task_model: Any, project_model: Any) -> int:
+    """Frozen copy of ``services.rollup_phase_statuses`` for the one-time repair (#3531).
+
+    Phases written before the rollup existed carry the stored ``NOT_STARTED`` until
+    their project next recalculates, and an archived or idle project never will, so
+    ``is_blocked`` on a finished phase's successors would stay wrong indefinitely.
+    Same set and rule as the live rollup (leaf = non-subtask row with no live
+    descendant; writes ``status`` only, never ``own_status``). Bumps ``server_version``
+    and draws one ``sync_seq`` per project from ``Project.last_sync_version`` so the
+    change reaches offline clients. Idempotent. Per project, so a large install is
+    not one unbounded statement.
+    """
+    total = 0
+    for project_id in list(project_model.objects.values_list("pk", flat=True)):
+        rows = list(
+            task_model.objects.filter(
+                project_id=project_id,
+                is_deleted=False,
+                is_subtask=False,
+                wbs_path__isnull=False,
+            ).only("id", "wbs_path", "status")
+        )
+        by_path = {str(r.wbs_path): r for r in rows}
+        parents = {".".join(p.split(".")[:i]) for p in by_path for i in range(1, len(p.split(".")))}
+        leaf_statuses: dict[str, list[str]] = {}
+        for path, row in by_path.items():
+            if path in parents:
+                continue
+            parts = path.split(".")
+            for i in range(1, len(parts)):
+                anc = ".".join(parts[:i])
+                if anc in by_path:
+                    leaf_statuses.setdefault(anc, []).append(row.status)
+        changed = []
+        for path, statuses in leaf_statuses.items():
+            derived = _frozen_derive_phase_status(statuses)
+            if derived is not None and by_path[path].status != derived:
+                by_path[path].status = derived
+                changed.append(by_path[path])
+        if not changed:
+            continue
+        project_model.objects.filter(pk=project_id).update(
+            last_sync_version=F("last_sync_version") + 1
+        )
+        seq = project_model.objects.values_list("last_sync_version", flat=True).get(pk=project_id)
+        for phase in changed:
+            phase.sync_seq = seq
+            phase.server_version = F("server_version") + 1
+        task_model.objects.bulk_update(
+            changed, ["status", "server_version", "sync_seq"], batch_size=500
+        )
+        total += len(changed)
+    if total:
+        logger.info("rolled up status on %d phase(s)", total)
+    return total
