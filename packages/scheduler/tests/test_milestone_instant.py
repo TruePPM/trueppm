@@ -3026,8 +3026,9 @@ class TestSignedOffMilestoneWithSeveralPredecessors:
     LATE = date(2026, 3, 9)
     EARLY = date(2026, 3, 3)
     MIXES = (
-        # The issue's example: FS-1 / SS+1 / SS+2 from milestone predecessors open at
-        # sign-off, then each closed late.
+        # Milestone predecessors, FS-1 / SS+1 / SS+2 (the issue's link shapes). These
+        # pass on the stale 0.4.0rc1 engine too; the row that fails there is the
+        # hand-computed ``TestCloseLateFalseToTrue`` below.
         pytest.param([(0, FS, -1, None), (0, SS, 1, None), (0, SS, 2, None)], id="ms-open"),
         pytest.param([(0, FS, -1, LATE), (0, SS, 1, LATE), (0, SS, 2, LATE)], id="ms-closed-late"),
         pytest.param([(0, FS, -1, EARLY), (0, SS, 1, None), (0, SS, 2, LATE)], id="ms-mixed"),
@@ -3062,9 +3063,65 @@ class TestSignedOffMilestoneWithSeveralPredecessors:
         assert self._run([(1, dep_type, 2, finish)], handed_back=True) == (True, date(2026, 3, 6))
 
 
+class TestCloseLateFalseToTrue:
+    """A late close behind a signed-off milestone must not flip it to the end of its day (#4915).
+
+    Found by the faithful-history sweep below on the stale 0.4.0rc1 engine, where it
+    moved B a working day later; the ``ms-*-no-hand-back`` rows above pass there too.
+    """
+
+    def test_negative_lag_late_close_keeps_the_start_of_day_edge(self) -> None:
+        """``P0(3d) -FS-3d-> M -FS-> B(1d)``, project start Mon 2026-03-02.
+
+        Live, P0 runs Mon 03-02..Wed 03-04, so the -3d lag places M on Mon 03-02, at
+        the start of the day. M is signed off Mon 03-02 (start edge, nothing to hand
+        back), so B starts Mon 03-02. P0 is then closed late, Mon 03-02..Fri 03-06:
+        the pin is authoritative, M stays at the start of Mon 03-02 and B stays on
+        Mon 03-02. The stale engine read P0's late link and moved M to the end of
+        the day, so B started Tue 03-03.
+        """
+        mon = date(2026, 3, 2)
+        p = Project(
+            id="p",
+            name="p",
+            start_date=mon,
+            tasks=[
+                Task(
+                    id="P0",
+                    name="P0",
+                    duration=timedelta(days=3),
+                    actual_start=mon,
+                    actual_finish=date(2026, 3, 6),
+                    percent_complete=100.0,
+                ),
+                Task(
+                    id="M",
+                    name="M",
+                    duration=timedelta(0),
+                    actual_start=mon,
+                    actual_finish=mon,
+                    percent_complete=100.0,
+                ),
+                _task("B", 1),
+            ],
+            dependencies=[_dep("P0", "M", DependencyType.FS, -3), _dep("M", "B")],
+        )
+        by_id = {t.id: t for t in schedule(p).tasks}
+        assert by_id["M"].milestone_at_day_end is False
+        assert by_id["B"].early_start == mon
+
+
+def _handed_back(last_run: dict[str, Task], tid: str, days: int, finish: date) -> date | None:
+    """A milestone predecessor's edge from the last live run, as the API hands it back."""
+    t = last_run.get(tid)
+    if days or t is None or not t.milestone_at_day_end or t.early_finish != finish:
+        return None
+    return finish
+
+
 def _faithful_history_cases(
     n: int, seed: int
-) -> list[tuple[str, int, tuple[tuple[object, ...], tuple[object, ...]]]]:
+) -> list[tuple[str, int, tuple[tuple[object, ...], tuple[object, ...], tuple[object, ...]]]]:
     """Run a faithful-history sweep; return ``(axis, out_lag, (before, after))`` per case.
 
     Each case is a live network ``L_i -FS-> P_i -X+lag-> M -FS|SS+out_lag-> B`` with
@@ -3073,11 +3130,16 @@ def _faithful_history_cases(
     produced; the work forecast to finish by then is closed on its forecast, the
     rest is left open. Axes: ``close_late`` closes the open work late; ``lag_edit``
     and ``finish_edit`` then change one completed predecessor's lag or recorded
-    finish. ``before``/``after`` are ``(M shown day, M at day end, B start)``.
+    finish. ``before``/``after``/``live`` are ``(M shown day, M at day end, B start)``;
+    ``live`` is the forecast run (``before`` again on the edit axes).
     """
     rng = random.Random(seed)
     start = date(2026, 3, 2)
-    out: list[tuple[str, int, tuple[tuple[object, ...], tuple[object, ...]]]] = []
+    out: list[
+        tuple[str, int, tuple[tuple[object, ...], tuple[object, ...], tuple[object, ...]]]
+    ] = []
+
+    last_run: dict[str, Task] = {}
 
     def build(
         preds: list[tuple[int, DependencyType, int, int]],
@@ -3102,6 +3164,7 @@ def _faithful_history_cases(
                         actual_start=state[0],
                         actual_finish=state[1],
                         percent_complete=100.0,
+                        live_day_end_on=_handed_back(last_run, tid, days, state[1]),
                     )
                 )
 
@@ -3152,6 +3215,8 @@ def _faithful_history_cases(
         out_link = (rng.choice([DependencyType.FS, DependencyType.SS]), rng.randint(0, 3))
         out_lag = out_link[1]
         live = run(build(preds, out_link, {}, None))
+        last_run.clear()
+        last_run.update(live)
         day, end = live["M"].early_finish, live["M"].milestone_at_day_end
         assert day is not None
         closed: dict[str, tuple[date, date]] = {}
@@ -3171,7 +3236,7 @@ def _faithful_history_cases(
                 slip = timedelta(days=rng.randint(0, 3))
                 closed[tid] = (t.early_start, max(t.early_finish, day) + slip)
             after = gate(run(build(preds, out_link, closed, (day, end))))
-            out.append(("close_late", out_lag, (signed, after)))
+            out.append(("close_late", out_lag, (signed, after, gate(live))))
         done = sorted(x for x in closed if x.startswith("P"))
         if not done:
             continue
@@ -3179,12 +3244,12 @@ def _faithful_history_cases(
         tid = rng.choice(done)
         lag = preds[int(tid[1:])][2] + rng.choice([-1, 1])
         edited = gate(run(build(preds, out_link, closed, (day, end), {tid: lag})))
-        out.append(("lag_edit", out_lag, (base, edited)))
+        out.append(("lag_edit", out_lag, (base, edited, base)))
         s, f = closed[tid]
         moved = dict(closed)
         moved[tid] = (s, f + timedelta(days=rng.choice([-1, 1]) if f > s else 1))
         finish_edited = gate(run(build(preds, out_link, moved, (day, end))))
-        out.append(("finish_edit", out_lag, (base, finish_edited)))
+        out.append(("finish_edit", out_lag, (base, finish_edited, base)))
     return out
 
 
@@ -3195,14 +3260,21 @@ def test_faithful_history_sweep_never_moves_a_signed_off_gate() -> None:
     day it was forecast with its own previous edge handed back, then close the late
     work, or edit a completed predecessor's lag or recorded finish. M's day and edge
     never change, and without a calendar-day lag out of M neither does B. Behind a
-    calendar-day lag B can still move, by the midnight the lag counts from (#4740,
-    #5089), so those rows assert only M.
+    calendar-day lag B can still move, by the midnight the lag counts from. On
+    ``close_late`` rows B must land on where it was after the sign-off or where the
+    live run had it. The residual is #4740 (closing while a predecessor is open
+    undoes the sign-off move); edits to completed work are #5089. Milestone
+    predecessors are closed with their own last-run edge handed back, as the API
+    does, so ``lag_edit``/``finish_edit`` rows assert only M.
     """
     cases = _faithful_history_cases(3000, seed=31337)
     axes = {axis for axis, _, _ in cases}
     assert axes == {"close_late", "lag_edit", "finish_edit"}
     assert sum(1 for axis, _, _ in cases if axis == "close_late") > 1500
-    for axis, out_lag, (before, after) in cases:
+    for axis, out_lag, (before, after, live) in cases:
         assert before[:2] == after[:2], (axis, before, after)
         if out_lag == 0:
             assert before == after, (axis, before, after)
+        elif axis == "close_late":
+            # B returns to where the live run had it, or stays where the sign-off put it.
+            assert after[2] in (before[2], live[2]), (axis, before, after, live)

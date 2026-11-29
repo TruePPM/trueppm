@@ -32,7 +32,8 @@ Accepted — refines ADR-0132 (Data-Date-Aware Forecasting) and amends ADR-0023
 > recorded-day cap (#4703), which were not monotone. One predecessor read remains, as an
 > owner-accepted exception: a calendar-day lag out of a milestone closed at the start of
 > its day can count from an earlier equivalent midnight read from completed predecessors
-> (#4690), so successors can move later, never earlier; a pin-only link instant is #5089.
+> (#4690), so successors can move in the same direction as the change; a pin-only link instant is #5089.
+> *Note, 2026-11-28: this originally read "later, never earlier", which was wrong. A shorter lag or an earlier finish moves them earlier. The #5089 decision is unchanged.*
 > See the dated bullet under Decision → Rules.
 
 > **The conformance-fixture constraint below is superseded by shipped practice** (verified
@@ -173,7 +174,7 @@ Rules:
   proposal alone pulled the successors a working day *earlier* on the API path,
   where that edge is handed back. The rule reads the day a link places the
   milestone, not the day the work finished, so FS-1d from work finishing the day
-  after the sign-off still gives the end of the day. Known limits, tracked in #4915: a faithful end-of-day hand-back is re-read from the completed work when a closed late predecessor's link places the milestone at or before its day, so successors can move a working day earlier; and several late predecessors with negative lag can drop one late proposal and let another through, so successors move a working day later. A gate at the start of its day has no hand-back value to stand on.) Closing a
+  after the sign-off still gives the end of the day. Known limits, tracked in #4915 (removed by #5017; re-verified and closed by #4915): a faithful end-of-day hand-back is re-read from the completed work when a closed late predecessor's link places the milestone at or before its day, so successors can move a working day earlier; and several late predecessors with negative lag can drop one late proposal and let another through, so successors move a working day later. A gate at the start of its day has no hand-back value to stand on.) Closing a
   milestone on the day it was forecast therefore moves nothing downstream. (Decided
   2026-10-16, "preserve the live edge": an earlier draft put every closed milestone
   at the start of its day, which pulled a successor of a milestone that follows work
@@ -293,7 +294,9 @@ Rules:
     `B(1d)`: with lag 0, `M` links from Sat 00:00 and `B` starts Mon 03-09; with
     lag 1, from Sun 00:00 and `B` starts Tue 03-10; with `A` closed on Mon, from
     Mon 00:00 and `B` starts Wed 03-11. So a correction to completed work or a lag
-    edit on a completed link *can* move such a successor, later and never earlier.
+    edit on a completed link *can* move such a successor, in the same direction as the change
+    (a longer lag or later finish later, a shorter lag or earlier finish earlier; corrected
+    2026-11-28 from "later and never earlier", which was wrong; the #5089 decision is unchanged).
     The owner kept this rather than widen #5017 into the link instant; a pin-only
     link instant (the lag counts from the pin's own midnight, whatever the
     predecessors) is tracked as #5089. Pinned by
