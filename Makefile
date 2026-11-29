@@ -229,7 +229,7 @@ scheduler-typecheck: ## Run the scheduler:type-check CI check (scheduler:lint jo
 web-lint: ## Run the web:lint CI job locally (eslint on packages/web/src + e2e)
 	cd packages/web && npm run lint
 
-web-typecheck: ## Run the web:type-check CI job locally (src + e2e projects)
+web-typecheck: ## Run the web:type-check CI check (inside web:build) locally (src + e2e projects)
 	# `npm run typecheck`, not a bare `tsc --noEmit`: the CI job runs BOTH
 	# passes, and `e2e/` is a separate tsconfig project (#2997). A bare
 	# `tsc --noEmit` here type-checked only `src/`, so a type error in a
@@ -803,7 +803,7 @@ package-licenses-check: ## Run the lint:package-licenses check (in the lint:repo
 	@bash scripts/check-package-licenses.sh --self-test
 	@bash scripts/check-package-licenses.sh
 
-scheduler-sdist-check: ## Run the scheduler:sdist-check CI check locally (scheduler:lock-sdist job) (#4520)
+scheduler-sdist-check: ## Run the scheduler:sdist-check CI check locally (lock:check job) (#4520)
 	@# Builds the trueppm-scheduler sdist from a copy of the package with dev
 	@# artifacts planted in it, and fails if any leak or a required file is missing.
 	@bash scripts/check-scheduler-sdist.sh --self-test

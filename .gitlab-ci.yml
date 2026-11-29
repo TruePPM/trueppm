@@ -1881,98 +1881,64 @@ scheduler:lint:
         }'
     - sh ../../scripts/ci/step.sh --finish
 
-ci:pypi-id-tokens:
+ci:static:
   extends: .fast-job
-  # Guards the set of jobs allowed to mint a live PyPI OIDC upload token
-  # (id_tokens: PYPI_ID_TOKEN) down to the known publish jobs, and asserts
-  # each keeps the environment: name its PyPI Trusted Publisher is registered
-  # against (#3993).
+  # Aggregate of three path-scoped CI-config gates that share an image and
+  # before_script (#5097): the check names below are the former job names, so
+  # `=== CHECK ci:pypi-id-tokens` etc. still greps to the right step.
   #
-  # id_tokens: is issued to ANY job on ANY ref — unlike a Masked + Protected
-  # CI/CD variable, ref protection does not gate it at all. #3992's probe
-  # proved this: a job that was not api:publish:pypi, on an ordinary
-  # unprotected feature branch, declared `id_tokens: PYPI_ID_TOKEN` plus
-  # `environment: {name: pypi-api}` and minted a real, project-scoped
-  # trueppm-api upload token from PyPI. Both declarations are plain YAML —
-  # copyable by anyone with push access. A NEW job copying that block is a
-  # new, silent mint path; an EXISTING publish job silently losing its
-  # environment: name breaks its own publish or widens a Trusted Publisher's
-  # match to a job it was never registered for. Neither has any other tell.
+  # `rules:` is the UNION of the three former jobs' triggers: the job exists
+  # exactly when at least one of them would have, so the MR job count can only
+  # fall. The cost is that all three checks run (each is ~1s of static parsing)
+  # when only one's paths changed.
   #
-  # Scoped to changes: this file, since id_tokens: declarations can only ever
-  # appear here.
+  # ci:pypi-id-tokens — guards the set of jobs allowed to mint a live PyPI OIDC
+  # upload token (id_tokens: PYPI_ID_TOKEN) down to the known publish jobs, and
+  # asserts each keeps the environment: name its PyPI Trusted Publisher is
+  # registered against (#3993). id_tokens: is issued to ANY job on ANY ref, so a
+  # NEW job copying that block is a new, silent mint path.
+  #
+  # ci:build-system-pins — [build-system].requires in every packages/*/pyproject.toml
+  # must pin its backend exactly, and the build/upload tooling the PyPI publish
+  # jobs install must come from the hash-verified .gitlab/ci/publish-{build,upload}.txt
+  # (#4717).
+  #
+  # ci:artifact-assertions — the tag publish jobs that declare artifacts:paths
+  # must assert them non-empty in their own script (#4062): GitLab passes a job
+  # that uploaded nothing.
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - .gitlab-ci.yml
+        - packages/*/pyproject.toml
+        - .gitlab/ci/publish-*
+        - scripts/check-build-system-pins.sh
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - .gitlab-ci.yml
         - scripts/check-pypi-id-tokens.sh
         - scripts/check-pypi-token-project.py
-  before_script:
-    - apk add --no-cache bash python3
-  script:
-    # Self-test FIRST: a gate that cannot be shown to fail is indistinguishable
-    # from one that works (#3194) — prove it can still catch the #3993 shape
-    # before trusting it found none.
-    - bash scripts/check-pypi-id-tokens.sh --self-test
-    - bash scripts/check-pypi-id-tokens.sh
-    # The probe's token-scope checker (#4045), same fail-first discipline.
-    - python3 scripts/check-pypi-token-project.py --self-test
-
-ci:build-system-pins:
-  extends: .fast-job
-  # [build-system].requires in every packages/*/pyproject.toml must pin its
-  # backend exactly, and the build/upload tooling the PyPI publish jobs install
-  # must come from the hash-verified .gitlab/ci/publish-{build,upload}.txt (#4717).
-  # Unpinned, whatever PyPI serves at tag time runs next to a minted OIDC
-  # identity. Static parse, ~1s.
-  stage: lint
-  image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-      changes:
-        - .gitlab-ci.yml
         - packages/*/pyproject.toml
         - .gitlab/ci/publish-*
         - scripts/check-build-system-pins.sh
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        - .gitlab-ci.yml
-        - packages/*/pyproject.toml
-        - .gitlab/ci/publish-*
-        - scripts/check-build-system-pins.sh
-  before_script:
-    - apk add --no-cache bash python3
-  script:
-    # Self-test first: prove the gate can still fail before trusting it passed.
-    - bash scripts/check-build-system-pins.sh --self-test
-    - bash scripts/check-build-system-pins.sh
-
-ci:artifact-assertions:
-  extends: .fast-job
-  # The tag publish jobs that declare artifacts:paths must assert them
-  # non-empty in their own script (#4062): GitLab passes a job that uploaded
-  # nothing ("ERROR: No files to upload" + "Job succeeded").
-  stage: lint
-  image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-      changes:
-        - .gitlab-ci.yml
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        - .gitlab-ci.yml
         - scripts/check-artifact-assertions.sh
         - scripts/ci-assert-artifacts.sh
   before_script:
     - apk add --no-cache bash python3
   script:
-    - bash scripts/check-artifact-assertions.sh --self-test
-    - bash scripts/check-artifact-assertions.sh
+    # Each gate's self-test runs FIRST: a gate that cannot be shown to fail is
+    # indistinguishable from one that works (#3194).
+    - bash scripts/ci/step.sh ci:pypi-id-tokens bash scripts/check-pypi-id-tokens.sh --self-test
+    - bash scripts/ci/step.sh ci:pypi-id-tokens bash scripts/check-pypi-id-tokens.sh
+    # The probe's token-scope checker (#4045), same fail-first discipline.
+    - bash scripts/ci/step.sh ci:pypi-id-tokens python3 scripts/check-pypi-token-project.py --self-test
+    - bash scripts/ci/step.sh ci:build-system-pins bash scripts/check-build-system-pins.sh --self-test
+    - bash scripts/ci/step.sh ci:build-system-pins bash scripts/check-build-system-pins.sh
+    - bash scripts/ci/step.sh ci:artifact-assertions bash scripts/check-artifact-assertions.sh --self-test
+    - bash scripts/ci/step.sh ci:artifact-assertions bash scripts/check-artifact-assertions.sh
+    - bash scripts/ci/step.sh --finish
 
 helm:metric-names:
   extends: .fast-job
@@ -2122,7 +2088,7 @@ api:lint:
     - ruff format --check src/ tests/
 
 web:lint:
-  # Head of the web critical path — web:build, web:type-check and web:test all
+  # Head of the web critical path — web:build and web:test both
   # needs: this, so its duration is a serial prefix in front of every web job.
   # Worth keeping fast for that reason alone.
   #
@@ -3012,32 +2978,6 @@ api:schema-drift:
   script:
     - ./scripts/export-openapi.sh --check
 
-api:uv-lock-check:
-  extends: .fast-job
-  # Verify packages/api/uv.lock stays in sync with packages/api/pyproject.toml
-  # (#904 supply-chain hardening). Both the api (application) and the scheduler
-  # (published library) commit a resolved lockfile — for reproducible installs
-  # and a scannable dependency surface (an SCA tool can audit a lockfile; it
-  # cannot audit a range). This gate fails if pyproject changed without
-  # re-locking; refresh with `cd packages/api && uv lock`. uv is pinned so the
-  # committed lock's revision stays stable across CI runs and Renovate's
-  # lockFileMaintenance owns the routine refreshes.
-  stage: analyze
-  image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
-  needs: []
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        - packages/api/pyproject.toml
-        - packages/api/uv.lock
-        - .gitlab-ci.yml
-  before_script:
-    - !reference [.pip-floor, before_script]
-    - pip install uv==0.9.5 --quiet
-  script:
-    - cd packages/api
-    - uv lock --check
-
 api:wheel-install-probe:
   extends: .fast-job
   # Install trueppm-api the way a user does, then import every module (#4122).
@@ -3199,10 +3139,22 @@ api:image-lock-check:
         -e SECRET_KEY=ci-image-lock-check-smoke \
         "$IMAGE" /venv/bin/python manage.py check
 
-scheduler:lock-sdist:
+lock:check:
   extends: .fast-job
-  # Two scheduler package gates as checks in one job (#5097). Each keeps its old
-  # job name as its check name (`=== CHECK scheduler:uv-lock-check`).
+  # Lockfile and package-shape gates as checks in one job (#5097). Each keeps its
+  # old job name as its check name (`=== CHECK scheduler:uv-lock-check`). This job
+  # was `scheduler:lock-sdist`; `api:uv-lock-check` and `mcp:uv-lock-check` folded
+  # in because all three share an image, stage, `needs: []` and a
+  # manifest-only trigger. The rules are the UNION of the former jobs', so the job
+  # exists exactly when one of them would have, and the MR job count can only fall;
+  # the cost is that every lock check runs (a few seconds each) when only one
+  # package's manifest changed.
+  #
+  # api:uv-lock-check verifies packages/api/uv.lock stays in sync with
+  # packages/api/pyproject.toml (#904 supply-chain hardening); refresh with
+  # `cd packages/api && uv lock`. mcp:uv-lock-check does the same for
+  # packages/mcp and became load-bearing when mcp:build began building from the
+  # lock. Both mirror scheduler:uv-lock-check below.
   #
   # scheduler:uv-lock-check verifies packages/scheduler/uv.lock stays in sync
   # with the scheduler's pyproject.toml (#1153 scheduler OSV migration). The
@@ -3237,11 +3189,17 @@ scheduler:lock-sdist:
         - scripts/check-scheduler-wheel-smoke.sh
         - scripts/package-conformance-corpus.sh
         - packages/wasm-scheduler/fixtures/**/*
+        - packages/api/pyproject.toml
+        - packages/api/uv.lock
+        - packages/mcp/pyproject.toml
+        - packages/mcp/uv.lock
         - .gitlab-ci.yml
   before_script:
     - !reference [.pip-floor, before_script]
     - pip install uv==0.9.5 --quiet
   script:
+    - bash scripts/ci/step.sh api:uv-lock-check sh -c 'cd packages/api && uv lock --check'
+    - bash scripts/ci/step.sh mcp:uv-lock-check sh -c 'cd packages/mcp && uv lock --check'
     - bash scripts/ci/step.sh scheduler:uv-lock-check sh -c 'cd packages/scheduler && uv lock --check'
     - bash scripts/ci/step.sh scheduler:sdist-check bash scripts/check-scheduler-sdist.sh --self-test
     - bash scripts/ci/step.sh scheduler:sdist-check bash scripts/check-scheduler-wheel-smoke.sh --self-test
@@ -3252,41 +3210,6 @@ scheduler:lock-sdist:
     - bash scripts/ci/step.sh scheduler:corpus-package bash scripts/package-conformance-corpus.sh --self-test
     - bash scripts/ci/step.sh --finish
 
-mcp:uv-lock-check:
-  extends: .fast-job
-  # Verify packages/mcp/uv.lock stays in sync with packages/mcp/pyproject.toml.
-  # Mirrors api:uv-lock-check and the scheduler:uv-lock-check check, and became load-bearing when mcp:build
-  # landed (#2809): that job materializes its CycloneDX SBOM with
-  # `uv sync --frozen`, which HARD-FAILS on a stale lock. Without this gate the
-  # first symptom of a forgotten `uv lock` would be a red mcp:build job on an
-  # already-pushed `mcp-v*` tag — the expensive, mid-release failure mode.
-  # Refresh with `cd packages/mcp && uv lock`. uv is pinned so the committed
-  # lock's revision stays stable across CI runs and Renovate's
-  # lockFileMaintenance owns the routine refreshes.
-  stage: analyze
-  image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
-  needs: []
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        - packages/mcp/pyproject.toml
-        - packages/mcp/uv.lock
-        - .gitlab-ci.yml
-  before_script:
-    - !reference [.pip-floor, before_script]
-    - pip install uv==0.9.5 --quiet
-  script:
-    - cd packages/mcp
-    - uv lock --check
-
-web:type-check:
-  extends: [.web, .fast-job]
-  stage: analyze
-  needs: [web:lint]
-  <<: *rules-web
-  script:
-    - npm run typecheck
-
 web:build:
   # Builds the production bundle and publishes dist/ as an artifact so the
   # sharded web:e2e jobs can serve it via `vite preview` (webServer in
@@ -3296,34 +3219,36 @@ web:build:
   stage: analyze
   needs: [web:lint]
   <<: *rules-web
+  # `web:type-check` is a check in this job, not a job of its own (#5097). It ran
+  # on the same image and rules right after web:lint and web:build waited on the
+  # same edge, so both paid for a runner, a cache pull and `npm ci`. The two run
+  # CONCURRENTLY here (tsc is single-threaded, vite is mostly I/O and esbuild), so
+  # the job's wall time is about max(build, typecheck), the same critical path
+  # web:e2e saw when it waited on both jobs. The typecheck log is buffered and
+  # replayed under its own `=== CHECK web:type-check` header so the two outputs do
+  # not interleave; `step.sh --finish` fails the job if either check failed.
   script:
-    - npm run build
+    - (npm run typecheck > /tmp/web-typecheck.log 2>&1; echo $? > /tmp/web-typecheck.rc) &
+    - sh ../../scripts/ci/step.sh web:build npm run build
+    - wait
+    - sh ../../scripts/ci/step.sh web:type-check sh -c 'cat /tmp/web-typecheck.log; exit "$(cat /tmp/web-typecheck.rc)"'
+    - sh ../../scripts/ci/step.sh --finish
   artifacts:
     paths:
       - packages/web/dist/
     expire_in: 1 day
 
-security:bandit:scheduler:
+security:bandit:
   extends: .fast-job
-  # Python static security analysis for the scheduler package.
-  # Runs in analyze stage alongside type-check — static, no test results needed.
-  # -ll = medium severity and above.
-  stage: analyze
-  needs: [scheduler:lint]
-  image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
-  <<: *rules-scheduler
-  before_script:
-    - !reference [.pip-floor, before_script]
-    - pip install bandit --quiet
-  script:
-    - bandit -r packages/scheduler/src/ -ll
-        --exclude packages/scheduler/src/trueppm_scheduler/__pycache__
-
-security:bandit:api:
-  extends: .fast-job
-  # Python static security analysis for the API package.
-  # Split from bandit:scheduler so each gates only on its own lint job —
-  # a web-only branch no longer triggers a full Python security scan.
+  # Python static security analysis (bandit -ll = medium severity and above) for
+  # the scheduler and API packages, as one job with a check per package (#5097;
+  # was security:bandit:scheduler + security:bandit:api, which already shared an
+  # image and install). `=== CHECK security:bandit:scheduler` and
+  # `security:bandit:api` name the steps. rules-api is a superset of
+  # rules-scheduler (it already lists packages/scheduler/**), so the job exists
+  # exactly when either former job would have; an API-only change now also runs
+  # the scheduler scan (seconds). `needs: [api:lint]` keeps the fail-fast gate
+  # on lint, and api:lint shares this trigger.
   stage: analyze
   needs: [api:lint]
   image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
@@ -3332,8 +3257,11 @@ security:bandit:api:
     - !reference [.pip-floor, before_script]
     - pip install bandit --quiet
   script:
-    - bandit -r packages/api/src/ -ll
+    - bash scripts/ci/step.sh security:bandit:scheduler bandit -r packages/scheduler/src/ -ll
+        --exclude packages/scheduler/src/trueppm_scheduler/__pycache__
+    - bash scripts/ci/step.sh security:bandit:api bandit -r packages/api/src/ -ll
         --exclude packages/api/src/trueppm_api/settings,packages/api/src/trueppm_api/apps/projects/migrations,packages/api/src/trueppm_api/apps/resources/migrations
+    - bash scripts/ci/step.sh --finish
 
 # ---------------------------------------------------------------------------
 # TEST — unit + integration tests.
@@ -3525,7 +3453,7 @@ mcp:test:
     when: always
 
 scheduler:post-test:
-  # The three scheduler jobs that run after scheduler:test, as checks in one job
+  # The four scheduler jobs that run after scheduler:test (bench, benchmarks, notebooks, sbom), as checks in one job
   # (#5097). They share an image, a trigger (rules-scheduler) and the
   # scheduler:test edge, and each one used to take a runner slot for 23-29s. Each
   # keeps its old job name as its check name (`=== CHECK scheduler:bench`).
@@ -3562,12 +3490,28 @@ scheduler:post-test:
     - sh ../../scripts/ci/step.sh scheduler:bench bash -o pipefail -c 'pytest tests/test_bench.py -v --tb=short 2>&1 | tee bench-output.txt'
     - sh ../../scripts/ci/step.sh scheduler:benchmarks pytest tests/benchmarks/bench_engine.py --benchmark-only --benchmark-json=benchmark.json
     - sh ../../scripts/ci/step.sh scheduler:notebooks sh -c 'python -m venv --system-site-packages "$HOME/nbenv" && "$HOME/nbenv/bin/pip" install --quiet jupyter nbconvert && "$HOME/nbenv/bin/jupyter" nbconvert --to notebook --execute --inplace notebooks/*.ipynb'
+    # scheduler:sbom, folded in (#5097): same image, same rules-scheduler trigger.
+    # Generates and validates the CycloneDX SBOM from the LOCKED dependency set
+    # (uv.lock), the same surface scheduler:build attaches to a release and
+    # security:osv scans. Runs last because `uv sync` creates packages/scheduler/.venv
+    # and nothing after it should see that directory. Runs from the repo root.
+    - |
+      sh ../../scripts/ci/step.sh scheduler:sbom sh -c '
+        cd ../.. &&
+        pip install --quiet cyclonedx-bom==7.3.0 uv==0.9.5 &&
+        UV_PYTHON_PREFERENCE=only-system uv sync --frozen --no-editable --project packages/scheduler &&
+        cyclonedx-py environment packages/scheduler/.venv/bin/python
+          --validate --output-format JSON --output-reproducible --sv 1.6
+          -o packages/scheduler/sbom.cdx.json &&
+        echo "SBOM generated + validated (locked from uv.lock):" &&
+        head -c 400 packages/scheduler/sbom.cdx.json'
     - sh ../../scripts/ci/step.sh --finish
   artifacts:
     paths:
       - packages/scheduler/bench-output.txt
       - packages/scheduler/benchmark.json
       - packages/scheduler/notebooks/*.ipynb
+      - packages/scheduler/sbom.cdx.json
     expire_in: 30 days
     when: always
 
@@ -4967,7 +4911,7 @@ api:test-durations:
 web:static:
   # web:knip and web:test-integrity as checks in one job (#5097). Both run on
   # .web with rules-web, and neither has a dependant. Neither is folded into
-  # web:lint: web:build, web:type-check and web:test all `needs:` web:lint, so
+  # web:lint: web:build and web:test both `needs:` web:lint, so
   # anything appended there would run in front of every other web job.
   #
   # web:knip is the dead-surface regrowth gate (#3375). It is BLOCKING, not
@@ -5037,14 +4981,14 @@ web:test:
   # same fix applied to api:test in #1121. web:test consumed neither of the two
   # jobs it used to wait on: web:build publishes dist/ for web:e2e to serve via
   # `vite preview` (vitest transforms source through vite at run time and never
-  # reads dist/ — see web:build's own comment), and web:type-check emits no
-  # artifact at all. Because needs: defaults to artifacts: true, all six shards
+  # reads dist/ — see web:build's own comment), and the web:type-check check inside web:build emits
+  # no artifact at all. Because needs: defaults to artifacts: true, all six shards
   # were also downloading the dist/ artifact and never opening it. Dropping both
   # edges lets the shards start when web:lint lands (~194s → ~100s once #3276
   # lands) instead of waiting out web:build at ~285s. web:lint is kept as a cheap
   # fail-fast gate so a full 6-shard run stays off obviously-broken code.
   # Trade-off, identical to the one #1121 accepted for api:test: a run can proceed
-  # while web:type-check is failing, spending 6 × ~378s of runner compute on a
+  # while the web:type-check check is failing, spending 6 × ~378s of runner compute on a
   # branch with a type error. Both gates still block the merge.
   #
   # Each shard writes partial istanbul coverage (coverage-final.json) to
@@ -5364,7 +5308,6 @@ web:e2e:
   # waits for the fresh mirror instead of hitting throttled MCR.
   needs:
     - web:lint
-    - web:type-check
     - web:build
     - job: ci:mirror-playwright-base
       optional: true
@@ -5927,60 +5870,6 @@ pages:
 # only the API changed, web:test is skipped; a needs: [api:test, web:test] would
 # then skip security too, silently dropping the dependency CVE scan.
 # ---------------------------------------------------------------------------
-
-scheduler:sbom:
-  # Generate + validate a CycloneDX SBOM for the PUBLISHED trueppm-scheduler
-  # dependency set so PyPI consumers can verify transparent sources (#936).
-  #
-  # This job blocks the pipeline on MRs/main: a missing or invalid SBOM is a
-  # supply-chain regression for PyPI consumers, so it must fail the pipeline
-  # (the same validation is enforced independently in scheduler:build: before
-  # a release is cut). The 0.3 shake-out that ran this non-blocking is over
-  # (v0.3.0-alpha.3 shipped), so allow_failure has been removed.
-  #
-  # cyclonedx-bom is pinned + resident in the ci-scheduler image
-  # (.gitlab/ci-images/scheduler.Dockerfile), but the image is published under
-  # the mutable :py3.11 tag and our runners only permit the if-not-present pull
-  # policy, so a runner holding a pre-rebuild :py3.11 runs without cyclonedx-py
-  # ("command not found") on the pipeline that first adds the tool. The
-  # before_script install (mirroring scheduler:build, which runs on a vanilla
-  # base) is a fast no-op when the resident copy is present and supplies the
-  # tool when the cached image is stale — making the job robust to image churn.
-  #
-  # The SBOM describes the RUNTIME closure only (numpy), not dev
-  # tooling. It is materialized from the committed packages/scheduler/uv.lock
-  # via `uv sync --frozen` — the SAME lockfile security:osv audits — so the SBOM
-  # records the exact, hash-verified resolved versions rather than whatever a
-  # fresh PyPI resolve happens to return at run time. `--no-editable` installs
-  # the project as a built wheel (matching the published artifact); the `dev`
-  # extra is opt-in, so a default sync excludes it. cyclonedx-py then describes
-  # that locked venv — same analyzer + output shape as before, deterministic
-  # input. (uv is pinned to the same 0.9.5 as the api/scheduler uv-lock-check
-  # jobs; it is not baked into the ci-scheduler image, so it installs here.)
-  extends: .scheduler
-  stage: security
-  <<: *rules-scheduler
-  cache:
-    <<: *scheduler-cache
-    policy: pull
-  before_script:
-    - pip install --quiet cyclonedx-bom==7.3.0 uv==0.9.5
-  script:
-    # only-system pins uv to the image's resident CPython 3.11 instead of
-    # downloading a managed interpreter; the locked versions are interpreter-
-    # independent, but this keeps the job hermetic.
-    - UV_PYTHON_PREFERENCE=only-system uv sync --frozen --no-editable --project packages/scheduler
-    - cyclonedx-py environment packages/scheduler/.venv/bin/python
-        --validate
-        --output-format JSON
-        --output-reproducible
-        --sv 1.6
-        -o packages/scheduler/sbom.cdx.json
-    - echo "SBOM generated + validated (locked from uv.lock):" && head -c 400 packages/scheduler/sbom.cdx.json
-  artifacts:
-    paths:
-      - packages/scheduler/sbom.cdx.json
-    expire_in: 30 days
 
 security:osv:
   # Unified SCA across the committed lockfiles using the OSV database:
@@ -7395,6 +7284,11 @@ mcp:publish:
       aud: sigstore
   before_script:
     - docker login -u "${CI_REGISTRY_USER}" -p "${CI_REGISTRY_PASSWORD}" "${CI_REGISTRY}"
+    # Authenticate Docker Hub base-image pulls when DOCKERHUB_USERNAME/_TOKEN exist
+    # (#4202); a no-op without them. Non-fatal on purpose: a tag-only job cannot be
+    # exercised before a tag, and a revoked token must not block a release that
+    # would pull anonymously, as it did before. The manifest-probe smoke jobs (MANIFEST_PROBE=1) are the only way to run this block before a tag.
+    - '. scripts/lib/dockerhub-auth.sh && { dockerhub_login || echo "warning: Docker Hub login failed, pulling anonymously"; }'
     # Trivy scans each built image before it is pushed (the docker save |
     # trivy image --input gate) and Syft generates a CycloneDX SBOM per
     # image. This base also carries Cosign, used only by the amd64 leg's
@@ -7456,6 +7350,11 @@ mcp:publish:
     - arm64
   before_script:
     - docker login -u "${CI_REGISTRY_USER}" -p "${CI_REGISTRY_PASSWORD}" "${CI_REGISTRY}"
+    # Authenticate Docker Hub base-image pulls when DOCKERHUB_USERNAME/_TOKEN exist
+    # (#4202); a no-op without them. Non-fatal on purpose: a tag-only job cannot be
+    # exercised before a tag, and a revoked token must not block a release that
+    # would pull anonymously, as it did before. The smoke jobs run this block.
+    - '. scripts/lib/dockerhub-auth.sh && { dockerhub_login || echo "warning: Docker Hub login failed, pulling anonymously"; }'
     # Fail loudly here rather than letting the first `docker build` below die
     # with a bare "cannot connect to the Docker daemon" deep in the script.
     - |

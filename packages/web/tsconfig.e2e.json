@@ -4,7 +4,7 @@
   // stale fixture shape or a helper whose signature changed only surfaced at
   // `web:e2e` runtime, minutes into CI. This project puts them under the same
   // strict options so `npm run typecheck` (and therefore `make pre-push` and
-  // the `web:type-check` CI job) fails in seconds instead.
+  // the `web:type-check` CI check in `web:build`) fails in seconds instead.
   //
   // Type-checking cannot catch a wrong locator role or a strict-mode text
   // collision — those still need the spec run. It does catch the whole class
