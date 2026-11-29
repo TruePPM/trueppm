@@ -40,7 +40,9 @@ Schema is the contract:
 
 `validate_seed()` checks a document against the schema for its major version and
 then runs a referential-integrity pass (no dangling slug or task references, no
-self-referencing dependency, no dependency cycle) that JSON Schema cannot express. Every error is anchored to a JSON path.
+self-referencing dependency, no dependency cycle, and no pair of links the engine would refuse
+when it expands summary tasks, such as a summary link and a differently typed leaf link that
+land on the same leaf pair) that JSON Schema cannot express. Every error is anchored to a JSON path.
 
 ### External references, blockers, and risk narrative
 
