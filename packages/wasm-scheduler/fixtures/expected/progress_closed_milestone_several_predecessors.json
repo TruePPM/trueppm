@@ -382,6 +382,39 @@
       "free_float": 86400.0,
       "is_critical": false,
       "scheduled_start": "2026-03-06"
+    },
+    {
+      "id": "P9_1",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-05",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-05",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "M9",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-02",
+      "late_finish": "2026-03-02",
+      "total_float": 0.0,
+      "free_float": 0.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
+    },
+    {
+      "id": "B9",
+      "early_start": "2026-03-02",
+      "early_finish": "2026-03-02",
+      "late_start": "2026-03-09",
+      "late_finish": "2026-03-09",
+      "total_float": 432000.0,
+      "free_float": 432000.0,
+      "is_critical": false,
+      "scheduled_start": "2026-03-02"
     }
   ],
   "critical_path": [],
@@ -424,6 +457,11 @@
     {
       "predecessor_id": "M8",
       "successor_id": "B8",
+      "dep_type": "FS"
+    },
+    {
+      "predecessor_id": "M9",
+      "successor_id": "B9",
       "dep_type": "FS"
     }
   ]

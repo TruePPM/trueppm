@@ -174,7 +174,7 @@ Rules:
   proposal alone pulled the successors a working day *earlier* on the API path,
   where that edge is handed back. The rule reads the day a link places the
   milestone, not the day the work finished, so FS-1d from work finishing the day
-  after the sign-off still gives the end of the day. Known limits, tracked in #4915 (removed by #5017; re-verified and closed by #4915): a faithful end-of-day hand-back is re-read from the completed work when a closed late predecessor's link places the milestone at or before its day, so successors can move a working day earlier; and several late predecessors with negative lag can drop one late proposal and let another through, so successors move a working day later. A gate at the start of its day has no hand-back value to stand on.) Closing a
+  after the sign-off still gives the end of the day. Before #5017, this rule had two known limits, tracked in #4915: a faithful end-of-day hand-back was re-read from the completed work when a closed late predecessor's link placed the milestone at or before its day, so successors could move a working day earlier; and several late predecessors with negative lag could drop one late proposal and let another through, so successors moved a working day later. #5017 made the edge the pin's alone, which removed both.) Closing a
   milestone on the day it was forecast therefore moves nothing downstream. (Decided
   2026-10-16, "preserve the live edge": an earlier draft put every closed milestone
   at the start of its day, which pulled a successor of a milestone that follows work

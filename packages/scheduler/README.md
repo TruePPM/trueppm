@@ -1003,9 +1003,10 @@ an open issue; nothing in this list is fixed yet, regardless of which future
 release it is scheduled for:
 
 - **CPM correctness** — a calendar-day
-  lag out of a milestone closed at the start of its day can count from an
+  lag out of a milestone closed at the start of its day, or an SF link out of it
+  even with no lag, can count from an
   earlier equivalent midnight read from its completed predecessors, so a change
-  to completed work can move its lagged successors, in the same direction as
+  to completed work can move those successors, in the same direction as
   the change (a later finish or a longer lag never moves them earlier)
   ([#5089](https://gitlab.com/trueppm/trueppm/-/issues/5089)); closing a milestone ahead of an open predecessor still moves
   its lagged successors

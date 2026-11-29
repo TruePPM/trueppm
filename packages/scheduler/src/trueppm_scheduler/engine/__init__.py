@@ -143,8 +143,9 @@ midnight before the start of the day it is shown on — Sunday 00:00 shown on
 Monday (#4173), or a point below the project start (#4225) — and with calendar-day
 lag (#2534) a successor counts from it. The instant is re-read from the completed
 predecessors (:func:`_closed_milestone_link`), so a completed predecessor's change
-can move a lagged successor later, never earlier — an accepted exception to the
-pin; a pin-only link instant is #5089. While any predecessor is still
+can move a lagged successor in the same direction as the change (a later finish or
+a longer lag later, an earlier finish or a shorter lag earlier) — an accepted
+exception to the pin; a pin-only link instant is #5089. While any predecessor is still
 open the milestone links from the start of its recorded day, as before, so closing
 it ahead of open work can still move a lagged successor (#4740). Recording an
 ``actual_start`` or a ``planned_start`` on the day a live milestone is shown, or a

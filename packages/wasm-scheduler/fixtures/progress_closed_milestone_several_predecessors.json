@@ -1,6 +1,6 @@
 {
   "id": "p-progress-closed-milestone-several-predecessors",
-  "name": "#4915: a milestone signed off Thu 2026-03-05 with one to three predecessors (open, closed on time, closed late; negative and positive lags; FS/SS/FF/SF), M -FS-> B (1d), Mon-Fri calendar. The sign-off pin decides the edge (ADR-0136, #5017), so no predecessor mix moves B. Hand-computed: rows 1-2 hand nothing back, so M sits at the start of Thu and B runs Thu 03-05..Thu 03-05; rows 3-8 hand back the end of Thu, so M sits at Fri 00:00 and B runs Fri 03-06..Fri 03-06. Rows 6-8 are the link-places-M-after-its-day shape (FF+2/SS+2/SF+2 from work closed on the sign-off day) whose hand-back re-read moved B to Mon 03-09 before #5017.",
+  "name": "#4915: a milestone signed off Thu 2026-03-05 with one to three predecessors (open, closed on time, closed late; negative and positive lags; FS/SS/FF/SF), M -FS-> B (1d), Mon-Fri calendar. The sign-off pin decides the edge (ADR-0136, #5017), so no predecessor mix moves B. Hand-computed: rows 1-2 hand nothing back, so M sits at the start of Thu and B runs Thu 03-05..Thu 03-05; rows 3-8 hand back the end of Thu, so M sits at Fri 00:00 and B runs Fri 03-06..Fri 03-06. Rows 6-8 are the link-places-M-after-its-day shape (FF+2/SS+2/SF+2 from work closed on the sign-off day); the hand-back re-read just before #5017 moved B on the SS and SF rows, and on 0.4.0rc1 on the FF row too. Row 9 is a separate network signed off Mon 03-02 at the start of the day: P (3d) -FF-3d-> M, P live Mon 03-02..Wed 03-04 (FF-3 proposes Sun 03-01 24:00, held to the start of Mon 03-02), then closed a day late Mon 03-02..Thu 03-05, so FF-3 proposes Mon 03-02 24:00, the end of the sign-off day. Before #5017 that flipped M to the end of Mon and moved B to Tue 03-03; on the pin rule M stays at the start of Mon 03-02 and B runs Mon 03-02..Mon 03-02. It is the row that fails on the engine just before #5017.",
   "start_date": "2026-03-02",
   "tasks": [
     {
@@ -238,6 +238,27 @@
       "id": "B8",
       "name": "FS successor (1d): Fri 03-06",
       "duration": 86400.0
+    },
+    {
+      "id": "P9_1",
+      "name": "Row 9 predecessor 1: 3d, FF-3d into M9, live Mon 03-02..Wed 03-04, closed late 2026-03-02..2026-03-05",
+      "duration": 259200.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-02",
+      "actual_finish": "2026-03-05"
+    },
+    {
+      "id": "M9",
+      "name": "Row 9: P closed a day late on Thu 03-05, so FF-3 proposes the end of the sign-off day; nothing handed back; M signed off Mon 03-02 at the start of the day",
+      "duration": 0.0,
+      "percent_complete": 100.0,
+      "actual_start": "2026-03-02",
+      "actual_finish": "2026-03-02"
+    },
+    {
+      "id": "B9",
+      "name": "FS successor (1d): Mon 03-02",
+      "duration": 86400.0
     }
   ],
   "dependencies": [
@@ -394,6 +415,18 @@
     {
       "predecessor_id": "M8",
       "successor_id": "B8",
+      "dep_type": "FS",
+      "lag": 0.0
+    },
+    {
+      "predecessor_id": "P9_1",
+      "successor_id": "M9",
+      "dep_type": "FF",
+      "lag": -259200.0
+    },
+    {
+      "predecessor_id": "M9",
+      "successor_id": "B9",
       "dep_type": "FS",
       "lag": 0.0
     }
