@@ -198,7 +198,6 @@ export function WorkspaceCalendarPage() {
           </div>
           <OverridePolicyRadioGroup
             name="workspace-calendar-override-policy"
-            enforceHintId="calendar-enforce-enterprise-hint"
             value={overridePolicy}
             onChange={setOverridePolicy}
             options={[

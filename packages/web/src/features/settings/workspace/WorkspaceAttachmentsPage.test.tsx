@@ -61,7 +61,7 @@ vi.mock('../hooks/useUpdateWorkspaceSettings', () => ({
 vi.mock('../hooks/useDirtyForm', () => ({
   useDirtyForm: () => undefined,
 }));
-// EnterpriseBadge reads the edition — community so the upsell badge renders.
+// The page reads the edition to show a stored ENFORCE as its effective value.
 vi.mock('@/hooks/useEdition', () => ({
   useEdition: vi.fn(() => ({ edition: 'community', isLoading: false })),
 }));
@@ -86,6 +86,12 @@ describe('WorkspaceAttachmentsPage — override policy (#2014)', () => {
     render(<WorkspaceAttachmentsPage />);
     expect(screen.queryByRole('radio', { name: /Enforce attachments/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Available in TruePPM Enterprise/i })).toBeNull();
+  });
+
+  it('shows a stored ENFORCE as its effective "may narrow or widen" in community (#4398)', () => {
+    mockState.ws = { ...WS, attachmentsOverridePolicy: 'enforce' };
+    render(<WorkspaceAttachmentsPage />);
+    expect(screen.getByRole('radio', { name: /May narrow or widen these types/i })).toBeChecked();
   });
 
   it('renders FieldHelp ⓘ triggers on the attachment fields (web-rule 263 / #2266)', () => {

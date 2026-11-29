@@ -1,5 +1,4 @@
 import { useEdition } from '@/hooks/useEdition';
-import { EnterpriseBadge } from './EnterpriseBadge';
 
 export type OverridePolicyId = 'suggest' | 'inherit' | 'enforce';
 
@@ -7,9 +6,10 @@ export interface OverridePolicyOption {
   id: OverridePolicyId;
   label: string;
   hint: string;
-  /** ENFORCE is a TruePPM Enterprise hard lock (ADR-0107/ADR-0441) — omitted
-   *  in the community edition (rule 231). The server degrades ENFORCE to
-   *  SUGGEST when no enterprise provider is registered. */
+  /** ENFORCE is a TruePPM Enterprise hard lock (ADR-0107/ADR-0441). The option is
+   *  omitted in the community edition and rendered as an ordinary, enabled option in
+   *  the enterprise edition (rules 231/480). The server stores ENFORCE in either
+   *  edition but degrades it to SUGGEST when no enterprise provider is registered. */
   enterprise: boolean;
 }
 
@@ -19,40 +19,39 @@ interface OverridePolicyRadioGroupProps {
   options: readonly OverridePolicyOption[];
   value: OverridePolicyId;
   onChange: (id: OverridePolicyId) => void;
-  /** id of the sr-only hint the disabled (enterprise) option's `aria-describedby` points at. */
-  enforceHintId: string;
-  enforceHintText?: string;
 }
 
 /**
  * Suggest / Inherit / Enforce override-policy radio group, shared by the
- * workspace calendar and methodology settings pages (#3903) — the only two
- * override-policy fields whose ENFORCE option needs the Enterprise upsell
- * badge treatment (every other override policy uses a plain `<select>` via
- * `InheritableSelectField`).
+ * workspace calendar and methodology settings pages (#3903). Every other
+ * override policy uses a plain `<select>` via `InheritableSelectField`.
  *
- * A disabled radio conveys nothing to a screen reader beyond "unavailable" —
- * the visual `EnterpriseBadge` next to the label doesn't reach non-visual
- * users, so the reason is spelled out via the sr-only hint named by
- * `enforceHintId` (accessibility gap fixed here, #1987 / web-rule 265 / #2001).
+ * The control owns the edition split (rule 480): in the community edition the
+ * Enterprise-reserved option is omitted, not rendered disabled with a badge, and
+ * a stored ENFORCE is displayed as SUGGEST, because SUGGEST is its effective value
+ * there. Without that, a workspace that stored ENFORCE (via the API, or before a
+ * downgrade) would render the group with nothing selected. In the enterprise
+ * edition every option renders enabled and the stored value is shown as-is.
  */
 export function OverridePolicyRadioGroup({
   name,
   options,
   value,
   onChange,
-  enforceHintId,
-  enforceHintText = 'Enforce requires TruePPM Enterprise.',
 }: OverridePolicyRadioGroupProps) {
   const { edition } = useEdition();
   // Rule 231: an Enterprise-reserved option has no reachable control in the
   // community edition, so it is omitted rather than rendered disabled with a
-  // badge (#4398). The server degrades a stored ENFORCE to SUGGEST anyway.
-  const visible = options.filter((opt) => !(opt.enterprise && edition === 'community'));
+  // badge (#4398).
+  const community = edition === 'community';
+  const visible = options.filter((opt) => !(opt.enterprise && community));
+  // The server degrades a stored ENFORCE to SUGGEST in community, so show the
+  // effective value rather than an unselected group.
+  const shown: OverridePolicyId = community && value === 'enforce' ? 'suggest' : value;
   return (
     <div className="px-4 py-3 space-y-2">
       {visible.map((opt) => {
-        const checked = value === opt.id;
+        const checked = shown === opt.id;
         return (
           <label
             key={opt.id}
@@ -78,22 +77,14 @@ export function OverridePolicyRadioGroup({
               className="sr-only"
             />
             <span className="flex flex-col">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="text-[13px] font-medium text-neutral-text-primary">
-                  {opt.label}
-                </span>
-                {opt.enterprise && <EnterpriseBadge />}
+              <span className="text-[13px] font-medium text-neutral-text-primary">
+                {opt.label}
               </span>
               <span className="text-[12px] text-neutral-text-secondary">{opt.hint}</span>
             </span>
           </label>
         );
       })}
-      {visible.some((opt) => opt.enterprise) && (
-        <span id={enforceHintId} className="sr-only">
-          {enforceHintText}
-        </span>
-      )}
     </div>
   );
 }

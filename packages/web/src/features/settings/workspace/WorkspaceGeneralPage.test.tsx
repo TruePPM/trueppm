@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { WorkspaceGeneralPage } from './WorkspaceGeneralPage';
 import type { WorkspaceSettings } from '../hooks/useWorkspaceSettings';
+import { useEdition } from '@/hooks/useEdition';
 
 // Mutable so a test can vary the loaded settings (e.g. an empty subdomain on a
 // self-hosted install) without re-mocking the module (#2013). `isError`/`refetch`
@@ -318,6 +319,42 @@ describe('WorkspaceGeneralPage — public-sharing override policy (#2014)', () =
   it('omits the sharing Enforce radio in community (rule 231 / #4398)', () => {
     renderPage();
     expect(screen.queryByRole('radio', { name: /Enforce sharing workspace-wide/i })).toBeNull();
+  });
+});
+
+describe('WorkspaceGeneralPage — a stored ENFORCE with no Enforce option (#4398)', () => {
+  const ALL_ENFORCE = {
+    iterationLabelOverridePolicy: 'enforce',
+    publicSharingOverridePolicy: 'enforce',
+    taskDurationChangePercentOverridePolicy: 'enforce',
+    mcHistoryOverridePolicy: 'enforce',
+  } as const;
+  const MAY_OVERRIDE = [
+    /May override this default/i,
+    /May narrow or widen this default/i,
+    /Programs and projects can choose their own policy\./i,
+    /May override these settings/i,
+  ];
+
+  afterEach(() => {
+    vi.mocked(useEdition).mockReturnValue({ edition: 'community', isLoading: false });
+  });
+
+  it('shows the effective SUGGEST as selected in community, never an empty group', () => {
+    mockState.ws = { ...WS, ...ALL_ENFORCE };
+    renderPage();
+    for (const name of MAY_OVERRIDE) {
+      expect(screen.getByRole('radio', { name })).toBeChecked();
+    }
+  });
+
+  it('does not claim "may override" in enterprise, where ENFORCE is real', () => {
+    vi.mocked(useEdition).mockReturnValue({ edition: 'enterprise', isLoading: false });
+    mockState.ws = { ...WS, ...ALL_ENFORCE };
+    renderPage();
+    for (const name of MAY_OVERRIDE) {
+      expect(screen.getByRole('radio', { name })).not.toBeChecked();
+    }
   });
 });
 

@@ -28,10 +28,14 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const ENTERPRISE = /EnterpriseBadge|Enterprise/;
+const ENTERPRISE = /Enterprise/;
 
 function isElement(n: ts.Node): n is ts.JsxElement | ts.JsxSelfClosingElement {
   return ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n);
+}
+
+function tagName(n: ts.JsxElement | ts.JsxSelfClosingElement): string {
+  return (ts.isJsxElement(n) ? n.openingElement : n).tagName.getText();
 }
 
 function hasDisabledAttr(n: ts.JsxElement | ts.JsxSelfClosingElement): boolean {
@@ -48,29 +52,82 @@ function hasDisabledAttr(n: ts.JsxElement | ts.JsxSelfClosingElement): boolean {
   });
 }
 
+/**
+ * The words a user can see in a subtree: JSX text, string literals (attribute values and
+ * `{'…'}` children) and JSX element names (`EnterpriseBadge`). Comments are trivia in the
+ * TypeScript AST, so walking nodes never visits them; `getText()` would include them, which
+ * is how an earlier version of this gate matched only on explanatory comments (#4398).
+ */
+function visibleWords(root: ts.Node): string {
+  const out: string[] = [];
+  const walkNode = (n: ts.Node) => {
+    if (ts.isJsxText(n)) out.push(n.text);
+    else if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) out.push(n.text);
+    else if (isElement(n)) out.push(tagName(n));
+    ts.forEachChild(n, walkNode);
+  };
+  walkNode(root);
+  return out.join(' ');
+}
+
+/**
+ * The control a disabled element belongs to: the nearest enclosing `<label>` within three
+ * JSX levels (a disabled radio/checkbox sits inside its label), else the element itself.
+ */
+function controlOf(node: ts.JsxElement | ts.JsxSelfClosingElement): ts.JsxElement | ts.JsxSelfClosingElement {
+  let cur: ts.Node = node;
+  for (let depth = 0; depth < 3; depth++) {
+    const parent: ts.Node = cur.parent;
+    if (!ts.isJsxElement(parent)) break;
+    if (tagName(parent) === 'label') return parent;
+    cur = parent;
+  }
+  return node;
+}
+
 export function findDisabledUpsells(source: string, fileName = 'x.tsx'): string[] {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const hits: string[] = [];
+  const hits = new Set<string>();
   const visit = (node: ts.Node) => {
     if (isElement(node) && hasDisabledAttr(node)) {
-      const scope: ts.Node[] = [node];
-      const parent = node.parent;
+      // Scope: the control (its label, if it has one) plus the two element siblings on
+      // each side inside its wrapper — the removed inline-ENFORCE shape was
+      // `<span><label><input disabled/>…</label><EnterpriseBadge/><span>…Enterprise…</span></span>`.
+      const control = controlOf(node);
+      const scope: ts.Node[] = [control];
+      const parent = control.parent;
       if (ts.isJsxElement(parent) || ts.isJsxFragment(parent)) {
         const kids = parent.children.filter(isElement);
-        const i = kids.indexOf(node);
-        if (i > 0) scope.push(kids[i - 1]);
-        if (i >= 0 && i < kids.length - 1) scope.push(kids[i + 1]);
+        const i = kids.indexOf(control);
+        for (let j = Math.max(0, i - 2); j <= Math.min(kids.length - 1, i + 2); j++) {
+          if (j !== i) scope.push(kids[j]);
+        }
       }
-      if (scope.some((s) => ENTERPRISE.test(s.getText(sf)))) {
-        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-        hits.push(`${fileName}:${line + 1}`);
+      if (scope.some((s) => ENTERPRISE.test(visibleWords(s)))) {
+        const { line } = sf.getLineAndCharacterOfPosition(control.getStart(sf));
+        hits.add(`${fileName}:${line + 1}`);
       }
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return hits;
+  return [...hits];
 }
+
+/** Removed inline-ENFORCE shape (origin/main WorkspaceGeneralPage, pre-#4398), comments stripped. */
+const INLINE_ENFORCE_FIXTURE = `const A = () => (
+  <fieldset>
+    <label className="flex"><input type="radio" name="p" checked={a} onChange={f} />May override</label>
+    <span className="inline-flex items-center gap-1.5">
+      <label className="flex cursor-not-allowed">
+        <input type="radio" name="p" checked={b} disabled readOnly aria-describedby="p-enforce-enterprise-hint" />
+        Enforce workspace-wide
+      </label>
+      <EnterpriseBadge />
+      <span id="p-enforce-enterprise-hint" className="sr-only">Enforce workspace-wide requires TruePPM Enterprise.</span>
+    </span>
+  </fieldset>
+);`;
 
 describe('no disabled Enterprise upsell controls outside seams (rules 231/480, #4398)', () => {
   it('detects a disabled control carrying EnterpriseBadge (not vacuous)', () => {
@@ -84,6 +141,40 @@ describe('no disabled Enterprise upsell controls outside seams (rules 231/480, #
       findDisabledUpsells('const A = () => <div><button disabled={false}>Sync</button><EnterpriseBadge /></div>;'),
     ).toHaveLength(0);
     expect(findDisabledUpsells('const A = () => <button disabled>Save</button>;')).toHaveLength(0);
+  });
+
+  it('detects the removed inline-ENFORCE shape with no comment anywhere', () => {
+    expect(INLINE_ENFORCE_FIXTURE).not.toMatch(/\/[*/]/);
+    expect(findDisabledUpsells(INLINE_ENFORCE_FIXTURE)).toHaveLength(1);
+    // Badge alone, or sr-only copy alone, is still enough.
+    expect(
+      findDisabledUpsells(
+        'const A = () => <span><label><input type="radio" disabled />Enforce</label><EnterpriseBadge /></span>;',
+      ),
+    ).toHaveLength(1);
+    expect(
+      findDisabledUpsells(
+        'const A = () => <span><label><input type="radio" disabled />Enforce</label><span className="sr-only">Requires Enterprise.</span></span>;',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('ignores a comment that mentions Enterprise', () => {
+    expect(
+      findDisabledUpsells(`const A = () => (
+        <span>
+          {/* Enterprise registers ENFORCE through its own surface; EnterpriseBadge is not used here. */}
+          <label>
+            <input
+              type="radio"
+              disabled
+              // EnterpriseBadge / Enterprise copy deliberately absent (rule 231).
+            />
+            Locked by your administrator
+          </label>
+        </span>
+      );`),
+    ).toHaveLength(0);
   });
 
   it('has none in src/**/*.tsx outside the seam allowlist', () => {

@@ -131,6 +131,20 @@ describe('WorkspaceMethodologyPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows a stored ENFORCE as its effective Suggest in community, editable and read-only (#4398)', () => {
+    useWorkspaceSettings.mockReturnValue({ data: { ...WS, methodologyOverridePolicy: 'enforce' } });
+    const { unmount } = renderPage();
+    expect(
+      screen.getByRole('radio', { name: /Suggest \(recommended\)/i, checked: true }),
+    ).toBeInTheDocument();
+    unmount();
+    isWorkspaceAdmin.mockReturnValue(false);
+    renderPage();
+    expect(
+      screen.getByRole('img', { name: /Program and project override policy: Suggest/i }),
+    ).toBeInTheDocument();
+  });
+
   // #3314. `RequireWorkspaceAdmin` redirects only on a positively-resolved
   // `false`, so a failed `/auth/me` (`null`) leaves a non-admin on this page.
   // The page must therefore fail closed on its own rather than trusting the guard.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { DangerZoneLink } from '../components/DangerZoneLink';
 import { SettingsPageTitle, FieldRow } from '../SettingsShell';
+import { useEdition } from '@/hooks/useEdition';
 import { FieldHelp } from '@/components/FieldHelp';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings';
@@ -103,6 +104,12 @@ const SELECT_STYLE = {
 
 /** Workspace > General settings page. */
 export function WorkspaceGeneralPage() {
+  // A stored ENFORCE has no option on this page (#4398); in the community edition its
+  // effective value is SUGGEST (the server never enforces the lock without an
+  // enterprise provider), so the "may override" radio reads as selected rather than
+  // leaving the group with nothing checked.
+  const { edition } = useEdition();
+  const enforceReadsAsSuggest = edition === 'community';
   const { data: ws, isLoading, isError, error, refetch } = useWorkspaceSettings();
   const updateSettings = useUpdateWorkspaceSettings();
   const timezoneId = useId();
@@ -609,7 +616,7 @@ export function WorkspaceGeneralPage() {
                 <input
                   type="radio"
                   name="iteration-policy"
-                  checked={iterationLabelPolicy !== 'enforce'}
+                  checked={enforceReadsAsSuggest || iterationLabelPolicy !== 'enforce'}
                   onChange={() => setIterationLabelPolicy('suggest')}
                   className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
                 />
@@ -702,7 +709,7 @@ export function WorkspaceGeneralPage() {
               <input
                 type="radio"
                 name="public-sharing-policy"
-                checked={publicSharingPolicy !== 'enforce'}
+                checked={enforceReadsAsSuggest || publicSharingPolicy !== 'enforce'}
                 onChange={() => setPublicSharingPolicy('suggest')}
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               />{' '}
@@ -912,7 +919,7 @@ export function WorkspaceGeneralPage() {
               <input
                 type="radio"
                 name="duration-change-policy"
-                checked={taskDurationChangePercentOverridePolicy !== 'enforce'}
+                checked={enforceReadsAsSuggest || taskDurationChangePercentOverridePolicy !== 'enforce'}
                 onChange={() => setTaskDurationChangePercentOverridePolicy('suggest')}
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               />
@@ -938,7 +945,7 @@ export function WorkspaceGeneralPage() {
               <input
                 type="radio"
                 name="mc-history-policy"
-                checked={mcHistoryOverridePolicy !== 'enforce'}
+                checked={enforceReadsAsSuggest || mcHistoryOverridePolicy !== 'enforce'}
                 onChange={() => setMcHistoryOverridePolicy('suggest')}
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               />
