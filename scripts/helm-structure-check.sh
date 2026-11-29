@@ -2847,6 +2847,79 @@ pgb_np_off="$(helm template trueppm "$CHART" "${pgb_base[@]}" "${pgb_on[@]}" --s
   | yq 'select(.kind == "NetworkPolicy") | .metadata.name')"
 grep -qx 'trueppm-pgbouncer' <<<"$pgb_np_off" \
   && fail "PgBouncer NetworkPolicy rendered with networkPolicy.enabled=false (#2275)"
+# 4d. Secret contract and admin bootstrap Secret (#3405, #4043, ADR-1531).
+#     The bootstrap password used to live in a per-pod emptyDir file that only
+#     ONE of N api pods held and that a restart lost for good. It now comes from
+#     a Secret; assert the delivery, the upgrade carve-out (never mint a password
+#     for an install whose superuser already exists), the operator override, the
+#     ESO path and its CRD gate, the rollout checksum, and that a fully
+#     externalized release renders no credential at all.
+adm_q() { # <render> <yq expr on the bootstrap init container>
+  yq "select(.kind == \"Deployment\" and .metadata.name == \"trueppm-api\") | .spec.template.spec.initContainers[] | select(.name == \"bootstrap\") | $2" <<<"$1"
+}
+adm_default="$(helm template trueppm "$CHART" --set image.tag=latest)"
+adm_secret="$(yq 'select(.kind == "Secret" and .metadata.name == "trueppm-trueppm-admin-bootstrap") | .stringData.password' <<<"$adm_default" | grep -vx -e '---' -e '' || true)"
+[ "${#adm_secret}" -ge 24 ] \
+  || fail "a fresh install did not render the admin bootstrap Secret with a generated password (got ${#adm_secret} chars) (#4043)"
+[ "$(adm_q "$adm_default" '.env[] | select(.name == "DJANGO_SUPERUSER_PASSWORD") | .valueFrom.secretKeyRef.name')" = "trueppm-trueppm-admin-bootstrap" ] \
+  || fail "the bootstrap init container does not read DJANGO_SUPERUSER_PASSWORD from the admin bootstrap Secret (#4043)"
+[ "$(adm_q "$adm_default" '.env[] | select(.name == "DJANGO_SUPERUSER_PASSWORD") | .valueFrom.secretKeyRef.optional')" = "true" ] \
+  || fail "the chart-owned admin bootstrap Secret ref must be optional: it is legitimately absent on an upgraded pre-0.5 install (#4043)"
+adm_leak="$(yq "select(.kind != \"Secret\") | select(. | tostring | contains(\"$adm_secret\")) | .kind + \"/\" + .metadata.name" <<<"$adm_default" | grep -vx -e '---' -e '' || true)"
+[ -z "$adm_leak" ] || fail "the generated admin password renders outside its Secret, in: $adm_leak (#4043)"
+adm_main="$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[].env[]? | select(.name == "DJANGO_SUPERUSER_PASSWORD") | .name' <<<"$adm_default" | grep -vx -e '---' -e '' || true)"
+[ -z "$adm_main" ] || fail "a long-running container reads DJANGO_SUPERUSER_PASSWORD; only the bootstrap init container may (#4043)"
+
+adm_upgrade="$(helm template trueppm "$CHART" --set image.tag=latest --is-upgrade --set networkPolicy.ingressControllerConfirmed=true)"
+if yq 'select(.kind == "Secret") | .metadata.name' <<<"$adm_upgrade" | grep -qx 'trueppm-trueppm-admin-bootstrap'; then
+  fail "an upgrade with no existing admin bootstrap Secret minted one — that install already has its superuser, so the value would never apply (#4043)"
+fi
+
+adm_own="$(helm template trueppm "$CHART" --set image.tag=latest --set admin.existingSecret=op-admin --set admin.existingSecretKey=pw)"
+if yq 'select(.kind == "Secret") | .metadata.name' <<<"$adm_own" | grep -qx 'trueppm-trueppm-admin-bootstrap'; then
+  fail "admin.existingSecret set, but the chart still rendered its own admin bootstrap Secret (#4043)"
+fi
+[ "$(adm_q "$adm_own" '.env[] | select(.name == "DJANGO_SUPERUSER_PASSWORD") | .valueFrom.secretKeyRef | .name + "/" + .key + "/" + (.optional // false | tostring)')" = "op-admin/pw/false" ] \
+  || fail "admin.existingSecret is not wired as a required secretKeyRef op-admin/pw (#4043)"
+
+# ESO: refused without the CRD, with a message that names the operator.
+eso_args=(--set image.tag=latest --set externalSecrets.enabled=true
+  --set externalSecrets.secretStoreRef.name=vault --set 'externalSecrets.dataFrom[0].extract.key=trueppm/prod')
+if eso_err="$(helm template trueppm "$CHART" "${eso_args[@]}" 2>&1)"; then
+  fail "externalSecrets.enabled rendered on a cluster without the ESO CRD — it must refuse (#3405)"
+fi
+grep -q "External Secrets Operator" <<<"$eso_err" \
+  || fail "the externalSecrets CRD refusal does not name the External Secrets Operator (#3405)"
+eso_render="$(helm template trueppm "$CHART" "${eso_args[@]}" --api-versions external-secrets.io/v1beta1/ExternalSecret --set 'envFrom[0].secretRef.name=extra')"
+eso_target="$(yq 'select(.kind == "ExternalSecret") | .spec.target.name' <<<"$eso_render" | grep -vx -e '---' -e '' || true)"
+[ "$eso_target" = "trueppm-trueppm-app" ] \
+  || fail "ExternalSecret target is '$eso_target', want trueppm-trueppm-app (#3405)"
+eso_first="$(yq 'select(.kind == "Deployment" and (.metadata.name | test("-(api|celery-worker|celery-beat)$"))) | .spec.template.spec | ([.initContainers[]?] + [.containers[]]) | .[] | .envFrom[0].secretRef.name + "," + .envFrom[1].secretRef.name' <<<"$eso_render" | grep -vx -e '---' -e '' | sort -u)"
+[ "$eso_first" = "trueppm-trueppm-app,extra" ] \
+  || fail "every settings-importing container must take envFrom [app Secret, then the operator's list]; got: $eso_first (#3405)"
+
+# Rollout checksum: present on api/worker/beat, stable for identical values,
+# moves when a value landing in the connection Secret moves.
+ck_args=(--set image.tag=latest --set postgresql.auth.password=pw-one --set valkey.auth.password=vk-one)
+ck() { helm template trueppm "$CHART" "$@" | yq 'select(.kind == "Deployment" and (.metadata.name | test("-(api|celery-worker|celery-beat)$"))) | .spec.template.metadata.annotations["checksum/secret"]' | grep -vx -e '---' -e '' | sort -u; }
+ck_a="$(ck "${ck_args[@]}")"; ck_b="$(ck "${ck_args[@]}")"
+ck_c="$(ck --set image.tag=latest --set postgresql.auth.password=pw-two --set valkey.auth.password=vk-one)"
+[ "$(wc -l <<<"$ck_a")" -eq 1 ] && [ "${#ck_a}" -eq 64 ] \
+  || fail "api/worker/beat do not all carry one checksum/secret annotation (got: $ck_a) (#3405)"
+[ "$ck_a" = "$ck_b" ] || fail "checksum/secret differs between two renders of identical explicit values — every GitOps sync would roll the tiers (#3405)"
+[ "$ck_a" != "$ck_c" ] || fail "changing postgresql.auth.password did not change checksum/secret, so the tiers would keep the old credential (#3405)"
+[ "$(helm template trueppm "$CHART" --set image.tag=latest --set podAnnotations.x-reload=yes | yq 'select(.kind == "Deployment" and .metadata.name == "trueppm-api") | .spec.template.metadata.annotations["x-reload"]')" = "yes" ] \
+  || fail "podAnnotations does not reach the api pod template (#3405)"
+
+# A fully externalized release (prod overlay, URLs by reference, the app Secret
+# and the admin password both operator-owned) renders no credential at all: the
+# only Secret left is the connection Secret, and it is empty.
+ext_render="$(url_render --set env.DATABASE_URL.secretKeyRef.name=op-db --set env.DATABASE_URL.secretKeyRef.key=url \
+  --set env.REDIS_URL.secretKeyRef.name=op-cache --set env.REDIS_URL.secretKeyRef.key=cache-url \
+  --set appSecret.existingSecret=op-app --set admin.existingSecret=op-admin)"
+ext_secrets="$(yq 'select(.kind == "Secret") | .metadata.name + "=" + ((.stringData // {}) + (.data // {}) | keys | join(","))' <<<"$ext_render" | grep -vx -e '---' -e '' || true)"
+[ "$ext_secrets" = "trueppm-trueppm-connection=" ] \
+  || fail "a fully externalized release still renders credential material: $ext_secrets (#3405, extends #2810)"
 echo "helm structure check GREEN:"
 echo "  - init order: migrate -> bootstrap"
 echo "  - operator envFrom secret reaches all $env_checked containers that import settings.prod"
@@ -2894,3 +2967,4 @@ echo "  - web readinessProbe.httpGet.path is not '/' (the SPA fallback answers i
 
 echo "  - celery queues (#2276): the default worker consumes --queues=celery,heavy until heavyWorker.enabled splits it (then celery vs heavy, no overlap); the heavy Deployment and the KEDA ScaledObject are absent by default, KEDA needs a redisAddress, and KEDA leaves replicas unset"
 echo "  - pgbouncer (#2275): absent by default; refuses the bundled database and a missing upstream; digest-pinned image, transaction pool_mode, per-connection jit=off; TRUEPPM_DB_TRANSACTION_POOLING set on api/worker/beat only when enabled; no client TLS by default, client_tls_sslmode=require plus the mounted cert/key with pgbouncer.tls.existingSecret; a NetworkPolicy admits only the datastore clients (heavy worker included when enabled) on 6432"
+echo "  - secret contract (#3405, #4043): fresh install renders the admin bootstrap Secret and the bootstrap init container (only) reads it, optional; an upgrade never mints one; admin.existingSecret is a required ref; the generated password renders nowhere else; externalSecrets refuses without the ESO CRD and otherwise targets the app Secret, which leads envFrom on every settings-importing container; checksum/secret is stable, moves with the connection Secret, and podAnnotations reach the pods; a fully externalized release renders no credential"

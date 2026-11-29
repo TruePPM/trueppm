@@ -116,7 +116,7 @@ spec:
           command: ["python", "manage.py", "migrate_locked"]
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          {{- with .Values.envFrom }}
+          {{- with (include "trueppm.envFromList" . | fromYamlArray) }}
           # Required here for the same reason as on the api Deployment: `migrate`
           # imports settings.prod, whose import-time boot guards (#1002, #775) abort
           # before the command runs if SECRET_KEY et al. are absent.
@@ -155,7 +155,7 @@ spec:
             - python manage.py load_sample_project && python manage.py create_demo_share_link
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          {{- with .Values.envFrom }}
+          {{- with (include "trueppm.envFromList" . | fromYamlArray) }}
           envFrom:
             {{- toYaml . | nindent 12 }}
           {{- end }}

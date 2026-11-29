@@ -393,6 +393,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # scoped to the current kubectl context namespace instead of
 # $WALKTHROUGH_NAMESPACE, matching this function's existing callers (install/
 # demo/upgrade legs never switch off the default namespace).
+# LEGACY delivery, used only against a PREVIOUS (pre-#4043) chart's install in
+# the upgrade legs. A HEAD-chart install is checked by check_admin_password_secret.
 check_admin_password() {
   local pw_file pod pw admin_pw holders=0
   # Chart default admin.passwordFile; overridable via $ADMIN_PASSWORD_FILE.
@@ -410,6 +412,37 @@ check_admin_password() {
   [ "$holders" -eq 1 ] \
     || fail "expected exactly one api pod to hold ${pw_file}, found ${holders} — create_admin's bootstrap advisory lock (#4039) is not serializing the replicas, or no pod bootstrapped"
   log "admin password present (${#admin_pw} chars) — bootstrap wrote the shared emptyDir"
+}
+
+# HEAD-chart delivery (#4043): the admin bootstrap Secret.
+check_admin_password_secret() {
+  # #4043: the bootstrap password is delivered through the admin bootstrap Secret,
+  # so one `kubectl get secret` answers regardless of replica count, and NO api pod
+  # holds a file copy (create_admin writes none for a supplied password).
+  local secret="${RELEASE}-trueppm-admin-bootstrap" admin_pw pod pw_file
+  log "reading admin password from Secret/${secret}"
+  admin_pw="$(kubectl get secret "$secret" -o jsonpath='{.data.password}' 2>/dev/null | base64 -d || true)"
+  [ -n "$admin_pw" ] \
+    || fail "Secret/${secret} is missing or has no password key — the admin bootstrap Secret delivery (#4043) did not render"
+  pw_file="${ADMIN_PASSWORD_FILE:-/run/trueppm/admin_password}"
+  for pod in $(kubectl get pods -o name \
+      -l "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=api"); do
+    if kubectl exec "$pod" -c api -- test -e "$pw_file" 2>/dev/null; then
+      fail "${pod} holds ${pw_file} — with the Secret delivery no pod should carry a per-pod copy (#4043)"
+    fi
+  done
+  log "admin password present (${#admin_pw} chars) in Secret/${secret}; no pod holds a file copy"
+}
+
+# After `helm upgrade` from a pre-#4043 chart: the install already has its
+# superuser, so the HEAD chart must NOT mint an admin bootstrap Secret whose value
+# would never be applied (trueppm.adminBootstrapSecretRendered, ADR-1531).
+check_no_admin_secret_on_upgrade() {
+  local secret="${RELEASE}-trueppm-admin-bootstrap"
+  if kubectl get secret "$secret" >/dev/null 2>&1; then
+    fail "helm upgrade from ${PREV_CHART_VERSION:-the previous chart} minted Secret/${secret} — an upgraded install already has its superuser, so that password would never apply (#4043)"
+  fi
+  log "upgrade minted no admin bootstrap Secret (the existing superuser keeps its password)"
 }
 
 # ---- resolve the previous released chart version (upgrade leg only, #3941) -
@@ -876,21 +909,18 @@ PVEOF
 # nobody bootstrapped; two means the lock is not arbitrating and each pod
 # minted its own password (the last save() wins, leaving one file wrong).
 check_admin_password_documented() {
-  local admin_pw pw_file pod pw holders=0
-  pw_file="${ADMIN_PASSWORD_FILE:-/run/trueppm/admin_password}"
-  log "reading admin password with deployment.md's per-pod loop"
-  for pod in $(kubectl get pods -n "$WALKTHROUGH_NAMESPACE" -o name \
-      -l "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=api"); do
-    pw="$(kubectl exec -n "$WALKTHROUGH_NAMESPACE" "$pod" -c api -- cat "$pw_file" 2>/dev/null || true)"
-    if [ -n "$pw" ]; then
-      holders=$((holders + 1))
-      admin_pw="$pw"
-      log "  ${pod} holds ${pw_file}"
-    fi
-  done
-  [ "$holders" -eq 1 ] \
-    || fail "expected exactly one api pod to hold ${pw_file}, found ${holders} — create_admin's bootstrap advisory lock (#4039) is not serializing the replicas, or no pod bootstrapped"
-  log "admin password present (${#admin_pw} chars) on exactly one api pod"
+  # Runs deployment.md's documented retrieval verbatim: one `kubectl get secret`
+  # (#4043). The property #4039 cared about — exactly one valid password at
+  # values-prod.yaml's replicaCount: 2 — now holds by construction: every pod
+  # reads the same Secret, and create_admin's advisory lock still serializes which
+  # pod creates the account.
+  local secret="${RELEASE}-trueppm-admin-bootstrap" admin_pw
+  log "reading admin password with deployment.md's kubectl get secret"
+  admin_pw="$(kubectl get secret "$secret" -n "$WALKTHROUGH_NAMESPACE" \
+      -o jsonpath='{.data.password}' 2>/dev/null | base64 -d || true)"
+  [ -n "$admin_pw" ] \
+    || fail "Secret/${secret} in ${WALKTHROUGH_NAMESPACE} is missing or empty — the documented retrieval does not work (#4043)"
+  log "admin password present (${#admin_pw} chars) in Secret/${secret}"
 }
 
 # ---- beat: pinned singleton, Running, and it STAYS up ----------------------
@@ -2004,17 +2034,19 @@ kubectl get pods -o wide
 log "helm test ${RELEASE}"
 helm test "$RELEASE" --timeout 3m
 
-# ---- 6. admin password retrievable from the shared emptyDir ----------------
-# Upgrade and demo-upgrade legs already ran this (4a-cont. / 4d, above)
-# against the pre-upgrade pod — the only pod create_admin ever wrote it to.
-# See check_admin_password's header comment for why a post-upgrade pod can
-# never pass this check.
+# ---- 6. admin password retrievable from its Secret (#4043) -----------------
+# HEAD-chart installs read it from the admin bootstrap Secret. Upgrade and
+# demo-upgrade legs already read the previous chart's file (4a-cont. / 4d,
+# above); after the upgrade they assert instead that the HEAD chart minted no
+# bootstrap Secret for an install that already has its superuser.
 if [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
-  # deployment.md's documented per-pod loop, plus the exactly-one-holder
-  # assertion — see check_admin_password_documented's own comment.
+  # deployment.md's documented `kubectl get secret` (#4043) — see
+  # check_admin_password_documented's own comment.
   check_admin_password_documented
 elif [ "$DRILL_LEG" != "$LEG_UPGRADE" ] && [ "$DRILL_LEG" != "$LEG_DEMO_UPGRADE" ]; then
-  check_admin_password
+  check_admin_password_secret
+else
+  check_no_admin_secret_on_upgrade
 fi
 
 # ---- 6b. beat: pinned singleton, Running, and it STAYS up (#4027) ----------

@@ -394,6 +394,7 @@ export default defineConfig({
             { slug: "administration/admin-password" },
             { slug: "administration/rbac" },
             { slug: "administration/security" },
+            { slug: "administration/secrets" },
             { slug: "administration/project-settings" },
             { slug: "administration/program-settings" },
             { slug: "administration/management-commands" },

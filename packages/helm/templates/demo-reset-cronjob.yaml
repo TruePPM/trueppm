@@ -87,7 +87,7 @@ spec:
               command: ["python", "manage.py", "migrate_locked"]
               securityContext:
                 {{- toYaml .Values.containerSecurityContext | nindent 16 }}
-              {{- with .Values.envFrom }}
+              {{- with (include "trueppm.envFromList" . | fromYamlArray) }}
               envFrom:
                 {{- toYaml . | nindent 16 }}
               {{- end }}
@@ -120,7 +120,7 @@ spec:
                 - python manage.py load_sample_project && python manage.py create_demo_share_link
               securityContext:
                 {{- toYaml .Values.containerSecurityContext | nindent 16 }}
-              {{- with .Values.envFrom }}
+              {{- with (include "trueppm.envFromList" . | fromYamlArray) }}
               envFrom:
                 {{- toYaml . | nindent 16 }}
               {{- end }}

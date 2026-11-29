@@ -1072,7 +1072,7 @@ note at the top of NOTES.txt for why `helm install --dry-run` cannot test it.
 */}}
 {{- define "trueppm.bootGuardNotice" -}}
 {{- $env := .Values.env | default dict }}
-{{- $envFrom := .Values.envFrom | default list }}
+{{- $envFrom := include "trueppm.envFromList" . | fromYamlArray }}
 {{- $hasEnvFrom := gt (len $envFrom) 0 }}
 {{- $sources := list }}
 {{- range $envFrom }}
@@ -1768,4 +1768,162 @@ zero-tolerance 0 is not clobbered (#4351).
 {{- $s = int64 .old -}}
 {{- end -}}
 {{- $s -}}
+{{- end -}}
+
+{{/*
+=============================================================================
+Application Secret contract (#3405, ADR-1531)
+=============================================================================
+The ONE Secret an operator owns for the keys TruePPM reads and that must not live
+in values: SECRET_KEY, ALLOWED_HOSTS, INTEGRATION_ENCRYPTION_KEY, the optional
+*_FALLBACKS rotation keys, TRUEPPM_S3_*, EMAIL_HOST_PASSWORD, OTEL_EXPORTER_OTLP_HEADERS
+and anything else settings.prod reads from the environment. The full key list is
+administration/secrets.
+
+`appSecret.existingSecret` names it; `externalSecrets.enabled` makes the chart render
+an ExternalSecret that produces it, in which case the name defaults to
+<release>-trueppm-app. Either way it is wired in through envFrom on every container
+that imports settings, ahead of the operator's own `envFrom` list.
+
+Empty output = no contract Secret is configured (the pre-0.5 `envFrom`-only path).
+*/}}
+{{- define "trueppm.appSecretName" -}}
+{{- if .Values.appSecret.existingSecret -}}
+{{- .Values.appSecret.existingSecret -}}
+{{- else if .Values.externalSecrets.enabled -}}
+{{- printf "%s-trueppm-app" .Release.Name -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The effective envFrom list, as YAML, for `fromYamlArray`. The contract Secret comes
+FIRST: Kubernetes resolves a key present in several envFrom sources to the LAST
+source listing it, so an operator's own `envFrom` entry still overrides a contract
+key — the same "your explicit config wins" rule explicit `env:` entries already have
+over every envFrom source. Empty list when neither is set, which every caller guards
+with `with`, so an unconfigured release renders no envFrom at all (unchanged).
+*/}}
+{{- define "trueppm.envFromList" -}}
+{{- $list := list -}}
+{{- with (include "trueppm.appSecretName" .) -}}
+{{- $list = append $list (dict "secretRef" (dict "name" .)) -}}
+{{- end -}}
+{{- range (.Values.envFrom | default list) -}}
+{{- $list = append $list . -}}
+{{- end -}}
+{{- toYaml $list -}}
+{{- end -}}
+
+{{/*
+Pod-template annotations for the tiers that read the chart-owned Secrets: a
+checksum so a Helm-driven change to any value landing in them rolls the pods
+(#3405), plus the operator's `podAnnotations` (where a Reloader annotation goes for
+OUT-OF-BAND rotation — an ExternalSecret refresh changes the Secret, not the
+manifest, so no render-time checksum can see it).
+
+The checksum covers the rendered connection Secret and the ExternalSecret
+manifest. It is a SHA-256 over the whole rendered manifest, so it reveals nothing
+about a high-entropy credential (the chart's generated ones are 32 random
+characters); a pod-spec reader could test guesses at a weak operator-chosen
+password against it, which is one more reason the docs require generated or
+secret-manager values. The admin bootstrap Secret is deliberately excluded: it is
+read only by create_admin on first boot, and rolling every tier because it changed
+would buy nothing.
+
+Under `helm template` with a bundled datastore and no explicit password the
+connection Secret itself regenerates on every render (#3226), so this checksum
+moves on every render too. That is the Secret's existing GitOps caveat surfacing as
+a rollout, not a new one; set the passwords explicitly (deployment.md).
+*/}}
+{{- define "trueppm.podAnnotations" -}}
+{{- $sum := include (print .Template.BasePath "/secret.yaml") . -}}
+{{- if .Values.externalSecrets.enabled -}}
+{{- $sum = print $sum (include (print .Template.BasePath "/external-secret.yaml") .) -}}
+{{- end -}}
+annotations:
+  checksum/secret: {{ $sum | sha256sum }}
+  {{- with .Values.podAnnotations }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+{{- end -}}
+
+{{/*
+Admin bootstrap credential delivery (#4043, ADR-1531).
+
+The bootstrap init container reads DJANGO_SUPERUSER_PASSWORD from a Secret instead
+of minting a password into a per-pod emptyDir file. The Secret is either the
+operator's (`admin.existingSecret`) or a chart-owned <release>-trueppm-admin-bootstrap
+the chart generates once. `kubectl get secret` then works however many replicas run
+and however many pods have restarted.
+
+Generated at RENDER time (lookup + randAlphaNum), not by the pod: that keeps the
+pods free of Kubernetes API credentials (automountServiceAccountToken stays false,
+no Role/RoleBinding), at the cost of the value sitting in Helm release state — the
+same place the generated database password already sits.
+
+Empty output from trueppm.adminBootstrapSecretRendered = do not render the
+chart-owned Secret:
+  - admin.existingSecret is set (the operator owns it); or
+  - admin.bootstrapSecret.enabled is false; or
+  - this is an UPGRADE and no such Secret exists in the cluster. An install that
+    predates 0.5 already has its superuser, so a password minted now would never be
+    applied and would sit in a Secret that reads like the admin's credential. Not
+    minting it is the honest outcome; the pod's secretKeyRef is optional, so it
+    boots either way.
+A Secret that DOES exist is re-rendered with its own value on every upgrade, so the
+credential is stable across `helm upgrade`.
+*/}}
+{{- define "trueppm.adminBootstrapSecretName" -}}
+{{- if .Values.admin.existingSecret -}}
+{{- .Values.admin.existingSecret -}}
+{{- else -}}
+{{- printf "%s-trueppm-admin-bootstrap" .Release.Name -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "trueppm.adminBootstrapSecretKey" -}}
+{{- if .Values.admin.existingSecret -}}
+{{- .Values.admin.existingSecretKey | default "password" -}}
+{{- else -}}
+password
+{{- end -}}
+{{- end -}}
+
+{{- define "trueppm.adminBootstrapSecretRendered" -}}
+{{- if and (not .Values.admin.existingSecret) .Values.admin.bootstrapSecret.enabled -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace (include "trueppm.adminBootstrapSecretName" .) -}}
+{{- if or $existing .Release.IsInstall -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+True when the bootstrap container should read DJANGO_SUPERUSER_PASSWORD from a
+Secret at all: the operator named one, or the chart-owned one is enabled.
+*/}}
+{{- define "trueppm.adminBootstrapSecretWired" -}}
+{{- if or .Values.admin.existingSecret .Values.admin.bootstrapSecret.enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Env for the bootstrap init container. The chart-owned Secret is referenced
+`optional: true` because it is legitimately absent on an upgraded pre-0.5 install
+(see above); create_admin then falls back to generating a password into the file.
+An operator-named Secret is NOT optional: a typo in admin.existingSecret should stop
+the pod with CreateContainerConfigError, not silently mint a password nobody holds.
+*/}}
+{{- define "trueppm.adminBootstrapEnv" -}}
+{{- if include "trueppm.adminBootstrapSecretWired" . -}}
+{{- $name := include "trueppm.adminBootstrapSecretName" . -}}
+{{- $key := include "trueppm.adminBootstrapSecretKey" . -}}
+- name: DJANGO_SUPERUSER_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ $name | quote }}
+      key: {{ $key | quote }}
+      {{- if not .Values.admin.existingSecret }}
+      optional: true
+      {{- end }}
+- name: TRUEPPM_ADMIN_PASSWORD_HINT
+  value: {{ printf "kubectl get secret %s -n %s -o jsonpath='{.data.%s}' | base64 -d" $name .Release.Namespace $key | quote }}
+{{- end -}}
 {{- end -}}

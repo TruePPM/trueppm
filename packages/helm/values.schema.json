@@ -1089,6 +1089,50 @@
         }
       }
     },
+    "appSecret": {
+      "description": "The one operator-owned application Secret (#3405, ADR-1531), wired into every settings-importing container through envFrom ahead of the envFrom list.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": { "type": "string" }
+      }
+    },
+    "externalSecrets": {
+      "description": "Render an External Secrets Operator ExternalSecret that produces the application Secret (#3405). Requires the ESO CRDs.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "apiVersion": { "type": "string", "pattern": "^external-secrets\\.io/v[0-9a-z]+$" },
+        "refreshInterval": { "type": "string" },
+        "secretStoreRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "kind": { "type": "string", "enum": ["SecretStore", "ClusterSecretStore"] }
+          }
+        },
+        "creationPolicy": { "type": "string", "enum": ["Owner", "Orphan", "Merge", "None"] },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["secretKey", "remoteRef"],
+            "properties": {
+              "secretKey": { "type": "string", "minLength": 1 },
+              "remoteRef": { "type": "object" }
+            }
+          }
+        },
+        "dataFrom": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "podAnnotations": {
+      "description": "Extra pod-template annotations on the api, Celery worker(s) and beat, e.g. a Reloader annotation for out-of-band Secret rotation (#3405).",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
     "persistence": {
       "description": "Persistent storage the application itself writes to. Distinct from backup.persistence, which is the backup job's output volume.",
       "type": "object",
@@ -1513,7 +1557,20 @@
         },
         "promoteExisting": {
           "type": "boolean"
-        }
+        },
+        "bootstrapSecret": {
+          "description": "Chart-owned <release>-trueppm-admin-bootstrap Secret carrying the generated bootstrap password (#4043, ADR-1531).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" }
+          }
+        },
+        "existingSecret": {
+          "description": "Operator-owned Secret holding the bootstrap admin password. Overrides bootstrapSecret (#4043).",
+          "type": "string"
+        },
+        "existingSecretKey": { "type": "string", "minLength": 1 }
       }
     },
     "demo": {

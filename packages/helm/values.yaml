@@ -1567,6 +1567,60 @@ env:
 #         name: trueppm-env
 envFrom: []
 
+# The application Secret contract (#3405, ADR-1531, administration/secrets).
+# ONE Secret you own, holding every key TruePPM reads that must not sit in values:
+# SECRET_KEY, ALLOWED_HOSTS, INTEGRATION_ENCRYPTION_KEY, the optional *_FALLBACKS
+# rotation keys, TRUEPPM_S3_ACCESS_KEY_ID / TRUEPPM_S3_SECRET_ACCESS_KEY,
+# EMAIL_HOST_PASSWORD, OTEL_EXPORTER_OTLP_HEADERS. Naming it here wires it into the
+# api, its init containers, the Celery worker(s), beat, and the demo jobs, ahead of
+# `envFrom` above, so a key in your own envFrom entry still wins.
+#
+# This is the same mechanism as listing the Secret under envFrom; the difference is
+# that it is one named value, it survives a values file that replaces envFrom, and
+# it is the Secret externalSecrets below produces.
+appSecret:
+  # Name of an existing Secret in the release namespace. Empty = none (envFrom only).
+  # With externalSecrets.enabled and this empty, the name is <release>-trueppm-app.
+  existingSecret: ""
+
+# Render an External Secrets Operator ExternalSecret that PRODUCES the application
+# Secret (#3405). Vault, AWS Secrets Manager, GCP Secret Manager and Azure Key Vault
+# all sit behind ESO, so one template covers them. Requires the ESO CRDs: the render
+# fails with a message naming ESO when the cluster does not serve the apiVersion.
+# For `helm template`, pass --api-versions external-secrets.io/v1beta1/ExternalSecret.
+externalSecrets:
+  enabled: false
+  apiVersion: external-secrets.io/v1beta1
+  # How often ESO re-reads the backend and rewrites the Secret. A rewrite does NOT
+  # restart pods; see podAnnotations below.
+  refreshInterval: 1h
+  secretStoreRef:
+    # A SecretStore (namespaced) or ClusterSecretStore you have already created.
+    name: ""
+    kind: SecretStore
+  creationPolicy: Owner
+  # Per-key mapping, rendered verbatim as spec.data. Example:
+  #   data:
+  #     - secretKey: SECRET_KEY
+  #       remoteRef: {key: trueppm/prod, property: secret_key}
+  #     - secretKey: ALLOWED_HOSTS
+  #       remoteRef: {key: trueppm/prod, property: allowed_hosts}
+  #     - secretKey: INTEGRATION_ENCRYPTION_KEY
+  #       remoteRef: {key: trueppm/prod, property: integration_encryption_key}
+  data: []
+  # Bulk mapping, rendered verbatim as spec.dataFrom (e.g. `- extract: {key: trueppm/prod}`
+  # when the backend entry's property names already match the contract keys).
+  dataFrom: []
+
+# Extra annotations on the api, Celery worker(s) and beat pod templates. The chart
+# already adds `checksum/secret`, so a Helm-driven change to the connection Secret
+# rolls those tiers. A Secret rotated OUT OF BAND (an ExternalSecret refresh, Vault
+# Agent, `kubectl apply`) is invisible to Helm; to roll on that, run Stakater
+# Reloader and add its annotation here, e.g.
+#   podAnnotations:
+#     secret.reloader.stakater.com/reload: "trueppm-app"
+podAnnotations: {}
+
 # Persistent storage the APPLICATION writes to (#3184). Distinct from
 # backup.persistence further down, which is the backup CronJob's output volume.
 persistence:
@@ -1973,14 +2027,31 @@ backup:
       memory: 512Mi
 
 # Admin bootstrap settings.
-# The bootstrap init container runs `create_admin` once on first deploy and
-# writes the one-time password to passwordFile (emptyDir, 0o600).
-# Retrieve it with: kubectl exec <api-pod> -- cat /run/trueppm/admin_password
+# The bootstrap init container runs `create_admin` once on first deploy, using
+# the password in the admin bootstrap Secret (see bootstrapSecret below).
+# Retrieve it with:
+#   kubectl get secret <release>-trueppm-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d
 # https://docs.trueppm.com/administration/admin-password/
 admin:
   # Path inside the container where the one-time password is written.
   # Must match the emptyDir mountPath in the deployment template.
   passwordFile: /run/trueppm/admin_password
+  # Bootstrap password delivery (#4043, ADR-1531). The bootstrap init container
+  # reads DJANGO_SUPERUSER_PASSWORD from a Secret, so the password is retrievable
+  # with one `kubectl get secret` however many api replicas run, and create_admin
+  # writes no per-pod file. passwordFile above is then only the fallback.
+  bootstrapSecret:
+    # Render <release>-trueppm-admin-bootstrap with a generated password on
+    # INSTALL (kept on later upgrades, never minted on an upgrade of an install
+    # that predates it). Ignored when existingSecret is set. Render-only GitOps
+    # (Argo CD, `helm template`) regenerates it on every sync — set
+    # existingSecret, or false, there.
+    enabled: true
+  # Use your own Secret instead (e.g. one an ExternalSecret produces). Must exist
+  # before the first api pod starts; a missing one fails the pod rather than
+  # minting a password nobody holds.
+  existingSecret: ""
+  existingSecretKey: password
   # Admin email address. SET THIS. Left empty the bootstrap falls back to
   # admin@example.com — an RFC 2606 reserved domain that cannot receive mail, so
   # password reset for the root account will not work and you will be recovering
