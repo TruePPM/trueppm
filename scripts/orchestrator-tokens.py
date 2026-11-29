@@ -43,7 +43,11 @@ Output: `orchestrator-tokens: <N>` on stdout; the breakdown, skip counts and one
         `orchestrator-tokens: model <id> <N>` line per model on stderr.
 Exit:   0 measured; a transcript read successfully with no orchestrator message in the window
         prints `orchestrator-tokens: 0` (a measured 0: the orchestrator may genuinely have been idle
-        while subagents ran, #4918), with a note on stderr - 1 unused - 2 usage error or unreadable input
+        while subagents ran, #4918), with a note on stderr - 1 unused - 2 usage error, unreadable input,
+        or a transcript that opened but cannot be measured (#5217): no line that parses as a JSON
+        object (zero bytes, whitespace only, only a truncated line), or no usage in the window and
+        any malformed line. That is never the measured 0: exit 2 prints no ledger line, so a
+        consumer tells "read and empty" (exit 0, `orchestrator-tokens: 0`) from "unmeasured" (exit 2)
         - 3 the cost ledger is off or its setting is unreadable (nothing read, nothing printed)
 """
 
@@ -64,6 +68,7 @@ from transcript_usage import (  # noqa: E402,F401
     default_projects_dir,
     measure_detail,
     parse_time,
+    unmeasured,
     usage_of,
 )
 
@@ -186,6 +191,15 @@ def run(argv, out=sys.stdout, err=sys.stderr, enabled=ledger_enabled):
             "orchestrator-tokens: model %s %d" % (model, sum(per_model[model])),
             file=err,
         )
+    if unmeasured(stats):
+        # #5217 (visiban#2810): opened but not measured. Exit 2 like an unreadable file, never the
+        # measured 0 below: a damaged transcript's "no usage" would make a partial cost read as whole.
+        print(
+            "ERROR: the orchestrator window could not be measured: the transcript holds no parseable "
+            "entry, or it holds malformed lines and no usage in the window",
+            file=err,
+        )
+        return 2
     if stats["messages"] == 0:
         print(
             "note: no orchestrator usage in the window (measured 0); check --since/--until if that is unexpected",
@@ -333,12 +347,45 @@ def _self_test_cases(tmp, lines, check):
         rc == 0 and out.strip().endswith(" 3344"),
         repr(out),
     )
-    rc, out, err = call(path, "--since", "2027-01-01T00:00:00Z")
+    # The fixture holds malformed lines, so an empty window of IT is unmeasured (#5217); a clean
+    # transcript's empty window is the measured 0 of #4918.
+    clean = os.path.join(tmp, "clean.jsonl")
+    with open(clean, "w", encoding="utf-8") as f:
+        f.write(lines[0] + "\n")
+    rc, out, err = call(clean, "--since", "2027-01-01T00:00:00Z")
     check(
         "empty window is a measured 0 (exit 0, orchestrator-tokens: 0), never a missing line",
         rc == 0 and out == "orchestrator-tokens: 0\n" and "measured 0" in err,
         repr((rc, out)),
     )
+    rc, out, err = call(path, "--since", "2027-01-01T00:00:00Z")
+    check(
+        "#5217: no usage in the window plus a malformed line is unmeasured (exit 2), not a measured 0",
+        rc == 2
+        and out == ""
+        and "could not be measured" in err
+        and "measured 0" not in err,
+        repr((rc, out, err)),
+    )
+    for label, text in (
+        ("a transcript of only a truncated line", '{"type": "assistant", "timest'),
+        ("a zero-byte transcript", ""),
+        ("a whitespace-only transcript", " \n\n\t\n"),
+        ("a transcript of only non-object JSON lines", '[1, 2]\n"text"\n'),
+    ):
+        bad = os.path.join(tmp, "unmeasured-5217.jsonl")
+        with open(bad, "w", encoding="utf-8") as f:
+            f.write(text)
+        rc, out, err = call(bad, *win)
+        check(
+            "#5217: %s is unmeasured (exit 2): no ledger line, never a measured 0"
+            % label,
+            rc == 2
+            and out == ""
+            and "could not be measured" in err
+            and "measured 0" not in err,
+            repr((rc, out, err)),
+        )
     for name, args in [
         ("unreadable file", (os.path.join(tmp, "missing.jsonl"),)),
         (

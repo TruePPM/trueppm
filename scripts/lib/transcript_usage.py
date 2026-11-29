@@ -127,6 +127,7 @@ def modifier_of(entry):
 
 def _new_stats():
     return {
+        "parsed": 0,
         "messages": 0,
         "malformed": 0,
         "sidechain": 0,
@@ -134,6 +135,20 @@ def _new_stats():
         "outside": 0,
         "empty": 0,
     }
+
+
+def unmeasured(stats):
+    """True when a transcript that OPENED must still count as not read (#5217, port of visiban#2810).
+
+    It holds no line that parses as a JSON object (zero bytes, whitespace only, only a truncated
+    line), or it yielded no usage in the window while holding a malformed line. Either way "no
+    usage" is not a measurement, so it must never become the measured 0 of an idle orchestrator
+    (#4918): that 0 would make a partial cost read as a whole one.
+
+    Limits: a file cut cleanly at a line boundary before the window cannot be told apart from a
+    real empty window. A partly damaged transcript (good and bad lines, with usage in the window)
+    and a damaged subagent transcript still price as whole (visiban#2811)."""
+    return stats["parsed"] == 0 or (stats["messages"] == 0 and stats["malformed"] > 0)
 
 
 def _collect(lines, since, until, side, stats, by_id, anon):
@@ -149,7 +164,11 @@ def _collect(lines, since, until, side, stats, by_id, anon):
         ):  # deep nesting raises RecursionError, not ValueError
             stats["malformed"] += 1
             continue
-        if not isinstance(entry, dict) or entry.get("type") != "assistant":
+        if not isinstance(entry, dict):
+            continue
+        # Read by unmeasured(): a file with no parseable entry is not a measurement.
+        stats["parsed"] += 1
+        if entry.get("type") != "assistant":
             continue
         got = usage_of(entry)
         if got is None:
