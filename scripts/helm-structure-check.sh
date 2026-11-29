@@ -2327,21 +2327,22 @@ repl_np_ports="$(yq eval 'select(.kind == "NetworkPolicy" and .metadata.name == 
 # passed for the wrong reasons: replicas=2 and quorum=1 trip schema minimums, and
 # an external-Sentinel case that also sets valkey.enabled=false trips the first
 # refusal instead of the mutual-exclusion one. Assert the message text.
-while IFS='|' read -r want_msg bad; do
+# The patterns are EREs: a schema refusal is worded by the Helm release, not the
+# chart. CI's 3.14 prints "valkey.replication.replicas: Must be greater than or
+# equal to 3", newer releases "at '/valkey/replication/replicas': minimum: ...".
+while IFS='~' read -r want_msg bad; do
   [ -n "$want_msg" ] || continue
   # shellcheck disable=SC2086
   bad_out="$(helm template trueppm "$CHART" --set image.tag=latest --set valkey.replication.enabled=true $bad 2>&1 >/dev/null)" \
     && fail "valkey.replication.enabled rendered with '$bad' — it must refuse (#3404)"
-  case "$bad_out" in
-    *"$want_msg"*) ;;
-    *) fail "valkey.replication '$bad' was refused, but not with '$want_msg' — wrong guard fired (#3404): $bad_out" ;;
-  esac
+  grep -qE -- "$want_msg" <<<"$bad_out" \
+    || fail "valkey.replication '$bad' was refused, but not with '$want_msg' — wrong guard fired (#3404): $bad_out"
 done <<'BADEOF'
-/valkey/replication/replicas': minimum|--set valkey.replication.replicas=2
-/valkey/replication/quorum': minimum|--set valkey.replication.quorum=1
-strict majority|--set valkey.replication.replicas=5 --set valkey.replication.quorum=2
-valkey.enabled is false|--set valkey.enabled=false --set env.REDIS_URL=redis://x:6379
-valkey.sentinel.enabled are both true|--set valkey.sentinel.enabled=true --set valkey.sentinel.nodes=a:26379 --set valkey.sentinel.masterName=m
+valkey\.replication\.replicas: Must be greater than|/valkey/replication/replicas': minimum~--set valkey.replication.replicas=2
+valkey\.replication\.quorum: Must be greater than|/valkey/replication/quorum': minimum~--set valkey.replication.quorum=1
+strict majority~--set valkey.replication.replicas=5 --set valkey.replication.quorum=2
+valkey.enabled is false~--set valkey.enabled=false --set env.REDIS_URL=redis://x:6379
+valkey.sentinel.enabled are both true~--set valkey.sentinel.enabled=true --set valkey.sentinel.nodes=a:26379 --set valkey.sentinel.masterName=m
 BADEOF
 # Default stays the single-node pod: same Service name, no Sentinel env.
 default_render="$(helm template trueppm "$CHART" --set image.tag=latest)"
