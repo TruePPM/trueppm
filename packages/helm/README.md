@@ -435,8 +435,10 @@ through Helm at all.
 
 ### Recommended: a Secret you manage
 
-Create the Secret out of band (or with external-secrets / sealed-secrets), then
-point the chart at it. Helm never sees the URL, so it is absent from your values
+Create the Secret out of band (or with external-secrets / sealed-secrets; from 0.5
+the chart can render the `ExternalSecret` for you, see
+[Secrets on Kubernetes](https://trueppm.com/administration/secrets/)), then point
+the chart at it. Helm never sees the URL, so it is absent from your values
 file, your shell history, and the Helm release Secret:
 
 ```bash

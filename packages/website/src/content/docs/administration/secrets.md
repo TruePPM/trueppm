@@ -11,6 +11,12 @@ The `appSecret`, `externalSecrets` and `podAnnotations` values, the
 [#4043](https://gitlab.com/trueppm/trueppm/-/issues/4043)). In the current
 release you list your Secret under `envFrom`, write any `ExternalSecret` yourself,
 and restart the Deployments by hand after changing a Secret.
+
+Under render-only GitOps (Argo CD, Flux template mode), the 0.5 admin bootstrap
+Secret will be re-minted on every sync, and only the first boot applies a value:
+after the next sync it will hold a password that does not match the admin
+account. Set `admin.existingSecret` (or `admin.bootstrapSecret.enabled: false`)
+there; see [below](#the-admin-bootstrap-secret).
 :::
 
 The chart reads secrets from two places, and only one of them is yours:
@@ -146,3 +152,19 @@ The one-time admin password is in its own chart-owned Secret,
 because only the first boot reads it and changing it must not roll every tier.
 [Admin password setup](/administration/admin-password/#kubernetes--helm) covers
 how to retrieve it, delete it, or replace it with your own (`admin.existingSecret`).
+
+**Render-only GitOps (Argo CD, Flux template mode, `helm template`).** The chart
+generates the bootstrap password at render time and reads it back with `lookup`,
+which a renderer cannot do. Each sync therefore mints a new value, and
+`create_admin` applies a value only while no superuser exists, so after the first
+sync the Secret holds a password that does not match the admin account. Under
+Argo CD or Flux, set `admin.existingSecret` to a Secret you own (an
+`ExternalSecret` works), or set `admin.bootstrapSecret.enabled: false`.
+
+**`admin.existingSecret` is permanent.** Every API pod's `bootstrap` init container
+carries a required `secretKeyRef` to it for as long as the value is set. The Secret
+and its `admin.existingSecretKey` key must keep existing for the life of the
+release: delete it, or rotate to a Secret without that key, and every new API pod
+(a rollout, a reschedule, a scale-up) fails with `CreateContainerConfigError`.
+Changing the value inside it is harmless after first boot. To drop the dependency,
+unset `admin.existingSecret` in a `helm upgrade`.

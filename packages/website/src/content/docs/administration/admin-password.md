@@ -25,17 +25,18 @@ The api container runs `create_admin` automatically on startup (both in `docker 
 
 ## Retrieve the first-run password
 
-:::danger[Retrieve it on the first rollout, or it is gone for good]
+:::danger[The password is handed over once — read it before that copy is gone]
 `create_admin` is a hard no-op once any superuser exists — it prints
 `Admin user already exists — skipping bootstrap.` and returns without writing
-anything. So the password file is written **once**, and where it is written
+anything. So the password is delivered **once**, and where that copy lives
 decides whether you get a second chance:
 
 | Path | Where it lands | Survives a restart? |
 |---|---|---|
 | `docker compose` (dev) | `/tmp/trueppm_admin_password` inside the `api` container | **No** — a recreated container has an empty `/tmp`. |
 | `docker-compose.prod.yml` | `/run/trueppm/admin_password` on the **named `admin_password` volume**, shared by `api-init` and `api` | Yes, until you `docker compose down -v`. |
-| Helm | The `<release>-trueppm-admin-bootstrap` **Secret** (key `password`) | Yes, until you delete the Secret. |
+| Helm (current release) | `/run/trueppm/admin_password` on a per-pod `emptyDir`, on exactly **one** API pod | **No** — a restart or reschedule of that pod loses it. |
+| Helm, from 0.5 (ships in 0.5) | The `<release>-trueppm-admin-bootstrap` **Secret** (key `password`) | Will survive, until you delete the Secret. Under render-only GitOps the Secret will be re-minted and stop matching; see [Kubernetes / Helm](#kubernetes--helm). |
 
 If you have already lost it, do not go looking: reset it with
 [`changepassword`](#rotate-the-password-after-first-run).
@@ -62,6 +63,13 @@ on a per-pod `emptyDir`, on exactly one of the API pods, and a restart of that p
 loses it: read it with
 `kubectl exec -n <namespace> <pod> -c api -- cat /run/trueppm/admin_password`
 against each API pod in turn.
+
+From 0.5, **render-only GitOps** (Argo CD, Flux's helm-controller in template mode,
+`helm template | kubectl apply`) will need `admin.existingSecret`. A renderer cannot
+read the generated Secret back, so each sync will mint a new value, and only the
+first boot applies one: after the next sync the Secret will hold a password that
+does not match the admin account. Under Argo CD or Flux, set `admin.existingSecret`
+(or `admin.bootstrapSecret.enabled: false`).
 :::
 
 On a fresh install the chart generates the password into a Secret named
@@ -89,7 +97,16 @@ kubectl delete secret <release>-trueppm-admin-bootstrap -n <namespace>
 
 A later `helm upgrade` does not recreate it. `helm uninstall` leaves it in
 place (`helm.sh/resource-policy: keep`), so a reinstall against the same database
-keeps showing the password the database actually holds.
+keeps showing the password the database actually holds — **as long as the Secret
+still exists**.
+
+**Reinstalling over a kept database after you deleted the Secret.** A new
+`helm install` cannot tell that the database already has its admin, so it mints a
+fresh Secret, and `create_admin` skips the bootstrap because a superuser exists.
+If the admin account already exists, this password was not applied: sign in with
+the password the account already has, or reset it with
+[`changepassword`](#rotate-the-password-after-first-run). `helm install` prints the
+same warning.
 
 **Bring your own Secret.** To choose the password yourself, or to have an
 ExternalSecret produce it, point the chart at a Secret you own. It must exist
@@ -102,7 +119,17 @@ admin:
   existingSecretKey: password       # the key that holds the password
 ```
 
-**Render-only GitOps (Argo CD, `helm template`).** A renderer has no cluster to
+That Secret is a **permanent dependency of the release**, not a one-time input.
+Every API pod's `bootstrap` init container carries a required reference to it, for
+as long as `admin.existingSecret` is set. Keep the Secret, and that key, for the
+life of the release: if you delete it, or rotate it to a Secret without that key,
+every new API pod (a rollout, a reschedule, a scale-up) fails with
+`CreateContainerConfigError`. Changing the value in it is harmless — `create_admin`
+applies it only while no superuser exists — so after first sign-in you may leave
+any placeholder value there. To drop the dependency, unset `admin.existingSecret`
+in a `helm upgrade`.
+
+**Render-only GitOps (Argo CD, Flux, `helm template`).** A renderer has no cluster to
 read the existing Secret back from, so every sync generates a new value. The
 first boot applies one value, and every sync after that rewrites the Secret
 with a password that does not match the account. Set `admin.existingSecret`, or
@@ -110,8 +137,10 @@ with a password that does not match the account. Set `admin.existingSecret`, or
 as the [generated datastore passwords](/administration/deployment/).
 
 **Upgrading from before 0.5.** The install already has its superuser, so the
-chart does not create the Secret on upgrade. The existing password stays as it
-is.
+chart does not create the Secret on upgrade, and `helm upgrade` prints the old
+retrieval path instead of a `kubectl get secret` command. The existing password
+stays as it is; if the original pod's file is gone, reset it with
+[`changepassword`](#rotate-the-password-after-first-run).
 
 **Get the Deployment name right.** The chart's `fullname` helper yields
 `<release>-trueppm-api`, not `<release>-api` — unless the release name already
