@@ -1112,7 +1112,12 @@ Fix it without reinstalling — create the Secret, then `helm upgrade` to refere
     --from-literal=TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true
 
   helm upgrade {{ .Release.Name }} <chart> -n {{ .Release.Namespace }} \
-    --reuse-values --set 'envFrom[0].secretRef.name=trueppm-env'
+    --reuse-values --set appSecret.existingSecret=trueppm-env
+
+appSecret.existingSecret is the chart's one application Secret contract (it reaches
+every container that imports settings). A raw `--set 'envFrom[0].secretRef.name=...'`
+also works, but envFrom is a list that another values file REPLACES wholesale.
+Full key list: administration/secrets in the docs.
 
 TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true keeps task attachments on the pod's
 ephemeral disk — they are LOST on restart. For durable attachments set
@@ -1902,6 +1907,73 @@ Secret at all: the operator named one, or the chart-owned one is enabled.
 */}}
 {{- define "trueppm.adminBootstrapSecretWired" -}}
 {{- if or .Values.admin.existingSecret .Values.admin.bootstrapSecret.enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Post-install admin-password notice (#4043), a helper for the same reason as
+trueppm.bootGuardNotice: helm-structure-check.sh renders it offline.
+
+It keys on what the chart actually RENDERED, not on trueppm.adminBootstrapSecretWired:
+on an upgraded pre-0.5 install the bootstrap Secret is wired (optional ref) but
+deliberately not rendered, and telling that operator to `kubectl get secret` a
+Secret that does not exist is the bug this branch fixes. Four cases:
+  - admin.existingSecret: the operator's Secret, a permanent dependency;
+  - chart-owned Secret rendered: the retrieval command. On an INSTALL the chart
+    cannot tell a fresh database from a kept one (uninstall + reinstall after the
+    Secret was deleted), so it says the password applies only if no admin exists;
+  - wired but not rendered: an upgrade of an install that predates the Secret;
+  - disabled: the per-pod file.
+*/}}
+{{- define "trueppm.adminPasswordNotice" -}}
+{{- $ns := .Release.Namespace -}}
+{{- $name := include "trueppm.adminBootstrapSecretName" . -}}
+{{- $key := include "trueppm.adminBootstrapSecretKey" . -}}
+{{- $file := .Values.admin.passwordFile | default "/run/trueppm/admin_password" -}}
+{{- if .Values.admin.existingSecret }}
+The admin password comes from your Secret {{ $name }} (key {{ $key }}). It is
+applied only while no superuser exists. Every api pod's bootstrap init container
+requires that Secret and key for the life of the release: deleting it, or rotating
+to a Secret without that key, fails new api pods with CreateContainerConfigError.
+{{- else if include "trueppm.adminBootstrapSecretRendered" . }}
+Retrieve the one-time admin password from its Secret (#4043). It is the same on
+every api replica and survives pod restarts:
+
+  kubectl get secret {{ $name }} -n {{ $ns }} \
+    -o jsonpath='{.data.{{ $key }}}' | base64 -d; echo
+{{- if .Release.IsInstall }}
+
+If the admin account already exists, this password was not applied: the
+bootstrap runs only while no superuser exists, so a reinstall over a database
+that kept its admin (after the Secret was deleted) mints a value nothing uses.
+Sign in with the existing password, or reset it with `manage.py changepassword`.
+Under render-only GitOps (Argo CD, Flux template mode) every sync mints a new
+value that will not match the account; set admin.existingSecret there.
+{{- end }}
+
+After you sign in and change the password, delete the Secret
+(`kubectl delete secret {{ $name }} -n {{ $ns }}`); a later upgrade does not
+recreate it.
+{{- else if include "trueppm.adminBootstrapSecretWired" . }}
+This install predates the admin bootstrap Secret, so none was created and
+`kubectl get secret {{ $name }}` will find nothing. The superuser keeps the
+password it already has. It was delivered once, at first install, in
+{{ $file }} on one api pod; an upgrade replaces the pods, so that copy is
+gone. If you no longer have it, reset it:
+
+  kubectl exec -n {{ $ns }} deploy/{{ include "trueppm.fullname" . }}-api -c api \
+    -- python manage.py changepassword <admin-username>
+{{- else }}
+Retrieve the one-time admin password. With admin.bootstrapSecret.enabled=false the
+bootstrap init container writes it on exactly ONE api pod (whichever bootstrapped
+first), so check each pod rather than `deployment/...`, which picks an arbitrary one:
+
+  for pod in $(kubectl get pods -n {{ $ns }} -o name \
+      -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=api); do
+    kubectl exec -n {{ $ns }} "$pod" -c api \
+      -- cat {{ $file }} 2>/dev/null \
+      && echo "(from $pod)"
+  done
+{{- end }}
 {{- end -}}
 
 {{/*

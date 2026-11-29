@@ -15,31 +15,7 @@ TruePPM {{ .Chart.AppVersion }} — release {{ .Release.Name }} in namespace {{ 
 Watch the rollout:
 
   kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }} -w
-
-{{- if include "trueppm.adminBootstrapSecretWired" . }}
-Retrieve the one-time admin password from its Secret (#4043). It is the same on
-every api replica and survives pod restarts:
-
-  kubectl get secret {{ include "trueppm.adminBootstrapSecretName" . }} -n {{ .Release.Namespace }} \
-    -o jsonpath='{.data.{{ include "trueppm.adminBootstrapSecretKey" . }}}' | base64 -d; echo
-
-It is applied only while no superuser exists. After you sign in and change the
-password{{ if not .Values.admin.existingSecret }}, delete the Secret
-(`kubectl delete secret {{ include "trueppm.adminBootstrapSecretName" . }} -n {{ .Release.Namespace }}`); a later
-upgrade does not recreate it{{ end }}. An install upgraded from before 0.5 has no such
-Secret and keeps the password it already has.
-{{- else }}
-Retrieve the one-time admin password. With admin.bootstrapSecret.enabled=false the
-bootstrap init container writes it on exactly ONE api pod (whichever bootstrapped
-first), so check each pod rather than `deployment/...`, which picks an arbitrary one:
-
-  for pod in $(kubectl get pods -n {{ .Release.Namespace }} -o name \
-      -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=api); do
-    kubectl exec -n {{ .Release.Namespace }} "$pod" -c api \
-      -- cat {{ .Values.admin.passwordFile | default "/run/trueppm/admin_password" }} 2>/dev/null \
-      && echo "(from $pod)"
-  done
-{{- end }}
+{{ include "trueppm.adminPasswordNotice" . }}
 {{- if not .Values.admin.email }}
 
 !! admin.email was not set, so the bootstrap superuser is admin@example.com.

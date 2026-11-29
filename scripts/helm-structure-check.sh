@@ -2920,6 +2920,53 @@ ext_render="$(url_render --set env.DATABASE_URL.secretKeyRef.name=op-db --set en
 ext_secrets="$(yq 'select(.kind == "Secret") | .metadata.name + "=" + ((.stringData // {}) + (.data // {}) | keys | join(","))' <<<"$ext_render" | grep -vx -e '---' -e '' || true)"
 [ "$ext_secrets" = "trueppm-trueppm-connection=" ] \
   || fail "a fully externalized release still renders credential material: $ext_secrets (#3405, extends #2810)"
+
+# NOTES admin-password notice (#4043). It must key on whether the chart RENDERED
+# the bootstrap Secret, not on whether it is wired: on an upgraded pre-0.5
+# install the Secret is wired (optional ref) but deliberately not rendered, and
+# telling that operator to `kubectl get secret` it sends them after a Secret that
+# does not exist. `--is-upgrade` with no cluster is exactly that render: `lookup`
+# finds no Secret and Release.IsInstall is false.
+grep -q 'trueppm.adminPasswordNotice' "$CHART/templates/NOTES.txt" \
+  || fail "NOTES.txt does not include the trueppm.adminPasswordNotice helper (#4043)"
+cat > "$PROBE_DIR/chart/templates/zz-admin-notice-probe.yaml" <<'ADMPROBE'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: admin-notice-probe
+data:
+  notice: |
+{{ include "trueppm.adminPasswordNotice" . | indent 4 }}
+ADMPROBE
+cp "$CHART/templates/_helpers.tpl" "$PROBE_DIR/chart/templates/_helpers.tpl"
+adm_notice() {
+  helm template trueppm "$PROBE_DIR/chart" --set image.tag=latest "$@" \
+    --show-only templates/zz-admin-notice-probe.yaml 2>&1
+}
+adm_n_install="$(adm_notice)"
+grep -q 'kubectl get secret trueppm-trueppm-admin-bootstrap' <<<"$adm_n_install" \
+  || fail "NOTES on a fresh install does not print the kubectl get secret retrieval for the admin bootstrap Secret (#4043)"
+grep -q 'If the admin account already exists, this password was not applied' <<<"$adm_n_install" \
+  || fail "NOTES on an install does not warn that a reinstall over a kept database mints a password that never applies (#4043)"
+adm_n_upgrade="$(adm_notice --is-upgrade --set networkPolicy.ingressControllerConfirmed=true)"
+if grep -q 'jsonpath=' <<<"$adm_n_upgrade"; then
+  fail "NOTES on an upgrade that rendered no admin bootstrap Secret still tells the operator to read it with kubectl get secret (#4043)"
+fi
+grep -q 'predates the admin bootstrap Secret' <<<"$adm_n_upgrade" \
+  && grep -q 'changepassword' <<<"$adm_n_upgrade" \
+  || fail "NOTES on an upgraded pre-0.5 install does not say no Secret was created and how to reset the existing password (#4043)"
+if grep -q 'this password was not applied' <<<"$adm_n_upgrade"; then
+  fail "NOTES prints the install-only reinstall warning on an upgrade (#4043)"
+fi
+grep -q 'CreateContainerConfigError' <<<"$(adm_notice --set admin.existingSecret=op-admin)" \
+  || fail "NOTES with admin.existingSecret does not say the Secret is a permanent dependency of every api pod (#4043)"
+grep -q 'cat /run/trueppm/admin_password' <<<"$(adm_notice --set admin.bootstrapSecret.enabled=false)" \
+  || fail "NOTES with admin.bootstrapSecret.enabled=false does not print the per-pod file retrieval (#4043)"
+# The boot-guard remediation teaches the contract key, not only a raw envFrom list.
+grep -q 'appSecret.existingSecret=trueppm-env' <<<"$(notes)" \
+  || fail "the boot-guard NOTES remediation does not name appSecret.existingSecret (#3405)"
+grep -q 'Secret/op-app' <<<"$(notes --set appSecret.existingSecret=op-app)" \
+  || fail "the boot-guard NOTES does not list appSecret.existingSecret among the sources it trusts (#3405)"
 echo "helm structure check GREEN:"
 echo "  - init order: migrate -> bootstrap"
 echo "  - operator envFrom secret reaches all $env_checked containers that import settings.prod"
@@ -2967,4 +3014,4 @@ echo "  - web readinessProbe.httpGet.path is not '/' (the SPA fallback answers i
 
 echo "  - celery queues (#2276): the default worker consumes --queues=celery,heavy until heavyWorker.enabled splits it (then celery vs heavy, no overlap); the heavy Deployment and the KEDA ScaledObject are absent by default, KEDA needs a redisAddress, and KEDA leaves replicas unset"
 echo "  - pgbouncer (#2275): absent by default; refuses the bundled database and a missing upstream; digest-pinned image, transaction pool_mode, per-connection jit=off; TRUEPPM_DB_TRANSACTION_POOLING set on api/worker/beat only when enabled; no client TLS by default, client_tls_sslmode=require plus the mounted cert/key with pgbouncer.tls.existingSecret; a NetworkPolicy admits only the datastore clients (heavy worker included when enabled) on 6432"
-echo "  - secret contract (#3405, #4043): fresh install renders the admin bootstrap Secret and the bootstrap init container (only) reads it, optional; an upgrade never mints one; admin.existingSecret is a required ref; the generated password renders nowhere else; externalSecrets refuses without the ESO CRD and otherwise targets the app Secret, which leads envFrom on every settings-importing container; checksum/secret is stable, moves with the connection Secret, and podAnnotations reach the pods; a fully externalized release renders no credential"
+echo "  - secret contract (#3405, #4043): fresh install renders the admin bootstrap Secret and the bootstrap init container (only) reads it, optional; an upgrade never mints one; admin.existingSecret is a required ref; the generated password renders nowhere else; externalSecrets refuses without the ESO CRD and otherwise targets the app Secret, which leads envFrom on every settings-importing container; checksum/secret is stable, moves with the connection Secret, and podAnnotations reach the pods; a fully externalized release renders no credential; NOTES keys the admin notice on the RENDERED Secret (install: kubectl get secret + reinstall warning; --is-upgrade: no Secret, changepassword), names the existingSecret dependency, and the boot guard teaches appSecret.existingSecret"

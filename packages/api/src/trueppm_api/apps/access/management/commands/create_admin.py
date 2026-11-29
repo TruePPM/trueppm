@@ -29,46 +29,30 @@ Concurrency
 The Helm chart runs this as a **per-pod** ``bootstrap`` init container, so at
 ``replicaCount >= 2`` several pods run it against one database at once. Without
 arbitration, every pod passes the "no superuser" check before any of them
-commits, each mints its own password and writes it to its own pod-local file,
-and the last ``save()`` wins — leaving the other pods holding a password that
-does not work, with nothing to tell the operator which file is real (#4039).
-The check-and-create therefore runs under a transaction-scoped PostgreSQL
-advisory lock: the first pod creates the admin, the others block until it
-commits and then see the superuser and skip. Exactly one pod ever holds the
-password file.
+commits, and the last ``save()`` wins. With a generated password that left the
+other pods holding a password that did not work (#4039); with a supplied one it
+still means several pods each believe they created the account. The
+check-and-create therefore runs under a transaction-scoped PostgreSQL advisory
+lock: the first pod creates the admin, the others block until it commits and
+then see the superuser and skip. Exactly one pod reports the create.
 
 Credential delivery
 -------------------
-The password is written to a file (default ``/tmp/trueppm_admin_password``)
-with atomic 0o600 permissions so it never appears in container log aggregators
-(CloudWatch, Datadog, etc.).  Override the path via the
-``TRUEPPM_ADMIN_PASSWORD_FILE`` environment variable.  If the file write fails
-the password falls back to management-command stdout *only* — it is never
-passed to ``logger.*`` which would forward it to log aggregators.
+Two paths, chosen by whether ``DJANGO_SUPERUSER_PASSWORD`` is set:
 
-Environment variables
----------------------
-``DJANGO_SUPERUSER_EMAIL``
-    Admin email address (default: ``admin@example.com``).
-
-    The default is an RFC 2606 reserved domain, chosen so it can never be
-    delivered to. It used to be ``admin@trueppm.com`` — a domain the *vendor*
-    owns and the operator does not, which put every un-overridden install's
-    root account at an address its owner could not receive password-reset mail
-    at, and someone else could (#3175). Always set this explicitly.
-``DJANGO_SUPERUSER_USERNAME``
-    Admin username; defaults to the local part of the email.
-``DJANGO_SUPERUSER_PASSWORD``
-    Explicit password.  When omitted a secure random password is generated
-    via :func:`secrets.token_urlsafe`.
-``TRUEPPM_ADMIN_PROMOTE_EXISTING``
-    Set to ``1``/``true``/``yes`` to allow promoting an existing non-superuser account
-    that holds ``DJANGO_SUPERUSER_EMAIL`` (default: refuse). Promotion revokes the
-    account's personal access tokens, refresh tokens, durable grants, and SSO links.
-
-``TRUEPPM_ADMIN_PASSWORD_FILE`` environment variable.  If the file write fails
-the password falls back to management-command stdout *only* — it is never
-passed to ``logger.*`` which would forward it to log aggregators.
+* **Supplied** (the Helm chart's default from 0.5, which reads it from the admin
+  bootstrap Secret, #4043): the account gets that password and nothing is
+  written anywhere. The banner prints ``TRUEPPM_ADMIN_PASSWORD_HINT`` (a
+  retrieval command, never the value) so the operator knows where it lives.
+* **Generated** (no variable, e.g. Docker Compose, an upgraded pre-0.5 Helm
+  install, or ``admin.bootstrapSecret.enabled=false``): the password is written
+  to a file (default ``/tmp/trueppm_admin_password``; override with
+  ``TRUEPPM_ADMIN_PASSWORD_FILE``) with atomic 0o600 permissions so it never
+  appears in container log aggregators (CloudWatch, Datadog, etc.). Under Helm
+  that file is on one pod's ``emptyDir``, so it lives on whichever pod
+  bootstrapped and is lost when that pod restarts. If the file write fails the
+  password falls back to management-command stdout *only* — it is never passed
+  to ``logger.*`` which would forward it to log aggregators.
 
 Environment variables
 ---------------------
@@ -86,7 +70,10 @@ Environment variables
     Explicit password.  When omitted a secure random password is generated
     via :func:`secrets.token_urlsafe`.  A supplied password is not written to
     the password file: whoever supplied it already holds it.  The Helm chart
-    sets this from the admin bootstrap Secret (#4043).
+    sets this from the admin bootstrap Secret (#4043).  It is applied only by
+    the run that creates or promotes the superuser; once one exists, a later
+    boot with a different value changes nothing, so a Secret re-minted after
+    that point does not match the account.
 ``TRUEPPM_ADMIN_PASSWORD_HINT``
     Optional retrieval instruction printed in place of the file path when the
     password was supplied (the chart sets the ``kubectl get secret`` command).

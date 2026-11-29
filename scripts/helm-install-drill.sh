@@ -389,7 +389,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # writes the file; `.items[0]` picks whichever pod the API server happens to
 # list first, which is frequently a loser and reads as "create_admin did not
 # write it" on a bootstrap that in fact succeeded (#4226). Same
-# exactly-one-holder assertion as check_admin_password_documented, just
+# exactly-one-holder assertion check_admin_password_documented used to make, just
 # scoped to the current kubectl context namespace instead of
 # $WALKTHROUGH_NAMESPACE, matching this function's existing callers (install/
 # demo/upgrade legs never switch off the default namespace).
@@ -900,27 +900,79 @@ spec:
 PVEOF
 }
 
-# ---- walkthrough: admin password via deployment.md's documented loop ------
-# Runs deployment.md's "Post-install" loop verbatim: check every api pod of the
-# release for the password file. Then asserts the property #4039 fixed — at
-# values-prod.yaml's replicaCount: 2, EXACTLY ONE pod holds the file. create_admin
-# serializes the bootstrap on a PostgreSQL advisory lock, so the first pod
-# creates the admin and every other pod sees it and skips. Zero files means
-# nobody bootstrapped; two means the lock is not arbitrating and each pod
-# minted its own password (the last save() wins, leaving one file wrong).
+# ---- walkthrough: admin password via deployment.md's documented retrieval --
+# Runs deployment.md's documented retrieval verbatim: one `kubectl get secret`
+# (#4043). Reading a non-empty value proves only that the Secret rendered, not
+# that it is the account's password: create_admin applies DJANGO_SUPERUSER_PASSWORD
+# only on the boot that creates the superuser, so a Secret re-minted after that
+# (a render-only GitOps sync, a reinstall over a kept database) reads fine and
+# logs in to nothing. So this also checks the value against the account.
+#
+# Why check_password in-pod and not an HTTP POST to /api/v1/auth/token/: the slim
+# api image has no curl, an in-pod request to 127.0.0.1 is rejected by
+# ALLOWED_HOSTS unless the drill forges a Host header, and the token view's
+# per-account throttle is shared state another check could trip. check_password
+# against the stored hash is the exact comparison the token view makes, without
+# those three ways to fail for a reason unrelated to the Secret. The password is
+# passed on stdin, never argv, so it does not land in the pod's process list.
+#
+# Advisory-lock signal (#4039). The old per-pod-file assertion ("exactly one pod
+# holds the file") doubled as live evidence that create_admin's advisory lock
+# serialized the replicas. With a supplied password there is no file, so the
+# signal is now the bootstrap init container's own log: the banner
+# "Created admin:" is printed only by the run that created the account, so more
+# than one api pod printing it means two pods each passed the "no superuser"
+# check — the lock is not arbitrating. Exactly one superuser is asserted too.
+# ZERO banners is logged, not failed: init-container logs live and die with the
+# pod, so if the creating pod was evicted or rescheduled before this point its
+# evidence is gone and every surviving pod truthfully says it skipped. Failing
+# on zero would make this check flake on node pressure, which is not what it
+# measures; failing on two cannot flake, because no healthy run prints it twice.
 check_admin_password_documented() {
-  # Runs deployment.md's documented retrieval verbatim: one `kubectl get secret`
-  # (#4043). The property #4039 cared about — exactly one valid password at
-  # values-prod.yaml's replicaCount: 2 — now holds by construction: every pod
-  # reads the same Secret, and create_admin's advisory lock still serializes which
-  # pod creates the account.
-  local secret="${RELEASE}-trueppm-admin-bootstrap" admin_pw
+  local secret="${RELEASE}-trueppm-admin-bootstrap" admin_pw api_pod verdict pod created=0 holders=""
   log "reading admin password with deployment.md's kubectl get secret"
   admin_pw="$(kubectl get secret "$secret" -n "$WALKTHROUGH_NAMESPACE" \
       -o jsonpath='{.data.password}' 2>/dev/null | base64 -d || true)"
   [ -n "$admin_pw" ] \
     || fail "Secret/${secret} in ${WALKTHROUGH_NAMESPACE} is missing or empty — the documented retrieval does not work (#4043)"
   log "admin password present (${#admin_pw} chars) in Secret/${secret}"
+
+  api_pod="$(kubectl get pod -n "$WALKTHROUGH_NAMESPACE" \
+      -l "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=api" \
+      -o jsonpath="$JSONPATH_FIRST_NAME" 2>/dev/null || true)"
+  [ -n "$api_pod" ] || fail "no api pod in ${WALKTHROUGH_NAMESPACE} to check the admin password against"
+  verdict="$(printf '%s' "$admin_pw" | kubectl exec -i -n "$WALKTHROUGH_NAMESPACE" "$api_pod" -c api -- \
+      python manage.py shell -c '
+import sys
+from django.contrib.auth import get_user_model
+U = get_user_model()
+pw = sys.stdin.read()
+supers = list(U.objects.filter(is_superuser=True))
+ok = len(supers) == 1 and supers[0].is_active and supers[0].check_password(pw)
+print("superusers=%d login=%s" % (len(supers), "ok" if ok else "refused"))
+' 2>&1 | tail -n 1 || true)"
+  case "$verdict" in
+    "superusers=1 login=ok") ;;
+    superusers=1\ *) fail "the password in Secret/${secret} does not log in to the superuser (${verdict}) — create_admin applied a different value, or the Secret was re-minted after the account was created (#4043)" ;;
+    superusers=*) fail "expected exactly one superuser after a fresh install, got: ${verdict} (#4039)" ;;
+    *) fail "could not check the admin password in ${api_pod}: ${verdict}" ;;
+  esac
+  log "the password in Secret/${secret} logs in to the only superuser"
+
+  for pod in $(kubectl get pods -n "$WALKTHROUGH_NAMESPACE" -o name \
+      -l "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=api"); do
+    if kubectl logs -n "$WALKTHROUGH_NAMESPACE" "$pod" -c bootstrap 2>/dev/null | grep -q "Created admin:"; then
+      created=$((created + 1))
+      holders="${holders} ${pod}"
+    fi
+  done
+  [ "$created" -le 1 ] \
+    || fail "${created} api pods report creating the superuser (${holders# }) — create_admin's bootstrap advisory lock (#4039) is not serializing the replicas"
+  if [ "$created" -eq 1 ]; then
+    log "exactly one api pod created the superuser (${holders# }); the others skipped (#4039)"
+  else
+    log "no surviving api pod's bootstrap log carries the create banner — the creating pod was replaced, so its evidence is gone (not a failure, see comment)"
+  fi
 }
 
 # ---- beat: pinned singleton, Running, and it STAYS up ----------------------
@@ -2576,7 +2628,7 @@ fi
 if [ "$DRILL_LEG" = "$LEG_UPGRADE" ]; then
   log "HELM UPGRADE DRILL GREEN — ${PREV_CHART_VERSION} -> HEAD upgraded cleanly at replicaCount=2 (#4353); admin retrievable (pre-upgrade pod, #3964), NetworkPolicy transition guard refused then passed (#4000), admin denied at edge, worker pinned+Ready+serving, guards fail closed"
 elif [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
-  log "HELM WALKTHROUGH DRILL GREEN (#4027) — named namespace, values-prod.yaml, managed PostgreSQL (TLS, sslmode=require) + Valkey reached via env.*.secretKeyRef all boot per deployment.md; admin retrievable via the documented kubectl exec command, admin denied at edge, worker+beat pinned/Ready/serving, guards fail closed"
+  log "HELM WALKTHROUGH DRILL GREEN (#4027) — named namespace, values-prod.yaml, managed PostgreSQL (TLS, sslmode=require) + Valkey reached via env.*.secretKeyRef all boot per deployment.md; admin password read via the documented kubectl get secret and checked against the only superuser (#4043, #4039), admin denied at edge, worker+beat pinned/Ready/serving, guards fail closed"
 elif [ "$DRILL_LEG" = "demo" ]; then
   log "HELM DEMO DRILL GREEN — values-demo.yaml boots, seed hook completed, served assets verified (#4338), allowlist matrix holds (200 on /, /share/*, /api/v1/share/*; 404 elsewhere incl. admin/projects/auth/users/ws/schema; 403 demo_read_only on writes; traversal/double-slash variants 404; case variants fall to the SPA), per-visitor throttle buckets distinct (#4017), admin retrievable, worker pinned+Ready+serving, guards fail closed"
 elif [ "$DRILL_LEG" = "$LEG_DEMO_UPGRADE" ]; then
