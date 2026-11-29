@@ -88,6 +88,12 @@ operator does it), and what the clients are given to connect with.
   answers slowly for a name that has vanished, a Sentinel can enter TILT mode and delay
   the failover. CoreDNS answers NXDOMAIN for a deleted headless-Service pod at once, so
   the stock Kubernetes case is fast; the kind drill is what will confirm it.
+- **Harder.** A cold start needs pod 0. If every Sentinel restarts while pod 0 is
+  unavailable (a lost node holding its `ReadWriteOnce` volume), the discovery script
+  falls back to pod 0 and no Sentinel has seen a replica to promote, so the tier stays
+  down until pod 0 returns. The fallback is left as is on purpose: promoting another
+  pod from a restarted Sentinel with no peer view risks two primaries. The kind drill
+  (#3404) must cover this case.
 - **Harder.** The KEDA queue-depth scaler for the heavy worker takes a single
   `address`, so it still points at one node in this mode.
 - **Not changed.** Cluster mode stays unsupported (four databases). The `REDIS_URL`

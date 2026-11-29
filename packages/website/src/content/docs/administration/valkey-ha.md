@@ -278,6 +278,14 @@ valkey:
   primary acknowledged just before it died can be lost; for the broker, that is
   a task enqueued in that window. It is single-cluster HA. Surviving the loss of
   the cluster or the region is out of scope.
+- **Known limitation: a cold start needs pod 0.** If every Sentinel restarts while
+  pod 0 (`<release>-valkey-0`) is unavailable, for example a lost node that its
+  `ReadWriteOnce` volume is pinned to, the tier stays down until pod 0 returns. A
+  restarted Sentinel with no peers to ask falls back to pod 0, and none of them
+  has seen a replica to promote. This is deliberate: a smarter fallback that
+  promotes another pod risks two primaries. Losing one pod at a time, which the
+  PodDisruptionBudget allows, is not affected; losing all Sentinels at once is.
+  The kind drill #3404 requires must cover this case.
 - **Not combinable** with `valkey.enabled: false` or with the external
   `valkey.sentinel` block; the render fails and names the conflict.
 - **KEDA.** `heavyWorker.keda.redisAddress` still takes one host, so the
@@ -290,28 +298,38 @@ single-pod bundled Valkey is a data-discarding change. The single pod
 (`<release>-valkey-primary`, with its Service) is no longer rendered, and the new
 StatefulSet `<release>-valkey` gets fresh PVCs. Plan for it:
 
-1. **Drain the queues first.** Stop new work and let the workers empty the broker,
-   then scale the workers and beat down so nothing is enqueued during the switch:
+1. **Drain the queues first.** Stop new work (for example, put the ingress in
+   maintenance) and leave the workers running until the broker is empty:
 
    ```bash
    kubectl -n <ns> exec <release>-valkey-primary-0 -- sh -c \
      'valkey-cli -a "$VALKEY_PASSWORD" --no-auth-warning llen celery'   # repeat per queue until 0
-   kubectl -n <ns> scale deploy --replicas=0 \
-     -l 'app.kubernetes.io/instance=<release>,app.kubernetes.io/component in (celery-worker,celery-beat)'
    ```
 
+   Do not scale the Deployments by hand to keep them down: the worker replica
+   counts come from the chart's values (`replicas.worker`, `replicaCount`,
+   `heavyWorker.replicas`), so the `helm upgrade` in step 3 restores them itself
+   and would start workers against the new, empty Valkey before you are ready.
 2. **Know what is lost.** The old AOF is not carried over. Any task still queued,
    the throttle counters, cached values and Channels group state vanish. Clients
    reconnect on their own; the database is untouched.
-3. **Upgrade.**
+3. **Upgrade, holding the workers at zero for the switch.** Set the worker counts
+   to 0 in the same upgrade, then restore them once the StatefulSet is ready:
 
    ```bash
-   helm upgrade <release> <chart> -n <ns> --reuse-values --set valkey.replication.enabled=true
+   helm upgrade <release> <chart> -n <ns> --reuse-values \
+     --set valkey.replication.enabled=true --set replicas.worker=0 \
+     --set heavyWorker.replicas=0        # only if heavyWorker.enabled
    kubectl -n <ns> rollout status sts/<release>-valkey
+   helm upgrade <release> <chart> -n <ns> --reuse-values \
+     --set replicas.worker=<previous value, or "" to follow replicaCount> \
+     --set heavyWorker.replicas=<previous value>
    ```
 
-   Scale the worker Deployments back up if you scaled them in step 1 (an upgrade
-   re-applies the chart's own replica counts).
+   The Celery Beat pod is a pinned singleton and keeps running; anything it
+   enqueues while the new Valkey comes up is covered by the outbox drains. If the
+   workers are owned by an HPA or KEDA, the autoscaler, not these values, sets
+   their count.
 4. **Delete the orphaned PVC.** Helm does not remove StatefulSet volume claims, so
    the old data volume stays behind and keeps billing:
 
@@ -383,6 +401,7 @@ precisely, because it is a deliberate design choice rather than an accident:
 | **Async (Celery broker)** | **Halted.** New tasks cannot be enqueued and queued work is not processed; drains (CPM recalculation, imports, webhooks, notification email) stall until Valkey returns. |
 | **Cache** | Cold on recovery. Throttle counters reset, and in-flight SSO logins fail and must be retried — the PKCE verifier and nonce live in the cache. |
 | **Primary lost, Sentinel fails over** (Sentinel topologies only) | **A short blip, then recovery with no restart.** Until a quorum of Sentinels agrees the primary is down (`downAfterMilliseconds`, 5 s by default, plus the election), writes fail and `/readyz` can report not-ready. Once a replica is promoted, every client finds it through the Sentinels. WebSockets reconnect. Writes the old primary acknowledged but had not yet replicated are lost, including any Celery task enqueued in that window. |
+| **Cold start of every Sentinel while pod 0 is unavailable** (in-cluster replication) | **Tier stays down until pod 0 returns.** The restarted Sentinels fall back to pod 0 and no replica has been seen to promote, so the behavior is the single-pod outage above. Not covered by the failover path; see the known limitation under [In-cluster replicated Valkey](#in-cluster-replicated-valkey). |
 
 **Queued work is delayed, not lost.** The Celery queue is not the record of what
 needs doing — PostgreSQL is. Fourteen outbox drains run every 30 seconds and

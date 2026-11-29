@@ -464,8 +464,27 @@ existingClaim is not ours to police and cannot be read at render time.
 {{- if .Values.persistence.media.enabled -}}
 {{- $media := .Values.persistence.media -}}
 {{- if and (not $media.existingClaim) (ne $media.accessMode "ReadWriteMany") -}}
-{{- if or (gt (int .Values.replicaCount) 1) .Values.autoscaling.enabled -}}
-{{- fail (printf "persistence.media.accessMode is %q with more than one API replica (replicaCount=%d, autoscaling.enabled=%t). A ReadWriteOnce claim binds to one node, so an upload accepted by one API pod is a 404 from every other one. Use accessMode: ReadWriteMany, or put attachments on object storage (TRUEPPM_DEFAULT_FILE_STORAGE + TRUEPPM_S3_BUCKET_NAME) and set persistence.media.enabled=false." $media.accessMode (int .Values.replicaCount) .Values.autoscaling.enabled) -}}
+{{- /*
+Every pod that mounts the media claim counts, not just the API: the light worker
+mounts it too (#3184), at replicas.worker when set, and so does the heavy worker
+when enabled (KEDA owns its count, so its ceiling is maxReplicaCount). The widest
+tier decides, and the message names it.
+*/ -}}
+{{- $tier := "" -}}
+{{- $count := int .Values.replicaCount -}}
+{{- if gt $count 1 -}}{{- $tier = "API (replicaCount)" -}}{{- end -}}
+{{- $wr := .Values.replicas.worker -}}
+{{- $workerCount := int .Values.replicaCount -}}
+{{- if not (or (kindIs "invalid" $wr) (and (kindIs "string" $wr) (eq $wr ""))) -}}{{- $workerCount = int $wr -}}{{- end -}}
+{{- if gt $workerCount $count -}}{{- $count = $workerCount -}}{{- $tier = "worker (replicas.worker)" -}}{{- end -}}
+{{- if .Values.heavyWorker.enabled -}}
+{{- $heavy := int .Values.heavyWorker.replicas -}}
+{{- if .Values.heavyWorker.keda.enabled -}}{{- $heavy = int .Values.heavyWorker.keda.maxReplicaCount -}}{{- end -}}
+{{- if gt $heavy $count -}}{{- $count = $heavy -}}{{- $tier = "heavy worker (heavyWorker.replicas / keda.maxReplicaCount)" -}}{{- end -}}
+{{- end -}}
+{{- if or (gt $count 1) .Values.autoscaling.enabled -}}
+{{- if eq $tier "" -}}{{- $tier = "API (autoscaling.enabled)" -}}{{- end -}}
+{{- fail (printf "persistence.media.accessMode is %q with more than one pod mounting the media claim: the %s tier runs %d (autoscaling.enabled=%t). A ReadWriteOnce claim binds to one node, so an upload accepted by one pod is a 404 from every other one, and replicas on other nodes cannot mount it at all. Use accessMode: ReadWriteMany, or put attachments on object storage (TRUEPPM_DEFAULT_FILE_STORAGE + TRUEPPM_S3_BUCKET_NAME) and set persistence.media.enabled=false." $media.accessMode $tier $count .Values.autoscaling.enabled) -}}
 {{- end -}}
 {{- end -}}
 - name: media

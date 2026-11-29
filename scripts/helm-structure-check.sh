@@ -1454,6 +1454,26 @@ if helm template trueppm "$CHART" --set image.tag=latest \
      --set replicaCount=2 >/dev/null 2>&1; then
   fail "a ReadWriteOnce media claim rendered alongside replicaCount=2 — an upload accepted by one api pod would 404 from the other (#3184)"
 fi
+# The guard counts every pod that mounts the claim, not just the API (#4092): the
+# light worker (replicas.worker) and the heavy worker mount it too. Each refusal
+# asserts the message names the tier that exceeded 1, so a refusal from some
+# other guard cannot satisfy it.
+media_rwo=(--set image.tag=latest --set persistence.media.enabled=true --set persistence.media.accessMode=ReadWriteOnce --set replicaCount=1)
+media_err="$(helm template trueppm "$CHART" "${media_rwo[@]}" --set replicas.worker=3 2>&1 >/dev/null || true)"
+case "$media_err" in
+  *"the worker (replicas.worker) tier runs 3"*) ;;
+  *) fail "replicas.worker=3 with a ReadWriteOnce media claim was not refused with the worker-tier message (#4092): $media_err" ;;
+esac
+media_err="$(helm template trueppm "$CHART" "${media_rwo[@]}" --set heavyWorker.enabled=true --set heavyWorker.replicas=2 2>&1 >/dev/null || true)"
+case "$media_err" in
+  *"the heavy worker"*"tier runs 2"*) ;;
+  *) fail "heavyWorker.replicas=2 with a ReadWriteOnce media claim was not refused with the heavy-worker message (#4092): $media_err" ;;
+esac
+helm template trueppm "$CHART" "${media_rwo[@]}" --set replicas.worker=1 --set heavyWorker.enabled=true --set heavyWorker.replicas=1 >/dev/null 2>&1 \
+  || fail "a ReadWriteOnce media claim with every tier at 1 replica was refused (#4092)"
+helm template trueppm "$CHART" "${media_rwo[@]}" --set persistence.media.accessMode=ReadWriteMany \
+  --set replicas.worker=3 --set heavyWorker.enabled=true --set heavyWorker.replicas=2 >/dev/null 2>&1 \
+  || fail "a ReadWriteMany media claim with several worker replicas was refused (#4092)"
 # N+3. A backup must have somewhere durable to land (#3185).
 #      backup.enabled with no destination rendered a CronJob whose `backups`
 #      volume was an emptyDir: the Job dumped, exited 0, the artifact died with
@@ -2291,14 +2311,26 @@ repl_pdb="$(yq eval 'select(.kind == "PodDisruptionBudget" and .metadata.name ==
 repl_np_ports="$(yq eval 'select(.kind == "NetworkPolicy" and .metadata.name == "trueppm-valkey") | [.spec.egress[].ports[].port] | join(",")' - <<<"$repl_render" | grep -v '^---$' | grep -v '^$')"
 [ "$repl_np_ports" = "53,53,6379,26379" ] \
   || fail "replicated Valkey NetworkPolicy egress ports are '$repl_np_ports', want DNS plus 6379/26379 to peers only (#3404)"
-for bad in "--set valkey.replication.replicas=2" "--set valkey.replication.quorum=1" \
-  "--set valkey.enabled=false --set env.REDIS_URL=redis://x:6379" \
-  "--set valkey.enabled=false --set valkey.sentinel.enabled=true --set valkey.sentinel.nodes=a:26379 --set valkey.sentinel.masterName=m"; do
+# Each refusal must come from the guard it is named for. A bare "did it fail"
+# passed for the wrong reasons: replicas=2 and quorum=1 trip schema minimums, and
+# an external-Sentinel case that also sets valkey.enabled=false trips the first
+# refusal instead of the mutual-exclusion one. Assert the message text.
+while IFS='|' read -r want_msg bad; do
+  [ -n "$want_msg" ] || continue
   # shellcheck disable=SC2086
-  if helm template trueppm "$CHART" --set image.tag=latest --set valkey.replication.enabled=true $bad >/dev/null 2>&1; then
-    fail "valkey.replication.enabled rendered with '$bad' — it must refuse (#3404)"
-  fi
-done
+  bad_out="$(helm template trueppm "$CHART" --set image.tag=latest --set valkey.replication.enabled=true $bad 2>&1 >/dev/null)" \
+    && fail "valkey.replication.enabled rendered with '$bad' — it must refuse (#3404)"
+  case "$bad_out" in
+    *"$want_msg"*) ;;
+    *) fail "valkey.replication '$bad' was refused, but not with '$want_msg' — wrong guard fired (#3404): $bad_out" ;;
+  esac
+done <<'BADEOF'
+/valkey/replication/replicas': minimum|--set valkey.replication.replicas=2
+/valkey/replication/quorum': minimum|--set valkey.replication.quorum=1
+strict majority|--set valkey.replication.replicas=5 --set valkey.replication.quorum=2
+valkey.enabled is false|--set valkey.enabled=false --set env.REDIS_URL=redis://x:6379
+valkey.sentinel.enabled are both true|--set valkey.sentinel.enabled=true --set valkey.sentinel.nodes=a:26379 --set valkey.sentinel.masterName=m
+BADEOF
 # Default stays the single-node pod: same Service name, no Sentinel env.
 default_render="$(helm template trueppm "$CHART" --set image.tag=latest)"
 grep -q trueppm-valkey-primary <<<"$(yq eval 'select(.kind == "Service" and .metadata.name == "trueppm-valkey-primary") | .metadata.name' - <<<"$default_render")" \
