@@ -53,47 +53,33 @@ export function OverridePolicyRadioGroup({
     <div className="px-4 py-3 space-y-2">
       {visible.map((opt) => {
         const checked = value === opt.id;
-        const disabled = false;
         return (
           <label
             key={opt.id}
-            className={[
-              'flex items-start gap-2.5 rounded-card p-2 group',
-              disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-neutral-surface-sunken',
-            ].join(' ')}
+            className="flex items-start gap-2.5 rounded-card p-2 group cursor-pointer hover:bg-neutral-surface-sunken"
           >
             <span
               className={[
                 'mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center transition-colors',
-                checked && !disabled
+                checked
                   ? 'border-brand-primary bg-brand-primary'
                   : 'border-neutral-border bg-neutral-surface',
               ].join(' ')}
               aria-hidden="true"
             >
-              {checked && !disabled && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+              {checked && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
             </span>
             <input
               type="radio"
               name={name}
               value={opt.id}
               checked={checked}
-              disabled={disabled}
-              readOnly={disabled}
-              aria-describedby={disabled ? enforceHintId : undefined}
-              onChange={() => {
-                if (!disabled) onChange(opt.id);
-              }}
+              onChange={() => onChange(opt.id)}
               className="sr-only"
             />
             <span className="flex flex-col">
               <span className="inline-flex items-center gap-1.5">
-                <span
-                  className={[
-                    'text-[13px] font-medium',
-                    disabled ? 'text-neutral-text-disabled' : 'text-neutral-text-primary',
-                  ].join(' ')}
-                >
+                <span className="text-[13px] font-medium text-neutral-text-primary">
                   {opt.label}
                 </span>
                 {opt.enterprise && <EnterpriseBadge />}
@@ -103,9 +89,11 @@ export function OverridePolicyRadioGroup({
           </label>
         );
       })}
-      <span id={enforceHintId} className="sr-only">
-        {enforceHintText}
-      </span>
+      {visible.some((opt) => opt.enterprise) && (
+        <span id={enforceHintId} className="sr-only">
+          {enforceHintText}
+        </span>
+      )}
     </div>
   );
 }

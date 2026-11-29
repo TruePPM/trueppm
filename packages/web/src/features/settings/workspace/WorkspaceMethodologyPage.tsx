@@ -388,7 +388,7 @@ export function WorkspaceMethodologyPage() {
               </h2>
               <FieldHelp
                 label="Override policy"
-                body="Controls whether programs and projects may deviate from the workspace methodology. Suggest pre-fills the default but lets each scope change it; Inherit makes the default win everywhere and per-scope pickers read-only; Enforce is a hard lock available in TruePPM Enterprise."
+                body="Controls whether programs and projects may deviate from the workspace methodology. Suggest pre-fills the default but lets each scope change it; Inherit makes the default win everywhere and per-scope pickers read-only."
                 docHref="features/methodology-preset/#methodology-inheritance"
               />
             </div>

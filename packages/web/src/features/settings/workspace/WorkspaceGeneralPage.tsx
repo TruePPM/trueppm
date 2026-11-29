@@ -901,7 +901,7 @@ export function WorkspaceGeneralPage() {
           help={
             <FieldHelp
               label="Program & project overrides"
-              body="Whether programs and projects may choose their own duration-change policy, or must follow the workspace setting. Forcing a single policy workspace-wide requires TruePPM Enterprise."
+              body="Whether programs and projects may choose their own duration-change policy, or must follow the workspace setting."
               docHref="administration/workspace-settings/"
             />
           }
@@ -927,7 +927,7 @@ export function WorkspaceGeneralPage() {
           help={
             <FieldHelp
               label="Forecast-history overrides"
-              body="Whether programs and projects may override these forecast-history settings, or must follow the workspace values. Locking them workspace-wide requires TruePPM Enterprise."
+              body="Whether programs and projects may override these forecast-history settings, or must follow the workspace values."
               docHref="administration/retention/#forecast-snapshots"
             />
           }

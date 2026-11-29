@@ -326,6 +326,27 @@ test.describe('Settings v2: a11y and phone viewport (#4800)', () => {
     expect(await shortControls(page)).toEqual([]);
   });
 
+  test('phone (390px): override-policy radio rows (Calendar, Methodology) are >= 44px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setupWorkspace(page);
+    await page.route('**/api/v1/edition/', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: '{"edition":"community"}' }),
+    );
+    for (const path of ['calendar', 'methodology']) {
+      await page.goto(`/settings/${path}${V2}`);
+      // OverridePolicyRadioGroup rows use an sr-only input, which shortControls'
+      // generic selector skips, so measure them by name.
+      const row = page.locator('label:has(input[type=radio][value=suggest])').first();
+      await expect(row).toBeVisible();
+      for (const r of await page.locator('label:has(input[type=radio][value=inherit])').all()) {
+        expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   test('phone (390px): Workspace > Archive / Delete (select, text input, buttons) is >= 44px', async ({
     page,
   }) => {

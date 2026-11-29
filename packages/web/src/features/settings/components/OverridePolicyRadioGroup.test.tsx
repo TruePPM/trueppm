@@ -30,11 +30,13 @@ describe('OverridePolicyRadioGroup edition gate (#4398)', () => {
     renderGroup();
     expect(screen.getByRole('radio', { name: /Suggest/ })).toBeEnabled();
     expect(screen.queryByRole('radio', { name: /Enforce/ })).toBeNull();
+    expect(screen.queryByText(/requires TruePPM Enterprise/i)).toBeNull();
   });
 
   it('renders an enabled Enterprise option in the enterprise edition', () => {
     mockEdition.edition = 'enterprise';
     renderGroup();
     expect(screen.getByRole('radio', { name: /Enforce/ })).toBeEnabled();
+    expect(screen.getByText(/requires TruePPM Enterprise/i)).toBeInTheDocument();
   });
 });

@@ -188,7 +188,7 @@ export function WorkspaceCalendarPage() {
               </h2>
               <FieldHelp
                 label="Override policy"
-                body="Controls whether programs and projects may deviate from the workspace calendar. Suggest pre-fills it but lets each scope change it; Inherit makes it win everywhere and per-scope pickers read-only; Enforce is a hard lock available in TruePPM Enterprise."
+                body="Controls whether programs and projects may deviate from the workspace calendar. Suggest pre-fills it but lets each scope change it; Inherit makes it win everywhere and per-scope pickers read-only."
                 docHref="administration/working-calendars/"
               />
             </div>

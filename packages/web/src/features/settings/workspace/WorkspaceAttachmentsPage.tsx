@@ -177,7 +177,7 @@ export function WorkspaceAttachmentsPage() {
           help={
             <FieldHelp
               label="Attachment overrides"
-              body="Whether programs and projects may narrow or widen this attachment policy, or must follow the workspace setting. Enforcing it workspace-wide requires TruePPM Enterprise."
+              body="Whether programs and projects may narrow or widen this attachment policy, or must follow the workspace setting."
               docHref="administration/attachment-policy/"
             />
           }
