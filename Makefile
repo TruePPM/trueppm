@@ -229,9 +229,11 @@ scheduler-typecheck: ## Run the scheduler:type-check CI check (scheduler:lint jo
 web-lint: ## Run the web:lint CI job locally (eslint on packages/web/src + e2e)
 	cd packages/web && npm run lint
 
-web-typecheck: ## Run the web:type-check CI check (inside web:build) locally (src + e2e projects)
-	# `npm run typecheck`, not a bare `tsc --noEmit`: the CI job runs BOTH
-	# passes, and `e2e/` is a separate tsconfig project (#2997). A bare
+web-typecheck: ## Run both web type-check passes locally (src + e2e projects)
+	# `npm run typecheck`, not a bare `tsc --noEmit`: CI checks `src` via
+	# `tsc -b` inside `npm run build` (it reports as web:build) and e2e as the
+	# web:type-check check; this target runs both, and `e2e/` is a separate
+	# tsconfig project (#2997). A bare
 	# `tsc --noEmit` here type-checked only `src/`, so a type error in a
 	# Playwright spec passed pre-push and failed CI — from a target whose own
 	# help text claimed it ran the CI job.

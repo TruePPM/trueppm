@@ -3234,7 +3234,7 @@ web:build:
   # header so the two outputs do not interleave; `step.sh --finish` fails the
   # job if either check failed.
   script:
-    - (npx tsc -p tsconfig.e2e.json --noEmit > /tmp/web-typecheck.log 2>&1; echo $? > /tmp/web-typecheck.rc) &
+    - (set +e; npx tsc -p tsconfig.e2e.json --noEmit > /tmp/web-typecheck.log 2>&1; echo $? > /tmp/web-typecheck.rc) &
     - sh ../../scripts/ci/step.sh web:build npm run build
     - wait
     - sh ../../scripts/ci/step.sh web:type-check sh -c 'cat /tmp/web-typecheck.log; exit "$(cat /tmp/web-typecheck.rc)"'
