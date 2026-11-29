@@ -396,3 +396,72 @@ def test_phase_containers_are_not_wip_or_remaining_flow_items(project: Project) 
     ):
         out = throughput_forecast(project.pk)
     assert out is not None and out["remaining_count"] == 1
+
+
+@pytest.mark.django_db
+def test_one_time_repair_rolls_up_phases_that_predate_the_rollup(project: Project) -> None:
+    """The migration's frozen helper repairs a stale phase and reaches sync (#3531)."""
+    from trueppm_api.apps.projects.backfill import frozen_rollup_phase_statuses
+
+    phase = _t(project, "1", own_status=S.IN_PROGRESS)
+    _t(project, "1.1", S.COMPLETE)
+    _t(project, "1.2", S.COMPLETE)
+    before = Task.objects.get(pk=phase.pk)
+    assert before.status == S.NOT_STARTED
+
+    assert frozen_rollup_phase_statuses(Task, Project) == 1
+
+    phase.refresh_from_db()
+    assert phase.status == S.COMPLETE
+    assert phase.own_status == S.IN_PROGRESS
+    assert phase.server_version > before.server_version
+    assert phase.sync_seq > before.sync_seq
+    assert frozen_rollup_phase_statuses(Task, Project) == 0  # idempotent
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("leaves", "expected"),
+    [
+        ([S.BACKLOG, S.BACKLOG], S.BACKLOG),
+        ([S.COMPLETE, S.COMPLETE], S.COMPLETE),
+        ([S.COMPLETE, S.BACKLOG], S.COMPLETE),
+        ([S.COMPLETE, S.REVIEW], S.REVIEW),
+        ([S.REVIEW, S.REVIEW], S.REVIEW),
+        ([S.COMPLETE, S.REVIEW, S.NOT_STARTED], S.IN_PROGRESS),
+        ([S.IN_PROGRESS, S.NOT_STARTED], S.IN_PROGRESS),
+        ([S.COMPLETE, S.NOT_STARTED], S.IN_PROGRESS),
+        ([S.NOT_STARTED, S.NOT_STARTED, S.BACKLOG], S.NOT_STARTED),
+    ],
+)
+def test_frozen_repair_matches_live_derivation(
+    project: Project, leaves: list[str], expected: str
+) -> None:
+    """The frozen repair applies the same rule as ``derive_phase_status`` (#3531).
+
+    Runs over the same leaf sets as ``test_derivation_table`` so a drift between the
+    live rule and its migration-frozen copy fails here. A BACKLOG-only phase also
+    leaves the committed set, so the migration's follow-up CPM-output clear must
+    null its schedule columns.
+    """
+    from trueppm_api.apps.projects.backfill import (
+        frozen_clear_all_uncommitted_cpm_output,
+        frozen_rollup_phase_statuses,
+    )
+
+    phase = _t(project, "1")
+    for i, status in enumerate(leaves, start=1):
+        _t(project, f"1.{i}", status)
+    Task.objects.filter(pk=phase.pk).update(early_start=TODAY)
+    assert derive_phase_status(leaves) == expected
+
+    changed = frozen_rollup_phase_statuses(Task, Project)
+
+    phase.refresh_from_db()
+    assert phase.status == expected
+    assert changed == (0 if expected == S.NOT_STARTED else 1)
+    if changed:
+        frozen_clear_all_uncommitted_cpm_output(Task, Project)
+        phase.refresh_from_db()
+        # Only a BACKLOG phase leaves the committed set; any other keeps its output.
+        assert (phase.early_start is None) == (expected == S.BACKLOG)
