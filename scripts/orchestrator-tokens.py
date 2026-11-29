@@ -500,6 +500,23 @@ def _self_test_cases(tmp, lines, check):
             repr((rc, out, err)),
         )
 
+    # An in-window entry whose `message` is not an object may be the window's usage (#5217).
+    mpath = os.path.join(tmp, "message-5217.jsonl")
+    with open(mpath, "w", encoding="utf-8") as f:
+        bad = {
+            "type": "assistant",
+            "isSidechain": False,
+            "timestamp": "2026-11-01T10:30:00Z",
+            "message": "x",
+        }
+        f.write(idle + "\n" + json.dumps(bad) + "\n")
+    rc, out, err = call(mpath, *win)
+    check(
+        "#5217: no usage plus a non-object message in the window is unmeasured",
+        rc == 2 and out == "" and "could not be measured" in err,
+        repr((rc, out, err)),
+    )
+
     # An all-zero `<synthetic>` response (written on an interrupt or error) is dropped, so it can
     # not become a phantom `model unknown 0` line in the split (macrodream/blueprint#387).
     def with_model(mid, ts, usage, model):

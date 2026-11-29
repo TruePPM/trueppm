@@ -266,8 +266,8 @@ Work on an MR after its first comment is a further comment, never an edit:
   **A transcript that opens but cannot be measured is unread, not a measured 0** (#5217, a port of
   visiban#2810): one with no line that parses as a JSON object (zero bytes, whitespace only, only a
   truncated line), or with no usage in the window and a line that could be that usage (not JSON, a
-  main-side entry with no valid timestamp, or bad usage on the main side inside the window; a bad
-  sidechain or outside-window entry does not count). `orchestrator-tokens.py`
+  main-side entry with no valid timestamp, or bad usage or a non-object `message` on the main side
+  inside the window; a bad sidechain or outside-window entry does not count). `orchestrator-tokens.py`
   exits 2 with `ERROR: the orchestrator window could not be measured` and no ledger line, and
   `est-cost.py` omits its line (with or without `--no-agents`), so the record shows the
   Orchestrator row and the totals as `n/a`, never a whole figure. Exit 2 is therefore

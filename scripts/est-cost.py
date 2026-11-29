@@ -1021,6 +1021,28 @@ def _cases(tmp, check):
             rc == 0 and o.getvalue() == "est-cost-usd: 30.00 (prices 2026-11-03)\n",
             repr((rc, o.getvalue(), e.getvalue())),
         )
+    # An in-window entry whose `message` is not an object may be the window's usage (#5217).
+    bad_message = {
+        "type": "assistant",
+        "isSidechain": False,
+        "timestamp": ts,
+        "message": "x",
+    }
+    with open(os.path.join(base, sid6 + ".jsonl"), "w", encoding="utf-8") as f:
+        f.write(clean_user + "\n" + json.dumps(bad_message) + "\n")
+    o, e = io.StringIO(), io.StringIO()
+    rc = run(
+        ["--agent", a6, "--prices", good, "--session", sid6] + win6,
+        o,
+        e,
+        enabled=lambda: 0,
+        today=TODAY,
+    )
+    check(
+        "#5217: a non-object message in the window omits the line, never a measured 0",
+        rc != 0 and o.getvalue() == "",
+        repr((rc, o.getvalue(), e.getvalue())),
+    )
     # Orchestrator-only: 5.80 USD, no subagent lines.
     rc, out, err = call("--no-agents")
     check(

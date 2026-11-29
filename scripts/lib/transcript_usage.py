@@ -71,9 +71,12 @@ def parse_time(text):
 
 def usage_of(entry):
     """(message id or None, (4 ints)) for an assistant entry with usage;
-    None for an entry that carries no usage; False for a malformed one."""
+    None for an entry that carries no usage; False for a malformed one, which includes a
+    `message` that is absent or not an object (#5217: its usage cannot be read)."""
     msg = entry.get("message")
-    if not isinstance(msg, dict) or "usage" not in msg:
+    if not isinstance(msg, dict):
+        return False
+    if "usage" not in msg:
         return None
     u = msg.get("usage")
     if not isinstance(u, dict):
@@ -144,7 +147,7 @@ def unmeasured(stats):
     It holds no line that parses as a JSON object (zero bytes, whitespace only, only a truncated
     line), or it yielded no usage in the window while holding a line that could be that usage
     (stats["unplaced"]: not JSON, an entry on the measured side with no valid timestamp, or bad
-    usage on that side inside the window). A bad entry on the other side or outside the window is
+    usage or a non-object `message` on that side inside the window). A bad entry on the other side or outside the window is
     in stats["malformed"] but says nothing about this window. Either way "no
     usage" is not a measurement, so it must never become the measured 0 of an idle orchestrator
     (#4918): that 0 would make a partial cost read as a whole one.
