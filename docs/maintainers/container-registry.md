@@ -133,7 +133,11 @@ Anonymous Docker Hub pulls share one quota across the self-hosted runners. If
 you add masked CI/CD variables `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, the
 compose and kind drills log in to Docker Hub (and give each kind node's
 containerd the same credentials). Without them the drills pull anonymously, as
-before. The tag-only publish jobs are not covered.
+before. The tag-only publish jobs (the `.docker-publish-base` and
+`.docker-publish-arm64-base` before-scripts) log in the same way, but a failed
+login there only warns, so a revoked token cannot block a release. Those jobs
+cannot be exercised before a tag except through a `MANIFEST_PROBE=1` pipeline
+(`ci:amd64-smoke`, `ci:arm64-smoke`), so run one after setting the variables.
 
 ### When it fails
 
