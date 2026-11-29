@@ -1921,7 +1921,8 @@ Secret that does not exist is the bug this branch fixes. Four cases:
   - chart-owned Secret rendered: the retrieval command. On an INSTALL the chart
     cannot tell a fresh database from a kept one (uninstall + reinstall after the
     Secret was deleted), so it says the password applies only if no admin exists;
-  - wired but not rendered: an upgrade of an install that predates the Secret;
+  - wired but not rendered: the install predates 0.5 (so it never had the Secret), or
+    the Secret was deleted after first sign-in;
   - disabled: the per-pod file.
 */}}
 {{- define "trueppm.adminPasswordNotice" -}}
