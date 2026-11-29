@@ -569,7 +569,7 @@ _HEADER = f"""\
 #      detection still holds for those rows; discovery does not.
 #
 # Read `-----++` with the scope in mind too. On a project-scoped route it means
-# Admin+ on THAT project. On an install-global route gated by IsOrgAdmin it means
+# Admin+ on THAT project. On an install-global route gated by an any-project role floor it means
 # Admin on ANY live project — and nothing gates project creation (#3569), so that
 # mask is reachable by any authenticated account in one request.
 #

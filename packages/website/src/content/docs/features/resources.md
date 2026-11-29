@@ -374,10 +374,11 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
 ## What a resource manager can do today
 
 1. Maintain the Workspace resource catalog (name, role, capacity, calendar). From
-   0.4, email addresses can be **set only by a workspace Admin** — an ordinary
-   Project Manager or Project Admin can still create and edit a catalog row, but a
-   write that includes `email` is rejected unless the caller holds the workspace
-   Admin role, the same floor that already governs reading it back. Anywhere the
+   0.4, email addresses can be **set only by a workspace Admin** — creating and
+   editing a catalog row needs the workspace Admin role (a Project Manager or Project
+   Admin no longer can), and a write that includes `email` is held to the same floor
+   that already governs reading it back. The seed import and MS Project import can
+   still create catalog rows without it; that is tracked in #5216. Anywhere the
    resource serializer renders a resource — the Workspace catalog **and** a
    project's roster (`resource_detail` on `GET /api/v1/project-resources/` expands
    the same serializer) — email is not returned to anyone except a workspace Admin
@@ -388,7 +389,7 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
    **resource-allocation** views and the project **seed export** build their
    responses separately from that serializer and still include `email` for
    resources attached to a project you administer.
-2. Maintain the Workspace skill catalog and tag resources with proficiency.
+2. Maintain the Workspace skill catalog and tag resources with proficiency (in 0.5 this needs the workspace Admin role).
 3. Build per-project rosters with role and capacity overrides.
 4. Assign resources to tasks at fractional capacity.
 5. Define per-task skill requirements and see skill-fit on assignment.
@@ -414,15 +415,31 @@ The catalog and assignment surfaces are exposed under
 `/api/v1/resources/`, `/api/v1/skills/`, `/api/v1/resource-skills/`,
 `/api/v1/project-resources/`, `/api/v1/task-resources/`, and
 `/api/v1/task-skill-requirements/`. Reading resources requires any authenticated user.
-Creating and editing catalog resources requires the **Project Manager** or **Project
-Admin** role on at least one **active** project; editing the skill catalog, rosters,
-and task assignments requires the **Resource Manager** role or above on at least one
-**active** project. Roles held on an archived or deleted project will stop counting
-in 0.4 — an archived project is declared read-only, so it no longer confers authority
-anywhere else either. Setting `email` on a create or edit is the one exception:
-regardless of project role, it requires the workspace Admin role — a Project Manager
-or Project Admin without it gets a `400` if the request includes `email` at all, on
-both the Workspace catalog and any create/edit that carries the field.
+Creating and editing catalog resources and editing the skill catalog (including
+tagging a resource with a skill) require the **workspace Admin** role rather than a
+project role, since a project role is self-grantable by creating a project. This
+applies to the catalog endpoints. Imports are a stated exception: the seed import
+(`POST /programs/import_seed/`) and the MS Project import can still create catalog
+resources, skills and skill tags without workspace Admin (tracked in #5216).
+
+In the web UI, the **+ Add resource** button, the resource edit form, skill tagging,
+and the roster's inline "Create as a new resource" option are shown only to a
+workspace Admin. Everyone else sees the catalog read-only and picks from existing
+resources when building a roster. A Project Manager gets workspace Admin from
+**Settings → Members**, granted by an existing workspace Admin (or by your identity
+provider). Rosters and task assignments still need the **Resource Manager** role or
+above on the project. Setting `email` on a create or edit also requires the workspace
+Admin role: a request that includes `email` without it gets a `400`.
+
+:::note[Ships in 0.5]
+The workspace Admin requirement above ships in 0.5. In the current release, creating
+and editing catalog resources requires the **Project Manager** or **Project Admin**
+role on at least one **active** project, and editing the skill catalog, rosters, and
+task assignments requires the **Resource Manager** (Scheduler) role or above on at
+least one **active** project. Roles held on an archived or deleted project will stop
+counting in 0.4. Setting `email` is the one exception in the current release: it
+already requires the workspace Admin role.
+:::
 
 `POST /api/v1/skills/` de-duplicates on the case-insensitive normalized name, so
 posting a name that already exists is not an error. Telling the two apart from the

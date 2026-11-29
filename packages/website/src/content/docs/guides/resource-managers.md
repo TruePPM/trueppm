@@ -1,6 +1,7 @@
 ---
 title: For Resource Managers
 description: How TruePPM helps resource managers track allocations, assign people to tasks, and plan capacity.
+documentedFor: "0.5"
 ---
 
 You allocate people across projects and need to spot conflicts before they become problems. TruePPM gives you per-task resource assignment within projects today, with cross-project visibility on the enterprise roadmap.
@@ -84,5 +85,9 @@ Within a program (one or more related projects), resource management will be ful
 - [Quickstart](/getting-started/quickstart/) — the shortest path from install to a populated project
 - [API reference](/api/reference/) — the Resources and Task-Resources endpoints
 - [Resources](/features/resources/) — roster, capacity profiles, and allocation
-- [RBAC model](/administration/rbac/) — editing the Workspace resource catalog needs the Project Manager role or above
-  on at least one active project
+- [RBAC model](/administration/rbac/) — editing the Workspace resource catalog needs the workspace Admin role
+  (imports are a stated exception, tracked in #5216)
+
+:::note[Ships in 0.5]
+The workspace Admin requirement for editing the resource catalog ships in 0.5. In the current release, editing it needs the Project Manager role or above on at least one active project.
+:::

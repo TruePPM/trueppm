@@ -18,6 +18,11 @@ vi.mock('@/api/client', () => ({
   apiClient: { get: getMock, post: postMock, patch: patchMock, delete: deleteMock },
 }));
 
+const userRef = vi.hoisted(() => ({ role: 300 as number }));
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { workspace_role: userRef.role } }),
+}));
+
 const SKILL_CATALOG = [
   { id: 'sk-react', name: 'React', normalized_name: 'react', category: 'Frontend' },
 ];
@@ -57,6 +62,7 @@ beforeEach(() => {
   postMock.mockReset();
   patchMock.mockReset();
   deleteMock.mockReset();
+  userRef.role = 300;
   getMock.mockImplementation((url: string, config?: { params?: { search?: string } }) => {
     if (url === '/resource-skills/') return Promise.resolve(paginated([]));
     if (url === '/skills/') {
@@ -544,5 +550,29 @@ describe('ResourceDetailPanel — create mode', () => {
     expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /\+ add skill/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('ResourceDetailPanel — catalog-write gate (#3583)', () => {
+  it('makes the row read-only for a non-admin: fields disabled, no save, no skill add', async () => {
+    userRef.role = 100;
+    renderWithProviders(
+      <MemoryRouter>
+        <ResourceDetailPanel mode="view" resource={RESOURCE} onDeactivated={vi.fn()} onRestored={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByDisplayValue('Alice Nguyen')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^save/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add skill/i })).not.toBeInTheDocument();
+  });
+
+  it('keeps the row editable for a workspace Admin', async () => {
+    renderWithProviders(
+      <MemoryRouter>
+        <ResourceDetailPanel mode="view" resource={RESOURCE} onDeactivated={vi.fn()} onRestored={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByDisplayValue('Alice Nguyen')).toBeEnabled();
+    expect(screen.getByRole('button', { name: /add skill/i })).toBeInTheDocument();
   });
 });

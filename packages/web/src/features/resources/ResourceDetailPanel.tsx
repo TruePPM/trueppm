@@ -18,6 +18,8 @@ import { SkillChip } from '@/features/roster/SkillChip';
 import { CapacityInput } from '@/features/roster/CapacityInput';
 import { SkillCombobox } from '@/features/roster/SkillCombobox';
 import { ResourceAssignmentsSection } from './ResourceAssignmentsSection';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { PROFICIENCY_LABEL } from '@/types';
 import type { Proficiency } from '@/types';
 
@@ -45,6 +47,10 @@ type Props = ViewProps | CreateProps;
 // ---------------------------------------------------------------------------
 
 function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mode'>) {
+  // Catalog writes are workspace-Admin only (#3583); a project Admin sees the row read-only.
+  // Fails closed while /auth/me is loading. The server stays the enforcement point.
+  const { user } = useCurrentUser();
+  const canEdit = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
   const updateMutation = useUpdateResource();
   const deactivateMutation = useDeactivateResource();
   const restoreMutation = useRestoreResource();
@@ -100,7 +106,8 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
       onSuccess: onDeactivated,
       onError: (err) =>
         setSaveError(
-          err.message ?? 'Deactivate failed. You need workspace Admin access to deactivate a resource.',
+          err.message ??
+            'Deactivate failed. You need workspace Admin access to deactivate a resource.',
         ),
     });
     setConfirmDeactivate(false);
@@ -154,7 +161,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            disabled={resource.isDeleted}
+            disabled={resource.isDeleted || !canEdit}
             className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </Field>
@@ -181,7 +188,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              disabled={resource.isDeleted}
+              disabled={resource.isDeleted || !canEdit}
               className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
             />
           )}
@@ -193,13 +200,17 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
             type="text"
             value={jobRole}
             onChange={(e) => setJobRole(e.target.value)}
-            disabled={resource.isDeleted}
+            disabled={resource.isDeleted || !canEdit}
             className="w-full h-8 px-2.5 rounded border border-neutral-border text-xs text-neutral-text-primary bg-neutral-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </Field>
 
         <Field label="Capacity">
-          <CapacityInput value={maxUnits} onChange={setMaxUnits} disabled={resource.isDeleted} />
+          <CapacityInput
+            value={maxUnits}
+            onChange={setMaxUnits}
+            disabled={resource.isDeleted || !canEdit}
+          />
         </Field>
 
         {/* Skills */}
@@ -214,7 +225,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
               {skills.map((rs) => (
                 <li key={rs.id} className="flex items-center gap-0.5">
                   <SkillChip name={rs.skill.name} proficiency={rs.proficiency} />
-                  {!resource.isDeleted && (
+                  {!resource.isDeleted && canEdit && (
                     <button
                       type="button"
                       aria-label={`Remove ${rs.skill.name} skill`}
@@ -244,7 +255,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
               ))}
             </ul>
           )}
-          {!resource.isDeleted && (
+          {!resource.isDeleted && canEdit && (
             <AddSkillRow
               excludeSkillIds={skills.map((rs) => rs.skillId)}
               isAdding={addSkill.isPending}
@@ -259,7 +270,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
       </div>
 
       {/* Footer actions */}
-      {!resource.isDeleted && (
+      {!resource.isDeleted && canEdit && (
         <div className="shrink-0 border-t border-neutral-border px-4 py-3 flex items-center justify-between">
           {confirmDeactivate ? (
             <div className="flex flex-wrap items-center gap-2 w-full">
@@ -273,9 +284,9 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
                 className="basis-full order-last text-xs text-neutral-text-secondary"
               >
                 This only removes the person from rosters and capacity. It does{' '}
-                <strong className="font-semibold text-neutral-text-primary">not</strong> revoke their
-                login, their project memberships, or their API tokens. Manage login and API tokens
-                in{' '}
+                <strong className="font-semibold text-neutral-text-primary">not</strong> revoke
+                their login, their project memberships, or their API tokens. Manage login and API
+                tokens in{' '}
                 <Link to="/settings/members" className="underline text-brand-primary">
                   workspace Members
                 </Link>
@@ -308,7 +319,8 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
                 className="min-h-11 md:min-h-7 px-3 rounded text-xs text-semantic-at-risk border border-semantic-at-risk/40 hover:bg-semantic-at-risk/5
                   focus:outline-none focus:ring-2 focus:ring-semantic-at-risk focus:ring-offset-1"
               >
-                <WarningIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" /> Deactivate
+                <WarningIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" />{' '}
+                Deactivate
               </button>
               <button
                 type="button"

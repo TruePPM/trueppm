@@ -21,10 +21,21 @@ documentedFor: "0.5"
 The `rate/` action and the `cost_rate` field ship in 0.5. When they land, `cost_rate` is read-only on this resource and is returned only to a workspace Admin; for everyone else the key is omitted. Sending it on `PUT`/`PATCH` returns `400`. In the current release resources carry no rate.
 :::
 
-Creating and updating catalog rows requires the Project Manager or Project Admin
-role on at least one **active** project. From 0.4, deactivating and restoring a
-row, listing the deactivated pool with `?include_deleted=true`, and reading
-`assignments/` require the **workspace Admin** role.
+Creating and updating catalog rows, and every write on `/api/v1/skills/` and
+`/api/v1/resource-skills/`, require the stored **workspace Admin** role; a project role
+does not confer them, because any account can hold Owner on a project of its own. This
+covers the catalog endpoints only. The seed import (`POST /programs/import_seed/`) and
+the MS Project import can still create catalog rows without workspace Admin; that
+exception is tracked in #5216. From 0.4, deactivating and restoring a row, listing the
+deactivated pool with `?include_deleted=true`, and reading `assignments/` also require
+the **workspace Admin** role.
+
+:::note[Ships in 0.5]
+The workspace Admin requirement for catalog writes ships in 0.5. In the current
+release, catalog rows need Project Manager or Project Admin on at least one active
+project, and skill writes need Resource Manager (Scheduler) on one.
+:::
+
 Those surfaces reach every project in the installation, and a project role cannot
 bound them: project creation is deliberately open, so any account can hold Owner
 on a project of its own.

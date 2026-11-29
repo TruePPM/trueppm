@@ -66,6 +66,7 @@ from trueppm_api.apps.projects.template_services import (
     undo_template_application,
 )
 from trueppm_api.apps.workspace.models import AuditEventType
+from trueppm_api.apps.workspace.permissions import is_workspace_admin
 from trueppm_api.apps.workspace.services import record_audit_event
 from trueppm_api.core.openapi import (
     state_refusal_400,
@@ -617,7 +618,7 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         user = getattr(self.request, "user", None)
         if user is None or not getattr(user, "is_authenticated", False):
             qs = qs.filter(program__isnull=True)
-        elif not user.is_superuser:
+        elif not is_workspace_admin(user):
             member_program_ids = (
                 ProgramMembership.live()
                 .filter(user=cast("Any", user), program__is_deleted=False)

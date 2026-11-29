@@ -1389,3 +1389,82 @@ def test_create_throttle_scope_is_shared_with_the_project_surface(
         assert statuses == [201, 201, 429]
     finally:
         cache.clear()
+
+
+# ---------------------------------------------------------------------------
+# #3687: destroy() re-verifies the actor's removal authority under lock.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db(transaction=True)
+def test_destroy_authority_serializes_against_concurrent_actor_demotion() -> None:
+    """A removal re-reads the actor's role from the row it locks, not a stale cache.
+
+    A separate connection holds ``FOR UPDATE`` on the acting Owner's row, then
+    demotes them to ADMIN. Before #3687 ``destroy`` read the actor's role through
+    the unlocked, request-cached helper and removed the peer anyway (204); now it
+    blocks on that row and, once the demotion commits, refuses (403). Needs
+    ``transaction=True`` so the second connection sees committed rows.
+    """
+    owner = User.objects.create_user(username="prog-destroy-owner", password="pw")
+    program = create_program(
+        name="DestroyRace", description="", methodology=Methodology.HYBRID, created_by=owner
+    )
+    owner_membership = ProgramMembership.objects.get(program=program, user=owner)
+    target = _make_user("prog-destroy-target")
+    target_membership = ProgramMembership.objects.create(
+        program=program, user=target, role=Role.ADMIN
+    )
+
+    table = ProgramMembership._meta.db_table
+    lock_acquired = threading.Event()
+    release_lock = threading.Event()
+
+    def _hold_lock_then_demote() -> None:
+        other = connections.create_connection("default")
+        try:
+            with other.cursor() as cursor:
+                cursor.execute("BEGIN")
+                cursor.execute(
+                    f"SELECT id FROM {table} WHERE id = %s FOR UPDATE",
+                    [str(owner_membership.pk)],
+                )
+                lock_acquired.set()
+                release_lock.wait(timeout=5)
+                cursor.execute(
+                    f"UPDATE {table} SET role = %s WHERE id = %s",
+                    [int(Role.ADMIN), str(owner_membership.pk)],
+                )
+                cursor.execute("COMMIT")
+        finally:
+            other.close()
+
+    holder = threading.Thread(target=_hold_lock_then_demote)
+    holder.start()
+    try:
+        assert lock_acquired.wait(timeout=5), "the competing connection never acquired its lock"
+        result: dict[str, Any] = {}
+
+        def _destroy() -> None:
+            try:
+                client = APIClient()
+                client.force_authenticate(user=owner)
+                result["resp"] = client.delete(f"{_members_url(program)}{target_membership.pk}/")
+            finally:
+                connections.close_all()
+
+        remover = threading.Thread(target=_destroy)
+        remover.start()
+        try:
+            remover.join(timeout=1)
+            assert remover.is_alive(), "destroy() did not block on the actor's locked row"
+        finally:
+            release_lock.set()
+            remover.join(timeout=5)
+    finally:
+        holder.join(timeout=5)
+
+    resp = result["resp"]
+    assert resp.status_code == 403, resp.data
+    target_membership.refresh_from_db()
+    assert target_membership.is_deleted is False

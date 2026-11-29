@@ -394,13 +394,15 @@ def test_delete_unused_calendar_still_204(
 # --------------------------------------------------------------------------- #
 
 
-def test_delete_skill_in_use_by_resource_409(owner_client: APIClient, project: Project) -> None:
+def test_delete_skill_in_use_by_resource_409(
+    calendar_admin_client: APIClient, project: Project
+) -> None:
     """``ResourceSkill.skill`` PROTECTs — report the resource, not the join row."""
     skill = Skill.objects.create(name="React", normalized_name="react")
     res = Resource.objects.create(name="Ada")
     ResourceSkill.objects.create(resource=res, skill=skill)
 
-    resp = owner_client.delete(f"/api/v1/skills/{skill.pk}/")
+    resp = calendar_admin_client.delete(f"/api/v1/skills/{skill.pk}/")
 
     assert resp.status_code == status.HTTP_409_CONFLICT
     body = resp.json()
@@ -410,13 +412,15 @@ def test_delete_skill_in_use_by_resource_409(owner_client: APIClient, project: P
     assert Skill.objects.filter(pk=skill.pk).exists()
 
 
-def test_delete_skill_required_by_task_409(owner_client: APIClient, project: Project) -> None:
+def test_delete_skill_required_by_task_409(
+    calendar_admin_client: APIClient, project: Project
+) -> None:
     """``TaskSkillRequirement.skill`` PROTECTs — report the task, not the join row."""
     skill = Skill.objects.create(name="Rust", normalized_name="rust")
     task = Task.objects.create(project=project, name="Port the engine", duration=1)
     TaskSkillRequirement.objects.create(task=task, skill=skill)
 
-    resp = owner_client.delete(f"/api/v1/skills/{skill.pk}/")
+    resp = calendar_admin_client.delete(f"/api/v1/skills/{skill.pk}/")
 
     assert resp.status_code == status.HTTP_409_CONFLICT
     assert resp.json()["references"] == [
@@ -425,12 +429,12 @@ def test_delete_skill_required_by_task_409(owner_client: APIClient, project: Pro
 
 
 def test_delete_skill_withholds_task_names_from_non_members(
-    owner_client: APIClient, project: Project
+    calendar_admin_client: APIClient, project: Project
 ) -> None:
     """A task in a project the caller cannot see is reported without its name.
 
-    ``IsOrgScheduler`` gates this endpoint on holding SCHEDULER+ on *any* project, so
-    without this filter a user with one project could turn repeated delete attempts
+    The workspace-ADMIN gate on this endpoint does not make the caller a member of
+    every project, so without this filter an admin could turn repeated delete attempts
     into an oracle for task names across the whole install. ``reference_count`` still
     counts the hidden row — the refusal stays honest about how much blocks it.
     """
@@ -439,7 +443,7 @@ def test_delete_skill_withholds_task_names_from_non_members(
     secret = Task.objects.create(project=stranger_project, name="Acquire NewCo", duration=1)
     TaskSkillRequirement.objects.create(task=secret, skill=skill)
 
-    resp = owner_client.delete(f"/api/v1/skills/{skill.pk}/")
+    resp = calendar_admin_client.delete(f"/api/v1/skills/{skill.pk}/")
 
     assert resp.status_code == status.HTTP_409_CONFLICT
     body = resp.json()
@@ -448,11 +452,11 @@ def test_delete_skill_withholds_task_names_from_non_members(
     assert "Acquire NewCo" not in resp.content.decode()
 
 
-def test_delete_unused_skill_still_204(owner_client: APIClient, project: Project) -> None:
+def test_delete_unused_skill_still_204(calendar_admin_client: APIClient, project: Project) -> None:
     """The refusal must not have broken the ordinary delete path."""
     skill = Skill.objects.create(name="COBOL", normalized_name="cobol")
 
-    resp = owner_client.delete(f"/api/v1/skills/{skill.pk}/")
+    resp = calendar_admin_client.delete(f"/api/v1/skills/{skill.pk}/")
 
     assert resp.status_code == status.HTTP_204_NO_CONTENT
     assert not Skill.objects.filter(pk=skill.pk).exists()

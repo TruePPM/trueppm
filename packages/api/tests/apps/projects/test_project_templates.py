@@ -44,7 +44,13 @@ from trueppm_api.apps.projects.project_templates import (
     validate_structure,
 )
 from trueppm_api.apps.projects.template_services import undo_template_application
-from trueppm_api.apps.workspace.models import AuditEvent
+from trueppm_api.apps.workspace.models import (
+    AuditEvent,
+    MemberStatus,
+    Workspace,
+    WorkspaceMembership,
+    WorkspaceRole,
+)
 
 from ...test_openapi_response_conformance import (
     assert_declared_properties_match_body,
@@ -1380,6 +1386,49 @@ class TestProgramScopedVisibility:
         root = User.objects.create_superuser(username="root", password="pw")
 
         resp = self._as(root).get("/api/v1/project-templates/")
+
+        assert str(program_a_template.pk) in {r["id"] for r in resp.data["results"]}
+
+    def test_superuser_with_a_member_workspace_row_does_not_bypass(
+        self, program_a_template: ProjectTemplate
+    ) -> None:
+        """#3583: the stored workspace row is the authority, not ``is_superuser``."""
+        root = User.objects.create_superuser(username="root-member", password="pw")
+        WorkspaceMembership.objects.create(
+            workspace=Workspace.load(), user=root, role=WorkspaceRole.MEMBER
+        )
+
+        resp = self._as(root).get("/api/v1/project-templates/")
+
+        assert str(program_a_template.pk) not in {r["id"] for r in resp.data["results"]}
+
+    def test_deactivated_superuser_does_not_bypass(
+        self, program_a_template: ProjectTemplate
+    ) -> None:
+        root = User.objects.create_superuser(username="root-deact", password="pw")
+        WorkspaceMembership.objects.create(
+            workspace=Workspace.load(),
+            user=root,
+            role=WorkspaceRole.OWNER,
+            status=MemberStatus.DEACTIVATED,
+        )
+
+        resp = self._as(root).get("/api/v1/project-templates/")
+
+        # Assert the request succeeded first: a refusal also lacks the template, which
+        # would make the not-in check pass without proving the bypass is closed.
+        assert resp.status_code == 200
+        assert str(program_a_template.pk) not in {r["id"] for r in resp.data.get("results", [])}
+
+    def test_workspace_admin_sees_a_program_scoped_template(
+        self, program_a_template: ProjectTemplate
+    ) -> None:
+        admin = User.objects.create_user(username="ws-admin-tpl", password="pw")
+        WorkspaceMembership.objects.create(
+            workspace=Workspace.load(), user=admin, role=WorkspaceRole.ADMIN
+        )
+
+        resp = self._as(admin).get("/api/v1/project-templates/")
 
         assert str(program_a_template.pk) in {r["id"] for r in resp.data["results"]}
 

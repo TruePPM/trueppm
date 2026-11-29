@@ -12,6 +12,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast/toast';
 import type { PaginatedResponse } from '@/api/types';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 
 interface ResourceOption {
   id: string;
@@ -75,6 +77,10 @@ export function AddToRosterCombobox({ projectId, onSelect, onDismiss }: AddToRos
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
   const inlineCreate = useInlineCreateResource(projectId);
+  // Creating a catalog row is workspace-Admin only (#3583): everyone else picks existing
+  // resources. Fails closed while /auth/me loads; the server remains the enforcement point.
+  const { user } = useCurrentUser();
+  const canCreateResource = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQuery(query), 200);
@@ -86,7 +92,7 @@ export function AddToRosterCombobox({ projectId, onSelect, onDismiss }: AddToRos
 
   // Show inline-create option when there are no matches and the user has typed something
   const trimmedQuery = query.trim();
-  const showCreateOption = trimmedQuery.length > 0 && visible.length === 0;
+  const showCreateOption = canCreateResource && trimmedQuery.length > 0 && visible.length === 0;
   // Total navigable items: existing results + optional create option
   const totalOptions = visible.length + (showCreateOption ? 1 : 0);
   const createOptionIndex = visible.length; // always last

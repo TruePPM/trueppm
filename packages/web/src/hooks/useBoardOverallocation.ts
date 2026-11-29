@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import { useResourceAllocation } from './useResourceAllocation';
+import { useCurrentUserRole } from './useCurrentUserRole';
+import { ROLE_SCHEDULER } from '@/lib/roles';
 import {
   parseUTCDate,
   formatISODate,
@@ -127,7 +129,17 @@ function computeOverallocByPair(
 export function useBoardOverallocation(
   projectId: string | null | undefined,
 ): BoardOverallocationResult {
-  const allocation = useResourceAllocation(projectId ?? undefined);
+  // The endpoint is Scheduler+ server-side, so a Viewer/Member request is a guaranteed
+  // 403 on every Board mount. No request while the role is still loading or for a
+  // resolved sub-Scheduler role. A *failed* role read is "unsettled, never denial"
+  // (#2961): it requests anyway, so a blip does not silently drop a Scheduler's chips;
+  // the server stays the authority and answers 403 if the user truly lacks access.
+  const { role, isError: roleError } = useCurrentUserRole(projectId ?? undefined);
+  const canReadAllocation =
+    roleError === true || (role !== null && role !== undefined && role >= ROLE_SCHEDULER);
+  const allocation = useResourceAllocation(
+    canReadAllocation ? (projectId ?? undefined) : undefined,
+  );
   const threshold = readThreshold();
 
   const overallocByPair = useMemo<Map<string, number>>(() => {

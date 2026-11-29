@@ -572,3 +572,33 @@ test('on mobile a ?person= link opens the detail, a plain load and reload show t
   await expect(page.getByRole('button', { name: /alice nguyen/i })).toBeVisible();
   await expect(page).not.toHaveURL(/[?&]person=/);
 });
+
+// ---------------------------------------------------------------------------
+// Catalog writes are workspace-Admin only (#3583)
+// ---------------------------------------------------------------------------
+
+test('a non-admin sees the catalog read-only: no add button, disabled fields, no save', async ({
+  page,
+}) => {
+  await mockResourceRoutes(page);
+  // Registered after the helper's admin /auth/me, so it wins (last-registered wins).
+  await page.route('**/api/v1/auth/me/', (route) =>
+    route.fulfill({
+      json: {
+        id: 'u2',
+        username: 'pm',
+        display_name: 'PM',
+        initials: 'PM',
+        email: 'pm@example.com',
+        can_access_admin_settings: false,
+        // 100 = WorkspaceRole.MEMBER — a project Admin without workspace Admin
+        workspace_role: 100,
+      },
+    }),
+  );
+  await seedAuthAndNavigate(page);
+
+  await expect(page.getByLabel('Name')).toBeDisabled();
+  await expect(page.getByRole('button', { name: '+ Add resource' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(0);
+});

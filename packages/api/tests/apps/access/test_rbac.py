@@ -15,8 +15,6 @@ from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership,
 from trueppm_api.apps.access.permissions import (
     CanAssignResource,
     CanLogTime,
-    IsOrgAdmin,
-    IsOrgScheduler,
     IsProgramAdmin,
     IsProgramEditor,
     IsProgramMember,
@@ -1118,8 +1116,6 @@ class TestUnauthenticatedIsAlwaysDenied:
             IsProgramEditor,
             IsProgramAdmin,
             IsProgramOwner,
-            IsOrgAdmin,
-            IsOrgScheduler,
             IsWorkspaceOperator,
         ],
     )
@@ -1737,40 +1733,19 @@ class TestIsProgramNotClosed:
 
 
 # ---------------------------------------------------------------------------
-# Org-level gates — authority derived from project membership
+# Org-level gates — the install operator (the membership-derived gates are gone, #3583)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
 class TestOrgGates:
-    @pytest.mark.parametrize(("role", "expected"), _SCHEDULER_MATRIX)
-    def test_org_scheduler_matrix(
-        self, user: object, project: Project, role: int, expected: bool
-    ) -> None:
-        _add_member(user, project, role)
-        assert (
-            IsOrgScheduler().has_permission(_make_request(user, "POST"), _make_view()) is expected
-        )
+    def test_membership_derived_org_gates_are_deleted(self) -> None:
+        """#3583: ADMIN+/SCHEDULER+ on any one project is self-grantable (create a
+        project, become its Owner), so it must not exist as an org principal."""
+        from trueppm_api.apps.access import permissions
 
-    @pytest.mark.parametrize(("role", "expected"), _ADMIN_MATRIX)
-    def test_org_admin_matrix(
-        self, user: object, project: Project, role: int, expected: bool
-    ) -> None:
-        _add_member(user, project, role)
-        assert IsOrgAdmin().has_permission(_make_request(user, "POST"), _make_view()) is expected
-
-    def test_org_gates_ignore_soft_deleted_membership(self, user: object, project: Project) -> None:
-        membership = _add_member(user, project, Role.OWNER)
-        membership.soft_delete()
-        req = _make_request(user, method="POST")
-        assert IsOrgAdmin().has_permission(req, _make_view()) is False
-        assert IsOrgScheduler().has_permission(req, _make_view()) is False
-
-    def test_superuser_bypasses_membership(self, db: object) -> None:
-        root = User.objects.create_superuser(username="root", password="pw")
-        req = _make_request(root, method="POST")
-        assert IsOrgAdmin().has_permission(req, _make_view()) is True
-        assert IsOrgScheduler().has_permission(req, _make_view()) is True
+        for name in ("IsOrgAdmin", "IsOrgScheduler", "has_org_role_from_live_project"):
+            assert not hasattr(permissions, name)
 
     def test_workspace_operator_requires_superuser(
         self, user: object, project: Project, db: object
