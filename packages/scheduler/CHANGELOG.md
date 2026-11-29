@@ -423,9 +423,7 @@ change between releases. Pin an exact version (e.g.
   the remaining story points by the pulled-in days at the team's mean pace (ADR-1412),
   so a bigger pull-in does not land a band later than the last pull-in that leaves work
   open. It is not guaranteed for a task that also has a three-point estimate once its
-  points reach zero (#4909), nor when the what-if changes the sampled-run layout under
-  other velocity histories or sprint lengths (#4910), because the capacity horizon
-  depends on the backlog's total points. At exhaustion the bands can move further than
+  points reach zero (#4909). At exhaustion the bands can move further than
   the days pulled in ([#4820](https://gitlab.com/trueppm/trueppm/-/issues/4820)).
 
 ## [0.4.0] - 2026-10-31

@@ -990,8 +990,7 @@ def test_velocity_bands_are_monotone_in_the_pull_in(
     derandomized examples, with the default velocity samples, sprint length 10, and no
     three-point estimates, so it says nothing about other velocity histories, sprint
     lengths, or estimated tasks (#4909: a zero-point task with an estimate falls to
-    PERT; #4910: the points change the draw layout, so seeded percentiles of two
-    what-ifs need not be ordered). The ceiling in ``_exhausted_points_ceiling``
+    PERT). The ceiling in ``_exhausted_points_ceiling``
     orders the sampled distribution; a fixed seed makes that exact for these examples,
     while an unbounded search would eventually find percentile noise rather than a bug.
     """
