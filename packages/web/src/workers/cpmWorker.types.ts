@@ -118,8 +118,8 @@ export interface CpmEdge {
 }
 
 /**
- * Sent once at drag start (issue #1524). The dragged task's downstream subgraph
- * is topologically invariant for the whole drag — a drag moves a bar's date, not
+ * Sent once at drag start (issue #1524). The dragged task's subgraph (the downstream cone plus
+ * its out-of-cone predecessors as fixed inputs) is topologically invariant for the whole drag — a drag moves a bar's date, not
  * the dependency network — so the worker keeps it resident and every subsequent
  * DRAG_MOVE reuses it. This avoids rebuilding the O(N+E) subgraph and re-cloning
  * it across the worker boundary on every animation frame (the pre-#1524 cost).
@@ -127,7 +127,7 @@ export interface CpmEdge {
 export interface DragStartMessage {
   type: 'DRAG_START';
   draggedTaskId: string;
-  /** Only tasks reachable downstream from draggedTaskId (inclusive). */
+  /** The downstream cone of draggedTaskId (inclusive) plus its out-of-cone predecessors as fixed inputs. */
   subgraph: {
     tasks: CpmTask[];
     edges: CpmEdge[];
@@ -178,7 +178,7 @@ export interface RecalcMessage {
   draggedTaskId: string;
   /** The new start date, ISO string. */
   newStartIso: string;
-  /** Only tasks reachable downstream from draggedTaskId (inclusive). */
+  /** The downstream cone of draggedTaskId (inclusive) plus its out-of-cone predecessors as fixed inputs. */
   subgraph: {
     tasks: CpmTask[];
     edges: CpmEdge[];
@@ -191,7 +191,8 @@ export interface RecalcMessage {
 
 /**
  * Sent once at resize start (issue #4237), paralleling `DragStartMessage` for
- * the right-edge resize gesture. The resized task's downstream subgraph is
+ * the right-edge resize gesture. The resized task's subgraph (downstream cone plus out-of-cone
+ * predecessors as fixed inputs) is
  * topologically invariant for the whole resize — a resize changes a bar's
  * DURATION, not the dependency network — so the worker keeps it resident and
  * every subsequent RESIZE_MOVE reuses it, same as a drag.
@@ -203,7 +204,7 @@ export interface RecalcMessage {
 export interface ResizeStartMessage {
   type: 'RESIZE_START';
   resizedTaskId: string;
-  /** Only tasks reachable downstream from resizedTaskId (inclusive). */
+  /** The downstream cone of resizedTaskId (inclusive) plus its out-of-cone predecessors as fixed inputs. */
   subgraph: {
     tasks: CpmTask[];
     edges: CpmEdge[];

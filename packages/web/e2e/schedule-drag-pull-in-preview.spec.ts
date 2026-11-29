@@ -374,7 +374,7 @@ test.describe('Drag preview reaches a summary-gated successor (#3535 mechanism 2
 
     await enterReschedule(page, 'Wireframes');
     // One nudge is enough: the preview payload carries every task in the
-    // subgraph, so the question this asks is whether the BFS reached the gated
+    // downstream cone plus its out-of-cone predecessors as fixed inputs, so the question this asks is whether the BFS reached the gated
     // task at all — which is the defect. Before !2401 the subgraph out of a leaf
     // with no literal outgoing link was the leaf alone.
     await page.keyboard.press('ArrowRight');

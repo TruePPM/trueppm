@@ -1,9 +1,11 @@
 /**
- * Extract the downstream subgraph reachable from a given task (inclusive).
+ * Extract the downstream cone of a given task (inclusive) plus its out-of-cone
+ * predecessors as fixed inputs.
  *
- * The CPM worker needs only the tasks and links that are affected by a drag —
- * upstream tasks are irrelevant to the forward pass. This keeps the worker
- * payload small for large schedules.
+ * The CPM worker needs only the tasks and links affected by a drag: the
+ * downstream cone plus its out-of-cone predecessors as fixed inputs (anchors
+ * that constrain the forward pass but are never recomputed). This keeps the
+ * worker payload small for large schedules.
  *
  * Summary dependencies are expanded to leaf level first (issue #3535). A
  * summary's children are WBS containment, not link edges, so a BFS over literal
@@ -44,8 +46,8 @@ export const MAX_EXPANDED_EDGES = 250_000;
 
 /**
  * BFS from `startTaskId` following link edges in the forward direction
- * (sourceId → targetId). Returns the inclusive downstream subgraph as
- * CPM worker types.
+ * (sourceId → targetId). Returns the downstream cone plus its out-of-cone
+ * predecessors as fixed inputs, as CPM worker types.
  */
 export function buildSubgraph(
   startTaskId: string,

@@ -731,4 +731,41 @@ describe('anchors in the subgraph (#5193)', () => {
     // would be 03-04 - 03-31 = -27.
     expect(useDragStore.getState().cascade?.finishDeltaDays).toBe(0);
   });
+
+  it('keeps an anchor out of the recomputed ids on resize too', async () => {
+    const { buildSubgraph } = await import('@/features/schedule/buildSubgraph');
+    const mk = (id: string, start: string, finish: string): Task => ({
+      ...TASKS[0],
+      id,
+      start,
+      finish,
+    });
+    const tasks = [mk('a', '2026-03-02', '2026-03-06'), mk('b', '2026-03-02', '2026-03-31')];
+    const cpm = (id: string, fixedInput?: boolean) =>
+      ({ id, fixedInput }) as unknown as ReturnType<typeof buildSubgraph>['tasks'][number];
+    vi.mocked(buildSubgraph).mockReturnValueOnce({
+      tasks: [cpm('a'), cpm('b', true)],
+      edges: [],
+    });
+    useDragStore.setState(INITIAL_STORE);
+    const engine = new ControllableEngine();
+    const ariaLiveRef = makeAriaRef();
+    renderHook(() => useDragCpm({ engine, tasks, links: LINKS, ariaLiveRef }));
+    void act(() => engine.emit('resize-task', { id: 'a' }));
+    void act(() => engine.emit('resize-task-move', { id: 'a', right: 180 }));
+    void act(() => {
+      workerMock.simulateResult({
+        type: 'RESULT',
+        seq: 1,
+        draggedTaskId: 'a',
+        results: [],
+        worstMilestone: null,
+        overflowCount: 0,
+        movedCount: 1,
+        maxFinish: '2026-03-04',
+      });
+    });
+    // Anchor B (finish 03-31) holds the project end, so the delta is 0.
+    expect(useDragStore.getState().cascade?.finishDeltaDays).toBe(0);
+  });
 });
