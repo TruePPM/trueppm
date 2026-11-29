@@ -26,12 +26,28 @@ Project labels (`/api/v1/projects/{project_pk}/labels/`), task label assignment 
 |--------|------|-------------|
 | GET | `/api/v1/projects/` | List (scoped to your memberships) |
 | POST | `/api/v1/projects/` | Create (caller becomes Owner) |
-| GET | `/api/v1/projects/{id}/` | Retrieve |
+| GET | `/api/v1/projects/{id}/` | Retrieve — see [Project detail](#project-detail) |
 | PUT / PATCH | `/api/v1/projects/{id}/` | Update |
 | DELETE | `/api/v1/projects/{id}/` | Soft-delete |
 | GET | `/api/v1/projects/{id}/status-summary/` | Health and recency summary for the shell — see [Status summary](#status-summary) |
 | GET | `/api/v1/projects/{id}/cost/` | Budget, actual cost (hours × rate), earned value, cost variance, budget utilization (spend against budget, not a CPI), and CPI, EAC, ETC, VAC and TCPI with a reason when unavailable, a `provenance` block, per-person lines and definitions — **Project Manager or Owner** (ships in 0.5; see [Cost model](/features/cost-model/#the-project-cost-breakdown)) |
 | GET | `/api/v1/projects/health-summary/` | One health row per project the caller is a member of: `id`, `name`, `health_band`, `health_band_source`, `at_risk_count`, `critical_count`. Same `health_band` and `health_band_source` rules as the status summary below |
+
+### Project detail
+
+`GET /api/v1/projects/{id}/` returns the project's fields plus detail-only fields
+the list (`GET /api/v1/projects/`) leaves out to stay fast; the full shape is in the
+OpenAPI schema. The two that say how current the stored schedule is:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `recalculated_at` | `date-time \| null` | When the last CPM pass completed; `null` before the first one |
+| `schedule_failed_at` | `date-time \| null` | When the latest CPM pass failed (the engine refused the stored data, or the pass timed out); `null` once a pass succeeds. While it is set, task dates are the last ones that computed, not current. A refused program pass sets it on every member project. Readable by every role; the reason is not included (it stays in the Admin-only failed-task record) |
+
+:::note[Ships in 0.5]
+`schedule_failed_at` ships in 0.5. In 0.4 nothing on the project records a failed
+pass, so a reader cannot tell the stored dates are stale.
+:::
 
 ### Status summary
 
@@ -52,7 +68,6 @@ to fan out.
 | `monte_carlo_p80` | `date \| null` | An echo of `p80` on `GET /projects/{id}/monte-carlo/latest/`, which owns the figure. Reads the same latest result, so the two agree |
 | `last_saved` | `date-time \| null` | Newest human-caused write to any live task |
 | `recalculated_at` | `date-time \| null` | When the last CPM pass completed |
-| `schedule_failed_at` | `date-time \| null` | When the latest CPM pass failed (the engine refused the stored data, or the pass timed out); `null` once a pass succeeds. While it is set, task dates are the last ones that computed, not current. Readable by every role; the reason is not included (it stays in the Admin-only failed-task record) |
 | `as_of` | `date-time` | When the server computed this payload |
 | `definitions` | `object` | One sentence per figure (`health_band`, `at_risk_count`, `critical_count`, `blocked_count`). See [Metric vocabulary](/features/metric-vocabulary/) |
 
