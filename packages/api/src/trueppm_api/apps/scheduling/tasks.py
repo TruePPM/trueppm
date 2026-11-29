@@ -2717,6 +2717,9 @@ def _end_refused_program_run(
     deleted while the pass ran raises ``TaskRunProjectGone`` from its tracker, and that
     must not strand the claimed rows or the other members' signals.
     """
+    from django.utils import timezone
+
+    from trueppm_api.apps.projects.models import Project
     from trueppm_api.apps.scheduling.deadletter import record_failed_task
     from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
     from trueppm_api.apps.taskruns.tracker import TaskRunProjectGone, TaskRunTracker
@@ -2729,6 +2732,10 @@ def _end_refused_program_run(
     ScheduleRequest.objects.filter(
         id__in=claimed_ids, status=ScheduleRequestStatus.DISPATCHED
     ).update(status=ScheduleRequestStatus.DONE)
+    # #5186: no member was recomputed, so every member's stored dates are stale, not
+    # only the offender's. Same bookkeeping write as ``_mark_schedule_failed``; the
+    # program success path clears it for every member.
+    Project.objects.filter(pk__in=member_ids).update(schedule_failed_at=timezone.now())
     # ADR-0120 D5: the raw message embeds the offending task's id and estimate values,
     # which the on-read path withholds from callers who cannot read that project. A run
     # is readable by every member of its own project, so only the project that owns

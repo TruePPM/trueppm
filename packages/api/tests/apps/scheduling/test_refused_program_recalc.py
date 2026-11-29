@@ -223,6 +223,28 @@ def test_a_successful_program_pass_stamps_every_member() -> None:
 
 
 @pytest.mark.django_db
+def test_a_refused_program_pass_marks_every_member_failed_until_a_pass_succeeds() -> None:
+    """#5186: the refusal leaves every member's dates stale, so every member carries it."""
+    program, a, b = _program("summary")
+    for project in (a, b):
+        assert project.schedule_failed_at is None
+
+    recalculate_program_schedule.apply(args=[str(program.pk)])
+
+    for project in (a, b):
+        project.refresh_from_db()
+        assert project.schedule_failed_at is not None
+
+    Dependency.objects.filter(dep_type="SS").update(is_deleted=True)
+    recalculate_program_schedule.apply(args=[str(program.pk)])
+
+    for project in (a, b):
+        project.refresh_from_db()
+        assert project.schedule_failed_at is None
+        assert project.recalculated_at is not None
+
+
+@pytest.mark.django_db
 def test_drain_does_not_redispatch_a_refused_program_pass(
     program_with_bad_edge: tuple[Program, Project, Project],
 ) -> None:
