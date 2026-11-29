@@ -300,7 +300,11 @@ describe('AddToRosterCombobox — catalog-create gate (#3583)', () => {
     resolveWith([]);
     const { input } = renderCombobox();
     fireEvent.change(input, { target: { value: 'Nobody' } });
-    await waitFor(() => expect(getMock).toHaveBeenCalledWith('/resources/', expect.objectContaining({ params: expect.objectContaining({ search: 'Nobody' }) })));
+    await waitFor(() =>
+      expect(getMock).toHaveBeenCalledWith('/resources/', {
+        params: { search: 'Nobody', exclude_project: 'p1' },
+      }),
+    );
     expect(screen.queryByText(/as a new resource/i)).not.toBeInTheDocument();
   });
 
