@@ -15,6 +15,7 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { PageFrame } from '@/components/page2/PageFrame';
+import { Toggle } from '@/features/settings/components/Toggle';
 import { formatRelative } from '@/lib/formatRelative';
 import { LEVEL_LABEL, VerdictChip, includes, scopeInWords } from './agentWords';
 import {
@@ -158,20 +159,14 @@ function PhoneScope({
                   const on = includes(level, column);
                   if (editing) {
                     return (
-                      <label
+                      <Toggle
                         key={column}
-                        className="inline-flex min-h-11 min-w-11 items-center gap-2 text-sm text-neutral-text-primary"
-                      >
-                        <input
-                          type="checkbox"
-                          role="switch"
-                          checked={on}
-                          onChange={(e) => onSet(a.key, column, e.target.checked)}
-                          aria-label={`${a.label}: ${LEVEL_LABEL[column]}`}
-                          className={`h-4 w-4 ${FOCUS}`}
-                        />
-                        {LEVEL_LABEL[column]}
-                      </label>
+                        on={on}
+                        onChange={(next) => onSet(a.key, column, next)}
+                        onLabel={`${LEVEL_LABEL[column]} · On`}
+                        offLabel={`${LEVEL_LABEL[column]} · Off`}
+                        ariaLabel={`${a.label}: ${LEVEL_LABEL[column]}`}
+                      />
                     );
                   }
                   return (
