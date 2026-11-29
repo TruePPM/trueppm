@@ -8,7 +8,7 @@ its own model and its four usage classes: the orchestrating session over --since
 --until (scripts/subagent-tokens.py's set). The line is omitted when any piece is missing: a
 partial price would read as a whole one. An orchestrator window that was read and holds no usage
 is a measured 0 (#4918); one whose transcript opened but cannot be measured (no line that parses
-as a JSON object, or no usage in the window and a malformed line) is missing, not 0 (#5217).
+as a JSON object, or no usage in the window and a line that could be that usage) is missing, not 0 (#5217).
 
 It is a LIST-PRICE EQUIVALENT: what the same tokens would cost at the public API rates in
 .claude/model-prices.json, not what a subscription charged. `cost: usd` stays reserved for a
@@ -256,12 +256,12 @@ def estimate(
     except OSError:
         raise Omit("a transcript could not be read")
     # #5217 (visiban#2810): a transcript that OPENED can still be unmeasured (zero bytes, whitespace, only
-    # a truncated line, or malformed lines and no usage in the window). Its "no usage" is no measurement,
+    # a truncated line, or no usage in the window and a damaged line that could be that usage). Its "no usage" is no measurement,
     # so it is omitted like an unreadable one, never priced as the idle orchestrator's measured 0.
     if tu.unmeasured(ostats):
         raise Omit(
-            "the orchestrator transcript could not be measured (no parseable entry, or malformed "
-            "lines and no usage in the window)"
+            "the orchestrator transcript could not be measured (no parseable entry, or no usage "
+            "in the window and a damaged line that could be that usage)"
         )
     # An orchestrator window that was read and holds no message is a measured 0, not an unmeasurable
     # estimate: the agents' own usage still prices (#4918). Unreadable transcripts raised above.
@@ -998,6 +998,29 @@ def _cases(tmp, check):
         rc == 0 and o.getvalue() == "est-cost-usd: 30.00 (prices 2026-11-03)\n",
         repr((rc, o.getvalue(), e.getvalue())),
     )
+    bad_usage = {"input_tokens": "5"}
+    for label, line in (
+        (
+            "outside the window",
+            entry("x1", "2026-11-01T08:00:00Z", bad_usage, False, "m-b"),
+        ),
+        ("on the sidechain side", entry("x2", ts, bad_usage, True, "m-b")),
+    ):
+        with open(os.path.join(base, sid6 + ".jsonl"), "w", encoding="utf-8") as f:
+            f.write(clean_user + "\n" + line + "\n")
+        o, e = io.StringIO(), io.StringIO()
+        rc = run(
+            ["--agent", a6, "--prices", good, "--session", sid6] + win6,
+            o,
+            e,
+            enabled=lambda: 0,
+            today=TODAY,
+        )
+        check(
+            "#5217: a bad entry %s leaves an idle window a measured 0" % label,
+            rc == 0 and o.getvalue() == "est-cost-usd: 30.00 (prices 2026-11-03)\n",
+            repr((rc, o.getvalue(), e.getvalue())),
+        )
     # Orchestrator-only: 5.80 USD, no subagent lines.
     rc, out, err = call("--no-agents")
     check(

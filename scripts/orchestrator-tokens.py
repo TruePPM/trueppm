@@ -46,7 +46,8 @@ Exit:   0 measured; a transcript read successfully with no orchestrator message 
         while subagents ran, #4918), with a note on stderr - 1 unused - 2 usage error, unreadable input,
         or a transcript that opened but cannot be measured (#5217): no line that parses as a JSON
         object (zero bytes, whitespace only, only a truncated line), or no usage in the window and
-        any malformed line. That is never the measured 0: exit 2 prints no ledger line, so a
+        a line that could be that usage (not JSON, no valid timestamp, or bad usage in the window;
+        not a bad sidechain or outside-window entry). That is never the measured 0: exit 2 prints no ledger line, so a
         consumer tells "read and empty" (exit 0, `orchestrator-tokens: 0`) from "unmeasured" (exit 2)
         - 3 the cost ledger is off or its setting is unreadable (nothing read, nothing printed)
 """
@@ -196,7 +197,7 @@ def run(argv, out=sys.stdout, err=sys.stderr, enabled=ledger_enabled):
         # measured 0 below: a damaged transcript's "no usage" would make a partial cost read as whole.
         print(
             "ERROR: the orchestrator window could not be measured: the transcript holds no parseable "
-            "entry, or it holds malformed lines and no usage in the window",
+            "entry, or it holds no usage in the window and a damaged line that could be that usage",
             file=err,
         )
         return 2
@@ -441,6 +442,63 @@ def _self_test_cases(tmp, lines, check):
             repr((rc, out)),
         )
     check("the default gate asks scripts/cost-ledger", ledger_enabled() in (0, 1, 2))
+
+    # Only a line that could be this window's usage makes an idle window unmeasured (#5217).
+    def entry(mid, ts, usage, side=False):
+        return json.dumps(
+            {
+                "type": "assistant",
+                "isSidechain": side,
+                "timestamp": ts,
+                "message": {"id": mid, "usage": usage},
+            }
+        )
+
+    def u(i, cw, cr, o):
+        return {
+            "input_tokens": i,
+            "cache_creation_input_tokens": cw,
+            "cache_read_input_tokens": cr,
+            "output_tokens": o,
+        }
+
+    idle = entry(
+        "k1", "2026-11-01T09:00:00Z", u(1, 1, 1, 1)
+    )  # clean, before the window
+    for label, extra, want in (
+        (
+            "bad usage before the window",
+            u("5", 0, 0, 0),
+            ("2026-11-01T09:30:00Z", False),
+        ),
+        (
+            "bad usage after the window",
+            u("5", 0, 0, 0),
+            ("2026-11-01T13:00:00Z", False),
+        ),
+        (
+            "bad sidechain usage in the window",
+            u("5", 0, 0, 0),
+            ("2026-11-01T10:30:00Z", True),
+        ),
+        ("a sidechain entry with no valid time", u(1, 1, 1, 1), ("not a time", True)),
+        ("bad usage in the window", u("5", 0, 0, 0), ("2026-11-01T10:30:00Z", False)),
+        ("bad usage with no valid time", u("5", 0, 0, 0), ("not a time", False)),
+        ("an entry with no valid time", u(1, 1, 1, 1), ("not a time", False)),
+    ):
+        mixed = os.path.join(tmp, "placed-5217.jsonl")
+        with open(mixed, "w", encoding="utf-8") as f:
+            f.write(idle + "\n" + entry("k2", want[0], extra, side=want[1]) + "\n")
+        rc, out, err = call(mixed, *win)
+        measured = "before" in label or "after" in label or "sidechain" in label
+        check(
+            "#5217: no usage plus %s is %s"
+            % (label, "a measured 0" if measured else "unmeasured"),
+            (rc == 0 and out == "orchestrator-tokens: 0\n" and "1 " in err)
+            if measured
+            else (rc == 2 and out == "" and "could not be measured" in err),
+            repr((rc, out, err)),
+        )
 
     # An all-zero `<synthetic>` response (written on an interrupt or error) is dropped, so it can
     # not become a phantom `model unknown 0` line in the split (macrodream/blueprint#387).

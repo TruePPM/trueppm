@@ -398,17 +398,14 @@ def _render(
         return "{:,}".format(v)
 
     prior = prior or {}
-    # A window with no subagent: `subagent-tokens.py --no-agents` printed a measured
-    # `subagent-tokens: 0` and est-cost.py --no-agents printed no subagent model lines. The side
-    # is then present and empty, so each family reads `none used` and the side totals 0 / 0.00 USD,
-    # not n/a; the split-sum checks below compare 0 with 0. A split that does carry subagent lines
-    # is left as it is, so a wrong 0 beside real subagent figures still trips the mismatch note.
-    if (
-        f["subagent"][0] == 0
-        and "subagent" not in sp["tokens"]
-        and "subagent" not in sp["usd"]
-    ):
-        sp["tokens"]["subagent"], sp["usd"]["subagent"] = {}, {}
+    # A side with a measured 0 and no model lines: a window with no subagent (`--no-agents`), or an
+    # idle orchestrator (`orchestrator-tokens: 0`, #4918, #5217). The side is then present and empty, so each family reads `none used` and the side totals 0 / 0.00 USD,
+    # not n/a; the split-sum checks below compare 0 with 0. A split that does carry that side's lines
+    # is left as it is, so a wrong 0 beside real figures still trips the mismatch note. An absent or
+    # `n/a` ledger line is None, not 0, and stays n/a.
+    for side in SIDES:
+        if f[side][0] == 0 and side not in sp["tokens"] and side not in sp["usd"]:
+            sp["tokens"][side], sp["usd"][side] = {}, {}
     # No per-model split at all (neither side has a family): a compact Tokens / Est. cost table,
     # not a per-family table whose every cell reads `n/a` (macrodream/blueprint#387).
     compact = not any(sp["tokens"].get(sd) for sd in SIDES)
@@ -2813,6 +2810,57 @@ def self_test():
         and "n/a (no `subagent-tokens:` line" in bm,
         bm,
     )
+
+    # #5217: an idle orchestrator (measured 0, no model lines) is rendered like a window with no subagent.
+    idle_split = (
+        "subagent-tokens: model claude-sonnet-5-5 1000\n"
+        "est-cost: subagent model claude-sonnet-5-5 0.30 USD\n"
+    )
+    open(lpath, "w", encoding="utf-8").write(
+        "subagent-tokens: 1000\norchestrator-tokens: 0\nest-cost-usd: 0.30 (prices 2026-11-03)\n"
+    )
+    open(s2path, "w", encoding="utf-8").write(idle_split)
+    idle1 = "\n".join(
+        comment_lines(
+            "## Gates\n\n" + open(lpath, encoding="utf-8").read(),
+            5217,
+            "2026-11-04T15:30:00Z",
+            idle_split,
+        )
+    )
+    check(
+        "#5217 record 1: an idle orchestrator is none used / 0 / 0.00 USD and the Total is real",
+        "| Orchestrator | none used | none used | none used | none used | 0 | 0.00 USD |"
+        in idle1
+        and "| **Total** | **1,000** | **0.30 USD** | **0** | **0.00 USD** | **1,000** | **0.30 USD** |"
+        in idle1
+        and "n/a (no per-model split" not in idle1
+        and "split sums" not in idle1,
+        idle1,
+    )
+    rc, sent, bi, _ = follow([note(10, idle1)])
+    check(
+        "#5217 record 2: the per-family running total over an idle record 1 is a number",
+        rc == 0
+        and "| **Running total, records 1-2** | **2,000** | **0.60 USD** | **0** | **0.00 USD** | **2,000** | **0.60 USD** |"
+        in bi,
+        bi,
+    )
+    for label, line in (
+        ("absent", ""),
+        ("n/a", "orchestrator-tokens: n/a (not measured)\n"),
+    ):
+        open(lpath, "w", encoding="utf-8").write(
+            "subagent-tokens: 1000\n%sest-cost-usd: 0.30 (prices 2026-11-03)\n" % line
+        )
+        rc, sent, bn, _ = follow([note(10, idle1)])
+        check(
+            "#5217: an %s orchestrator-tokens line stays n/a, never 0" % label,
+            rc == 0
+            and "| Orchestrator | n/a (no per-model split" in bn
+            and "| Orchestrator | none used" not in bn,
+            bn,
+        )
 
     # --- macrodream/blueprint#387: empty rows, the compact table and records that mix both shapes ---
     open(lpath, "w", encoding="utf-8").write(

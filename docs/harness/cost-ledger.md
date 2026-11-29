@@ -265,14 +265,17 @@ Work on an MR after its first comment is a further comment, never an edit:
   for `orchestrator-tokens.py`, an omitted estimate for `est-cost.py`).
   **A transcript that opens but cannot be measured is unread, not a measured 0** (#5217, a port of
   visiban#2810): one with no line that parses as a JSON object (zero bytes, whitespace only, only a
-  truncated line), or with no usage in the window and any malformed line. `orchestrator-tokens.py`
+  truncated line), or with no usage in the window and a line that could be that usage (not JSON, a
+  main-side entry with no valid timestamp, or bad usage on the main side inside the window; a bad
+  sidechain or outside-window entry does not count). `orchestrator-tokens.py`
   exits 2 with `ERROR: the orchestrator window could not be measured` and no ledger line, and
   `est-cost.py` omits its line (with or without `--no-agents`), so the record shows the
-  Orchestrator row and the totals as `n/a`, never a whole figure. Exit 0 with
-  `orchestrator-tokens: 0` is therefore always "read and empty", exit 2 always "unmeasured".
+  Orchestrator row and the totals as `n/a`, never a whole figure. Exit 2 is therefore
+  unmeasured or a usage error, and exit 0 with `orchestrator-tokens: 0` is read and empty, subject
+  to the limit below.
   Limits: a file cut cleanly at a line boundary before `--since` cannot be told apart from a real
   empty window, and a partly damaged transcript (good and bad lines, with usage in the window) or
-  a damaged subagent transcript still prices as whole (visiban#2811).
+  a damaged subagent transcript still prices as whole (trueppm#5218, visiban#2811).
 - **Record 1 and `budget-exceeded:`.** The hook carries the MR description's well-formed
   `budget-exceeded:` line into record 1, so its row renders that value; a record K never has one.
 - **A window with no subagent** (a typical `/fix-mr` pass) shows a **measured 0** for the
