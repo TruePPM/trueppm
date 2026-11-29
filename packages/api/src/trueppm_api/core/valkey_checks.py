@@ -74,14 +74,17 @@ def check_valkey_topology(
     # HA page — which is the whole point of surfacing it at boot.
     errors.append(
         Info(
-            "Valkey Sentinel support is EXPERIMENTAL in 0.4: the wiring is unit-tested "
-            "but has not been verified against a live Sentinel quorum performing a real "
-            "failover.",
+            "Valkey Sentinel support is EXPERIMENTAL: the client wiring is unit-tested "
+            "but has not been verified by a CI failover drill (#3404), whether the "
+            "Sentinels are your own (external) or the chart's opt-in in-cluster "
+            "replicated Valkey (valkey.replication.enabled).",
             hint=(
                 "Validate a full failover in a staging environment that mirrors "
                 "production before depending on this, and report results on "
-                "https://gitlab.com/trueppm/trueppm/-/issues/2554. A replicated primary "
-                "behind one stable endpoint (REDIS_URL) is the already-proven path."
+                "https://gitlab.com/trueppm/trueppm/-/issues/2554. Pointing REDIS_URL "
+                "at one stable endpoint in front of a replicated primary (a managed "
+                "service or a proxy you operate) is the path with the longest "
+                "production track record."
             ),
             id="trueppm.valkey.I001",
         )

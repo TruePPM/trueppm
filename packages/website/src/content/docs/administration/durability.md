@@ -423,8 +423,10 @@ Be explicit about the gaps, so nobody plans around a capability that is not ther
   subchart will not grow one. The planned answer is a third, operator-managed
   mode with streaming replication and automatic failover (0.5, #3403), alongside
   the bundled and managed-database modes; the supported answer today is a managed
-  database. The same shape is planned for Valkey
-  ([#3404](https://gitlab.com/trueppm/trueppm/-/issues/3404)).
+  database. Valkey is planned to take a different shape: an
+  opt-in in-cluster replicated mode with sidecar Sentinels (planned for 0.5), not an operator
+  ([#3404](https://gitlab.com/trueppm/trueppm/-/issues/3404); see
+  [In-cluster replicated Valkey](/administration/valkey-ha/#in-cluster-replicated-valkey)). Today the bundled Valkey is a single pod.
 - **No cross-region or multi-cluster anything.** No replication, no active/active,
   no automated failover between clusters. That layer — geo replication, DR
   failover, leader-elected singletons, and managed backup automation with restore

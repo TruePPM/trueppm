@@ -30,15 +30,16 @@ data:
     #!/bin/sh
     # Prints the current primary's hostname. Never fails.
     set -u
-    auth=""
+    # REDISCLI_AUTH keeps the password out of argv and out of word-splitting, so
+    # any string a user sets (spaces, quotes, #, backslash) reaches the server intact.
     if [ -n "${VALKEY_PASSWORD:-}" ]; then
-      auth="--no-auth-warning -a ${VALKEY_PASSWORD}"
+      REDISCLI_AUTH="$VALKEY_PASSWORD"
+      export REDISCLI_AUTH
     fi
     i=0
     while [ "$i" -lt "$VALKEY_REPLICAS" ]; do
       peer="${VALKEY_STS}-${i}.${VALKEY_HEADLESS}.${POD_NAMESPACE}.svc.${VALKEY_CLUSTER_DOMAIN}"
-      # shellcheck disable=SC2086
-      out="$(timeout 3 valkey-cli -h "$peer" -p 26379 $auth --raw SENTINEL get-master-addr-by-name "$VALKEY_MASTER_NAME" 2>/dev/null | head -n 1)"
+      out="$(timeout 3 valkey-cli -h "$peer" -p 26379 --raw SENTINEL get-master-addr-by-name "$VALKEY_MASTER_NAME" 2>/dev/null | head -n 1)"
       if [ -n "$out" ]; then
         echo "$out"
         exit 0
@@ -89,11 +90,15 @@ data:
       echo "sentinel failover-timeout $VALKEY_MASTER_NAME $VALKEY_FAILOVER_TIMEOUT_MS"
       echo "sentinel parallel-syncs $VALKEY_MASTER_NAME 1"
       if [ -n "${VALKEY_PASSWORD:-}" ]; then
+        # Double-quoted with \ and " escaped: the config parser splits on
+        # whitespace and treats # and quotes specially, and the password is arbitrary.
+        qpw="$(printf '%s' "$VALKEY_PASSWORD" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
         # One credential for the data nodes, the Sentinels themselves, and
         # Sentinel-to-Sentinel traffic: the chart owns all three.
-        echo "sentinel auth-pass $VALKEY_MASTER_NAME $VALKEY_PASSWORD"
-        echo "sentinel sentinel-pass $VALKEY_PASSWORD"
-        echo "requirepass $VALKEY_PASSWORD"
+        # printf, not echo: dash's echo interprets the backslashes just escaped.
+        printf 'sentinel auth-pass %s "%s"\n' "$VALKEY_MASTER_NAME" "$qpw"
+        printf 'sentinel sentinel-pass "%s"\n' "$qpw"
+        printf 'requirepass "%s"\n' "$qpw"
       fi
     } > "$conf"
     echo "sentinel: monitoring $primary as $VALKEY_MASTER_NAME (quorum $VALKEY_QUORUM)"

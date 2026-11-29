@@ -283,6 +283,42 @@ valkey:
 - **KEDA.** `heavyWorker.keda.redisAddress` still takes one host, so the
   queue-depth scaler reads a single node in this mode.
 
+### Enabling on an existing install
+
+Turning `valkey.replication.enabled` on for a release that already runs the
+single-pod bundled Valkey is a data-discarding change. The single pod
+(`<release>-valkey-primary`, with its Service) is no longer rendered, and the new
+StatefulSet `<release>-valkey` gets fresh PVCs. Plan for it:
+
+1. **Drain the queues first.** Stop new work and let the workers empty the broker,
+   then scale the workers and beat down so nothing is enqueued during the switch:
+
+   ```bash
+   kubectl -n <ns> exec <release>-valkey-primary-0 -- sh -c \
+     'valkey-cli -a "$VALKEY_PASSWORD" --no-auth-warning llen celery'   # repeat per queue until 0
+   kubectl -n <ns> scale deploy --replicas=0 \
+     -l 'app.kubernetes.io/instance=<release>,app.kubernetes.io/component in (celery-worker,celery-beat)'
+   ```
+
+2. **Know what is lost.** The old AOF is not carried over. Any task still queued,
+   the throttle counters, cached values and Channels group state vanish. Clients
+   reconnect on their own; the database is untouched.
+3. **Upgrade.**
+
+   ```bash
+   helm upgrade <release> <chart> -n <ns> --reuse-values --set valkey.replication.enabled=true
+   kubectl -n <ns> rollout status sts/<release>-valkey
+   ```
+
+   Scale the worker Deployments back up if you scaled them in step 1 (an upgrade
+   re-applies the chart's own replica counts).
+4. **Delete the orphaned PVC.** Helm does not remove StatefulSet volume claims, so
+   the old data volume stays behind and keeps billing:
+
+   ```bash
+   kubectl -n <ns> delete pvc data-<release>-valkey-primary-0
+   ```
+
 :::caution[Not yet verified by a CI failover drill]
 The topology has been exercised by hand (a three-node Sentinel set in Docker
 promoted a replica about six seconds after the primary hung, kept the data, and

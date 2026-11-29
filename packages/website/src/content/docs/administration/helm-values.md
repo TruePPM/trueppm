@@ -331,7 +331,10 @@ the API Service, and never with `demo.enabled`.
 ## Bundled datastores
 
 :::caution[Dev / demo only]
-The bundled `postgresql` and `valkey` subcharts are single-node with small PVCs.
+The bundled `postgresql` and `valkey` subcharts are single-node with small PVCs
+today: there is no in-cluster HA. From 0.5 the bundled Valkey can opt in to a
+replicated mode with sidecar Sentinels (`valkey.replication.enabled`, see
+[In-cluster replicated Valkey](/administration/valkey-ha/#in-cluster-replicated-valkey)); PostgreSQL stays single-node.
 For production, set both to `enabled: false` and point `env.DATABASE_URL` /
 `env.REDIS_URL` at managed services. See [Valkey High
 Availability](/administration/valkey-ha/). A managed PostgreSQL must allow the
