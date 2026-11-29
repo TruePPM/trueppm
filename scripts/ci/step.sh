@@ -9,7 +9,7 @@
 # (`lint:repo-static`, `docs:static`, `api:static`, `api:analyze`,
 # `scheduler:lint`, `scheduler:post-test`, `lock:check`,
 # `wasm:check`, `mobile:static`, `web:static`, `security:static`,
-# `helm:template`, `mcp:test`, `ci:static`, `lock:check`, `security:bandit`). A plain `script:` list stops at the
+# `helm:template`, `mcp:test`, `ci:static`, `security:bandit`). A plain `script:` list stops at the
 # first failing line, so one red check would hide every later one. This wrapper
 # turns each check into a step that:
 #

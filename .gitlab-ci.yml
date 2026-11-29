@@ -3221,14 +3221,20 @@ web:build:
   <<: *rules-web
   # `web:type-check` is a check in this job, not a job of its own (#5097). It ran
   # on the same image and rules right after web:lint and web:build waited on the
-  # same edge, so both paid for a runner, a cache pull and `npm ci`. The two run
-  # CONCURRENTLY here (tsc is single-threaded, vite is mostly I/O and esbuild), so
-  # the job's wall time is about max(build, typecheck), the same critical path
-  # web:e2e saw when it waited on both jobs. The typecheck log is buffered and
-  # replayed under its own `=== CHECK web:type-check` header so the two outputs do
-  # not interleave; `step.sh --finish` fails the job if either check failed.
+  # same edge, so both paid for a runner, a cache pull and `npm ci`.
+  #
+  # `npm run typecheck` is `tsc --noEmit && tsc -p tsconfig.e2e.json --noEmit`,
+  # and `npm run build` is `tsc -b && vite build`, whose `tsc -b` already checks
+  # the root project (src/ plus the tsconfig.node.json reference). Running the
+  # whole typecheck script here would type-check src/ twice. So this check runs
+  # only the half `tsc -b` does not cover, the e2e project (Playwright specs,
+  # configs and scripts), in the background while the build runs. A type error
+  # in src/ therefore fails as `=== FAIL web:build`, not `web:type-check`.
+  # The e2e log is buffered and replayed under its own `=== CHECK web:type-check`
+  # header so the two outputs do not interleave; `step.sh --finish` fails the
+  # job if either check failed.
   script:
-    - (npm run typecheck > /tmp/web-typecheck.log 2>&1; echo $? > /tmp/web-typecheck.rc) &
+    - (npx tsc -p tsconfig.e2e.json --noEmit > /tmp/web-typecheck.log 2>&1; echo $? > /tmp/web-typecheck.rc) &
     - sh ../../scripts/ci/step.sh web:build npm run build
     - wait
     - sh ../../scripts/ci/step.sh web:type-check sh -c 'cat /tmp/web-typecheck.log; exit "$(cat /tmp/web-typecheck.rc)"'
@@ -3495,13 +3501,16 @@ scheduler:post-test:
     # (uv.lock), the same surface scheduler:build attaches to a release and
     # security:osv scans. Runs last because `uv sync` creates packages/scheduler/.venv
     # and nothing after it should see that directory. Runs from the repo root.
+    # A `|` block keeps its newlines, so every command inside the `sh -c` must
+    # sit on one line or end in `\`: a bare line break ends the command, and the
+    # cyclonedx-py flags on the next line would run as a command of their own.
     - |
       sh ../../scripts/ci/step.sh scheduler:sbom sh -c '
         cd ../.. &&
         pip install --quiet cyclonedx-bom==7.3.0 uv==0.9.5 &&
         UV_PYTHON_PREFERENCE=only-system uv sync --frozen --no-editable --project packages/scheduler &&
-        cyclonedx-py environment packages/scheduler/.venv/bin/python
-          --validate --output-format JSON --output-reproducible --sv 1.6
+        cyclonedx-py environment packages/scheduler/.venv/bin/python \
+          --validate --output-format JSON --output-reproducible --sv 1.6 \
           -o packages/scheduler/sbom.cdx.json &&
         echo "SBOM generated + validated (locked from uv.lock):" &&
         head -c 400 packages/scheduler/sbom.cdx.json'
