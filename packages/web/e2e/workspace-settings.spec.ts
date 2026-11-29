@@ -243,8 +243,8 @@ test.describe('Workspace General page', () => {
     );
 
     // The workspace-only override policy renders the Lock option as a disabled
-    // Enterprise affordance; "May override" is the live OSS default.
-    await expect(page.getByRole('radio', { name: /Lock workspace-wide/i })).toBeDisabled();
+    // affordance; it is omitted in community (rule 231).
+    await expect(page.getByRole('radio', { name: /Lock workspace-wide/i })).toHaveCount(0);
 
     // Flipping the toggle arms the save bar and the PATCH carries the new value.
     await keepToggle.click();
@@ -504,10 +504,10 @@ test.describe('Workspace General page', () => {
     const mayOverride = page.getByRole('radio', { name: /May narrow or widen this default/i });
     await expect(mayOverride).toBeChecked();
     await expect(mayOverride).toBeEnabled();
-    // ENFORCE is the Enterprise lock — present but disabled on the OSS surface.
+    // ENFORCE is the Enterprise lock — omitted on the OSS surface (rule 231).
     await expect(
       page.getByRole('radio', { name: /Enforce sharing workspace-wide/i }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
   });
 });
 

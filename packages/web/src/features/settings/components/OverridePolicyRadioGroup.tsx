@@ -1,3 +1,4 @@
+import { useEdition } from '@/hooks/useEdition';
 import { EnterpriseBadge } from './EnterpriseBadge';
 
 export type OverridePolicyId = 'suggest' | 'inherit' | 'enforce';
@@ -6,10 +7,9 @@ export interface OverridePolicyOption {
   id: OverridePolicyId;
   label: string;
   hint: string;
-  /** ENFORCE is a TruePPM Enterprise hard lock (ADR-0107/ADR-0441) — disabled
-   *  on the OSS surface with the community-only upsell badge. The server
-   *  degrades ENFORCE to SUGGEST when no enterprise provider is registered,
-   *  so storing it is harmless. */
+  /** ENFORCE is a TruePPM Enterprise hard lock (ADR-0107/ADR-0441) — omitted
+   *  in the community edition (rule 231). The server degrades ENFORCE to
+   *  SUGGEST when no enterprise provider is registered. */
   enterprise: boolean;
 }
 
@@ -44,11 +44,16 @@ export function OverridePolicyRadioGroup({
   enforceHintId,
   enforceHintText = 'Enforce requires TruePPM Enterprise.',
 }: OverridePolicyRadioGroupProps) {
+  const { edition } = useEdition();
+  // Rule 231: an Enterprise-reserved option has no reachable control in the
+  // community edition, so it is omitted rather than rendered disabled with a
+  // badge (#4398). The server degrades a stored ENFORCE to SUGGEST anyway.
+  const visible = options.filter((opt) => !(opt.enterprise && edition === 'community'));
   return (
     <div className="px-4 py-3 space-y-2">
-      {options.map((opt) => {
+      {visible.map((opt) => {
         const checked = value === opt.id;
-        const disabled = opt.enterprise;
+        const disabled = false;
         return (
           <label
             key={opt.id}

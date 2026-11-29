@@ -2,6 +2,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SyncStatusView } from '@/hooks/useSyncStatus';
 import { SyncStatusBadge } from './SyncStatusBadge';
+import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 
 // The badge is a pure projection of useSyncStatus (ADR-0205); mock the hook so
 // each state can be driven deterministically without a QueryClient.
@@ -130,5 +131,30 @@ describe('SyncStatusBadge', () => {
     expect(screen.getByRole('dialog', { name: 'Sync status' })).toBeInTheDocument();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Sync status' })).not.toBeInTheDocument();
+  });
+
+  it('explains a refused live channel in the modal, neutrally (#4412)', () => {
+    useWsConnectionStore.setState({ state: 'refused' });
+    try {
+      render(<SyncStatusBadge />);
+      // Not a fault: the badge itself stays Synced.
+      fireEvent.click(screen.getByRole('button', { name: /Synced/ }));
+      const dialog = screen.getByRole('dialog', { name: 'Sync status' });
+      expect(within(dialog).getByText('No live updates')).toBeInTheDocument();
+      expect(within(dialog).getByText(/refresh every 5 minutes/)).toBeInTheDocument();
+    } finally {
+      useWsConnectionStore.setState({ state: 'connecting' });
+    }
+  });
+
+  it('shows no live-updates note when the channel is live', () => {
+    useWsConnectionStore.setState({ state: 'live' });
+    try {
+      render(<SyncStatusBadge />);
+      fireEvent.click(screen.getByRole('button', { name: /Synced/ }));
+      expect(screen.queryByText('No live updates')).not.toBeInTheDocument();
+    } finally {
+      useWsConnectionStore.setState({ state: 'connecting' });
+    }
   });
 });

@@ -918,7 +918,7 @@ export function SettingsShell({
             // at phone width rather than page by page. Checkboxes and radios keep their
             // native box; their labels carry the target.
             v2
-              ? 'max-md:[&_button:not(.sr-only)]:min-h-11 max-md:[&_select]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.sr-only)]:min-h-11'
+              ? 'max-md:[&_button:not(.sr-only)]:min-h-11 max-md:[&_select]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.sr-only)]:min-h-11 max-md:[&_label:has(input[type=radio]):not(:has(.sr-only))]:min-h-11 max-md:[&_label:has(input[type=checkbox]):not(:has(.sr-only))]:min-h-11 max-md:[&_label:has(input[type=radio])]:items-center max-md:[&_label:has(input[type=checkbox])]:items-center'
               : '',
           ].join(' ')}
           data-testid="settings-content-scroll"

@@ -82,13 +82,10 @@ describe('WorkspaceAttachmentsPage — override policy (#2014)', () => {
     ).toBeChecked();
   });
 
-  it('gates the attachments Enforce radio as an Enterprise affordance (disabled + sr hint)', () => {
+  it('omits the Enterprise Enforce radio in the community edition (rule 231 / #4398)', () => {
     render(<WorkspaceAttachmentsPage />);
-    const enforce = screen.getByRole('radio', { name: /Enforce attachments workspace-wide/i });
-    expect(enforce).toBeDisabled();
-    const hintId = enforce.getAttribute('aria-describedby');
-    expect(hintId).toBeTruthy();
-    expect(document.getElementById(hintId as string)?.textContent).toMatch(/Enterprise/i);
+    expect(screen.queryByRole('radio', { name: /Enforce attachments/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Available in TruePPM Enterprise/i })).toBeNull();
   });
 
   it('renders FieldHelp ⓘ triggers on the attachment fields (web-rule 263 / #2266)', () => {

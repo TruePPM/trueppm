@@ -3,7 +3,6 @@ import { SettingsPageTitle, FieldRow } from '../SettingsShell';
 import { FieldHelp } from '@/components/FieldHelp';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { Toggle } from '../components/Toggle';
-import { EnterpriseBadge } from '../components/EnterpriseBadge';
 import { AttachmentTypesChecklist } from '../components/AttachmentTypesChecklist';
 import { useDirtyForm } from '../hooks/useDirtyForm';
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings';
@@ -200,31 +199,6 @@ export function WorkspaceAttachmentsPage() {
               />{' '}
               May narrow or widen these types
             </label>
-            {/* ENFORCE pins the workspace policy so lower scopes cannot override —
-                an Enterprise capability (ADR-0153). Disabled on the OSS surface;
-                the EnterpriseBadge (community-only) is the reachable upsell link.
-                OSS stores the value but never enforces the lock downstream. */}
-            <span className="inline-flex items-center gap-1.5">
-              <label className="flex items-center gap-2 text-[13px] text-neutral-text-disabled cursor-not-allowed">
-                <input
-                  type="radio"
-                  name="attachments-policy"
-                  checked={policy === 'enforce'}
-                  disabled
-                  readOnly
-                  // A disabled radio conveys only "unavailable" to a screen reader;
-                  // the visual EnterpriseBadge doesn't reach non-visual users, so the
-                  // reason is spelled out via an sr-only span (web-rule 265 / #2001).
-                  aria-describedby="attachments-enforce-enterprise-hint"
-                  className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                />{' '}
-                Enforce attachments workspace-wide
-              </label>
-              <EnterpriseBadge />
-              <span id="attachments-enforce-enterprise-hint" className="sr-only">
-                Enforcing attachments workspace-wide requires TruePPM Enterprise.
-              </span>
-            </span>
           </fieldset>
         </FieldRow>
       </div>

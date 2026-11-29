@@ -7,6 +7,10 @@ import { WorkspaceCalendarPage } from './WorkspaceCalendarPage';
 import { useSettingsSaveStore } from '../hooks/useSettingsSaveStore';
 import type { WorkspaceSettings } from '@/api/types';
 
+vi.mock('@/hooks/useEdition', () => ({
+  useEdition: vi.fn(() => ({ edition: 'community', isLoading: false })),
+}));
+
 const useWorkspaceSettings = vi.fn();
 const mutateAsync = vi.fn();
 const useCalendars = vi.fn();
@@ -127,17 +131,9 @@ describe('WorkspaceCalendarPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('disables the Enterprise-only Enforce policy and never selects it', async () => {
-    const user = userEvent.setup();
+  it('omits the Enterprise-only Enforce policy in community (rule 231 / #4398)', () => {
     renderPage();
-
-    const enforce = screen.getByRole('radio', { name: /Enforce/i });
-    expect(enforce).toBeDisabled();
-    expect(enforce).toHaveAttribute('aria-describedby', 'calendar-enforce-enterprise-hint');
-
-    await user.click(enforce);
-    // The click is a no-op — policy stays on the seeded SUGGEST, form stays clean.
-    expect(useSettingsSaveStore.getState().dirty).toBe(false);
+    expect(screen.queryByRole('radio', { name: /Enforce/i })).toBeNull();
     expect(
       screen.getByRole('radio', { name: /Suggest \(recommended\)/i, checked: true }),
     ).toBeInTheDocument();

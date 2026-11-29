@@ -7,6 +7,10 @@ import { WorkspaceMethodologyPage } from './WorkspaceMethodologyPage';
 import { useSettingsSaveStore } from '../hooks/useSettingsSaveStore';
 import type { WorkspaceSettings } from '@/api/types';
 
+vi.mock('@/hooks/useEdition', () => ({
+  useEdition: vi.fn(() => ({ edition: 'community', isLoading: false })),
+}));
+
 const useWorkspaceSettings = vi.fn();
 const mutateAsync = vi.fn();
 
@@ -119,24 +123,9 @@ describe('WorkspaceMethodologyPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('disables the Enterprise-only Enforce policy and never selects it', async () => {
-    const user = userEvent.setup();
+  it('omits the Enterprise-only Enforce policy in community (rule 231 / #4398)', () => {
     renderPage();
-
-    const enforce = screen.getByRole('radio', { name: /Enforce/i });
-    expect(enforce).toBeDisabled();
-
-    // The Enterprise gate must reach screen readers, not just the visual badge
-    // (web-rule 265 / #2001): the disabled radio points at an sr-only hint node.
-    const hintId = enforce.getAttribute('aria-describedby');
-    expect(hintId).toBe('methodology-enforce-enterprise-hint');
-    expect(document.getElementById(hintId as string)?.textContent).toMatch(
-      /requires TruePPM Enterprise/i,
-    );
-
-    await user.click(enforce);
-    // The click is a no-op — policy stays on the seeded SUGGEST, form stays clean.
-    expect(useSettingsSaveStore.getState().dirty).toBe(false);
+    expect(screen.queryByRole('radio', { name: /Enforce/i })).toBeNull();
     expect(
       screen.getByRole('radio', { name: /Suggest \(recommended\)/i, checked: true }),
     ).toBeInTheDocument();

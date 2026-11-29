@@ -303,7 +303,7 @@ test.describe('Settings v2: a11y and phone viewport (#4800)', () => {
       const root = document.querySelector('[data-testid="settings-content-scroll"]')!;
       return [
         ...root.querySelectorAll<HTMLElement>(
-          'button, select, input:not([type=checkbox]):not([type=radio]):not([type=file])',
+          'button, select, input:not([type=checkbox]):not([type=radio]):not([type=file]), label:has(input[type=radio]:not(.sr-only)), label:has(input[type=checkbox]:not(.sr-only))',
         ),
       ]
         .filter((el) => !el.classList.contains('sr-only'))
@@ -335,6 +335,16 @@ test.describe('Settings v2: a11y and phone viewport (#4800)', () => {
     await expect(page.getByRole('button', { name: 'Delete workspace permanently' })).toBeVisible();
     await expect(page.locator('#new-owner')).toBeVisible();
     expect(await shortControls(page)).toEqual([]);
+
+    // Destructive actions stack on a phone: the transfer select and its button share a
+    // left edge instead of sitting side by side.
+    const selectBox = await page.locator('#new-owner').boundingBox();
+    const transferBtn = page.getByRole('button', { name: /transfer/i }).first();
+    const btnBox = await transferBtn.boundingBox();
+    expect(selectBox).not.toBeNull();
+    expect(btnBox).not.toBeNull();
+    expect(Math.abs(selectBox!.x - btnBox!.x)).toBeLessThan(2);
+    expect(btnBox!.y).toBeGreaterThan(selectBox!.y);
   });
 
   test('phone (390px): Project > Lifecycle buttons are >= 44px', async ({ page }) => {

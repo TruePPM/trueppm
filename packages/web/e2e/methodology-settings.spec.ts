@@ -6,7 +6,7 @@
  * This spec covers the two new settings surfaces:
  *
  *  - Workspace methodology defaults: pick a default method + an override policy;
- *    the Enterprise-only "Enforce" policy is rendered disabled.
+ *    the Enterprise-only "Enforce" policy is omitted (rule 231).
  *  - Project methodology: an Admin overrides the method under the default SUGGEST
  *    policy; under an INHERIT policy the picker locks to the workspace value.
  *
@@ -147,8 +147,8 @@ test.describe('Workspace methodology defaults', () => {
       methodology.getByRole('radio', { name: /Suggest \(recommended\)/i, checked: true }),
     ).toBeVisible();
 
-    // The Enterprise-only Enforce policy is rendered but disabled.
-    await expect(methodology.getByRole('radio', { name: /Enforce/i })).toBeDisabled();
+    // The Enterprise-only Enforce policy is omitted in community (rule 231).
+    await expect(methodology.getByRole('radio', { name: /Enforce/i })).toHaveCount(0);
 
     // Change the default method and policy, then save via the page save bar.
     // The method cards are <button role="radio"> (clickable directly). The policy

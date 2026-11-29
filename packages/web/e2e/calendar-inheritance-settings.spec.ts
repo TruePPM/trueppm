@@ -6,7 +6,7 @@
  * the two new settings surfaces:
  *
  *  - Workspace working calendar: pick the org default + an override policy; the
- *    Enterprise-only "Enforce" policy is rendered disabled.
+ *    Enterprise-only "Enforce" policy is omitted (rule 231).
  *  - Program working calendar: under the default SUGGEST policy an Admin overrides the
  *    inherited workspace calendar; under an INHERIT policy the picker locks to it.
  *
@@ -160,10 +160,10 @@ test.describe('Workspace working calendar', () => {
 
     const cal = page.locator('[data-settings-section="calendar"]');
     // Seeded: no workspace calendar yet → the picker shows the system default, and
-    // the default SUGGEST policy is checked while Enterprise-only Enforce is disabled.
+    // the default SUGGEST policy is checked while Enterprise-only Enforce is omitted (rule 231).
     await expect(cal.getByRole('combobox', { name: 'Default working calendar' })).toBeVisible();
     await expect(cal.getByRole('radio', { name: /Suggest \(recommended\)/i, checked: true })).toBeVisible();
-    await expect(cal.getByRole('radio', { name: /Enforce/i })).toBeDisabled();
+    await expect(cal.getByRole('radio', { name: /Enforce/i })).toHaveCount(0);
 
     // Choose an org default and switch the policy to Inherit, then save.
     await cal.getByRole('combobox', { name: 'Default working calendar' }).selectOption(CAL_A);

@@ -1917,6 +1917,13 @@ describe('<SettingsShell> under shell_v2 (#4800)', () => {
   });
   afterEach(() => setFeatureFlag('shell_v2', false));
 
+  it('floors radio/checkbox labels at 44px on phone under shell v2 (#5102)', () => {
+    renderShell();
+    const scroll = screen.getByTestId('settings-content-scroll');
+    expect(scroll.className).toContain('max-md:[&_label:has(input[type=radio])');
+    expect(scroll.className).toContain('max-md:[&_label:has(input[type=checkbox])');
+  });
+
   it('puts Personal first in the scope switch, pointing at /me/settings/general', () => {
     renderShell();
     const personal = screen.getByRole('button', { name: 'Personal' });
