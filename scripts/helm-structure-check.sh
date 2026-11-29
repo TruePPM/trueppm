@@ -1469,6 +1469,18 @@ case "$media_err" in
   *"the heavy worker"*"tier runs 2"*) ;;
   *) fail "heavyWorker.replicas=2 with a ReadWriteOnce media claim was not refused with the heavy-worker message (#4092): $media_err" ;;
 esac
+# KEDA owns the heavy worker's count, so replicas=1 is not its width: the ceiling is.
+media_err="$(helm template trueppm "$CHART" "${media_rwo[@]}" --set heavyWorker.enabled=true --set heavyWorker.replicas=1 --set heavyWorker.keda.enabled=true --set heavyWorker.keda.redisAddress=valkey:6379 2>&1 >/dev/null || true)"
+case "$media_err" in
+  *"the heavy worker"*"keda.maxReplicaCount"*"tier runs "[2-9]*) ;;
+  *) fail "heavyWorker.replicas=1 with KEDA at the default maxReplicaCount and a ReadWriteOnce media claim was not refused naming the KEDA ceiling (#4092): $media_err" ;;
+esac
+# Under the HPA, replicaCount says nothing: the refusal must say the HPA owns the count and name the tiers.
+media_err="$(helm template trueppm "$CHART" "${media_rwo[@]}" --set autoscaling.enabled=true --set autoscaling.worker.enabled=true 2>&1 >/dev/null || true)"
+case "$media_err" in
+  *"the HPA owns the pod count"*"autoscaling.api.minReplicas="*"autoscaling.worker.minReplicas="*) ;;
+  *) fail "autoscaling.enabled with a ReadWriteOnce media claim was not refused naming the HPA-owned tiers (#4092): $media_err" ;;
+esac
 helm template trueppm "$CHART" "${media_rwo[@]}" --set replicas.worker=1 --set heavyWorker.enabled=true --set heavyWorker.replicas=1 >/dev/null 2>&1 \
   || fail "a ReadWriteOnce media claim with every tier at 1 replica was refused (#4092)"
 helm template trueppm "$CHART" "${media_rwo[@]}" --set persistence.media.accessMode=ReadWriteMany \
