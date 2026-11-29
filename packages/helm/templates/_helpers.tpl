@@ -464,8 +464,32 @@ existingClaim is not ours to police and cannot be read at render time.
 {{- if .Values.persistence.media.enabled -}}
 {{- $media := .Values.persistence.media -}}
 {{- if and (not $media.existingClaim) (ne $media.accessMode "ReadWriteMany") -}}
-{{- if or (gt (int .Values.replicaCount) 1) .Values.autoscaling.enabled -}}
-{{- fail (printf "persistence.media.accessMode is %q with more than one API replica (replicaCount=%d, autoscaling.enabled=%t). A ReadWriteOnce claim binds to one node, so an upload accepted by one API pod is a 404 from every other one. Use accessMode: ReadWriteMany, or put attachments on object storage (TRUEPPM_DEFAULT_FILE_STORAGE + TRUEPPM_S3_BUCKET_NAME) and set persistence.media.enabled=false." $media.accessMode (int .Values.replicaCount) .Values.autoscaling.enabled) -}}
+{{- /*
+Every pod that mounts the media claim counts, not just the API: the light worker
+mounts it too (#3184), at replicas.worker when set, and so does the heavy worker
+when enabled (KEDA owns its count, so its ceiling is maxReplicaCount). The widest
+tier decides, and the message names it.
+*/ -}}
+{{- $tier := "" -}}
+{{- $count := int .Values.replicaCount -}}
+{{- if gt $count 1 -}}{{- $tier = "API (replicaCount)" -}}{{- end -}}
+{{- $wr := .Values.replicas.worker -}}
+{{- $workerCount := int .Values.replicaCount -}}
+{{- if not (or (kindIs "invalid" $wr) (and (kindIs "string" $wr) (eq $wr ""))) -}}{{- $workerCount = int $wr -}}{{- end -}}
+{{- if gt $workerCount $count -}}{{- $count = $workerCount -}}{{- $tier = "worker (replicas.worker)" -}}{{- end -}}
+{{- if .Values.heavyWorker.enabled -}}
+{{- $heavy := int .Values.heavyWorker.replicas -}}
+{{- if .Values.heavyWorker.keda.enabled -}}{{- $heavy = int .Values.heavyWorker.keda.maxReplicaCount -}}{{- end -}}
+{{- if gt $heavy $count -}}{{- $count = $heavy -}}{{- $tier = "heavy worker (heavyWorker.replicas / keda.maxReplicaCount)" -}}{{- end -}}
+{{- end -}}
+{{- if .Values.autoscaling.enabled -}}
+{{- /* The HPA owns the replica count, so replicaCount says nothing about how many pods mount the claim. */ -}}
+{{- $auto := list (printf "API (autoscaling.api.minReplicas=%d, maxReplicas=%d)" (int .Values.autoscaling.api.minReplicas) (int .Values.autoscaling.api.maxReplicas)) -}}
+{{- if .Values.autoscaling.worker.enabled -}}{{- $auto = append $auto (printf "worker (autoscaling.worker.minReplicas=%d, maxReplicas=%d)" (int .Values.autoscaling.worker.minReplicas) (int .Values.autoscaling.worker.maxReplicas)) -}}{{- end -}}
+{{- fail (printf "persistence.media.accessMode is %q with autoscaling.enabled=true: the HPA owns the pod count of every autoscaled tier that mounts the media claim, so replicaCount does not bound it. Autoscaled tiers: %s. A ReadWriteOnce claim binds to one node, so an upload accepted by one pod is a 404 from every other one, and replicas on other nodes cannot mount it at all. Use accessMode: ReadWriteMany, or put attachments on object storage (TRUEPPM_DEFAULT_FILE_STORAGE + TRUEPPM_S3_BUCKET_NAME) and set persistence.media.enabled=false." $media.accessMode (join "; " $auto)) -}}
+{{- end -}}
+{{- if gt $count 1 -}}
+{{- fail (printf "persistence.media.accessMode is %q with more than one pod mounting the media claim: the %s tier runs %d. A ReadWriteOnce claim binds to one node, so an upload accepted by one pod is a 404 from every other one, and replicas on other nodes cannot mount it at all. Use accessMode: ReadWriteMany, or put attachments on object storage (TRUEPPM_DEFAULT_FILE_STORAGE + TRUEPPM_S3_BUCKET_NAME) and set persistence.media.enabled=false." $media.accessMode $tier $count) -}}
 {{- end -}}
 {{- end -}}
 - name: media
@@ -902,7 +926,13 @@ Not called for the secretKeyRef map form — same contract as trueppm.databaseUr
 {{- fail "valkey.enabled is true, so the chart builds REDIS_URL from the bundled Valkey's own generated credentials — env.REDIS_URL would be silently ignored. Remove it, or set valkey.enabled=false to point at a managed Valkey/Redis." -}}
 {{- end -}}
 {{- $host := printf "%s-valkey-primary" .Release.Name -}}
-{{- if .Values.valkey.auth.enabled -}}
+{{- if (include "trueppm.valkeyReplicated" .) -}}
+{{/* Replicated mode (#3404) has no single endpoint: there is no
+     -valkey-primary Service, and every process connects through the Sentinels.
+     Store the app's own default so settings' trueppm.valkey.W001 ("REDIS_URL
+     set but ignored") stays quiet, as on the external-Sentinel path below. */}}
+{{- printf "redis://redis:6379" -}}
+{{- else if .Values.valkey.auth.enabled -}}
 {{- printf "redis://:%s@%s:6379" (include "trueppm.valkeyPassword" .) $host -}}
 {{- else -}}
 {{- printf "redis://%s:6379" $host -}}
@@ -925,6 +955,29 @@ it is only honored when valkey.enabled is false — otherwise an operator who se
 both would get a chart that renders bundled-pod credentials while the app talks
 to a completely different cluster, with nothing to signal the mismatch.
 */}}
+{{- define "trueppm.valkeyReplicated" -}}
+{{- $repl := (.Values.valkey.replication | default dict) -}}
+{{- if $repl.enabled -}}
+{{- if not .Values.valkey.enabled -}}
+{{- fail "valkey.replication.enabled is true but valkey.enabled is false. The replicated topology IS the bundled Valkey, run as several pods; turn valkey.enabled back on, or use valkey.sentinel to point at a Sentinel you run elsewhere." -}}
+{{- end -}}
+{{- if and .Values.valkey.sentinel .Values.valkey.sentinel.enabled -}}
+{{- fail "valkey.replication.enabled and valkey.sentinel.enabled are both true. replication runs the chart's OWN Sentinels; valkey.sentinel points at external ones. Pick one." -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+TRUEPPM_VALKEY_SENTINELS for the replicated topology. Built by the subchart's own
+helper (named templates are shared across a parent and its subcharts), handed
+the subchart's view of the values, so the address list the clients get and the
+one the bootstrap scripts walk cannot drift apart.
+*/}}
+{{- define "trueppm.valkeyReplicatedSentinels" -}}
+{{- include "valkey.sentinelNodes" (dict "Values" .Values.valkey "Release" .Release) -}}
+{{- end -}}
+
 {{- define "trueppm.valkeySentinelEnabled" -}}
 {{- if and (not .Values.valkey.enabled) .Values.valkey.sentinel .Values.valkey.sentinel.enabled -}}
 {{- required "valkey.sentinel.enabled is true: set valkey.sentinel.nodes to a comma-separated host:port list" .Values.valkey.sentinel.nodes | trim | trunc 0 -}}
@@ -940,7 +993,27 @@ Secret via trueppm.valkeySentinelSecretEnv so they are never rendered in
 plaintext into a Deployment manifest.
 */}}
 {{- define "trueppm.valkeySentinelEnv" -}}
-{{- if (include "trueppm.valkeySentinelEnabled" .) }}
+{{- if (include "trueppm.valkeyReplicated" .) }}
+{{/* Replicated mode (#3404): the chart's own Sentinels. One credential covers
+     the data nodes and the Sentinels, and it is the bundled Valkey's existing
+     `valkey-password` key in the connection Secret, so this mode adds no Secret
+     key of its own. */}}
+- name: TRUEPPM_VALKEY_SENTINELS
+  value: {{ include "trueppm.valkeyReplicatedSentinels" . | quote }}
+- name: TRUEPPM_VALKEY_MASTER_NAME
+  value: {{ include "valkey.masterName" . | quote }}
+- name: TRUEPPM_VALKEY_USE_TLS
+  value: "false"
+{{- if .Values.valkey.auth.enabled }}
+{{- range $var := list "TRUEPPM_VALKEY_PASSWORD" "TRUEPPM_VALKEY_SENTINEL_PASSWORD" }}
+- name: {{ $var }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "trueppm.urlSecretName" $ }}
+      key: valkey-password
+{{- end }}
+{{- end }}
+{{- else if (include "trueppm.valkeySentinelEnabled" .) }}
 - name: TRUEPPM_VALKEY_SENTINELS
   value: {{ .Values.valkey.sentinel.nodes | quote }}
 - name: TRUEPPM_VALKEY_MASTER_NAME

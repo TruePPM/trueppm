@@ -60,3 +60,13 @@ resources:
     cpu: "2"
     memory: 4Gi
     ephemeral-storage: 1Gi
+
+# Pod-level ids (#3731). The image's user is uid/gid 999 (`postgres`). OpenShift's
+# restricted-v2 SCC assigns a UID (and fsGroup) from the namespace's range and
+# REJECTS a pod that pins one, so set each of these to "" there to omit it and
+# let the SCC choose (null also omits it, but only on Helm 3.17+). runAsNonRoot: true is always rendered. Defaults keep
+# existing installs unchanged.
+podSecurityContext:
+  runAsUser: 999
+  runAsGroup: 999
+  fsGroup: 999

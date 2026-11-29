@@ -36,6 +36,14 @@
             "string",
             "null"
           ]
+        },
+        "worker": {
+          "description": "Empty string means \"follow the top-level replicaCount\". An integer scales the default (light) Celery worker independently of the API (#4092).",
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ]
         }
       }
     },
@@ -368,6 +376,16 @@
         "persistence": {
           "type": "object"
         },
+        "podSecurityContext": {
+          "description": "Pod-level ids for the bundled subchart (#3731). Default 999 each; an empty string (or null, Helm 3.17+) omits the field so OpenShift restricted-v2 can assign one from the namespace range. runAsNonRoot is always rendered.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "runAsUser": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 },
+            "runAsGroup": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 },
+            "fsGroup": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 }
+          }
+        },
         "resources": {
           "type": "object"
         },
@@ -425,8 +443,31 @@
         "persistence": {
           "type": "object"
         },
+        "podSecurityContext": {
+          "description": "Pod-level ids for the bundled subchart (#3731). Default 999 each; an empty string (or null, Helm 3.17+) omits the field so OpenShift restricted-v2 can assign one from the namespace range. runAsNonRoot is always rendered.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "runAsUser": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 },
+            "runAsGroup": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 },
+            "fsGroup": { "type": ["integer", "string", "null"], "pattern": "^$", "minimum": 0 }
+          }
+        },
         "resources": {
           "type": "object"
+        },
+        "replication": {
+          "description": "In-cluster replicated Valkey with Sentinel (#3404, ADR-1532): `replicas` pods, each a data node plus a Sentinel sidecar. Requires valkey.enabled; mutually exclusive with the external valkey.sentinel block. When on, every TruePPM process connects through the Sentinels.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "replicas": { "type": "integer", "minimum": 3 },
+            "quorum": { "type": "integer", "minimum": 2 },
+            "downAfterMilliseconds": { "type": "integer", "minimum": 1000 },
+            "failoverTimeoutMilliseconds": { "type": "integer", "minimum": 1000 },
+            "clusterDomain": { "type": "string", "minLength": 1 }
+          }
         },
         "sentinel": {
           "description": "EXPERIMENTAL in 0.4 (#2554, ADR-0716): wiring is unit-tested but has NOT been verified against a live Sentinel quorum performing a real failover \u2014 there is no end-to-end promotion test. Do not treat failover as proven until #3778/#3404 close. Shape may still change before 0.5.",

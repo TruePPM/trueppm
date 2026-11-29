@@ -84,6 +84,12 @@ postgresql:
   enabled: false
 valkey:
   enabled: false
+  # No managed Valkey? Run it in-cluster with failover instead (#3404,
+  # ADR-1532): set enabled: true, drop env.REDIS_URL below, and turn on
+  #   replication:
+  #     enabled: true    # 3 pods, each a data node plus a Sentinel
+  # Every TruePPM process then connects through the Sentinels. Not yet verified
+  # by a live failover drill in CI; see /administration/valkey-ha/.
 
 env:
   # REQUIRED. The render FAILS with a named error if either is missing.

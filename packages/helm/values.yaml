@@ -18,9 +18,9 @@
 # self-contained blocks. The schema rejects unknown keys, so a key in the wrong
 # place fails the render rather than being silently ignored.
 
-# Fleet-wide replica count, in the shape 0.3 shipped. It sets the API and Celery
-# worker replicas, and is the default every entry in `replicas:` below falls back
-# to. Celery Beat never reads it: Beat is a pinned singleton (a second one
+# Fleet-wide replica count, in the shape 0.3 shipped. It is the API's replica
+# count, and the default every entry in `replicas:` below falls back to (the
+# Celery worker and web tiers follow it unless overridden there). Celery Beat never reads it: Beat is a pinned singleton (a second one
 # double-fires every periodic task).
 replicaCount: 1
 
@@ -33,6 +33,11 @@ replicas:
   # values-prod.yaml's replicaCount: 2, the render was api=2, worker=2, web=1 —
   # the only tier a user actually loads was the unprotected singleton (#3188).
   web: ""
+  # Default (light) Celery worker (#4092). EMPTY follows replicaCount, the 0.4
+  # behavior; a number sizes the worker independently of the API. Ignored when
+  # autoscaling.worker owns the count. The heavy worker has its own
+  # heavyWorker.replicas.
+  worker: ""
 
 # Global values propagate to the bundled postgresql / valkey subcharts. The
 # presence of this block tells those subcharts they are running under the parent
@@ -395,8 +400,9 @@ postgresql:
 
 # https://docs.trueppm.com/administration/valkey-ha/
 valkey:
-  # Valkey (BSD-licensed Redis fork, wire-compatible). NOTE: this bundled Valkey
-  # pod is SINGLE-NODE — no replication, no failover. It is load-bearing for
+  # Valkey (BSD-licensed Redis fork, wire-compatible). NOTE: by default this
+  # bundled Valkey pod is SINGLE-NODE — no replication, no failover (the
+  # `replication` block below is the in-cluster HA topology). It is load-bearing for
   # FOUR subsystems at once (Django Channels real-time layer, Celery broker,
   # Django cache backend, and notification throttles), so its loss degrades
   # real-time, async, and caching together. For production on-prem, an HA
@@ -422,6 +428,31 @@ valkey:
   auth:
     enabled: true
     password: ""
+
+  # In-cluster replicated Valkey with Sentinel (#3404, ADR-1532). OFF by default,
+  # which keeps the single-node pod described above. When on: `replicas` pods,
+  # each a Valkey data node plus a Sentinel sidecar. Pod 0 bootstraps as the
+  # primary; when the primary is lost the Sentinels promote a replica, and every
+  # TruePPM process (which is pointed at the Sentinels, not at one host) follows
+  # it with no restart. Replication is asynchronous, so a write the old primary
+  # acknowledged just before dying can be lost. Needs `enabled: true`, and is
+  # mutually exclusive with the external `sentinel` block below. NOT YET
+  # verified by a live failover drill in CI; see /administration/valkey-ha/.
+  replication:
+    enabled: false
+    replicas: 3          # data nodes AND Sentinels; 3 is the minimum
+    quorum: 2            # strict majority of replicas
+    downAfterMilliseconds: 5000
+    failoverTimeoutMilliseconds: 60000
+    clusterDomain: cluster.local
+
+  # Pod-level ids for the bundled pod(s) (#3731). Set each to "" on OpenShift
+  # restricted-v2 (null works only on Helm 3.17+), which assigns ids from the namespace range and rejects fixed
+  # ones. postgresql.podSecurityContext takes the same three keys.
+  podSecurityContext:
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
 
   # External Valkey Sentinel (#2554, ADR-0716). EXPERIMENTAL in 0.4: the wiring
   # is unit-tested (every consumer gets the right topology, database, and

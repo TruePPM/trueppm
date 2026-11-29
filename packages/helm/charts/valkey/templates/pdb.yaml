@@ -14,15 +14,25 @@ visibly stall.
 
 Override deliberately with `kubectl drain --disable-eviction`, or set
 valkey.podDisruptionBudget.enabled=false if you would rather drains never block.
+
+Replicated mode (#3404) is the opposite case: there IS redundancy, so the budget
+is maxUnavailable: 1 regardless of podDisruptionBudget.maxUnavailable. A drain
+takes one pod at a time, Sentinel fails over if that pod held the primary, and
+the remaining two Sentinels are still a quorum. A 0 there would wedge every
+drain on a topology built to survive one.
 */}}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "valkey.fullname" . }}
+  name: {{ ternary (include "valkey.replicatedName" .) (include "valkey.fullname" .) (eq (include "valkey.replicated" .) "true") }}
   labels:
     {{- include "valkey.labels" . | nindent 4 }}
 spec:
+  {{- if include "valkey.replicated" . }}
+  maxUnavailable: 1
+  {{- else }}
   maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "valkey.selectorLabels" . | nindent 6 }}

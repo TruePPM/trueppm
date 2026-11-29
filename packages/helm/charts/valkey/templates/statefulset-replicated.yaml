@@ -1,0 +1,174 @@
+{{- if include "valkey.replicated" . }}
+{{- $replicas := int .Values.replication.replicas }}
+{{- $quorum := int .Values.replication.quorum }}
+{{- if lt $replicas 3 }}
+{{- fail (printf "valkey.replication.replicas is %d. The replicated topology needs at least 3 pods: with one Sentinel per pod, fewer than three cannot keep a quorum after losing the primary's pod, so a failover could never be authorized." $replicas) }}
+{{- end }}
+{{- if or (lt $quorum 1) (gt $quorum $replicas) (le (mul $quorum 2) $replicas) }}
+{{- fail (printf "valkey.replication.quorum is %d with %d replicas. It must be a strict majority (more than half, at most all) of the Sentinels, or two halves of a partition can each promote a primary." $quorum $replicas) }}
+{{- end }}
+{{- /*
+In-cluster replicated Valkey (#3404, ADR-1532): `replicas` pods, each a data
+node plus a Sentinel sidecar. The bootstrap logic is in
+configmap-replicated.yaml. One Sentinel per data pod keeps the object count and
+the NetworkPolicy small; the cost is that losing a pod loses a Sentinel too,
+which is why three pods is the floor.
+*/}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "valkey.replicatedName" . }}
+  labels:
+    {{- include "valkey.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "valkey.headlessName" . }}
+  replicas: {{ $replicas }}
+  # Parallel: no pod waits on another to be Ready. Each one discovers the
+  # primary from the Sentinels (or falls back to pod 0), so start order carries
+  # no meaning, and OrderedReady would stall the whole set behind pod 0.
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "valkey.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "valkey.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/scripts: {{ include (print $.Template.BasePath "/configmap-replicated.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ . }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      securityContext:
+        {{- include "valkey.podSecurityContext" . | nindent 8 }}
+      # Soft spread across nodes: a replica on the primary's node does not
+      # survive that node. Preferred, not required, so a small cluster still
+      # schedules every pod.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "valkey.selectorLabels" . | nindent 20 }}
+      containers:
+        {{- range $container := list "valkey" "sentinel" }}
+        - name: {{ $container }}
+          image: "{{ $.Values.image.repository }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          command: ["sh", "/scripts/start-{{ $container }}.sh"]
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: VALKEY_STS
+              value: {{ include "valkey.replicatedName" $ | quote }}
+            - name: VALKEY_HEADLESS
+              value: {{ include "valkey.headlessName" $ | quote }}
+            - name: VALKEY_CLUSTER_DOMAIN
+              value: {{ $.Values.replication.clusterDomain | default "cluster.local" | quote }}
+            - name: VALKEY_REPLICAS
+              value: {{ $replicas | quote }}
+            - name: VALKEY_MASTER_NAME
+              value: {{ include "valkey.masterName" $ | quote }}
+            {{- if eq $container "valkey" }}
+            - name: VALKEY_MAXMEMORY
+              value: {{ $.Values.maxmemory | default "" | quote }}
+            - name: VALKEY_MAXMEMORY_POLICY
+              value: {{ $.Values.maxmemoryPolicy | default "" | quote }}
+            {{- else }}
+            - name: VALKEY_QUORUM
+              value: {{ $quorum | quote }}
+            - name: VALKEY_DOWN_AFTER_MS
+              value: {{ int $.Values.replication.downAfterMilliseconds | quote }}
+            - name: VALKEY_FAILOVER_TIMEOUT_MS
+              value: {{ int $.Values.replication.failoverTimeoutMilliseconds | quote }}
+            {{- end }}
+            {{- if $.Values.auth.enabled }}
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  {{- if include "valkey.hasParent" $ }}
+                  name: {{ include "valkey.parentConnectionSecret" $ }}
+                  {{- else }}
+                  name: {{ include "valkey.fullname" $ }}
+                  {{- end }}
+                  key: valkey-password
+            {{- end }}
+          ports:
+            - name: {{ $container }}
+              containerPort: {{ ternary 6379 26379 (eq $container "valkey") }}
+          readinessProbe:
+            exec:
+              command: ["sh", "/scripts/ping.sh", "{{ ternary 6379 26379 (eq $container "valkey") }}"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "/scripts/ping.sh", "{{ ternary 6379 26379 (eq $container "valkey") }}"]
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            {{- if eq $container "valkey" }}
+            - name: data
+              mountPath: /data
+            {{- else }}
+            - name: sentinel-config
+              mountPath: /sentinel
+            {{- end }}
+          {{- if eq $container "valkey" }}
+          resources:
+            {{- toYaml $.Values.resources | nindent 12 }}
+          {{- else }}
+          # Sentinel holds a few KB of state and wakes once a second.
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+              ephemeral-storage: 16Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+              ephemeral-storage: 64Mi
+          {{- end }}
+        {{- end }}
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ include "valkey.replicatedName" . }}-scripts
+            defaultMode: 0555
+        - name: sentinel-config
+          emptyDir:
+            sizeLimit: 16Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- if .Values.persistence.storageClass }}
+        storageClassName: {{ .Values.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size | quote }}
+{{- end }}

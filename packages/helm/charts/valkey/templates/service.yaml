@@ -1,3 +1,4 @@
+{{- if not (include "valkey.replicated" .) }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -12,3 +13,4 @@ spec:
       targetPort: valkey
   selector:
     {{- include "valkey.selectorLabels" . | nindent 4 }}
+{{- end }}

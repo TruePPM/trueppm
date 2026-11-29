@@ -110,7 +110,7 @@ flowchart TB
 
     subgraph vkha["Planned (#3404): replicated Valkey"]
         vkp[("<b>Valkey primary</b>")]:::planned
-        vkr[("<b>Valkey replica(s)</b><br/>automatic failover<br/>(mechanism still open)")]:::planned
+        vkr[("<b>Valkey replica(s)</b><br/>automatic failover<br/>(opt-in sidecar Sentinels)")]:::planned
     end
 
     user --> web
@@ -138,4 +138,4 @@ A few things to plan around:
 
 - **Managed services remain fully supported** and are the way to get HA or PITR today. Nothing in the planned work removes that option.
 - **How the logical backup relates to WAL archiving is undecided.** [#3403](https://gitlab.com/trueppm/trueppm/-/issues/3403) will decide it, including whether the backup CronJob stays as it is once WAL archiving is on. Until then, the dump-and-restore runbook above is the supported recovery path, and Valkey is not part of any backup.
-- **Sentinel client support already exists, but no Sentinel nodes are deployed.** The chart can be pointed at Sentinels you run yourself (`valkey.sentinel`, experimental). What is planned is the chart standing up a replicated Valkey with automatic failover for you; the [roadmap](/overview/roadmap/) plans Sentinel, while [#3404](https://gitlab.com/trueppm/trueppm/-/issues/3404) still weighs a Valkey operator as the alternative.
+- **Sentinel client support already exists, but no Sentinel nodes are deployed.** The chart can be pointed at Sentinels you run yourself (`valkey.sentinel`, experimental). What is planned is the chart standing up a replicated Valkey with automatic failover for you; in 0.5 that ships as an opt-in mode with a Sentinel sidecar in each Valkey pod ([#3404](https://gitlab.com/trueppm/trueppm/-/issues/3404), ADR-1532 rejected a Valkey operator), described under [In-cluster replicated Valkey](/administration/valkey-ha/#in-cluster-replicated-valkey). Today the bundled Valkey is a single pod with no failover.

@@ -269,33 +269,47 @@ keys win.
 
 ### The bundled dev/demo `postgresql` and `valkey` subcharts
 
-`packages/helm/charts/postgresql/templates/statefulset.yaml` and
-`charts/valkey/templates/statefulset.yaml` each hardcode
-`runAsUser: 999` / `runAsGroup: 999` / `fsGroup: 999` directly in the template —
-not read from any values key, so there is **no override available** from the
-parent chart's `values.yaml`. `restricted-v2`'s `MustRunAsRange` strategy
-rejects a pod that requests a specific UID outside the namespace's assigned
-range, so **`postgresql.enabled: true` / `valkey.enabled: true` will not admit
-on a stock OpenShift project.**
+:::note[Ships in 0.5]
+Starting with 0.5, the subcharts will read their ids from `postgresql.podSecurityContext` and
+`valkey.podSecurityContext` (`runAsUser`, `runAsGroup`, `fsGroup`, each `999` by
+default). In 0.4 they are hard-coded to `999` with no override, so the bundled
+datastores do not admit on a stock OpenShift project; use external managed
+PostgreSQL/Valkey there.
+:::
 
-Two ways around it, neither of which this chart can do for you:
+`restricted-v2`'s `MustRunAsRange` strategy rejects a pod that requests a
+specific UID outside the namespace's assigned range. Once 0.5 ships, set the
+three ids to an empty string so the SCC assigns them:
 
-- **Use external managed PostgreSQL/Valkey** (`postgresql.enabled: false`,
-  `valkey.enabled: false`, `env.DATABASE_URL` / `env.REDIS_URL`) — already the
-  chart's documented production recommendation regardless of platform (see
-  [Bundled datastores](/administration/helm-values/#bundled-datastores)), and
-  the only path this page can currently recommend for OpenShift. The database
-  must allow the `ltree`, `pg_trgm`, and `btree_gist` extensions — see
-  [Managed PostgreSQL](/administration/durability/#rung-3--managed-postgresql-and-managed-valkey).
-- **Grant a permissive SCC** (`anyuid`, or a custom SCC scoped to uid 999) to the
-  project — requires a cluster-admin, is a real security downgrade for what is
-  meant to be a dev/demo workload, and is not something the chart or these docs
-  configure for you.
+```yaml
+postgresql:
+  podSecurityContext:
+    runAsUser: ""
+    runAsGroup: ""
+    fsGroup: ""
+valkey:
+  podSecurityContext:
+    runAsUser: ""
+    runAsGroup: ""
+    fsGroup: ""
+```
 
-Making the subcharts' UID/GID configurable is tracked in
-[#3731](https://gitlab.com/trueppm/trueppm/-/issues/3731); until it ships, treat
-the bundled datastores as **unsupported on OpenShift**, on any project running
-the default SCC set.
+Use `""` here, not `null`. Helm releases before 3.17 ignore a `null` on a
+subchart value and render `999` anyway, without an error.
+
+`runAsNonRoot: true` is still rendered. This is a render-level change only:
+neither image has been started under `restricted-v2` on a real OpenShift
+cluster (see the caveat at the top of this page and
+[#3733](https://gitlab.com/trueppm/trueppm/-/issues/3733)). Both official images
+run as uid 999 by default, so an arbitrary UID must still be able to write the
+data directory; `fsGroup` from the SCC is what makes the PVC writable.
+
+The bundled datastores remain dev/demo only on any platform. For production, use
+external managed PostgreSQL/Valkey (`postgresql.enabled: false`,
+`valkey.enabled: false`, `env.DATABASE_URL` / `env.REDIS_URL`; see
+[Bundled datastores](/administration/helm-values/#bundled-datastores)). The
+database must allow the `ltree`, `pg_trgm`, and `btree_gist` extensions — see
+[Managed PostgreSQL](/administration/durability/#rung-3--managed-postgresql-and-managed-valkey).
 
 ### No native `Route` object
 
@@ -323,12 +337,6 @@ green.
 
 The gaps above are tracked as chart issues:
 
-- [#3731](https://gitlab.com/trueppm/trueppm/-/issues/3731) — **make the bundled
-  `postgresql`/`valkey` subcharts' `securityContext` configurable** (expose
-  `runAsUser`/`runAsGroup`/`fsGroup` as subchart values, defaulting to today's
-  `999` so nothing changes for existing installs) so a project with a
-  permissive-enough SCC — or a future `restricted-v2`-compatible image — can run
-  them. Today there is no override at all.
 - [#3732](https://gitlab.com/trueppm/trueppm/-/issues/3732) — **an optional native
   `Route` template** (`route.enabled`, gated off by default) for operators who need
   Route spec the Ingress conversion cannot express, such as weighted backends.
