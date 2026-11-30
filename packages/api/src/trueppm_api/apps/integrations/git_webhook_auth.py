@@ -18,6 +18,11 @@ only the raw body, so the unsigned ``X-GitHub-Delivery`` header is attacker-chos
 anyone holding one captured signed delivery could replay it indefinitely under fresh
 header UUIDs. The key is therefore derived from the signed body alone (#4384).
 
+**GitLab gets no staleness check** (no ``occurred_at``). ``X-Gitlab-Token`` is the
+static shared secret itself and nothing signs the body, so whoever holds one captured
+delivery holds the secret and can forge any event with any timestamp. Replay
+protection would add nothing there; rotating the secret is the remedy.
+
 It deliberately does **not** touch the database, mutate any task, or call out to
 a provider — the receiver (``views.GitWebhookIngestView``) and the service
 (``git_automation_services``) own that. Keeping verification pure and side-effect

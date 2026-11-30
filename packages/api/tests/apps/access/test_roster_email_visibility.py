@@ -148,3 +148,51 @@ def test_team_roster_email_is_self_team_admin_or_workspace_admin(
     assert viewer["target"] is None
     assert _emails(_client(people["member"]).get(url))["target"] == "target@example.test"
     assert _emails(_client(people["ws_admin"]).get(url))["target"] == "target@example.test"
+
+
+@pytest.mark.parametrize("container", ["project", "program"])
+def test_write_responses_carry_the_email_for_the_roster_owner(
+    request: pytest.FixtureRequest, people: dict[str, Any], container: str
+) -> None:
+    """POST and PATCH serialize through the same gate, so they need the request too."""
+    obj = request.getfixturevalue(container)
+    model: Any = ProjectMembership if container == "project" else ProgramMembership
+    owner, newcomer = _user("owner"), _user("newcomer")
+    model.objects.create(**{container: obj}, user=owner, role=Role.OWNER)
+    # A membership write may only name an account already adjacent to the caller.
+    shared = Program.objects.create(name="Shared")
+    for user in (owner, newcomer):
+        ProgramMembership.objects.create(program=shared, user=user, role=Role.MEMBER)
+    base = f"/api/v1/{container}s/{obj.pk}/members/"
+
+    created = _client(owner).post(base, {"user": newcomer.pk, "role": Role.MEMBER}, format="json")
+    assert created.status_code == 201, created.content
+    assert created.json()["user_detail"]["email"] == "newcomer@example.test"
+
+    patched = _client(owner).patch(
+        f"{base}{created.json()['id']}/", {"role": Role.VIEWER}, format="json"
+    )
+    assert patched.status_code == 200, patched.content
+    assert patched.json()["user_detail"]["email"] == "newcomer@example.test"
+
+
+def test_team_patch_response_carries_the_email_for_a_team_admin(
+    people: dict[str, Any], project: Project
+) -> None:
+    team, _ = Team.objects.get_or_create(
+        project=project, is_default=True, defaults={"name": "Delivery"}
+    )
+    rows = {
+        name: TeamMembership.objects.update_or_create(
+            team=team, user=people[name], defaults={"role": role}
+        )[0]
+        for name, role in (("target", TeamRole.MEMBER), ("member", TeamRole.ADMIN))
+    }
+
+    response = _client(people["member"]).patch(
+        f"/api/v1/teams/{team.pk}/members/{rows['target'].pk}/",
+        {"is_scrum_master": True},
+        format="json",
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["user_detail"]["email"] == "target@example.test"

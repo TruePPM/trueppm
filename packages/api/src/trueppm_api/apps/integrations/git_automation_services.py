@@ -160,6 +160,19 @@ def _is_stale_event(task: Task, event: str, occurred_at: str | None) -> bool:
     signed body (GitHub's ``pull_request.updated_at``); the task's own history is the
     record of what was applied. A missing or unparseable timestamp, or pruned history,
     leaves only the forward-only guard.
+
+    This is a heuristic with known limits. It compares GitHub's ``updated_at`` with
+    **our** ``history_date`` (when automation applied a move, on our clock), and it is
+    scoped to the card, not to the pull request. So it can:
+
+    - refuse a genuine event that was delivered late, after automation moved the card;
+    - refuse a genuine event from a second PR linked to the same card, because the
+      first PR's move supersedes it;
+    - refuse or miss an event when the two clocks are skewed.
+
+    Only moves automation applied are recorded, so an event that never moved the card
+    leaves nothing to compare against. The forward-only guard runs first: a card
+    already at or past the target reports ``noop_forward_only`` and never gets here.
     """
     if not occurred_at:
         return False

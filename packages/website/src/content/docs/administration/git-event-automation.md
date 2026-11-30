@@ -123,7 +123,7 @@ What the outcomes mean:
 | Card moved to Review / Complete | Working as intended. | Nothing. |
 | Card already at or past the target | Forward-only: the card was already there. | Nothing. |
 | No task is linked to that pull/merge request | The delivery verified, but nothing matched. | Add the PR/MR URL to the task (see the prerequisite above). |
-| Older event ignored | From 0.5: the GitHub event is older than a change automation already applied to the card (a replayed or very late delivery). | Nothing. |
+| Older event ignored | From 0.5: the GitHub event is older than a change automation already applied to the card (a replayed or very late delivery). | Usually nothing. If it was a real event, move the card by hand (see [How it stays safe](#how-it-stays-safe)). |
 | Draft pull/merge request ignored | Deliberate — a draft does not promote. | Mark the pull/merge request ready for review. |
 | Signature rejected | The secret in your provider does not match this project. | Rotate the secret and paste the new value into the webhook. |
 | Delivery arrived while automation was off | The toggle is off. | Turn it on. |
@@ -161,7 +161,16 @@ automation will stop. As with generation, the new secret is shown only once.
   a card backward and never overrides board permissions.
 - **Replay-resistant (ships in 0.5).** GitHub deliveries will be de-duplicated on the
   signed payload rather than the delivery header, and an event older than a change
-  automation already applied to the card will be ignored.
+  automation already applied to the card will be ignored. That age check is
+  approximate: it will compare GitHub's `updated_at` with the time TruePPM recorded
+  its own move, and it will look at the card rather than the pull request. A genuine
+  late delivery, or an event from a second pull request linked to the same card, will
+  be able to be refused, and clock skew between GitHub and your server will be able
+  to cause either a refusal or a miss. The forward-only rule is applied first.
+- **No age check for GitLab.** GitLab sends the secret itself in `X-Gitlab-Token`
+  and does not sign the body, so anyone who captures one delivery holds the secret
+  and can forge any event. Replay protection would add nothing. Serve the webhook
+  over HTTPS, and rotate the secret if you suspect it leaked.
 - **Uniform refusals.** Every rejection before signature verification returns the
   same `404`, so the endpoint cannot be used to find out which projects have
   automation enabled. See [Check what happened to a delivery](#check-what-happened-to-a-delivery).

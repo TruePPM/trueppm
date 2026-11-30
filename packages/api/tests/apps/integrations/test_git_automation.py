@@ -1242,6 +1242,36 @@ def test_replayed_older_event_cannot_repromote_a_card_moved_back(
     assert _post(project, newer, _github_headers(newer)).json()["moved"] is True
 
 
+def test_second_linked_pr_event_older_than_the_first_prs_move_is_refused(
+    project: Project, task: Task, automation: BoardAutomation
+) -> None:
+    """Pins a known limit: the staleness check is card-scoped, not PR-scoped (#4384).
+
+    The second PR's event was never applied, but it is older than the move the first
+    PR caused, so it is refused.
+    """
+    second_url = "https://github.com/acme/widgets/pull/99"
+    _github_link(task)
+    TaskLink.objects.create(task=task, url=second_url, provider="github")
+    first = _github_body_at("2000-01-02T00:00:00Z")
+    assert _post(project, first, _github_headers(first)).json()["moved"] is True
+
+    task.refresh_from_db()
+    task.status = TaskStatus.IN_PROGRESS
+    task.save()
+
+    second = json.dumps(
+        {
+            "action": "opened",
+            "pull_request": {"id": 8, "html_url": second_url, "updated_at": "2000-01-01T00:00:00Z"},
+        }
+    ).encode("utf-8")
+    response = _post(project, second, _github_headers(second, delivery="uuid-second"))
+    assert response.json()["reason"] == "stale_event"
+    task.refresh_from_db()
+    assert task.status == TaskStatus.IN_PROGRESS
+
+
 @pytest.mark.parametrize(
     "updated_at",
     [None, "not-a-date", "2026-13-01T00:00:00Z", "2020-01-01T00:00:00"],

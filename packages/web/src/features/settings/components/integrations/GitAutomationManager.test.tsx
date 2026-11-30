@@ -135,6 +135,18 @@ describe('GitAutomationManager', () => {
     expect(screen.getByRole('button', { name: 'Rotate secret' })).toBeInTheDocument();
   });
 
+  it('labels a stale_event delivery as an ignored older event', () => {
+    loaded({
+      enabled: true,
+      secret_set: true,
+      last_delivery_outcome: 'stale_event',
+      last_delivery_at: '2026-06-20T00:00:00Z',
+      last_delivery_provider: 'github',
+    });
+    render(<GitAutomationManager projectId="p-1" />);
+    expect(screen.getByTestId('git-last-delivery')).toHaveTextContent('Older event ignored');
+  });
+
   it('warns when automation is on but no secret is set', () => {
     admin();
     useGitAutomationConfig.mockReturnValue({
