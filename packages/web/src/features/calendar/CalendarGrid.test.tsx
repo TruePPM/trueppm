@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { Task } from '@/types';
 import { CalendarGrid } from './CalendarGrid';
@@ -17,6 +17,13 @@ afterEach(() => {
 
 // Anchor to a fixed month so tests are deterministic
 const ANCHOR = '2026-05-01'; // May 2026 — starts on Friday
+
+/**
+ * A fixed "today" outside every window these tests render. The viewer's current
+ * day appends ", today" to its cell's accessible name and takes the tab stop, so
+ * a test that names an absolute-date cell fails on that date on the real clock.
+ */
+const OUTSIDE_EVERY_WINDOW = new Date('2026-01-15T12:00:00Z');
 
 const baseTask = (overrides: Partial<Task> = {}): Task => ({
   id: 't1',
@@ -536,6 +543,12 @@ describe('CalendarGrid', () => {
   // -------------------------------------------------------------------------
 
   describe('ARIA grid + keyboard (#3241)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(OUTSIDE_EVERY_WINDOW);
+    });
+    afterEach(() => vi.useRealTimers());
+
     /** Every day cell's tabIndex, in DOM (visual) order. */
     const cellTabIndexes = () => screen.getAllByRole('gridcell').map((c) => c.tabIndex);
 
@@ -779,6 +792,13 @@ describe('CalendarGrid', () => {
     const sunThu = { mask: SUN_THU, calendars: [], previewByDate: new Map(), exceptions: [] };
     const cell = (name: string) => screen.getByRole('gridcell', { name });
 
+    // Tests that assert the today state override this with their own date.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(OUTSIDE_EVERY_WINDOW);
+    });
+    afterEach(() => vi.useRealTimers());
+
     it('rotates the headers and day cells together to the given week start', () => {
       render(
         <CalendarGrid
@@ -989,10 +1009,7 @@ describe('CalendarGrid', () => {
       const TODAY_TINT = '--brand-primary';
       const SUNKEN = '--neutral-surface-sunken';
 
-      afterEach(() => vi.useRealTimers());
-
       it('keeps the today tint on a filled day and leaves it off other filled days', () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
         render(
           <CalendarGrid
@@ -1015,7 +1032,6 @@ describe('CalendarGrid', () => {
       });
 
       it('keeps the today tint on an ordinary non-working day', () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-12-18T12:00:00Z'));
         render(
           <CalendarGrid
