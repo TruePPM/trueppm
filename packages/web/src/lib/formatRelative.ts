@@ -1,5 +1,10 @@
-import { formatInstantDate, type ResolvedDatePrefs } from '@/lib/formatUserDateTime';
-import { fmtLocalParts } from '@/lib/formatUtcDate';
+import {
+  formatInstantDate,
+  getActiveTimeZone,
+  resolveUserDatePrefs,
+  type ResolvedDatePrefs,
+} from '@/lib/formatUserDateTime';
+import { getActiveDateFormat } from '@/lib/formatUtcDate';
 
 /**
  * Format a Date as a short relative-time string ("just now", "5m ago",
@@ -12,8 +17,8 @@ import { fmtLocalParts } from '@/lib/formatUtcDate';
  * The `m/h/d ago` values are elapsed-time math and are timezone-independent, so
  * they never change with the user's preferences. Only the `>7d` fallback renders
  * a calendar date: when `prefs` is passed (#1953, ADR-0410) it is re-clocked to
- * the user's zone + format; when omitted, behavior is browser-local, in the
- * app-wide active date format ("MMM D" by default).
+ * the user's zone + format; when omitted, the app-wide active zone and date
+ * format synced by `DisplayFormatSync` apply (browser zone until it resolves).
  */
 export function formatRelative(
   date: Date,
@@ -29,5 +34,6 @@ export function formatRelative(
   const days = Math.floor(hrs / 24);
   if (days < 7) return `${days}d ago`;
   if (prefs) return formatInstantDate(date.toISOString(), prefs);
-  return fmtLocalParts(date, { month: 'short', day: 'numeric' });
+  const active = resolveUserDatePrefs(getActiveTimeZone(), getActiveDateFormat());
+  return formatInstantDate(date.toISOString(), active, 'short');
 }

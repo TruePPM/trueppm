@@ -38,6 +38,7 @@ import {
   type RecurrenceEndType,
   type RecurrenceFrequency,
 } from '@/lib/recurrence';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 const FREQUENCY_OPTIONS: ReadonlyArray<{ value: RecurrenceFrequency; label: string }> = [
   { value: 'DAILY', label: 'Daily' },
@@ -638,7 +639,7 @@ function describeRule(rule: TaskRecurrenceRule): string {
   }
   const time = rule.time_of_day.slice(0, 5);
   let ends = '';
-  if (rule.end_type === 'ON_DATE' && rule.end_date) ends = ` · ends ${rule.end_date}`;
+  if (rule.end_type === 'ON_DATE' && rule.end_date) ends = ` · ends ${fmtUtcMedium(rule.end_date)}`;
   else if (rule.end_type === 'AFTER_N' && rule.end_count) ends = ` · ${rule.end_count} occurrences`;
   return `${base} at ${time}${ends}`;
 }

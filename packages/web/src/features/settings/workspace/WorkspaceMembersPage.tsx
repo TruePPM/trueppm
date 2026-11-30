@@ -496,6 +496,7 @@ export function buildMembersCsv(members: WorkspaceMember[]): string {
 
 /** Workspace > Members management page. */
 export function WorkspaceMembersPage() {
+  const { formatInstantDate } = useUserDateFormat();
   const { members, pendingInvites, isLoading } = useWorkspaceMembers();
   // Rule 297: a download is the one action producing no in-page change, so the
   // announcement rides with the helper rather than being a caller's obligation.
@@ -922,7 +923,7 @@ export function WorkspaceMembersPage() {
                   </span>
                   <span />
                   <span />
-                  <span className="text-[11px]">Sent {p.sentAt}</span>
+                  <span className="text-[11px]">Sent {formatInstantDate(p.sentAt, 'medium')}</span>
                   <span className="text-[11px]">by {p.sentBy}</span>
                   <span className="flex flex-col items-end gap-0.5">
                     <span className="flex items-center justify-end gap-1">

@@ -17,6 +17,7 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { GuardrailNotice } from './GuardrailNotice';
 import { GuardrailBlock } from './GuardrailBlock';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 const SELECT_CLASS =
   'w-full h-9 rounded-control border border-neutral-border bg-neutral-surface px-3 ' +
@@ -110,7 +111,7 @@ function SprintAssignmentControl({
           {s.name}
           {s.state === 'ACTIVE' ? ' (Active)' : ' (Planned)'}
           {' · '}
-          {s.start_date} – {s.finish_date}
+          {fmtUtcMedium(s.start_date)} – {fmtUtcMedium(s.finish_date)}
         </option>
       ))}
     </select>
@@ -253,7 +254,7 @@ export function SprintSection({ taskId, projectId, userRole, canEdit }: DrawerSe
               {currentSprint.state === 'ACTIVE' ? 'Active' : 'Planned'}
             </span>
             <span className="text-xs text-neutral-text-secondary tppm-mono truncate">
-              {currentSprint.start_date} – {currentSprint.finish_date}
+              {fmtUtcMedium(currentSprint.start_date)} – {fmtUtcMedium(currentSprint.finish_date)}
             </span>
           </div>
           {editable && (

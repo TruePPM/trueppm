@@ -9,8 +9,8 @@ import {
   useShareLinks,
   type ShareLink,
 } from '@/features/settings/hooks/useShareLinks';
-import { fmtUtcShort } from '@/lib/formatUtcDate';
 import type { ProjectRow } from './programHomeModel';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 
 const KIND_LABEL: Record<string, string> = {
   board: 'Board',
@@ -87,13 +87,14 @@ function LinkRow({
   projectName: string;
   link: ShareLink;
 }) {
+  const { formatInstantDate } = useUserDateFormat();
   const revoke = useRevokeShareLink(projectId);
   const [confirming, setConfirming] = useState(false);
   const kind = KIND_LABEL[link.contentKind] ?? link.contentKind;
   const name = link.label || `${kind} link ${link.tokenPrefix}`;
   const meta = [
     kind,
-    link.expiresAt ? `expires ${fmtUtcShort(link.expiresAt)}` : 'never expires',
+    link.expiresAt ? `expires ${formatInstantDate(link.expiresAt, 'short')}` : 'never expires',
     `${link.accessCount} ${link.accessCount === 1 ? 'view' : 'views'}`,
   ].join(' · ');
   return (

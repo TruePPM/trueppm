@@ -289,7 +289,7 @@ describe('ChangesetReasonLine (Pass 5 3B pin 2)', () => {
     state.data = changeset([entry({ finish_after: '2026-03-27' })]);
     render(<ChangesetReasonLine projectId="p1" currentRole={ROLE_SCHEDULER} />);
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Pour moved · finish 2026-03-20 → 2026-03-27',
+      'Pour moved · finish Mar 20 → Mar 27',
     );
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     expect(document.activeElement).toBe(document.body);

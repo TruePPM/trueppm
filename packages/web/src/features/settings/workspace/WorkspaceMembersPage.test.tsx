@@ -18,7 +18,10 @@ const { fmtDateLongMock } = vi.hoisted(() => ({
   fmtDateLongMock: vi.fn((iso: string | null | undefined) => (iso ? 'PREF-DATE' : '')),
 }));
 vi.mock('@/hooks/useUserDateFormat', () => ({
-  useUserDateFormat: () => ({ fmtDateLong: fmtDateLongMock }),
+  useUserDateFormat: () => ({
+    fmtDateLong: fmtDateLongMock,
+    formatInstantDate: (iso: string) => iso.slice(0, 10),
+  }),
 }));
 
 vi.mock('@/api/client', () => ({

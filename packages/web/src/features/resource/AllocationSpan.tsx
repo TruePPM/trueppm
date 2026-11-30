@@ -14,6 +14,7 @@ import { CheckIcon, WarningIcon } from '@/components/Icons';
 import { useRef } from 'react';
 import type { AllocationTask } from './resourceUtils';
 import { partialAllocationStripeStyle, taskSpanStart } from './resourceUtils';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 export type SpanVariant = 'normal' | 'partial' | 'over' | 'complete';
 
@@ -62,7 +63,7 @@ export function AllocationSpan({
   const tooltipLabel = [
     task.name,
     `${unitsDisplay} allocation`,
-    spanStart && task.early_finish ? `${spanStart} – ${task.early_finish}` : 'unscheduled',
+    spanStart && task.early_finish ? `${fmtUtcMedium(spanStart)} – ${fmtUtcMedium(task.early_finish)}` : 'unscheduled',
     variant === 'over' ? 'overallocated' : '',
     variant === 'complete' ? 'complete' : '',
   ]
@@ -72,7 +73,7 @@ export function AllocationSpan({
   const ariaLabel = [
     `Edit allocation for ${task.name}`,
     `${unitsDisplay}`,
-    spanStart && task.early_finish ? `${spanStart} to ${task.early_finish}` : 'unscheduled',
+    spanStart && task.early_finish ? `${fmtUtcMedium(spanStart)} to ${fmtUtcMedium(task.early_finish)}` : 'unscheduled',
     variant === 'over' ? 'overallocated' : '',
     // The completion cue is otherwise the check mark plus opacity-60 — both
     // visual-only, and the button's aria-label overrides its content, so without

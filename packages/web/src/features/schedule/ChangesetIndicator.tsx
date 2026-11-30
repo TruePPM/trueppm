@@ -115,7 +115,7 @@ export function describeEntry(entry: ApiChangesetEntry): string {
       : `${count} tasks ${verb} in this session`;
   const finish =
     entry.finish_after != null && entry.finish_after !== entry.finish_before
-      ? ` · finish ${entry.finish_before ?? '—'} → ${entry.finish_after}`
+      ? ` · finish ${fmtUtcShort(entry.finish_before)} → ${fmtUtcShort(entry.finish_after)}`
       : '';
   return what + finish;
 }

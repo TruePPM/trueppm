@@ -1,6 +1,7 @@
 ---
 title: Timezone and date format
 description: Two personal display preferences — your timezone and how dates are written — that re-clock and re-format what you see without changing anyone else's view or any data.
+documentedFor: "0.5"
 ---
 
 **Timezone** and **Date format** are two personal display preferences on your
@@ -52,6 +53,25 @@ date, never the date itself.
 
 Pick the one you read most fluently. If you leave it on **Automatic**, TruePPM uses your
 device locale's convention.
+
+:::note[Ships in 0.5]
+Applying your date format (and, for timestamps, your timezone) across the screens
+described here ships in 0.5. The two preferences already exist in the current release,
+but some screens there still write dates in a fixed or raw `YYYY-MM-DD` form.
+:::
+
+### Where the preference does not apply
+
+A few places keep a fixed shape whatever you choose:
+
+- the **Gantt timescale axis** labels, which are always English;
+- the **resource heatmap week header**, which is always day-first (`Mon 2 Mar`);
+- **month-and-year headings** (such as the calendar's month title), which are always
+  English;
+- **anonymous share pages**, because there is no signed-in user whose preference could
+  be read;
+- the **CSV import date-order preview**, which shows how the file's dates read under
+  each convention.
 
 ## Display-only, end to end
 

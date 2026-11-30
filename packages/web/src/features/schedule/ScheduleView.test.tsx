@@ -2651,7 +2651,7 @@ describe('ScheduleView — milestone created side effect', () => {
     await user.click(screen.getByRole('button', { name: '+ Milestone' }));
     await user.click(screen.getByRole('button', { name: 'simulate created' }));
     const polite = container.querySelector('[aria-live="polite"][aria-atomic="true"]');
-    expect(polite?.textContent).toBe('Milestone Go-Live inserted at 2026-11-14');
+    expect(polite?.textContent).toBe('Milestone Go-Live inserted at Nov 14, 2026');
   });
 });
 
