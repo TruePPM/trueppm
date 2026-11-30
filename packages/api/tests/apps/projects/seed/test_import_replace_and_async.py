@@ -1305,3 +1305,43 @@ def test_a_time_limited_import_is_finalized_not_retried_and_raises(
         assert job.status == ImportJobStatus.FAILED
         assert "time limit" in job.error_detail
         assert not Project.objects.filter(program_id=program_id).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_limit_in_a_post_commit_callback_still_queues_every_recalculation(
+    seed_owner: Any,
+) -> None:
+    """The limit in the first callback skips the others; the finalizer re-queues them."""
+    from trueppm_api.apps.projects.tasks import run_program_import
+    from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
+
+    resp = _client(seed_owner).post(IMPORT_URL, data=_seed(), format="json")
+    job_id = resp.data["import_request_id"]
+    program_id = resp.data["program_id"]
+
+    # The importer binds the name at module import, so this patch reaches only its
+    # post-commit callbacks and the finalizer still calls the real function. The
+    # broker is down so the queued rows stay PENDING.
+    with (
+        patch(
+            "trueppm_api.apps.projects.seed.importer.enqueue_recalculate",
+            side_effect=SoftTimeLimitExceeded(),
+        ) as callback,
+        patch(
+            "trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay",
+            side_effect=ConnectionError("broker down"),
+        ),
+    ):
+        outcome = run_program_import.apply(args=[str(job_id)])
+
+    assert isinstance(outcome.result, SoftTimeLimitExceeded)
+    assert callback.call_count == 1, "the later callbacks must have been skipped"
+    assert ProgramImportJob.objects.get(pk=job_id).status == ImportJobStatus.SUCCESS
+    project_ids = set(
+        Project.objects.filter(program_id=program_id, is_deleted=False).values_list("pk", flat=True)
+    )
+    assert len(project_ids) > 1
+    pending = ScheduleRequest.objects.filter(
+        project_id__in=project_ids, status=ScheduleRequestStatus.PENDING
+    )
+    assert set(pending.values_list("project_id", flat=True)) == project_ids

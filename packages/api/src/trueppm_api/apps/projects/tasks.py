@@ -447,9 +447,11 @@ def close_sprint(self: object, request_id: str) -> None:
 
     except Exception as exc:
         logger.exception("close_sprint: failed for request %s", request_id)
-        # The whole close rolled back, so the sprint is still ACTIVE and the row
-        # is safe to run again from the top. Schedule a retry until the budget is
-        # spent; ``next_attempt_at=None`` on the last one is what makes it
+        # A failure inside the transaction rolled the whole close back, so the
+        # sprint is still ACTIVE and the row is safe to run again from the top.
+        # That is not true of a time limit raised in a post-commit callback: the
+        # close has committed by then (#4421). Schedule a retry until the budget
+        # is spent; ``next_attempt_at=None`` on the last one is what makes it
         # terminal (#2894).
         #
         # Deliberately NOT re-raised to drive the decorator's max_retries. A
@@ -1961,11 +1963,22 @@ def _finalize_timed_out_import(job_id: str, program: Any, resource_report: dict[
     The importer writes in one transaction, so either nothing landed or all of it
     did. The limit can also fire in a post-commit callback, and calling that
     ``failed`` would invite a re-import on top of data that is already there.
+
+    The importer queues one recalculation per project as a separate post-commit
+    callback, so a limit raised inside one of them skips the rest. They are queued
+    again here: ``enqueue_recalculate`` adopts a project's PENDING row if it has
+    one, and a project that was already recalculated only gets one more pass.
     """
     from trueppm_api.apps.projects.models import Project
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate
 
-    if Project.objects.filter(program=program, is_deleted=False).exists():
+    project_ids = list(
+        Project.objects.filter(program=program, is_deleted=False).values_list("pk", flat=True)
+    )
+    if project_ids:
         _succeed_import_job(job_id, program, resource_report)
+        for project_id in project_ids:
+            enqueue_recalculate(str(project_id))
         return
     _fail_import_job(
         job_id,
