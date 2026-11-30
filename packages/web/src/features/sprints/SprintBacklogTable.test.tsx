@@ -142,7 +142,8 @@ describe('SprintBacklogTable', () => {
     const classes = button.className.split(/\s+/);
     expect(classes).toContain('max-md:before:h-11');
     expect(classes).toContain('max-md:before:w-11');
-    // The cell's mobile padding is what keeps the centred pad inside the table.
+    // A 16px button plus 14px cell padding is what keeps the centred pad inside the table.
+    expect(classes).toContain('max-md:w-4');
     expect(button.closest('td')?.className).toContain('max-md:pr-[14px]');
   });
 
