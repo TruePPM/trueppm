@@ -304,6 +304,7 @@ import {
   describeStructuralUndoRefusal,
   useUndoStructuralOperation,
 } from '@/hooks/useStructuralUndo';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 // ---------------------------------------------------------------------------
 // ScheduleEmptyState — shown when tasks.length === 0 (rule 78)
@@ -462,8 +463,8 @@ function ScheduleFallbackTable({ tasks }: ScheduleFallbackTableProps) {
           {tasks.map((t) => (
             <tr key={t.id} className="border-b border-neutral-border/50">
               <td className="py-1 pr-4">{t.name}</td>
-              <td className="py-1 pr-4">{t.start}</td>
-              <td className="py-1 pr-4">{t.finish}</td>
+              <td className="py-1 pr-4">{t.start ? fmtUtcMedium(t.start) : ''}</td>
+              <td className="py-1 pr-4">{t.finish ? fmtUtcMedium(t.finish) : ''}</td>
               <td className="py-1">{t.duration}d</td>
             </tr>
           ))}
@@ -3587,7 +3588,7 @@ export function ScheduleView() {
       const created = allTasks.find((t) => t.id === taskId);
       const dateIso = created?.plannedStart ?? new Date().toISOString().slice(0, 10);
       if (ariaLiveRef.current) {
-        ariaLiveRef.current.textContent = `Milestone ${created?.name || 'untitled'} inserted at ${dateIso}`;
+        ariaLiveRef.current.textContent = `Milestone ${created?.name || 'untitled'} inserted at ${fmtUtcMedium(dateIso)}`;
       }
       if (scheduleScales) {
         const x = dateToLeft(dateIso, scheduleScales);

@@ -338,7 +338,7 @@ describe('BurnChart — sprint context', () => {
     sprintWithData();
     renderWithProviders(<BurnChart sprintId="sp-1" />);
     expect(screen.queryByLabelText(/from date/i)).not.toBeInTheDocument();
-    expect(screen.getByText('2026-04-01 → 2026-04-14')).toBeInTheDocument();
+    expect(screen.getByText('Apr 1, 2026 → Apr 14, 2026')).toBeInTheDocument();
   });
 
   it('renders sprint empty state when sprint starts in the future', () => {

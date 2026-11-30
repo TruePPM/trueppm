@@ -241,7 +241,7 @@ describe('SprintSection', () => {
     renderWithProviders(<SprintSection taskId="t1" projectId="p1" />);
     expect(screen.getByText('Active')).toBeInTheDocument();
     // Date range appears in the tppm-mono badge span (not the option text)
-    expect(screen.getAllByText(/2026-04-01/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Apr 1, 2026/).length).toBeGreaterThan(0);
   });
 
   it('shows Remove button when task is assigned to a sprint', () => {

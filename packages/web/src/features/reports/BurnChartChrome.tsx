@@ -4,6 +4,7 @@ import { DateFormatEcho } from '@/components/DateFormatEcho';
 import type { BurnVariant, BurnMetric } from './hooks/useBurnChart';
 import { BURN_MAX_SPAN_DAYS, burnMaxUntil, shiftIsoDate, utcTodayIso } from './burnWindow';
 import { CHART_COLORS, type ScopeChange } from './burnChartData';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 /**
  * Export dropdown (PNG / PDF) for the burn chart. Open/close is state-driven so
@@ -180,7 +181,7 @@ export function BurnChartControls({
         </div>
       ) : sprint ? (
         <p className="text-xs text-neutral-text-secondary tppm-mono">
-          {sprint.start_date} → {sprint.finish_date}
+          {fmtUtcMedium(sprint.start_date)} → {fmtUtcMedium(sprint.finish_date)}
         </p>
       ) : null}
     </div>
@@ -209,7 +210,7 @@ export function SprintTrendCallout({
       {metric === 'points' ? 'pts' : 'tasks'} {trendAhead >= 0 ? 'ahead' : 'behind'} of ideal
       {forecastDate && (
         <span className="float-right text-neutral-text-secondary">
-          Forecast close: <span className="tppm-mono">{forecastDate}</span>
+          Forecast close: <span className="tppm-mono">{fmtUtcMedium(forecastDate)}</span>
         </span>
       )}
     </p>
@@ -312,7 +313,7 @@ export function ChartEmpty({
           className="flex items-center justify-center h-48 text-xs text-neutral-text-secondary"
           role="status"
         >
-          {iterationLabel} starts {sprint.start_date} · Check back then to track burn.
+          {iterationLabel} starts {fmtUtcMedium(sprint.start_date)} · Check back then to track burn.
         </div>
       );
     }

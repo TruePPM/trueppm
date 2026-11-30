@@ -284,7 +284,7 @@ describe('ResourceAllocationTimeline — span variants', () => {
     });
     const button = screen.getByRole('button', { name: /Edit allocation for Draft the charter/ });
     expect(button).toHaveAccessibleName(
-      'Edit allocation for Draft the charter, 100%, 2026-04-06 to 2026-04-10',
+      'Edit allocation for Draft the charter, 100%, Apr 6, 2026 to Apr 10, 2026',
     );
     expect(button.style.backgroundImage).toBe('');
     expect(button.className).toContain('bg-brand-primary');
@@ -541,7 +541,7 @@ describe('ResourceAllocationTimeline — screen-reader summary', () => {
       data: response([resource({ tasks: [task({ units: '0.50' })] })]),
     });
     expect(summaryText(container)).toBe(
-      'Resource allocation timeline. 1 resources. Date range 2026-04-01 to 2026-04-30.',
+      'Resource allocation timeline. 1 resources. Date range Apr 1, 2026 to Apr 30, 2026.',
     );
   });
 
@@ -563,7 +563,7 @@ describe('ResourceAllocationTimeline — screen-reader summary', () => {
       ]),
     });
     expect(summaryText(container)).toBe(
-      'Resource allocation timeline. 2 resources. 1 overallocated. Date range 2026-04-01 to 2026-04-30.',
+      'Resource allocation timeline. 2 resources. 1 overallocated. Date range Apr 1, 2026 to Apr 30, 2026.',
     );
   });
 });
@@ -590,7 +590,7 @@ describe('ResourceAllocationTimeline — inline allocation edit', () => {
     fireEvent.click(screen.getByRole('button', { name: /Edit allocation for Sibling task/ }));
 
     const dialog = screen.getByRole('dialog', { name: 'Edit allocation for Sibling task' });
-    expect(within(dialog).getByText('Ada Lovelace · 2026-04-06 – 2026-04-10')).toBeInTheDocument();
+    expect(within(dialog).getByText('Ada Lovelace · Apr 6, 2026 – Apr 10, 2026')).toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 

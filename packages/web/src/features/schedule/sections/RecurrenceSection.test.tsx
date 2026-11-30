@@ -518,7 +518,7 @@ describe('RecurrenceReadOnly — human summary variants', () => {
 
   it('appends the end date for an ON_DATE rule', () => {
     showSummary({ frequency: 'DAILY', weekdays: 0, end_type: 'ON_DATE', end_date: '2027-05-31' });
-    expect(screen.getByText(/ends 2027-05-31/i)).toBeInTheDocument();
+    expect(screen.getByText(/ends May 31, 2027/i)).toBeInTheDocument();
   });
 
   it('appends the occurrence count for an AFTER_N rule', () => {

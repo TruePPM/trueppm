@@ -1,3 +1,4 @@
+import { fmtLocalParts } from '@/lib/formatUtcDate';
 /**
  * Recurrence domain types + the client-side "Next N occurrences" preview (ADR-0090, #738).
  *
@@ -224,7 +225,7 @@ export function parseIsoDate(iso: string): Date {
 
 /** Compact human label for a preview item, e.g. "Mon May 11, 09:00". */
 export function formatOccurrence(item: OccurrencePreviewItem): string {
-  const label = item.date.toLocaleDateString('en-US', {
+  const label = fmtLocalParts(item.date, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',

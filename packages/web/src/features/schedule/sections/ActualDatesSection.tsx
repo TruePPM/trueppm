@@ -5,6 +5,7 @@ import { useUpdateTask } from '@/hooks/useTaskMutations';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import { canEditTask } from '@/lib/roles';
 import type { Task } from '@/types';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 const LABEL_CLASS =
   'block text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary mb-2';
@@ -167,13 +168,13 @@ export function ActualDatesSection({ taskId, projectId, userRole, canEdit }: Dra
           <div>
             <dt className={LABEL_CLASS}>Actual start</dt>
             <dd className="text-sm text-neutral-text-primary">
-              {task.actualStart ?? NOT_RECORDED}
+              {task.actualStart ? fmtUtcMedium(task.actualStart) : NOT_RECORDED}
             </dd>
           </div>
           <div>
             <dt className={LABEL_CLASS}>Actual finish</dt>
             <dd className="text-sm text-neutral-text-primary">
-              {task.actualFinish ?? NOT_RECORDED}
+              {task.actualFinish ? fmtUtcMedium(task.actualFinish) : NOT_RECORDED}
             </dd>
           </div>
         </dl>

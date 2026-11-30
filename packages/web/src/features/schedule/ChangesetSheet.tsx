@@ -17,6 +17,9 @@ import {
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
+import { formatPartsWithStyle } from '@/lib/dateFormatStyle';
+import { fmtUtcShort } from '@/lib/formatUtcDate';
 
 /** #4813's six codes, labeled as Pass 5 frame 3C draws them. */
 export const REASON_CODES: { value: RebaselineReasonCode; label: string }[] = [
@@ -47,7 +50,7 @@ export function shortBaselineName(name: string | null | undefined): string {
 export function finishImpact(entry: ApiChangesetEntry): string {
   if (entry.finish_after == null) return 'impact not computed yet';
   if (entry.finish_before === entry.finish_after) return 'no date change';
-  return `${entry.finish_before ?? '—'} → ${entry.finish_after}`;
+  return `${fmtUtcShort(entry.finish_before)} → ${fmtUtcShort(entry.finish_after)}`;
 }
 
 interface Draft {
@@ -502,7 +505,8 @@ function ChangesetEntryRow({ projectId, entry }: { projectId: string; entry: Api
   const [draft, setDraft] = useState('');
   const inputId = `reason-${entry.id}`;
   const who = entry.author_name ?? 'Someone';
-  const when = new Date(entry.last_act_at).toLocaleString(undefined, {
+  const { prefs } = useUserDateFormat();
+  const when = formatPartsWithStyle(new Date(entry.last_act_at), prefs.dateFormat, prefs.timeZone, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

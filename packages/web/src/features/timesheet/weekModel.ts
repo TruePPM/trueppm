@@ -8,6 +8,7 @@
  * a cell with ≥2 entries is a read-only sum).
  */
 import { OVER_DAILY_MINUTES } from '@/lib/parseHours';
+import { fmtUtcRange } from '@/lib/formatUtcDate';
 
 export { OVER_DAILY_MINUTES };
 
@@ -115,23 +116,14 @@ export function addDaysIso(iso: string, n: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
-const MONTHS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
 /**
  * Human week-range label for the stepper — `"Jun 15 – 21, 2026"` within a month,
- * `"Jun 29 – Jul 5, 2026"` across a month boundary. Pure + timezone-safe (parses ISO
- * parts, uses a fixed month table — no `Intl` locale variance) so it is unit-tested.
+ * `"Jun 29 – Jul 5, 2026"` across a month boundary (month-first styles), in the user's
+ * date format and UTC-pinned.
  */
 export function formatWeekRange(mondayIso: string): string {
   const sundayIso = addDaysIso(mondayIso, 6);
-  const [, m1, d1] = mondayIso.split('-').map(Number);
-  const [y2, m2, d2] = sundayIso.split('-').map(Number);
-  const left = `${MONTHS[m1 - 1]} ${d1}`;
-  const right = m1 === m2 ? `${d2}` : `${MONTHS[m2 - 1]} ${d2}`;
-  return `${left} – ${right}, ${y2}`;
+  return fmtUtcRange(mondayIso, sundayIso);
 }
 
 /** The Monday of the ISO week containing `iso` (timezone-safe). */

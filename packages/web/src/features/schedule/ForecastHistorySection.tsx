@@ -6,6 +6,7 @@ import {
 } from '@/hooks/useMonteCarloHistory';
 import { deltaToneClass, fmtForecastDate, formatDelta } from './forecastDelta';
 import { MonteCarloHistogram } from './MonteCarloHistogram';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 
 interface Props {
   projectId?: string;
@@ -157,13 +158,8 @@ function ForecastHistoryRow({
   isOpen: boolean;
   onToggle: () => void;
 }) {
-  const when = new Date(run.takenAt).toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  const { formatInstant } = useUserDateFormat();
+  const when = formatInstant(run.takenAt);
   const isBaseline = run.delta === null;
   // Fetch the persisted distribution only when this row is expanded (issue 1231).
   const { result, isLoading, error } = useMonteCarloRunDistribution(projectId, run.id, isOpen);

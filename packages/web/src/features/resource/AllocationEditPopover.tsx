@@ -17,6 +17,7 @@ import { apiClient } from '@/api/client';
 import type { AllocationTask } from './resourceUtils';
 import { taskSpanStart } from './resourceUtils';
 import { getFocusable } from '@/hooks/useFocusTrap';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 interface Props {
   assignmentId: string;
@@ -115,7 +116,7 @@ export function AllocationEditPopover({
   // not early_start's remaining-work window.
   const spanStart = taskSpanStart(task);
   const dateRange =
-    spanStart && task.early_finish ? `${spanStart} – ${task.early_finish}` : 'Unscheduled';
+    spanStart && task.early_finish ? `${fmtUtcMedium(spanStart)} – ${fmtUtcMedium(task.early_finish)}` : 'Unscheduled';
 
   return (
     <div

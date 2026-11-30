@@ -1,3 +1,5 @@
+import { formatTimeWithStyle } from '@/lib/dateFormatStyle';
+import { getActiveDateFormat } from '@/lib/formatUtcDate';
 /**
  * Parses the demo's reset cron expression into the copy `DemoModeBar`'s secondary
  * line shows (#4152, ADR-1197 D9).
@@ -29,6 +31,7 @@ const DAILY_CRON = /^(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+\*$/;
 export function parseDemoResetLine(
   schedule: string | null | undefined,
   now: Date = new Date(),
+  // eslint-disable-next-line no-restricted-properties -- zone detection, formats nothing
   timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone
 ): string | null {
   if (!schedule || !schedule.trim()) return null;
@@ -50,19 +53,11 @@ export function parseDemoResetLine(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hour, minute)
   );
 
-  const localLabel = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone,
-  }).format(resetInstant);
+  const localLabel = formatTimeWithStyle(resetInstant, getActiveDateFormat(), timeZone);
   // Rendered through the same formatter, pinned to UTC, so the comparison below is
   // "would this read differently to the visitor" rather than a string-equality
   // check against `utcLabel`'s own 24-hour formatting.
-  const utcRendered = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'UTC',
-  }).format(resetInstant);
+  const utcRendered = formatTimeWithStyle(resetInstant, getActiveDateFormat(), 'UTC');
 
   if (localLabel === utcRendered) return base;
   return `${base} (${localLabel} your time)`;

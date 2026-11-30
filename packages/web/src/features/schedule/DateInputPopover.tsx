@@ -17,6 +17,7 @@ import { useEffect, useState, useMemo, type FormEvent } from 'react';
 import type { Task } from '@/types';
 import { Button } from '@/components/Button';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 interface Props {
   /** Non-null when the popover is open. Null renders nothing. */
@@ -116,14 +117,7 @@ export function DateInputPopover({ task, onConfirm, onClose }: Props) {
             </span>
             <p className="px-2 py-1 text-sm text-neutral-text-secondary bg-neutral-surface-raised rounded-control border border-neutral-border">
               {derivedFinish
-                ? new Date(derivedFinish + 'T00:00:00Z').toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                    // Parsed as UTC midnight above; format in UTC too so the
-                    // derived finish day matches west of UTC (#1927).
-                    timeZone: 'UTC',
-                  })
+                ? fmtUtcMedium(derivedFinish)
                 : '—'}
             </p>
           </div>

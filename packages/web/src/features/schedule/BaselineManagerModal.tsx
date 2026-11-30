@@ -18,22 +18,13 @@ import {
   type ApiBaseline,
 } from '@/hooks/useBaselines';
 import { ROLE_ADMIN, ROLE_OWNER } from '@/lib/roles';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 
 interface BaselineManagerModalProps {
   projectId: string;
   /** Caller's project role ordinal (from useCurrentUserRole); null while loading. */
   currentRole: number | null;
   onClose: () => void;
-}
-
-function fmtCapturedAt(iso: string): string {
-  // created_at is a full timestamptz — local formatting is correct for a
-  // "captured at this moment" stamp (unlike UTC-only plan dates, web-rule 189).
-  return new Date(iso).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
 }
 
 /**
@@ -303,6 +294,7 @@ function BaselineRow({
   onActivate,
   onDelete,
 }: BaselineRowProps) {
+  const { formatInstantDate } = useUserDateFormat();
   const active = baseline.is_active;
   return (
     <li className="flex items-start justify-between gap-3 border-b border-neutral-border py-3 last:border-b-0">
@@ -325,7 +317,8 @@ function BaselineRow({
           )}
         </div>
         <p className="mt-1 text-xs text-neutral-text-secondary">
-          Captured <span className="tppm-mono">{fmtCapturedAt(baseline.created_at)}</span>
+          Captured{' '}
+          <span className="tppm-mono">{formatInstantDate(baseline.created_at, 'medium')}</span>
           {capturedBy ? ` · by ${capturedBy}` : ''} · {baseline.task_count} task
           {baseline.task_count === 1 ? '' : 's'}
         </p>

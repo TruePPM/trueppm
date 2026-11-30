@@ -21,6 +21,7 @@ import {
   type ScopeChange,
 } from './burnChartData';
 import { BurnTooltip, TodayLabel } from './BurnTooltip';
+import { fmtUtcShort } from '@/lib/formatUtcDate';
 
 interface BurnChartCanvasProps {
   points: NormPoint[];
@@ -92,7 +93,7 @@ export function BurnChartCanvas({
         fill={style.fill}
         stroke={style.stroke}
         strokeWidth={2}
-        aria-label={`Scope change ${c.date}: ${c.delta > 0 ? '+' : ''}${c.delta} ${metric}`}
+        aria-label={`Scope change ${fmtUtcShort(c.date)}: ${c.delta > 0 ? '+' : ''}${c.delta} ${metric}`}
       />
     );
   });

@@ -104,6 +104,7 @@ export function TimezoneFormatSection() {
 
   // Browser's detected zone — labels the "auto" option and the trigger.
   const browserZone =
+    // eslint-disable-next-line no-restricted-properties -- zone detection, formats nothing
     typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
   const triggerLabel =
     tzValue === 'auto' ? `Automatic — detected: ${browserZone}` : tzValue;

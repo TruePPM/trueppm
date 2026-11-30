@@ -40,7 +40,11 @@ function localeFor(style: DateFormatStyle): string | undefined {
 // Intl.DateTimeFormat construction is not free; memoize by (locale|opts|tz).
 const cache = new Map<string, Intl.DateTimeFormat>();
 
-function formatter(style: DateFormatStyle, timeZone: string, opts: Intl.DateTimeFormatOptions) {
+function formatter(
+  style: DateFormatStyle,
+  timeZone: string | undefined,
+  opts: Intl.DateTimeFormatOptions,
+) {
   const locale = localeFor(style);
   const key = `${locale ?? 'auto'}|${timeZone}|${JSON.stringify(opts)}`;
   let fmt = cache.get(key);
@@ -114,4 +118,37 @@ export function formatInstantWithStyle(
     return `${formatDateWithStyle(date, 'iso', timeZone, 'long')}, ${formatTimeWithStyle(date, 'iso', timeZone)}`;
   }
   return formatter(style, timeZone, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+/**
+ * Render a Date with caller-chosen parts (weekday, time, zone name...) in the given
+ * style, for the shapes the short/medium/long variants cannot express. `iso` is
+ * composed as "[Wed ]YYYY-MM-DD[, HH:mm[ TZ]]" because a locale format with these
+ * parts is not guaranteed to be ISO-ordered. An undefined `timeZone` means the
+ * browser's own zone.
+ */
+export function formatPartsWithStyle(
+  date: Date,
+  style: DateFormatStyle,
+  timeZone: string | undefined,
+  opts: Intl.DateTimeFormatOptions,
+): string {
+  if (style !== 'iso') return formatter(style, timeZone, opts).format(date);
+  const out: string[] = [];
+  if (opts.weekday) out.push(formatter('us', timeZone, { weekday: opts.weekday }).format(date));
+  if (opts.day) {
+    const day = formatter('iso', timeZone, { year: 'numeric', month: '2-digit', day: '2-digit' });
+    out.push(opts.hour ? `${day.format(date)},` : day.format(date));
+  }
+  if (opts.hour) {
+    out.push(
+      formatter('iso', timeZone, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZoneName: opts.timeZoneName,
+      }).format(date),
+    );
+  }
+  return out.join(' ');
 }

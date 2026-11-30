@@ -289,6 +289,7 @@ export const MONTH_ABBR = [
 ];
 
 /** Format a week-start Monday as "Mon 2 Mar" (rule 97). */
+// date_format exception: a column-axis label sized to the heatmap cell.
 export function formatWeekHeader(mondayIso: string): string {
   const d = parseUTCDate(mondayIso);
   return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH_ABBR[d.getUTCMonth()]}`;

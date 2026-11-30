@@ -10,6 +10,7 @@
  */
 import { WarningIcon } from '@/components/Icons';
 import { useRef, useState } from 'react';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import type { AllocationResource, AllocationResponse } from './resourceUtils';
 import {
   parseUTCDate,
@@ -58,6 +59,7 @@ function buildMonthGroups(
   const groups: Array<{ label: string; colSpan: number }> = [];
   for (const iso of days) {
     const d = parseUTCDate(iso);
+    // date_format exception: month + year axis header, no day order to honor.
     const label = `${MONTH_ABBR[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
     if (groups.length && groups[groups.length - 1].label === label) {
       groups[groups.length - 1].colSpan++;
@@ -422,7 +424,7 @@ export function ResourceAllocationTimeline({
               return over.size > 0;
             }).length
           } overallocated. `}
-        {`Date range ${windowStart} to ${windowEnd}.`}
+        {`Date range ${fmtUtcMedium(windowStart)} to ${fmtUtcMedium(windowEnd)}.`}
       </div>
     </div>
   );

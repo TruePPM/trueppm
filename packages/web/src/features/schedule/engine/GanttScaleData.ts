@@ -40,6 +40,7 @@ export interface ZoomConfig {
 }
 
 /** Intl formatters — created once, reused across renders. */
+/* eslint-disable no-restricted-properties -- timescale axis cells show a month, day number or year alone, never a day-ordered date */
 const FMT_MONTH_YEAR = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   year: 'numeric',
@@ -61,6 +62,8 @@ const FMT_QUARTER_YEAR = new Intl.DateTimeFormat('en-US', {
   year: 'numeric',
   timeZone: 'UTC',
 });
+
+/* eslint-enable no-restricted-properties */
 
 function quarterLabel(date: Date): string {
   const q = Math.floor(date.getUTCMonth() / 3) + 1;

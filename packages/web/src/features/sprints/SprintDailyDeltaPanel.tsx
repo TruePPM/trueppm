@@ -9,6 +9,9 @@ import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { blockerTypeLabel, formatBlockedAge } from '@/lib/blocker';
 import { ScopeChangeDrawer } from './ScopeChangeDrawer';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
+import { formatPartsWithStyle } from '@/lib/dateFormatStyle';
+import type { ResolvedDatePrefs } from '@/lib/formatUserDateTime';
 
 interface Props {
   /** The ACTIVE sprint id — the daily standup is for the running sprint only. */
@@ -73,6 +76,7 @@ function writeLastSeen(sprintId: string, iso: string): void {
  * changes — the ADR-0119 membership/privacy model is untouched.
  */
 export function SprintDailyDeltaPanel({ sprintId }: Props) {
+  const { prefs } = useUserDateFormat();
   const [windowMode, setWindowMode] = useState<WindowMode>('24h');
 
   // The stored last-seen timestamp is captured ONCE on mount per sprint, so that
@@ -162,7 +166,7 @@ export function SprintDailyDeltaPanel({ sprintId }: Props) {
     d.burndown_delta == null;
 
   // "Last updated HH:MM" so a quiet panel reads as fresh, not stale/failed (#1128).
-  const lastUpdated = formatClock(d.until) ?? formatClock(new Date(query.dataUpdatedAt).toISOString());
+  const lastUpdated = formatClock(d.until, prefs) ?? formatClock(new Date(query.dataUpdatedAt).toISOString(), prefs);
 
   return (
     <section
@@ -170,7 +174,7 @@ export function SprintDailyDeltaPanel({ sprintId }: Props) {
       data-testid="sprint-daily-delta"
       className="rounded-card border border-neutral-border bg-neutral-surface flex flex-col"
     >
-      <PanelHeader control={control} subtitle={relativeSince(d.since)} />
+      <PanelHeader control={control} subtitle={relativeSince(d.since, prefs)} />
 
       {empty ? (
         <div className="px-3 py-4 flex flex-col gap-1">
@@ -603,16 +607,16 @@ function daysLeftFootnote(finishIso: string | undefined): string | null {
 }
 
 /** "since 6:00 PM Mon" style hint — purely cosmetic, the server owns the window. */
-function relativeSince(iso: string): string {
+function relativeSince(iso: string, prefs: ResolvedDatePrefs): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return `since ${d.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
+  return `since ${formatPartsWithStyle(d, prefs.dateFormat, prefs.timeZone, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
 }
 
-/** "HH:MM" local clock for the last-updated line (#1128). */
-function formatClock(iso: string | undefined): string | null {
+/** Clock time in the user's zone and format for the last-updated line (#1128). */
+function formatClock(iso: string | undefined, prefs: ResolvedDatePrefs): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return formatPartsWithStyle(d, prefs.dateFormat, prefs.timeZone, { hour: '2-digit', minute: '2-digit' });
 }

@@ -1,3 +1,4 @@
+import { fmtUtcShort } from '@/lib/formatUtcDate';
 /**
  * Pure scale + tick helpers for the shared chart layer. No DOM, no React: every
  * chart lays out through these so the geometry is unit-testable.
@@ -49,11 +50,7 @@ export function timeTicks(min: number, max: number, count: number): number[] {
 
 /** "Jun 5" in UTC, so a date-only server value never shifts a day with the viewer's zone. */
 export function formatTick(ms: number): string {
-  return new Date(ms).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
+  return fmtUtcShort(new Date(ms).toISOString());
 }
 
 /**

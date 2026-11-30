@@ -15,6 +15,7 @@
  *   { due: null,         due_source: null        } → "No due date"
  */
 import type { DueSource } from '@/hooks/useMyWork';
+import { fmtUtcLong, fmtUtcShort } from '@/lib/formatUtcDate';
 
 export interface DueLabel {
   /** Human-readable text shown on the row. */
@@ -23,41 +24,12 @@ export interface DueLabel {
   sr: string;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function formatShort(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  if (!y || !m || !d) return iso;
-  return `${MONTHS[m - 1]} ${d}`;
-}
-
-function formatLong(iso: string): string {
-  // Reads naturally in screen readers: "October 14, 2026"
-  const [y, m, d] = iso.split('-').map(Number);
-  if (!y || !m || !d) return iso;
-  const months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  return `${months[m - 1]} ${d}, ${y}`;
-}
-
 export function formatDueLabel(due: string | null, source: DueSource): DueLabel {
   if (!due || !source) {
     return { text: 'No due date', sr: 'No due date set' };
   }
-  const short = formatShort(due);
-  const long = formatLong(due);
+  const short = fmtUtcShort(due);
+  const long = fmtUtcLong(due);
   switch (source) {
     case 'actual':
       return { text: `Done ${short}`, sr: `Completed on ${long}` };

@@ -10,8 +10,9 @@
  */
 import { render, screen, fireEvent } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { ResourceCell } from './ResourceCell';
+import { setActiveDateFormat } from '@/lib/formatUtcDate';
 import type { UtilizationDayEntry } from './resourceUtils';
 
 const baseEntry: UtilizationDayEntry = {
@@ -31,11 +32,25 @@ const defaultProps = {
   resourceName: 'Ada Lovelace',
 };
 
+describe('ResourceCell — user date format (#4394)', () => {
+  afterEach(() => setActiveDateFormat('us'));
+
+  it('names an overallocated cell with the eu-formatted date, never raw ISO', () => {
+    setActiveDateFormat('eu');
+    render(
+      <ResourceCell {...defaultProps} iso="2026-03-02" entry={baseEntry} onOpenDrawer={vi.fn()} />,
+    );
+    const name = screen.getByRole('button').getAttribute('aria-label') ?? '';
+    expect(name).toContain('load on 2 Mar 2026 — overallocated');
+    expect(name).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+});
+
 describe('ResourceCell — overallocated + onOpenDrawer', () => {
   it('renders an accessible button', () => {
     render(<ResourceCell {...defaultProps} entry={baseEntry} onOpenDrawer={vi.fn()} />);
     expect(
-      screen.getByRole('button', { name: /113% load on 2026-07-06 — overallocated/i })
+      screen.getByRole('button', { name: /113% load on Jul 6, 2026 — overallocated/i })
     ).toBeInTheDocument();
   });
 
@@ -177,7 +192,7 @@ describe('ResourceCell — load bar', () => {
 
   it('labels the bar with the rounded load percentage when not overallocated', () => {
     const { container } = render(<ResourceCell {...defaultProps} entry={loadedEntry} />);
-    expect(bar(container)).toHaveAttribute('aria-label', '60% load on 2026-07-06');
+    expect(bar(container)).toHaveAttribute('aria-label', '60% load on Jul 6, 2026');
   });
 
   it('leaves the bar unlabeled when the cell button already announces the load', () => {
@@ -216,7 +231,7 @@ describe('ResourceCell — weekend dimming', () => {
 describe('ResourceCell — load tooltip', () => {
   it('exposes a loaded cell as a focusable button described by the tooltip id', () => {
     render(<ResourceCell {...defaultProps} entry={loadedEntry} />);
-    const cell = screen.getByRole('button', { name: '60% load on 2026-07-06' });
+    const cell = screen.getByRole('button', { name: '60% load on Jul 6, 2026' });
     expect(cell).toHaveAttribute('tabindex', '0');
     expect(cell).toHaveAttribute('aria-describedby', 'tooltip-1');
   });
@@ -228,7 +243,7 @@ describe('ResourceCell — load tooltip', () => {
 
     await userEvent.hover(cell);
     const tip = screen.getByRole('tooltip');
-    expect(tip).toHaveTextContent('2026-07-06');
+    expect(tip).toHaveTextContent('Jul 6, 2026');
     expect(tip).toHaveTextContent('4.8 h / 8.0 h (60%)');
     expect(tip).toHaveTextContent('task-1');
 

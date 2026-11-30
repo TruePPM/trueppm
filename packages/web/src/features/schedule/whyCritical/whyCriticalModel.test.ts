@@ -6,12 +6,14 @@ import {
   buildCopyText,
   buildWhyCriticalView,
   composeSentence,
+  formatUtcStamp,
   isDrivingChain,
   lagLabel,
   notComputableText,
   sentenceText,
   truncationLines,
 } from './whyCriticalModel';
+import { setActiveDateFormat } from '@/lib/formatUtcDate';
 
 const TODAY = new Date(2027, 2, 10);
 
@@ -192,6 +194,17 @@ describe('composeSentence', () => {
     expect(sentenceText(composeSentence(c, TODAY))).toBe(
       "Can't start until Pour foundation finishes on Mar 14.",
     );
+  });
+});
+
+describe('formatUtcStamp (#4394)', () => {
+  it('formats the date part in the user style and keeps the time in UTC', () => {
+    setActiveDateFormat('eu');
+    try {
+      expect(formatUtcStamp('2027-03-02T14:02:00Z')).toBe('2 Mar 2027 14:02 UTC');
+    } finally {
+      setActiveDateFormat('us');
+    }
   });
 });
 

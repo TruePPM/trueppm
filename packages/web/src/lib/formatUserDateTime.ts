@@ -28,6 +28,20 @@ export interface ResolvedDatePrefs {
   dateFormat: DateFormatStyle;
 }
 
+// The user's zone for non-React formatters (`formatRelative`), synced by
+// `DisplayFormatSync`. Undefined resolves to the browser's zone.
+let activeTimeZone: string | undefined;
+
+/** Set the zone instant formatters without explicit prefs render in. */
+export function setActiveTimeZone(timeZone: string | undefined): void {
+  activeTimeZone = timeZone;
+}
+
+/** The raw active zone preference (may be undefined or `"auto"`). */
+export function getActiveTimeZone(): string | undefined {
+  return activeTimeZone;
+}
+
 /**
  * The single place the `"auto"` sentinels collapse to concrete values.
  *

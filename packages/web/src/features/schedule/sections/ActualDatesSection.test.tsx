@@ -195,8 +195,8 @@ describe('ActualDatesSection', () => {
     // value from a keyboard/screen-reader user who is entitled to read it.
     expect(screen.queryByLabelText('Actual start')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Actual finish')).not.toBeInTheDocument();
-    expect(screen.getByText('2026-04-01')).toBeInTheDocument();
-    expect(screen.getByText('2026-04-10')).toBeInTheDocument();
+    expect(screen.getByText('Apr 1, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Apr 10, 2026')).toBeInTheDocument();
     expect(screen.getByText('Actual dates are read-only for your role.')).toBeInTheDocument();
   });
 

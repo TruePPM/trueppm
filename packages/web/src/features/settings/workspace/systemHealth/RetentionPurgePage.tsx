@@ -31,6 +31,7 @@ import {
 } from '@/hooks/useRetention';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import { formatBytes, formatTimeAgo } from './formatAge';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 
 const DOW = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 
@@ -236,6 +237,7 @@ export function RunStateBadge({ run }: { run: PurgeRun }) {
 }
 
 function RunsLog({ runs }: { runs: PurgeRun[] }) {
+  const { formatInstant } = useUserDateFormat();
   if (runs.length === 0) {
     return (
       <div className="px-4 py-6 text-[13px] text-neutral-text-secondary">
@@ -265,7 +267,7 @@ function RunsLog({ runs }: { runs: PurgeRun[] }) {
           const completed = run.tables.filter((t) => t.state === 'ok').length;
           return (
             <tr key={run.id} className="border-b border-neutral-border/55 last:border-0">
-              <td className="px-4 py-2 text-neutral-text-primary" title={run.started_at}>
+              <td className="px-4 py-2 text-neutral-text-primary" title={formatInstant(run.started_at)}>
                 {formatTimeAgo(run.started_at)}
               </td>
               <td className="px-4 py-2 tppm-mono text-neutral-text-secondary">

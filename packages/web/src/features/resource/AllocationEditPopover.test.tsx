@@ -80,7 +80,7 @@ describe('AllocationEditPopover — initial render', () => {
 
   it('shows the resource name and the task date range', () => {
     renderPopover();
-    expect(screen.getByText('Anna Khoury · 2026-04-01 – 2026-04-10')).toBeInTheDocument();
+    expect(screen.getByText('Anna Khoury · Apr 1, 2026 – Apr 10, 2026')).toBeInTheDocument();
   });
 
   it('falls back to "Unscheduled" when the task has no CPM finish date', () => {
@@ -103,12 +103,12 @@ describe('AllocationEditPopover — initial render', () => {
         early_finish: '2026-04-10',
       },
     });
-    expect(screen.getByText('Anna Khoury · 2026-04-01 – 2026-04-10')).toBeInTheDocument();
+    expect(screen.getByText('Anna Khoury · Apr 1, 2026 – Apr 10, 2026')).toBeInTheDocument();
   });
 
   it('falls back to early_start when scheduled_start is null (not yet recalculated)', () => {
     renderPopover({ task: { early_start: '2026-04-01', scheduled_start: null } });
-    expect(screen.getByText('Anna Khoury · 2026-04-01 – 2026-04-10')).toBeInTheDocument();
+    expect(screen.getByText('Anna Khoury · Apr 1, 2026 – Apr 10, 2026')).toBeInTheDocument();
   });
 
   it('focuses the allocation input on mount', () => {

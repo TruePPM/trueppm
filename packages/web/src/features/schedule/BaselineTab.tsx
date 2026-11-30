@@ -10,6 +10,8 @@ import { useTaskBaseline } from '@/hooks/useTaskBaseline';
 import type { BaselineComparison } from '@/hooks/useTaskBaseline';
 import { ROLE_ADMIN } from '@/lib/roles';
 import { CaptureBaselineConfirmDialog } from './CaptureBaselineConfirmDialog';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 interface BaselineTabProps {
   projectId: string;
@@ -17,6 +19,7 @@ interface BaselineTabProps {
 }
 
 export function BaselineTab({ projectId, taskId }: BaselineTabProps) {
+  const { formatInstantDate } = useUserDateFormat();
   const { data, isLoading } = useTaskBaseline(projectId, taskId);
   const { role } = useCurrentUserRole(projectId);
   const createBaseline = useCreateBaseline(projectId);
@@ -96,11 +99,7 @@ export function BaselineTab({ projectId, taskId }: BaselineTabProps) {
         </p>
         <p className="text-xs text-neutral-text-secondary">
           Baseline <strong>{data.baseline_name}</strong> was taken on{' '}
-          {new Date(data.baseline_taken_at).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          })}
+          {formatInstantDate(data.baseline_taken_at, 'medium')}
           . This task did not exist at that time.
         </p>
       </div>
@@ -167,6 +166,7 @@ function buildRows(data: BaselineComparison): RowSpec[] {
 }
 
 function ComparisonTable({ data }: ComparisonTableProps) {
+  const { formatInstantDate } = useUserDateFormat();
   const rows = buildRows(data);
 
   return (
@@ -176,11 +176,7 @@ function ComparisonTable({ data }: ComparisonTableProps) {
         <p className="text-xs font-medium text-neutral-text-primary">{data.baseline_name}</p>
         <p className="text-xs text-neutral-text-secondary">
           Taken{' '}
-          {new Date(data.baseline_taken_at).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          })}
+          {formatInstantDate(data.baseline_taken_at, 'medium')}
           {!data.has_cpm_dates && (
             <span className="ml-1 text-semantic-warning">
               · CPM not yet run at snapshot time
@@ -261,13 +257,7 @@ function formatDateCell(value: string | null) {
   if (!value) return <span className="text-neutral-text-disabled">—</span>;
   // If it looks like an ISO date, format it; otherwise return as-is
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const d = new Date(value + 'T00:00:00Z');
-    return d.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
+    return fmtUtcMedium(value);
   }
   return value;
 }

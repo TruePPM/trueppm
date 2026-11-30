@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { ProjectOverview2 } from '@/features/project/ProjectOverview2';
-import { fmtUtcMedium } from '@/lib/formatUtcDate';
+import { fmtUtcMedium, fmtUtcShort } from '@/lib/formatUtcDate';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useProjectId } from '@/hooks/useProjectId';
@@ -687,7 +687,7 @@ function AttentionPanel({ items, projectId }: AttentionPanelProps) {
             </span>
             {item.date && (
               <span className="text-xs text-neutral-text-secondary tppm-mono whitespace-nowrap pt-0.5">
-                {item.date}
+                {fmtUtcShort(item.date)}
               </span>
             )}
           </>
@@ -783,7 +783,7 @@ function MyTasksPanel({ tasks, projectId }: MyTasksPanelProps) {
               )}
               {task.due && (
                 <span className="flex-shrink-0 text-xs text-neutral-text-secondary tppm-mono">
-                  {task.due}
+                  {fmtUtcShort(task.due)}
                 </span>
               )}
             </Link>

@@ -9,6 +9,7 @@ import type { Task } from '@/types';
 import { isWorkingDay, MON_FRI_MASK } from '@/features/schedule/reconcile/reconcileCopy';
 import { classifyDay } from '@/features/settings/project/calendarDisplay';
 import type { PreviewDay } from '@/hooks/useProjectCalendars';
+import { fmtUtcParts, fmtUtcRange, fmtUtcShort } from '@/lib/formatUtcDate';
 
 export type CalViewMode = 'week' | 'month';
 
@@ -442,17 +443,7 @@ export function formatWeekRangeLabel(
 ): string {
   const first = weekStart(d, startDay);
   const last = addDays(first, 6);
-  const y1 = first.getUTCFullYear();
-  const y2 = last.getUTCFullYear();
-  const mo = (x: Date) => x.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
-
-  if (y1 !== y2) {
-    return `${mo(first)} ${first.getUTCDate()}, ${y1} \u2013 ${mo(last)} ${last.getUTCDate()}, ${y2}`;
-  }
-  if (first.getUTCMonth() !== last.getUTCMonth()) {
-    return `${mo(first)} ${first.getUTCDate()} \u2013 ${mo(last)} ${last.getUTCDate()}, ${y1}`;
-  }
-  return `${mo(first)} ${first.getUTCDate()} \u2013 ${last.getUTCDate()}, ${y1}`;
+  return fmtUtcRange(first.toISOString(), last.toISOString());
 }
 
 /** Format the label for the window `view` renders around `d`. */
@@ -481,12 +472,13 @@ export function formatWindowNoun(
 
 /** Format a UTC Date as a human-readable month + year, e.g. "March 2026". */
 export function formatMonthLabel(d: Date): string {
+  // eslint-disable-next-line no-restricted-properties -- month+year heading has no day, so the day-order preference does not apply
   return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
 /** Format a UTC Date as "Mon D", e.g. "Mar 3". */
 export function formatDayLabel(d: Date): string {
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return fmtUtcShort(d.toISOString());
 }
 
 /**
@@ -499,13 +491,7 @@ export function formatDayLabel(d: Date): string {
  * year therefore have to be stated on the cell itself (#3241).
  */
 export function formatDayCellLabel(d: Date): string {
-  return d.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  return fmtUtcParts(d, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 /** True if two UTC Dates fall on the same calendar day. */

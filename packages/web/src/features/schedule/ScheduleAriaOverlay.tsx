@@ -50,6 +50,7 @@ import { sprintBandByTaskId, type EmptySprintWindow, type SprintBand } from './s
 import { rowModeSpeech, type RowMode } from './deliveryModePresentation';
 import { isPinnedByActuals } from './pinnedByActuals';
 import type { BuildModeApi } from './buildMode/BuildModeContext';
+import { fmtUtcShort } from '@/lib/formatUtcDate';
 
 const OVERSCAN_ROWS = 5;
 
@@ -59,11 +60,7 @@ const OVERSCAN_ROWS = 5;
 
 function formatAriaDate(isoDate: string): string {
   if (!isoDate) return 'unscheduled';
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(isoDate + 'T00:00:00Z'));
+  return fmtUtcShort(isoDate);
 }
 
 const DELIVERY_MODE_LABEL: Record<DeliveryMode, string> = {

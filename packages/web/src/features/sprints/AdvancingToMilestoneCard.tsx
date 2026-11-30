@@ -6,6 +6,7 @@ import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import { Button } from '@/components/Button';
 import { daysUntil, formatShortDate } from './sprintMath';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { PromoteMilestoneDialog } from './PromoteMilestoneDialog';
 import type { IterationLabelForms } from '@/lib/iterationLabel';
 import { ScopeChangedChip } from './ScopeChangedChip';
@@ -183,6 +184,7 @@ export function AdvancingToMilestoneCard({ sprint, projectId, predecessorsInSpri
  * a half-empty one.
  */
 function BindingProvenance({ sprint, drifted }: { sprint: ApiSprint; drifted: boolean }) {
+  const { formatInstantDate } = useUserDateFormat();
   const boundBy = sprint.milestone_bound_by_name;
   const boundAt = sprint.milestone_bound_at;
   const showAttribution = boundBy != null && boundAt != null;
@@ -205,7 +207,7 @@ function BindingProvenance({ sprint, drifted }: { sprint: ApiSprint; drifted: bo
       )}
       {showAttribution && (
         <span className="text-xs text-neutral-text-secondary">
-          Bound by {boundBy} on <span className="tppm-mono">{formatShortDate(boundAt)}</span>
+          Bound by {boundBy} on <span className="tppm-mono">{formatInstantDate(boundAt, 'short')}</span>
         </span>
       )}
     </div>

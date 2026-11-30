@@ -7,6 +7,7 @@
  * keyboard (Enter/Space).
  */
 import { useState } from 'react';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import { LOAD_BAR_CLASS, isWeekend } from './resourceUtils';
 import { LoadTooltip } from './LoadTooltip';
 import type { UtilizationDayEntry } from './resourceUtils';
@@ -50,7 +51,9 @@ export function ResourceCell({
         <div
           className={`w-4 rounded-chip ${LOAD_BAR_CLASS[color]} opacity-90`}
           style={{ height: `${(barHeight / 120) * 24}px` }}
-          aria-label={isOverallocated ? undefined : `${Math.round(pct)}% load on ${iso}`}
+          aria-label={
+            isOverallocated ? undefined : `${Math.round(pct)}% load on ${fmtUtcMedium(iso)}`
+          }
         />
       )}
 
@@ -85,7 +88,7 @@ export function ResourceCell({
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary
           focus-visible:ring-inset
         `}
-        aria-label={`${Math.round(pct)}% load on ${iso} — overallocated. Press Enter to view details.`}
+        aria-label={`${Math.round(pct)}% load on ${fmtUtcMedium(iso)} — overallocated. Press Enter to view details.`}
         aria-describedby={tooltipId}
         onClick={() =>
           onOpenDrawer({
@@ -114,7 +117,7 @@ export function ResourceCell({
       `}
       tabIndex={hasLoad ? 0 : undefined}
       role={hasLoad ? 'button' : undefined}
-      aria-label={hasLoad ? `${Math.round(pct)}% load on ${iso}` : undefined}
+      aria-label={hasLoad ? `${Math.round(pct)}% load on ${fmtUtcMedium(iso)}` : undefined}
       aria-describedby={hasLoad ? tooltipId : undefined}
       onMouseEnter={() => hasLoad && setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}

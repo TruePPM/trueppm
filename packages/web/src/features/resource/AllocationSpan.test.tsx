@@ -66,14 +66,14 @@ describe('AllocationSpan — SPAN start in tooltip/aria-label (#2677, ADR-0752)'
     // still carries the real span start.
     renderSpan('normal', { early_start: '2026-04-08', scheduled_start: '2026-04-01' });
     const btn = screen.getByRole('button');
-    expect(btn.title).toContain('2026-04-01 – 2026-04-10');
-    expect(btn.getAttribute('aria-label')).toContain('2026-04-01 to 2026-04-10');
+    expect(btn.title).toContain('Apr 1, 2026 – Apr 10, 2026');
+    expect(btn.getAttribute('aria-label')).toContain('Apr 1, 2026 to Apr 10, 2026');
   });
 
   it('falls back to early_start when scheduled_start is null', () => {
     renderSpan('normal', { early_start: '2026-04-01', scheduled_start: null });
     const btn = screen.getByRole('button');
-    expect(btn.title).toContain('2026-04-01 – 2026-04-10');
+    expect(btn.title).toContain('Apr 1, 2026 – Apr 10, 2026');
   });
 });
 

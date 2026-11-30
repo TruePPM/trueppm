@@ -274,7 +274,7 @@ test.describe('Baseline changeset on a committed plan', () => {
 
     const line = page.getByTestId('changeset-reason-line');
     await expect(line.getByRole('status')).toHaveText(
-      'Structural repairs moved · finish 2026-11-14 → 2026-11-19',
+      'Structural repairs moved · finish Nov 14 → Nov 19',
     );
     await expect(page.getByTestId('changeset-counts')).toHaveText(
       '◷ 1 change open · 1 needs a reason',
@@ -364,7 +364,7 @@ test.describe('Baseline changeset on a committed plan', () => {
       '◷ 1 change open · 1 needs a reason',
     );
     await expect(page.getByTestId('changeset-reason-line').getByRole('status')).toHaveText(
-      'Survey moved · finish 2026-11-14 → 2026-11-19',
+      'Survey moved · finish Nov 14 → Nov 19',
     );
   });
 

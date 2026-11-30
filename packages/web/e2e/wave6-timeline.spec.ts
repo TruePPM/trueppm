@@ -354,7 +354,7 @@ test.describe('Inline allocation editing', () => {
     // early_start (2026-04-13) — the popover must render the span, not the
     // narrowed remaining-work window.
     await page.getByRole('button', { name: /Edit allocation for Backend API/i }).click();
-    await expect(page.getByText('Bob Nguyen · 2026-04-06 – 2026-04-26')).toBeVisible();
+    await expect(page.getByText('Bob Nguyen · Apr 6, 2026 – Apr 26, 2026')).toBeVisible();
   });
 
   test('Cancel button closes the popover without saving', async ({ page }) => {
