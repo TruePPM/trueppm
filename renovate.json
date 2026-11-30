@@ -15,7 +15,8 @@
   ],
   "labels": [
     "dependencies",
-    "renovate"
+    "renovate",
+    "no-changelog"
   ],
   "prBodyColumns": [
     "Package",
@@ -91,7 +92,7 @@
       "matchUpdateTypes": ["major"],
       "automerge": false,
       "groupName": null,
-      "labels": ["dependencies", "renovate", "major-upgrade"]
+      "labels": ["dependencies", "renovate", "major-upgrade", "no-changelog"]
     },
     {
       "description": "Django and DRF: pin to LTS branches, no auto-merge on minor",
@@ -132,7 +133,7 @@
     "schedule": ["at any time"],
     "groupName": null,
     "prCreation": "immediate",
-    "labels": ["dependencies", "renovate", "security"]
+    "labels": ["dependencies", "renovate", "security", "no-changelog"]
   },
   "docker": {
     "enabled": true
