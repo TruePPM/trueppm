@@ -11,13 +11,15 @@ recurred because nothing enforced it.
 
 WHAT IS CHECKED
 Every string/template literal under packages/web/src (non-test) is one class
-list. A literal that holds a BASE-STATE (no variant prefix) `bg-semantic-*` or
-`bg-brand-*` fill and a BASE-STATE `text-white` must also hold a `dark:text-*`
+list. A literal (joined with any `+`- or `,`-adjacent
+literals) that holds a BASE-STATE (no variant prefix) `bg-semantic-*`,
+`bg-brand-*`, `bg-p1-brand` or `bg-neutral-text-primary` fill and a BASE-STATE `text-white` must also hold a `dark:text-*`
 class. A `-bg` pale fill (`bg-semantic-critical-bg`) or an opacity fill
 (`bg-brand-primary/10`) is not a solid fill and is ignored. The unit is the
-literal, not the line, so a class list wrapped over several lines is covered;
-a fill and its text split across two literals of one expression is not (a known
-blind spot, reported by --self-test).
+expression, not the line, so a class list wrapped or concatenated over several
+lines is covered; a fill and its text in two branches or variables (a lookup
+table of fills beside a lookup table of text colors) is not (a known blind spot,
+reported by --self-test).
 
   --self-test   prove the scanner flags the bad shape and passes the fixed one.
   --list        print violations without failing (for triage).
@@ -34,8 +36,10 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "packages" / "web" / "src"
 
+# `p1-brand` (shell-v2) and `neutral-text-primary` (inverted chip/toast fills) also
+# flip to a light tone in dark mode, so they are held to the same pairing.
 FILL = re.compile(
-    r"(?<![\w:/-])bg-(?:semantic|brand)-[a-z]+(?:-[a-z]+)*(?![\w/-])|(?<![\w:/-])bg-(?:semantic|brand)-[a-z]+-(?:dark|light)(?![\w/])"
+    r"(?<![\w:/-])bg-(?:(?:semantic|brand)-[a-z]+(?:-[a-z]+)*|p1-brand|neutral-text-primary)(?![\w/-])"
 )
 WHITE = re.compile(r"(?<![\w:/-])text-white(?![\w-])")
 DARK_TEXT = re.compile(r"(?<![\w-])dark:text-")
@@ -61,6 +65,41 @@ def _literal_around(text: str, pos: int) -> tuple[int, int]:
     return left + 1, right
 
 
+def _expression_around(text: str, lo: int, hi: int) -> str:
+    """The literal at [lo, hi) joined with its `+`/`,` neighbors.
+
+    `'bg-brand-primary ' + 'text-white'` and `['text-white', 'bg-brand-primary']
+    .join(' ')` are one class list written as several literals; reading only one
+    of them missed two shipped buttons.
+    """
+    parts = [text[lo:hi]]
+    start = lo - 1  # opening quote
+    while True:
+        head = text[:start].rstrip()
+        if not head or head[-1] not in "+,":
+            break
+        head = head[:-1].rstrip()
+        if not head or head[-1] not in QUOTES:
+            break
+        opening = head.rfind(head[-1], 0, len(head) - 1)
+        if opening == -1:
+            break
+        parts.insert(0, head[opening + 1 : -1])
+        start = opening
+    end = hi + 1  # just past the closing quote
+    joiner = re.compile(r"\s*[+,]\s*([\"'`])")
+    while True:
+        m = joiner.match(text, end)
+        if not m:
+            break
+        closing = text.find(m.group(1), m.end())
+        if closing == -1:
+            break
+        parts.append(text[m.end() : closing])
+        end = closing + 1
+    return " ".join(parts)
+
+
 def violations_in(text: str) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
     seen: set[int] = set()
@@ -69,7 +108,7 @@ def violations_in(text: str) -> list[tuple[int, str]]:
         if lo in seen:
             continue
         seen.add(lo)
-        body = text[lo:hi]
+        body = _expression_around(text, lo, hi)
         fills = [f for f in FILL.findall(body) if is_solid_fill(f)]
         if not fills or DARK_TEXT.search(body):
             continue
@@ -96,6 +135,10 @@ def self_test() -> int:
     bad = [
         '<b className="px-3 bg-semantic-critical text-white font-medium" />',
         "const c = `rounded\n  bg-brand-primary\n  hover:bg-brand-primary-dark text-white`;",
+        "const B =\n  'h-9 bg-brand-primary ' +\n  'text-white';",
+        "[\n  'px-3 text-white',\n  'bg-brand-primary',\n].join(' ')",
+        '<b className="bg-p1-brand text-white" />',
+        '<b className="bg-neutral-text-primary text-white" />',
     ]
     good = [
         '<b className="bg-semantic-critical text-white dark:text-navy-900" />',
@@ -111,7 +154,7 @@ def self_test() -> int:
         print(f"SELF-TEST FAIL: {t!r}", file=sys.stderr)
     if not failures:
         print(
-            "self-test OK (known blind spot: fill and text-white in two literals of one expression)"
+            "self-test OK (known blind spot: fill and text-white in two separate variables or lookup tables)"
         )
     return 1 if failures else 0
 

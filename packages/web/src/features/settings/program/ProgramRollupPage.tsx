@@ -24,6 +24,7 @@ import {
   type RollupKpi,
   type UnavailableKpiReason,
 } from './useProgramRollupConfig';
+import { RadioDot } from '../components/RadioDot';
 
 interface KpiMeta {
   id: RollupKpi;
@@ -608,19 +609,7 @@ export function ProgramRollupPage() {
                     canEdit ? 'cursor-pointer hover:bg-neutral-surface-sunken' : 'opacity-80',
                   ].join(' ')}
                 >
-                  <span
-                    className={[
-                      'mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center transition-colors',
-                      policyShown === opt.id
-                        ? 'border-brand-primary bg-brand-primary'
-                        : 'border-neutral-border bg-neutral-surface',
-                    ].join(' ')}
-                    aria-hidden="true"
-                  >
-                    {policyShown === opt.id && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                    )}
-                  </span>
+                  <RadioDot checked={policyShown === opt.id} className="mt-0.5" />
                   <input
                     type="radio"
                     name="rollup-policy"
@@ -683,7 +672,7 @@ export function ProgramRollupPage() {
               'fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-card border border-neutral-border text-[13px] font-medium',
               toast.variant === 'error'
                 ? 'bg-semantic-critical text-semantic-on-critical'
-                : 'bg-neutral-text-primary text-white',
+                : 'bg-neutral-text-primary text-neutral-text-inverse',
             ].join(' ')}
           >
             {toast.message}

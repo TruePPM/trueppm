@@ -18,7 +18,7 @@ import { SHELL_V2_FLAG } from './shellFlag';
 import { forecastViewState, staleMessage, runRefusalText } from './forecastViewModel';
 
 const BUTTON =
-  `inline-flex h-9 items-center rounded-md bg-p1-brand px-3 text-sm font-medium text-white ` +
+  `inline-flex h-9 items-center rounded-md bg-p1-brand px-3 text-sm font-medium text-white dark:text-navy-900 ` +
   `hover:opacity-90 disabled:opacity-60 focus:outline-none focus:ring-2 ${PAGE_BUTTON}`;
 
 /**
