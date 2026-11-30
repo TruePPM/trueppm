@@ -76,3 +76,12 @@ describe('AllocationSpan — SPAN start in tooltip/aria-label (#2677, ADR-0752)'
     expect(btn.title).toContain('2026-04-01 – 2026-04-10');
   });
 });
+
+describe('AllocationSpan — dark-safe label on filled variants (#4621)', () => {
+  it.each(['normal', 'partial', 'over'] as const)('%s pairs text-white with navy in dark', (v) => {
+    renderSpan(v);
+    const classes = screen.getByRole('button').className.split(' ');
+    expect(classes).toContain('text-white');
+    expect(classes).toContain('dark:text-navy-900');
+  });
+});

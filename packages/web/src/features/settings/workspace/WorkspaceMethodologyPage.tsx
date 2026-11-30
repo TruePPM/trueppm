@@ -54,6 +54,8 @@ const METHODS: Array<{
   tagline: string;
   accent: string;
   accentBg: string;
+  /** Selected-card wash. Theme-aware: the card's body text is a mode-aware token (#4621). */
+  selectedBg: string;
   features: string[];
 }> = [
   {
@@ -65,6 +67,7 @@ const METHODS: Array<{
     // shared identity hue.
     accent: IDENTITY_VIOLET,
     accentBg: 'rgba(124,58,237,.10)',
+    selectedBg: 'rgba(124,58,237,.10)',
     features: [
       'Sprint planning & retros',
       'Story points (Fibonacci)',
@@ -78,6 +81,7 @@ const METHODS: Array<{
     tagline: 'Phases, gates, baselines, CPM. No sprints.',
     accent: IDENTITY_SAGE,
     accentBg: '#D3ECE0',
+    selectedBg: 'var(--sem-on-track-bg)',
     features: [
       'WBS → Schedule → Baseline',
       'CPM with all 4 dependency types',
@@ -91,6 +95,7 @@ const METHODS: Array<{
     tagline: 'Phases & gates at the top; sprints inside delivery phases.',
     accent: IDENTITY_AMBER,
     accentBg: '#FFF3CD',
+    selectedBg: 'var(--sem-warning-bg)',
     features: [
       'Phase gates at program level',
       '2-week sprints in delivery',
@@ -249,7 +254,7 @@ export function WorkspaceMethodologyPage() {
                     ].join(' ')}
                     style={
                       isSelected
-                        ? { borderColor: m.accent, background: m.accentBg, color: m.accent }
+                        ? { borderColor: m.accent, background: m.selectedBg, color: m.accent }
                         : {}
                     }
                   >

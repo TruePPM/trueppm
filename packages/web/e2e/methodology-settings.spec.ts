@@ -12,7 +12,8 @@
  *
  * All API calls are intercepted via page.route() so no backend is required.
  */
-import { test, expect, type Page } from './fixtures/coverage';
+import AxeBuilder from '@axe-core/playwright';
+import { test, expect, type Locator, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 const pj = (data: unknown) => JSON.stringify(data);
@@ -112,6 +113,31 @@ async function baseSetup(page: Page, opts: { workspaceRole?: number | null } = {
   );
 }
 
+/** #4621: the selected card's body text must stay readable on its wash in dark mode. */
+async function expectSelectedCardsReadableInDark(page: Page, group: Locator) {
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  for (const name of [/^Agile/, /^Waterfall/, /^Hybrid/]) {
+    const card = group.getByRole('radio', { name });
+    await card.click();
+    await expect(card).toBeChecked();
+    // Move off the card and let the `transition-colors` wash settle before sampling.
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(300);
+    const { violations, passes } = await new AxeBuilder({ page })
+      .include('[role="radio"][aria-checked="true"] > p')
+      .include('[role="radio"][aria-checked="true"] > ul')
+      .withRules(['color-contrast'])
+      .analyze();
+    expect(violations, `${name}`).toEqual([]);
+    expect(passes.length, `${name}: axe must have measured something`).toBeGreaterThan(0);
+  }
+}
+
+async function useDarkTheme(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+  await page.emulateMedia({ colorScheme: 'dark' });
+}
+
 // ---------------------------------------------------------------------------
 // Workspace methodology defaults
 // ---------------------------------------------------------------------------
@@ -167,6 +193,17 @@ test.describe('Workspace methodology defaults', () => {
       methodology: 'AGILE',
       methodology_override_policy: 'inherit',
     });
+  });
+
+  test('dark mode — every selected card keeps readable body text (#4621)', async ({ page }) => {
+    await useDarkTheme(page);
+    await baseSetup(page);
+    await page.route('**/api/v1/workspace/', (r) => r.fulfill(json(workspace())));
+    await page.goto('/settings/methodology');
+    await expectSelectedCardsReadableInDark(
+      page,
+      page.locator('[data-settings-section="methodology"]'),
+    );
   });
 
   // #3314 gave this page its own fail-closed role gate because `RequireWorkspaceAdmin`
@@ -323,6 +360,18 @@ test.describe('Project methodology', () => {
   // #3293 — `inherited_methodology` resolves program → workspace, but the banner
   // hard-coded "workspace default". The golden path above covers the standalone
   // case; this is the same project inside a program.
+  test('dark mode — every selected card keeps readable body text (#4621)', async ({ page }) => {
+    await useDarkTheme(page);
+    await baseSetup(page);
+    await projectRoutes(page);
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) => r.fulfill(json(projectDetail())));
+    await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
+    await expectSelectedCardsReadableInDark(
+      page,
+      page.getByRole('radiogroup', { name: /Methodology for this project/i }),
+    );
+  });
+
   test('the inheritance banner names the program when the project has one (#3293)', async ({
     page,
   }) => {

@@ -180,7 +180,7 @@ test.describe('Tap-pad measurement (#4966)', () => {
     const ctx = await browser.newContext({
       hasTouch: true,
       isMobile: true,
-      viewport: { width: 820, height: 900 },
+      viewport: { width: 1100, height: 900 },
     });
     const page = await ctx.newPage();
     await page.addInitScript(() => localStorage.setItem('trueppm.board.density', 'compact'));
@@ -221,10 +221,12 @@ test.describe('Tap-pad measurement (#4966)', () => {
     // Centres alone miss an edge overlap: side-by-side pads must be disjoint, or
     // the later-painted trigger takes the tap (web-rule 481).
     const spans: { label: string; from: number; to: number; y: number }[] = [];
-    for (let i = 0; i < n; i++) {
-      const c = controls.nth(i);
+    // The `···` menu is a sibling of the chip row, so it is added by name.
+    const menu = page.getByRole('button', { name: 'Actions for Busy Card' });
+    const padded = [...(await controls.all()), menu];
+    for (const [i, c] of padded.entries()) {
       const label = (await c.getAttribute('aria-label')) ?? `#${i}`;
-      if (/^Busy Card, \d|^Actions/.test(label)) continue;
+      if (/^Busy Card, \d/.test(label)) continue;
       const pad = await c.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const b = getComputedStyle(el, '::before');
@@ -240,6 +242,20 @@ test.describe('Tap-pad measurement (#4966)', () => {
       if (pad) spans.push({ label, ...pad });
     }
     expect(spans.length, 'the card must render several padded triggers').toBeGreaterThan(1);
+    // The menu must be on screen to be hit-tested, and own its whole box: no
+    // neighbor's pad may reach into it from the left.
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    expect(await centreHitsItself(page, menu)).toBeNull();
+    expect(spans.map((s) => s.label)).toContain('Actions for Busy Card');
+    const owned = await measure(menu);
+    expect(owned.width, JSON.stringify(owned)).toBeGreaterThanOrEqual(24);
+    expect(owned.height, JSON.stringify(owned)).toBeGreaterThanOrEqual(24);
+    const leftEdgeIsMine = await menu.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + 1, r.top + r.height / 2);
+      return !!hit && el.contains(hit);
+    });
+    expect(leftEdgeIsMine).toBe(true);
     spans.sort((x, y) => x.from - y.from);
     for (let i = 1; i < spans.length; i++) {
       expect(
@@ -280,6 +296,17 @@ test.describe('Tap-pad measurement (#4966)', () => {
     await check(add, 29);
     await add.click();
     await check(page.getByRole('button', { name: 'Stop adding to Phase One' }));
+  });
+
+  test('backlog rail collapse control measures a 44px target', async ({ page }) => {
+    await boot(page, [task('b-1', 'Parked Card', '1', { status: 'BACKLOG' })]);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    const collapse = page.getByRole('button', { name: 'Collapse backlog rail' });
+    await expect(collapse).toBeVisible({ timeout: 10_000 });
+    const m = await measure(collapse);
+    // 1px tolerance: a pad centred on a half pixel resolves 43 or 44.
+    expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+    expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
   });
 
   test('schedule task-ceiling banner dismiss: >=24px target, pad stays inside the banner', async ({

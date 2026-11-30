@@ -593,9 +593,9 @@ test.describe('accessibility @a11y — routes', () => {
 
   // #4669: axe `color-contrast` is theme-sensitive, and every route scan above is
   // light-only. These re-scan the surfaces that carry filled semantic/brand
-  // controls with the dark palette applied. Settings is not yet scanned in dark:
-  // `text-brand-primary` on `bg-brand-primary-light` chips measures 3.49:1 there,
-  // a token decision #4669 does not cover.
+  // controls with the dark palette applied. The dark Settings scans that #4669
+  // asks for are still open: `text-brand-primary` on `bg-brand-primary-light`
+  // chips measures 3.49:1 there, pending a token decision.
   for (const [name, path, ready] of [
     ['Schedule', 'schedule', { role: 'treegrid', name: 'Item list' }],
     ['Board', 'board', { role: 'button', name: /^Technical Design, \d/ }],
