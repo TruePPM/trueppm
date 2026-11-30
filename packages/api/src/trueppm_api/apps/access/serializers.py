@@ -8,7 +8,11 @@ from typing import Any
 from django.contrib.auth import get_user_model
 from django.db.models import Q, QuerySet, Value
 from django.db.models.functions import Lower
-from drf_spectacular.utils import extend_schema_field, inline_serializer
+from drf_spectacular.utils import (
+    extend_schema_field,
+    extend_schema_serializer,
+    inline_serializer,
+)
 from rest_framework import serializers
 
 from trueppm_api.apps.access.groups import ALL_AUTO_GROUP_KEYS
@@ -22,12 +26,17 @@ from trueppm_api.apps.access.models import (
     program_role_label,
     project_role_label,
 )
+from trueppm_api.apps.access.permissions import (
+    _membership_role,
+    _program_membership_role,
+)
 from trueppm_api.apps.access.permissions import is_workspace_operator as _is_workspace_operator
 from trueppm_api.apps.profiles.models import DateFormat, RoleContext
 from trueppm_api.apps.profiles.serializers import HIDDEN_VIEWS_DEPRECATED_SCHEMA
 from trueppm_api.apps.workspace.models import WorkspaceRole
 from trueppm_api.apps.workspace.permissions import (
     _workspace_membership_role,
+    is_workspace_admin,
     workspace_role_for_user,
 )
 from trueppm_api.apps.workspace.serializers import display_name_for
@@ -157,6 +166,55 @@ def reachable_membership_targets(actor: Any, *, request: Any = None) -> QuerySet
     )
 
 
+ROSTER_EMAIL_HELP_TEXT = (
+    "The member's email address, or null. Returned only to the member themself, to a "
+    "workspace Admin, and to an Admin of the roster being read (project Admin, program "
+    "Admin, or team Admin); null for everyone else."
+)
+
+
+class RosterEmailMixin:
+    """Fill ``user_detail.email`` on a roster row for callers allowed to see it (#1727).
+
+    A roster used to echo every co-member's ``auth.User.email`` to a Viewer, the same
+    harvest ``ResourceSerializer`` (#891) was hardened against. The address is now
+    returned only to (a) the member themself, (b) a workspace Admin by the *stored*
+    role — never ``IsOrgAdmin``, which any account can grant itself (#3569) — and
+    (c) an Admin of that roster's own container. A serializer built without a request
+    in its context reveals nothing.
+    """
+
+    context: dict[str, Any]
+
+    def _roster_scope(self, instance: Any) -> str:
+        """Cache key naming the container this row's roster belongs to."""
+        raise NotImplementedError
+
+    def _is_roster_admin(self, request: Any, instance: Any) -> bool:
+        """Whether the caller is an Admin of the container this roster belongs to."""
+        raise NotImplementedError
+
+    def _may_see_email(self, instance: Any) -> bool:
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            return False
+        if instance.user_id == user.pk:
+            return True
+        # One decision per container per response, so a list stays O(1) queries.
+        cache: dict[str, bool] = self.context.setdefault("_roster_email_visible", {})
+        key = self._roster_scope(instance)
+        if key not in cache:
+            cache[key] = is_workspace_admin(user) or self._is_roster_admin(request, instance)
+        return cache[key]
+
+    def to_representation(self, instance: Any) -> dict[str, Any]:
+        data: dict[str, Any] = super().to_representation(instance)  # type: ignore[misc]
+        if data.get("user_detail") and self._may_see_email(instance):
+            data["user_detail"]["email"] = instance.user.email
+        return data
+
+
 class _ReachableMembershipTargetMixin:
     """Bounds a membership write serializer's ``user`` field to reachable accounts.
 
@@ -198,7 +256,19 @@ class _ReachableMembershipTargetMixin:
         return super().validate(attrs)  # type: ignore[misc,no-any-return]
 
 
+@extend_schema_serializer(component_name="RosterUserSummary")
 class _UserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
+    """Roster identity. ``email`` is null unless the roster serializer fills it (#1727).
+
+    The field is fail-closed on its own: it cannot know which roster it is nested in,
+    so only :class:`RosterEmailMixin` on the parent row may put an address in it.
+    """
+
+    email = serializers.SerializerMethodField(help_text=ROSTER_EMAIL_HELP_TEXT)
+
+    def get_email(self, obj: Any) -> str | None:
+        return None
+
     class Meta:
         model = User
         fields = ["id", "username", "email"]
@@ -224,7 +294,9 @@ class _MentionGroupMemberSerializer(serializers.ModelSerializer):  # type: ignor
         fields = ["id", "username"]
 
 
-class ProjectMembershipReadSerializer(serializers.ModelSerializer[ProjectMembership]):
+class ProjectMembershipReadSerializer(
+    RosterEmailMixin, serializers.ModelSerializer[ProjectMembership]
+):
     """Response serializer — includes user_detail and role_label for list/retrieve.
 
     role                       — integer ordinal (canonical wire format; use for comparisons)
@@ -254,6 +326,13 @@ class ProjectMembershipReadSerializer(serializers.ModelSerializer[ProjectMembers
     role_label = serializers.SerializerMethodField()
     other_active_project_count = serializers.SerializerMethodField()
     other_active_project_names = serializers.SerializerMethodField()
+
+    def _roster_scope(self, instance: ProjectMembership) -> str:
+        return f"project:{instance.project_id}"
+
+    def _is_roster_admin(self, request: Any, instance: ProjectMembership) -> bool:
+        role = _membership_role(request, instance.project_id)
+        return role is not None and role >= Role.ADMIN
 
     def get_role_label(self, obj: ProjectMembership) -> str:
         """Display name for ``role`` in **project** vocabulary.
@@ -382,7 +461,9 @@ class ProjectMembershipUpdateSerializer(ProjectMembershipWriteSerializer):
         fields = ["role"]
 
 
-class ProgramMembershipReadSerializer(serializers.ModelSerializer[ProgramMembership]):
+class ProgramMembershipReadSerializer(
+    RosterEmailMixin, serializers.ModelSerializer[ProgramMembership]
+):
     """Response serializer for ProgramMembership — mirrors the project version.
 
     ``joined_at`` carries the same caveat as its project twin: it is the date the row
@@ -398,6 +479,13 @@ class ProgramMembershipReadSerializer(serializers.ModelSerializer[ProgramMembers
     # The freeform PO/PM/Tech-Lead label is the distinct ``role_title`` field
     # below (#565); the two never collide.
     role_label = serializers.SerializerMethodField()
+
+    def _roster_scope(self, instance: ProgramMembership) -> str:
+        return f"program:{instance.program_id}"
+
+    def _is_roster_admin(self, request: Any, instance: ProgramMembership) -> bool:
+        role = _program_membership_role(request, instance.program_id)
+        return role is not None and role >= Role.ADMIN
 
     def get_role_label(self, obj: ProgramMembership) -> str:
         """Display name for ``role`` in **program** vocabulary.

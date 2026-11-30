@@ -292,6 +292,7 @@ GIT_DELIVERY_OUTCOMES = (
     "no_url",
     "no_link",
     "noop_forward_only",
+    "stale_event",
     "opened_review",
     "merged_complete",
 )
@@ -450,6 +451,7 @@ GIT_WEBHOOK_RESULT_SCHEMA: dict[str, Any] = {
                 "no_url",
                 "no_link",
                 "noop_forward_only",
+                "stale_event",
                 "opened_review",
                 "merged_complete",
             ],
@@ -461,8 +463,9 @@ GIT_WEBHOOK_RESULT_SCHEMA: dict[str, Any] = {
                 "no_link: no task in this project has a link pointing at this PR/MR, so "
                 "there is no card to move — this is the most common reason a correctly "
                 "configured webhook moves nothing. noop_forward_only: the card is "
-                "already at or past the target status. opened_review / merged_complete: "
-                "a card moved."
+                "already at or past the target status. stale_event: the event is older "
+                "than a change automation already applied to the card (a replayed or "
+                "very late delivery). opened_review / merged_complete: a card moved."
             ),
         },
     },

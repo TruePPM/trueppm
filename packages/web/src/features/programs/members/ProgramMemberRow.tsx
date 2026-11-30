@@ -83,7 +83,9 @@ export function ProgramMemberRow({
             <span className="ml-1.5 text-xs font-normal text-neutral-text-secondary">(you)</span>
           )}
         </p>
-        <p className="text-xs text-neutral-text-secondary truncate">{user_detail.email}</p>
+        {user_detail.email && (
+          <p className="text-xs text-neutral-text-secondary truncate">{user_detail.email}</p>
+        )}
       </div>
 
       <div className="shrink-0">

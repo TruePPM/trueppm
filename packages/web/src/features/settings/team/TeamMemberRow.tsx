@@ -39,9 +39,11 @@ export function TeamMemberRow({
           <span className="block truncate text-[13px] font-medium text-neutral-text-primary">
             {member.user_detail.username}
           </span>
-          <span className="block truncate text-[12px] text-neutral-text-secondary">
-            {member.user_detail.email}
-          </span>
+          {member.user_detail.email && (
+            <span className="block truncate text-[12px] text-neutral-text-secondary">
+              {member.user_detail.email}
+            </span>
+          )}
         </span>
       </div>
 

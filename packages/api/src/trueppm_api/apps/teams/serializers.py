@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
+from trueppm_api.apps.access.serializers import ROSTER_EMAIL_HELP_TEXT, RosterEmailMixin
 from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
 from trueppm_api.apps.teams.services import live_project_membership_exists
 
@@ -12,6 +15,13 @@ User = get_user_model()
 
 
 class _TeamUserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
+    """Roster identity. ``email`` is null unless the roster row fills it (#1727)."""
+
+    email = serializers.SerializerMethodField(help_text=ROSTER_EMAIL_HELP_TEXT)
+
+    def get_email(self, obj: Any) -> str | None:
+        return None
+
     class Meta:
         model = User
         fields = ["id", "username", "email"]
@@ -54,11 +64,28 @@ class TeamSerializer(serializers.ModelSerializer[Team]):
         )
 
 
-class TeamMembershipReadSerializer(serializers.ModelSerializer[TeamMembership]):
+class TeamMembershipReadSerializer(RosterEmailMixin, serializers.ModelSerializer[TeamMembership]):
     """Roster row: identity plus the role and the two facet flags."""
 
     user_detail = _TeamUserSummarySerializer(source="user", read_only=True)
     role_label = serializers.CharField(source="get_role_display", read_only=True)
+
+    def _roster_scope(self, instance: TeamMembership) -> str:
+        return f"team:{instance.team_id}"
+
+    def _is_roster_admin(self, request: Any, instance: TeamMembership) -> bool:
+        # Same floor as the roster queryset: a revoked project member's mirrored
+        # team row must not keep conferring team-Admin visibility.
+        return (
+            TeamMembership.objects.filter(
+                team_id=instance.team_id,
+                user_id=request.user.pk,
+                role=TeamRole.ADMIN,
+                is_deleted=False,
+            )
+            .filter(live_project_membership_exists(live_project_only=False))
+            .exists()
+        )
 
     class Meta:
         model = TeamMembership

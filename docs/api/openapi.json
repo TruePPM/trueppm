@@ -6597,10 +6597,11 @@
                                                 "no_url",
                                                 "no_link",
                                                 "noop_forward_only",
+                                                "stale_event",
                                                 "opened_review",
                                                 "merged_complete"
                                             ],
-                                            "description": "draft: a draft/WIP pull/merge request opened — deliberately does not promote the card, the promotion happens when it is marked ready for review. duplicate: a provider redelivery of an event already processed. no_url: the payload carried no pull/merge request URL. no_link: no task in this project has a link pointing at this PR/MR, so there is no card to move — this is the most common reason a correctly configured webhook moves nothing. noop_forward_only: the card is already at or past the target status. opened_review / merged_complete: a card moved.",
+                                            "description": "draft: a draft/WIP pull/merge request opened — deliberately does not promote the card, the promotion happens when it is marked ready for review. duplicate: a provider redelivery of an event already processed. no_url: the payload carried no pull/merge request URL. no_link: no task in this project has a link pointing at this PR/MR, so there is no card to move — this is the most common reason a correctly configured webhook moves nothing. noop_forward_only: the card is already at or past the target status. stale_event: the event is older than a change automation already applied to the card (a replayed or very late delivery). opened_review / merged_complete: a card moved.",
                                             "x-trueppm-enum": "open"
                                         }
                                     },
@@ -69983,7 +69984,7 @@
                         "nullable": true
                     },
                     "last_delivery_outcome": {
-                        "description": "Outcome of the last delivery whose signature VERIFIED. Empty until one arrives. Trustworthy: the caller proved it holds the project's secret.\n\n* `malformed_payload` - malformed_payload\n* `ignored` - ignored\n* `draft` - draft\n* `duplicate` - duplicate\n* `no_url` - no_url\n* `no_link` - no_link\n* `noop_forward_only` - noop_forward_only\n* `opened_review` - opened_review\n* `merged_complete` - merged_complete",
+                        "description": "Outcome of the last delivery whose signature VERIFIED. Empty until one arrives. Trustworthy: the caller proved it holds the project's secret.\n\n* `malformed_payload` - malformed_payload\n* `ignored` - ignored\n* `draft` - draft\n* `duplicate` - duplicate\n* `no_url` - no_url\n* `no_link` - no_link\n* `noop_forward_only` - noop_forward_only\n* `stale_event` - stale_event\n* `opened_review` - opened_review\n* `merged_complete` - merged_complete",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/LastDeliveryOutcomeEnum"
@@ -71019,11 +71020,12 @@
                     "no_url",
                     "no_link",
                     "noop_forward_only",
+                    "stale_event",
                     "opened_review",
                     "merged_complete"
                 ],
                 "type": "string",
-                "description": "* `malformed_payload` - malformed_payload\n* `ignored` - ignored\n* `draft` - draft\n* `duplicate` - duplicate\n* `no_url` - no_url\n* `no_link` - no_link\n* `noop_forward_only` - noop_forward_only\n* `opened_review` - opened_review\n* `merged_complete` - merged_complete",
+                "description": "* `malformed_payload` - malformed_payload\n* `ignored` - ignored\n* `draft` - draft\n* `duplicate` - duplicate\n* `no_url` - no_url\n* `no_link` - no_link\n* `noop_forward_only` - noop_forward_only\n* `stale_event` - stale_event\n* `opened_review` - opened_review\n* `merged_complete` - merged_complete",
                 "x-trueppm-enum": "open"
             },
             "LastRefusalOutcomeEnum": {
@@ -79869,7 +79871,7 @@
                     "user_detail": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_UserSummary"
+                                "$ref": "#/components/schemas/RosterUserSummary"
                             }
                         ],
                         "readOnly": true
@@ -84003,7 +84005,7 @@
                     "user_detail": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/_UserSummary"
+                                "$ref": "#/components/schemas/RosterUserSummary"
                             }
                         ],
                         "readOnly": true
@@ -88462,6 +88464,33 @@
                 "type": "string",
                 "description": "* `worst` - Worst-case\n* `average` - Average\n* `weighted_by_budget` - Budget-weighted\n* `task_weighted` - Task-weighted",
                 "x-trueppm-enum": "open"
+            },
+            "RosterUserSummary": {
+                "type": "object",
+                "description": "Roster identity. ``email`` is null unless the roster serializer fills it (#1727).\n\nThe field is fail-closed on its own: it cannot know which roster it is nested in,\nso only :class:`RosterEmailMixin` on the parent row may put an address in it.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "username": {
+                        "type": "string",
+                        "description": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
+                        "pattern": "^[\\w.@+-]+$",
+                        "maxLength": 150
+                    },
+                    "email": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The member's email address, or null. Returned only to the member themself, to a workspace Admin, and to an Admin of the roster being read (project Admin, program Admin, or team Admin); null for everyone else."
+                    }
+                },
+                "required": [
+                    "email",
+                    "id",
+                    "username"
+                ]
             },
             "SampleCatalogEntry": {
                 "type": "object",
@@ -101059,6 +101088,7 @@
             },
             "_TeamUserSummary": {
                 "type": "object",
+                "description": "Roster identity. ``email`` is null unless the roster row fills it (#1727).",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -101071,21 +101101,14 @@
                         "maxLength": 150
                     },
                     "email": {
-                        "title": "Email address",
-                        "oneOf": [
-                            {
-                                "type": "string",
-                                "format": "email",
-                                "maxLength": 254
-                            },
-                            {
-                                "type": "string",
-                                "maxLength": 0
-                            }
-                        ]
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The member's email address, or null. Returned only to the member themself, to a workspace Admin, and to an Admin of the roster being read (project Admin, program Admin, or team Admin); null for everyone else."
                     }
                 },
                 "required": [
+                    "email",
                     "id",
                     "username"
                 ]

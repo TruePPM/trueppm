@@ -163,3 +163,12 @@ describe('ProgramMemberRow — closed program (#4014)', () => {
     expect(screen.getByRole('button', { name: 'Remove alice' })).toBeInTheDocument();
   });
 });
+
+describe('ProgramMemberRow — withheld roster email (#1727)', () => {
+  it('renders the member without an address line when email is null', () => {
+    renderRow(makeMembership({ user_detail: { id: 1, username: 'alice', email: null } }));
+    expect(screen.getByRole('combobox')).toHaveAccessibleName('Role for alice');
+    expect(screen.queryByText(/@example\.com/)).not.toBeInTheDocument();
+    expect(screen.queryByText('null')).not.toBeInTheDocument();
+  });
+});

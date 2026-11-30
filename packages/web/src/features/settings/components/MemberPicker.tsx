@@ -78,7 +78,7 @@ export function MemberPicker({
             // Option ids are strings (a form-control value); the PK is an integer.
             id: String(m.user_detail.id),
             primaryText: m.user_detail.username,
-            secondaryText: m.user_detail.email,
+            secondaryText: m.user_detail.email ?? undefined,
             initials: initialsOf(m.user_detail.username),
           }));
     // Ensure the saved lead is always present so the resting row resolves it.
@@ -88,7 +88,7 @@ export function MemberPicker({
             {
               id: selectedDetail.id,
               primaryText: selectedDetail.username,
-              secondaryText: selectedDetail.email,
+              secondaryText: selectedDetail.email ?? undefined,
               initials: initialsOf(selectedDetail.username),
             },
             ...roster,

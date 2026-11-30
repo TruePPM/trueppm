@@ -70,12 +70,20 @@ export interface UserSummary {
   email: string;
 }
 
+/**
+ * Roster identity. `email` is null unless the caller is that member, a workspace
+ * Admin, or an Admin of the roster being read (#1727).
+ */
+export interface RosterUserSummary extends Omit<UserSummary, 'email'> {
+  email: string | null;
+}
+
 export interface ProjectMembership {
   id: string;
   server_version: number;
   project: string;
   user: number;
-  user_detail: UserSummary;
+  user_detail: RosterUserSummary;
   role: number;
   role_label: string;
   /** ISO 8601 timestamp of when the member was added to the project. */
@@ -542,7 +550,7 @@ export interface ProgramMembership {
   server_version: number;
   program: string;
   user: number;
-  user_detail: UserSummary;
+  user_detail: RosterUserSummary;
   role: number;
   role_label: string;
   /** ISO 8601 timestamp of when the member was added to the program (#878). */

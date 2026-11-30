@@ -144,8 +144,12 @@ class TeamMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[TeamMember
         queryset = self.get_queryset()
         page = self.paginate_queryset(queryset)
         if page is not None:
-            return self.get_paginated_response(TeamMembershipReadSerializer(page, many=True).data)
-        return Response(TeamMembershipReadSerializer(queryset, many=True).data)
+            return self.get_paginated_response(
+                TeamMembershipReadSerializer(page, many=True, context={"request": request}).data
+            )
+        return Response(
+            TeamMembershipReadSerializer(queryset, many=True, context={"request": request}).data
+        )
 
     def partial_update(self, request: Request, pk: object = None, **kwargs: object) -> Response:
         team = self._get_team_or_404()
@@ -205,7 +209,10 @@ class TeamMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[TeamMember
 
         transaction.on_commit(_emit)
 
-        return Response(TeamMembershipReadSerializer(instance).data, status=status.HTTP_200_OK)
+        return Response(
+            TeamMembershipReadSerializer(instance, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
     @staticmethod
     def _broadcast_snapshot(team: Team, membership: TeamMembership) -> dict[str, object]:

@@ -1216,3 +1216,82 @@ def test_find_linked_task_ignores_other_providers_links(project: Project, task: 
     # Same URL stored under a non-git provider must not be a candidate.
     TaskLink.objects.create(task=task, url=GITHUB_PR_URL, provider="generic")
     assert _find_linked_task(project.pk, "github", GITHUB_PR_URL) is None
+
+
+def test_replayed_older_event_cannot_repromote_a_card_moved_back(
+    project: Project, task: Task, automation: BoardAutomation
+) -> None:
+    """After the de-dupe claim expires, a replayed signed delivery is refused (#4384)."""
+    _github_link(task)
+    body = _github_body_at("2026-01-01T00:00:00Z")
+    assert _post(project, body, _github_headers(body)).json()["moved"] is True
+
+    task.refresh_from_db()
+    task.status = TaskStatus.IN_PROGRESS
+    task.save()
+
+    # The de-dupe claim has expired, so only the staleness check stands.
+    with patch("trueppm_api.apps.integrations.throttles.claim_webhook_delivery", return_value=True):
+        replay = _post(project, body, _github_headers(body, delivery="uuid-9"))
+    assert replay.json()["reason"] == "stale_event"
+    task.refresh_from_db()
+    assert task.status == TaskStatus.IN_PROGRESS
+
+    # A genuine later event still applies.
+    newer = _github_body_at("2099-01-01T00:00:00Z")
+    assert _post(project, newer, _github_headers(newer)).json()["moved"] is True
+
+
+def test_second_linked_pr_event_older_than_the_first_prs_move_is_refused(
+    project: Project, task: Task, automation: BoardAutomation
+) -> None:
+    """Pins a known limit: the staleness check is card-scoped, not PR-scoped (#4384).
+
+    The second PR's event was never applied, but it is older than the move the first
+    PR caused, so it is refused.
+    """
+    second_url = "https://github.com/acme/widgets/pull/99"
+    _github_link(task)
+    TaskLink.objects.create(task=task, url=second_url, provider="github")
+    first = _github_body_at("2000-01-02T00:00:00Z")
+    assert _post(project, first, _github_headers(first)).json()["moved"] is True
+
+    task.refresh_from_db()
+    task.status = TaskStatus.IN_PROGRESS
+    task.save()
+
+    second = json.dumps(
+        {
+            "action": "opened",
+            "pull_request": {"id": 8, "html_url": second_url, "updated_at": "2000-01-01T00:00:00Z"},
+        }
+    ).encode("utf-8")
+    response = _post(project, second, _github_headers(second, delivery="uuid-second"))
+    assert response.json()["reason"] == "stale_event"
+    task.refresh_from_db()
+    assert task.status == TaskStatus.IN_PROGRESS
+
+
+@pytest.mark.parametrize(
+    "updated_at",
+    [None, "not-a-date", "2026-13-01T00:00:00Z", "2020-01-01T00:00:00"],
+    ids=["absent", "garbage", "out-of-range", "naive"],
+)
+def test_unusable_event_timestamp_is_not_refused_as_stale(
+    project: Project, task: Task, automation: BoardAutomation, updated_at: str | None
+) -> None:
+    """Without a usable timestamp only the forward-only guard applies (#4384)."""
+    _github_link(task)
+    first = _github_body_at("2026-01-01T00:00:00Z")
+    assert _post(project, first, _github_headers(first)).json()["moved"] is True
+
+    task.refresh_from_db()
+    task.status = TaskStatus.IN_PROGRESS
+    task.save()
+
+    body = _github_body("opened") if updated_at is None else _github_body_at(updated_at)
+    with patch("trueppm_api.apps.integrations.throttles.claim_webhook_delivery", return_value=True):
+        resp = _post(project, body, _github_headers(body, delivery="uuid-9"))
+    assert resp.status_code == 200
+    assert resp.json()["reason"] == "opened_review"
+    assert resp.json()["moved"] is True

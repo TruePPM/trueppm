@@ -84,7 +84,9 @@ export function MemberRow({
             <span className="ml-1.5 text-xs font-normal text-neutral-text-secondary">(you)</span>
           )}
         </p>
-        <p className="text-xs text-neutral-text-secondary truncate">{user_detail.email}</p>
+        {user_detail.email && (
+          <p className="text-xs text-neutral-text-secondary truncate">{user_detail.email}</p>
+        )}
         <p className="tppm-mono text-xs text-neutral-text-secondary mt-0.5">
           Joined {formatInstantDate(joined_at, 'medium')}
           {roleChangedLabel && (

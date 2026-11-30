@@ -18,6 +18,11 @@ only the raw body, so the unsigned ``X-GitHub-Delivery`` header is attacker-chos
 anyone holding one captured signed delivery could replay it indefinitely under fresh
 header UUIDs. The key is therefore derived from the signed body alone (#4384).
 
+**GitLab gets no staleness check** (no ``occurred_at``). ``X-Gitlab-Token`` is the
+static shared secret itself and nothing signs the body, so whoever holds one captured
+delivery holds the secret and can forge any event with any timestamp. Replay
+protection would add nothing there; rotating the secret is the remedy.
+
 It deliberately does **not** touch the database, mutate any task, or call out to
 a provider — the receiver (``views.GitWebhookIngestView``) and the service
 (``git_automation_services``) own that. Keeping verification pure and side-effect
@@ -75,6 +80,9 @@ class GitWebhookEnvelope:
     # card (#2882). Surfaced in the receiver's 200 body and the delivery record so
     # "why didn't my card move?" has an answer that is not "read the source".
     ignored_reason: str = ""
+    # The provider's own timestamp for the change, taken from signed material only
+    # (GitHub ``pull_request.updated_at``). None where there is none to trust.
+    occurred_at: str | None = None
 
 
 class WebhookSignatureError(Exception):
@@ -212,8 +220,11 @@ def _parse_github(headers: Any, payload: dict[str, Any]) -> GitWebhookEnvelope:
     if event_name == "pull_request" and isinstance(action, str):
         event, ignored_reason = _github_event(action, pr, is_draft)
 
+    updated_at = pr.get("updated_at") if isinstance(pr, dict) else None
+
     return GitWebhookEnvelope(
         provider=PROVIDER_GITHUB,
+        occurred_at=updated_at if isinstance(updated_at, str) else None,
         delivery_key=_github_delivery_key(payload, pr, action),
         event=event,
         # Narrowed for the same reason the GitLab arm below narrows: a signed but
