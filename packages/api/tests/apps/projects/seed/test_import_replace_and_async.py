@@ -20,6 +20,7 @@ import pytest
 from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DatabaseError
 from jsonschema import Draft202012Validator
 from rest_framework.response import Response
 from rest_framework.test import APIClient
@@ -1345,3 +1346,42 @@ def test_a_limit_in_a_post_commit_callback_still_queues_every_recalculation(
         project_id__in=project_ids, status=ScheduleRequestStatus.PENDING
     )
     assert set(pending.values_list("project_id", flat=True)) == project_ids
+
+
+@pytest.mark.django_db(transaction=True)
+def test_one_failed_requeue_does_not_drop_the_remaining_projects(seed_owner: Any) -> None:
+    from trueppm_api.apps.projects.tasks import run_program_import
+    from trueppm_api.apps.scheduling.models import ScheduleRequest
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate as real_enqueue
+
+    resp = _client(seed_owner).post(IMPORT_URL, data=_seed(), format="json")
+    job_id = resp.data["import_request_id"]
+    attempted: list[str] = []
+
+    def _first_fails(project_id: str) -> None:
+        attempted.append(project_id)
+        if len(attempted) == 1:
+            raise DatabaseError("connection lost")
+        real_enqueue(project_id)
+
+    with (
+        patch(
+            "trueppm_api.apps.projects.seed.importer.enqueue_recalculate",
+            side_effect=SoftTimeLimitExceeded(),
+        ),
+        patch(
+            "trueppm_api.apps.scheduling.services.enqueue_recalculate",
+            side_effect=_first_fails,
+        ),
+        patch(
+            "trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay",
+            side_effect=ConnectionError("broker down"),
+        ),
+    ):
+        outcome = run_program_import.apply(args=[str(job_id)])
+
+    assert isinstance(outcome.result, SoftTimeLimitExceeded)
+    assert ProgramImportJob.objects.get(pk=job_id).status == ImportJobStatus.SUCCESS
+    assert len(attempted) > 1
+    queued = {str(pk) for pk in ScheduleRequest.objects.values_list("project_id", flat=True)}
+    assert queued == set(attempted[1:])

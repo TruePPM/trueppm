@@ -452,7 +452,8 @@ def close_sprint(self: object, request_id: str) -> None:
         # That is not true of a time limit raised in a post-commit callback: the
         # close has committed by then (#4421). Schedule a retry until the budget
         # is spent; ``next_attempt_at=None`` on the last one is what makes it
-        # terminal (#2894).
+        # terminal (#2894). On a row that already reads COMPLETED the finalize
+        # call below is a no-op.
         #
         # Deliberately NOT re-raised to drive the decorator's max_retries. A
         # retry there re-enters close_sprint, which short-circuits on a FAILED
@@ -1968,6 +1969,9 @@ def _finalize_timed_out_import(job_id: str, program: Any, resource_report: dict[
     callback, so a limit raised inside one of them skips the rest. They are queued
     again here: ``enqueue_recalculate`` adopts a project's PENDING row if it has
     one, and a project that was already recalculated only gets one more pass.
+    A failure for one project is logged and the rest are still queued. The
+    ``project_created`` broadcasts skipped by the same interruption are not
+    re-sent.
     """
     from trueppm_api.apps.projects.models import Project
     from trueppm_api.apps.scheduling.services import enqueue_recalculate
@@ -1978,7 +1982,15 @@ def _finalize_timed_out_import(job_id: str, program: Any, resource_report: dict[
     if project_ids:
         _succeed_import_job(job_id, program, resource_report)
         for project_id in project_ids:
-            enqueue_recalculate(str(project_id))
+            try:
+                enqueue_recalculate(str(project_id))
+            except SoftTimeLimitExceeded:
+                raise
+            except Exception:
+                logger.exception(
+                    "run_program_import: could not queue a recalculation for project %s",
+                    project_id,
+                )
         return
     _fail_import_job(
         job_id,
