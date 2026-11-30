@@ -44,6 +44,11 @@ otel:collector-e2e:
         - packages/api/src/trueppm_api/apps/observability/otel/**/*
         - packages/api/src/trueppm_api/apps/observability/apps.py
         - packages/api/src/trueppm_api/apps/observability/services.py
+        # OTel wiring outside the observability app: the task-duration signal
+        # bridge, the WebSocket span wrapper, and the OTEL_* settings.
+        - packages/api/src/trueppm_api/apps/scheduling/apps.py
+        - packages/api/src/trueppm_api/asgi.py
+        - packages/api/src/trueppm_api/settings/base.py
         # An OpenTelemetry SDK or exporter re-lock is the likeliest way the wire
         # format changes under unchanged code.
         - packages/api/uv.lock
