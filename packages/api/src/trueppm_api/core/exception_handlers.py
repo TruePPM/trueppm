@@ -44,12 +44,102 @@ from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import ProtectedError
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import APIException, ErrorDetail, NotFound
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
 from trueppm_api.core.protect_conflict import protected_error_response
+
+#: Refusal codes that a raise site attaches with ``code=`` or a class
+#: ``default_code`` and that must reach the response body (#2550). DRF keeps such a
+#: code as a Python attribute on the
+#: ``ErrorDetail`` string and renders only the message, so without this a client
+#: could not branch on any of them. Deliberately an allowlist: promoting every code
+#: would publish DRF's own field codes (``required``, ``invalid``) as a contract.
+#: A new such refusal must be added here and to ``api/errors.md`` unless its body
+#: is a dict that already carries ``code``. ``test_wire_refusal_codes.py`` scans
+#: ``code=`` keywords and class ``default_code`` values; a code passed positionally
+#: or through a local variable is not seen.
+WIRE_REFUSAL_CODES = frozenset(
+    {
+        "actual_date_in_future",
+        "actual_date_outside_span",
+        "actual_dates_out_of_order",
+        "actual_finish_requires_signoff",
+        "assignee_on_phase",
+        "attachment_content_mismatch",
+        "attachment_count_cap",
+        "attachment_file_xor_url",
+        "attachment_too_large",
+        "attachment_unsupported_mime",
+        "attachment_unsupported_scheme",
+        "child_of_milestone",
+        "comment_body_too_long",
+        "comment_count_cap",
+        "comment_edit_window_closed",
+        "comment_reply_depth",
+        "commitment_slip_reason_required",
+        "delivery_not_replayable",
+        "invalid_three_point_estimate",
+        "mention_resolution_failed",
+        "milestone_signal_conflict",
+        "milestone_targeted_by_sprint",
+        "note_body_too_long",
+        "note_count_cap",
+        "note_edit_window_closed",
+        "phase_estimate_rollup_locked",
+        "phase_in_sprint_forbidden",
+        "phase_status_rollup_locked",
+        "program_schedule_too_large",
+        "reaction_unsupported_emoji",
+        "signed_url_backend_unsupported",
+        "signed_url_external",
+        "signed_url_invalid_ttl",
+        "signed_url_ttl_out_of_range",
+        "subtask_on_phase",
+        "summary_rollup_locked",
+        "summary_start_link",
+        "sync_id_collision",
+        "time_log_on_phase",
+        "unschedulable_change",
+    }
+)
+
+
+def _find_wire_code(detail: Any) -> str | None:
+    """Return the first allowlisted ``ErrorDetail.code`` anywhere in *detail*."""
+    if isinstance(detail, ErrorDetail):
+        return detail.code if detail.code in WIRE_REFUSAL_CODES else None
+    if isinstance(detail, dict):
+        children: Any = detail.values()
+    elif isinstance(detail, list):
+        children = detail
+    else:
+        return None
+    for child in children:
+        code = _find_wire_code(child)
+        if code is not None:
+            return code
+    return None
+
+
+def _attach_code(response: Response | None, exc: Exception) -> Response | None:
+    """Add a sibling ``code`` key to an object-shaped refusal body (#2550).
+
+    Additive only: the existing keys and messages are untouched and ``code`` is
+    appended last, so a client reading the first field error is unaffected. A body
+    that already has a ``code`` key (a hand-built envelope, or a field named
+    ``code``) is left alone, and a top-level array has nowhere to put one.
+    """
+    if response is None or not isinstance(exc, APIException):
+        return response
+    if isinstance(response.data, dict) and "code" not in response.data:
+        code = _find_wire_code(exc.detail)
+        if code is not None:
+            response.data["code"] = code
+    return response
+
 
 #: Generic refusal for a ``PROTECT``-ed delete no view claimed. Deliberately does
 #: not name the referencing model — the net fires on paths that have not decided
@@ -144,7 +234,8 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
     """Map malformed-UUID failures to 404/400 and PROTECT-ed deletes to 409.
 
     Also attaches the agent refusal taxonomy to a token caller's 401/403 (#2689).
-    Delegates everything else to DRF's default handler unchanged.
+    Promotes an allowlisted refusal ``code`` into the body (#2550). Otherwise
+    delegates to DRF's default handler.
     """
     if _is_malformed_uuid_error(exc):
         exc = NotFound() if _path_has_malformed_uuid(context) else DRFValidationError()
@@ -154,4 +245,5 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
             detail=_PROTECTED_DELETE_DETAIL,
             code="protected_reference",
         )
-    return _attach_refusal(drf_exception_handler(exc, context), context)
+    response = _attach_code(drf_exception_handler(exc, context), exc)
+    return _attach_refusal(response, context)

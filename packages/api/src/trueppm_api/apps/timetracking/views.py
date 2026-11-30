@@ -559,12 +559,15 @@ class MeTimerStartView(IdempotencyMixin, APIView):
         from trueppm_api.apps.projects.models import task_is_phase
 
         if task_is_phase(task):
+            # An object, not a bare message: a top-level array has no place for ``code``.
             raise ValidationError(
-                ErrorDetail(
-                    "Time cannot be logged against a phase — it rolls up the logged "
-                    "time of its child tasks. Log against a leaf task instead.",
-                    code="time_log_on_phase",
-                )
+                {
+                    "detail": ErrorDetail(
+                        "Time cannot be logged against a phase — it rolls up the logged "
+                        "time of its child tasks. Log against a leaf task instead.",
+                        code="time_log_on_phase",
+                    )
+                }
             )
         timer, finalized = services.start_timer(
             user=cast("_User", request.user),

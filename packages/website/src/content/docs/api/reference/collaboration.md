@@ -1,7 +1,12 @@
 ---
 title: "Webhooks, sync and sharing API"
 description: "Webhooks, offline sync, integrations, notification preferences, mention groups, assets, public share links, agent actions and user search."
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+The `sync_id_collision` response code described under offline sync ships in 0.5. In 0.4 that `409` carries only `detail`.
+:::
 
 ## Webhooks
 
@@ -86,11 +91,9 @@ rules:
   client-generated `id` collides with a task that lives in **another** project
   returns `409 Conflict` with a `detail` message telling the client to
   regenerate the id and re-upload — the server will not silently mutate a task
-  in a project the caller's URL scope does not own. The exception is internally
-  tagged `sync_id_collision`, but — verified against the current DRF exception
-  path — that tag is **not** serialized onto the response body; branch on the
-  `409` status, not on a `code` field. See
-  [issue #2550](https://gitlab.com/trueppm/trueppm/-/issues/2550).
+  in a project the caller's URL scope does not own. From 0.5 the body will also
+  carry `code: "sync_id_collision"`; in 0.4 it has no `code` key, so branch on
+  the `409` status there.
 
 ## Integrations
 

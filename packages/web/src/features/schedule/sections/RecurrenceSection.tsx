@@ -21,6 +21,7 @@ import { ROLE_SCHEDULER, canEditTask } from '@/lib/roles';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { RepeatIcon, WarningIcon } from '@/components/Icons';
 import { Tooltip } from '@/components/Tooltip';
+import { isRefusalCode } from '@/lib/apiError';
 import {
   useCreateRecurrenceRule,
   useDeleteRecurrenceRule,
@@ -142,7 +143,8 @@ function serverErrorMessage(err: unknown): string {
   const data = (err as { response?: { data?: unknown } }).response?.data;
   if (data && typeof data === 'object') {
     const parts: string[] = [];
-    for (const value of Object.values(data as Record<string, unknown>)) {
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+      if (isRefusalCode(key, value)) continue;
       if (Array.isArray(value)) parts.push(value.map(String).join(' '));
       else if (typeof value === 'string') parts.push(value);
     }

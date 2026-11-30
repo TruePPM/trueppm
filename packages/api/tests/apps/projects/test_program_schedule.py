@@ -288,7 +288,7 @@ def test_schedule_too_large_program_returns_422(calendar: Calendar) -> None:
     with patch("trueppm_api.apps.projects.program_schedule.MAX_PROGRAM_TASKS", 1):
         resp = _client(user).get(f"/api/v1/programs/{program.pk}/schedule/")
     assert resp.status_code == 422
-    assert resp.data["detail"].code == "program_schedule_too_large"
+    assert resp.json()["code"] == "program_schedule_too_large"
 
 
 def _drop_estimate_ordering_constraint() -> None:

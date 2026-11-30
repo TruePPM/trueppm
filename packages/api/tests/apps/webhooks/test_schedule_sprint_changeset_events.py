@@ -964,7 +964,9 @@ def test_replay_refuses_a_delivery_that_is_not_dead_lettered(
     c.force_authenticate(user=owner)
     for status in (DeliveryStatus.SUCCESS, DeliveryStatus.PENDING):
         d = _failed_delivery(hook, status)
-        assert c.post(_replay_url(committed, hook, d)).status_code == 409
+        refused = c.post(_replay_url(committed, hook, d))
+        assert refused.status_code == 409
+        assert refused.json()["code"] == "delivery_not_replayable"
 
 
 @pytest.mark.django_db

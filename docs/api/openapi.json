@@ -4772,9 +4772,16 @@
                         "in": "query",
                         "name": "dep_type",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "FF",
+                                "FS",
+                                "SF",
+                                "SS"
+                            ],
+                            "x-trueppm-enum": "open"
                         },
-                        "description": "Filter by dependency type (FS, SS, FF, SF)."
+                        "description": "Filter by dependency type. Exact; an unknown value is a 400."
                     },
                     {
                         "name": "ordering",
@@ -15976,6 +15983,9 @@
                     "403": {
                         "description": "Caller lacks Team Member+ on the target project, **or** the target project is archived. The archived case is not a role problem and no role clears it — unarchive the project and retry (#3354)."
                     },
+                    "404": {
+                        "description": "No such program or backlog item."
+                    },
                     "409": {
                         "description": "The item is no longer PROPOSED."
                     },
@@ -23018,7 +23028,15 @@
                         "in": "query",
                         "name": "blocker_type",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "decision",
+                                "dependency",
+                                "other",
+                                "resource",
+                                "vendor"
+                            ],
+                            "x-trueppm-enum": "open"
                         },
                         "description": "Filter to one BlockerType (dependency / resource / vendor / decision / other). Unknown value → 400."
                     },
@@ -50391,7 +50409,15 @@
                         "in": "query",
                         "name": "blocker_type",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "decision",
+                                "dependency",
+                                "other",
+                                "resource",
+                                "vendor"
+                            ],
+                            "x-trueppm-enum": "open"
                         },
                         "description": "Filter to one BlockerType (dependency / resource / vendor / decision / other). Unknown value → 400."
                     },
@@ -55870,17 +55896,35 @@
                         "in": "query",
                         "name": "status",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "BACKLOG",
+                                "COMPLETE",
+                                "IN_PROGRESS",
+                                "NOT_STARTED",
+                                "ON_HOLD",
+                                "REVIEW"
+                            ],
+                            "x-trueppm-enum": "open"
                         },
-                        "description": "Filter by task status value."
+                        "description": "Filter by task status. Exact; an unknown value is a 400."
                     },
                     {
                         "in": "query",
                         "name": "type",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "bug",
+                                "epic",
+                                "spike",
+                                "story",
+                                "task",
+                                "tech_debt"
+                            ],
+                            "x-trueppm-enum": "open"
                         },
-                        "description": "Filter by task type value (epic/story/task/bug/spike/tech_debt). Backs the board tech-debt filter (ADR-0178, #1076)."
+                        "description": "Filter by task type. Exact; an unknown value is a 400. Backs the board tech-debt filter (ADR-0178, #1076)."
                     }
                 ],
                 "tags": [
@@ -58951,9 +58995,35 @@
                         "in": "query",
                         "name": "event_type",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "calendar_changed",
+                                "invite_accepted",
+                                "invite_revoked",
+                                "invite_sent",
+                                "member_added",
+                                "member_removed",
+                                "member_role_changed",
+                                "member_set_password_link_sent",
+                                "member_status_changed",
+                                "ownership_transferred",
+                                "project_created",
+                                "project_deleted",
+                                "project_restored",
+                                "resource_rate_changed",
+                                "sso_account_linked",
+                                "sso_provider_created",
+                                "sso_provider_deleted",
+                                "sso_provider_test_connection",
+                                "sso_provider_updated",
+                                "sso_secret_rotated",
+                                "template_published",
+                                "workspace_export_triggered",
+                                "workspace_settings_changed"
+                            ],
+                            "x-trueppm-enum": "open"
                         },
-                        "description": "Filter to a single AuditEventType value."
+                        "description": "Filter to a single AuditEventType value; unknown is a 400."
                     },
                     {
                         "in": "query",

@@ -434,6 +434,57 @@ def test_the_static_rule_fires_on_the_shape_it_guards() -> None:
     )
 
 
+def undeclared_success_statuses(declared: set[str], source: str) -> list[str]:
+    """2xx codes a handler returns that its operation does not declare (#2595).
+
+    Orthogonal to the two shape rules: a success documented under the wrong status
+    gives a generated SDK both the wrong branch and the wrong type, even when the
+    handler nests the declared serializer inside its real body.
+    """
+    returned = set(re.findall(r"status\s*=\s*(?:status\.HTTP_)?(2\d\d)", source))
+    return sorted(returned - declared)
+
+
+def test_every_returned_success_status_is_declared() -> None:
+    """Reads the handler's own source only; a status chosen in a helper is not seen."""
+    generator = SchemaGenerator()
+    schema = generator.get_schema(request=None, public=True)
+    offenders = []
+    checked = 0
+    for path, _regex, method, view in generator._get_paths_and_endpoints():
+        operation = schema["paths"].get(path, {}).get(method.lower())
+        if operation is None:
+            continue
+        name = getattr(view, "action", None) or method.lower()
+        handler = getattr(type(view), name, None)
+        if handler is None:
+            continue
+        try:
+            source = inspect.getsource(inspect.unwrap(handler))
+        except (OSError, TypeError):  # pragma: no cover - handler without source
+            continue
+        # The decorator block is part of ``getsource``; only the body returns.
+        body = source[source.find("def ") :]
+        # A handler serving several methods on one route returns a status per method.
+        declared: set[str] = set()
+        for operation_method in schema["paths"][path].values():
+            if len(getattr(handler, "mapping", {})) > 1:
+                declared |= set(operation_method.get("responses", {}))
+        declared |= set(operation.get("responses", {}))
+        checked += bool(undeclared_success_statuses(set(), body))
+        for code in undeclared_success_statuses(declared, body):
+            offenders.append(f"{method} {path} returns {code}, undeclared")
+
+    assert checked > 20, f"the walk matched only {checked} handlers"
+    assert not offenders, "\n  ".join(["Undeclared success statuses:", *sorted(offenders)])
+
+
+def test_the_status_rule_fires_on_the_shape_it_guards() -> None:
+    body = "return Response(data, status=status.HTTP_201_CREATED)"
+    assert undeclared_success_statuses({"200"}, body) == ["201"]
+    assert undeclared_success_statuses({"201"}, body) == []
+
+
 # ---------------------------------------------------------------------------
 # Runtime conformance fixtures
 # ---------------------------------------------------------------------------

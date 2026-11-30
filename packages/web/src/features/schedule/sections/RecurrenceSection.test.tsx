@@ -400,6 +400,17 @@ describe('RecurrenceForm — save/cancel lifecycle', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Pick a weekday. Bad input');
   });
 
+  it('leaves the refusal code out of the surfaced server message', () => {
+    mockMutate.mockImplementation((_vars, opts) =>
+      opts?.onError?.({ response: { data: { detail: 'X', code: 'unschedulable_change' } } }),
+    );
+    openCreateForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add recurrence' }));
+    expect(screen.getByRole('alert').textContent?.trim()).toBe('X');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('unschedulable_change');
+  });
+
   it('falls back to a generic message when the error has no readable body', () => {
     mockMutate.mockImplementation((_vars, opts) => opts?.onError?.(new Error('network')));
     openCreateForm();

@@ -187,3 +187,13 @@ describe('formatDrfErrorSummary', () => {
     expect(formatDrfErrorSummary(new Error(''), 'fb')).toBe('fb');
   });
 });
+
+describe('refusal code beside field errors (#2550)', () => {
+  const body = { status: 'Phase status is rolled up.', code: 'phase_status_rollup_locked' };
+  const err = axios4xx(400, body);
+
+  it('is not read as a field error or repeated in the summary', () => {
+    expect(extractFieldErrors(err)).toEqual({ status: 'Phase status is rolled up.' });
+    expect(formatDrfErrorSummary(err, 'f')).toBe('status: Phase status is rolled up.');
+  });
+});

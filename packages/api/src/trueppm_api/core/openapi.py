@@ -1021,8 +1021,9 @@ def state_refusal_400(
             the ``raise``/``Response`` in the handler, not off the neighbours.
         codes: Stable ``code`` values the refusal really puts in the response
             **body**. Pass one only where the handler writes it into a literal
-            response dict — a ``ValidationError(..., code=...)`` keyword never
-            reaches the client (#2550), so declaring that would invert this fix.
+            response dict, or lists it in ``WIRE_REFUSAL_CODES`` — any other
+            ``ValidationError(..., code=...)`` keyword never reaches the client
+            (#2550), so declaring that would invert this fix.
         extra_properties: Further keys some refusal of this endpoint adds to the
             object body (e.g. ``blocking_dependencies`` on the ADR-0370 summary
             refusal, #4830). Optional keys — declared so a client can read them, not
@@ -1064,8 +1065,8 @@ def ownership_refusal_403(description: str, *, codes: tuple[str, ...] = ()) -> A
         codes: Stable ``code`` values the refusal really puts in the response
             body. A guard emits one only by raising ``PermissionDenied`` with a
             **dict** detail (``{"detail": ..., "code": ...}``) — DRF serializes a
-            dict detail key-for-key, whereas a ``code=`` keyword never leaves the
-            ``ErrorDetail`` object (#2550). Declare only what the handler writes.
+            dict detail key-for-key, whereas a ``code=`` keyword outside
+            ``WIRE_REFUSAL_CODES`` never leaves the ``ErrorDetail`` object (#2550).
 
     Returns:
         The ``OpenApiResponse`` to hang off ``responses={403: ...}``.
