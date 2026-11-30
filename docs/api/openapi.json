@@ -6597,10 +6597,11 @@
                                                 "no_url",
                                                 "no_link",
                                                 "noop_forward_only",
+                                                "stale_event",
                                                 "opened_review",
                                                 "merged_complete"
                                             ],
-                                            "description": "draft: a draft/WIP pull/merge request opened — deliberately does not promote the card, the promotion happens when it is marked ready for review. duplicate: a provider redelivery of an event already processed. no_url: the payload carried no pull/merge request URL. no_link: no task in this project has a link pointing at this PR/MR, so there is no card to move — this is the most common reason a correctly configured webhook moves nothing. noop_forward_only: the card is already at or past the target status. opened_review / merged_complete: a card moved.",
+                                            "description": "draft: a draft/WIP pull/merge request opened — deliberately does not promote the card, the promotion happens when it is marked ready for review. duplicate: a provider redelivery of an event already processed. no_url: the payload carried no pull/merge request URL. no_link: no task in this project has a link pointing at this PR/MR, so there is no card to move — this is the most common reason a correctly configured webhook moves nothing. noop_forward_only: the card is already at or past the target status. stale_event: the event is older than a change automation already applied to the card (a replayed or very late delivery). opened_review / merged_complete: a card moved.",
                                             "x-trueppm-enum": "open"
                                         }
                                     },
@@ -69983,7 +69984,7 @@
                         "nullable": true
                     },
                     "last_delivery_outcome": {
-                        "description": "Outcome of the last delivery whose signature VERIFIED. Empty until one arrives. Trustworthy: the caller proved it holds the project's secret.\n\n* `malformed_payload` - malformed_payload\n* `ignored` - ignored\n* `draft` - draft\n* `duplicate` - duplicate\n* `no_url` - no_url\n* `no_link` - no_link\n* `noop_forward_only` - noop_forward_only\n* `opened_review` - opened_review\n* `merged_complete` - merged_complete",
+                        "description": "Outcome of the last delivery whose signature VERIFIED. Empty until one arrives. Trustworthy: the caller proved it holds the project's secret.\n\n* `malformed_payload` - malformed_payload\n* `ignored` - ignored\n* `draft` - draft\n* `duplicate` - duplicate\n* `no_url` - no_url\n* `no_link` - no_link\n* `noop_forward_only` - noop_forward_only\n* `stale_event` - stale_event\n* `opened_review` - opened_review\n* `merged_complete` - merged_complete",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/LastDeliveryOutcomeEnum"
@@ -71019,11 +71020,12 @@
                     "no_url",
                     "no_link",
                     "noop_forward_only",
+                    "stale_event",
                     "opened_review",
                     "merged_complete"
                 ],
                 "type": "string",
-                "description": "* `malformed_payload` - malformed_payload\n* `ignored` - ignored\n* `draft` - draft\n* `duplicate` - duplicate\n* `no_url` - no_url\n* `no_link` - no_link\n* `noop_forward_only` - noop_forward_only\n* `opened_review` - opened_review\n* `merged_complete` - merged_complete",
+                "description": "* `malformed_payload` - malformed_payload\n* `ignored` - ignored\n* `draft` - draft\n* `duplicate` - duplicate\n* `no_url` - no_url\n* `no_link` - no_link\n* `noop_forward_only` - noop_forward_only\n* `stale_event` - stale_event\n* `opened_review` - opened_review\n* `merged_complete` - merged_complete",
                 "x-trueppm-enum": "open"
             },
             "LastRefusalOutcomeEnum": {

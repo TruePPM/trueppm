@@ -1216,3 +1216,27 @@ def test_find_linked_task_ignores_other_providers_links(project: Project, task: 
     # Same URL stored under a non-git provider must not be a candidate.
     TaskLink.objects.create(task=task, url=GITHUB_PR_URL, provider="generic")
     assert _find_linked_task(project.pk, "github", GITHUB_PR_URL) is None
+
+
+def test_replayed_older_event_cannot_repromote_a_card_moved_back(
+    project: Project, task: Task, automation: BoardAutomation
+) -> None:
+    """After the de-dupe claim expires, a replayed signed delivery is refused (#4384)."""
+    _github_link(task)
+    body = _github_body_at("2026-01-01T00:00:00Z")
+    assert _post(project, body, _github_headers(body)).json()["moved"] is True
+
+    task.refresh_from_db()
+    task.status = TaskStatus.IN_PROGRESS
+    task.save()
+
+    # The de-dupe claim has expired, so only the staleness check stands.
+    with patch("trueppm_api.apps.integrations.throttles.claim_webhook_delivery", return_value=True):
+        replay = _post(project, body, _github_headers(body, delivery="uuid-9"))
+    assert replay.json()["reason"] == "stale_event"
+    task.refresh_from_db()
+    assert task.status == TaskStatus.IN_PROGRESS
+
+    # A genuine later event still applies.
+    newer = _github_body_at("2099-01-01T00:00:00Z")
+    assert _post(project, newer, _github_headers(newer)).json()["moved"] is True

@@ -1,0 +1,1 @@
+An inbound GitHub webhook event older than a change git automation already applied to the card (`pull_request.updated_at`) is now refused with `stale_event`, so a captured signed delivery replayed after the de-dupe window cannot re-promote a card someone moved back.

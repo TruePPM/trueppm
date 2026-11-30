@@ -1005,7 +1005,9 @@ class GitWebhookIngestView(IdempotencyMixin, APIView):
                 status=status.HTTP_200_OK,
             )
 
-        result = apply_git_event_to_card(automation, provider, envelope.event, envelope.pr_url)
+        result = apply_git_event_to_card(
+            automation, provider, envelope.event, envelope.pr_url, envelope.occurred_at
+        )
         _record_git_delivery(automation.pk, provider, result.reason)
         if not result.matched:
             # ``no_url`` / ``no_link``: the delivery verified but matched nothing.

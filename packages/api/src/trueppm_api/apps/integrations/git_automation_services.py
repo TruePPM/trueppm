@@ -30,6 +30,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.projects.models import Task, TaskStatus
@@ -51,6 +53,14 @@ _PR_OPENED_SOURCE_STATES = frozenset(
 _CHANGE_REASON = {
     GIT_EVENT_PR_OPENED: "git:pr_opened",
     GIT_EVENT_PR_MERGED: "git:pr_merged",
+}
+
+# Which already-applied changes make an incoming event stale (#4384). An open is
+# superseded by a later open *or* merge; a merge only by a later merge, so a merge
+# that happened while the open delivery was still in flight is not thrown away.
+_SUPERSEDING_REASONS = {
+    GIT_EVENT_PR_OPENED: ("git:pr_opened", "git:pr_merged"),
+    GIT_EVENT_PR_MERGED: ("git:pr_merged",),
 }
 
 
@@ -142,8 +152,36 @@ def _target_status(event: str, current: str) -> str | None:
     return None
 
 
+def _is_stale_event(task: Task, event: str, occurred_at: str | None) -> bool:
+    """Whether the event predates a change this automation already applied to ``task``.
+
+    The delivery-key claim expires, so a captured signed delivery could be replayed
+    later and re-promote a card a human moved back. ``occurred_at`` comes from the
+    signed body (GitHub's ``pull_request.updated_at``); the task's own history is the
+    record of what was applied. A missing or unparseable timestamp, or pruned history,
+    leaves only the forward-only guard.
+    """
+    if not occurred_at:
+        return False
+    try:
+        when = parse_datetime(occurred_at)
+    except ValueError:
+        return False
+    if when is None or timezone.is_naive(when):
+        return False
+    return bool(
+        task.history.filter(
+            history_change_reason__in=_SUPERSEDING_REASONS[event], history_date__gt=when
+        ).exists()
+    )
+
+
 def apply_git_event_to_card(
-    automation: BoardAutomation, provider: str, event: str, pr_url: str | None
+    automation: BoardAutomation,
+    provider: str,
+    event: str,
+    pr_url: str | None,
+    occurred_at: str | None = None,
 ) -> GitAutomationResult:
     """Apply one verified Git event to its linked card.
 
@@ -152,6 +190,8 @@ def apply_git_event_to_card(
         provider: ``"github"`` / ``"gitlab"`` (from the verified envelope).
         event: ``pr.opened`` / ``pr.merged``.
         pr_url: the PR/MR URL from the payload.
+        occurred_at: when the provider says the change happened, from signed material
+            (GitHub only); used to refuse a replayed older event.
 
     Returns:
         A :class:`GitAutomationResult` describing what happened. Always a 200-shaped
@@ -175,6 +215,16 @@ def apply_git_event_to_card(
             from_status=current,
             to_status=current,
             reason="noop_forward_only",
+        )
+
+    if _is_stale_event(task, event, occurred_at):
+        return GitAutomationResult(
+            matched=True,
+            moved=False,
+            task_id=str(task.pk),
+            from_status=current,
+            to_status=current,
+            reason="stale_event",
         )
 
     moved_task = _write_status(task, target, event, automation.configured_by)

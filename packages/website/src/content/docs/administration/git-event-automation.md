@@ -1,7 +1,14 @@
 ---
 title: Git-event automation
 description: Move task cards automatically when a linked pull/merge request opens or merges. Set up the per-project webhook, signing secret, task link, and provider configuration from Project → Settings → Integrations.
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+The **Older event ignored** outcome and the replay protection described under
+[How it stays safe](#how-it-stays-safe) will ship in 0.5. The current release
+de-duplicates GitHub deliveries on the delivery header and does not check an event's age.
+:::
 
 :::note[Added in 0.3 (alpha)]
 The Git-event automation settings UI was added in **TruePPM 0.3**, available
@@ -116,6 +123,7 @@ What the outcomes mean:
 | Card moved to Review / Complete | Working as intended. | Nothing. |
 | Card already at or past the target | Forward-only: the card was already there. | Nothing. |
 | No task is linked to that pull/merge request | The delivery verified, but nothing matched. | Add the PR/MR URL to the task (see the prerequisite above). |
+| Older event ignored | From 0.5: the GitHub event is older than a change automation already applied to the card (a replayed or very late delivery). | Nothing. |
 | Draft pull/merge request ignored | Deliberate — a draft does not promote. | Mark the pull/merge request ready for review. |
 | Signature rejected | The secret in your provider does not match this project. | Rotate the secret and paste the new value into the webhook. |
 | Delivery arrived while automation was off | The toggle is off. | Turn it on. |
@@ -151,6 +159,9 @@ automation will stop. As with generation, the new secret is shown only once.
   sets a secret.
 - **Forward-only.** Cards advance (→ Review, → Complete); the receiver never moves
   a card backward and never overrides board permissions.
+- **Replay-resistant (ships in 0.5).** GitHub deliveries will be de-duplicated on the
+  signed payload rather than the delivery header, and an event older than a change
+  automation already applied to the card will be ignored.
 - **Uniform refusals.** Every rejection before signature verification returns the
   same `404`, so the endpoint cannot be used to find out which projects have
   automation enabled. See [Check what happened to a delivery](#check-what-happened-to-a-delivery).

@@ -237,6 +237,11 @@ const DELIVERY_OUTCOMES: Record<string, { label: string; tone: 'ok' | 'problem' 
     tone: 'ok',
     hint: 'Automation only moves cards forward, so nothing changed.',
   },
+  stale_event: {
+    label: 'Older event ignored',
+    tone: 'ok',
+    hint: 'Automation had already applied a newer change to the card, so nothing changed.',
+  },
   duplicate: { label: 'Duplicate delivery ignored', tone: 'ok' },
   draft: {
     label: 'Draft pull/merge request ignored',

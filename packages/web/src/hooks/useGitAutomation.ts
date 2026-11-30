@@ -40,7 +40,8 @@ export function gitAutomationKey(projectId: string) {
  *   `bad_signature`, `project_archived`. (`no_automation` is NOT among them: that
  *   refusal has no config row to write to, so it reaches the server log only.)
  * - `last_delivery_outcome` — verified, then not acted on: `malformed_payload`,
- *   `ignored`, `draft`, `duplicate`, `no_url`, `no_link`, `noop_forward_only`
+ *   `ignored`, `draft`, `duplicate`, `no_url`, `no_link`, `noop_forward_only`,
+ *   `stale_event`
  * - `last_delivery_outcome` — a card moved: `opened_review`, `merged_complete`
  */
 export type GitDeliveryOutcome = string;
