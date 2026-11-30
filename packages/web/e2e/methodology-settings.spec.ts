@@ -121,6 +121,7 @@ async function expectCardsReadable(page: Page, group: Locator, theme: Theme) {
     const card = group.getByRole('radio', { name });
     await card.click();
     await expect(card).toBeChecked();
+    await expect(group.getByTestId('method-chip')).toHaveCount(3);
     // Move off the card and let the `transition-colors` wash settle before sampling.
     await page.mouse.move(0, 0);
     await page.waitForTimeout(300);

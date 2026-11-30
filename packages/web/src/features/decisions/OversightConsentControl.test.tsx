@@ -27,6 +27,9 @@ describe('OversightConsentControl', () => {
     render(<OversightConsentControl projectId="p1" />);
     const sw = screen.getByRole('switch', { name: 'Oversight visibility' });
     expect(sw.getAttribute('aria-checked')).toBe('false');
+    const knob = sw.querySelector('span');
+    expect(knob).toHaveClass('bg-neutral-text-secondary');
+    expect(knob).not.toHaveClass('bg-white');
     expect(screen.getByText(/visible to the team and project managers only/)).toBeTruthy();
   });
 
@@ -43,6 +46,9 @@ describe('OversightConsentControl', () => {
     usePolicyMock.mockReturnValue({ data: { oversight_visible: true, can_edit: true } });
     render(<OversightConsentControl projectId="p1" />);
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+    const knob = screen.getByRole('switch').querySelector('span');
+    expect(knob).toHaveClass('bg-neutral-text-inverse');
+    expect(knob).not.toHaveClass('bg-white');
     expect(screen.getByText(/oversight stakeholders can see/)).toBeTruthy();
   });
 });
