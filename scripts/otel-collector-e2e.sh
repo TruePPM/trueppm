@@ -57,7 +57,7 @@ docker start "$CID" >/dev/null
 
 ready=""
 for _ in $(seq 1 60); do
-  if docker logs "$CID" 2>&1 | grep -q "Everything is ready"; then ready=1; break; fi
+  if grep -q "Everything is ready" <<<"$(docker logs "$CID" 2>&1)"; then ready=1; break; fi
   [ "$(docker inspect -f '{{.State.Running}}' "$CID")" = "true" ] || break
   sleep 1
 done
@@ -67,7 +67,7 @@ if [ -z "$ready" ]; then
   exit 1
 fi
 
-port() { docker port "$CID" "$1/tcp" | head -n 1 | sed 's/.*://'; }
+port() { docker port "$CID" "$1/tcp" | sed -n '1s/.*://p'; }
 GRPC_PORT="$(port 4317)"
 HTTP_PORT="$(port 4318)"
 PROM_PORT="$(port 8889)"
