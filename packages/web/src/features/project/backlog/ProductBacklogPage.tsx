@@ -1504,8 +1504,8 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
             </div>
 
             {/* Not-in-a-sprint strip (#2734, ADR-0800) — the agile re-label of the
-                waterfall Unscheduled gutter, reusing the same `isTaskScheduled`
-                predicate. Suppressed on the true empty state; there is nothing to
+                waterfall Unscheduled gutter, reading the same commitments as
+                `isTaskScheduled` (sprint or planned start). Suppressed on the true empty state; there is nothing to
                 summarize before the backlog has any stories. */}
             {!allEmpty && (
               <NotInSprintStrip stories={allStories} onSelect={(id) => setSelectedId(id)} />

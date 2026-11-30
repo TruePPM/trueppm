@@ -6,15 +6,20 @@ import type { Task } from '@/types';
  * CP-only filters).
  *
  * A task is scheduled when the PM has committed to a date (`plannedStart`)
- * OR the task is assigned to a sprint (sprint membership is itself a
- * commitment; the sprint is the container).
+ * OR the task is assigned to a sprint and is not `BACKLOG` (sprint membership is
+ * itself a commitment; the sprint is the container). A sprint-targeted `BACKLOG`
+ * row is not: the server leaves every BACKLOG row out of CPM and clears its CPM
+ * output (ADR-1152), so it has no live date or float to commit to, and the
+ * Unscheduled gutter (`useUnscheduledTasks`) already lists it as unscheduled (#2985).
  *
  * `task.start` / `earlyStart` are NOT acceptable substitutes — CPM auto-fills
  * `early_start` for every task with a duration, so they are non-null even for
  * uncommitted backlog work. Reading them gates UI on "does CPM have a value"
  * rather than "did the PM commit", which is the bug behind issues 317 and 332.
  */
-export function isTaskScheduled(task: Pick<Task, 'plannedStart' | 'sprintId'>): boolean {
+export function isTaskScheduled(
+  task: Pick<Task, 'plannedStart' | 'sprintId'> & Partial<Pick<Task, 'status'>>,
+): boolean {
   return taskScheduleState(task) === 'scheduled';
 }
 
@@ -25,21 +30,24 @@ export function isTaskScheduled(task: Pick<Task, 'plannedStart' | 'sprintId'>): 
  *
  * This is the single source of truth that `isTaskScheduled` is derived from, so
  * the two can never disagree. A task is `'scheduled'` when the PM has committed
- * to a date (`plannedStart`) OR the task is assigned to a sprint (sprint
- * membership is itself a commitment; the sprint is the container); otherwise it
- * is `'unscheduled'`.
+ * to a date (`plannedStart`) OR the task is assigned to a sprint while not
+ * `BACKLOG`; otherwise it is `'unscheduled'`. A sprint-assigned `BACKLOG` row is
+ * `'unscheduled'`, matching `useUnscheduledTasks` (#2985).
  *
  * Args:
  *   task: The task's `plannedStart` and `sprintId` fields — the only inputs that
  *     express a scheduling commitment (see `isTaskScheduled` for why `start` /
- *     `earlyStart` are not acceptable substitutes).
+ *     `earlyStart` are not acceptable substitutes) — and `status`, which decides
+ *     whether sprint membership counts. Omitting `status` treats the row as
+ *     committed work.
  *
  * Returns:
- *   `'scheduled'` if the task is committed to a date or a sprint, otherwise
- *   `'unscheduled'`.
+ *   `'scheduled'` if the task is committed to a date or (outside BACKLOG) to a
+ *   sprint, otherwise `'unscheduled'`.
  */
 export function taskScheduleState(
-  task: Pick<Task, 'plannedStart' | 'sprintId'>,
+  task: Pick<Task, 'plannedStart' | 'sprintId'> & Partial<Pick<Task, 'status'>>,
 ): 'unscheduled' | 'scheduled' {
-  return task.plannedStart != null || task.sprintId != null ? 'scheduled' : 'unscheduled';
+  if (task.plannedStart != null) return 'scheduled';
+  return task.sprintId != null && task.status !== 'BACKLOG' ? 'scheduled' : 'unscheduled';
 }
