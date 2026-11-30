@@ -205,6 +205,7 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.projects.program_rollup import (
     spi_counts_by_project,
     spi_health_band,
+    task_is_cpm_rollup_expr,
     task_is_phase_expr,
     task_percent_complete_rollup_expr,
 )
@@ -4444,14 +4445,14 @@ class ProjectViewSet(
         from django.db.models import Count, Max, Q
 
         live_tasks = project.tasks.filter(is_deleted=False)
-        # _is_phase (#4250): a phase's total_float/is_critical are rollups of its
-        # children, not facts about the row itself (ADR-0024/ADR-0293) — see
-        # task_is_phase_expr's docstring. `task_count` deliberately still counts
+        # _is_phase (#4250, #4277): a CPM rollup row's total_float/is_critical are
+        # rollups of its children, not facts about the row itself (ADR-0024/ADR-0293)
+        # — see task_is_cpm_rollup_expr's docstring. `task_count` deliberately still counts
         # every row (phases included): it is a raw inventory total, not a value
         # a phase's children also contribute to, so there is nothing to
         # double-count there.
         at_risk_filter, critical_filter = health_count_filters()
-        counts = live_tasks.annotate(_is_phase=task_is_phase_expr()).aggregate(
+        counts = live_tasks.annotate(_is_phase=task_is_cpm_rollup_expr()).aggregate(
             task_count=Count("id"),
             # Folded into the existing aggregate rather than a second query: this
             # endpoint is hit on every dashboard mount.
@@ -4474,8 +4475,8 @@ class ProjectViewSet(
         # otherwise a phase could appear in its own "critical tasks" dropdown.
         incomplete_tasks = (
             live_tasks.exclude(status=TaskStatus.COMPLETE)
-            .annotate(_is_phase=task_is_phase_expr())
-            .filter(_is_phase=False)
+            .annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
         )
         at_risk_qs = (
             incomplete_tasks.filter(
@@ -14262,15 +14263,17 @@ def health_count_filters() -> tuple[db_models.Q, db_models.Q]:
     """The at-risk and critical task filters the derived health band counts.
 
     Returns ``(at_risk, critical)`` for a ``Count("id", filter=...)`` over a task
-    queryset annotated with ``_is_phase=task_is_phase_expr()``: incomplete leaf tasks
-    with 5 or fewer working days of total float, and incomplete leaf tasks on the
-    critical path. A phase is excluded because its float and criticality are rollups
-    of its children (#4250). One definition, so status-summary's band and the band a
-    status update freezes (``status_update_services.derived_health``) cannot drift.
+    queryset annotated with ``_is_phase=task_is_cpm_rollup_expr()``: incomplete leaf
+    tasks with 5 or fewer working days of total float, and incomplete leaf tasks on the
+    critical path. A row the CPM rolled up from its children is excluded because its
+    float and criticality are not its own (#4250), and so is a drawer subtask, whose
+    value the CPM already rolled into its parent leaf (#4277). One definition, so
+    status-summary's band and the band a status update freezes
+    (``status_update_services.derived_health``) cannot drift.
     """
     from django.db.models import Q
 
-    incomplete_leaf = ~Q(status=TaskStatus.COMPLETE) & Q(_is_phase=False)
+    incomplete_leaf = ~Q(status=TaskStatus.COMPLETE) & Q(_is_phase=False) & Q(is_subtask=False)
     at_risk = incomplete_leaf & Q(total_float__isnull=False) & Q(total_float__lte=5)
     critical = incomplete_leaf & Q(is_critical=True)
     return at_risk, critical
@@ -14666,7 +14669,6 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
             .aggregate(
                 total=Count("id"),
                 complete=Count("id", filter=db_models.Q(status=TaskStatus.COMPLETE)),
-                critical=Count("id", filter=db_models.Q(is_critical=True)),
                 # #5103: "0 of 12 tasks have durations" is the Overview's answer when
                 # there is no forecast yet; a forecast needs durations to sample.
                 with_duration=Count("id", filter=db_models.Q(duration__gt=0)),
@@ -14686,7 +14688,17 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
 
         total: int = counts["total"] or 0
         complete: int = counts["complete"] or 0
-        critical_count: int = counts["critical"] or 0
+        # `critical` reads CPM output, so it takes the CPM's own phase test and leaves
+        # drawer subtasks out (task_is_cpm_rollup_expr, #4277) while the status counts
+        # above keep the status-rollup test. Its own query, narrowed to critical rows
+        # before the correlated EXISTS runs: a second phase annotation inside the
+        # aggregate would be inlined into every Count's FILTER clause.
+        critical_count: int = (
+            Task.committed.filter(project=project, is_deleted=False, is_critical=True)
+            .annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
+            .count()
+        )
         tasks_late: int = counts["late"] or 0
         with_duration: int = counts["with_duration"] or 0
 
@@ -15009,8 +15021,8 @@ class ProjectAttentionView(APIView):
         # Task.committed: a BACKLOG/EPIC/recurring row carries no CPM schedule, so it
         # cannot be late (#3676) — same population as the overview's late count.
         critical_late = (
-            Task.committed.annotate(_is_phase=task_is_phase_expr())
-            .filter(_is_phase=False)
+            Task.committed.annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
             .filter(
                 project=project,
                 is_deleted=False,
@@ -15104,8 +15116,8 @@ class ProjectAttentionView(APIView):
                 is_critical=True,
                 early_finish__isnull=False,
             )
-            .annotate(_is_phase=task_is_phase_expr())
-            .filter(_is_phase=False)
+            .annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
             .annotate(
                 baseline_finish=Subquery(
                     active_baseline.tasks.filter(task_id=OuterRef("pk")).values("finish")[:1]

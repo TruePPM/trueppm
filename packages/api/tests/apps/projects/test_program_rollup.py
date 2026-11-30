@@ -40,6 +40,7 @@ from trueppm_api.apps.projects.models import (
     RollupKpi,
     Task,
     TaskStatus,
+    TaskType,
 )
 from trueppm_api.apps.projects.program_rollup import compute_program_rollup
 
@@ -356,6 +357,59 @@ def test_critical_and_at_risk_totals_exclude_phase_rows(
     # One real leaf child only — the phase row would otherwise double it.
     assert kpis["critical_tasks"]["value"] == 1
     assert kpis["at_risk_tasks"]["value"] == 1
+
+
+@pytest.mark.parametrize(
+    ("child", "expected"),
+    [
+        # A drawer subtask: the CPM rolled it into the leaf, which is counted.
+        ({"is_subtask": True, "is_critical": True, "total_float": 0}, 1),
+        # An epic or recurring child never reaches the CPM: the parent is a leaf.
+        ({"type": TaskType.EPIC}, 1),
+        ({"is_recurring": True}, 1),
+    ],
+    ids=["subtask-child", "epic-child", "recurring-child"],
+)
+@pytest.mark.django_db
+def test_critical_and_at_risk_totals_follow_the_cpm_rollup_set(
+    member: object,
+    program: Program,
+    calendar: Calendar,
+    child: dict[str, object],
+    expected: int,
+) -> None:
+    """The totals count each CPM chain once, in both directions (#4277).
+
+    The status-rollup phase test dropped a task whose only children were epics or
+    recurring rows (an undercount), and counted a drawer subtask beside the leaf
+    its criticality was rolled into (a double count).
+    """
+    a = _project(program, calendar, "A")
+    Task.objects.create(
+        project=a,
+        name="Leaf",
+        wbs_path="1",
+        duration=5,
+        is_critical=True,
+        total_float=0,
+        status=TaskStatus.IN_PROGRESS,
+    )
+    Task.objects.create(
+        project=a,
+        name="Child",
+        wbs_path="1.1",
+        duration=1,
+        status=TaskStatus.IN_PROGRESS,
+        **child,
+    )
+    _configure(
+        program,
+        [RollupKpi.CRITICAL_TASKS.value, RollupKpi.AT_RISK_TASKS.value],
+        AggregationPolicy.WORST.value,
+    )
+    kpis = _client(member).get(_url(program)).data["kpis"]
+    assert kpis["critical_tasks"]["value"] == expected
+    assert kpis["at_risk_tasks"]["value"] == expected
 
 
 @pytest.mark.django_db

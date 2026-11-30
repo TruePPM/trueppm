@@ -601,6 +601,8 @@ async def _get_schedule_summary(client: TruePPMClient, project_id: str) -> dict[
     phase's ``is_critical`` is a rollup of its children (ADR-0024/ADR-0293: "any
     child critical"), not a fact about the phase row itself, so counting the phase
     on top of the leaf whose criticality it rolled up would double-count that leaf.
+    ``is_subtask=false`` (#4277) does the same one level down: the CPM rolls a drawer
+    subtask's criticality into its parent leaf, which is counted, so the subtask is not.
 
     Compatibility note: an older server that predates the ``is_phase`` filter
     param (#4250) ignores the unknown query param rather than rejecting the
@@ -612,7 +614,12 @@ async def _get_schedule_summary(client: TruePPMClient, project_id: str) -> dict[
     forecast = await client.get(f"projects/{project_id}/forecast/")
     critical = await client.get(
         _TASKS_PATH,
-        params={"project": project_id, "is_critical": "true", "is_phase": "false"},
+        params={
+            "project": project_id,
+            "is_critical": "true",
+            "is_phase": "false",
+            "is_subtask": "false",
+        },
     )
     data = forecast if isinstance(forecast, Mapping) else {}
     result = _compact_mapping(data)
