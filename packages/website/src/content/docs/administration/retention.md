@@ -358,7 +358,10 @@ dies mid-run can't block future runs indefinitely.
 
 The editor shows the most recent purge runs — each with its start time, duration, state
 (`ok` / `partial` / `failed` / `running` / `dry run`), how many of the six tables
-completed, rows deleted, and bytes freed.
+completed, rows deleted, and bytes freed. A purge that hits its time limit ends
+`partial` (or `failed` if no table completed): the table it was on is recorded as
+`interrupted` and later tables are not listed, so the "n / m" count covers only the
+tables attempted.
 
 **Counts and sizes are estimates.** The row counts and table sizes shown in the editor
 (and the bytes-freed figure in the log) are PostgreSQL **estimates**

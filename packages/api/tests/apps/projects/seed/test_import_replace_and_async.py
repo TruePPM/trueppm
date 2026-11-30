@@ -17,8 +17,10 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DatabaseError
 from jsonschema import Draft202012Validator
 from rest_framework.response import Response
 from rest_framework.test import APIClient
@@ -1256,3 +1258,130 @@ def test_an_original_restored_before_the_rebuild_keeps_its_key(seed_owner: Any) 
     rebuilt = _keys_by_name(resp.data["program_id"])
     assert rebuilt[plat.name] not in ("", "PLAT")
     assert "MIGR" in rebuilt.values()
+
+
+# --- #4421: soft time limit ---------------------------------------------------
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["mid-import", "after-commit"])
+def test_a_time_limited_import_is_finalized_not_retried_and_raises(
+    seed_owner: Any, committed: bool
+) -> None:
+    from trueppm_api.apps.projects.seed import import_seed as real_import
+    from trueppm_api.apps.projects.tasks import run_program_import
+
+    resp = _client(seed_owner).post(IMPORT_URL, data=_seed(), format="json")
+    job_id = resp.data["import_request_id"]
+    program_id = resp.data["program_id"]
+    calls: list[int] = []
+
+    def _after_commit(*args: Any, **kwargs: Any) -> None:
+        calls.append(1)
+        real_import(*args, **kwargs)
+        raise SoftTimeLimitExceeded()
+
+    def _mid_import(*args: Any, **kwargs: Any) -> None:
+        calls.append(1)
+        # The last write inside the importer's transaction: rows already exist.
+        with patch(
+            "trueppm_api.apps.projects.seed.importer._SeedImporter._backfill_forecast_history",
+            side_effect=SoftTimeLimitExceeded(),
+        ):
+            real_import(*args, **kwargs)
+
+    with patch(
+        "trueppm_api.apps.projects.seed.import_seed",
+        side_effect=_after_commit if committed else _mid_import,
+    ):
+        outcome = run_program_import.apply(args=[str(job_id)])
+
+    assert isinstance(outcome.result, SoftTimeLimitExceeded)
+    assert len(calls) == 1, "the limit must not trigger a retry"
+    job = ProgramImportJob.objects.get(pk=job_id)
+    assert job.completed_at is not None
+    if committed:
+        assert job.status == ImportJobStatus.SUCCESS
+        assert Project.objects.filter(program_id=program_id).exists()
+    else:
+        assert job.status == ImportJobStatus.FAILED
+        assert "time limit" in job.error_detail
+        assert not Project.objects.filter(program_id=program_id).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_limit_in_a_post_commit_callback_still_queues_every_recalculation(
+    seed_owner: Any,
+) -> None:
+    """The limit in the first callback skips the others; the finalizer re-queues them."""
+    from trueppm_api.apps.projects.tasks import run_program_import
+    from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
+
+    resp = _client(seed_owner).post(IMPORT_URL, data=_seed(), format="json")
+    job_id = resp.data["import_request_id"]
+    program_id = resp.data["program_id"]
+
+    # The importer binds the name at module import, so this patch reaches only its
+    # post-commit callbacks and the finalizer still calls the real function. The
+    # broker is down so the queued rows stay PENDING.
+    with (
+        patch(
+            "trueppm_api.apps.projects.seed.importer.enqueue_recalculate",
+            side_effect=SoftTimeLimitExceeded(),
+        ) as callback,
+        patch(
+            "trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay",
+            side_effect=ConnectionError("broker down"),
+        ),
+    ):
+        outcome = run_program_import.apply(args=[str(job_id)])
+
+    assert isinstance(outcome.result, SoftTimeLimitExceeded)
+    assert callback.call_count == 1, "the later callbacks must have been skipped"
+    assert ProgramImportJob.objects.get(pk=job_id).status == ImportJobStatus.SUCCESS
+    project_ids = set(
+        Project.objects.filter(program_id=program_id, is_deleted=False).values_list("pk", flat=True)
+    )
+    assert len(project_ids) > 1
+    pending = ScheduleRequest.objects.filter(
+        project_id__in=project_ids, status=ScheduleRequestStatus.PENDING
+    )
+    assert set(pending.values_list("project_id", flat=True)) == project_ids
+
+
+@pytest.mark.django_db(transaction=True)
+def test_one_failed_requeue_does_not_drop_the_remaining_projects(seed_owner: Any) -> None:
+    from trueppm_api.apps.projects.tasks import run_program_import
+    from trueppm_api.apps.scheduling.models import ScheduleRequest
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate as real_enqueue
+
+    resp = _client(seed_owner).post(IMPORT_URL, data=_seed(), format="json")
+    job_id = resp.data["import_request_id"]
+    attempted: list[str] = []
+
+    def _first_fails(project_id: str) -> None:
+        attempted.append(project_id)
+        if len(attempted) == 1:
+            raise DatabaseError("connection lost")
+        real_enqueue(project_id)
+
+    with (
+        patch(
+            "trueppm_api.apps.projects.seed.importer.enqueue_recalculate",
+            side_effect=SoftTimeLimitExceeded(),
+        ),
+        patch(
+            "trueppm_api.apps.scheduling.services.enqueue_recalculate",
+            side_effect=_first_fails,
+        ),
+        patch(
+            "trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay",
+            side_effect=ConnectionError("broker down"),
+        ),
+    ):
+        outcome = run_program_import.apply(args=[str(job_id)])
+
+    assert isinstance(outcome.result, SoftTimeLimitExceeded)
+    assert ProgramImportJob.objects.get(pk=job_id).status == ImportJobStatus.SUCCESS
+    assert len(attempted) > 1
+    queued = {str(pk) for pk in ScheduleRequest.objects.values_list("project_id", flat=True)}
+    assert queued == set(attempted[1:])

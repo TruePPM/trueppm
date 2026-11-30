@@ -20,6 +20,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -752,3 +753,36 @@ def test_close_request_route_is_readable_by_a_viewer(project: Project, owner: An
 
     resp = _client(viewer).get(_url(sprint))
     assert resp.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "trueppm_api.apps.projects.services.notify_carryover_assignees",
+        "trueppm_api.apps.projects.services.reforecast_bound_milestone",
+        "trueppm_api.apps.scheduling.services.compute_velocity_suggestions",
+    ],
+    ids=["carryover-notify", "reforecast", "velocity"],
+)
+def test_soft_time_limit_rolls_back_finalizes_and_raises(
+    project: Project, owner: Any, target: str
+) -> None:
+    """#4421: no follow-up step swallows the limit, and the row is not left IN_FLIGHT."""
+    sprint = _active_sprint(project)
+    sprint.target_milestone = Task.objects.create(
+        project=project, name="Gate", duration=0, is_milestone=True
+    )
+    sprint.save(update_fields=["target_milestone"])
+    req = _request(sprint, owner)
+
+    with (
+        patch(target, side_effect=SoftTimeLimitExceeded()),
+        pytest.raises(SoftTimeLimitExceeded),
+    ):
+        close_sprint.run(str(req.id))
+
+    req.refresh_from_db()
+    sprint.refresh_from_db()
+    assert req.status == SprintCloseRequestStatus.FAILED
+    assert req.next_attempt_at is not None
+    assert sprint.state == SprintState.ACTIVE

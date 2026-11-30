@@ -597,3 +597,18 @@ class TestDeactivatedExportRequester:
             assert _send_invite_email(invite) is True
 
         assert send.call_count == 1
+
+
+@pytest.mark.django_db
+def test_export_ready_email_reraises_soft_time_limit(owner: object) -> None:
+    """#4421: the limit is the task's, not a mail failure."""
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    from trueppm_api.apps.workspace.tasks import _send_export_ready_email
+
+    job = WorkspaceExportJob.objects.create(requested_by=owner)
+    with (
+        patch("django.core.mail.EmailMessage.send", side_effect=SoftTimeLimitExceeded()),
+        pytest.raises(SoftTimeLimitExceeded),
+    ):
+        _send_export_ready_email(str(job.id))

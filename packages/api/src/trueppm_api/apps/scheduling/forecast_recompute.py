@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.core.cache import cache
 from django.utils import timezone
 
@@ -57,9 +58,10 @@ def _guard_key(run_id: Any) -> str:
 def notify_if_forecast_stale(project_id: Any) -> bool:
     """Fire ``forecast_recompute_requested`` if the latest run is stale and not yet signaled.
 
-    Called after a successful recalculation. Never raises: the caller is the schedule
-    recalculation task, and a failure here must not turn a good recalculation into a
-    retry. Returns whether a signal was dispatched (for tests).
+    Called after a successful recalculation. The only thing it raises is
+    ``SoftTimeLimitExceeded`` (#4421): the caller is the schedule recalculation task,
+    and any other failure here must not turn a good recalculation into a retry.
+    Returns whether a signal was dispatched (for tests).
     """
     from trueppm_api.apps.projects.models import Project
 
@@ -88,6 +90,8 @@ def notify_if_forecast_stale(project_id: Any) -> bool:
             return False
         try:
             first_time = cache.add(_guard_key(run.pk), 1, _GUARD_TTL_SECONDS)
+        except SoftTimeLimitExceeded:
+            raise
         except Exception:
             # Fail open (see module docstring): a repeat is harmless, a swallowed
             # announcement is not.
@@ -105,6 +109,8 @@ def notify_if_forecast_stale(project_id: Any) -> bool:
             plan_version_current=facts["plan_version_current"],
         )
         return True
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.exception("forecast_recompute_requested dispatch failed for %s", project_id)
         return False

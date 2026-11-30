@@ -115,6 +115,9 @@ def recalculate_schedule(
         )
         return
 
+    # Set once the results are committed and the project is stamped, so a time limit
+    # in the follow-up steps is not recorded as a failed recalculation (#4421).
+    results_saved = False
     try:
         with TaskRunTracker(
             self,
@@ -135,6 +138,7 @@ def recalculate_schedule(
         Project.objects.filter(pk=project_id).update(
             recalculated_at=timezone.now(), schedule_failed_at=None
         )
+        results_saved = True
 
         from trueppm_api.apps.scheduling.forecast_recompute import notify_if_forecast_stale
 
@@ -179,6 +183,13 @@ def recalculate_schedule(
         _mark_schedule_failed(project_id)
         return
     except SoftTimeLimitExceeded:
+        if results_saved:
+            logger.warning(
+                "recalculate_schedule: soft time limit exceeded after the results for "
+                "project %s were saved",
+                project_id,
+            )
+            raise
         logger.error(
             "recalculate_schedule: soft time limit exceeded for project %s",
             project_id,

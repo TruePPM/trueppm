@@ -479,13 +479,18 @@ def _do_drain_emails() -> None:
     # still attempts (and fails) on its own, preserving the attempt/retry count.
     try:
         connection.open()
+    except SoftTimeLimitExceeded:
+        budget.release(len(pending))  # nothing was attempted
+        raise
     except Exception:
         logger.warning("drain_notification_emails: could not open mail transport", exc_info=True)
 
     sent = 0
     failed = 0
+    attempted = 0
     try:
         for notif in pending:
+            attempted += 1
             try:
                 ok = _send_email_for_notification(
                     notif,
@@ -521,6 +526,11 @@ def _do_drain_emails() -> None:
                     update_fields["email_pending"] = False
                 Notification.objects.filter(pk=notif.pk).update(**update_fields)
                 failed += 1
+    except SoftTimeLimitExceeded:
+        # The message in flight may already have reached the relay, so it stays
+        # charged against the throttle; only the never-attempted slots go back.
+        budget.release(len(pending) - attempted)
+        raise
     finally:
         with contextlib.suppress(Exception):
             connection.close()

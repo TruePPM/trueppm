@@ -163,50 +163,58 @@ def _do_drain_invite_emails() -> None:
 
     sent = 0
     failed = 0
-    for invite in pending:
-        try:
-            ok = _send_invite_email(invite, connection=connection, from_email=from_email)
-        except SoftTimeLimitExceeded:
-            raise
-        except Exception:
-            logger.exception("drain_invite_emails: unexpected error for invite %s", invite.pk)
-            ok = False
+    attempted = 0
+    try:
+        for attempted, invite in enumerate(pending, start=1):  # noqa: B007 - read on interrupt
+            try:
+                ok = _send_invite_email(invite, connection=connection, from_email=from_email)
+            except SoftTimeLimitExceeded:
+                raise
+            except Exception:
+                logger.exception("drain_invite_emails: unexpected error for invite %s", invite.pk)
+                ok = False
 
-        if ok:
-            # Clearing email_token consumes the at-rest raw token — after a
-            # successful send only the SHA-256 hash remains (ADR-0087 §4).
-            WorkspaceInvite.objects.filter(pk=invite.pk).update(
-                email_pending=False,
-                email_sent_at=timezone.now(),
-                email_token="",
-            )
-            sent += 1
-        else:
-            from django.db.models import F
+            if ok:
+                # Clearing email_token consumes the at-rest raw token — after a
+                # successful send only the SHA-256 hash remains (ADR-0087 §4).
+                WorkspaceInvite.objects.filter(pk=invite.pk).update(
+                    email_pending=False,
+                    email_sent_at=timezone.now(),
+                    email_token="",
+                )
+                sent += 1
+            else:
+                from django.db.models import F
 
-            from .models import InviteStatus
+                from .models import InviteStatus
 
-            new_attempts = invite.email_attempts + 1
-            update_fields: dict[str, object] = {
-                "email_attempts": F("email_attempts") + 1,
-                "email_failed_at": timezone.now(),
-            }
-            if new_attempts >= EMAIL_MAX_RETRIES:
-                # Terminal failure: stop draining, clear the raw token regardless so
-                # it does not linger at rest once the send path has given up, and
-                # mark the invite FAILED so it is visibly dead (an admin re-invites).
-                # The previous code left email_token populated forever on a row that
-                # would never send — exactly the at-rest retention the hash design
-                # exists to avoid (ADR-0087 §4).
-                update_fields["email_pending"] = False
-                update_fields["email_token"] = ""
-                update_fields["status"] = InviteStatus.FAILED
-            # Only a still-PENDING row: a concurrent revoke (#4589) must not be
-            # flipped back to FAILED, which is resendable.
-            WorkspaceInvite.objects.filter(pk=invite.pk, status=InviteStatus.PENDING).update(
-                **update_fields
-            )
-            failed += 1
+                new_attempts = invite.email_attempts + 1
+                update_fields: dict[str, object] = {
+                    "email_attempts": F("email_attempts") + 1,
+                    "email_failed_at": timezone.now(),
+                }
+                if new_attempts >= EMAIL_MAX_RETRIES:
+                    # Terminal failure: stop draining, clear the raw token regardless so
+                    # it does not linger at rest once the send path has given up, and
+                    # mark the invite FAILED so it is visibly dead (an admin re-invites).
+                    # The previous code left email_token populated forever on a row that
+                    # would never send — exactly the at-rest retention the hash design
+                    # exists to avoid (ADR-0087 §4).
+                    update_fields["email_pending"] = False
+                    update_fields["email_token"] = ""
+                    update_fields["status"] = InviteStatus.FAILED
+                # Only a still-PENDING row: a concurrent revoke (#4589) must not be
+                # flipped back to FAILED, which is resendable.
+                WorkspaceInvite.objects.filter(pk=invite.pk, status=InviteStatus.PENDING).update(
+                    **update_fields
+                )
+                failed += 1
+    except SoftTimeLimitExceeded:
+        # The invite in flight may already have reached the relay, so it stays
+        # charged against the throttle; only the never-attempted slots go back.
+        # Covers the whole loop, the status writes included (#4421).
+        budget.release(len(pending) - attempted)
+        raise
 
     logger.info("drain_invite_emails: sent=%d failed=%d candidates=%d", sent, failed, len(pending))
 
@@ -419,6 +427,8 @@ def _send_export_ready_email(job_id: str) -> bool:
     # — the queued drains yield to it rather than the reverse.
     try:
         connection = resolve_email_connection()
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.warning("export ready email: mail transport unusable for job %s", job_id)
         return False
@@ -432,6 +442,8 @@ def _send_export_ready_email(job_id: str) -> bool:
     )
     try:
         msg.send(fail_silently=False)
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.warning("export ready email failed for job %s", job_id, exc_info=True)
         return False

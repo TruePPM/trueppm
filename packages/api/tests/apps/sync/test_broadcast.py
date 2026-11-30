@@ -13,6 +13,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 
 from trueppm_api.apps.sync.broadcast import (
     abroadcast_board_event,
@@ -1195,3 +1196,17 @@ def test_seed_board_event_sequences_floor_is_zero_when_identity_never_called(
         BoardEventSequence.objects.get(project=replay_project).value
         == BOARD_EVENT_SEQ_UPGRADE_OFFSET
     )
+
+
+def test_board_broadcast_deliberately_swallows_the_soft_time_limit() -> None:
+    """#4421: it runs after commit, where raising would drop later on_commit work."""
+
+    class _LimitLayer:
+        async def group_send(self, group: str, message: dict[str, Any]) -> None:
+            raise SoftTimeLimitExceeded()
+
+    with (
+        patch(_GET_LAYER, return_value=_LimitLayer()),
+        patch("trueppm_api.apps.sync.broadcast._persist_board_event", return_value=None),
+    ):
+        broadcast_board_event("p1", "task_updated", {})

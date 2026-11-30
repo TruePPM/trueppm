@@ -445,10 +445,26 @@ run falls in a later hour, so users it did not reach miss that week's digest.
 
 A repeating WARNING still means the instance has outgrown the limit: check worker
 CPU and database latency first, because a sweep that catches up only slowly is
-running late for the tail. The handlers that still swallow the time limit are
-tracked in #4421, which is not scheduled work. Receivers fired
-from a sweep's per-item writes (for example Task `post_save` receivers) can still
-absorb the signal before it reaches the sweep's guard; that is tracked in #4421.
+running late for the tail.
+
+Email drains, signal receivers fired by a task's writes, sprint close, program
+import and workflow rollback also pass the time limit up. Not every step does: a
+live-update (WebSocket) broadcast that follows a saved change logs the error and
+lets the task continue, bounded by the hard time limit. A sprint close that is
+interrupted rolls back and counts one of its retry attempts. A program import that
+is interrupted before it saves is marked failed, imports nothing and is not
+retried. Two cases leave something to check:
+
+- **Outbound mail.** An interrupted email drain does not charge a delivery attempt
+  to the message it was on, and returns the send slots it never used to the
+  per-minute budget. If the relay had already accepted that message, the next run
+  sends it again.
+- **Workflow rollback.** If the limit fires while a failed workflow is being rolled
+  back, the rollback stops and the workflow is recorded as `FAILED` and cannot be
+  restarted in place. The worker logs `compensation of workflow <id> cut off by the
+  soft time limit; not compensated: <steps>`, and the workflow history holds a
+  `compensation_interrupted` event with the same list. Nothing retries those steps,
+  so undo them by hand.
 
 ## A Celery worker wedges and never recovers (Docker Compose)
 

@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from django.core.cache import cache
 
 from trueppm_api.apps.projects.models import Calendar, Project
@@ -221,3 +222,19 @@ def test_cache_outage_fails_open(project: Project, received: list[dict[str, Any]
         result = notify_if_forecast_stale(project.pk)
     assert result is True
     assert len(received) == 1
+
+
+def test_receiver_soft_time_limit_propagates(project: Project) -> None:
+    """#4421: the never-raises guard must not swallow the task's time limit."""
+
+    def receiver(sender: Any, **kwargs: Any) -> None:
+        raise SoftTimeLimitExceeded()
+
+    _run(project, project.last_sync_version)
+    Project.objects.filter(pk=project.pk).update(last_sync_version=project.last_sync_version + 5)
+    forecast_recompute_requested.connect(receiver, weak=False)
+    try:
+        with pytest.raises(SoftTimeLimitExceeded):
+            notify_if_forecast_stale(project.pk)
+    finally:
+        forecast_recompute_requested.disconnect(receiver)

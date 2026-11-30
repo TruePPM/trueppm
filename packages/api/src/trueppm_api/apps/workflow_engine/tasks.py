@@ -115,7 +115,7 @@ def _handle_failure(
     steps: list[WorkflowStep],
     failed_index: int,
     exc: Exception,
-) -> None:
+) -> bool:
     """Saga rollback: compensate completed steps in reverse, then mark FAILED.
 
     Compensation is best-effort — a failed rollback is logged but does not stop
@@ -130,8 +130,22 @@ def _handle_failure(
     A successful compensation leaves a marker row (:func:`mark_compensated`) so
     a later ``restart_failed`` is refused even after history retention purged
     the ``step_compensated`` event.
+
+    ``SoftTimeLimitExceeded`` during a compensation stops the rollback but is
+    not raised from here (#4421): raising inside the caller's transaction would
+    undo the FAILED status, the compensation records and the DEAD mark while the
+    external side effects stay undone, and the drain would then re-run the step
+    and its compensations. Instead the workflow is finalized FAILED, the steps
+    not compensated are recorded, and ``True`` is returned so the caller raises
+    once its transaction has committed. The interrupted step is marked
+    compensated because its side effect is indeterminate, which fails closed by
+    refusing ``restart_failed``.
+
+    Returns:
+        Whether the soft time limit cut the rollback short.
     """
     context = step_context(instance)
+    interrupted = False
     for index in range(failed_index - 1, -1, -1):
         step = steps[index]
         if step.compensate is None:
@@ -141,7 +155,24 @@ def _handle_failure(
                 step.compensate(context)
                 mark_compensated(instance, step.name)
                 record_history(instance, "step_compensated", {"step": step.name, "index": index})
-        except Exception:  # TODO(#4421): also swallows SoftTimeLimitExceeded
+        except SoftTimeLimitExceeded:
+            interrupted = True
+            not_compensated = [
+                steps[i].name for i in range(index, -1, -1) if steps[i].compensate is not None
+            ]
+            logger.error(
+                "compensation of workflow %s cut off by the soft time limit; not compensated: %s",
+                instance.id,
+                ", ".join(not_compensated),
+            )
+            mark_compensated(instance, step.name)
+            record_history(
+                instance,
+                "compensation_interrupted",
+                {"step": step.name, "index": index, "not_compensated": not_compensated},
+            )
+            break
+        except Exception:
             logger.exception(
                 "compensation failed for step %s of workflow %s", step.name, instance.id
             )
@@ -152,23 +183,27 @@ def _handle_failure(
     record_history(
         instance, "workflow_failed", {"step": steps[failed_index].name, "error": str(exc)}
     )
+    return interrupted
 
 
-def _do_advance(outbox_row_id: str) -> None:
-    """Execute one workflow step. Extracted from the task body so tests can call
-    it directly without a Celery worker (the codebase convention for drains)."""
+def _advance_row(outbox_row_id: str) -> bool:
+    """Execute one workflow step.
+
+    Returns ``True`` when the soft time limit cut a saga rollback short, which
+    :func:`_do_advance` raises only after this function's transaction commits.
+    """
     try:
         row = WorkflowOutboxRow.objects.select_related("workflow").get(id=outbox_row_id)
     except WorkflowOutboxRow.DoesNotExist:
         logger.warning("advance_workflow_step: outbox row %s no longer exists", outbox_row_id)
-        return
+        return False
     # Any DEAD row is out of this delivery's hands: terminal without a clock, and
     # with one it belongs to the drain, which flips it to PENDING before it
     # dispatches a retry. A DEAD row reaching here is a stray redelivery
     # (acks_late, reject_on_worker_lost, orphan re-dispatch) and must be a no-op —
     # it once cleared the live clock and stranded the workflow RUNNING (#2994).
     if _is_terminal_row(row) or row.status == WorkflowOutboxStatus.DEAD:
-        return
+        return False
 
     # Count this entry BEFORE the atomic block, and keep it out of it: the budget
     # is the only thing bounding the drain's re-queue loop and it compares
@@ -187,10 +222,10 @@ def _do_advance(outbox_row_id: str) -> None:
         # with a live clock is left exactly as it is, clock included.
         row.refresh_from_db()
         if _is_terminal_row(row) or row.status == WorkflowOutboxStatus.DEAD:
-            return
+            return False
         if instance.status in _TERMINAL_STATUSES:
             _mark_row(row, WorkflowOutboxStatus.DONE, next_attempt_at=None)
-            return
+            return False
 
         definition: WorkflowDefinition = WORKFLOWS.get(instance.name)
         steps = definition.build_steps(instance.input)
@@ -203,7 +238,7 @@ def _do_advance(outbox_row_id: str) -> None:
                 instance.id,
             )
             _mark_row(row, WorkflowOutboxStatus.DONE, next_attempt_at=None)
-            return
+            return False
 
         step = steps[step_index]
         if instance.status != WorkflowStatus.RUNNING:
@@ -212,16 +247,19 @@ def _do_advance(outbox_row_id: str) -> None:
 
         context = step_context(instance)
         step_input = activity_context(context, [s.name for s in steps[:step_index]])
+        interrupted = False
         try:
             # Its own savepoint, so a failed attempt's partial writes roll back
             # before the retry runs; the instance lock and history survive.
             with workflow_context(str(instance.id)), transaction.atomic():
                 result = run_activity_oaoo(instance, step.name, step_input, step.activity)
+        # Deliberately includes SoftTimeLimitExceeded: a step that overran is a failed
+        # attempt, and re-raising here would roll back its retry clock and history.
         except Exception as exc:
             unfixable = isinstance(exc, NonRetryableError)
             if unfixable or row.attempt_count >= _MAX_STEP_ATTEMPTS:
                 # Terminal: roll the saga back and clear the retry clock.
-                _handle_failure(instance, steps, step_index, exc)
+                interrupted = _handle_failure(instance, steps, step_index, exc)
                 _mark_row(
                     row,
                     WorkflowOutboxStatus.DEAD,
@@ -255,7 +293,7 @@ def _do_advance(outbox_row_id: str) -> None:
                     failure_reason=WorkflowOutboxFailureReason.ERROR,
                     error_message=repr(exc)[:1000],
                 )
-            return
+            return interrupted
 
         record_history(
             instance,
@@ -282,6 +320,19 @@ def _do_advance(outbox_row_id: str) -> None:
             if result is not None:
                 results[step.name] = result
             _complete(instance, results)
+    return False
+
+
+def _do_advance(outbox_row_id: str) -> None:
+    """Execute one workflow step. Extracted from the task body so tests can call
+    it directly without a Celery worker (the codebase convention for drains).
+
+    Raises:
+        SoftTimeLimitExceeded: The limit cut a saga rollback short. Raised after
+            the FAILED state is committed, so a redelivery is a no-op.
+    """
+    if _advance_row(outbox_row_id):
+        raise SoftTimeLimitExceeded("saga compensation interrupted by the soft time limit")
 
 
 @shared_task(  # type: ignore[untyped-decorator]
