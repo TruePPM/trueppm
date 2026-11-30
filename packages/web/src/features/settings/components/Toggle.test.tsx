@@ -35,6 +35,18 @@ describe('Toggle', () => {
   });
 });
 
+describe('Toggle knob contrast (#4621)', () => {
+  it.each([
+    [true, 'bg-neutral-text-inverse'],
+    [false, 'bg-neutral-text-secondary'],
+  ])('on=%s paints a theme-aware knob, never white', (on, knob) => {
+    render(<Toggle on={on} onChange={vi.fn()} ariaLabel="Thing" />);
+    const sw = screen.getByRole('switch');
+    expect(sw.firstElementChild?.firstElementChild?.className).toContain(knob);
+    expect(sw.innerHTML).not.toContain('bg-white');
+  });
+});
+
 describe('Toggle under shell_v2 (#4800)', () => {
   afterEach(() => setFeatureFlag('shell_v2', false));
 

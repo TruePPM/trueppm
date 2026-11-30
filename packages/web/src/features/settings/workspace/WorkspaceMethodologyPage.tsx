@@ -53,7 +53,6 @@ const METHODS: Array<{
   label: string;
   tagline: string;
   accent: string;
-  accentBg: string;
   /** Selected-card wash. Theme-aware: the card's body text is a mode-aware token (#4621). */
   selectedBg: string;
   features: string[];
@@ -63,10 +62,9 @@ const METHODS: Array<{
     label: 'Agile',
     tagline: 'Sprints, story points, velocity. No baselines, no critical path.',
     // Identity accents are single-sourced (lib/identityColors); the soft
-    // accentBg washes stay local — they are per-method design values, not the
+    // selectedBg washes stay local — they are per-method design values, not the
     // shared identity hue.
     accent: IDENTITY_VIOLET,
-    accentBg: 'rgba(124,58,237,.10)',
     selectedBg: 'rgba(124,58,237,.10)',
     features: [
       'Sprint planning & retros',
@@ -80,7 +78,6 @@ const METHODS: Array<{
     label: 'Waterfall',
     tagline: 'Phases, gates, baselines, CPM. No sprints.',
     accent: IDENTITY_SAGE,
-    accentBg: '#D3ECE0',
     selectedBg: 'var(--sem-on-track-bg)',
     features: [
       'WBS → Schedule → Baseline',
@@ -94,7 +91,6 @@ const METHODS: Array<{
     label: 'Hybrid',
     tagline: 'Phases & gates at the top; sprints inside delivery phases.',
     accent: IDENTITY_AMBER,
-    accentBg: '#FFF3CD',
     selectedBg: 'var(--sem-warning-bg)',
     features: [
       'Phase gates at program level',
@@ -260,11 +256,13 @@ export function WorkspaceMethodologyPage() {
                   >
                     <div className="flex items-center justify-between mb-2">
                       <span
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-chip text-[11px] font-semibold"
-                        style={{ background: m.accentBg, color: m.accent }}
+                        data-testid="method-chip"
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-chip text-[11px] font-semibold text-neutral-text-primary"
+                        style={{ background: m.selectedBg }}
                       >
                         <span
-                          className="w-1.5 h-1.5 rounded-full bg-current opacity-60"
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{ background: m.accent }}
                           aria-hidden="true"
                         />
                         {m.label}

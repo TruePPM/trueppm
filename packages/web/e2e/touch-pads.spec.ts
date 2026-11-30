@@ -180,7 +180,7 @@ test.describe('Tap-pad measurement (#4966)', () => {
     const ctx = await browser.newContext({
       hasTouch: true,
       isMobile: true,
-      viewport: { width: 1100, height: 900 },
+      viewport: { width: 820, height: 900 },
     });
     const page = await ctx.newPage();
     await page.addInitScript(() => localStorage.setItem('trueppm.board.density', 'compact'));
@@ -198,6 +198,10 @@ test.describe('Tap-pad measurement (#4966)', () => {
     await expect(page.getByRole('button', { name: /^Busy Card, \d/ })).toBeVisible({
       timeout: 10_000,
     });
+
+    // At 820px the card's right edge starts past the viewport: scroll the board so
+    // every control can be hit-tested (`elementFromPoint` is null off screen).
+    await page.getByRole('button', { name: 'Actions for Busy Card' }).scrollIntoViewIfNeeded();
 
     // Scope: the card's own controls. The toolbar's 22px "Board view" switcher is a
     // different surface and out of this sweep.

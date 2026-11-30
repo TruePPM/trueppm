@@ -194,8 +194,11 @@ function PreferenceToggle({ pref, onChange }: ToggleProps) {
           ${pref.enabled ? 'bg-semantic-on-track' : 'bg-neutral-border'}`}
       >
         <span
-          className={`absolute w-4 h-4 rounded-full bg-white transition-transform
-            ${pref.enabled ? 'translate-x-6' : 'translate-x-1'}`}
+          className={`absolute w-4 h-4 rounded-full transition-transform ${
+            pref.enabled
+              ? 'translate-x-6 bg-neutral-text-inverse'
+              : 'translate-x-1 bg-neutral-text-secondary'
+          }`}
         />
       </span>
     </button>

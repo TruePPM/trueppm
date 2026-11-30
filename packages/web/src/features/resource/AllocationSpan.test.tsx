@@ -77,7 +77,7 @@ describe('AllocationSpan — SPAN start in tooltip/aria-label (#2677, ADR-0752)'
   });
 });
 
-describe('AllocationSpan — dark-safe label on filled variants (#4621)', () => {
+describe('AllocationSpan — dark-safe label on filled variants (#4669)', () => {
   it.each(['normal', 'partial', 'over'] as const)('%s pairs text-white with navy in dark', (v) => {
     renderSpan(v);
     const classes = screen.getByRole('button').className.split(' ');

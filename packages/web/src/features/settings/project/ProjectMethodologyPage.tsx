@@ -64,7 +64,6 @@ const METHODS: Array<{
   label: string;
   tagline: string;
   accent: string;
-  accentBg: string;
   /** Selected-card wash. Theme-aware: the card's body text is a mode-aware token (#4621). */
   selectedBg: string;
   features: string[];
@@ -74,7 +73,6 @@ const METHODS: Array<{
     label: 'Agile',
     tagline: 'Sprints, story points, velocity. No baselines, no critical path.',
     accent: '#7C3AED',
-    accentBg: 'rgba(124,58,237,.10)',
     selectedBg: 'rgba(124,58,237,.10)',
     features: ['Sprint planning & retros', 'Story points (Fibonacci)', 'Burndown & velocity'],
   },
@@ -83,7 +81,6 @@ const METHODS: Array<{
     label: 'Waterfall',
     tagline: 'Phases, gates, baselines, CPM. No sprints.',
     accent: '#3E8C6D',
-    accentBg: '#D3ECE0',
     selectedBg: 'var(--sem-on-track-bg)',
     features: [
       'WBS → Schedule → Baseline',
@@ -96,7 +93,6 @@ const METHODS: Array<{
     label: 'Hybrid',
     tagline: 'Phases & gates at top; sprints inside delivery phases.',
     accent: '#C17A10',
-    accentBg: '#FFF3CD',
     selectedBg: 'var(--sem-warning-bg)',
     features: [
       'Phase gates at program level',
@@ -526,11 +522,13 @@ export function ProjectMethodologyPage({ embedded, docsHref }: SettingsBlockProp
                   >
                     <div className="flex items-center justify-between mb-2">
                       <span
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-chip text-[11px] font-semibold"
-                        style={{ background: m.accentBg, color: m.accent }}
+                        data-testid="method-chip"
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-chip text-[11px] font-semibold text-neutral-text-primary"
+                        style={{ background: m.selectedBg }}
                       >
                         <span
-                          className="w-1.5 h-1.5 rounded-full bg-current opacity-60"
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{ background: m.accent }}
                           aria-hidden="true"
                         />
                         {m.label}
