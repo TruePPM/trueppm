@@ -33,7 +33,7 @@ guard against a typo itself:
 No strict mode that rejects unknown parameters ships today. If one is added it
 will be linked here and announced in the changelog.
 
-## Shape 1 — field validation errors (no refusal `code`)
+## Shape 1 — field validation errors
 
 Serializer validation failures return a map of **field name → list of messages**,
 with the HTTP status `400`:
@@ -45,9 +45,10 @@ with the HTTP status `400`:
 }
 ```
 
-There is **no refusal `code`** in this shape, and the individual messages are not
-stable. Internally these errors do carry a code, but Django REST Framework
-serializes each one to its message string alone, so it never reaches the wire.
+Ordinary validation errors carry **no refusal `code`**, and the individual messages are not
+stable. Django REST Framework keeps a code for each internally but renders only the message.
+The exceptions are the named
+[refusals that keep their field-keyed body](#refusals-that-keep-their-field-keyed-body).
 
 A `code` key can still appear here — but as a *field name*, not as the envelope's
 machine code. See [When a field is named `code`](#when-a-field-is-named-code).
@@ -379,6 +380,63 @@ have touched) and `max` (the cap), so a client can say how far over the limit it
 is without parsing the sentence in `detail`. Both are **strings**, not numbers —
 DRF renders a validation detail through `ErrorDetail`, a `str` subclass.
 
+### Refusals that keep their field-keyed body
+
+:::note[Ships in 0.5]
+The codes in this section reach the response body from 0.5. In 0.4 these refusals carry only their message, with no `code` key (`child_of_milestone` is carried by the restructure operations only).
+:::
+
+These refusals keep the body they would otherwise have (`detail`, `non_field_errors`, or the
+refused field's name) and gain a `code` key beside it:
+
+```json
+{"status": "Phase status is rolled up from its children and cannot be set directly.", "code": "phase_status_rollup_locked"}
+```
+
+Only `code` is new, so **do not treat every key of a `400` body as a field name**: a string
+under `code` is the refusal code (see [When a field is named `code`](#when-a-field-is-named-code)).
+When one request trips several of these, `code` names the first.
+
+| Code | Status | Meaning |
+|------|--------|---------|
+| `attachment_too_large` | `400` | The file is over the size limit |
+| `attachment_unsupported_mime` | `415` | The file type is not on the allow-list |
+| `attachment_content_mismatch` | `415` | The file's bytes contradict its declared type |
+| `attachment_unsupported_scheme` | `400` | An external link is not `http` or `https` |
+| `attachment_file_xor_url` | `400` | Send a file or an `external_url`, not both and not neither |
+| `attachment_count_cap` | `400` | The task has the maximum number of attachments |
+| `comment_body_too_long` | `400` | The comment is over the length limit |
+| `comment_reply_depth` | `400` | Replies cannot be replied to |
+| `comment_edit_window_closed` | `400` | The window for editing the comment has closed |
+| `comment_count_cap` | `400` | The task has the maximum number of comments |
+| `mention_resolution_failed` | `400` | An @mention could not be resolved (`skipped_users`, `skipped_groups`) |
+| `reaction_unsupported_emoji` | `400` | The reaction emoji is not supported |
+| `note_body_too_long` | `400` | The note is over the length limit |
+| `note_edit_window_closed` | `400` | The window for editing the note has closed |
+| `note_count_cap` | `400` | The task has the maximum number of notes |
+| `signed_url_external` | `400` | The attachment is an external link and needs no signed URL |
+| `signed_url_invalid_ttl` | `400` | `ttl` is not an integer |
+| `signed_url_ttl_out_of_range` | `400` | `ttl` is outside the permitted range |
+| `signed_url_backend_unsupported` | `501` | The storage backend cannot sign URLs |
+| `sync_id_collision` | `409` | A client-generated task id already exists in another project; regenerate it and re-upload |
+| `milestone_signal_conflict` | `400` | `is_milestone` and `delivery_mode` disagree |
+| `milestone_targeted_by_sprint` | `400` | The milestone flag cannot be removed while a sprint targets it |
+| `subtask_on_phase` | `400` | A phase cannot take subtasks |
+| `summary_rollup_locked` | `400` | A summary task's percent complete is computed |
+| `phase_status_rollup_locked` | `400` | A phase's status is computed |
+| `phase_estimate_rollup_locked` | `400` | A phase's estimates are computed |
+| `assignee_on_phase` | `400` | A phase cannot be assigned |
+| `phase_in_sprint_forbidden` | `400` | A phase cannot be placed in a sprint |
+| `time_log_on_phase` | `400` | Time cannot be logged against a phase. From 0.5, starting a timer answers this as an object (`detail` and `code`) where 0.4 answered a bare array |
+| `invalid_three_point_estimate` | `400` | The three-point estimates are out of order |
+| `actual_dates_out_of_order` | `400` | The actual finish is before the actual start |
+| `actual_date_in_future` | `400` | An actual date is in the future |
+| `actual_date_outside_span` | `400` | An actual date is outside the permitted project span |
+| `actual_finish_requires_signoff` | `400` | An actual finish needs a status that has been signed off |
+| `commitment_slip_reason_required` | `400` | A `slip_reason` is required to move committed work |
+
+A bulk endpoint that reports refusals per row keeps its own closed set of row codes.
+
 ### 403 — refused by policy
 
 The ownership refusals below carry `code`. A caller whose **role** is refused before
@@ -636,7 +694,7 @@ Ships in 0.5. A date write (`planned_start`, `duration` or `planned_finish`) tha
 
 While a slip is pending, the task read will report it in `pending_commitment_slip` (`scope_change_id`, `sprint_id`, `proposed_start`, `proposed_finish`, `batch_id`, `reason`; `null` otherwise). When more than one requester has one pending, the task read reports the newest, and `GET /api/v1/sprints/{id}/scope-changes/` lists them all with `summary.pending_slip_count`.
 
-The bulk task endpoint will report the same code on the rejected row, and the sync push will report it as an entry in `conflicts.tasks`; keep the local edit pending. `structure_role` (`work` or `container`) is on the `409` and the sync entry, not the bulk row. A caller who *can* accept scope changes and sends no `slip_reason` will get a field error keyed `slip_reason` (shape 1, no `code`).
+The bulk task endpoint will report the same code on the rejected row, and the sync push will report it as an entry in `conflicts.tasks`; keep the local edit pending. `structure_role` (`work` or `container`) is on the `409` and the sync entry, not the bulk row. A caller who *can* accept scope changes and sends no `slip_reason` will get a field error keyed `slip_reason`, with `code: "commitment_slip_reason_required"` beside it.
 
 ### 409 — timesheet review
 
@@ -684,41 +742,6 @@ bare `413`, which carries no `code`. The per-route ceilings ship in 0.5; see
 The **general** rate limiter is different: it returns a bare `detail` with **no
 `code`**, plus a `Retry-After` header. See
 [rate limiting](/api/reference/#rate-limiting).
-
-## Codes that exist in code but not on the wire
-
-The codes on this page are the complete set that a client can actually branch
-on. A separate, larger family of `code="..."` values exists **only** as an
-internal annotation on a Django REST Framework `ErrorDetail` object — the task
-comment, attachment, note and reaction *validation* refusals (size, MIME type,
-reply depth, edit window, count caps; the six ownership refusals in the
-[403 table](#403--refused-by-policy) above are the exception, having been rebuilt
-as real body keys), signed download URLs, the sync id-collision conflict, and the phase-rollup-lock family
-(`summary_rollup_locked`, `phase_status_rollup_locked`,
-`phase_estimate_rollup_locked`, `assignee_on_phase`, `time_log_on_phase`,
-`phase_in_sprint_forbidden`, `subtask_on_phase`) all pass a `code` keyword when
-raising a `ValidationError` or a custom `APIException`.
-
-**That `code` never reaches the response body.** Verified by invoking DRF's own
-`exception_handler` against the exact raise sites: when `detail` is a plain
-string (or a dict whose value is a string), `code` stays attached to the
-`ErrorDetail` string subclass as a Python-side attribute — DRF's JSON encoder
-renders an `ErrorDetail` as its plain string, so the wire body is just
-`{"detail": "..."}` (or a field-keyed message, for the phase-rollup family),
-with no sibling `code` key at all. This is a different code path from every
-structured code on this page, which is built as a literal
-`Response({"code": "...", "detail": "...", ...}, status=...)` — a real dict
-with `code` as its own key.
-
-**Do not rely on any of the codes named above as a wire contract.** They read
-like the structured codes elsewhere on this page, but a client that
-`if error.code === "attachment_too_large"` will never match — only the
-`detail` prose changes, and this page tells you elsewhere never to match on
-that. Whether this is a bug (the raise sites should build a flat body like the
-rest of Shape 2) or intentional (these were meant to stay internal) is an open
-question, tracked in
-[issue #2550](https://gitlab.com/trueppm/trueppm/-/issues/2550) — not resolved
-here.
 
 ## SSO error codes
 

@@ -65,6 +65,14 @@ export function extractValidationMessage(error: unknown, fallback: string): stri
 }
 
 /**
+ * True for the envelope's machine `code` (a string), which sits beside field errors
+ * and is not one. A *field* named `code` carries a list, so it still reads as a field.
+ */
+export function isRefusalCode(key: string, value: unknown): boolean {
+  return key === 'code' && typeof value === 'string';
+}
+
+/**
  * Read DRF *field-level* validation errors out of a 400 body as a
  * `{ field: message }` map (first message per field), so a form can highlight
  * the offending inputs (`aria-invalid` + an inline `role="alert"` message,
@@ -86,7 +94,7 @@ export function extractFieldErrors(error: unknown): Record<string, string> {
   const data: unknown = error.response?.data;
   if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
   for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
-    if (key === 'detail' || key === 'non_field_errors') continue;
+    if (key === 'detail' || key === 'non_field_errors' || isRefusalCode(key, value)) continue;
     const message = firstString(value);
     if (message) out[key] = message;
   }
@@ -126,6 +134,7 @@ export function formatDrfErrorSummary(error: Error, fallback: string): string {
     if (typeof record.detail === 'string') return record.detail;
     const messages: string[] = [];
     for (const [key, val] of Object.entries(record)) {
+      if (isRefusalCode(key, val)) continue;
       if (Array.isArray(val)) messages.push(`${key}: ${val.join(', ')}`);
       else if (typeof val === 'string') messages.push(`${key}: ${val}`);
     }

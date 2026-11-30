@@ -95,6 +95,7 @@ def test_start_timer_on_phase_rejected(
     Task.objects.create(project=project, name="Work", duration=5, wbs_path="1.1")
     r = client.post("/api/v1/me/timer/start", {"task": str(phase.pk)}, format="json")
     assert r.status_code == 400
+    assert r.json()["code"] == "time_log_on_phase"
 
 
 @pytest.mark.django_db

@@ -81,12 +81,12 @@ phase instead; the phase rolls both up automatically. This is enforced in the
 API itself, so an MCP client or any other direct caller is refused identically
 to the UI.
 
-Each refusal above also carries a stable internal code
-(`phase_status_rollup_locked`, `phase_estimate_rollup_locked`,
-`assignee_on_phase`, `time_log_on_phase`, `subtask_on_phase`) — but **don't
-branch a client on it**. Per the [error reference](/api/errors/#codes-that-exist-in-code-but-not-on-the-wire),
-this whole family never reaches the response body as a `code` key; only the
-field-keyed message above does. Match on the field name, not the code.
+Each refusal above also carries a stable code (`phase_status_rollup_locked`,
+`phase_estimate_rollup_locked`, `assignee_on_phase`, `time_log_on_phase`,
+`subtask_on_phase`). From 0.5 it will be a `code` key beside the field-keyed
+message, as listed in the
+[error reference](/api/errors/#refusals-that-keep-their-field-keyed-body). In 0.4
+only the message reaches the response, so match on the field name there.
 
 ### Adding a phase
 

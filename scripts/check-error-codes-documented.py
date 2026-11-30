@@ -59,10 +59,9 @@ false positives during development and is why the match is this narrow.
   one that actually needs it to avoid flagging unrelated `code` fields).
 
 The allowlist (``scripts/error-code-internal-allowlist.txt``) is for codes that
-are real emission sites but never reach a response body — mostly the `code=`
-keyword passed to a bare ``ValidationError``/``APIException`` raise, which DRF
-collapses to a plain string (errors.md's "Codes that exist in code but not on
-the wire" section, issue #2550). It is not a waiver for an integrator-facing
+are real emission sites but never reach a response body: a `code=` keyword on a
+``ValidationError``/``APIException`` raise that is not in
+``core/exception_handlers.WIRE_REFUSAL_CODES`` (#2550). It is not a waiver for an integrator-facing
 code; a new ``Response({"code": ..., "detail": ...})`` site belongs on
 errors.md, not in the allowlist, and this script cannot tell the difference —
 a human triaging the first failing run has to.
