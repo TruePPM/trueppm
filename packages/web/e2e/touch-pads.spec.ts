@@ -68,7 +68,9 @@ async function centreHitsItself(_page: Page, other: Locator): Promise<string | n
     const h = document.elementFromPoint(x, y);
     if (!!h && (h === el || el.contains(h))) return null;
     const d = (n: Element | null) =>
-      n ? `${n.tagName.toLowerCase()}[${n.getAttribute('aria-label') ?? n.textContent?.slice(0, 20)}]` : 'null';
+      n
+        ? `${n.tagName.toLowerCase()}[${n.getAttribute('aria-label') ?? n.textContent?.slice(0, 20)}]`
+        : 'null';
     return `${d(el)} swallowed by ${d(h)} (${(h as HTMLElement | null)?.className?.toString().slice(0, 80)})`;
   });
 }
@@ -118,7 +120,13 @@ async function boot(page: Page, tasks: unknown[]) {
   await setupCatchAll(page);
   await setupApiMocks(page, {
     projects: [
-      { id: PROJECT_ID, name: 'Touch pads', description: '', start_date: '2026-01-01', calendar: 'default' },
+      {
+        id: PROJECT_ID,
+        name: 'Touch pads',
+        description: '',
+        start_date: '2026-01-01',
+        calendar: 'default',
+      },
     ],
     projectId: PROJECT_ID,
     tasks: tasks as never,
@@ -129,14 +137,18 @@ async function boot(page: Page, tasks: unknown[]) {
 }
 
 test.describe('Tap-pad measurement (#4966)', () => {
-  test('board "+N more" peek trigger meets 44px and does not swallow neighbors', async ({ page }) => {
+  test('board "+N more" peek trigger meets 44px and does not swallow neighbors', async ({
+    page,
+  }) => {
     const rich = Object.fromEntries(FIELDS.map((f, i) => [f.id, `value ${i}`]));
     await boot(page, [
       task('t-1', 'Rich Card', '1', { custom_fields: rich }),
       task('t-2', 'Second Card', '2', { custom_fields: rich }),
     ]);
     await page.goto(`/projects/${PROJECT_ID}/board`);
-    await expect(page.getByRole('button', { name: /^Rich Card, \d/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: /^Rich Card, \d/ })).toBeVisible({
+      timeout: 10_000,
+    });
 
     const trigger = page.getByRole('button', { name: /more custom fields?/ }).first();
     await expect(trigger).toBeVisible();
@@ -152,7 +164,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
     const n = await others.count();
     for (let i = 0; i < n; i++) {
       const o = others.nth(i);
-      if ((await o.getAttribute('aria-label')) === (await trigger.getAttribute('aria-label'))) continue;
+      if ((await o.getAttribute('aria-label')) === (await trigger.getAttribute('aria-label')))
+        continue;
       expect(await centreHitsItself(page, o), `control #${i}`).toBeNull();
     }
   });
@@ -164,7 +177,11 @@ test.describe('Tap-pad measurement (#4966)', () => {
     // and risk chips and the `···` menu sit side by side, each with its own
     // ≥44px pad (#4966 item 3). A hit in an overlap goes to the later-painted
     // pad, so the check is: every control's CENTRE resolves to itself.
-    const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 900 } });
+    const ctx = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 820, height: 900 },
+    });
     const page = await ctx.newPage();
     await page.addInitScript(() => localStorage.setItem('trueppm.board.density', 'compact'));
     const busy = Object.fromEntries(FIELDS.map((f, i) => [f.id, `value ${i}`]));
@@ -178,7 +195,13 @@ test.describe('Tap-pad measurement (#4966)', () => {
       }),
     ]);
     await page.goto(`/projects/${PROJECT_ID}/board`);
-    await expect(page.getByRole('button', { name: /^Busy Card, \d/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: /^Busy Card, \d/ })).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // At 820px the card's right edge starts past the viewport: scroll the board so
+    // every control can be hit-tested (`elementFromPoint` is null off screen).
+    await page.getByRole('button', { name: 'Actions for Busy Card' }).scrollIntoViewIfNeeded();
 
     // Scope: the card's own controls. The toolbar's 22px "Board view" switcher is a
     // different surface and out of this sweep.
@@ -198,10 +221,101 @@ test.describe('Tap-pad measurement (#4966)', () => {
       expect(m.width, `${label} ${JSON.stringify(m)}`).toBeGreaterThanOrEqual(24);
       expect(m.height, `${label} ${JSON.stringify(m)}`).toBeGreaterThanOrEqual(24);
     }
+
+    // Centres alone miss an edge overlap: side-by-side pads must be disjoint, or
+    // the later-painted trigger takes the tap (web-rule 481).
+    const spans: { label: string; from: number; to: number; y: number }[] = [];
+    // The `···` menu is a sibling of the chip row, so it is added by name.
+    const menu = page.getByRole('button', { name: 'Actions for Busy Card' });
+    const padded = [...(await controls.all()), menu];
+    for (const [i, c] of padded.entries()) {
+      const label = (await c.getAttribute('aria-label')) ?? `#${i}`;
+      if (/^Busy Card, \d/.test(label)) continue;
+      const pad = await c.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const b = getComputedStyle(el, '::before');
+        if (b.content === 'none') return null;
+        const border = Number.parseFloat(getComputedStyle(el).borderLeftWidth) || 0;
+        // `left`/`right` resolve against the padding box.
+        return {
+          from: r.left + border + Number.parseFloat(b.left),
+          to: r.right - border - Number.parseFloat(b.right),
+          y: r.top,
+        };
+      });
+      if (pad) spans.push({ label, ...pad });
+    }
+    expect(spans.length, 'the card must render several padded triggers').toBeGreaterThan(1);
+    // The menu must be on screen to be hit-tested, and own its whole box: no
+    // neighbor's pad may reach into it from the left.
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    expect(await centreHitsItself(page, menu)).toBeNull();
+    expect(spans.map((s) => s.label)).toContain('Actions for Busy Card');
+    const owned = await measure(menu);
+    expect(owned.width, JSON.stringify(owned)).toBeGreaterThanOrEqual(24);
+    expect(owned.height, JSON.stringify(owned)).toBeGreaterThanOrEqual(24);
+    const leftEdgeIsMine = await menu.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + 1, r.top + r.height / 2);
+      return !!hit && el.contains(hit);
+    });
+    expect(leftEdgeIsMine).toBe(true);
+    spans.sort((x, y) => x.from - y.from);
+    for (let i = 1; i < spans.length; i++) {
+      expect(
+        spans[i].from,
+        `${spans[i - 1].label} overlaps ${spans[i].label} ${JSON.stringify(spans)}`,
+      ).toBeGreaterThanOrEqual(spans[i - 1].to);
+    }
     await ctx.close();
   });
 
-  test('schedule task-ceiling banner dismiss: >=24px target, pad stays inside the banner', async ({ page }) => {
+  test('board lane controls: 44px tall pads that do not overlap', async ({ page }) => {
+    // The negative-inset pads these replaced measured 36-42px: an inset box is
+    // `size - 2*border + 2*inset` (web-rule 330).
+    await boot(page, [
+      task('p-1', 'Phase One', '1', { is_summary: true }),
+      task('t-1', 'Child Card', '1.1', { parent_id: 'p-1' }),
+    ]);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    await expect(page.getByRole('button', { name: /^Child Card, \d/ })).toBeVisible({
+      timeout: 10_000,
+    });
+
+    const check = async (control: Locator, minWidth = 43) => {
+      await expect(control).toBeVisible();
+      const m = await measure(control);
+      const name = (await control.getAttribute('aria-label')) ?? '';
+      // 1px tolerance: a pad centred on a half pixel resolves 43 or 44.
+      expect(m.width, `${name} ${JSON.stringify(m)}`).toBeGreaterThanOrEqual(minWidth);
+      expect(m.height, `${name} ${JSON.stringify(m)}`).toBeGreaterThanOrEqual(43);
+    };
+    // The chevron sits ~11px inside the lane header cell, which clips the left side
+    // of its pad: 36px wide is what the layout allows (>= the 24px AA floor).
+    await check(page.getByRole('button', { name: 'Collapse Phase One' }), 36);
+    // Add-task and focus are 22px boxes 8px apart: each pad takes half the gap
+    // (30x44, web-rule 481). Full-width pads let the later one take the earlier's edge.
+    await check(page.getByRole('button', { name: 'Focus on Phase One' }), 29);
+    const add = page.getByRole('button', { name: /^Add .* to Phase One/ });
+    await check(add, 29);
+    await add.click();
+    await check(page.getByRole('button', { name: 'Stop adding to Phase One' }));
+  });
+
+  test('backlog rail collapse control measures a 44px target', async ({ page }) => {
+    await boot(page, [task('b-1', 'Parked Card', '1', { status: 'BACKLOG' })]);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    const collapse = page.getByRole('button', { name: 'Collapse backlog rail' });
+    await expect(collapse).toBeVisible({ timeout: 10_000 });
+    const m = await measure(collapse);
+    // 1px tolerance: a pad centred on a half pixel resolves 43 or 44.
+    expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+    expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+  });
+
+  test('schedule task-ceiling banner dismiss: >=24px target, pad stays inside the banner', async ({
+    page,
+  }) => {
     // Past the 1,000-task ceiling so the banner renders (#3388).
     const many = Array.from({ length: 1005 }, (_, i) => task(`c-${i}`, `Task ${i}`, `${i + 1}`));
     await boot(page, many);

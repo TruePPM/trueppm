@@ -73,7 +73,7 @@ describe('LaneMeta', () => {
     render(<LaneMeta {...BASE_PROPS} onAddTask={vi.fn()} />);
     const cls = screen.getByRole('button', { name: 'Add task to Engineering' }).className;
     expect(cls).toContain('relative');
-    expect(cls).toContain("before:inset-[-11px]");
+    expect(cls).toContain('before:h-11');
   });
 
   // #324: assignee-grouped lanes pass no onAddTask — a lane id there is a

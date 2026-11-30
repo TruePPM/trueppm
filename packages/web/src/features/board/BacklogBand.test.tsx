@@ -154,7 +154,7 @@ describe('BacklogBand (rail)', () => {
     renderBand({ tasks: [makeTask({ name: 'Card A' })] });
     const cls = screen.getByRole('button', { name: 'Collapse backlog rail' }).className;
     expect(cls).toContain('relative');
-    expect(cls).toContain("before:inset-[-10px]");
+    expect(cls).toContain('before:h-11');
   });
 
   it('collapses to the 44px vertical strip and hides cards', () => {
@@ -406,7 +406,7 @@ describe('BacklogBand (rail)', () => {
     // invisible before-pad so its touch target reaches 44px.
     const clearCls = screen.getByRole('button', { name: 'Clear backlog search' }).className;
     expect(clearCls).toContain('relative');
-    expect(clearCls).toContain("before:inset-[-14px]");
+    expect(clearCls).toContain('before:inset-[-14px]');
 
     fireEvent.click(screen.getByRole('button', { name: /Clear search/i }));
     expect(screen.getByText('Login rework')).toBeInTheDocument();
@@ -429,7 +429,7 @@ describe('BacklogBand (rail)', () => {
       />,
     );
     const cls = screen.getByRole('button', { name: 'Actions for Spike auth flow' }).className;
-    expect(cls).toContain("before:inset-[-10px]");
+    expect(cls).toContain('before:inset-[-10px]');
   });
 
   it('renders a ⌘K handoff button that opens the command palette', () => {

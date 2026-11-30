@@ -79,6 +79,7 @@ These rules are enforced at review time. Violations block merge.
 428. **A persistent mode-indicator bar that never changes during a session carries no `aria-live` — use `<aside aria-label="…">` for findability instead, keep responsive copy in ONE text node, and render nothing while the mode is unresolved.** → [rule](../../docs/design/invariants/428-a-persistent-mode-indicator-that-never-changes.md)
 429. **A permanently-mounted live region must stay in the accessibility tree while it is empty — `empty:sr-only`, never `empty:hidden`; and responsive copy hidden with `hidden md:inline` is hidden from assistive technology too, so a sentence that must be complete at every width uses `sr-only md:not-sr-only`.** → [rule](../../docs/design/invariants/429-a-permanently-mounted-live-region-must-stay-in-the-tree.md)
 435. **`--neutral-text-disabled` now clears 4.5:1 on every surface, in both themes; it is no longer AA-exempt** — supersedes rules 87 and 169. → [rule](../../docs/design/invariants/435-neutral-text-disabled-now-clears-4-5-1-on-every-surface.md)
+481. **Side-by-side touch pads never overlap: in a row of adjacent icon triggers, bound each pad's width to its share of the gap (keep the 44px height), because the later-painted pad takes every tap in an overlap.** → [rule](../../docs/design/invariants/481-side-by-side-touch-pads-never-overlap.md)
 
 ## Color and tokens
 

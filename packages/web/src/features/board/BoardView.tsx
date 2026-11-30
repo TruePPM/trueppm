@@ -979,7 +979,7 @@ function LaneCollapseToggle({
       title={collapsed ? 'Expand lane  ]' : 'Collapse lane  ['}
       className="relative flex-shrink-0 text-neutral-text-secondary text-xs select-none
         focus:ring-2 focus:ring-brand-primary focus:outline-none rounded-control
-        before:absolute before:inset-[-15px] before:content-['']"
+        before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']"
       aria-expanded={!collapsed}
       aria-controls={`phase-${phaseId}-content`}
       aria-label={collapsed ? `Expand ${phaseName}` : `Collapse ${phaseName}`}
@@ -1021,7 +1021,7 @@ function LaneFocusToggle({
           ? 'border-brand-primary bg-brand-primary/10 text-brand-primary'
           : 'border-neutral-border bg-neutral-surface text-neutral-text-secondary hover:border-brand-primary/50 hover:text-brand-primary',
         'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
-        "before:absolute before:inset-[-11px] before:content-['']",
+        "before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-[30px] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']",
       ].join(' ')}
     >
       <svg

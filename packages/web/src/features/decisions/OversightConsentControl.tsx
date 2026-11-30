@@ -43,8 +43,10 @@ export function OversightConsentControl({ projectId }: { projectId: string }) {
       >
         <span
           aria-hidden="true"
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
-            on ? 'translate-x-5' : 'translate-x-0.5'
+          className={`absolute top-0.5 h-5 w-5 rounded-full transition-transform ${
+            on
+              ? 'translate-x-5 bg-neutral-text-inverse'
+              : 'translate-x-0.5 bg-neutral-text-secondary'
           }`}
         />
       </button>

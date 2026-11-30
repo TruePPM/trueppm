@@ -129,6 +129,24 @@ describe('SprintBacklogTable', () => {
     expect(onAddTask).toHaveBeenCalledOnce();
   });
 
+  it('gives the sprint remove button a 44px mobile tap pad (#4966)', () => {
+    renderWithRouter(
+      <SprintBacklogTable
+        projectId="proj-1"
+        sprintId="sp-1"
+        tasks={[task({ id: '1', name: 'Spike', status: 'NOT_STARTED' })]}
+        onRemoveTask={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole('button', { name: /^Remove Spike from/ });
+    const classes = button.className.split(/\s+/);
+    expect(classes).toContain('max-md:before:h-11');
+    expect(classes).toContain('max-md:before:w-11');
+    // A 16px button plus 14px cell padding is what keeps the centred pad inside the table.
+    expect(classes).toContain('max-md:w-4');
+    expect(button.closest('td')?.className).toContain('max-md:pr-[14px]');
+  });
+
   it('shows + Add task button in empty state when onAddTask is provided', () => {
     renderWithRouter(
       <SprintBacklogTable projectId="proj-1" sprintId="sp-1" tasks={[]} onAddTask={vi.fn()} />,

@@ -38,7 +38,7 @@ export const INPUT_BASE =
 /** Primary (brand-fill) button. */
 export const BTN_PRIMARY =
   'inline-flex h-9 items-center justify-center gap-1.5 rounded-control bg-brand-primary px-3 text-xs font-medium ' +
-  'text-white hover:bg-brand-primary-dark disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed ' +
+  'text-white dark:text-navy-900 hover:bg-brand-primary-dark disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary dark:disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed ' +
   FOCUS_RING;
 
 /** Secondary (outline) button. */

@@ -114,7 +114,15 @@ export function CardCompactBody({
 
   return (
     <>
-      <div className="pl-2.5 pr-8 py-2 flex items-center gap-1 min-w-0">
+      {/* On a coarse pointer the chips become peek buttons, each with a ≥44px-tall
+          pad; side by side their pads overlapped and the later-painted one took
+          the tap. Bound each pad's width to half the gap (web-rule 481, #4966). The
+          extra right padding keeps the last pad off the `···` menu's. */}
+      <div
+        className={`pl-2.5 py-2 flex items-center min-w-0 ${
+          coarsePointer ? 'pr-9 gap-2 [&_button]:before:!inset-x-[-4px]' : 'pr-8 gap-1'
+        }`}
+      >
         {laneCrumb && (
           <span
             className="text-xs text-neutral-text-secondary shrink min-w-0 max-w-[40%] truncate"

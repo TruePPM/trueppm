@@ -96,7 +96,7 @@ export function LaneComposeField({
           className="relative inline-flex shrink-0 items-center justify-center rounded-control
             text-neutral-text-secondary hover:text-neutral-text-primary focus:outline-none
             focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
-            before:absolute before:inset-[-8px] before:content-['']"
+            before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']"
           style={{ width: 20, height: 20 }}
         >
           <span aria-hidden="true">×</span>

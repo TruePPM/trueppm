@@ -30,6 +30,7 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import type { IterationLabelForms } from '@/lib/iterationLabel';
 import { formatShortDate } from './sprintMath';
+import { RadioDot } from '@/features/settings/components/RadioDot';
 
 /**
  * DA-02 — Promote a sprint commitment to a schedule milestone (ADR-0106 §2).
@@ -809,13 +810,7 @@ function BindModeBody({
                       : 'border-neutral-border bg-neutral-surface hover:bg-neutral-surface-sunken'
                   }`}
               >
-                <span
-                  aria-hidden="true"
-                  className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border
-                    ${on ? 'border-brand-primary bg-brand-primary' : 'border-neutral-border'}`}
-                >
-                  {on && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
-                </span>
+                <RadioDot checked={on} />
                 <span className="flex items-center gap-1.5 shrink-0 text-brand-primary">
                   <FlagIcon className="h-3.5 w-3.5" />
                 </span>

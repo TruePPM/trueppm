@@ -79,9 +79,12 @@ export function Toggle({
             : 'bg-neutral-surface-sunken border-neutral-border',
         ].join(' ')}
       >
+        {/* State-dependent knob: `brand-primary` flips light in dark (white measures
+            2.3:1 there), and the inverse token vanishes on the sunken OFF track. */}
         <span
           className={[
-            'absolute top-[2px] rounded-full bg-white transition-[left] duration-150',
+            'absolute top-[2px] rounded-full transition-[left] duration-150',
+            on ? 'bg-neutral-text-inverse' : 'bg-neutral-text-secondary',
             v2 ? 'w-4 h-4' : 'w-3 h-3',
             on ? (v2 ? 'left-[18px]' : 'left-[14px]') : 'left-[2px]',
           ].join(' ')}

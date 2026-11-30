@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
+import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import type { Task, TaskStatus } from '@/types';
 import type { BoardCardColumn, BoardCardScopeActions } from './types';
 
@@ -14,6 +15,8 @@ interface CardOverflowMenuProps {
   scopeActions?: BoardCardScopeActions;
   /** Iteration vocabulary for the reject label ("Reject from sprint"). */
   iterationLabel: string;
+  /** Compact density: on a coarse pointer, keep the tap pad off the chip row (web-rule 481). */
+  boundPadLeft?: boolean;
 }
 
 /**
@@ -37,7 +40,9 @@ export function CardOverflowMenu({
   isPending,
   scopeActions,
   iterationLabel,
+  boundPadLeft,
 }: CardOverflowMenuProps) {
+  const coarsePointer = useIsCoarsePointer();
   const [menuOpen, setMenuOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   // issue 838: roving-focus keyboard nav for the overflow menu + submenu.
@@ -119,10 +124,10 @@ export function CardOverflowMenu({
           setMenuOpen(!menuOpen);
           setMoveOpen(false);
         }}
-        className="relative before:absolute before:inset-[-10px] before:content-[''] w-6 h-6 flex items-center justify-center rounded-control text-neutral-text-secondary
+        className={`relative before:absolute before:inset-[-10px] before:content-[''] w-6 h-6 flex items-center justify-center rounded-control text-neutral-text-secondary
           hover:bg-neutral-surface-raised opacity-0 group-hover:opacity-100 max-md:opacity-100
           focus:opacity-100 focus:ring-2 focus:ring-brand-primary
-          focus:ring-offset-1"
+          focus:ring-offset-1 ${boundPadLeft && coarsePointer ? 'before:!left-0' : ''}`}
         aria-label={`Actions for ${task.name}`}
         aria-haspopup="menu"
         aria-expanded={menuOpen}

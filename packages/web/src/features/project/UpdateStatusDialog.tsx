@@ -171,7 +171,7 @@ export function UpdateStatusDialog({
               disabled={!canSave}
               onClick={() => void handleSave()}
               className={[
-                'h-8 rounded border-none px-3 text-[13px] font-medium text-white transition-opacity',
+                'h-8 rounded border-none px-3 text-[13px] font-medium text-white dark:text-navy-900 transition-opacity',
                 'bg-brand-primary hover:bg-brand-primary-dark',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-primary',
                 'disabled:cursor-not-allowed disabled:opacity-50',

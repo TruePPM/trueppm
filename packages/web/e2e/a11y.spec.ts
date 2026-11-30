@@ -591,6 +591,30 @@ test.describe('accessibility @a11y — routes', () => {
     await expectNoA11yViolations(page, testInfo, { gateModerate: true });
   });
 
+  // #4669: axe `color-contrast` is theme-sensitive, and every route scan above is
+  // light-only. These re-scan the surfaces that carry filled semantic/brand
+  // controls with the dark palette applied. The dark Settings scans that #4669
+  // asks for are still open: `text-brand-primary` on `bg-brand-primary-light`
+  // chips measures 3.49:1 there, pending a token decision.
+  for (const [name, path, ready] of [
+    ['Schedule', 'schedule', { role: 'treegrid', name: 'Item list' }],
+    ['Board', 'board', { role: 'button', name: /^Technical Design, \d/ }],
+  ] as const) {
+    test(`project ${name} in dark mode has no critical/serious WCAG violations`, async ({
+      page,
+    }, testInfo) => {
+      await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(`/projects/${PROJECT_ID}/${path}`);
+      await expect(page.getByRole(ready.role, { name: ready.name }).first()).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(page.locator('html')).toHaveClass(/dark/);
+
+      await expectNoA11yViolations(page, testInfo, { gateModerate: true });
+    });
+  }
+
   test('CreateMenu popover (Schedule) has no critical/serious WCAG violations', async ({
     page,
   }, testInfo) => {

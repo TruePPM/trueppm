@@ -37,9 +37,9 @@ const VARIANT_BG: Record<SpanVariant, string> = {
 };
 
 const VARIANT_TEXT: Record<SpanVariant, string> = {
-  normal: 'text-white',
-  partial: 'text-white',
-  over: 'text-white',
+  normal: 'text-white dark:text-navy-900',
+  partial: 'text-white dark:text-navy-900',
+  over: 'text-white dark:text-navy-900',
   complete: 'text-neutral-text-secondary',
 };
 

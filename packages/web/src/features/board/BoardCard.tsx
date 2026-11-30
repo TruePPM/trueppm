@@ -262,6 +262,7 @@ function BoardCardImpl(props: BoardCardProps) {
         isPending={view.isPending}
         scopeActions={scopeActions}
         iterationLabel={view.itl.lower}
+        boundPadLeft={view.isCompact}
       />
     </CardShell>
   );

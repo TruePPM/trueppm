@@ -12,7 +12,8 @@
  *
  * All API calls are intercepted via page.route() so no backend is required.
  */
-import { test, expect, type Page } from './fixtures/coverage';
+import AxeBuilder from '@axe-core/playwright';
+import { test, expect, type Locator, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 const pj = (data: unknown) => JSON.stringify(data);
@@ -112,6 +113,37 @@ async function baseSetup(page: Page, opts: { workspaceRole?: number | null } = {
   );
 }
 
+/** #4621: the selected card's body text and every method chip must stay readable. */
+async function expectCardsReadable(page: Page, group: Locator, theme: Theme) {
+  if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
+  else await expect(page.locator('html')).not.toHaveClass(/dark/);
+  for (const name of [/^Agile/, /^Waterfall/, /^Hybrid/]) {
+    const card = group.getByRole('radio', { name });
+    await card.click();
+    await expect(card).toBeChecked();
+    await expect(group.getByTestId('method-chip')).toHaveCount(3);
+    // Move off the card and let the `transition-colors` wash settle before sampling.
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(300);
+    const { violations, passes } = await new AxeBuilder({ page })
+      .include('[role="radio"][aria-checked="true"] > p')
+      .include('[role="radio"][aria-checked="true"] > ul')
+      .include('[data-testid="method-chip"]')
+      .withRules(['color-contrast'])
+      .analyze();
+    expect(violations, `${name}`).toEqual([]);
+    expect(passes.length, `${name}: axe must have measured something`).toBeGreaterThan(0);
+  }
+}
+
+const THEMES = ['light', 'dark'] as const;
+type Theme = (typeof THEMES)[number];
+
+async function applyTheme(page: Page, theme: Theme) {
+  await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+  await page.emulateMedia({ colorScheme: theme });
+}
+
 // ---------------------------------------------------------------------------
 // Workspace methodology defaults
 // ---------------------------------------------------------------------------
@@ -168,6 +200,16 @@ test.describe('Workspace methodology defaults', () => {
       methodology_override_policy: 'inherit',
     });
   });
+
+  for (const theme of THEMES) {
+    test(`${theme} mode — method cards keep readable text (#4621)`, async ({ page }) => {
+      await applyTheme(page, theme);
+      await baseSetup(page);
+      await page.route('**/api/v1/workspace/', (r) => r.fulfill(json(workspace())));
+      await page.goto('/settings/methodology');
+      await expectCardsReadable(page, page.locator('[data-settings-section="methodology"]'), theme);
+    });
+  }
 
   // #3314 gave this page its own fail-closed role gate because `RequireWorkspaceAdmin`
   // used to admit on a verdict-less /auth/me — `workspace_role: null` was the one
@@ -319,6 +361,23 @@ test.describe('Project methodology', () => {
     await expect.poll(() => patchBody).not.toBeNull();
     expect(patchBody).toMatchObject({ methodology: 'WATERFALL' });
   });
+
+  for (const theme of THEMES) {
+    test(`${theme} mode — method cards keep readable text (#4621)`, async ({ page }) => {
+      await applyTheme(page, theme);
+      await baseSetup(page);
+      await projectRoutes(page);
+      await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) =>
+        r.fulfill(json(projectDetail())),
+      );
+      await page.goto(`/projects/${PROJECT_ID}/settings/methodology`);
+      await expectCardsReadable(
+        page,
+        page.getByRole('radiogroup', { name: /Methodology for this project/i }),
+        theme,
+      );
+    });
+  }
 
   // #3293 — `inherited_methodology` resolves program → workspace, but the banner
   // hard-coded "workspace default". The golden path above covers the standalone

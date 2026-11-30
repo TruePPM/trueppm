@@ -1,4 +1,5 @@
 import { useEdition } from '@/hooks/useEdition';
+import { RadioDot } from './RadioDot';
 
 export type OverridePolicyId = 'suggest' | 'inherit' | 'enforce';
 
@@ -57,17 +58,7 @@ export function OverridePolicyRadioGroup({
             key={opt.id}
             className="flex items-start gap-2.5 rounded-card p-2 group cursor-pointer hover:bg-neutral-surface-sunken"
           >
-            <span
-              className={[
-                'mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center transition-colors',
-                checked
-                  ? 'border-brand-primary bg-brand-primary'
-                  : 'border-neutral-border bg-neutral-surface',
-              ].join(' ')}
-              aria-hidden="true"
-            >
-              {checked && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-            </span>
+            <RadioDot checked={checked} className="mt-0.5" />
             <input
               type="radio"
               name={name}

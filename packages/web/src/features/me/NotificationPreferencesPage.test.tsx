@@ -118,6 +118,27 @@ describe('NotificationPreferencesPage', () => {
     ).toBe('true');
   });
 
+  it('paints the matrix switch knobs with theme tokens, on and off', () => {
+    useNotificationPreferences.mockReturnValue({
+      preferences: PREFERENCES,
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <MemoryRouter>
+        <NotificationPreferencesPage />
+      </MemoryRouter>,
+    );
+    const knobOf = (name: string) =>
+      screen.getAllByRole('switch', { name })[0].querySelector('span > span');
+    const on = knobOf("In-app notifications for When you're @-mentioned individually");
+    const off = knobOf("Email notifications for When you're @-mentioned individually");
+    expect(on).toHaveClass('bg-neutral-text-inverse');
+    expect(off).toHaveClass('bg-neutral-text-secondary');
+    expect(on).not.toHaveClass('bg-white');
+    expect(off).not.toHaveClass('bg-white');
+  });
+
   it('renders friendly labels for the new own-task events', () => {
     useNotificationPreferences.mockReturnValue({
       preferences: PREFERENCES,
