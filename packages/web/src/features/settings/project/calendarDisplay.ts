@@ -7,6 +7,7 @@ import type {
   PreviewDay,
 } from '@/hooks/useProjectCalendars';
 import type { EffectiveCalendar, ProjectCalendarSource } from '@/api/types';
+import { fmtUtcParts, fmtUtcShort } from '@/lib/formatUtcDate';
 
 /**
  * Pure presentation helpers for the Working-calendars panel (#906).
@@ -203,21 +204,16 @@ function parseUTC(date: string): Date {
 }
 
 function formatShort(date: string): string {
-  return parseUTC(date).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
+  return fmtUtcShort(date);
 }
 
 /** Full accessible date label, e.g. "Wed, Nov 11, 2026". */
 export function formatFullDate(date: string): string {
-  return parseUTC(date).toLocaleDateString('en-US', {
+  return fmtUtcParts(parseUTC(date), {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-    timeZone: 'UTC',
   });
 }
 
@@ -248,6 +244,7 @@ export function buildMonthGrids(preview: CalendarPreview): MonthGrid[] {
       slots[dom - 1] = c;
     }
     cells.push(...slots);
+    // date_format exception: month + year heading, no day order to honor.
     grids.push({ year, month, label: `${MONTH_NAMES[month]} ${year}`, cells });
   }
   return grids;

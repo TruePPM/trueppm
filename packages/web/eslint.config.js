@@ -461,39 +461,14 @@ export default [
   // no-restricted-syntax) so it composes with the per-tree selector lists above
   // instead of being replaced by them.
   //
-  // The `ignores` list is the grandfathered backlog: files that still hand-roll a
-  // formatter and have not been migrated. It can only shrink. A new file must not be
-  // added; if a call genuinely needs raw Intl (a month-only label, a timeZoneName),
-  // use `// eslint-disable-next-line no-restricted-properties -- <reason>`.
-  // Grandfathered groups: schedule/ (Gantt scale, commit popovers, baseline UI, engine
-  // helpers: month/axis labels and ISO parsing), sprints/ + reports/ (burn and
-  // velocity axis labels), settings/project/calendarDisplay (weekday names), me/ (the
-  // timezone preview itself), shell/ (MC result + demo-reset countdown), and the
-  // calendar/charts/risk utilities. Each is tracked by #4394, which stays open.
-  // `src/lib/dateFormatRatchet.test.ts` fails when a listed file stops hand-rolling
-  // (take it off the list) or when the list grows.
+  // There is no grandfathered file list. If a call genuinely needs raw Intl (a
+  // month-only label, zone detection), use
+  // `// eslint-disable-next-line no-restricted-properties -- <reason>`.
+  // `src/lib/dateFormatRatchet.test.ts` covers the date-bearing `toLocaleString`
+  // shapes this selector cannot, and rejects a re-added file exemption.
   {
     files: ['src/features/**/*.{ts,tsx}'],
-    ignores: [
-      'src/**/*.test.{ts,tsx}',
-      'src/features/calendar/calendarUtils.ts',
-      'src/features/charts/scale.ts',
-      'src/features/me/TimezoneFormatSection.tsx',
-      'src/features/me/myWorkFocus.ts',
-      'src/features/reports/burnChartData.ts',
-      'src/features/schedule/BaselineManagerModal.tsx',
-      'src/features/schedule/BaselineTab.tsx',
-      'src/features/schedule/DateInputPopover.tsx',
-      'src/features/schedule/PhaseUncertaintyBlock.tsx',
-      'src/features/schedule/ScheduleAriaOverlay.tsx',
-      'src/features/schedule/buildMode/BlankProjectCanvas.tsx',
-      'src/features/schedule/engine/GanttScaleData.ts',
-      'src/features/schedule/sections/RecurrenceSection.tsx',
-      'src/features/schedule/sections/SprintSection.tsx',
-      'src/features/settings/project/calendarDisplay.ts',
-      'src/features/shell/demoResetSchedule.ts',
-      'src/features/sprints/SprintDailyDeltaPanel.tsx',
-    ],
+    ignores: ['src/**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-properties': [
         'error',

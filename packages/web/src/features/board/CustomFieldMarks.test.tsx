@@ -3,7 +3,8 @@
  * Verifies the design contract: type-aware marks, per-density caps, empty-hiding, and
  * the compact ⊕N peek. See docs/design/board-card-custom-fields.md.
  */
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
+import { setActiveDateFormat } from '@/lib/formatUtcDate';
 import { render, screen } from '@testing-library/react';
 import { CustomFieldMarks, CustomFieldCompactPeek, populatedCardFields } from './CustomFieldMarks';
 import type { ProjectCustomField } from '@/hooks/useProjectCustomFields';
@@ -152,5 +153,21 @@ describe('CustomFieldCompactPeek', () => {
   it('renders nothing when no field is populated', () => {
     const { container } = render(<CustomFieldCompactPeek fields={ALL} values={{}} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('date field follows the date format preference (#4394)', () => {
+  afterEach(() => setActiveDateFormat('us'));
+
+  it.each([
+    ['us', /Aug 12/],
+    ['eu', /12 Aug/],
+    ['iso', /2026-08-12/],
+  ] as const)('%s', (style, expected) => {
+    setActiveDateFormat(style);
+    const { container } = render(
+      <CustomFieldMarks fields={[GOLIVE]} values={VALUES} density="comfortable" />,
+    );
+    expect(container.textContent).toMatch(expected);
   });
 });

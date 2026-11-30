@@ -11,6 +11,7 @@
 import type { ExternalStatusCategory, MyWorkExternalItem, MyWorkExternalSource } from '@/hooks/useMyWork';
 import { safeExternalHref } from '@/lib/safeExternalHref';
 import { SourceMark } from '@/features/integrations/SourceMark';
+import { fmtUtcMedium, fmtUtcShort } from '@/lib/formatUtcDate';
 
 interface Props {
   item: MyWorkExternalItem;
@@ -34,22 +35,16 @@ const CATEGORY_LABEL: Record<ExternalStatusCategory, string> = {
   done: 'Done',
 };
 
-const MONTHS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
 /**
- * Format an ISO date-only string as "Due Jul 12". Parsed from the string parts
- * (not `new Date(iso)`) so a `YYYY-MM-DD` value never shifts a day across the
- * viewer's timezone.
+ * Format an ISO date-only string as "Due Jul 12" in the user's date format.
+ * UTC-pinned so a `YYYY-MM-DD` value never shifts a day across the viewer's
+ * timezone.
  */
 function formatExternalDue(dueDate: string | null): { text: string; sr: string } | null {
   if (!dueDate) return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dueDate);
   if (!match) return null;
-  const month = MONTHS[Number(match[2]) - 1];
-  const day = Number(match[3]);
-  return { text: `Due ${month} ${day}`, sr: `Due ${month} ${day}, ${match[1]}` };
+  return { text: `Due ${fmtUtcShort(dueDate)}`, sr: `Due ${fmtUtcMedium(dueDate)}` };
 }
 
 export function ExternalWorkItemRow({ item, source }: Props) {

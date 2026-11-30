@@ -18,6 +18,7 @@
 import type { OverviewMetricVariant } from '@/features/project/overviewMetrics';
 import type { MyWorkTask, MyWorkActiveSprint, MyWorkSignals } from '@/hooks/useMyWork';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
+import { fmtLocalParts } from '@/lib/formatUtcDate';
 
 /** A single focus card on the My Work home. */
 export interface MyWorkFocusCard {
@@ -114,7 +115,7 @@ export function greetingSubline(dueTodayCount: number, criticalCount: number): s
 
 /** Format the date chip, e.g. "Tuesday, June 17". */
 export function dateChip(now: Date): string {
-  return now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  return fmtLocalParts(now, { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
 const OPEN_STATUSES: ReadonlySet<MyWorkTask['status']> = new Set([

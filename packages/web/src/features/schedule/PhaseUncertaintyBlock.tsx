@@ -1,5 +1,6 @@
 import { useMonteCarloResult } from '@/hooks/useMonteCarloResult';
 import { useCanRunMonteCarlo } from '@/hooks/useCanRunMonteCarlo';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 interface Props {
   projectId: string;
@@ -19,16 +20,6 @@ export function PhaseUncertaintyBlock({ projectId }: Props) {
   const canRun = useCanRunMonteCarlo(projectId);
 
   if (isLoading) return null;
-
-  // Server MC forecast dates are UTC calendar dates — pin timeZone:'UTC' so the
-  // rendered day does not shift one earlier for viewers west of UTC (#1927).
-  const fmtShort = (iso: string) =>
-    new Intl.DateTimeFormat('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(iso));
 
   const chips = mcResult
     ? ([
@@ -72,7 +63,7 @@ export function PhaseUncertaintyBlock({ projectId }: Props) {
                 <span
                   className={`text-xs font-medium px-1.5 py-0.5 rounded-chip border ${border} ${text} bg-transparent tppm-mono`}
                 >
-                  {fmtShort(iso)}
+                  {fmtUtcMedium(iso)}
                 </span>
               </div>
             ))}

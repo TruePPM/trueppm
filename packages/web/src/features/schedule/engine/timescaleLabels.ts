@@ -41,6 +41,7 @@ function yy(year: number): string {
   return String(((year % 100) + 100) % 100).padStart(2, '0');
 }
 
+// date_format exception: month-only axis labels, so no day order to honor.
 const MONTH_NAMES = [
   'Jan',
   'Feb',

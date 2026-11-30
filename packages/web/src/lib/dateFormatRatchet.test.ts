@@ -1,39 +1,40 @@
 /* global process */
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ESLint } from 'eslint';
 
 /**
- * Ratchet for the grandfathered date-formatting backlog (#4394). The eslint config
- * lists files under src/features that still hand-roll a date formatter and are exempt
- * from the guard. That list may only shrink: a file that no longer contains a raw call
- * must come off it (otherwise it is silently exempt forever), and the list may not grow.
+ * Source gate for per-user date formatting (#4394). eslint rejects raw
+ * `toLocaleDateString` / `toLocaleTimeString` / `Intl.DateTimeFormat` under
+ * src/features with no file exemptions; `toLocaleString` is left to this scan
+ * because eslint's selector cannot tell a date call from number grouping.
  */
 const WEB_ROOT = process.cwd();
-const RAW = /toLocaleDateString|toLocaleTimeString|Intl\.DateTimeFormat/;
-const MAX_GRANDFATHERED = 23;
+const FEATURES = resolve(WEB_ROOT, 'src/features');
+// `new Date(...).toLocaleString(` or a `toLocaleString` given date/time options.
+const DATE_TO_LOCALE_STRING =
+  /new Date\((?:[^()]|\([^()]*\))*\)\s*\.toLocaleString\(|\.toLocaleString\([^)]*?\{[^}]*\b(weekday|month|day|year|hour|minute|timeZone)\b/;
 
-function grandfathered(): string[] {
-  const cfg = readFileSync(resolve(WEB_ROOT, 'eslint.config.js'), 'utf8');
-  const start = cfg.indexOf("files: ['src/features/**/*.{ts,tsx}'],\n    ignores: [");
-  expect(start).toBeGreaterThan(-1);
-  const block = cfg.slice(start, cfg.indexOf(']', start + 60));
-  return [...block.matchAll(/'(src\/features\/[^']+\.tsx?)'/g)]
-    .map((m) => m[1])
-    .filter((f) => !f.includes('*'));
-}
-
-describe('date-format guard allowlist', () => {
-  const files = grandfathered();
-
-  it('never grows past the grandfathered count', () => {
-    expect(files.length).toBeLessThanOrEqual(MAX_GRANDFATHERED);
-    expect(files.length).toBeGreaterThan(0);
+describe('date-format guard', () => {
+  it('no feature file formats a date through toLocaleString', () => {
+    const offenders = readdirSync(FEATURES, { recursive: true, encoding: 'utf8' })
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter((f) => DATE_TO_LOCALE_STRING.test(readFileSync(resolve(FEATURES, f), 'utf8')));
+    expect(offenders).toEqual([]);
   });
 
-  it.each(files)('%s still hand-rolls a formatter (else remove it from the list)', (f) => {
-    expect(readFileSync(resolve(WEB_ROOT, f), 'utf8')).toMatch(RAW);
+  it('the scan matches the shapes it exists to catch, and not number grouping', () => {
+    expect('new Date(data.resolved_at).toLocaleString()').toMatch(DATE_TO_LOCALE_STRING);
+    expect("d.toLocaleString(undefined, { month: 'short' })").toMatch(DATE_TO_LOCALE_STRING);
+    expect('count.toLocaleString()').not.toMatch(DATE_TO_LOCALE_STRING);
+  });
+
+  it('eslint grants no feature file a blanket exemption', () => {
+    const cfg = readFileSync(resolve(WEB_ROOT, 'eslint.config.js'), 'utf8');
+    expect(cfg).toContain(
+      "files: ['src/features/**/*.{ts,tsx}'],\n    ignores: ['src/**/*.test.{ts,tsx}'],\n    rules: {\n      'no-restricted-properties'",
+    );
   });
 
   it('the guard rejects a reintroduced en-US toLocaleDateString in a feature file', async () => {

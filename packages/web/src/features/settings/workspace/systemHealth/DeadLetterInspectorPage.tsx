@@ -31,6 +31,7 @@ import {
 import { DeadLetterActionDialog, type DeadLetterActionKind } from './DeadLetterActionDialog';
 import { formatAge } from './formatAge';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 
 /** Statuses an operator can requeue (matches the server's actionable set). */
 const REQUEUEABLE_STATUSES: ReadonlySet<FailedTaskStatus> = new Set<FailedTaskStatus>([
@@ -271,6 +272,7 @@ function ListSkeleton() {
 // ---------------------------------------------------------------------------
 
 function DetailPane({ id }: { id: string }) {
+  const { formatInstant } = useUserDateFormat();
   const { data, isLoading, error } = useFailedTask(id);
   const requeueMut = useRequeueFailedTask();
   const dropMut = useDropFailedTask();
@@ -353,8 +355,8 @@ function DetailPane({ id }: { id: string }) {
           {data.task_id}
         </p>
         <p className="mt-0.5 text-[11px] text-neutral-text-secondary">
-          first {new Date(data.first_failed_at).toLocaleString()} · last{' '}
-          {new Date(data.last_failed_at).toLocaleString()}
+          first {formatInstant(data.first_failed_at)} · last{' '}
+          {formatInstant(data.last_failed_at)}
         </p>
 
         {/* Per-task write actions (ADR-0210). Hidden once terminal. */}
@@ -383,7 +385,7 @@ function DetailPane({ id }: { id: string }) {
           <p className="mt-2 text-[11px] text-neutral-text-secondary">
             {data.status === 'dismissed' ? 'Dropped' : 'Requeued'}
             {data.resolved_by_display ? ` by ${data.resolved_by_display}` : ''} ·{' '}
-            {new Date(data.resolved_at).toLocaleString()}
+            {formatInstant(data.resolved_at)}
             {data.resolution_note ? ` — “${data.resolution_note}”` : ''}
           </p>
         )}
@@ -417,13 +419,13 @@ function DetailPane({ id }: { id: string }) {
           <div className="flex items-center gap-2 text-[13px]">
             <span className="text-neutral-text-secondary w-36 shrink-0">First failed</span>
             <span className="text-neutral-text-primary">
-              {new Date(data.first_failed_at).toLocaleString()}
+              {formatInstant(data.first_failed_at)}
             </span>
           </div>
           <div className="flex items-center gap-2 text-[13px]">
             <span className="text-neutral-text-secondary w-36 shrink-0">Last failed</span>
             <span className="text-neutral-text-primary">
-              {new Date(data.last_failed_at).toLocaleString()}
+              {formatInstant(data.last_failed_at)}
             </span>
           </div>
           <div className="flex items-center gap-2 text-[13px]">

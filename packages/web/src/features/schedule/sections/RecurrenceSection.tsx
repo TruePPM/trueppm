@@ -55,6 +55,7 @@ const INTERVAL_UNIT: Record<RecurrenceFrequency, string> = {
 
 function browserTimezone(): string {
   try {
+    // eslint-disable-next-line no-restricted-properties -- zone detection, formats nothing
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   } catch {
     return 'UTC';

@@ -10,6 +10,7 @@
  * and the two are never summed or shown in the same phrase.
  */
 import type { DrivingChainEdge, DrivingChainNode, ScheduleDrivingChain } from '@/api/types';
+import { fmtUtcMedium, fmtUtcShort } from '@/lib/formatUtcDate';
 
 /** Known float bands; anything else the server sends renders neutral (open enum). */
 export type BandKind = 'critical' | 'near_critical' | 'ample' | 'unknown';
@@ -48,8 +49,6 @@ export const DEP_TYPE_LABEL: Record<DrivingChainEdge['dep_type'], string> = {
   SF: 'Start-to-finish',
 };
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 function parseDay(iso: string | null | undefined): { y: number; m: number; d: number } | null {
   if (!iso) return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
@@ -61,15 +60,15 @@ function parseDay(iso: string | null | undefined): { y: number; m: number; d: nu
 export function formatShortDate(iso: string | null | undefined, today: Date): string {
   const p = parseDay(iso);
   if (!p) return 'an unscheduled date';
-  const base = `${MONTHS[p.m]} ${p.d}`;
-  return p.y === today.getFullYear() ? base : `${base}, ${p.y}`;
+  const day = (iso as string).slice(0, 10);
+  return p.y === today.getFullYear() ? fmtUtcShort(day) : fmtUtcMedium(day);
 }
 
 /** "Mar 14, 2027" — the copy-as-text form always carries the year. */
 export function formatLongDate(iso: string | null | undefined): string {
   const p = parseDay(iso);
   if (!p) return 'unscheduled';
-  return `${MONTHS[p.m]} ${p.d}, ${p.y}`;
+  return fmtUtcMedium((iso as string).slice(0, 10));
 }
 
 /** "14:02 UTC" from an ISO timestamp. */

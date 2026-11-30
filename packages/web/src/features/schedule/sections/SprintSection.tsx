@@ -16,6 +16,7 @@ import { isPhaseTask } from '@/lib/isPhaseTask';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { GuardrailNotice } from './GuardrailNotice';
 import { GuardrailBlock } from './GuardrailBlock';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 
 const SELECT_CLASS =
   'w-full h-9 rounded-control border border-neutral-border bg-neutral-surface px-3 ' +
@@ -126,6 +127,7 @@ function SprintAssignmentControl({
  * has actually resolved; a failed read gets the error state instead (#3455).
  */
 export function SprintSection({ taskId, projectId, userRole, canEdit }: DrawerSectionProps) {
+  const { formatInstantDate } = useUserDateFormat();
   const itl = useIterationLabel(projectId);
   const { tasks } = useScheduleTasks();
   const task = tasks?.find((t) => t.id === taskId);
@@ -290,10 +292,7 @@ export function SprintSection({ taskId, projectId, userRole, canEdit }: DrawerSe
                   {sc.addedByName ? ` · added by ${sc.addedByName}` : ''}
                   {' · '}
                   <time dateTime={sc.addedAt} className="tppm-mono">
-                    {new Date(sc.addedAt).toLocaleDateString(undefined, {
-                      month: 'short',
-                      day: 'numeric',
-                    })}
+                    {formatInstantDate(sc.addedAt, 'short')}
                   </time>
                 </span>
               </div>

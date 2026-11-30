@@ -46,14 +46,16 @@ import {
   weekTotalMinutes,
   type TimesheetRow,
 } from './weekModel';
+import { fmtUtcParts } from '@/lib/formatUtcDate';
 
-const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "Today · Fri, Nov 27" / "Thu, Nov 26" — the phone day stepper's label. */
 function formatDayLabel(iso: string, isToday: boolean): string {
-  const wd = (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7;
-  const text = `${DAY_NAMES[wd]}, ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}`;
+  const text = fmtUtcParts(new Date(`${iso}T00:00:00Z`), {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
   return isToday ? `Today · ${text}` : text;
 }
 

@@ -26,6 +26,7 @@
 import {
   type DateFormatStyle,
   formatDateWithStyle,
+  formatPartsWithStyle,
   isValidIso,
 } from '@/lib/dateFormatStyle';
 
@@ -37,6 +38,56 @@ let activeDateFormat: DateFormatStyle = 'us';
 /** Set the style used by fmtUtc* calls that don't pass one explicitly. */
 export function setActiveDateFormat(style: DateFormatStyle): void {
   activeDateFormat = style;
+}
+
+/** The style bare calendar-date formatters render in (see `setActiveDateFormat`). */
+export function getActiveDateFormat(): DateFormatStyle {
+  return activeDateFormat;
+}
+
+/** Calendar date with caller-chosen parts (e.g. a weekday), UTC-pinned. */
+export function fmtUtcParts(
+  date: Date,
+  opts: Intl.DateTimeFormatOptions,
+  dateFormat: DateFormatStyle = activeDateFormat,
+): string {
+  return formatPartsWithStyle(date, dateFormat, 'UTC', opts);
+}
+
+/**
+ * For a Date already built at *local* midnight (or "now"), where pinning UTC would
+ * move the day. Server ISO dates must use the `fmtUtc*` formatters instead.
+ */
+export function fmtLocalParts(
+  date: Date,
+  opts: Intl.DateTimeFormatOptions,
+  dateFormat: DateFormatStyle = activeDateFormat,
+): string {
+  return formatPartsWithStyle(date, dateFormat, undefined, opts);
+}
+
+/**
+ * Format a calendar-date range. Month-first output collapses the repeated month and
+ * year ("Aug 24 – 30, 2026"); other styles keep both ends whole enough to read in
+ * their own order ("24 Aug – 30 Aug 2026").
+ */
+export function fmtUtcRange(
+  startIso: string,
+  endIso: string,
+  dateFormat: DateFormatStyle = activeDateFormat,
+): string {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  const sameYear = start.getUTCFullYear() === end.getUTCFullYear();
+  const left = sameYear ? fmtUtcShort(startIso, dateFormat) : fmtUtcMedium(startIso, dateFormat);
+  // `auto` counts as month-first when the browser locale renders it that way.
+  const monthFirst = fmtUtcShort(startIso, dateFormat) === fmtUtcShort(startIso, 'us');
+  if (!monthFirst || !sameYear) return `${left} – ${fmtUtcMedium(endIso, dateFormat)}`;
+  const right =
+    start.getUTCMonth() === end.getUTCMonth()
+      ? String(end.getUTCDate())
+      : fmtUtcShort(endIso, dateFormat);
+  return `${left} – ${right}, ${end.getUTCFullYear()}`;
 }
 
 /**

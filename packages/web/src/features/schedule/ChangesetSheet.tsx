@@ -17,6 +17,8 @@ import {
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
+import { formatPartsWithStyle } from '@/lib/dateFormatStyle';
 
 /** #4813's six codes, labeled as Pass 5 frame 3C draws them. */
 export const REASON_CODES: { value: RebaselineReasonCode; label: string }[] = [
@@ -502,7 +504,8 @@ function ChangesetEntryRow({ projectId, entry }: { projectId: string; entry: Api
   const [draft, setDraft] = useState('');
   const inputId = `reason-${entry.id}`;
   const who = entry.author_name ?? 'Someone';
-  const when = new Date(entry.last_act_at).toLocaleString(undefined, {
+  const { prefs } = useUserDateFormat();
+  const when = formatPartsWithStyle(new Date(entry.last_act_at), prefs.dateFormat, prefs.timeZone, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

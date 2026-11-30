@@ -33,6 +33,9 @@ vi.mock('@/hooks/useChangeset', async (importActual) => ({
 }));
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => state.online }));
 vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => state.breakpoint }));
+vi.mock('@/hooks/useUserDateFormat', async () =>
+  (await import('@/test/mockUserDateFormat')).userDateFormatModule(),
+);
 vi.mock('@/components/Toast', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), action: toastAction },
 }));

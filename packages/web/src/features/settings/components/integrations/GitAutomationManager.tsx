@@ -27,6 +27,8 @@ import {
 } from '@/hooks/useGitAutomation';
 import { Toggle } from '../Toggle';
 import { CheckIcon } from '@/components/Icons';
+import { formatPartsWithStyle } from '@/lib/dateFormatStyle';
+import type { ResolvedDatePrefs } from '@/lib/formatUserDateTime';
 
 export interface GitAutomationManagerProps {
   projectId: string;
@@ -345,6 +347,7 @@ function OutcomeBlock({
   testId: string;
   caveat?: string;
 }) {
+  const { prefs } = useUserDateFormat();
   const known = outcome ? DELIVERY_OUTCOMES[outcome] : undefined;
   // Unmapped token → the CAUTIOUS tone, never the neutral one (rule 301b). The
   // server owns this vocabulary and grows it, so this map is a mirror that will
@@ -357,7 +360,7 @@ function OutcomeBlock({
       <span className={`block text-[12px] font-medium ${TONE_CLASS[tone]}`}>
         {known?.label ?? (outcome ? humanizeOutcome(outcome) : 'Unknown outcome')}
         {provider ? ` · ${PROVIDER_LABEL[provider] ?? provider}` : ''}
-        {` · ${formatDateTime(at)}`}
+        {` · ${formatDateTime(at, prefs)}`}
       </span>
       {known?.hint && (
         <span className="block max-w-[460px] text-[12px] text-neutral-text-secondary mt-0.5">
@@ -602,11 +605,11 @@ function RotateSecretModal({
 }
 
 /** Date + time — a delivery is diagnosed by the minute, not by the day. */
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string, prefs: ResolvedDatePrefs): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? iso
-    : d.toLocaleString(undefined, {
+    : formatPartsWithStyle(d, prefs.dateFormat, prefs.timeZone, {
         year: 'numeric',
         month: 'short',
         day: 'numeric',

@@ -20,10 +20,10 @@ import { CardPeekButton } from './CardPeekButton';
 import type { CustomFieldOption, ProjectCustomField } from '@/hooks/useProjectCustomFields';
 import type { CustomFieldPersonValue, CustomFieldValue } from '@/types';
 import { CheckIcon } from '@/components/Icons';
+import { fmtUtcShort } from '@/lib/formatUtcDate';
 
 const COMFORTABLE_INLINE_CAP = 3;
 const MULTI_INLINE_CAP = 2;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** A field definition paired with its populated value on this task. */
 interface PopulatedField {
@@ -58,11 +58,9 @@ export function populatedCardFields(
 }
 
 function formatDate(iso: string): string {
-  // Parse the ISO parts directly (no Date()) so the label is timezone-stable.
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!m) return iso;
-  const month = MONTHS[Number(m[2]) - 1] ?? m[2];
-  return `${Number(m[3])} ${month}`;
+  // UTC-pinned in fmtUtcShort, so the label is timezone-stable.
+  const m = /^\d{4}-\d{2}-\d{2}/.exec(iso);
+  return m ? fmtUtcShort(m[0]) : iso;
 }
 
 function optionFor(field: ProjectCustomField, key: string): CustomFieldOption {

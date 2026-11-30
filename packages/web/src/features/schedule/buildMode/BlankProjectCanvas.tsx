@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { fmtLocalParts } from '@/lib/formatUtcDate';
 
 export interface BlankProjectFacts {
   /** ISO date the project starts — the horizon's left edge. */
@@ -80,7 +81,7 @@ export function BlankProjectCanvas({
               className="w-24 flex-shrink-0 border-r border-neutral-border/60 px-2 py-1
                 text-xs text-neutral-text-secondary"
             >
-              {w.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+              {fmtLocalParts(w, { month: 'short', day: 'numeric' })}
             </div>
           ))}
         </div>

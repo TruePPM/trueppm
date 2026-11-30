@@ -53,6 +53,7 @@ function parseDay(iso: string | null): number | null {
 }
 
 /** Short day label, e.g. "30 Jun", from an epoch ms in UTC. */
+// Fixed shape on purpose: the share page is anonymous, so there is no date_format preference to read.
 function dayLabel(ms: number): string {
   const d = new Date(ms);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
