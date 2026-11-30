@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 from datetime import date
+from urllib.parse import urlsplit
 
 import pytest
 from celery import shared_task
@@ -28,6 +29,19 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("TRUEPPM_OTEL_E2E") != "1",
     reason="needs a live OTLP collector; run scripts/otel-collector-e2e.sh",
 )
+
+
+@pytest.fixture
+def _socket_allowed_hosts(_socket_allowed_hosts: list[str]) -> list[str]:
+    """Also allow the collector host, for the tests in this module only.
+
+    Under dind the collector is ``docker``, not loopback. The suite's socket ban
+    blocks the HTTP/protobuf exporter there, while gRPC's C core never passes
+    through Python's ``socket``. ``--allow-hosts`` cannot do this: the autouse
+    ban sets its own list for every test, replacing the command-line one.
+    """
+    host = urlsplit(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "")).hostname
+    return [*_socket_allowed_hosts, host] if host else _socket_allowed_hosts
 
 
 @shared_task(name="trueppm.otel_e2e.noop")
