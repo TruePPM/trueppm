@@ -60,6 +60,10 @@ function renderPage(path = '/resources') {
 
 const url = () => screen.getByTestId('url').textContent;
 
+// The router applies location changes in a React transition, so the page can render the
+// new selection before the URL catches up. Wait for any URL the page itself writes.
+const expectUrl = (search: string) => vi.waitFor(() => expect(url()).toBe(search));
+
 beforeEach(() => {
   getMock.mockReset();
   postMock.mockReset();
@@ -80,7 +84,7 @@ describe('ResourcesPage selection (#2188)', () => {
     renderPage('/resources?person=gone');
 
     expect(await screen.findByDisplayValue('Alice')).toBeInTheDocument();
-    expect(url()).toBe('');
+    await expectUrl('');
   });
 
   it('auto-selects on a plain load without writing the param', async () => {
@@ -111,7 +115,7 @@ describe('ResourcesPage selection (#2188)', () => {
       'true',
     );
     expect(screen.getByDisplayValue('Maria')).toBeInTheDocument();
-    expect(url()).toBe('?person=res-new');
+    await expectUrl('?person=res-new');
   });
 
   it('keeps a new person who sorts past the loaded page selected', async () => {
@@ -126,7 +130,7 @@ describe('ResourcesPage selection (#2188)', () => {
     await user.click(screen.getByRole('button', { name: 'Create resource' }));
 
     expect(await screen.findByDisplayValue('Zed')).toBeInTheDocument();
-    expect(url()).toBe('?person=res-new');
+    await expectUrl('?person=res-new');
   });
 
   it('keeps the selected person when a search excludes them', async () => {
