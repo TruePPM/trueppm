@@ -236,6 +236,45 @@ strip degrades safely to "waiting for first export" rather than a false alarm, b
 the counts will be understated. This does not affect trace/metric export itself.
 :::
 
+## What has been verified against a real collector
+
+OTLP export has been checked against OpenTelemetry Collector Contrib 0.104.0, the
+image `docker-compose.o11y.yml` pins, over both `grpc` (port 4317) and
+`http/protobuf` (port 4318).
+
+**One manual pass over the running application.** The API under uvicorn, a Celery
+worker and Celery beat ran under Docker Compose with the o11y collector and
+Prometheus, once per protocol. It showed:
+
+- HTTP server spans from `trueppm-api`, with `trueppm.project.id`,
+  `trueppm.user.id` and `trueppm.user.role` on a project request.
+- Database spans from all three processes, and task spans from `trueppm-worker`.
+  A recalculation queued by an API request carried the same trace ID in both.
+- `trueppm-beat` spans and metrics, with the same `service.namespace`,
+  `service.version` and `trueppm.edition` resource attributes as the other two.
+- `http_server_duration`, task-duration and gauge series in Prometheus.
+- The [export test](#verifying-export-from-the-app) canary span in the collector's output.
+
+The pass shortened the metric export interval to 5 seconds and raised the
+collector's `debug` exporter to `detailed` so that individual spans could be read.
+
+**A repeatable check.** From a source checkout, with Docker running and the API's
+Python environment able to reach PostgreSQL (`DATABASE_URL`) and Valkey
+(`REDIS_URL`):
+
+```bash
+make otel-collector-e2e
+```
+
+It runs the API's export pipeline once per protocol and fails if the expected
+spans, metrics or attributes do not reach the collector. It drives a single test
+process, with an in-process HTTP request and an eagerly executed task, so it does
+not cover uvicorn, a separate worker or beat.
+
+**Not verified:** TLS or authenticated (`OTEL_EXPORTER_OTLP_HEADERS`) endpoints,
+the Helm chart on a cluster, any collector or backend other than the one above,
+WebSocket spans, behavior under load, and the Grafana dashboard.
+
 ## What TruePPM reports
 
 Every span and metric carries these **resource attributes** identifying the
