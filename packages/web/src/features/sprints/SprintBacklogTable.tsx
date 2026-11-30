@@ -374,7 +374,7 @@ function BacklogGroup({ sprintId, group, onRemoveTask, onOpenTask, iterationLowe
                     // glyph can't resize, so a mobile-scoped transparent pseudo-element
                     // gives it a 44px hit zone (rule 247b).
                     className="relative opacity-0 max-md:opacity-100 group-hover/row:opacity-100 text-neutral-text-disabled hover:text-semantic-critical
-                    max-md:before:absolute max-md:before:content-[''] max-md:before:-inset-[14px]
+                    max-md:before:absolute max-md:before:content-[''] max-md:before:left-1/2 max-md:before:top-1/2 max-md:before:h-11 max-md:before:w-11 max-md:before:-translate-x-1/2 max-md:before:-translate-y-1/2
                     focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
                   >
                     ×

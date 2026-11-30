@@ -196,7 +196,7 @@ export function LaneMeta({
                 border border-neutral-border bg-neutral-surface text-neutral-text-secondary
                 hover:border-brand-primary/50 hover:text-brand-primary
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
-                before:absolute before:inset-[-11px] before:content-['']"
+                before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-[30px] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']"
             >
               <svg aria-hidden="true" width={10} height={10} viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round">
                 <line x1="5" y1="1" x2="5" y2="9" />

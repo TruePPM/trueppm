@@ -917,7 +917,7 @@ export function BacklogBand({
           // 24px visual control + invisible expander to the 44px touch target (rule 5).
           className="relative inline-flex items-center justify-center rounded-control border border-neutral-border bg-neutral-surface text-neutral-text-secondary
             focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
-            before:absolute before:inset-[-10px] before:content-['']"
+            before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']"
           style={{ width: 24, height: 24 }}
         >
           ‹
