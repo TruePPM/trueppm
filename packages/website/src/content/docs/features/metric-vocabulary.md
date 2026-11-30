@@ -15,6 +15,9 @@ a day. Also in 0.5: P80 completion computes (in 0.4 it is unavailable), and a pe
 load across projects gets its own endpoint, `GET /me/people-load/`; the sprint
 capacity panel and the My Work capacity card gain a definition and an `as_of`.
 The allocation check, `POST /allocations/`, ships in 0.5 too.
+The critical and at-risk task counts also change in 0.5: they will leave out
+drawer subtasks, and will count a task whose only children are epics or recurring
+tasks as a leaf.
 :::
 
 The same project figure can appear in several places: the project header, the
@@ -36,9 +39,9 @@ Each owning endpoint returns two extra things beside its figures:
 
 | Metric | Field | Owner | As of | Definition |
 |---|---|---|---|---|
-| Health band | `health_band` | `GET /projects/{id}/status-summary/` | `as_of` | The project's health: the project manager's own report when one is filed, otherwise critical when any incomplete leaf task is on the critical path, at risk when any incomplete leaf task has 5 or fewer working days of total float, and on track when neither holds. |
-| At-risk tasks | `at_risk_count` | `GET /projects/{id}/status-summary/` | `as_of` | Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late (negative float). |
-| Critical tasks | `critical_count` | `GET /projects/{id}/status-summary/` | `as_of` | Incomplete leaf tasks on the critical path. |
+| Health band | `health_band` | `GET /projects/{id}/status-summary/` | `as_of` | The project's health: the project manager's own report when one is filed, otherwise critical when any incomplete leaf task is on the critical path, at risk when any incomplete leaf task has 5 or fewer working days of total float, and on track when neither holds. Leaf tasks here are the ones the At-risk and Critical tasks rows below count. |
+| At-risk tasks | `at_risk_count` | `GET /projects/{id}/status-summary/` | `as_of` | Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late (negative float). Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. |
+| Critical tasks | `critical_count` | `GET /projects/{id}/status-summary/` | `as_of` | Incomplete leaf tasks on the critical path. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. |
 | Blocked tasks | `blocked_count` | `GET /projects/{id}/status-summary/` | `as_of` | Live tasks flagged blocked (a blocked reason is recorded): the rule the blocked list uses, counted in full rather than capped at the list's row limit. |
 | P50 finish | `p50` | `GET /projects/{id}/monte-carlo/latest/` | `last_run_at` | The finish date half of the simulated schedules finish on or before. |
 | P80 finish | `p80` | `GET /projects/{id}/monte-carlo/latest/` | `last_run_at` | The finish date 80% of the simulated schedules finish on or before. |
@@ -52,9 +55,9 @@ Each owning endpoint returns two extra things beside its figures:
 | Open risks | `open_risk_count` | `GET /projects/{id}/overview/` | `as_of` | Risks in the register whose status is open or mitigating. |
 | Team utilization | `team_utilization_pct` | `GET /projects/{id}/overview/` | `as_of` | Booked hours across the project roster this week divided by the roster's working-time capacity this week, as a percentage. |
 | Schedule performance | `schedule_health` | `GET /projects/{id}/overview/` | `as_of` | The schedule performance band from the SPI proxy (completed planned work divided by work planned by today); unknown when nothing is planned yet. Not the project health band. |
-| Critical tasks (overview) | `critical_task_count` | `GET /projects/{id}/overview/` | `as_of` | Committed leaf tasks the last schedule calculation placed on the critical path, complete or not. Phase rows are left out. |
-| Complete | `complete_tasks` | `GET /projects/{id}/overview/` | `as_of` | Committed leaf tasks whose status is Complete, counted against all committed leaf tasks. A count of tasks, not earned hours or a percent of effort. |
-| Tasks with durations | `tasks_with_duration_count` | `GET /projects/{id}/overview/` | `as_of` | Committed leaf tasks with a planned duration above zero days, counted against all committed leaf tasks. A forecast needs durations to sample. |
+| Critical tasks (overview) | `critical_task_count` | `GET /projects/{id}/overview/` | `as_of` | Committed leaf tasks the last schedule calculation placed on the critical path, complete or not. Phase rows are left out. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. |
+| Complete | `complete_tasks` | `GET /projects/{id}/overview/` | `as_of` | Committed leaf tasks whose status is Complete, counted against all committed leaf tasks. A count of tasks, not earned hours or a percent of effort. Here a leaf is any task that is not a phase: drawer subtasks are counted. |
+| Tasks with durations | `tasks_with_duration_count` | `GET /projects/{id}/overview/` | `as_of` | Committed leaf tasks with a planned duration above zero days, counted against all committed leaf tasks. A forecast needs durations to sample. Here a leaf is any task that is not a phase: drawer subtasks are counted. |
 | Over-allocated people (overview) | `over_allocated_count` | `GET /projects/{id}/overview/` | `as_of` | People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar. |
 | Changes since | `changes_since` | `GET /projects/{id}/overview/` | `as_of` | The start of this week (Monday 00:00, server time zone). The Overview's change feed is the project changelog from this moment, newest first. |
 | Milestone baseline | `next_milestone.baseline_date` | `GET /projects/{id}/overview/` | `as_of` | The next milestone's finish in the active baseline, or null when no active baseline with dates holds it. |
@@ -97,8 +100,8 @@ the program has turned on, keyed by the KPI's name.
 | Program health | `program_health` | `GET /programs/{id}/rollup/` | `as_of` | Each contributing project's schedule performance band (the SPI proxy: completed planned work divided by work planned by today) combined under the program's aggregation policy, leaving out projects with nothing planned yet; unknown when none has. Not the project health band. |
 | Schedule performance (program) | `kpis.schedule_health` | `GET /programs/{id}/rollup/` | `as_of` | Each contributing project's schedule performance band (the SPI proxy) combined under the program's aggregation policy, leaving out projects with nothing planned yet. The same value as program health. |
 | Milestone health | `kpis.milestone_health` | `GET /programs/{id}/rollup/` | `as_of` | Each contributing project's milestone band, combined under the program's aggregation policy: critical when an incomplete milestone's forecast finish has passed, at risk when one is due within 7 calendar days, on track otherwise; projects with no milestones are left out. Not the program health band. |
-| Critical tasks (program) | `kpis.critical_tasks` | `GET /programs/{id}/rollup/` | `as_of` | Incomplete leaf tasks on the critical path, summed across the contributing projects. |
-| At-risk tasks (program) | `kpis.at_risk_tasks` | `GET /programs/{id}/rollup/` | `as_of` | Incomplete leaf tasks with 5 or fewer working days of total float, summed across the contributing projects. |
+| Critical tasks (program) | `kpis.critical_tasks` | `GET /programs/{id}/rollup/` | `as_of` | Incomplete leaf tasks on the critical path, summed across the contributing projects. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. |
+| At-risk tasks (program) | `kpis.at_risk_tasks` | `GET /programs/{id}/rollup/` | `as_of` | Incomplete leaf tasks with 5 or fewer working days of total float, summed across the contributing projects. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. |
 | Risk score | `kpis.risk_score` | `GET /programs/{id}/rollup/` | `as_of` | Probability times impact of every open or mitigating risk, summed across the contributing projects. |
 | Baseline variance | `kpis.baseline_variance` | `GET /programs/{id}/rollup/` | `as_of` | Each contributing project's forecast finish minus its active-baseline finish, in calendar days measured in working time, combined under the program's aggregation policy; positive means later than the baseline. |
 | Schedule variance | `kpis.schedule_variance` | `GET /programs/{id}/rollup/` | `as_of` | Each contributing project's mean lateness of completed baselined tasks (actual finish minus baselined finish, in calendar days measured in working time), combined under the program's aggregation policy; positive means late. |

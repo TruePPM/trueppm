@@ -4413,9 +4413,10 @@ class ProjectViewSet(
         ``is_critical`` are rollups of its children
         (``scheduling.services._rollup_one_summary``), not facts about the phase
         row itself (ADR-0024/ADR-0293), so counting the phase on top of the leaf
-        whose value it rolled up would double-count that leaf. Same
-        :func:`task_is_phase_expr` exclusion as the project overview's
-        ``critical_task_count`` (#4238/#4242/#4250).
+        whose value it rolled up would double-count that leaf. Drawer subtasks are
+        left out for the same reason (#4277). Same
+        :func:`task_is_cpm_rollup_expr` and ``is_subtask=False`` exclusion as the
+        project overview's ``critical_task_count`` (#4238/#4242/#4250).
 
         health_band comes from :func:`compute_health_band` — the manual
         Project.health override when the PM has reported one, otherwise the
@@ -4617,7 +4618,8 @@ class ProjectViewSet(
         total_float <= 5 working days → at_risk_count; incomplete is_critical=True →
         critical_count. Leaf rows only (#4250) — a phase's total_float/is_critical
         are rollups of its children, not facts about the phase row itself
-        (ADR-0024/ADR-0293); see :func:`task_is_phase_expr`.
+        (ADR-0024/ADR-0293). Drawer subtasks are excluded too, since the CPM rolls
+        them into their parent leaf (#4277); see :func:`task_is_cpm_rollup_expr`.
 
         The two counts come from :func:`program_rollup.risk_counts_by_project`, a
         grouped query over ``Task`` keyed by ``project_id``, rather than a
@@ -7073,7 +7075,10 @@ class _NumericWbsOrderingFilter(filters.OrderingFilter):
                     "rollups of its children, never set directly (ADR-0024/ADR-0293); "
                     "`is_phase=false` is the exclusion a client wants when counting "
                     "or listing leaf work only, e.g. a critical-path or at-risk "
-                    "triage (#4250)."
+                    "triage (#4250). A recalculation also rolls a drawer subtask's "
+                    "`is_critical` and `total_float` into its parent leaf, so to "
+                    "count critical-path or at-risk work once per chain also pass "
+                    "`is_subtask=false`."
                 ),
             ),
             OpenApiParameter(
