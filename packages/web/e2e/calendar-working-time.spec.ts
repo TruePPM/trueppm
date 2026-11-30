@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+import { pinFixtureClock } from './fixtures/fixture-clock';
 
 /**
  * The Calendar grid's non-working days come from the project's effective calendar.
@@ -125,6 +126,12 @@ async function mockCalendarReads(
 }
 
 test.describe('Calendar working time', () => {
+  test.beforeEach(async ({ page }) => {
+    // The grid appends ", today" to a cell's name, so these December cells need a
+    // clock outside December.
+    await pinFixtureClock(page);
+  });
+
   test('golden path: a Sun-Thu project renders its own non-working columns', async ({ page }) => {
     await setup(page, 'project', 1);
     const previewRequests = await mockCalendarReads(page, { base: BASE_CALENDAR, overlays: [] });
