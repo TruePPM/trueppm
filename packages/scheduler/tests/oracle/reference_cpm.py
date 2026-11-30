@@ -268,7 +268,7 @@ class RefTask:
     late_start_at: date
     late_finish_at: date
     total_float: int
-    free_float: int | None  # None when ``late_stated`` is False
+    free_float: int | None  # computed for every live task; meaningful only when ``late_stated``
     # False only on a network with progress inputs, for a live milestone or live
     # work upstream of one or on a milestone-finished network: display shapes the
     # oracle does not model there yet (#5221). Always True on a planning network.
