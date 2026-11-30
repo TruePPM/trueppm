@@ -449,22 +449,20 @@ below) or put your own Ingress controller / LoadBalancer in front of the
 :::
 
 **Post-install.** Migrations run automatically in an init container. The
-generated admin password is written on exactly **one** API pod — whichever
-bootstrapped first — so read it from each pod in turn rather than from
-`deployment/trueppm-api`, which picks an arbitrary pod and at `replicaCount: 2`
-misses the file about half the time:
+generated admin password is in the `<release>-trueppm-admin-bootstrap` Secret,
+the same for every API replica (this ships in 0.5; in the current release it
+is a file on exactly one API pod, see
+[Admin password setup](/administration/admin-password/#kubernetes--helm)):
 
 ```bash
-for pod in $(kubectl get pods -n trueppm -o name \
-    -l app.kubernetes.io/instance=trueppm,app.kubernetes.io/component=api); do
-  kubectl exec -n trueppm "$pod" -c api -- cat /run/trueppm/admin_password 2>/dev/null \
-    && echo "(from $pod)"
-done
+kubectl get secret trueppm-trueppm-admin-bootstrap -n trueppm \
+  -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
-It prints one password. If it prints nothing, the pod that held the file has
-restarted since install and the file is gone for good — reset the password
-instead, as described in [Admin password setup](/administration/admin-password/#rotate-the-password-after-first-run).
+Sign in, change the password, then delete the Secret. It is a bootstrap
+credential and does not track later password changes. Under render-only GitOps,
+set `admin.existingSecret` instead; see
+[Admin password setup](/administration/admin-password/#kubernetes--helm).
 
 When using the bundled PostgreSQL, retrieve the generated database password
 from the chart-owned connection Secret:
@@ -823,8 +821,8 @@ balancer's own health check, point it at `/api/v1/readyz` — note the missing
 trailing slash — and set the `Host` header; see
 [Health checks](/administration/networking/#health-checks-for-an-external-load-balancer).) A green `helm test` is the
 single strongest signal that the whole boot chain succeeded. Retrieve the
-generated admin password with `kubectl exec` against the shared password volume
-as described in [Admin password setup](/administration/admin-password/).
+generated admin password from its Secret as described in
+[Admin password setup](/administration/admin-password/).
 
 An install-and-`helm test` drill runs in CI on every chart change and on a
 nightly schedule, across five legs, each installing a different configuration on

@@ -29,22 +29,30 @@ Concurrency
 The Helm chart runs this as a **per-pod** ``bootstrap`` init container, so at
 ``replicaCount >= 2`` several pods run it against one database at once. Without
 arbitration, every pod passes the "no superuser" check before any of them
-commits, each mints its own password and writes it to its own pod-local file,
-and the last ``save()`` wins — leaving the other pods holding a password that
-does not work, with nothing to tell the operator which file is real (#4039).
-The check-and-create therefore runs under a transaction-scoped PostgreSQL
-advisory lock: the first pod creates the admin, the others block until it
-commits and then see the superuser and skip. Exactly one pod ever holds the
-password file.
+commits, and the last ``save()`` wins. With a generated password that left the
+other pods holding a password that did not work (#4039); with a supplied one it
+still means several pods each believe they created the account. The
+check-and-create therefore runs under a transaction-scoped PostgreSQL advisory
+lock: the first pod creates the admin, the others block until it commits and
+then see the superuser and skip. Exactly one pod reports the create.
 
 Credential delivery
 -------------------
-The password is written to a file (default ``/tmp/trueppm_admin_password``)
-with atomic 0o600 permissions so it never appears in container log aggregators
-(CloudWatch, Datadog, etc.).  Override the path via the
-``TRUEPPM_ADMIN_PASSWORD_FILE`` environment variable.  If the file write fails
-the password falls back to management-command stdout *only* — it is never
-passed to ``logger.*`` which would forward it to log aggregators.
+Two paths, chosen by whether ``DJANGO_SUPERUSER_PASSWORD`` is set:
+
+* **Supplied** (the Helm chart's default from 0.5, which reads it from the admin
+  bootstrap Secret, #4043): the account gets that password and nothing is
+  written anywhere. The banner prints ``TRUEPPM_ADMIN_PASSWORD_HINT`` (a
+  retrieval command, never the value) so the operator knows where it lives.
+* **Generated** (no variable, e.g. Docker Compose, an upgraded pre-0.5 Helm
+  install, or ``admin.bootstrapSecret.enabled=false``): the password is written
+  to a file (default ``/tmp/trueppm_admin_password``; override with
+  ``TRUEPPM_ADMIN_PASSWORD_FILE``) with atomic 0o600 permissions so it never
+  appears in container log aggregators (CloudWatch, Datadog, etc.). Under Helm
+  that file is on one pod's ``emptyDir``, so it lives on whichever pod
+  bootstrapped and is lost when that pod restarts. If the file write fails the
+  password falls back to management-command stdout *only* — it is never passed
+  to ``logger.*`` which would forward it to log aggregators.
 
 Environment variables
 ---------------------
@@ -60,31 +68,15 @@ Environment variables
     Admin username; defaults to the local part of the email.
 ``DJANGO_SUPERUSER_PASSWORD``
     Explicit password.  When omitted a secure random password is generated
-    via :func:`secrets.token_urlsafe`.
-``TRUEPPM_ADMIN_PROMOTE_EXISTING``
-    Set to ``1``/``true``/``yes`` to allow promoting an existing non-superuser account
-    that holds ``DJANGO_SUPERUSER_EMAIL`` (default: refuse). Promotion revokes the
-    account's personal access tokens, refresh tokens, durable grants, and SSO links.
-
-``TRUEPPM_ADMIN_PASSWORD_FILE`` environment variable.  If the file write fails
-the password falls back to management-command stdout *only* — it is never
-passed to ``logger.*`` which would forward it to log aggregators.
-
-Environment variables
----------------------
-``DJANGO_SUPERUSER_EMAIL``
-    Admin email address (default: ``admin@example.com``).
-
-    The default is an RFC 2606 reserved domain, chosen so it can never be
-    delivered to. It used to be ``admin@trueppm.com`` — a domain the *vendor*
-    owns and the operator does not, which put every un-overridden install's
-    root account at an address its owner could not receive password-reset mail
-    at, and someone else could (#3175). Always set this explicitly.
-``DJANGO_SUPERUSER_USERNAME``
-    Admin username; defaults to the local part of the email.
-``DJANGO_SUPERUSER_PASSWORD``
-    Explicit password.  When omitted a secure random password is generated
-    via :func:`secrets.token_urlsafe`.
+    via :func:`secrets.token_urlsafe`.  A supplied password is not written to
+    the password file: whoever supplied it already holds it.  The Helm chart
+    sets this from the admin bootstrap Secret (#4043).  It is applied only by
+    the run that creates or promotes the superuser; once one exists, a later
+    boot with a different value changes nothing, so a Secret re-minted after
+    that point does not match the account.
+``TRUEPPM_ADMIN_PASSWORD_HINT``
+    Optional retrieval instruction printed in place of the file path when the
+    password was supplied (the chart sets the ``kubectl get secret`` command).
 ``TRUEPPM_ADMIN_PROMOTE_EXISTING``
     Set to ``1``/``true``/``yes`` to allow promoting an existing non-superuser account
     that holds ``DJANGO_SUPERUSER_EMAIL`` (default: refuse). Promotion revokes the
@@ -177,14 +169,16 @@ class Command(BaseCommand):
 
         if result is None:
             return
-        email, username, password, created = result
-        self._deliver(email, username, password, created)
+        email, username, password, created, supplied = result
+        self._deliver(email, username, password, created, supplied=supplied)
 
-    def _bootstrap(self) -> tuple[str, str, str, bool] | None:
+    def _bootstrap(self) -> tuple[str, str, str, bool, bool] | None:
         """Create or promote the superuser. Caller holds the bootstrap lock.
 
         Returns ``None`` when it refused (ambiguous email, promotion not opted into,
-        or username collision); nothing has been written in that case.
+        or username collision); nothing has been written in that case. The last
+        tuple element is True when the password came from ``DJANGO_SUPERUSER_PASSWORD``
+        rather than being generated here.
         """
         User = get_user_model()
 
@@ -192,9 +186,8 @@ class Command(BaseCommand):
         # "" through, which would otherwise match every blank-email account.
         email = os.environ.get("DJANGO_SUPERUSER_EMAIL", "").strip() or "admin@example.com"
         username = os.environ.get("DJANGO_SUPERUSER_USERNAME", "").strip() or email.split("@")[0]
-        password = os.environ.get("DJANGO_SUPERUSER_PASSWORD", "").strip() or secrets.token_urlsafe(
-            16
-        )
+        supplied_password = os.environ.get("DJANGO_SUPERUSER_PASSWORD", "").strip()
+        password = supplied_password or secrets.token_urlsafe(16)
 
         # auth.User.email is not unique, so get_or_create(email=...) would raise
         # MultipleObjectsReturned and crash-loop the init container on every start.
@@ -246,7 +239,7 @@ class Command(BaseCommand):
         user.save()
         if not created:
             self._revoke_existing_credentials(user)
-        return email, username, password, created
+        return email, username, password, created, bool(supplied_password)
 
     def _refuse(self, message: str) -> None:
         """Report a refusal on stderr and the logger; the caller then exits 0."""
@@ -281,11 +274,21 @@ class Command(BaseCommand):
         SocialAccount.objects.filter(user=user).delete()
         evict_all_live_project_sockets(user.pk)
 
-    def _deliver(self, email: str, username: str, password: str, created: bool) -> None:
+    def _deliver(
+        self, email: str, username: str, password: str, created: bool, *, supplied: bool = False
+    ) -> None:
         """Announce the bootstrap and hand the password to the operator.
 
         Runs after COMMIT, so a pod never writes a password file for a
         transaction that rolled back.
+
+        A ``supplied`` password (``DJANGO_SUPERUSER_PASSWORD``) is NOT copied to the
+        password file. The operator, or the Secret that set the variable, already
+        holds it, so a file copy would only add a second place the credential sits —
+        and under the Helm chart that place is one pod's ``emptyDir``, the per-pod
+        delivery #4043 replaced. ``TRUEPPM_ADMIN_PASSWORD_HINT`` (the chart sets it
+        to the ``kubectl get secret`` command) says where to read it instead. The
+        hint is a retrieval instruction, never the value.
         """
         # An existing row being promoted is a privilege grant on an account the
         # operator did not necessarily know was there — say so plainly rather than
@@ -303,6 +306,16 @@ class Command(BaseCommand):
                     "time the only superuser is demoted."
                 )
             )
+
+        if supplied:
+            hint = os.environ.get("TRUEPPM_ADMIN_PASSWORD_HINT", "").strip()
+            source = "[REDACTED — supplied via DJANGO_SUPERUSER_PASSWORD]"
+            self._banner(action, email, username, source)
+            if hint:
+                self.stdout.write(self.style.WARNING(f"  Retrieve it with: {hint}"))
+            self.stdout.write(self.style.WARNING("=" * 60))
+            self.stdout.write("")
+            return
 
         # Write to file rather than stdout — credentials in stdout end up in
         # every log aggregator that ships container output.
@@ -333,12 +346,7 @@ class Command(BaseCommand):
             pw_to_stdout = True
             password_info = password
 
-        self.stdout.write("")
-        self.stdout.write(self.style.WARNING("=" * 60))
-        self.stdout.write(self.style.WARNING("  TRUEPPM INITIAL ADMIN CREDENTIALS"))
-        self.stdout.write(self.style.WARNING("=" * 60))
-        self.stdout.write(f"  {action} admin: {email} (username={username})")
-        self.stdout.write(f"  Password: {password_info}")
+        self._banner(action, email, username, password_info)
         if not pw_to_stdout:
             self.stdout.write(
                 self.style.WARNING(
@@ -347,3 +355,12 @@ class Command(BaseCommand):
             )
         self.stdout.write(self.style.WARNING("=" * 60))
         self.stdout.write("")
+
+    def _banner(self, action: str, email: str, username: str, password_info: str) -> None:
+        """Write the credentials banner header; callers append their own footer."""
+        self.stdout.write("")
+        self.stdout.write(self.style.WARNING("=" * 60))
+        self.stdout.write(self.style.WARNING("  TRUEPPM INITIAL ADMIN CREDENTIALS"))
+        self.stdout.write(self.style.WARNING("=" * 60))
+        self.stdout.write(f"  {action} admin: {email} (username={username})")
+        self.stdout.write(f"  Password: {password_info}")

@@ -42,6 +42,7 @@ spec:
       labels:
         {{- include "trueppm.selectorLabels" $root | nindent 8 }}
         app.kubernetes.io/component: celery-worker{{ $suffix }}
+      {{- include "trueppm.podAnnotations" $root | nindent 6 }}
     spec:
       automountServiceAccountToken: false
       {{- include "trueppm.terminationGrace" (dict "root" $root "tier" "worker") | nindent 6 }}
@@ -102,7 +103,7 @@ spec:
             {{- range $cfg.extraArgs }}
             - {{ . | quote }}
             {{- end }}
-          {{- with $root.Values.envFrom }}
+          {{- with (include "trueppm.envFromList" $root | fromYamlArray) }}
           envFrom:
             {{- toYaml . | nindent 12 }}
           {{- end }}

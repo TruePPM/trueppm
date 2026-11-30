@@ -192,7 +192,7 @@ Read from the environment but **not** configuration knobs. Listed so a grep of
 | `TRUEPPM_ALLOW_DEV_SETTINGS` | The override on the guard that stops `settings.dev` loading anywhere. It disables authentication instance-wide — see the dev-settings section above. |
 | `PYTEST_CURRENT_TEST` | Set by pytest itself; read only to detect that a test runner is active. |
 | `TRUEPPM_TEST_DB` / `TRUEPPM_TEST_DB_TEMPLATE` | Per-worktree test-database isolation and the CI template-DB prewarm. Development and CI only. |
-| `DJANGO_SUPERUSER_USERNAME` / `DJANGO_SUPERUSER_PASSWORD` | Django's own `createsuperuser` variables, honored by `create_admin`. Prefer the generated password file — see [Admin password setup](/administration/admin-password/). |
+| `DJANGO_SUPERUSER_USERNAME` / `DJANGO_SUPERUSER_PASSWORD` | Django's own `createsuperuser` variables, honored by `create_admin`, which applies the password only while no superuser exists. Outside Helm, prefer the generated password file over a plaintext variable. From 0.5 the Helm chart will set `DJANGO_SUPERUSER_PASSWORD` itself, from the admin bootstrap Secret or `admin.existingSecret`, so do not set it under `env`. See [Admin password setup](/administration/admin-password/). |
 | `SSO_KEYCLOAK_*` / `SSO_ADMIN_EMAIL` | Inputs to `seed_sso_keycloak`, a local-development fixture command. Not read by the running application. |
 | `INTEGRATION_USER_EMAIL` | Input to `seed_integration_fixtures`, likewise a development fixture command. |
 

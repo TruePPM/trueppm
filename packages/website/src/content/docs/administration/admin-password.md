@@ -21,21 +21,22 @@ The api container runs `create_admin` automatically on startup (both in `docker 
 
    If a **non-superuser** account already holds that address, the command refuses to promote it and changes nothing, unless you set `TRUEPPM_ADMIN_PROMOTE_EXISTING=true` (Helm: `admin.promoteExisting`). With the opt-in, the account is promoted to superuser, its password is reset, its tokens, grants, and live sessions are revoked, and its SSO identities are unlinked; the command prints a warning when it does this. Unset the variable afterwards. Otherwise, point `DJANGO_SUPERUSER_EMAIL` at an unused address. See [`create_admin`](/administration/management-commands/#create_admin).
 
-4. Writes the password to `/tmp/trueppm_admin_password` with mode `0o600`.
+4. Writes a **generated** password to `/tmp/trueppm_admin_password` with mode `0o600`. A password supplied through `DJANGO_SUPERUSER_PASSWORD` is not copied to the file, because whoever supplied it already holds it (from 0.5; the current release writes the file either way). Under Helm the supplied password comes from the admin bootstrap Secret; see [Kubernetes / Helm](#kubernetes--helm).
 
 ## Retrieve the first-run password
 
-:::danger[Retrieve it on the first rollout, or it is gone for good]
+:::danger[The password is handed over once — read it before that copy is gone]
 `create_admin` is a hard no-op once any superuser exists — it prints
 `Admin user already exists — skipping bootstrap.` and returns without writing
-anything. So the password file is written **once**, and where it is written
+anything. So the password is delivered **once**, and where that copy lives
 decides whether you get a second chance:
 
 | Path | Where it lands | Survives a restart? |
 |---|---|---|
 | `docker compose` (dev) | `/tmp/trueppm_admin_password` inside the `api` container | **No** — a recreated container has an empty `/tmp`. |
 | `docker-compose.prod.yml` | `/run/trueppm/admin_password` on the **named `admin_password` volume**, shared by `api-init` and `api` | Yes, until you `docker compose down -v`. |
-| Helm | `/run/trueppm/admin_password` on a **per-pod `emptyDir`** | **No.** Gone on any pod restart, node reschedule, or `helm upgrade` — permanently. |
+| Helm (current release) | `/run/trueppm/admin_password` on a per-pod `emptyDir`, on exactly **one** API pod | **No** — a restart or reschedule of that pod loses it. |
+| Helm, from 0.5 (ships in 0.5) | The `<release>-trueppm-admin-bootstrap` **Secret** (key `password`) | Will survive, until you delete the Secret. Under render-only GitOps the Secret will be re-minted and stop matching; see [Kubernetes / Helm](#kubernetes--helm). |
 
 If you have already lost it, do not go looking: reset it with
 [`changepassword`](#rotate-the-password-after-first-run).
@@ -55,49 +56,121 @@ docker compose exec api rm /tmp/trueppm_admin_password
 
 ### Kubernetes / Helm
 
-The chart writes the one-time password to `/run/trueppm/admin_password`, an `emptyDir` mount the chart provides. The path is controlled by the `admin.passwordFile` value, which the chart renders into the `TRUEPPM_ADMIN_PASSWORD_FILE` env var:
+:::note[Ships in 0.5]
+The Secret delivery below ships in 0.5 ([#4043](https://gitlab.com/trueppm/trueppm/-/issues/4043)).
+In the current release the chart writes the password to `/run/trueppm/admin_password`
+on a per-pod `emptyDir`, on exactly one of the API pods, and a restart of that pod
+loses it: read it with
+`kubectl exec -n <namespace> <pod> -c api -- cat /run/trueppm/admin_password`
+against each API pod in turn.
+
+From 0.5, **render-only GitOps** (Argo CD, Flux's helm-controller in template mode,
+`helm template | kubectl apply`) will need `admin.existingSecret`. A renderer cannot
+read the generated Secret back, so each sync will mint a new value, and only the
+first boot applies one: after the next sync the Secret will hold a password that
+does not match the admin account. Under Argo CD or Flux, set `admin.existingSecret`
+(or `admin.bootstrapSecret.enabled: false`).
+:::
+
+On a fresh install the chart generates the password into a Secret named
+`<release>-trueppm-admin-bootstrap`, and the `bootstrap` init container reads it
+from there as `DJANGO_SUPERUSER_PASSWORD`. Every API replica reads the same
+Secret, so one command answers however many replicas run and however many pods
+have restarted since:
+
+```bash
+kubectl get secret <release>-trueppm-admin-bootstrap -n <namespace> \
+  -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+`helm install` prints the same command with your release and namespace filled in.
+No API pod holds a file copy: `create_admin` writes the password file only for a
+password it generated itself.
+
+**After you sign in, change the password and delete the Secret.** It is a
+bootstrap credential. `create_admin` applies it only while no superuser exists,
+so once the admin changes the password the Secret no longer matches the account:
+
+```bash
+kubectl delete secret <release>-trueppm-admin-bootstrap -n <namespace>
+```
+
+A later `helm upgrade` does not recreate it. `helm uninstall` leaves it in
+place (`helm.sh/resource-policy: keep`), so a reinstall against the same database
+keeps showing the password the database actually holds — **as long as the Secret
+still exists**.
+
+**Reinstalling over a kept database after you deleted the Secret.** A new
+`helm install` cannot tell that the database already has its admin, so it mints a
+fresh Secret, and `create_admin` skips the bootstrap because a superuser exists.
+If the admin account already exists, this password was not applied: sign in with
+the password the account already has, or reset it with
+[`changepassword`](#rotate-the-password-after-first-run). `helm install` prints the
+same warning.
+
+**Bring your own Secret.** To choose the password yourself, or to have an
+ExternalSecret produce it, point the chart at a Secret you own. It must exist
+before the first API pod starts. A missing Secret fails the pod instead of
+generating a password nobody holds:
 
 ```yaml
 admin:
-  passwordFile: /run/trueppm/admin_password   # chart default
+  existingSecret: trueppm-admin     # your Secret
+  existingSecretKey: password       # the key that holds the password
 ```
 
-Retrieve it by checking each API pod — the file exists on exactly one of them
-(see the note on replicas below):
+That Secret is a **permanent dependency of the release**, not a one-time input.
+Every API pod's `bootstrap` init container carries a required reference to it, for
+as long as `admin.existingSecret` is set. Keep the Secret, and that key, for the
+life of the release: if you delete it, or rotate it to a Secret without that key,
+every new API pod (a rollout, a reschedule, a scale-up) fails with
+`CreateContainerConfigError`. Changing the value in it is harmless — `create_admin`
+applies it only while no superuser exists — so after first sign-in you may leave
+any placeholder value there. To drop the dependency, unset `admin.existingSecret`
+in a `helm upgrade`.
 
-```bash
-for pod in $(kubectl get pods -n <namespace> -o name \
-    -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=api); do
-  kubectl exec -n <namespace> "$pod" -c api -- cat /run/trueppm/admin_password 2>/dev/null \
-    && echo "(from $pod)"
-done
-```
+**Render-only GitOps (Argo CD, Flux, `helm template`).** A renderer has no cluster to
+read the existing Secret back from, so every sync generates a new value. The
+first boot applies one value, and every sync after that rewrites the Secret
+with a password that does not match the account. Set `admin.existingSecret`, or
+`admin.bootstrapSecret.enabled: false`, in that topology. This is the same caveat
+as the [generated datastore passwords](/administration/deployment/).
 
-At one replica this is the same as `kubectl exec deployment/<release>-trueppm-api`;
-at two or more, `deployment/…` picks an arbitrary pod and can miss the file.
+Rendered manifests also carry the password in plaintext. With the default
+`admin.bootstrapSecret.enabled: true`, `helm template` output includes the
+bootstrap Secret with the password in `stringData`, even when
+`appSecret.existingSecret` is set, so a pipeline that commits rendered manifests to
+Git or prints them to a CI log publishes the first sync's value: the live admin
+password. Set `admin.existingSecret`, or `admin.bootstrapSecret.enabled: false`, to
+keep it out of rendered manifests.
+
+**Upgrading with no bootstrap Secret.** An upgrade never creates the Secret. That
+covers two installs: one that predates 0.5, whose superuser already exists, and
+one whose Secret you deleted after first sign-in, as above. In both, `helm upgrade`
+prints that no admin bootstrap Secret exists, names both causes, and gives the
+[`changepassword`](#rotate-the-password-after-first-run) command, instead of a
+`kubectl get secret` command. The existing password stays as it is. On a pre-0.5
+install it was delivered once, in the first pod's `/run/trueppm/admin_password`
+file, which an upgrade's pod replacement removes. If you no longer have the
+password, reset it with `changepassword`.
 
 **Get the Deployment name right.** The chart's `fullname` helper yields
 `<release>-trueppm-api`, not `<release>-api` — unless the release name already
 contains "trueppm", in which case the duplicate segment is dropped and a release
-called `trueppm` gives plain `trueppm-api`. When in doubt:
+called `trueppm` gives plain `trueppm-api` (and Secrets named
+`trueppm-trueppm-…`). When in doubt:
 
 ```bash
 kubectl get deploy -n <namespace> -l app.kubernetes.io/component=api
+kubectl get secret -n <namespace> -l app.kubernetes.io/component=admin-bootstrap
 ```
 
-:::note[At two or more replicas, exactly one pod holds the file]
-The `bootstrap` init container runs on **every** API pod, and at `replicaCount: 2`
-— which `values-prod.yaml` sets — they start together against an empty database.
-`create_admin` serializes on a PostgreSQL advisory lock: the first pod creates the
-admin and writes the password to its **own** `emptyDir`; the others wait for it to
-commit, see the superuser, and skip. So exactly one pod has the file and the
-password in it is the real one — which is why the command above checks every pod.
-
-The file still lives on a per-pod `emptyDir`: once that one pod restarts, it is
-gone. To avoid depending on it at all, supply your own password via
-`DJANGO_SUPERUSER_PASSWORD` from a Kubernetes Secret (through `envFrom`), or reset
-it with [`changepassword`](#kubernetes). Delivering it through a Kubernetes Secret
-instead is planned for 0.5 ([#4043](https://gitlab.com/trueppm/trueppm/-/issues/4043)).
+:::note[With `admin.bootstrapSecret.enabled: false`]
+The chart falls back to the file: the `bootstrap` init container writes the
+password to `/run/trueppm/admin_password` (the `admin.passwordFile` value) on a
+per-pod `emptyDir`. `create_admin` serializes on a PostgreSQL advisory lock, so
+exactly one pod writes it, and a restart of that pod loses it. Check each pod:
+`kubectl exec -n <namespace> <pod> -c api -- cat /run/trueppm/admin_password`.
 :::
 
 ## Set a known password at startup

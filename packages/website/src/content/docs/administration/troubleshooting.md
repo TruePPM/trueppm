@@ -1,6 +1,7 @@
 ---
 title: Troubleshooting
 description: Symptom-keyed diagnosis for a self-hosted TruePPM install — blank pages, 502s, dead WebSockets, stalled Celery, pending migrations, image-pull failures, false "unhealthy" containers, and unstyled admin pages.
+documentedFor: "0.5"
 ---
 
 Find your symptom, work the causes in the order listed — they are ordered by how
@@ -820,17 +821,50 @@ collected files into the image.
 
 ## The Helm admin password is gone
 
-**What you see.** `kubectl exec … -- cat /run/trueppm/admin_password` returns
-`No such file or directory`.
+:::note[Ships in 0.5]
+Only this section describes 0.5 behavior: the admin bootstrap Secret ships in 0.5
+([#4043](https://gitlab.com/trueppm/trueppm/-/issues/4043)). In the current
+release the password lives only in `/run/trueppm/admin_password`, on a per-pod
+`emptyDir` on one API pod. `kubectl exec … -- cat /run/trueppm/admin_password`
+returning `No such file or directory` is expected after any pod restart or
+`helm upgrade`: the file is gone for good and cannot be regenerated. Reset the
+password with `changepassword`, as below.
+:::
 
-This is expected, not a fault: the file lives on a per-pod `emptyDir` written by
-the `bootstrap` init container, and `create_admin` is a deliberate no-op once a
-superuser exists. After any pod restart or `helm upgrade` the password is gone
-permanently, and it cannot be regenerated.
+**What you see.** You cannot sign in as the admin and do not have the password.
 
-Reset it instead of hunting for it — the full procedure, including the
-multi-replica caveat, is in [Admin password
-setup](/administration/admin-password/).
+**Check whether the bootstrap Secret still exists.** On a fresh install the chart
+generates the password into `<release>-trueppm-admin-bootstrap`:
+
+```bash
+kubectl get secret <release>-trueppm-admin-bootstrap -n <namespace> \
+  -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+- **It returns a value, but the value does not sign in.** The admin changed the
+  password after first sign-in, or the install runs under render-only GitOps
+  (Argo CD, Flux template mode, `helm template | kubectl apply`). A renderer cannot
+  read the Secret back, so every sync mints a new value, and `create_admin` applied
+  only the first boot's. Set `admin.existingSecret` in that topology so it stops
+  drifting, then reset the password.
+- **`NotFound`.** The Secret was deleted after first sign-in, as
+  [Admin password setup](/administration/admin-password/#kubernetes--helm) advises,
+  or the install predates 0.5. An upgrade never recreates it, and `create_admin` is
+  a deliberate no-op once a superuser exists. On a pre-0.5 install the password was
+  in one pod's `/run/trueppm/admin_password` file, which a pod restart or
+  `helm upgrade` removes for good.
+- **`admin.existingSecret` is set.** The password is whatever your Secret held when
+  the first API pod booted. If you changed it since, the Secret no longer matches.
+
+In every case, reset it instead of hunting for it:
+
+```bash
+kubectl exec -n <namespace> deploy/<release>-trueppm-api -c api \
+  -- python manage.py changepassword <admin-username>
+```
+
+The Deployment naming rule and the multi-replica caveat are in
+[Admin password setup](/administration/admin-password/#kubernetes--helm).
 
 ---
 

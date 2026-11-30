@@ -23,6 +23,7 @@ spec:
       labels:
         {{- include "trueppm.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: celery-beat
+      {{- include "trueppm.podAnnotations" . | nindent 6 }}
     spec:
       automountServiceAccountToken: false
       {{- include "trueppm.terminationGrace" (dict "root" $ "tier" "beat") | nindent 6 }}
@@ -58,7 +59,7 @@ spec:
             # can run with readOnlyRootFilesystem enabled.
             - --schedule=/tmp/celerybeat-schedule
             - --pidfile=/tmp/celerybeat.pid
-          {{- with .Values.envFrom }}
+          {{- with (include "trueppm.envFromList" . | fromYamlArray) }}
           envFrom:
             {{- toYaml . | nindent 12 }}
           {{- end }}

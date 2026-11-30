@@ -109,6 +109,71 @@ def test_explicit_password_is_used(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.django_db
+def test_supplied_password_is_not_copied_to_the_password_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A DJANGO_SUPERUSER_PASSWORD the operator (or a Secret) supplied gets no file copy (#4043).
+
+    Under the Helm chart the file is one pod's emptyDir: writing the Secret's value
+    there would recreate the per-pod copy the Secret delivery replaced.
+    """
+    monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", "explicit-password-456")
+    hint = (
+        "kubectl get secret rel-trueppm-admin-bootstrap -n ns "
+        "-o jsonpath='{.data.password}' | base64 -d"
+    )
+    monkeypatch.setenv("TRUEPPM_ADMIN_PASSWORD_HINT", hint)
+    pw_file = str(tmp_path / "admin_password")
+
+    with patch(_CMD, pw_file):
+        out = StringIO()
+        call_command("create_admin", stdout=out)
+
+    assert User.objects.get(email="admin@example.com").check_password("explicit-password-456")
+    assert not os.path.exists(pw_file)
+    output = out.getvalue()
+    assert "explicit-password-456" not in output
+    assert "supplied via DJANGO_SUPERUSER_PASSWORD" in output
+    assert f"Retrieve it with: {hint}" in output
+
+
+@pytest.mark.django_db
+def test_supplied_password_without_hint_prints_no_retrieval_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without TRUEPPM_ADMIN_PASSWORD_HINT (compose) the banner names the source only."""
+    monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", "explicit-password-789")
+    monkeypatch.delenv("TRUEPPM_ADMIN_PASSWORD_HINT", raising=False)
+    pw_file = str(tmp_path / "admin_password")
+
+    with patch(_CMD, pw_file):
+        out = StringIO()
+        call_command("create_admin", stdout=out)
+
+    output = out.getvalue()
+    assert not os.path.exists(pw_file)
+    assert "Retrieve it with" not in output
+    assert "explicit-password-789" not in output
+
+
+@pytest.mark.django_db
+def test_blank_supplied_password_is_generated_and_filed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty DJANGO_SUPERUSER_PASSWORD (an optional secretKeyRef that resolved to
+    nothing, or compose's `KEY=`) is unset: generate and write the file as before."""
+    monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", "   ")
+    pw_file = str(tmp_path / "admin_password")
+
+    with patch(_CMD, pw_file):
+        call_command("create_admin", stdout=StringIO())
+
+    with open(pw_file) as fh:
+        password = fh.read().strip()
+    assert User.objects.get(email="admin@example.com").check_password(password)
+
+
+@pytest.mark.django_db
 def test_noop_when_superuser_already_exists(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -362,7 +427,7 @@ def test_concurrent_bootstraps_mint_exactly_one_password(tmp_path: Path) -> None
     calls = {"n": 0}
     original = mod.Command._bootstrap
 
-    def held_bootstrap(self: mod.Command) -> tuple[str, str, str, bool]:
+    def held_bootstrap(self: mod.Command) -> tuple[str, str, str, bool, bool] | None:
         result = original(self)
         calls["n"] += 1
         if calls["n"] == 1:
