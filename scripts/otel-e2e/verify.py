@@ -29,14 +29,30 @@ REQUIRED_METRICS = (
     "trueppm.db.connections",
     "trueppm.broker.queue.depth",
     "trueppm.task.duration_seconds",
+    # Exact, not "http.server.*": active_requests alone says nothing about latency.
+    "http.server.duration",
 )
 # Families named by the library instrumentors; matched by prefix.
-REQUIRED_METRIC_PREFIXES = ("http.server.", "flower.task.runtime")
+REQUIRED_METRIC_PREFIXES = ("flower.task.runtime",)
+# Attribute keys every data point of a family must carry (otel/attributes.py).
+REQUIRED_POINT_ATTRIBUTES = {
+    "trueppm.outbox.depth": ("trueppm.outbox.name", "trueppm.outbox.state"),
+    "trueppm.outbox.oldest_age_seconds": ("trueppm.outbox.name",),
+    "trueppm.db.connections": ("trueppm.db.state",),
+    "trueppm.broker.queue.depth": ("messaging.destination.name",),
+    "trueppm.task.duration_seconds": (
+        "trueppm.celery.task_name",
+        "trueppm.celery.outcome",
+    ),
+}
 REQUIRED_PROMETHEUS = (
     "trueppm_outbox_depth",
     "trueppm_db_connections",
     "trueppm_task_duration_seconds",
+    "http_server_duration",
+    "flower_task_runtime",
 )
+PROMETHEUS_EDITION_LABEL = 'trueppm_edition="community"'
 
 
 def _attrs(items: list[dict[str, Any]] | None) -> dict[str, Any]:
@@ -177,9 +193,15 @@ def check_run(
     for prefix in REQUIRED_METRIC_PREFIXES:
         if not any(n.startswith(prefix) for n in names):
             problems.append(f"{service}: no {prefix}* metric received")
-    if my_metrics:
-        resource_contract(my_metrics[0]["resource"], "metrics")
-    return problems
+    for name, keys in REQUIRED_POINT_ATTRIBUTES.items():
+        points = [p for m in my_metrics if m["name"] == name for p in m["points"]]
+        for key in keys:
+            if any(not _attrs(p.get("attributes")).get(key) for p in points):
+                problems.append(f"{service}: a {name} point lacks attribute {key}")
+    # Every entry: separate processes and exports each carry their own resource.
+    for metric in my_metrics:
+        resource_contract(metric["resource"], "a metric entry")
+    return list(dict.fromkeys(problems))
 
 
 def check(directory: Path, runs: list[tuple[str, str, str]]) -> list[str]:
@@ -190,10 +212,13 @@ def check(directory: Path, runs: list[tuple[str, str, str]]) -> list[str]:
         problems += check_run(spans, metrics, service, project_id, user_id)
     prom = directory / "prometheus.txt"
     text = prom.read_text(encoding="utf-8") if prom.exists() else ""
+    # Sample lines only, not the "# HELP"/"# TYPE" headers.
+    samples = [line for line in text.splitlines() if not line.startswith("#")]
     for name in REQUIRED_PROMETHEUS:
-        # A sample line, not the "# HELP"/"# TYPE" header.
-        if not any(line.startswith(name) for line in text.splitlines()):
+        if not any(line.startswith(name) for line in samples):
             problems.append(f"prometheus endpoint exposes no {name}* sample")
+    if not any(PROMETHEUS_EDITION_LABEL in line for line in samples):
+        problems.append(f"no prometheus sample carries {PROMETHEUS_EDITION_LABEL}")
     if not problems:
         print(
             f"collector received {len(spans)} spans and {len(metrics)} metric entries"
@@ -208,16 +233,19 @@ def _good_fixture(directory: Path) -> None:
             for k, v in values.items()
         ]
 
-    resource = {
-        "attributes": kv(
-            {
-                "service.name": "svc",
-                "service.namespace": "trueppm",
-                "service.version": "1",
-                "trueppm.edition": "community",
-            }
-        )
-    }
+    def make_resource(version: str) -> dict[str, Any]:
+        return {
+            "attributes": kv(
+                {
+                    "service.name": "svc",
+                    "service.namespace": "trueppm",
+                    "service.version": version,
+                    "trueppm.edition": "community",
+                }
+            )
+        }
+
+    resource = make_resource("1")
 
     def scope(
         name: str, span: str, attributes: dict[str, Any], kind: int = 1
@@ -240,18 +268,32 @@ def _good_fixture(directory: Path) -> None:
         scope("t", CANARY, {"trueppm.telemetry.test": True}),
     ]
     traces = {"resourceSpans": [{"resource": resource, "scopeSpans": scopes}]}
-    names = [*REQUIRED_METRICS, "http.server.duration", "flower.task.runtime.seconds"]
-    entries = [{"name": n, "gauge": {"dataPoints": [{"asInt": "1"}]}} for n in names]
-    metrics = {
-        "resourceMetrics": [
-            {"resource": resource, "scopeMetrics": [{"metrics": entries}]}
-        ]
-    }
+    names = [
+        *REQUIRED_METRICS,
+        "http.server.active_requests",
+        "flower.task.runtime.seconds",
+    ]
+
+    def entry(name: str) -> dict[str, Any]:
+        keys = REQUIRED_POINT_ATTRIBUTES.get(name, ())
+        point = {"asInt": "1", "attributes": kv({key: "v" for key in keys})}
+        return {"name": name, "gauge": {"dataPoints": [point]}}
+
+    def block(version: str, block_names: list[str]) -> dict[str, Any]:
+        return {
+            "resource": make_resource(version),
+            "scopeMetrics": [{"metrics": [entry(n) for n in block_names]}],
+        }
+
+    # Two blocks, so a bad resource on a later entry can be told from the first.
+    metrics = {"resourceMetrics": [block("1", names[:1]), block("2", names[1:])]}
     (directory / "traces.jsonl").write_text(json.dumps(traces) + "\n", encoding="utf-8")
     (directory / "metrics.jsonl").write_text(
         json.dumps(metrics) + "\n", encoding="utf-8"
     )
-    samples = "".join(f"{n}{{}} 1\n" for n in REQUIRED_PROMETHEUS)
+    samples = "".join(
+        f"{n}{{{PROMETHEUS_EDITION_LABEL}}} 1\n" for n in REQUIRED_PROMETHEUS
+    )
     (directory / "prometheus.txt").write_text(samples, encoding="utf-8")
 
 
@@ -273,10 +315,21 @@ def self_test() -> int:
         "no canary": ("traces.jsonl", CANARY, "renamed"),
         "wrong edition": ("traces.jsonl", '"community"', '"enterprise"'),
         "missing gauge": ("metrics.jsonl", "trueppm.db.connections", "renamed"),
-        "missing http metric": ("metrics.jsonl", "http.server.", "x."),
-        "empty points": ("metrics.jsonl", '[{"asInt": "1"}]', "[]"),
+        # active_requests stays in the fixture and must not satisfy the check.
+        "missing http duration": ("metrics.jsonl", "http.server.duration", "x"),
+        "empty points": ("metrics.jsonl", '"dataPoints": [', '"ignored": ['),
+        "bad resource on a later metric entry": ("metrics.jsonl", '"2"', '""'),
         "prometheus empty": ("prometheus.txt", "trueppm_", "# HELP trueppm_"),
+        "prometheus edition": (
+            "prometheus.txt",
+            PROMETHEUS_EDITION_LABEL,
+            'trueppm_edition="x"',
+        ),
     }
+    for name in REQUIRED_PROMETHEUS:
+        mutations[f"prometheus lacks {name}"] = ("prometheus.txt", name, "renamed")
+    for key in sorted({k for keys in REQUIRED_POINT_ATTRIBUTES.values() for k in keys}):
+        mutations[f"point lacks {key}"] = ("metrics.jsonl", f'"{key}"', '"renamed"')
     failures = []
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
