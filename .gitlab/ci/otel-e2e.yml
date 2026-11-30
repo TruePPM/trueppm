@@ -1,0 +1,77 @@
+# End-to-end OTLP export check against a real OpenTelemetry Collector (#3944).
+# The api:test OTel suite swaps the exporter out; this is the one job that proves
+# the wire format. It lives in its own include so its `changes:` can name this
+# file instead of the whole .gitlab-ci.yml. Run it by hand with
+# `make otel-collector-e2e`.
+
+otel:collector-e2e:
+  # Standalone on purpose: needs dind (to run the collector image that
+  # docker-compose.o11y.yml pins) plus the API's PostgreSQL and Valkey. The
+  # collector image is distroless, so its output can only be read back through a
+  # Docker daemon, which a `services:` entry does not offer.
+  stage: test
+  image: $CI_REGISTRY_IMAGE/ci-api:$CI_API_TAG
+  needs:
+    - job: ci:build-api-image
+      optional: true
+  timeout: 20m
+  services:
+    - name: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+      alias: postgres
+    - name: valkey/valkey:8-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507
+      alias: valkey
+    - name: docker:27-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
+      alias: docker
+  variables:
+    DJANGO_SETTINGS_MODULE: trueppm_api.settings.dev
+    TRUEPPM_ALLOW_DEV_SETTINGS: "1"
+    DATABASE_URL: "postgres://trueppm:trueppm@postgres/trueppm_test"
+    REDIS_URL: "redis://valkey:6379"
+    # Plain TCP to a job-private daemon: this job runs as a non-root user, which
+    # cannot read the root-only client key dind writes under /certs.
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: "tcp://docker:2375"
+    OTEL_E2E_COLLECTOR_HOST: "docker"
+    DOCKER_CLI_VERSION: "27.5.1"
+    DOCKER_CLI_SHA256: "4f798b3ee1e0140eab5bf30b0edc4e84f4cdb53255a429dc3bbae9524845d640"
+  rules:
+    # Nightly, riding the SonarCloud schedule: catches drift no path filter sees.
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - packages/api/src/trueppm_api/apps/observability/otel/**/*
+        - packages/api/src/trueppm_api/apps/observability/apps.py
+        - packages/api/src/trueppm_api/apps/observability/services.py
+        # OTel wiring outside the observability app: the task-duration signal
+        # bridge, the WebSocket span wrapper, and the OTEL_* settings.
+        - packages/api/src/trueppm_api/apps/scheduling/apps.py
+        - packages/api/src/trueppm_api/asgi.py
+        - packages/api/src/trueppm_api/settings/base.py
+        # An OpenTelemetry SDK or exporter re-lock is the likeliest way the wire
+        # format changes under unchanged code.
+        - packages/api/uv.lock
+        - packages/api/tests/otel_e2e/**/*
+        - docker-compose.o11y.yml
+        - scripts/otel-collector-e2e.sh
+        - scripts/otel-e2e/**/*
+        - .gitlab/ci/otel-e2e.yml
+  before_script:
+    # The ci-api image has no Docker client; fetch the static one, checksum-pinned.
+    - >-
+      python -c "import sys,urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/docker.tgz')"
+      "https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz"
+    - echo "${DOCKER_CLI_SHA256}  /tmp/docker.tgz" | sha256sum -c -
+    - tar -xzf /tmp/docker.tgz -C /tmp docker/docker && export PATH="/tmp/docker:$PATH"
+    - for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 2; done
+    # Pull through the Dependency Proxy: this daemon starts empty, and every
+    # self-hosted runner shares one anonymous Docker Hub quota (#4201).
+    - echo "$CI_DEPENDENCY_PROXY_PASSWORD" | docker login -u "$CI_DEPENDENCY_PROXY_USER" --password-stdin "$CI_DEPENDENCY_PROXY_SERVER"
+    - pip install -e "packages/scheduler[dev]" --quiet
+    - pip install -e "packages/api[dev]" --quiet
+  script:
+    - bash scripts/otel-collector-e2e.sh --self-test
+    - >-
+      PYTHON="$(command -v python)" OTEL_E2E_IMAGE_PREFIX="$CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX"
+      bash scripts/otel-collector-e2e.sh

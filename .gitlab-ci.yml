@@ -12,6 +12,7 @@ stages:
 # file must not alias an anchor defined here.
 include:
   - local: .gitlab/ci/deploy-drills.yml
+  - local: .gitlab/ci/otel-e2e.yml
 
 default:
   interruptible: true
