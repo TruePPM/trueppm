@@ -17,6 +17,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from jsonschema import Draft202012Validator
@@ -1256,3 +1257,51 @@ def test_an_original_restored_before_the_rebuild_keeps_its_key(seed_owner: Any) 
     rebuilt = _keys_by_name(resp.data["program_id"])
     assert rebuilt[plat.name] not in ("", "PLAT")
     assert "MIGR" in rebuilt.values()
+
+
+# --- #4421: soft time limit ---------------------------------------------------
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["mid-import", "after-commit"])
+def test_a_time_limited_import_is_finalized_not_retried_and_raises(
+    seed_owner: Any, committed: bool
+) -> None:
+    from trueppm_api.apps.projects.seed import import_seed as real_import
+    from trueppm_api.apps.projects.tasks import run_program_import
+
+    resp = _client(seed_owner).post(IMPORT_URL, data=_seed(), format="json")
+    job_id = resp.data["import_request_id"]
+    program_id = resp.data["program_id"]
+    calls: list[int] = []
+
+    def _after_commit(*args: Any, **kwargs: Any) -> None:
+        calls.append(1)
+        real_import(*args, **kwargs)
+        raise SoftTimeLimitExceeded()
+
+    def _mid_import(*args: Any, **kwargs: Any) -> None:
+        calls.append(1)
+        # The last write inside the importer's transaction: rows already exist.
+        with patch(
+            "trueppm_api.apps.projects.seed.importer._SeedImporter._backfill_forecast_history",
+            side_effect=SoftTimeLimitExceeded(),
+        ):
+            real_import(*args, **kwargs)
+
+    with patch(
+        "trueppm_api.apps.projects.seed.import_seed",
+        side_effect=_after_commit if committed else _mid_import,
+    ):
+        outcome = run_program_import.apply(args=[str(job_id)])
+
+    assert isinstance(outcome.result, SoftTimeLimitExceeded)
+    assert len(calls) == 1, "the limit must not trigger a retry"
+    job = ProgramImportJob.objects.get(pk=job_id)
+    assert job.completed_at is not None
+    if committed:
+        assert job.status == ImportJobStatus.SUCCESS
+        assert Project.objects.filter(program_id=program_id).exists()
+    else:
+        assert job.status == ImportJobStatus.FAILED
+        assert "time limit" in job.error_detail
+        assert not Project.objects.filter(program_id=program_id).exists()

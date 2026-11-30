@@ -8,6 +8,7 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from trueppm_scheduler import Dependency, Project, SimulationCapExceeded, Task, schedule
 
 from trueppm_api.apps.scheduling import selfcheck
@@ -266,6 +267,16 @@ class TestRunPostRecompute:
         assert (
             selfcheck.run_post_recompute_selfcheck("p", object(), object(), cpm_seconds=1) is None
         )
+
+    def test_the_soft_time_limit_propagates(self) -> None:
+        """#4421: the one thing the self-check does not swallow."""
+        project = _project()
+        result = schedule(project)
+        with (
+            mock.patch.object(selfcheck, "evaluate", side_effect=SoftTimeLimitExceeded()),
+            pytest.raises(SoftTimeLimitExceeded),
+        ):
+            selfcheck.run_post_recompute_selfcheck("p", project, result, cpm_seconds=1)
 
     @pytest.mark.django_db
     def test_violations_reach_the_otel_counter_and_the_log(

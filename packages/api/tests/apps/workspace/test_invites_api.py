@@ -955,3 +955,27 @@ def test_soft_time_limit_releases_unattempted_invite_send_budget(admin: object) 
     for invite in invites:
         invite.refresh_from_db()
         assert invite.email_attempts == 0
+
+
+@pytest.mark.django_db
+def test_soft_time_limit_after_a_send_releases_unattempted_invite_slots(admin: object) -> None:
+    """#4421: the limit may fire in the post-send status write, not only in send()."""
+    from unittest.mock import patch as _patch
+
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    for email in ("one@x.io", "two@x.io"):
+        services.create_invite(
+            workspace=Workspace.load(), email=email, role=WorkspaceRole.MEMBER, invited_by=admin
+        )
+    with (
+        _patch(
+            "trueppm_api.apps.notifications.delivery_limits.SendBudget.release", autospec=True
+        ) as release,
+        _patch("trueppm_api.apps.workspace.tasks._send_invite_email", return_value=True),
+        _patch("django.db.models.query.QuerySet.update", side_effect=SoftTimeLimitExceeded()),
+        pytest.raises(SoftTimeLimitExceeded),
+    ):
+        _do_drain_invite_emails()
+
+    assert release.call_args.args[1] == 1

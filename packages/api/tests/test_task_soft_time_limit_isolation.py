@@ -33,6 +33,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "trueppm_api"
 # loop rule cannot see them, so each is named here and asserted guarded.
 _NON_LOOP_HELPERS = {
     ("apps/scheduling/services.py", "safe_capture_forecast_snapshot"),
+    ("apps/scheduling/forecast_recompute.py", "notify_if_forecast_stale"),
     ("apps/notifications/tasks.py", "_send_email_for_notification"),
     ("apps/workspace/tasks.py", "_send_invite_email"),
     ("apps/workspace/tasks.py", "_send_export_ready_email"),

@@ -117,3 +117,23 @@ def test_every_role_reads_the_marker_but_not_the_engine_message(
     assert res.status_code == 200, res.data
     assert res.data["schedule_failed_at"] is not None
     assert "Secret launch" not in res.content.decode()
+
+
+def test_a_time_limit_after_the_results_are_saved_is_not_a_failed_run(
+    project: Project, runs: MagicMock
+) -> None:
+    """#4421: a follow-up step may now raise the limit; the saved run stays good."""
+    with (
+        patch(
+            "trueppm_api.apps.scheduling.forecast_recompute.notify_if_forecast_stale",
+            side_effect=SoftTimeLimitExceeded(),
+        ),
+        patch.object(sched_tasks, "_dead_letter_current") as dead_letter,
+        pytest.raises(SoftTimeLimitExceeded),
+    ):
+        _execute(project)
+
+    project.refresh_from_db()
+    assert project.recalculated_at is not None
+    assert project.schedule_failed_at is None
+    dead_letter.assert_not_called()

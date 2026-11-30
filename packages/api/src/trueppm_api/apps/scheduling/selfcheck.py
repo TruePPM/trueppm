@@ -60,6 +60,7 @@ from collections.abc import Callable, Mapping
 from datetime import timedelta
 from typing import Any
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
@@ -299,7 +300,6 @@ def evaluate(
         "error"}, "violations": [names]}``. ``violations`` lists failed checks and,
         as ``selfcheck_error``, any check that raised.
     """
-    from celery.exceptions import SoftTimeLimitExceeded
     from trueppm_scheduler import SimulationCapExceeded
 
     checks: dict[str, str] = {}
@@ -375,8 +375,9 @@ def run_post_recompute_selfcheck(
 
     Called once from each persisted CPM pass right after ``schedule()`` returns: the
     single-project recompute and the merged program pass. Returns the verdict, or
-    ``None`` when the check is disabled or the input is above the envelope. Never
-    raises. Both passes share one budget, since both spend this process's CPM time.
+    ``None`` when the check is disabled or the input is above the envelope. Raises
+    only ``SoftTimeLimitExceeded`` (#4421). Both passes
+    share one budget, since both spend this process's CPM time.
 
     Args:
         project_id: The project (or, with ``scope="program"``, the program) scheduled.
@@ -441,6 +442,9 @@ def run_post_recompute_selfcheck(
                 },
             )
         return verdict
+    except SoftTimeLimitExceeded:
+        # Runs before the CPM write-back, so the task fails as a timed-out recalc.
+        raise
     except Exception:
         logger.warning("scheduler self-check skipped for %s %s", scope, project_id, exc_info=True)
         return None

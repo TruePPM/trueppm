@@ -447,8 +447,13 @@ A repeating WARNING still means the instance has outgrown the limit: check worke
 CPU and database latency first, because a sweep that catches up only slowly is
 running late for the tail.
 
-Other background work passes the time limit up the same way, including from signal
-receivers fired by a task's writes. Two cases leave something to check:
+Email drains, signal receivers fired by a task's writes, sprint close, program
+import and workflow rollback also pass the time limit up. Not every step does: a
+live-update (WebSocket) broadcast that follows a saved change logs the error and
+lets the task continue, bounded by the hard time limit. A sprint close that is
+interrupted rolls back and counts one of its retry attempts. A program import that
+is interrupted before it saves is marked failed, imports nothing and is not
+retried. Two cases leave something to check:
 
 - **Outbound mail.** An interrupted email drain does not charge a delivery attempt
   to the message it was on, and returns the send slots it never used to the

@@ -332,6 +332,10 @@ def broadcast_board_event(
     group = group_name_for_project(project_id)
     try:
         async_to_sync(channel_layer.group_send)(group, _board_message(event_type, payload, seq))
+    # SoftTimeLimitExceeded is deliberately not re-raised here (#4421). Callers run
+    # this from on_commit, after their write is durable: raising would drop the
+    # later callbacks (sprint.closed webhooks, say) and make the task record
+    # committed work as failed. The hard time limit still bounds the task.
     except Exception:
         logger.exception("broadcast_board_event: failed to send %s to group %s", event_type, group)
     else:

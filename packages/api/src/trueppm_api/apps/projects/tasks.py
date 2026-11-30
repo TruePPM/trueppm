@@ -365,6 +365,8 @@ def close_sprint(self: object, request_id: str) -> None:
                     carried_task_ids,
                     actor_id=req.requested_by_id,
                 )
+            except SoftTimeLimitExceeded:
+                raise
             except Exception:
                 logger.exception(
                     "close_sprint: carryover notification failed for sprint %s — continuing close",
@@ -473,6 +475,10 @@ def close_sprint(self: object, request_id: str) -> None:
                 attempts,
                 req.sprint_id,
             )
+        # Raised only after the row is finalized above, so it is not left IN_FLIGHT
+        # with no retry clock (#4421).
+        if isinstance(exc, SoftTimeLimitExceeded):
+            raise
     else:
         # ADR-1485 D4 (#5130): a close adds velocity history, which can switch the
         # forecast the project headlines. In `else`, after the close committed, so
@@ -748,6 +754,8 @@ def _recompute_and_reforecast_milestone(sprint: Any, req: Any) -> None:
         # never strand close.
         if forecast is not None:
             notify_milestone_forecast_shift(forecast, sprint, actor_id=req.requested_by_id)
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.exception(
             "close_sprint: reforecast failed for milestone %s — continuing close",
@@ -758,12 +766,15 @@ def _recompute_and_reforecast_milestone(sprint: Any, req: Any) -> None:
 def _compute_velocity_suggestions_safe(sprint: Any) -> None:
     """Compute velocity-calibration suggestions (ADR-0065), non-blocking on failure.
 
-    Any error logs and is swallowed so a calibration bug cannot strand a sprint close.
+    Errors log and are swallowed so a calibration bug cannot strand a sprint close;
+    ``SoftTimeLimitExceeded`` propagates (#4421).
     """
     try:
         from trueppm_api.apps.scheduling.services import compute_velocity_suggestions
 
         compute_velocity_suggestions(sprint.pk)
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.exception(
             "close_sprint: velocity calibration failed for sprint %s — continuing close",
@@ -1894,12 +1905,12 @@ def run_program_import(self: object, job_id: str) -> None:
         _fail_import_job(job_id, "The uploaded seed could no longer be read. Re-import the file.")
         return
 
+    resource_report: dict[str, Any] = {}
     try:
         # ``target_program`` adopts the shell the request created, which also
         # tells the importer to skip its own replace pass entirely — the
         # replacement, if any, already happened inside the request the operator
         # authorized (ADR-0726 §4).
-        resource_report: dict[str, Any] = {}
         run_import(
             payload,
             owner=job.requested_by,
@@ -1911,6 +1922,12 @@ def run_program_import(self: object, job_id: str) -> None:
     except SeedValidationError as exc:
         _fail_import_job(job_id, "; ".join(exc.errors)[:2000])
         return
+    except SoftTimeLimitExceeded:
+        # No retry: the same file would run out of time again. The job must still
+        # reach a terminal state, because the drain only re-dispatches PENDING rows
+        # and nothing would ever pick up a RUNNING one (#4421).
+        _finalize_timed_out_import(job_id, program, resource_report)
+        raise
     except Exception as exc:
         retries = getattr(getattr(self, "request", None), "retries", 0)
         if retries < IMPORT_MAX_RETRIES:
@@ -1920,6 +1937,13 @@ def run_program_import(self: object, job_id: str) -> None:
         _fail_import_job(job_id, str(exc)[:2000])
         return
 
+    _succeed_import_job(job_id, program, resource_report)
+
+
+def _succeed_import_job(job_id: str, program: Any, resource_report: dict[str, Any]) -> None:
+    """Mark a job ``success`` with the entity counts the polling client renders."""
+    from trueppm_api.apps.projects.models import ImportJobStatus, ProgramImportJob
+
     retention = _import_retention_days()
     expires_at = timezone.now() + timedelta(days=retention) if retention is not None else None
     ProgramImportJob.objects.filter(pk=job_id).update(
@@ -1928,6 +1952,24 @@ def run_program_import(self: object, job_id: str) -> None:
         expires_at=expires_at,
         completed_at=timezone.now(),
         error_detail="",
+    )
+
+
+def _finalize_timed_out_import(job_id: str, program: Any, resource_report: dict[str, Any]) -> None:
+    """Finalize an import cut off by the soft time limit (#4421).
+
+    The importer writes in one transaction, so either nothing landed or all of it
+    did. The limit can also fire in a post-commit callback, and calling that
+    ``failed`` would invite a re-import on top of data that is already there.
+    """
+    from trueppm_api.apps.projects.models import Project
+
+    if Project.objects.filter(program=program, is_deleted=False).exists():
+        _succeed_import_job(job_id, program, resource_report)
+        return
+    _fail_import_job(
+        job_id,
+        "The import ran past its time limit and was stopped. Nothing was imported.",
     )
 
 
