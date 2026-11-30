@@ -839,15 +839,15 @@ def top_contributing_project(program: Program) -> dict[str, Any] | None:
     # Leaf rows only (#4276): a phase's `is_critical` is a rollup of its children
     # (ADR-0024/ADR-0293, `_rollup_one_summary`), not a fact about the phase row
     # itself, so counting the phase on top of the leaf whose value it rolled up
-    # double-counts that leaf and can tip the worst-project tie-break. See
-    # task_is_phase_expr's docstring.
+    # double-counts that leaf and can tip the worst-project tie-break. The phase
+    # test is the CPM's own (task_is_cpm_rollup_expr, #4277).
     critical_counts = {
         r["project_id"]: r["c"]
         for r in (
             Task.objects.filter(project_id__in=project_ids, is_deleted=False, is_critical=True)
             .exclude(status__in=_ACTIVE_EXCLUDE)
-            .annotate(_is_phase=task_is_phase_expr())
-            .filter(_is_phase=False)
+            .annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
             .values("project_id")
             .annotate(c=Count("id"))
         )
@@ -909,6 +909,33 @@ def task_is_phase_expr() -> RawSQL:
         [],
         output_field=BooleanField(),
     )
+
+
+def task_is_cpm_rollup_expr() -> RawSQL:
+    """Boolean expression: this row's CPM output is a rollup of structural children.
+
+    The phase test for every count that reads CPM output (``is_critical``,
+    ``total_float``, ``early_finish``) rather than ``status``. Pair it with
+    ``is_subtask=False`` in the same filter (#4277).
+
+    :func:`task_is_phase_expr` answers a different question, which rows carry a
+    rolled-up *status* (ADR-0293), and counts every live structural child, BACKLOG,
+    EPIC and recurring ones included. The CPM feed drops those three before it builds
+    its children map (``scheduling.tasks._run_schedule``), so a committed task whose
+    only children are epics or recurring rows is a CPM leaf carrying its own
+    criticality and float, while :func:`task_is_phase_expr` calls it a phase and the
+    count silently drops it. A row whose children are all BACKLOG is itself rolled up
+    to BACKLOG and carries no CPM output (ADR-1152), so it adds nothing either way.
+
+    The CPM also rolls a leaf's value up from its drawer subtasks, which this
+    expression (like :func:`task_is_phase_expr`) does not treat as structural. The
+    maintainer ruling on #4277 keeps that leaf in the count and leaves the subtask
+    rows out instead, so each chain is counted once: hence ``is_subtask=False``.
+
+    The SQL is :func:`task_has_committed_child_expr`'s; this name states the contract
+    for CPM-output counts so the two uses can diverge on purpose rather than by edit.
+    """
+    return task_has_committed_child_expr()
 
 
 def task_has_committed_child_expr() -> RawSQL:
@@ -1035,12 +1062,13 @@ def drift_counts_by_project(
     ``early_finish`` are rollups of its children
     (``scheduling.services._rollup_one_summary``) — not facts about the phase row
     itself (ADR-0024/ADR-0293) — so counting the phase on top of the leaf whose
-    value it rolled up double-counts that leaf (#4276). See :func:`task_is_phase_expr`.
+    value it rolled up double-counts that leaf (#4276). Drawer subtasks are left
+    out for the same reason (#4277). See :func:`task_is_cpm_rollup_expr`.
 
     Built as a grouped query over ``Task`` rather than a reverse-FK
     ``Count("tasks", filter=...)`` annotation — or a per-row correlated
     ``Subquery`` — on a ``Project`` queryset, for the same reason as
-    :func:`risk_counts_by_project`: :func:`task_is_phase_expr`'s ``RawSQL`` names
+    :func:`risk_counts_by_project`: :func:`task_is_cpm_rollup_expr`'s ``RawSQL`` names
     its own FROM table (``projects_task``) literally, and that bare name is not
     guaranteed once more than one reference to ``Task`` shares the same compiled
     statement. A *joined* reverse-FK Count aliases the join; a *second*
@@ -1071,8 +1099,8 @@ def drift_counts_by_project(
         # to be is excluded first, so the per-row ltree EXISTS only runs for
         # rows whose answer can matter.
         .filter(Q(early_finish__lt=today) | (Q(total_float__isnull=False) & Q(total_float__lte=5)))
-        .annotate(_is_phase=task_is_phase_expr())
-        .filter(_is_phase=False)
+        .annotate(_is_phase=task_is_cpm_rollup_expr())
+        .filter(_is_phase=False, is_subtask=False)
         .values("project_id")
         .annotate(
             overdue=Count("id", filter=Q(early_finish__lt=today)),
@@ -1108,8 +1136,12 @@ def spi_counts_by_project(
     the maintainer decision recorded on #4242: there is no fixed plan to be ahead
     of until a baseline has real CPM dates.
 
+    Both paths read CPM output (a baseline ``finish`` is a snapshot of it), so both
+    take the CPM's own phase test and leave drawer subtasks out of both counts
+    (:func:`task_is_cpm_rollup_expr`, #4277).
+
     **No-baseline path — one task set (#4238).** Both counts come from the *same*
-    rows: live leaf tasks (phase rows excluded, see :func:`task_is_phase_expr`)
+    rows: live leaf tasks
     whose CPM ``early_finish <= today``, and of those, the ones complete by today.
     Without a (usable) baseline there is no fixed plan to be ahead of — the
     reference is the live CPM forecast, and a COMPLETE task is pinned to its
@@ -1162,7 +1194,7 @@ def spi_counts_by_project(
         # cannot be re-aliased inside an exclude() subquery. Phases are few.
         phase_ids = list(
             Task.objects.filter(project_id__in=list(active_baseline), is_deleted=False)
-            .annotate(_is_phase=task_is_phase_expr())
+            .annotate(_is_phase=task_is_cpm_rollup_expr())
             .filter(_is_phase=True)
             .values_list("id", flat=True)
         )
@@ -1171,6 +1203,11 @@ def spi_counts_by_project(
                 baseline_id__in=list(active_baseline.values()), finish__lte=today
             )
             .exclude(task_id__in=phase_ids)
+            .exclude(
+                task_id__in=Task.objects.filter(
+                    project_id__in=list(active_baseline), is_subtask=True
+                ).values("id")
+            )
             .values("baseline_id")
             .annotate(c=Count("id"))
         ):
@@ -1180,8 +1217,8 @@ def spi_counts_by_project(
                 cr["project_id"]: cr["c"]
                 for cr in (
                     Task.objects.filter(project_id__in=list(planned_by_project), is_deleted=False)
-                    .annotate(_is_phase=task_is_phase_expr())
-                    .filter(_is_phase=False)
+                    .annotate(_is_phase=task_is_cpm_rollup_expr())
+                    .filter(_is_phase=False, is_subtask=False)
                     .filter(complete_by_today)
                     .values("project_id")
                     .annotate(c=Count("id"))
@@ -1196,8 +1233,8 @@ def spi_counts_by_project(
             Task.objects.filter(
                 project_id__in=no_baseline, is_deleted=False, early_finish__lte=today
             )
-            .annotate(_is_phase=task_is_phase_expr())
-            .filter(_is_phase=False)
+            .annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
             .values("project_id")
             .annotate(planned=Count("id"), complete=Count("id", filter=complete_by_today))
         ):
@@ -1216,11 +1253,12 @@ def risk_counts_by_project(project_ids: Collection[Any]) -> dict[Any, tuple[int,
     children only, ``total_float = min(floats)``, ``is_critical = any(critical)``,
     #5183) — not facts about the phase row itself
     (ADR-0024/ADR-0293) — so counting the phase on top of the leaf whose value it
-    rolled up double-counts that leaf (#4250). See :func:`task_is_phase_expr`.
+    rolled up double-counts that leaf (#4250). Drawer subtasks are left out for
+    the same reason (#4277). See :func:`task_is_cpm_rollup_expr`.
 
     Built as a grouped query over ``Task`` rather than a reverse-FK
     ``Count("tasks", filter=...)`` annotation on a ``Project`` queryset, because
-    :func:`task_is_phase_expr`'s ``RawSQL`` names its own FROM table
+    :func:`task_is_cpm_rollup_expr`'s ``RawSQL`` names its own FROM table
     (``projects_task``) literally. On a ``Project`` queryset the join Django adds
     for ``tasks`` is not guaranteed to resolve to that bare table name — it can be
     aliased, particularly once a second filtered aggregate over the same relation
@@ -1244,8 +1282,8 @@ def risk_counts_by_project(project_ids: Collection[Any]) -> dict[Any, tuple[int,
         # evaluating the per-row ltree EXISTS for rows whose answer can't matter.
         .filter(incomplete)
         .filter(Q(is_critical=True) | Q(total_float__lte=5))
-        .annotate(_is_phase=task_is_phase_expr())
-        .filter(_is_phase=False)
+        .annotate(_is_phase=task_is_cpm_rollup_expr())
+        .filter(_is_phase=False, is_subtask=False)
         .values("project_id")
         .annotate(
             at_risk=Count(
@@ -1549,15 +1587,15 @@ def _critical_task_total(project_ids: list[Any]) -> int:
     over the incomplete children only, #5183),
     not a fact about the phase row itself, so counting the phase on top of the
     leaf whose value it rolled up double-counts that leaf and inflates this
-    program-total KPI. See :func:`task_is_phase_expr`.
+    program-total KPI. See :func:`task_is_cpm_rollup_expr`.
     """
     if not project_ids:
         return 0
     return (
         Task.objects.filter(project_id__in=project_ids, is_deleted=False, is_critical=True)
         .exclude(status__in=_ACTIVE_EXCLUDE)
-        .annotate(_is_phase=task_is_phase_expr())
-        .filter(_is_phase=False)
+        .annotate(_is_phase=task_is_cpm_rollup_expr())
+        .filter(_is_phase=False, is_subtask=False)
         .count()
     )
 
@@ -1579,8 +1617,8 @@ def _at_risk_task_total(project_ids: list[Any]) -> int:
             total_float__lte=5,
         )
         .exclude(status__in=_ACTIVE_EXCLUDE)
-        .annotate(_is_phase=task_is_phase_expr())
-        .filter(_is_phase=False)
+        .annotate(_is_phase=task_is_cpm_rollup_expr())
+        .filter(_is_phase=False, is_subtask=False)
         .count()
     )
 

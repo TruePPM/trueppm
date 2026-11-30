@@ -396,6 +396,31 @@ class TestProjectOverview:
         assert data["complete_tasks"] == 2
         assert data["critical_task_count"] == 2
 
+    @pytest.mark.parametrize(
+        "child",
+        [
+            {"is_subtask": True, "is_critical": True},
+            {"type": TaskType.EPIC},
+            {"is_recurring": True},
+        ],
+        ids=["subtask-child", "epic-child", "recurring-child"],
+    )
+    def test_critical_count_follows_the_cpm_rollup_set(
+        self,
+        client: APIClient,
+        project: Project,
+        membership: object,
+        child: dict[str, object],
+    ) -> None:
+        """One critical chain counts once, in both directions (#4277).
+
+        A drawer subtask's criticality is already rolled into its leaf, and a task
+        whose only children are epics or recurring rows is a CPM leaf, not a phase.
+        """
+        make_task(project, name="Leaf", wbs_path="1", is_critical=True)
+        make_task(project, name="Child", wbs_path="1.1", **child)
+        assert client.get(self.url(project.pk)).json()["critical_task_count"] == 1
+
     def test_next_milestone_returned_when_upcoming(
         self, client: APIClient, project: Project, membership: object
     ) -> None:

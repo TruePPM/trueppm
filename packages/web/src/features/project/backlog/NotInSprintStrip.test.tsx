@@ -55,6 +55,14 @@ describe('NotInSprintStrip', () => {
     expect(screen.getByText('(0)')).toBeInTheDocument();
   });
 
+  it('does not list a sprint-targeted BACKLOG story as not-in-a-sprint (#2985)', () => {
+    // isTaskScheduled treats a sprint-assigned BACKLOG row as unscheduled for CPM
+    // purposes; this strip asks only about sprint membership, so it must not.
+    const stories = [makeStory('a', { name: 'Alpha', sprintId: 's1', status: 'BACKLOG' })];
+    render(<NotInSprintStrip stories={stories} onSelect={vi.fn()} />);
+    expect(screen.getByText('(0)')).toBeInTheDocument();
+  });
+
   it('uses the configured iteration label instead of a hard-coded "sprint"', () => {
     h.lower = 'iteration';
     const stories = [makeStory('a', { name: 'Alpha', sprintId: null })];

@@ -593,6 +593,8 @@ async def test_get_schedule_summary_adds_critical_task_count(settings: Settings)
         # #4250: excludes phase rows so a phase rolled up critical=True (because
         # one of its children is) doesn't double-count that child.
         assert request.url.params.get("is_phase") == "false"
+        # #4277: a drawer subtask's criticality is rolled into its counted parent.
+        assert request.url.params.get("is_subtask") == "false"
         return _json(_page([{"id": "t-1"}, {"id": "t-2"}], count=2))
 
     routes: Routes = {

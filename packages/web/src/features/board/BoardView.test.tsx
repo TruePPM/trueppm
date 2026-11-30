@@ -866,6 +866,21 @@ describe('BoardView', () => {
     expect(screen.getByText('4 CP')).toBeInTheDocument();
   });
 
+  it('leaves a sprint-assigned BACKLOG card out of the "N CP" chip (#2985)', () => {
+    // t5 is one of Alpha's four critical leaves. Groomed back to BACKLOG while
+    // still targeted at a sprint, it is outside CPM, so its isCritical is not a
+    // live fact and must not count. Two things keep it out today: the BACKLOG band
+    // partition (ADR-0057) and isTaskScheduled's status check; this pins the
+    // outcome, the predicate itself is covered in lib/task.test.ts.
+    mockTasks = FIXTURE_TASKS.map((task) =>
+      task.id === 't5'
+        ? { ...task, plannedStart: null, sprintId: 'sprint-1', status: 'BACKLOG' as const }
+        : task,
+    );
+    renderBoard();
+    expect(screen.getByText('3 CP')).toBeInTheDocument();
+  });
+
   it('shows per-column counts when a phase is collapsed', async () => {
     const user = userEvent.setup();
     renderBoard();
@@ -1604,6 +1619,46 @@ describe('BoardView', () => {
       // The project-node lane renders one progressbar; assert that
       // the rollup reads 100%, not 50%. Since #3148 the label is where the
       // percentage lives at all — the visible numeral is gone.
+      const bar = screen.getByRole('progressbar', { name: 'Phase progress: 100% complete' });
+      expect(bar).toHaveAttribute('aria-valuenow', '100');
+    });
+
+    it('excludes a sprint-assigned BACKLOG card from the average (#2985)', () => {
+      // Outcome pin, as for the "N CP" chip above: the BACKLOG band partition and
+      // isTaskScheduled both keep this card out of the phase average.
+      const base: Omit<Task, 'id' | 'name' | 'plannedStart' | 'progress' | 'status'> = {
+        wbs: '',
+        isSummary: false,
+        isMilestone: false,
+        parentId: null,
+        isCritical: false,
+        isComplete: false,
+        assignees: [],
+        notes: '',
+        start: '2026-10-05',
+        finish: '2026-10-05',
+        duration: 0,
+      };
+      mockTasks = [
+        {
+          ...base,
+          id: 'c1',
+          name: 'Done one',
+          plannedStart: '2026-10-05',
+          progress: 100,
+          status: 'COMPLETE',
+        },
+        {
+          ...base,
+          id: 'sb',
+          name: 'Sprint-targeted idea',
+          plannedStart: null,
+          sprintId: 'sprint-1',
+          progress: 0,
+          status: 'BACKLOG',
+        },
+      ];
+      renderBoard();
       const bar = screen.getByRole('progressbar', { name: 'Phase progress: 100% complete' });
       expect(bar).toHaveAttribute('aria-valuenow', '100');
     });

@@ -165,13 +165,13 @@ def derived_health(project: Project) -> str:
     ``health_count_filters`` and the band from ``compute_health_band``, both shared
     with that view. Passing ``Health.AUTO`` is what makes it the derived branch.
     """
-    from trueppm_api.apps.projects.program_rollup import task_is_phase_expr
+    from trueppm_api.apps.projects.program_rollup import task_is_cpm_rollup_expr
     from trueppm_api.apps.projects.views import compute_health_band, health_count_filters
 
     at_risk_filter, critical_filter = health_count_filters()
     counts = (
         project.tasks.filter(is_deleted=False)
-        .annotate(_is_phase=task_is_phase_expr())
+        .annotate(_is_phase=task_is_cpm_rollup_expr())
         .aggregate(
             at_risk=Count("id", filter=at_risk_filter),
             critical=Count("id", filter=critical_filter),

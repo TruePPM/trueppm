@@ -15,11 +15,11 @@ interface NotInSprintStripProps {
 /**
  * Collapsible summary of backlog stories with no sprint commitment (#2734,
  * ADR-0800) — the agile re-labeling of the waterfall Unscheduled gutter
- * (`features/schedule/UnscheduledGutter.tsx`). Deliberately reuses the same
- * "scheduled" predicate (`isTaskScheduled`, `@/lib/task.ts` — `plannedStart != null
- * || sprintId != null`) rather than inventing a parallel one, so "unscheduled" and
- * "not in a sprint" are provably the same concept surfaced on two views, not two
- * concepts that happen to look similar today and can drift apart tomorrow.
+ * (`features/schedule/UnscheduledGutter.tsx`). Lists a story only when it carries
+ * neither commitment the shared predicate (`isTaskScheduled`, `@/lib/task.ts`) reads:
+ * no `plannedStart` and no `sprintId`. The status half of that predicate is
+ * deliberately not applied: backlog stories are `BACKLOG` by definition, and one
+ * already targeted at a sprint is in a sprint, which is what this strip names (#2985).
  *
  * Read-only: unlike the Gantt gutter, there is no drag target here yet (dragging a
  * story into a sprint needs a sprint to exist — sprint cadence generation is E3,
@@ -35,7 +35,13 @@ interface NotInSprintStripProps {
 export function NotInSprintStrip({ stories, onSelect }: NotInSprintStripProps) {
   const itl = useIterationLabel();
 
-  const unassigned = useMemo(() => stories.filter((s) => !isTaskScheduled(s)), [stories]);
+  const unassigned = useMemo(
+    () =>
+      stories.filter(
+        (s) => !isTaskScheduled({ plannedStart: s.plannedStart, sprintId: s.sprintId }),
+      ),
+    [stories],
+  );
   const unestimatedCount = useMemo(
     () => unassigned.filter((s) => s.storyPoints == null).length,
     [unassigned],

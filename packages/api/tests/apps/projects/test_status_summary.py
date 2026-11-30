@@ -14,7 +14,14 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Health, Project, Task, TaskStatus
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Health,
+    Project,
+    Task,
+    TaskStatus,
+    TaskType,
+)
 from trueppm_api.apps.scheduling.models import MonteCarloRun
 
 User = get_user_model()
@@ -331,7 +338,11 @@ class TestStatusSummaryPhaseExclusion:
     def test_leaf_with_only_subtask_children_is_not_a_phase(
         self, client: APIClient, project: Project
     ) -> None:
-        """A row whose only children are drawer subtasks is real work, not a phase."""
+        """A row whose only children are drawer subtasks is real work, not a phase.
+
+        The CPM rolls the subtask's criticality into that leaf, so the leaf is counted
+        and the subtask is not: one chain, one count (#4277, option A).
+        """
         Task.objects.create(
             project=project,
             name="Leaf with subtask",
@@ -347,11 +358,74 @@ class TestStatusSummaryPhaseExclusion:
             wbs_path="1.1",
             duration=1,
             is_subtask=True,
+            is_critical=True,
+            total_float=0,
             status=TaskStatus.NOT_STARTED,
         )
         data = client.get(self.URL.format(pk=project.pk)).json()
         wbs_critical = [t["wbs"] for t in data["critical_tasks"]]
-        assert "1" in wbs_critical
+        assert wbs_critical == ["1"]
+        assert data["critical_count"] == 1
+        assert data["at_risk_count"] == 1
+
+    @pytest.mark.parametrize(
+        "child",
+        [
+            {"type": TaskType.EPIC},
+            {"is_recurring": True},
+        ],
+        ids=["epic-child", "recurring-child"],
+    )
+    def test_task_whose_only_children_the_cpm_drops_is_counted(
+        self, client: APIClient, project: Project, child: dict[str, object]
+    ) -> None:
+        """A committed task whose only children are epics or recurring rows is a CPM leaf.
+
+        The recalculation never sees those children, so the task's criticality and
+        float are its own; the status-rollup phase test still called it a phase and
+        dropped it from the counts (#4277).
+        """
+        Task.objects.create(
+            project=project,
+            name="Own work",
+            wbs_path="1",
+            duration=5,
+            is_critical=True,
+            total_float=0,
+            status=TaskStatus.IN_PROGRESS,
+        )
+        Task.objects.create(
+            project=project, name="Dropped child", wbs_path="1.1", duration=1, **child
+        )
+        data = client.get(self.URL.format(pk=project.pk)).json()
+        assert [t["wbs"] for t in data["critical_tasks"]] == ["1"]
+        assert data["critical_count"] == 1
+        assert data["at_risk_count"] == 1
+
+    def test_phase_with_a_committed_child_is_still_excluded(
+        self, client: APIClient, project: Project
+    ) -> None:
+        """The CPM phase test still drops a real rollup row (#4250 is not reopened)."""
+        Task.objects.create(
+            project=project,
+            name="Phase",
+            wbs_path="1",
+            is_critical=True,
+            total_float=0,
+            status=TaskStatus.IN_PROGRESS,
+        )
+        Task.objects.create(
+            project=project,
+            name="Child",
+            wbs_path="1.1",
+            duration=1,
+            is_critical=True,
+            total_float=0,
+            status=TaskStatus.IN_PROGRESS,
+        )
+        data = client.get(self.URL.format(pk=project.pk)).json()
+        assert [t["wbs"] for t in data["critical_tasks"]] == ["1.1"]
+        assert data["critical_count"] == 1
 
 
 class TestStatusSummaryHealthBand:

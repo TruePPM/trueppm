@@ -141,4 +141,19 @@ describe('useUnscheduledTasks', () => {
     const { result } = renderHook(() => useUnscheduledTasks([]));
     expect(result.current).toHaveLength(0);
   });
+
+  it('agrees with taskScheduleState on a sprint-assigned BACKLOG row (#2985)', async () => {
+    const { taskScheduleState } = await import('@/lib/task');
+    const rows = [
+      t({ id: 'sb', status: 'BACKLOG' as TaskStatus, sprintId: 'sprint-1' }),
+      t({ id: 'sn', status: 'NOT_STARTED' as TaskStatus, sprintId: 'sprint-1' }),
+      t({ id: 'b', status: 'BACKLOG' as TaskStatus }),
+    ];
+    const { result } = renderHook(() => useUnscheduledTasks(rows));
+    const gutterIds = new Set(result.current.map((r) => r.id));
+    for (const row of rows) {
+      expect(gutterIds.has(row.id)).toBe(taskScheduleState(row) === 'unscheduled');
+    }
+    expect([...gutterIds].sort()).toEqual(['b', 'sb']);
+  });
 });

@@ -297,8 +297,8 @@ export function useBoardCardView(props: BoardCardProps): BoardCardView {
   const evm = deriveEvm(task, showEvm, showCost, isCompact);
   // CPM marks every dated task with isCritical/totalFloat, including backlog
   // ideas the PM hasn't committed to. Suppress the red CP signal and float
-  // chip until the task is scheduled (plannedStart set or in a sprint) — see
-  // issue 332. The CPM data is still passed through unchanged; only the
+  // chip until the task is scheduled (see isTaskScheduled: a BACKLOG card needs a
+  // plannedStart, a sprint alone does not count) — see issue 332. The CPM data is still passed through unchanged; only the
   // display gates on commitment.
   const isScheduled = isTaskScheduled(task);
   const signals = deriveSignals(task, isScheduled);
@@ -308,7 +308,7 @@ export function useBoardCardView(props: BoardCardProps): BoardCardView {
   // status is not yet a team concern; it reappears on accept). The neutral
   // PendingAcceptanceChip carries the read-state instead.
   const isPending = task.sprintPending === true;
-  // The `isScheduled` escape valve (a BACKLOG card with a plannedStart/sprint
+  // The `isScheduled` escape valve (a BACKLOG card with a plannedStart
   // still shows CP) is reachable only from optimistic, pre-refetch local state
   // since #3578: the API sends is_critical null for every BACKLOG row. Kept on
   // purpose; it is not dead.

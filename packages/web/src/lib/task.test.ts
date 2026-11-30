@@ -42,4 +42,17 @@ describe('taskScheduleState', () => {
     expect(taskScheduleState({ plannedStart: null, sprintId: 'sprint-uuid' })).toBe('scheduled');
     expect(isTaskScheduled({ plannedStart: null, sprintId: 'sprint-uuid' })).toBe(true);
   });
+
+  it("is 'unscheduled' for a sprint-assigned BACKLOG row (#2985)", () => {
+    // The server leaves BACKLOG out of CPM, so sprint membership alone is not a
+    // commitment to dates while the row is still in the backlog.
+    const row = { plannedStart: null, sprintId: 'sprint-uuid', status: 'BACKLOG' as const };
+    expect(taskScheduleState(row)).toBe('unscheduled');
+    expect(isTaskScheduled(row)).toBe(false);
+  });
+
+  it("keeps a plannedStart commitment 'scheduled' on a BACKLOG row", () => {
+    const row = { plannedStart: '2026-04-06', sprintId: null, status: 'BACKLOG' as const };
+    expect(taskScheduleState(row)).toBe('scheduled');
+  });
 });

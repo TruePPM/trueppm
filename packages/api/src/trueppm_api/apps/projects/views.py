@@ -205,6 +205,7 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.projects.program_rollup import (
     spi_counts_by_project,
     spi_health_band,
+    task_is_cpm_rollup_expr,
     task_is_phase_expr,
     task_percent_complete_rollup_expr,
 )
@@ -4412,9 +4413,10 @@ class ProjectViewSet(
         ``is_critical`` are rollups of its children
         (``scheduling.services._rollup_one_summary``), not facts about the phase
         row itself (ADR-0024/ADR-0293), so counting the phase on top of the leaf
-        whose value it rolled up would double-count that leaf. Same
-        :func:`task_is_phase_expr` exclusion as the project overview's
-        ``critical_task_count`` (#4238/#4242/#4250).
+        whose value it rolled up would double-count that leaf. Drawer subtasks are
+        left out for the same reason (#4277). Same
+        :func:`task_is_cpm_rollup_expr` and ``is_subtask=False`` exclusion as the
+        project overview's ``critical_task_count`` (#4238/#4242/#4250).
 
         health_band comes from :func:`compute_health_band` — the manual
         Project.health override when the PM has reported one, otherwise the
@@ -4444,14 +4446,14 @@ class ProjectViewSet(
         from django.db.models import Count, Max, Q
 
         live_tasks = project.tasks.filter(is_deleted=False)
-        # _is_phase (#4250): a phase's total_float/is_critical are rollups of its
-        # children, not facts about the row itself (ADR-0024/ADR-0293) — see
-        # task_is_phase_expr's docstring. `task_count` deliberately still counts
+        # _is_phase (#4250, #4277): a CPM rollup row's total_float/is_critical are
+        # rollups of its children, not facts about the row itself (ADR-0024/ADR-0293)
+        # — see task_is_cpm_rollup_expr's docstring. `task_count` deliberately still counts
         # every row (phases included): it is a raw inventory total, not a value
         # a phase's children also contribute to, so there is nothing to
         # double-count there.
         at_risk_filter, critical_filter = health_count_filters()
-        counts = live_tasks.annotate(_is_phase=task_is_phase_expr()).aggregate(
+        counts = live_tasks.annotate(_is_phase=task_is_cpm_rollup_expr()).aggregate(
             task_count=Count("id"),
             # Folded into the existing aggregate rather than a second query: this
             # endpoint is hit on every dashboard mount.
@@ -4474,8 +4476,8 @@ class ProjectViewSet(
         # otherwise a phase could appear in its own "critical tasks" dropdown.
         incomplete_tasks = (
             live_tasks.exclude(status=TaskStatus.COMPLETE)
-            .annotate(_is_phase=task_is_phase_expr())
-            .filter(_is_phase=False)
+            .annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
         )
         at_risk_qs = (
             incomplete_tasks.filter(
@@ -4616,7 +4618,8 @@ class ProjectViewSet(
         total_float <= 5 working days → at_risk_count; incomplete is_critical=True →
         critical_count. Leaf rows only (#4250) — a phase's total_float/is_critical
         are rollups of its children, not facts about the phase row itself
-        (ADR-0024/ADR-0293); see :func:`task_is_phase_expr`.
+        (ADR-0024/ADR-0293). Drawer subtasks are excluded too, since the CPM rolls
+        them into their parent leaf (#4277); see :func:`task_is_cpm_rollup_expr`.
 
         The two counts come from :func:`program_rollup.risk_counts_by_project`, a
         grouped query over ``Task`` keyed by ``project_id``, rather than a
@@ -7072,7 +7075,10 @@ class _NumericWbsOrderingFilter(filters.OrderingFilter):
                     "rollups of its children, never set directly (ADR-0024/ADR-0293); "
                     "`is_phase=false` is the exclusion a client wants when counting "
                     "or listing leaf work only, e.g. a critical-path or at-risk "
-                    "triage (#4250)."
+                    "triage (#4250). A recalculation also rolls a drawer subtask's "
+                    "`is_critical` and `total_float` into its parent leaf, so to "
+                    "count critical-path or at-risk work once per chain also pass "
+                    "`is_subtask=false`."
                 ),
             ),
             OpenApiParameter(
@@ -14262,15 +14268,17 @@ def health_count_filters() -> tuple[db_models.Q, db_models.Q]:
     """The at-risk and critical task filters the derived health band counts.
 
     Returns ``(at_risk, critical)`` for a ``Count("id", filter=...)`` over a task
-    queryset annotated with ``_is_phase=task_is_phase_expr()``: incomplete leaf tasks
-    with 5 or fewer working days of total float, and incomplete leaf tasks on the
-    critical path. A phase is excluded because its float and criticality are rollups
-    of its children (#4250). One definition, so status-summary's band and the band a
-    status update freezes (``status_update_services.derived_health``) cannot drift.
+    queryset annotated with ``_is_phase=task_is_cpm_rollup_expr()``: incomplete leaf
+    tasks with 5 or fewer working days of total float, and incomplete leaf tasks on the
+    critical path. A row the CPM rolled up from its children is excluded because its
+    float and criticality are not its own (#4250), and so is a drawer subtask, whose
+    value the CPM already rolled into its parent leaf (#4277). One definition, so
+    status-summary's band and the band a status update freezes
+    (``status_update_services.derived_health``) cannot drift.
     """
     from django.db.models import Q
 
-    incomplete_leaf = ~Q(status=TaskStatus.COMPLETE) & Q(_is_phase=False)
+    incomplete_leaf = ~Q(status=TaskStatus.COMPLETE) & Q(_is_phase=False) & Q(is_subtask=False)
     at_risk = incomplete_leaf & Q(total_float__isnull=False) & Q(total_float__lte=5)
     critical = incomplete_leaf & Q(is_critical=True)
     return at_risk, critical
@@ -14647,14 +14655,10 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         ]
 
         # ── Task counts (single query) ──────────────────────────────────────
-        # total/complete/critical are leaf-rows-only, same as `late` below: a
-        # phase's status and is_critical are rollups of its children (ADR-0293,
-        # `_rollup_one_summary`), not facts about the phase row itself, so a
-        # phase would otherwise be double-counted on top of the children whose
-        # rollup produced its value — e.g. a complete phase whose children are
-        # all complete inflates `complete_tasks` (and `total_tasks`) by one, and
-        # a phase rolled up critical=True because one child is critical double-
-        # counts that child's critical-ness.
+        # total/complete are leaf-rows-only: a phase's status is a rollup of its
+        # children (ADR-0293), not a fact about the phase row itself, so a
+        # complete phase whose children are all complete would inflate
+        # `complete_tasks` (and `total_tasks`) by one.
         #
         # Task.committed (not Task.objects): every count on the overview speaks about
         # the same set of real committed work. Backlog cards, epics and recurring
@@ -14666,28 +14670,30 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
             .aggregate(
                 total=Count("id"),
                 complete=Count("id", filter=db_models.Q(status=TaskStatus.COMPLETE)),
-                critical=Count("id", filter=db_models.Q(is_critical=True)),
                 # #5103: "0 of 12 tasks have durations" is the Overview's answer when
                 # there is no forecast yet; a forecast needs durations to sample.
                 with_duration=Count("id", filter=db_models.Q(duration__gt=0)),
-                # Late: CPM says it should be done but status is not complete. Leaf
-                # rows only — a phase's stored status is never maintained (ADR-0293),
-                # so a phase whose children are all done still reads NOT_STARTED and
-                # would count as late beside an on-track SPI (#4238).
-                late=Count(
-                    "id",
-                    filter=db_models.Q(
-                        early_finish__lt=today,
-                        status__in=active_statuses,
-                    ),
-                ),
             )
         )
 
         total: int = counts["total"] or 0
         complete: int = counts["complete"] or 0
-        critical_count: int = counts["critical"] or 0
-        tasks_late: int = counts["late"] or 0
+        # `critical` and `late` read CPM output, so they take the CPM's own phase test
+        # and leave drawer subtasks out (task_is_cpm_rollup_expr, #4277) while the
+        # status counts above keep the status-rollup test. Each is its own query,
+        # narrowed before the correlated EXISTS runs: a second phase annotation inside
+        # the aggregate would be inlined into every Count's FILTER clause.
+        cpm_leaves = (
+            Task.committed.filter(project=project, is_deleted=False)
+            .annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
+        )
+        critical_count: int = cpm_leaves.filter(is_critical=True).count()
+        # Late: CPM says it should be done but status is not complete. A phase over
+        # all-complete children still reads NOT_STARTED and must not count (#4238).
+        tasks_late: int = cpm_leaves.filter(
+            early_finish__lt=today, status__in=active_statuses
+        ).count()
         with_duration: int = counts["with_duration"] or 0
 
         # ── Schedule health: SPI proxy ─────────────────────────────────────
@@ -15002,15 +15008,15 @@ class ProjectAttentionView(APIView):
     def _critical_late_items(self, project: Project, today: datetime.date) -> list[dict[str, Any]]:
         """Critical-path tasks whose CPM finish has passed but are not complete.
 
-        Leaf rows only, like the overview's late count: a phase's stored status is
-        never maintained (ADR-0293), so a phase over all-complete children would be
-        listed here as late work (#4238).
+        Same rows as the overview's late count: a phase over all-complete children
+        would be listed here as late work (#4238), and drawer subtasks are left out
+        (#4277, see ``task_is_cpm_rollup_expr``).
         """
         # Task.committed: a BACKLOG/EPIC/recurring row carries no CPM schedule, so it
         # cannot be late (#3676) — same population as the overview's late count.
         critical_late = (
-            Task.committed.annotate(_is_phase=task_is_phase_expr())
-            .filter(_is_phase=False)
+            Task.committed.annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
             .filter(
                 project=project,
                 is_deleted=False,
@@ -15104,8 +15110,8 @@ class ProjectAttentionView(APIView):
                 is_critical=True,
                 early_finish__isnull=False,
             )
-            .annotate(_is_phase=task_is_phase_expr())
-            .filter(_is_phase=False)
+            .annotate(_is_phase=task_is_cpm_rollup_expr())
+            .filter(_is_phase=False, is_subtask=False)
             .annotate(
                 baseline_finish=Subquery(
                     active_baseline.tasks.filter(task_id=OuterRef("pk")).values("finish")[:1]
