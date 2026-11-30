@@ -51,13 +51,16 @@ from rest_framework.views import exception_handler as drf_exception_handler
 
 from trueppm_api.core.protect_conflict import protected_error_response
 
-#: Refusal codes that a raise site attaches with ``code=`` and that must reach the
-#: response body (#2550). DRF keeps such a code as a Python attribute on the
+#: Refusal codes that a raise site attaches with ``code=`` or a class
+#: ``default_code`` and that must reach the response body (#2550). DRF keeps such a
+#: code as a Python attribute on the
 #: ``ErrorDetail`` string and renders only the message, so without this a client
 #: could not branch on any of them. Deliberately an allowlist: promoting every code
 #: would publish DRF's own field codes (``required``, ``invalid``) as a contract.
-#: A new ``code=`` refusal must be added here and to ``api/errors.md``
-#: (``test_wire_refusal_codes.py`` fails otherwise).
+#: A new such refusal must be added here and to ``api/errors.md`` unless its body
+#: is a dict that already carries ``code``. ``test_wire_refusal_codes.py`` scans
+#: ``code=`` keywords and class ``default_code`` values; a code passed positionally
+#: or through a local variable is not seen.
 WIRE_REFUSAL_CODES = frozenset(
     {
         "actual_date_in_future",
@@ -77,6 +80,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "comment_edit_window_closed",
         "comment_reply_depth",
         "commitment_slip_reason_required",
+        "delivery_not_replayable",
         "invalid_three_point_estimate",
         "mention_resolution_failed",
         "milestone_signal_conflict",
@@ -87,6 +91,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "phase_estimate_rollup_locked",
         "phase_in_sprint_forbidden",
         "phase_status_rollup_locked",
+        "program_schedule_too_large",
         "reaction_unsupported_emoji",
         "signed_url_backend_unsupported",
         "signed_url_external",
@@ -94,8 +99,10 @@ WIRE_REFUSAL_CODES = frozenset(
         "signed_url_ttl_out_of_range",
         "subtask_on_phase",
         "summary_rollup_locked",
+        "summary_start_link",
         "sync_id_collision",
         "time_log_on_phase",
+        "unschedulable_change",
     }
 )
 

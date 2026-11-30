@@ -69,9 +69,9 @@ take its first child, task or subtask, because that would make it a summary and 
 summary may not drive such a link
 ([ADR-0370](/features/scheduler-conventions/), #4830).
 
-From 0.5, that create refusal will be field-keyed, `{"parent_id": ["…"]}`, with the
-message naming the links and **no `code` key** — the same as the other three guards
-here. The structural endpoints that
+From 0.5, that create refusal will be field-keyed, with the message naming the
+links and `code: "summary_start_link"` beside it:
+`{"parent_id": ["…"], "code": "summary_start_link"}`. The structural endpoints that
 will refuse the same condition (indent, outdent, reparent, reorder, and task restore)
 will answer `400` with `code: "summary_start_link"` and a `blocking_dependencies` list
 instead, and structural undo will answer `409` with the same two keys.

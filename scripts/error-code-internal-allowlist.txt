@@ -1,7 +1,7 @@
 # Codes raised with a `code=` keyword that never reach the response body (#4376).
 #
-# Empty since #2550: `core/exception_handlers.WIRE_REFUSAL_CODES` promotes each
-# such code into the body, and every one is documented on errors.md. Keep it
-# that way: a new `code=` refusal belongs in that set and on the page, not here.
+# Empty since #2550: such a code either sits in a hand-built body or is promoted
+# by `core/exception_handlers.WIRE_REFUSAL_CODES`, and is documented on errors.md.
+# Keep it that way: a new refusal belongs on the wire and on the page, not here.
 #
 # Format when an internal-only code is unavoidable: "<code>\t<reason>" per line.

@@ -220,10 +220,10 @@ Jira import
 
 Assigning a phase to a sprint is refused outright on the `sprint` field —
 *"Phases group work; assign the tasks inside it to the sprint instead"* —
-because a phase has no status or estimate of its own to burn down. (The
-refusal carries the internal code `phase_in_sprint_forbidden`, which, like the
-rollup-lock codes above, never reaches the response body — match on the field
-name, not the code.) Unlike TruePPM's other sprint-composition guardrails,
+because a phase has no status or estimate of its own to burn down. (From 0.5,
+the response body will carry `code: "phase_in_sprint_forbidden"` beside the
+field error; in 0.4 there is no `code` key, so match on the `sprint` field
+name.) Unlike TruePPM's other sprint-composition guardrails,
 this one is not escalatable or relaxable by a project's guardrail policy; it
 applies unconditionally. Assign the phase's individual tasks to the sprint
 instead. See [Sprint windows on the schedule](/features/schedule/sprint-windows/)

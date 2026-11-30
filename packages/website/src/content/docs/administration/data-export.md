@@ -436,8 +436,11 @@ Actual start and finish dates will be carried by the seed from 0.5. In 0.4 they
 are left out, so a re-imported in-flight project loses them and its schedule can
 move.
 
-**What can be imported back.** The web app's import takes a `.json` seed or an
-MS Project `.xml` file. From 0.5 the program import API will also accept a
+**What can be imported back.** The web app's program and project import takes a
+`.json` seed or an MS Project `.xml` file. The web app also imports CSV files, for
+tasks into an existing project ([CSV import & export](/features/csv-import-export/))
+and for risks into a [risk register](/features/risk-register/); neither restores a
+program export. From 0.5 the program import API will also accept a
 `.tar.gz` bundle, but it will read only `seed.json` from it (the other members are
 checked for integrity, not restored). The workspace export has no import path at
 all. A redesign of the round trip is tracked in
