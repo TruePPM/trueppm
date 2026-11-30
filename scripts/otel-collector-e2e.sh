@@ -81,13 +81,14 @@ for protocol in grpc http/protobuf; do
   fi
   echo "=== emitting over $protocol to $endpoint"
   # -rs and the facts file together stop a skipped test from reading as a pass.
+  # --timeout=600: the 180s addopts limit also times test-DB setup (-o timeout= would not override it).
   (cd "$ROOT/packages/api" && env \
     PYTHONPATH="$ROOT/packages/api/src:$ROOT/packages/scheduler/src${PYTHONPATH:+:$PYTHONPATH}" \
     TRUEPPM_OTEL_E2E=1 TRUEPPM_OTEL_E2E_FACTS="$WORK/$service.facts" \
     TRUEPPM_OTEL_ENABLED=true TRUEPPM_OTEL_TRACES_ENABLED=true TRUEPPM_OTEL_METRICS_ENABLED=true \
     OTEL_TRACES_SAMPLER=always_on OTEL_SERVICE_NAME="$service" \
     OTEL_EXPORTER_OTLP_ENDPOINT="$endpoint" OTEL_EXPORTER_OTLP_PROTOCOL="$protocol" \
-    "$PYTHON" -m pytest tests/otel_e2e -q -rs -p no:cacheprovider)
+    "$PYTHON" -m pytest tests/otel_e2e -q -rs -p no:cacheprovider --timeout=600)
   [ -s "$WORK/$service.facts" ] || { echo "FAIL: the emitting test did not run" >&2; exit 1; }
   read -r project_id user_id < "$WORK/$service.facts"
   RUNS+=(--run "$service:$project_id:$user_id")
