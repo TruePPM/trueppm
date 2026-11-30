@@ -466,6 +466,15 @@ MR happen regardless of the audit. Otherwise run items 1–6 first:
    fallback as item 4: brief a fresh `wave-harness-worker` with the worktree, the issue, and the
    push/MR steps, and have it do items 7–11. Before any resume, run *Handoff at a stop*'s
    `wave-agent-budget.py --stopped` read: an agent with a marker is never resumed.
+
+   **Check the calls left before that go-ahead resume** (TruePPM delta, as visiban#2564):
+   read `python3 scripts/wave-agent-budget.py --count <agent_id>`. With fewer than about 20
+   calls left under `WAVE_AGENT_TOOL_CAP` (default 120; the 20 is a suggested figure), do not
+   resume, or the hook can stop the agent partway through the push: give items 7–11 to a fresh
+   `wave-harness-worker` in the same worktree, briefed per *The brief* plus the Requirements
+   table, the gate ledger from the Step 5.4 report and the cost lines. This applies to the
+   go-ahead after a fix round and to an exempt branch too, and does not count as the one
+   handoff (*Handoff at a stop*).
 4. Findings → **resume or fresh (provisional, ported from Blueprint#394).** A fix round
    goes to a **fresh** `wave-harness-worker`, briefed with the findings only, when the Step 5 agent's
    context is about **150k tokens or more** (you read the implementer's latest per-turn context
