@@ -240,6 +240,14 @@ class Webhook(models.Model):
                 ),
                 name="webhook_scope_xor",
             ),
+            # #2935: every delivery is signed, so a subscription with no stored
+            # secret can only ever terminally fail. The serializer already
+            # generates or requires one; this holds the same invariant for every
+            # other writer (a fixture, ``.update()``, an extension).
+            models.CheckConstraint(
+                condition=~models.Q(secret_ciphertext=b""),
+                name="webhook_secret_present",
+            ),
         ]
 
     def __str__(self) -> str:

@@ -326,6 +326,14 @@ closes, deleting a task, recalculating a whole program, and links from another p
 will not be checked yet
 ([#5046](https://gitlab.com/trueppm/trueppm/-/issues/5046)).
 
+### Webhooks with no signing secret will be deactivated (`webhooks.0018`)
+
+From 0.5 the database will refuse a webhook with no stored signing secret. The API has
+always generated or required one, so only a row written another way (a fixture, a
+direct database write) can be affected, and every delivery from it already fails.
+The migration will give each such webhook a random secret that is never shown and
+deactivate it, with the reason on the webhook. Set a new secret, then re-enable it.
+
 ### Project and program visibility defaults to Private (`projects.0181`)
 
 From 0.5, the Visibility setting on projects and programs is enforced, and its default

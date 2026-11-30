@@ -88,3 +88,36 @@ def reverse_backfill(apps: Any, schema_editor: Any) -> None:
     WebhookDelivery = apps.get_model("webhooks", "WebhookDelivery")
     WebhookDelivery.objects.all().update(sequence_number=0)
     Webhook.objects.all().update(delivery_sequence=0)
+
+
+#: ``disabled_reason`` stamped on a subscription the repair below deactivates.
+MISSING_SECRET_DISABLED_REASON = (
+    "No signing secret was stored. Set a new secret, then re-enable the webhook."
+)
+
+
+def repair_empty_webhook_secrets(apps: Any, schema_editor: Any) -> None:
+    """Give every secretless webhook a placeholder secret and deactivate it (#2935).
+
+    Runs before ``webhook_secret_present`` is added, which validates every existing
+    row: one empty ciphertext would crash-loop the upgrade. Such a row already
+    failed every delivery, so deactivating it loses nothing. The placeholder is
+    random and never disclosed, so no receiver can mistake a delivery signed with
+    it for a verified one; the operator sets a real secret to bring the
+    subscription back.
+    """
+    import secrets
+
+    from django.utils import timezone
+
+    from trueppm_api.apps.integrations.encryption import encrypt_secret
+
+    Webhook = apps.get_model("webhooks", "Webhook")
+    empty = Webhook.objects.filter(secret_ciphertext=b"").values_list("pk", flat=True)
+    for pk in list(empty):
+        Webhook.objects.filter(pk=pk).update(
+            secret_ciphertext=encrypt_secret(secrets.token_urlsafe(32)),
+            is_active=False,
+            disabled_at=timezone.now(),
+            disabled_reason=MISSING_SECRET_DISABLED_REASON,
+        )
