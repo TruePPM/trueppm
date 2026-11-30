@@ -212,6 +212,7 @@ class BacklogItemViewSet(
                     "role clears it — unarchive the project and retry (#3354)."
                 )
             ),
+            404: OpenApiResponse(description="No such program or backlog item."),
             409: OpenApiResponse(description="The item is no longer PROPOSED."),
         },
     )

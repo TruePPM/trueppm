@@ -1815,7 +1815,8 @@ class WorkspaceAuditEventListView(APIView):
             OpenApiParameter(
                 "event_type",
                 str,
-                description="Filter to a single AuditEventType value.",
+                enum=AuditEventType.values,
+                description="Filter to a single AuditEventType value; unknown is a 400.",
             ),
             OpenApiParameter("actor", int, description="Filter by actor user id."),
             OpenApiParameter(

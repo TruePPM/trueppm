@@ -142,6 +142,7 @@ from trueppm_api.apps.projects.metric_provenance import (
 )
 from trueppm_api.apps.projects.models import (
     _HISTORY_EXCLUDED_TASK,
+    DEPENDENCY_TYPE_CHOICES,
     SCOPE_API_FULL,
     AcceptanceCriterion,
     ApiToken,
@@ -149,6 +150,7 @@ from trueppm_api.apps.projects.models import (
     BacklogItemType,
     Baseline,
     BaselineTask,
+    BlockerType,
     BoardColumnConfig,
     BoardSavedView,
     Calendar,
@@ -1650,6 +1652,7 @@ _BLOCKED_ROLLUP_QUERY_PARAMS = [
         type=OpenApiTypes.STR,
         location=OpenApiParameter.QUERY,
         required=False,
+        enum=BlockerType.values,
         description=(
             "Filter to one BlockerType (dependency / resource / vendor / "
             "decision / other). Unknown value → 400."
@@ -5792,12 +5795,18 @@ def _is_truthy(raw: str) -> bool:
     return raw.lower() in ("true", "1")
 
 
+def _require_known_value(name: str, value: str, allowed: list[str]) -> None:
+    """Refuse an exact vocabulary filter value that could only ever match nothing."""
+    if value not in allowed:
+        raise DRFValidationError({name: f"Unknown value. Valid values: {', '.join(allowed)}."})
+
+
 def _filter_task_scalars(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
     """Apply the single-value equality filters.
 
     ``?type=`` is the ADR-0178 / #1076 task-type filter backing the board tech-debt
-    toggle; like ``?status=``, an unrecognized value simply matches nothing rather
-    than erroring.
+    toggle. Like ``?status=``, an unrecognized value is a 400: an empty list read as
+    "no such tasks" (#4662).
     """
     project_id = params.get("project")
     if project_id:
@@ -5810,9 +5819,11 @@ def _filter_task_scalars(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
         qs = qs.filter(is_critical=_is_truthy(is_critical))
     status = params.get("status")
     if status:
+        _require_known_value("status", status, TaskStatus.values)
         qs = qs.filter(status=status)
     task_type = params.get("type")
     if task_type:
+        _require_known_value("type", task_type, TaskType.values)
         qs = qs.filter(type=task_type)
     is_subtask = params.get("is_subtask")
     if is_subtask is not None:
@@ -7000,15 +7011,17 @@ class _NumericWbsOrderingFilter(filters.OrderingFilter):
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
                 required=False,
-                description="Filter by task status value.",
+                enum=TaskStatus.values,
+                description="Filter by task status. Exact; an unknown value is a 400.",
             ),
             OpenApiParameter(
                 name="type",
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
                 required=False,
+                enum=TaskType.values,
                 description=(
-                    "Filter by task type value (epic/story/task/bug/spike/tech_debt). "
+                    "Filter by task type. Exact; an unknown value is a 400. "
                     "Backs the board tech-debt filter (ADR-0178, #1076)."
                 ),
             ),
@@ -9406,7 +9419,8 @@ def _cycle_detected_response_body(exc: CycleDetectedError) -> dict[str, Any]:
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
                 required=False,
-                description="Filter by dependency type (FS, SS, FF, SF).",
+                enum=[value for value, _label in DEPENDENCY_TYPE_CHOICES],
+                description="Filter by dependency type. Exact; an unknown value is a 400.",
             ),
             OpenApiParameter(
                 name="task",
@@ -9539,6 +9553,7 @@ class DependencyViewSet(
             qs = qs.filter(predecessor__project_id=project_id)
         dep_type = self.request.query_params.get("dep_type")
         if dep_type:
+            _require_known_value("dep_type", dep_type, [v for v, _ in DEPENDENCY_TYPE_CHOICES])
             qs = qs.filter(dep_type=dep_type)
         # ?task=<uuid> — return all edges where the task is either predecessor
         # or successor (board DepPopover click-through; ADR-0035 b3).
