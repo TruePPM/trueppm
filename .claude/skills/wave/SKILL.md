@@ -463,8 +463,8 @@ MR happen regardless of the audit. Otherwise run items 1–6 first:
 3. Clean → record `gate: completeness-check — 0 findings (<model>)`, resume the
    Step 5 agent by `SendMessage` to do items 7–11 below, and stop — you do not
    push or open the MR yourself. If that `SendMessage` is refused, use the same
-   fallback as item 4: brief a fresh `wave-harness-worker` with the worktree, the issue, and the
-   push/MR steps, and have it do items 7–11. Before any resume, run *Handoff at a stop*'s
+   fallback as item 4: give items 7–11 to a fresh `wave-harness-worker`, briefed as in *Check the
+   calls left before that go-ahead resume* below. Before any resume, run *Handoff at a stop*'s
    `wave-agent-budget.py --stopped` read: an agent with a marker is never resumed.
 
    **Check the calls left before that go-ahead resume** (TruePPM delta, as visiban#2564):

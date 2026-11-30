@@ -83,8 +83,7 @@ The decisions blueprint's owner made (2026-11-14), unchanged here:
    `python3 scripts/wave-agent-budget.py --stopped <agent_id>` after every implementer result
    (exit 0 stopped, printing the marker; 1 not stopped; 2 usage error or no repository). `--count
    <agent_id>` prints the count so far, which Step 6 reads before resuming an implementer for a
-   fix round and before the go-ahead resume (fewer than about 20 calls left goes to a fresh
-   worker).
+   fix round.
 
 **Fail closed.** A worker event it cannot read, key (an `agent_id` outside `[A-Za-z0-9_-]`) or
 count is denied with the reason; so is a count lock held past 4 seconds, which would otherwise
@@ -103,8 +102,10 @@ first call is denied with the malformed-ID reason means the pattern is wrong. A 
 batched turn and a resume after restarting Claude Code are untested.
 
 `scripts/tests/pre-tool-agent-budget.test.sh` holds the hook's behavior by calling it directly
-with synthetic events, and checks the `settings.json` registration and the skill's `--stopped`
-read (run by the `scripts:test` CI job). It does not run Claude Code.
+with synthetic events, and checks the `settings.json` registration, the skill's `--stopped`
+read, the spawn type (the Step 4 sentence and every written `subagent_type:` value in the skill)
+and the agent definition (its `name`, `maxTurns: 121`, no `tools:` line); it runs in the
+`scripts:test` CI job. It does not run Claude Code.
 
 ## TruePPM deltas from blueprint
 

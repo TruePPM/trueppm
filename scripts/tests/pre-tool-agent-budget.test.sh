@@ -197,11 +197,14 @@ check "/wave reads the marker after every implementer result" \
 # Both bounds hang off the agent type: the hook counts it by name, maxTurns lives in its file.
 SKILL="$ROOT/.claude/skills/wave/SKILL.md"
 FRONT="$(awk '/^---$/ {n++; next} n==1' "$ROOT/.claude/agents/wave-harness-worker.md")"
-check "/wave spawns wave-harness-worker" \
-  "$(ok grep -q 'subagent_type: "wave-harness-worker"' "$SKILL")"
-# Newlines flattened so a wrapped spawn is still seen; prose naming general-purpose is fine.
-check "/wave spawns no general-purpose agent, which neither bound reaches" \
-  "$(tr '\n' ' ' <"$SKILL" | grep >/dev/null -E 'subagent_type: *"general-purpose"' && echo 1 || echo 0)"
+check "/wave Step 4 spawns every implementer as wave-harness-worker" \
+  "$(ok grep -qF 'Every implementer is `subagent_type: "wave-harness-worker"`' "$SKILL")"
+# Newlines flattened so a wrapped value is still seen. This reads only written subagent_type:
+# values; a spawn described in prose (the completeness-check auditor) is not covered.
+types="$(tr '\n' ' ' <"$SKILL" | grep -oE 'subagent_type: *"?[A-Za-z0-9_:-]+"?' || true)"
+other="$(grep -vE '^subagent_type: *"wave-harness-worker"$' <<<"$types" || true)"
+check "every subagent_type: value written in /wave is wave-harness-worker" \
+  "$(ok test -n "$types" -a -z "$other")"
 check "the agent definition is named wave-harness-worker" \
   "$(ok grep -qx 'name: wave-harness-worker' <<<"$FRONT")"
 check "the agent definition sets maxTurns: 121" "$(ok grep -qx 'maxTurns: 121' <<<"$FRONT")"
