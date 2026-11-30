@@ -799,7 +799,7 @@ pgbouncer:
   enabled: false
   image:
     repository: edoburu/pgbouncer
-    tag: ""
+    tag: "@sha256:8638aa563607256d3c7440437534195f1066a92b68015d89ae9d6b935b444a6d"
     # PgBouncer 1.26.1 (ISC). Pinned by digest, not by the mutable `latest` tag.
     digest: sha256:8638aa563607256d3c7440437534195f1066a92b68015d89ae9d6b935b444a6d
   replicas: 2
