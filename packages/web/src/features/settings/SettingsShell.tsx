@@ -1037,7 +1037,7 @@ export function SettingsShell({
               onClick={() => void triggerSave()}
               disabled={isSaving}
               aria-keyshortcuts="Meta+S Control+S"
-              className="px-3.5 py-1.5 rounded-control bg-white text-brand-primary-dark text-[13px] font-semibold hover:bg-neutral-surface-raised focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60"
+              className="px-3.5 py-1.5 rounded-control bg-neutral-text-inverse text-brand-primary text-[13px] font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-neutral-text-inverse focus:ring-offset-2 focus:ring-offset-brand-primary disabled:opacity-60"
             >
               {isSaving ? 'Saving…' : 'Save changes'}
             </button>

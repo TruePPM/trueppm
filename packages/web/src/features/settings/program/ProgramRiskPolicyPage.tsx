@@ -11,6 +11,7 @@ import {
   useSaveProgramRiskPolicy,
   type SlipPropagation,
 } from './useProgramRiskPolicy';
+import { RadioDot } from '../components/RadioDot';
 
 type Threshold = 'low' | 'medium' | 'high' | 'critical';
 
@@ -277,17 +278,7 @@ export function ProgramRiskPolicyPage() {
                     canEdit ? 'cursor-pointer hover:bg-neutral-surface-sunken' : 'opacity-80',
                   ].join(' ')}
                 >
-                  <span
-                    className={[
-                      'mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center transition-colors',
-                      slip === opt.id
-                        ? 'border-brand-primary bg-brand-primary'
-                        : 'border-neutral-border bg-neutral-surface',
-                    ].join(' ')}
-                    aria-hidden="true"
-                  >
-                    {slip === opt.id && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </span>
+                  <RadioDot checked={slip === opt.id} className="mt-0.5" />
                   <input
                     type="radio"
                     name="slip-policy"

@@ -56,6 +56,7 @@ import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
 import { useProgramId } from '@/hooks/useProgramId';
 import { KeySettingsRow } from '@/features/keys/KeySettingsRow';
 import { extractFieldErrors } from '@/lib/apiError';
+import { RadioDot } from '../components/RadioDot';
 
 // The three band words come from the one health vocabulary (lib/healthBand,
 // #3502), mapped onto this SCREAMING-case override enum at the edge. `Auto`
@@ -1191,19 +1192,7 @@ export function ProgramGeneralPage() {
             <div className="flex flex-col gap-3">
               {VISIBILITY_OPTIONS.map((opt) => (
                 <label key={opt.id} className="flex items-center gap-3 cursor-pointer">
-                  <span
-                    className={[
-                      'w-4 h-4 rounded-full border-2 shrink-0 transition-colors',
-                      visibility === opt.id
-                        ? 'border-brand-primary bg-brand-primary'
-                        : 'border-neutral-border',
-                    ].join(' ')}
-                    aria-hidden="true"
-                  >
-                    {visibility === opt.id && (
-                      <span className="block w-full h-full rounded-full scale-[0.4] bg-white" />
-                    )}
-                  </span>
+                  <RadioDot checked={visibility === opt.id} />
                   <input
                     type="radio"
                     name="program-visibility"

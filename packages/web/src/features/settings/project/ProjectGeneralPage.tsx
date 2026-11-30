@@ -40,6 +40,7 @@ import {
 import { calendarSourceCopy } from './calendarDisplay';
 import { DEFAULT_ITERATION_LABEL } from '@/lib/iterationLabel';
 import { HEALTH_OPTIONS, HEALTH_ACTIVE } from '@/features/project/projectHealth';
+import { RadioDot } from '../components/RadioDot';
 
 const TIMEZONES = [
   'America/Los_Angeles',
@@ -708,19 +709,7 @@ export function ProjectGeneralPage() {
             <div className="flex flex-col gap-3">
               {VISIBILITY_OPTIONS.map((opt) => (
                 <label key={opt.id} className="flex items-center gap-3 cursor-pointer">
-                  <span
-                    className={[
-                      'w-4 h-4 rounded-full border-2 shrink-0 transition-colors',
-                      visibility === opt.id
-                        ? 'border-brand-primary bg-brand-primary'
-                        : 'border-neutral-border',
-                    ].join(' ')}
-                    aria-hidden="true"
-                  >
-                    {visibility === opt.id && (
-                      <span className="block w-full h-full rounded-full scale-[0.4] bg-white" />
-                    )}
-                  </span>
+                  <RadioDot checked={visibility === opt.id} />
                   <input
                     type="radio"
                     name="project-visibility"
