@@ -954,8 +954,8 @@ describe('BoardCard', () => {
 
     it('renders the Critical path badge on a backlog card once plannedStart is set', () => {
       // A PM committing a backlog idea (without yet promoting it) should
-      // unlock the scheduled-state styling — the gate is plannedStart, not
-      // status.
+      // unlock the scheduled-state styling — plannedStart is enough on its
+      // own, whatever the status.
       const task: Task = {
         ...baseTask,
         status: 'BACKLOG',
@@ -966,10 +966,25 @@ describe('BoardCard', () => {
       expect(screen.getByText('Critical path')).toBeInTheDocument();
     });
 
-    it('renders the Critical path badge on a backlog card committed via sprint membership', () => {
+    it('hides the CP pill on a sprint-targeted backlog card (#2985)', () => {
+      // A BACKLOG row is outside CPM even when it targets a sprint (ADR-1152),
+      // so sprint membership alone does not unlock the signal.
       const task: Task = {
         ...baseTask,
         status: 'BACKLOG',
+        isCritical: true,
+        plannedStart: null,
+        sprintId: 'sprint-uuid',
+      };
+      renderCard({ task });
+      expect(screen.queryByText('CP')).not.toBeInTheDocument();
+      expect(screen.queryByText('Critical path')).not.toBeInTheDocument();
+    });
+
+    it('renders the Critical path badge on a non-backlog card committed via sprint membership', () => {
+      const task: Task = {
+        ...baseTask,
+        status: 'NOT_STARTED',
         isCritical: true,
         plannedStart: null,
         sprintId: 'sprint-uuid',
