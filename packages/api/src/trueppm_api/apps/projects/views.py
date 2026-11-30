@@ -14650,14 +14650,10 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         ]
 
         # ── Task counts (single query) ──────────────────────────────────────
-        # total/complete/critical are leaf-rows-only, same as `late` below: a
-        # phase's status and is_critical are rollups of its children (ADR-0293,
-        # `_rollup_one_summary`), not facts about the phase row itself, so a
-        # phase would otherwise be double-counted on top of the children whose
-        # rollup produced its value — e.g. a complete phase whose children are
-        # all complete inflates `complete_tasks` (and `total_tasks`) by one, and
-        # a phase rolled up critical=True because one child is critical double-
-        # counts that child's critical-ness.
+        # total/complete are leaf-rows-only: a phase's status is a rollup of its
+        # children (ADR-0293), not a fact about the phase row itself, so a
+        # complete phase whose children are all complete would inflate
+        # `complete_tasks` (and `total_tasks`) by one.
         #
         # Task.committed (not Task.objects): every count on the overview speaks about
         # the same set of real committed work. Backlog cards, epics and recurring
@@ -14672,34 +14668,27 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 # #5103: "0 of 12 tasks have durations" is the Overview's answer when
                 # there is no forecast yet; a forecast needs durations to sample.
                 with_duration=Count("id", filter=db_models.Q(duration__gt=0)),
-                # Late: CPM says it should be done but status is not complete. Leaf
-                # rows only — a phase's stored status is never maintained (ADR-0293),
-                # so a phase whose children are all done still reads NOT_STARTED and
-                # would count as late beside an on-track SPI (#4238).
-                late=Count(
-                    "id",
-                    filter=db_models.Q(
-                        early_finish__lt=today,
-                        status__in=active_statuses,
-                    ),
-                ),
             )
         )
 
         total: int = counts["total"] or 0
         complete: int = counts["complete"] or 0
-        # `critical` reads CPM output, so it takes the CPM's own phase test and leaves
-        # drawer subtasks out (task_is_cpm_rollup_expr, #4277) while the status counts
-        # above keep the status-rollup test. Its own query, narrowed to critical rows
-        # before the correlated EXISTS runs: a second phase annotation inside the
-        # aggregate would be inlined into every Count's FILTER clause.
-        critical_count: int = (
-            Task.committed.filter(project=project, is_deleted=False, is_critical=True)
+        # `critical` and `late` read CPM output, so they take the CPM's own phase test
+        # and leave drawer subtasks out (task_is_cpm_rollup_expr, #4277) while the
+        # status counts above keep the status-rollup test. Each is its own query,
+        # narrowed before the correlated EXISTS runs: a second phase annotation inside
+        # the aggregate would be inlined into every Count's FILTER clause.
+        cpm_leaves = (
+            Task.committed.filter(project=project, is_deleted=False)
             .annotate(_is_phase=task_is_cpm_rollup_expr())
             .filter(_is_phase=False, is_subtask=False)
-            .count()
         )
-        tasks_late: int = counts["late"] or 0
+        critical_count: int = cpm_leaves.filter(is_critical=True).count()
+        # Late: CPM says it should be done but status is not complete. A phase over
+        # all-complete children still reads NOT_STARTED and must not count (#4238).
+        tasks_late: int = cpm_leaves.filter(
+            early_finish__lt=today, status__in=active_statuses
+        ).count()
         with_duration: int = counts["with_duration"] or 0
 
         # ── Schedule health: SPI proxy ─────────────────────────────────────
@@ -15014,9 +15003,9 @@ class ProjectAttentionView(APIView):
     def _critical_late_items(self, project: Project, today: datetime.date) -> list[dict[str, Any]]:
         """Critical-path tasks whose CPM finish has passed but are not complete.
 
-        Leaf rows only, like the overview's late count: a phase's stored status is
-        never maintained (ADR-0293), so a phase over all-complete children would be
-        listed here as late work (#4238).
+        Same rows as the overview's late count: a phase over all-complete children
+        would be listed here as late work (#4238), and drawer subtasks are left out
+        (#4277, see ``task_is_cpm_rollup_expr``).
         """
         # Task.committed: a BACKLOG/EPIC/recurring row carries no CPM schedule, so it
         # cannot be late (#3676) — same population as the overview's late count.
