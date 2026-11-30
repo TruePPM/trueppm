@@ -472,7 +472,9 @@ MR happen regardless of the audit. Otherwise run items 1–6 first:
    calls left under `WAVE_AGENT_TOOL_CAP` (default 120; the 20 is a suggested figure), do not
    resume, or the hook can stop the agent partway through the push: give items 7–11 to a fresh
    `wave-harness-worker` in the same worktree, briefed per *The brief* plus the Requirements
-   table, the gate ledger from the Step 5.4 report and the cost lines. This applies to the
+   table, the gate ledger from the Step 5.4 report, every `completeness-check` ledger line from
+   this step (verbatim) and the cost lines. The brief names the issue number and the branch, and
+   says its completion contract is items 7–11, not the stop after Step 5.4. This applies to the
    go-ahead after a fix round and to an exempt branch too, and does not count as the one
    handoff (*Handoff at a stop*).
 4. Findings → **resume or fresh (provisional, ported from Blueprint#394).** A fix round

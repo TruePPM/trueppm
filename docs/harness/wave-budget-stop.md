@@ -83,7 +83,8 @@ The decisions blueprint's owner made (2026-11-14), unchanged here:
    `python3 scripts/wave-agent-budget.py --stopped <agent_id>` after every implementer result
    (exit 0 stopped, printing the marker; 1 not stopped; 2 usage error or no repository). `--count
    <agent_id>` prints the count so far, which Step 6 reads before resuming an implementer for a
-   fix round.
+   fix round and before the go-ahead resume (fewer than about 20 calls left goes to a fresh
+   worker).
 
 **Fail closed.** A worker event it cannot read, key (an `agent_id` outside `[A-Za-z0-9_-]`) or
 count is denied with the reason; so is a count lock held past 4 seconds, which would otherwise
@@ -116,3 +117,6 @@ read (run by the `scripts:test` CI job). It does not run Claude Code.
   `settings.json` registration instead.
 - Gates and `completeness-check` are skills spawned as `general-purpose` agents, so they have no
   `maxTurns`; their budget is the brief's alone.
+- Step 6 also reads `--count` before the go-ahead resume that has an implementer push and open
+  the MR (as visiban#2564), and gives those steps to a fresh worker when fewer than about 20
+  calls are left.
