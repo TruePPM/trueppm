@@ -14,9 +14,12 @@
 //! holds the Python engine to it too.
 //!
 //! Each expected row carries only the fields the reference states: for a task with
-//! work, its early dates always, and its late dates and floats unless they depend
-//! on which edge of its day a milestone is shown on; for a milestone, the two
-//! shown readings of its working-time position, either of which is accepted.
+//! work, its early dates always, and its late dates and floats on every planning
+//! network (#4275) — with progress inputs, only where no milestone lies downstream
+//! and work decides the finish (#5221); for a milestone, the two shown readings of
+//! its working-time position, either of which is accepted, and — where the late
+//! side is stated — a `milestone_late` entry with its shown late start and finish
+//! and its total and free float in days (#4275).
 
 use std::fs;
 use std::path::PathBuf;
@@ -46,15 +49,26 @@ fn row_mismatches(expected: &Value, got: &Value) -> Vec<String> {
                 .cloned()
                 .unwrap_or(Value::Bool(false)),
         ]);
-        let ok = readings.as_array().unwrap().contains(&shown);
-        return if ok {
-            vec![]
-        } else {
-            vec![format!(
+        let mut out = vec![];
+        if !readings.as_array().unwrap().contains(&shown) {
+            out.push(format!(
                 "milestone shown {shown}, reference accepts {readings}"
-            )]
-        };
+            ));
+        }
+        if let Some(late) = expected.get("milestone_late") {
+            out.extend(
+                field_mismatches(late, got)
+                    .into_iter()
+                    .map(|m| format!("milestone {m}")),
+            );
+        }
+        return out;
     }
+    field_mismatches(expected, got)
+}
+
+/// Every mismatch between the named fields of `expected` and the engine row.
+fn field_mismatches(expected: &Value, got: &Value) -> Vec<String> {
     let mut out = vec![];
     for (key, want) in expected.as_object().unwrap() {
         let have = match key.as_str() {

@@ -14,13 +14,15 @@ What is compared, exactly
   ``is_critical`` too, on every planning network — upstream of a milestone and
   when a milestone decides the project finish included (#4275). On a network with
   progress inputs, only where no milestone lies downstream and work decides the
-  finish (``RefTask.late_stated``).
+  finish (``RefTask.late_stated``); the rest is tracked in #5221.
 * A milestone (``duration == 0``): its early **working-time position** — the
   shown day folded with ``milestone_at_day_end`` (the end of day ``D`` is the same
   position as the start of the next working day, #4178/#4207) — always; and on a
-  planning network its shown ``late_start``, ``total_float``, ``free_float`` and
-  ``is_critical`` (#4275). The reference models where a milestone is shown for
-  that: float stops where a slip would move a shown day or its edge.
+  planning network its shown ``late_start`` and ``late_finish``, ``total_float``,
+  ``free_float`` and ``is_critical`` (#4275), for both engines (the Rust engine
+  through the corpus's ``milestone_late`` entry). The reference models where a
+  milestone is shown for that: float stops where a slip would move a shown day or
+  its edge. Not on a network with progress inputs (#5221).
 * Not compared at all: ``scheduled_start``, ``critical_path``, ``driving_edges``,
   ``project_finish`` (implied by the per-task dates), and Monte Carlo, which the
   Rust engine does not implement.
@@ -393,7 +395,11 @@ def mismatches(engine: dict[str, EngineTask], ref: RefResult, project: RefProjec
                     ("free_float", got.free_float, want.free_float),
                 ]
                 if want.late_shown_on is not None:
-                    ms_pairs.append(("late_start", got.late_start, want.late_shown_on))
+                    # A milestone is an instant: its late finish is the same shown day.
+                    ms_pairs += [
+                        ("late_start", got.late_start, want.late_shown_on),
+                        ("late_finish", got.late_finish, want.late_shown_on),
+                    ]
                 out.extend(
                     f"{tid}: milestone {name} {g} != reference {w}"
                     for name, g, w in ms_pairs
@@ -3433,7 +3439,21 @@ def _expected_row(project: RefProject, ref: RefResult, tid: str) -> dict[str, An
             # Only that case — any other non-working ``shown_at`` must still land on one
             # of the two working-time readings, or an engine regression would hide here.
             readings.append([want.shown_at.isoformat(), False])
-        return {"milestone_shown": readings}
+        row_ms: dict[str, Any] = {"milestone_shown": readings}
+        if want.late_stated:
+            # The shown late day and floats (#4275); a completed milestone states
+            # floats only — its late day is its pinned early one, not a shown reading.
+            late: dict[str, Any] = {
+                "total_float_days": want.total_float,
+                "free_float_days": want.free_float,
+            }
+            if want.late_shown_on is not None:
+                late |= {
+                    "late_start": want.late_shown_on.isoformat(),
+                    "late_finish": want.late_shown_on.isoformat(),
+                }
+            row_ms["milestone_late"] = late
+        return row_ms
     row: dict[str, Any] = {
         "early_start": want.early_start.isoformat(),
         "early_finish": want.early_finish.isoformat(),
@@ -3597,7 +3617,13 @@ def test_corpus_is_what_the_reference_generates() -> None:
 def _corpus_row_mismatches(row: dict[str, Any], got: EngineTask) -> list[str]:
     if "milestone_shown" in row:
         shown = [got.early_start.isoformat(), got.milestone_at_day_end]
-        return [] if shown in row["milestone_shown"] else [f"milestone shown {shown}"]
+        out = [] if shown in row["milestone_shown"] else [f"milestone shown {shown}"]
+        late = row.get("milestone_late", {})
+        return out + [f"milestone {m}" for m in _corpus_field_mismatches(late, got)]
+    return _corpus_field_mismatches(row, got)
+
+
+def _corpus_field_mismatches(row: dict[str, Any], got: EngineTask) -> list[str]:
     actual = {
         "early_start": got.early_start.isoformat(),
         "early_finish": got.early_finish.isoformat(),

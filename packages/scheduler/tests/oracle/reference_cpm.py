@@ -176,7 +176,7 @@ start keeps the edge of its early one (:func:`late_shown_day`). On a planning
 network every late date and float is stated. With progress inputs a milestone's,
 and those of live work upstream of one or on a milestone-finished network, are
 not (``RefTask.late_stated``): about 0.2% of generated progress networks still
-disagree there on display shapes this module does not model. Completed work is
+disagree there on display shapes this module does not model (#5221). Completed work is
 always stated: pinned, its late dates are its early ones whatever the finish.
 """
 
@@ -269,8 +269,9 @@ class RefTask:
     late_finish_at: date
     total_float: int
     free_float: int | None  # None when ``late_stated`` is False
-    # False when the late dates and floats depend on which edge of its day a
-    # milestone is shown on — a display convention the oracle does not model.
+    # False only on a network with progress inputs, for a live milestone or live
+    # work upstream of one or on a milestone-finished network: display shapes the
+    # oracle does not model there yet (#5221). Always True on a planning network.
     late_stated: bool = True
     # A milestone's shown instant: ``start_at`` floored at the project start.
     shown_at: date | None = None
@@ -1141,8 +1142,9 @@ def _project_finish(
     finishes there, it is the midnight closing that work's last day. When a
     milestone decides it — alone, or lagged into the non-working time after that
     day — how far anything may slip depends on the edge of the day the milestone
-    is *shown* on (#4174, #4183), which this oracle does not model, so the caller
-    states no late dates in that case.
+    is *shown* on (#4174, #4183). The caller models that reading
+    (:class:`ShownLimit`, #4275) on a planning network; with progress inputs it
+    still states no late dates in that case (#5221).
 
     A milestone read at the start of a day is shown at the start of the next day
     *its own* calendar works, and that is where it sits against the finish: a
@@ -1382,7 +1384,7 @@ def reference_schedule(project: RefProject) -> RefResult:
         # live milestone's late dates, and the late dates of live work upstream of
         # one, still carry display shapes this module does not model (about 0.2%
         # of generated progress networks disagree), so there they keep the
-        # pre-#4275 scope.
+        # pre-#4275 scope until #5221 models them.
         stated = (
             complete
             or not _has_progress_inputs(project)
