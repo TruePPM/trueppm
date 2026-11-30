@@ -124,6 +124,7 @@ import logging
 import types
 from typing import Any
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.db import connection, transaction
 from django.dispatch import Signal
 
@@ -142,7 +143,10 @@ def dispatch_extension_signal(signal: Signal, *, sender: type[Any] | None, **kwa
             on a signal dispatched inline; see the module docstring.
 
     Note:
-        Never raises on a receiver's behalf. A receiver that fails is logged at
+        The one exception that propagates is ``SoftTimeLimitExceeded``: it is
+        the worker telling the *task* to stop, not a receiver fault, and
+        swallowing it leaves the task running to the hard kill (#4421).
+        Otherwise this never raises on a receiver's behalf. A receiver that fails is logged at
         ``exception`` level and the remaining receivers still run — that is
         ``send_robust``'s guarantee, and it is what keeps a third-party bug from
         becoming an OSS outage.
@@ -175,7 +179,12 @@ def dispatch_extension_signal(signal: Signal, *, sender: type[Any] | None, **kwa
     if not signal.receivers:
         return
     if not connection.in_atomic_block:
-        _log_failures(signal, sender, signal.send_robust(sender=sender, **kwargs))
+        responses = signal.send_robust(sender=sender, **kwargs)
+        _log_failures(signal, sender, responses)
+        # send_robust hands the time limit back as a value; put it back on the stack.
+        for _receiver, response in responses:
+            if isinstance(response, SoftTimeLimitExceeded):
+                raise response
         return
     # Inside a transaction (ATOMIC_REQUESTS, or an inline model save) a receiver
     # that hits a DatabaseError leaves PostgreSQL in the aborted state while
@@ -194,6 +203,9 @@ def dispatch_extension_signal(signal: Signal, *, sender: type[Any] | None, **kwa
             else:
                 with transaction.atomic(savepoint=True):
                     response = receiver(signal=signal, sender=sender, **kwargs)
+        except SoftTimeLimitExceeded:
+            _log_failures(signal, sender, results)  # do not lose earlier failures
+            raise
         except Exception as err:
             results.append((receiver, err))
         else:

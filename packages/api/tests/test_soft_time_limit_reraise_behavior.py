@@ -151,3 +151,66 @@ class TestEmailSendHelpers:
             _send_invite_email(invite, **kwargs)  # type: ignore[arg-type]
         with render, patch(_SEND, side_effect=OSError("smtp down")):
             assert _send_invite_email(invite, **kwargs) is False  # type: ignore[arg-type]
+
+
+class TestExtensionSignalDispatch:
+    """The helper contains receiver faults, but not the worker's own time limit."""
+
+    @pytest.mark.parametrize("in_atomic", [True, False], ids=["atomic", "send_robust"])
+    def test_soft_limit_propagates_and_other_errors_do_not(
+        self, db: object, in_atomic: bool
+    ) -> None:
+        from django.dispatch import Signal
+
+        from trueppm_api.core import extension_signals
+
+        signal = Signal()
+        failure: list[BaseException] = [_LIMIT()]
+
+        def receiver(**_kwargs: object) -> None:
+            raise failure[0]
+
+        signal.connect(receiver, weak=False)
+        with patch.object(extension_signals, "connection", MagicMock(in_atomic_block=in_atomic)):
+            with pytest.raises(_LIMIT):
+                extension_signals.dispatch_extension_signal(signal, sender=None)
+            failure[0] = RuntimeError("boom")
+            extension_signals.dispatch_extension_signal(signal, sender=None)
+
+    def test_task_status_changed_receiver_limit_reaches_the_dispatcher(self, db: object) -> None:
+        from trueppm_api.apps.projects.signals import task_status_changed
+        from trueppm_api.core.extension_signals import dispatch_extension_signal
+
+        task = SimpleNamespace(pk="t1", sprint=SimpleNamespace(state=SprintState.ACTIVE, pk="s1"))
+        with patch(_SERVICES, side_effect=_LIMIT()), pytest.raises(_LIMIT):
+            dispatch_extension_signal(
+                task_status_changed,
+                sender=Task,
+                task=task,
+                old_status="todo",
+                new_status="doing",
+            )
+
+
+class TestSchedulingLogReceivers:
+    @pytest.mark.parametrize(
+        ("name", "method"),
+        [
+            ("log_dead_letter_alert", "warning"),
+            ("log_task_started", "info"),
+            ("log_task_succeeded", "info"),
+            ("log_task_retried", "warning"),
+        ],
+    )
+    def test_reraises_soft_limit(self, name: str, method: str) -> None:
+        from trueppm_api.apps.scheduling import receivers
+
+        func = getattr(receivers, name)
+        kwargs: dict[str, object] = {"sender": None, "task_id": "i", "task_name": "n"}
+        if name == "log_dead_letter_alert":
+            kwargs["exception"] = None
+        with (
+            patch.object(receivers.logger, method, side_effect=_LIMIT()),
+            pytest.raises(_LIMIT),
+        ):
+            func(**kwargs)

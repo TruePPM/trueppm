@@ -968,3 +968,50 @@ class TestSentEmailHeaders:
 
         assert len(mail.outbox) == 1
         assert mail.outbox[0].extra_headers == {}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("interrupt_at", "released"),
+    [("open", 2), ("first_send", 1)],
+    ids=["during_connect", "during_send"],
+)
+def test_soft_time_limit_releases_unattempted_send_budget(
+    interrupt_at: str,
+    released: int,
+    recipient: object,
+    project: Project,
+    comment: TaskComment,
+    author: object,
+) -> None:
+    """#4421: unattempted slots go back to the shared budget; no attempt is charged."""
+    from unittest.mock import MagicMock
+
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    other = TaskComment.objects.create(task=comment.task, author=author, body="again @alice")
+    rows = [
+        _make_pending_notification(recipient=recipient, project=project, comment=c, author=author)
+        for c in (comment, other)
+    ]
+    connection = MagicMock()
+    if interrupt_at == "open":
+        connection.open.side_effect = SoftTimeLimitExceeded()
+    with (
+        patch(
+            "trueppm_api.apps.notifications.email_backend.resolve_email_connection",
+            return_value=connection,
+        ),
+        patch(
+            "trueppm_api.apps.notifications.delivery_limits.SendBudget.release", autospec=True
+        ) as release,
+        patch("django.core.mail.EmailMessage.send", side_effect=SoftTimeLimitExceeded()),
+        pytest.raises(SoftTimeLimitExceeded),
+    ):
+        _do_drain_emails()
+
+    assert release.call_args.args[1] == released
+    for row in rows:
+        row.refresh_from_db()
+        assert row.email_pending is True
+        assert row.email_attempts == 0

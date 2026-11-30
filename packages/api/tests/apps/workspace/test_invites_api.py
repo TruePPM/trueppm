@@ -927,3 +927,31 @@ def test_resend_views_declare_throttle_scope_on_the_view(admin: object) -> None:
 
     for view in (WorkspaceInviteResendView, WorkspaceInviteResendAllView):
         assert view.throttle_scope == "invite_resend", view.__name__
+
+
+@pytest.mark.django_db
+def test_soft_time_limit_releases_unattempted_invite_send_budget(admin: object) -> None:
+    """#4421: unattempted slots go back to the shared budget; no attempt is charged."""
+    from unittest.mock import patch as _patch
+
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    invites = [
+        services.create_invite(
+            workspace=Workspace.load(), email=email, role=WorkspaceRole.MEMBER, invited_by=admin
+        )
+        for email in ("one@x.io", "two@x.io")
+    ]
+    with (
+        _patch(
+            "trueppm_api.apps.notifications.delivery_limits.SendBudget.release", autospec=True
+        ) as release,
+        _patch("django.core.mail.EmailMessage.send", side_effect=SoftTimeLimitExceeded()),
+        pytest.raises(SoftTimeLimitExceeded),
+    ):
+        _do_drain_invite_emails()
+
+    assert release.call_args.args[1] == 1
+    for invite in invites:
+        invite.refresh_from_db()
+        assert invite.email_attempts == 0

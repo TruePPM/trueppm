@@ -38,7 +38,11 @@ from trueppm_api.apps.workflow_engine.tasks import (
     _do_purge_workflow_records,
     _do_timer_drain,
 )
-from trueppm_api.workflows.backends.default import DefaultWorkflowBackend, run_activity_oaoo
+from trueppm_api.workflows.backends.default import (
+    DefaultWorkflowBackend,
+    run_activity_oaoo,
+    was_compensated,
+)
 from trueppm_api.workflows.interface import NonRetryableError
 from trueppm_api.workflows.registry import WORKFLOWS, WorkflowDefinition, WorkflowStep
 
@@ -1131,3 +1135,43 @@ def test_retry_sweep_flips_only_the_rows_it_dispatches(
     assert rows.filter(status=WorkflowOutboxStatus.PENDING).count() == 0
     # The other three are still DEAD with their clock, waiting for the next sweep.
     assert rows.filter(status=WorkflowOutboxStatus.DEAD, next_attempt_at__isnull=False).count() == 3
+
+
+def test_soft_time_limit_in_compensation_finalizes_then_raises(
+    registry: None, backend: DefaultWorkflowBackend
+) -> None:
+    """#4421: FAILED state is kept, nothing else is compensated, redelivery is a no-op."""
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    undone: list[str] = []
+
+    def _interrupt(ctx: Any) -> None:
+        raise SoftTimeLimitExceeded()
+
+    def _fail(ctx: Any) -> None:
+        raise NonRetryableError("nope")
+
+    _register(
+        "limit",
+        [
+            WorkflowStep("a", lambda ctx: 1, compensate=lambda ctx: undone.append("a")),
+            WorkflowStep("b", lambda ctx: 2, compensate=_interrupt),
+            WorkflowStep("c", _fail),
+        ],
+    )
+    wf_id = backend.start_workflow("limit", {})
+    with pytest.raises(SoftTimeLimitExceeded):
+        _drive(wf_id)
+
+    instance = WorkflowInstance.objects.get(id=wf_id)
+    assert instance.status == WorkflowStatus.FAILED
+    assert undone == []
+    row = WorkflowOutboxRow.objects.filter(workflow_id=wf_id).order_by("-created_at")[0]
+    assert row.step_input["step_index"] == 2
+    assert row.status == WorkflowOutboxStatus.DEAD
+    assert row.next_attempt_at is None
+    event = instance.history.get(event_type="compensation_interrupted")
+    assert event.payload["not_compensated"] == ["b", "a"]
+    assert was_compensated(instance)
+    _do_advance(str(row.id))  # stray redelivery
+    assert undone == []

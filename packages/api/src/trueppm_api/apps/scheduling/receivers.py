@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.dispatch import receiver
 
 from trueppm_api.apps.scheduling.signals import (
@@ -67,6 +68,8 @@ def log_dead_letter_alert(
                 "project_id": project_id,
             },
         )
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.exception("dead-letter alert receiver failed")
 
@@ -94,6 +97,8 @@ def log_task_started(
             task_id,
             extra={"task_name": task_name, "task_id": task_id, "outcome": "started"},
         )
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.exception("task-started log receiver failed")
 
@@ -120,6 +125,8 @@ def log_task_succeeded(
                 "runtime_seconds": runtime_seconds,
             },
         )
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.exception("task-succeeded log receiver failed")
 
@@ -156,5 +163,7 @@ def log_task_retried(
                 ),
             },
         )
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.exception("task-retried log receiver failed")

@@ -13,10 +13,11 @@ bare ``except`` handler must be preceded, in the same ``try``, by
 (bare ``raise``); ``try`` and ``try``/``except*`` are treated alike.
 ``contextlib.suppress(Exception)`` in a loop is flagged too.
 A new unguarded loop anywhere fails here. Exempt functions live in ``_EXEMPT``
-with an exact handler count and a reason; some are *known* unguarded and tracked
-in #4421, so green here means "no NEW unguarded handler", not "every task-module
-loop is covered". Handlers outside a loop are only seen if listed in
-``_NON_LOOP_HELPERS`` or ``_EXEMPT``.
+with an exact handler count and a reason, so green here means "no NEW unguarded
+handler". ``@receiver`` functions are scanned whether or not the handler sits in a
+loop, because they run per item of whatever write fired them (#4421). Other
+handlers outside a loop are only seen if listed in ``_NON_LOOP_HELPERS`` or
+``_EXEMPT``.
 """
 
 from __future__ import annotations
@@ -34,8 +35,7 @@ _NON_LOOP_HELPERS = {
     ("apps/scheduling/services.py", "safe_capture_forecast_snapshot"),
     ("apps/notifications/tasks.py", "_send_email_for_notification"),
     ("apps/workspace/tasks.py", "_send_invite_email"),
-    # Re-raise is a no-op until the send_robust half of #4421 lands: the signal is
-    # dispatched with send_robust, which swallows the receiver's exception.
+    ("apps/workspace/tasks.py", "_send_export_ready_email"),
     ("apps/projects/receivers.py", "_on_task_status_changed"),
     ("apps/projects/receivers.py", "_on_task_save_reset_promoted"),
     ("apps/projects/receivers.py", "_on_task_save_recompute_rollup"),
@@ -47,11 +47,8 @@ _NON_LOOP_HELPERS = {
 # stale entry (function renamed or removed, or the handler became guarded).
 # Two kinds, split by the reason text:
 #   - not task-reachable: the soft limit cannot fire there.
-#   - "KNOWN-UNGUARDED #4421": reachable from a task and still swallowing the
-#     signal; re-raising there changes behavior (a PurgeRun left RUNNING, a saga
-#     rollback undone inside the surrounding transaction) or needs a helper
-#     redesign, so it is tracked rather than fixed. Also tracked there and NOT
-#     seen by this scan: core/extension_signals send_robust.
+#   - finalize-then-raise: re-raising in place would leave a run record half
+#     written, so the handler finalizes first and the signal is raised afterwards.
 _EXEMPT: dict[tuple[str, str], tuple[int, str]] = {
     ("apps/agents/deferred.py", "drain_agent_actions"): (1, "request-path drain"),
     ("apps/integrations/me_work.py", "_maybe_enqueue_on_open_refresh"): (1, "request path"),
@@ -67,17 +64,13 @@ _EXEMPT: dict[tuple[str, str], tuple[int, str]] = {
     ("apps/sync/conflict.py", "_payload_changed_fields"): (2, "request path, no I/O"),
     ("apps/sync/consumers.py", "_presence_keepalive"): (1, "ASGI consumer, not a worker"),
     ("core/idempotent.py", "_run"): (1, "lock-extender thread; signal fires on main thread"),
-    ("core/extension_signals.py", "dispatch_extension_signal"): (
-        1,
-        "KNOWN-UNGUARDED #4421: per-receiver catch matches the send_robust it replaced",
-    ),
     ("apps/observability/tasks.py", "_execute_run"): (
         1,
         "finalizes the PurgeRun (PARTIAL/FAILED) with the tables so far, then re-raises",
     ),
     ("apps/workflow_engine/tasks.py", "_handle_failure"): (
         1,
-        "KNOWN-UNGUARDED #4421: re-raise inside _do_advance's atomic undoes the rollback",
+        "stops and finalizes FAILED; _do_advance raises after the transaction commits",
     ),
 }
 
@@ -138,6 +131,13 @@ def _context(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> tuple[bool, str]
     return in_loop, fn
 
 
+def _is_receiver(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    return any(
+        isinstance(d, ast.Call) and ast.unparse(d.func).split(".")[-1] == "receiver"
+        for d in node.decorator_list
+    )
+
+
 def violations_in(source: str, *, helpers: set[str] | None = None) -> list[tuple[int, str]]:
     """Return ``(lineno, function)`` for each unguarded broad handler in scope."""
     tree = ast.parse(source)
@@ -145,17 +145,22 @@ def violations_in(source: str, *, helpers: set[str] | None = None) -> list[tuple
     for node in ast.walk(tree):
         for child in ast.iter_child_nodes(node):
             parents[child] = node
+    helpers = (helpers or set()) | {
+        n.name
+        for n in ast.walk(tree)
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and _is_receiver(n)
+    }
     found: list[tuple[int, str]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.With) and _suppresses_exception(node):
             in_loop, fn = _context(node, parents)
-            if in_loop or (helpers and fn in helpers):
+            if in_loop or fn in helpers:
                 found.append((node.lineno, fn))
             continue
         if not isinstance(node, ast.Try | ast.TryStar):
             continue
         in_loop, fn = _context(node, parents)
-        if not (in_loop or (helpers and fn in helpers)):
+        if not (in_loop or fn in helpers):
             continue
         guarded = False
         for handler in node.handlers:
@@ -220,6 +225,14 @@ def test_non_loop_helpers_on_task_paths_reraise_soft_time_limit(rel: str, func: 
 
 def _t(body: str) -> str:
     return "def t():\n    for x in xs:\n" + body
+
+
+def test_receiver_functions_are_scanned_outside_loops() -> None:
+    source = (
+        "@receiver(sig)\ndef r(**kw):\n    try:\n        f()\n    except Exception:\n        pass\n"
+    )
+    assert [fn for _, fn in violations_in(source)] == ["r"]
+    assert violations_in(source.replace("@receiver(sig)\n", "")) == []
 
 
 def test_negative_controls() -> None:

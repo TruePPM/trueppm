@@ -163,10 +163,13 @@ def _do_drain_invite_emails() -> None:
 
     sent = 0
     failed = 0
-    for invite in pending:
+    for attempted, invite in enumerate(pending, start=1):
         try:
             ok = _send_invite_email(invite, connection=connection, from_email=from_email)
         except SoftTimeLimitExceeded:
+            # The invite in flight may already have reached the relay, so it stays
+            # charged against the throttle; only the never-attempted slots go back.
+            budget.release(len(pending) - attempted)
             raise
         except Exception:
             logger.exception("drain_invite_emails: unexpected error for invite %s", invite.pk)
@@ -419,6 +422,8 @@ def _send_export_ready_email(job_id: str) -> bool:
     # — the queued drains yield to it rather than the reverse.
     try:
         connection = resolve_email_connection()
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.warning("export ready email: mail transport unusable for job %s", job_id)
         return False
@@ -432,6 +437,8 @@ def _send_export_ready_email(job_id: str) -> bool:
     )
     try:
         msg.send(fail_silently=False)
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.warning("export ready email failed for job %s", job_id, exc_info=True)
         return False
