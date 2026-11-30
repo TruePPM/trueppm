@@ -68,6 +68,8 @@ A few places keep a fixed shape whatever you choose:
 - the **resource heatmap week header**, which is always day-first (`Mon 2 Mar`);
 - **month-and-year headings** (such as the calendar's month title), which are always
   English;
+- **why-critical computed-at times** are shown in UTC, whatever your timezone (the
+  date beside the time still follows your date format);
 - **anonymous share pages**, because there is no signed-in user whose preference could
   be read;
 - the **CSV import date-order preview**, which shows how the file's dates read under

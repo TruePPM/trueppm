@@ -10,6 +10,7 @@
  */
 import { WarningIcon } from '@/components/Icons';
 import { useRef, useState } from 'react';
+import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import type { AllocationResource, AllocationResponse } from './resourceUtils';
 import {
   parseUTCDate,
@@ -423,7 +424,7 @@ export function ResourceAllocationTimeline({
               return over.size > 0;
             }).length
           } overallocated. `}
-        {`Date range ${windowStart} to ${windowEnd}.`}
+        {`Date range ${fmtUtcMedium(windowStart)} to ${fmtUtcMedium(windowEnd)}.`}
       </div>
     </div>
   );

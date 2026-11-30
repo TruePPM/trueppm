@@ -80,11 +80,14 @@ export function formatUtcTime(iso: string): string {
   return `${hh}:${mm} UTC`;
 }
 
-/** "2027-03-02 14:02 UTC" from an ISO timestamp. */
+/**
+ * "Mar 2, 2027 14:02 UTC" from an ISO timestamp. UTC is deliberate provenance; only
+ * the date part follows the user's date format.
+ */
 export function formatUtcStamp(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return `${d.toISOString().slice(0, 10)} ${formatUtcTime(iso)}`;
+  return `${fmtUtcMedium(d.toISOString().slice(0, 10))} ${formatUtcTime(iso)}`;
 }
 
 function plural(n: number, one: string, many: string): string {

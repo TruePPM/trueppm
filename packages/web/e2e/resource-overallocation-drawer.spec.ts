@@ -58,6 +58,13 @@ function todayIso(): string {
 }
 
 const TODAY = todayIso();
+// Accessible names carry the date in the (default) user date format, not ISO.
+const TODAY_LABEL = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'UTC',
+}).format(new Date(TODAY));
 
 const FIXTURE_UTILIZATION = {
   project_id: PROJECT_ID,
@@ -250,7 +257,7 @@ test.describe('Contributing tasks — name resolution', () => {
     page,
   }) => {
     await page
-      .getByRole('button', { name: new RegExp(`load on ${TODAY} — overallocated`, 'i') })
+      .getByRole('button', { name: new RegExp(`load on ${TODAY_LABEL} — overallocated`, 'i') })
       .click();
 
     const drawer = page.getByRole('dialog', { name: /Overallocation — Nina Alvarez/i });
@@ -281,7 +288,7 @@ test.describe('Contributing tasks — name resolution', () => {
     );
 
     await page
-      .getByRole('button', { name: new RegExp(`load on ${TODAY} — overallocated`, 'i') })
+      .getByRole('button', { name: new RegExp(`load on ${TODAY_LABEL} — overallocated`, 'i') })
       .click();
 
     const drawer = page.getByRole('dialog', { name: /Overallocation — Nina Alvarez/i });
@@ -298,7 +305,7 @@ test.describe('Contributing tasks — name resolution', () => {
     );
 
     await page
-      .getByRole('button', { name: new RegExp(`load on ${TODAY} — overallocated`, 'i') })
+      .getByRole('button', { name: new RegExp(`load on ${TODAY_LABEL} — overallocated`, 'i') })
       .click();
 
     const drawer = page.getByRole('dialog', { name: /Overallocation — Nina Alvarez/i });

@@ -541,7 +541,7 @@ describe('ResourceAllocationTimeline — screen-reader summary', () => {
       data: response([resource({ tasks: [task({ units: '0.50' })] })]),
     });
     expect(summaryText(container)).toBe(
-      'Resource allocation timeline. 1 resources. Date range 2026-04-01 to 2026-04-30.',
+      'Resource allocation timeline. 1 resources. Date range Apr 1, 2026 to Apr 30, 2026.',
     );
   });
 
@@ -563,7 +563,7 @@ describe('ResourceAllocationTimeline — screen-reader summary', () => {
       ]),
     });
     expect(summaryText(container)).toBe(
-      'Resource allocation timeline. 2 resources. 1 overallocated. Date range 2026-04-01 to 2026-04-30.',
+      'Resource allocation timeline. 2 resources. 1 overallocated. Date range Apr 1, 2026 to Apr 30, 2026.',
     );
   });
 });
