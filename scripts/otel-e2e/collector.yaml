@@ -1,0 +1,35 @@
+# Collector config for the OTel end-to-end check (scripts/otel-collector-e2e.sh, #3944).
+# NOT a deployment example: it writes everything it receives to files the check
+# reads back. The Prometheus exporter mirrors o11y/otel-collector-config.yaml, so
+# the check also proves the dots-to-underscores names that stack exposes.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+
+exporters:
+  file/traces:
+    path: /otel/traces.jsonl
+  file/metrics:
+    path: /otel/metrics.jsonl
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [file/traces]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [file/metrics, prometheus]

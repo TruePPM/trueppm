@@ -734,7 +734,7 @@ e2e-catchall-check: ## Run the lint:e2e-catchall check (in the lint:repo-static 
 	@bash scripts/check-e2e-catchall.sh --self-test
 	@bash scripts/check-e2e-catchall.sh
 
-.PHONY: negated-closing-keywords-check loading-skeleton-role-check
+.PHONY: negated-closing-keywords-check loading-skeleton-role-check otel-collector-e2e
 negated-closing-keywords-check: ## Run the lint:negated-closing-keywords check (in the lint:repo-static CI job) locally (#4926; commit messages only, no MR description before the MR exists)
 	@bash scripts/check-negated-closing-keywords.sh --self-test
 	@bash scripts/check-negated-closing-keywords.sh --commits
@@ -827,6 +827,11 @@ nginx-headers-check: ## Fail if the five nginx configs disagree on the hardening
 	@# bash + awk over four files plus two helm renders; seconds. The helm halves
 	@# are skipped (loudly) when helm is not on PATH — CI always has it.
 	@bash scripts/check-nginx-security-headers.sh
+
+otel-collector-e2e: ## Run the otel:collector-e2e CI job locally (#3944): real OTLP collector; needs Docker, Postgres, Valkey
+	@# Not part of pre-push: it needs a Docker daemon and live datastores.
+	@bash scripts/otel-collector-e2e.sh --self-test
+	@bash scripts/otel-collector-e2e.sh
 
 nginx-syntax-check: ## Run the nginx:syntax CI job locally (#4356)
 	@# nginx:headers and security:demo-nginx-allowlist both parse the rendered
