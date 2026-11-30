@@ -935,7 +935,7 @@ backup:restore-drill:
     # SeaweedFS is the reference S3 backend (#4065); see the api:s3-drill job in
     # .gitlab-ci.yml for why MinIO was replaced and how the credentials reach it.
     # The S3 gateway listens on 8333.
-    - name: chrislusf/seaweedfs@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+    - name: chrislusf/seaweedfs@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
       alias: seaweedfs
       command: ["server", "-s3", "-dir=/data"]
       variables:
