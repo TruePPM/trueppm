@@ -602,7 +602,8 @@ class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Project
         )
 
         return Response(
-            ProjectMembershipReadSerializer(instance).data, status=status.HTTP_201_CREATED
+            ProjectMembershipReadSerializer(instance, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
         )
 
     def _audit_and_notify_role_change(
@@ -761,7 +762,9 @@ class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Project
             )
         )
 
-        return Response(ProjectMembershipReadSerializer(instance).data)
+        return Response(
+            ProjectMembershipReadSerializer(instance, context={"request": request}).data
+        )
 
     @extend_schema(
         responses={
@@ -1770,13 +1773,15 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
             user_pk = request.user.pk
             assert user_pk is not None
             qs = qs.filter(user_id=user_pk)
-        serializer = ProgramMembershipReadSerializer(qs, many=True)
+        serializer = ProgramMembershipReadSerializer(qs, many=True, context={"request": request})
         return Response(serializer.data)
 
     def retrieve(self, request: Request, pk: object = None, **kwargs: object) -> Response:
         self._get_program_or_404()
         instance = self.get_object()
-        return Response(ProgramMembershipReadSerializer(instance).data)
+        return Response(
+            ProgramMembershipReadSerializer(instance, context={"request": request}).data
+        )
 
     @extend_schema(
         responses={
@@ -1908,7 +1913,8 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
         )
 
         return Response(
-            ProgramMembershipReadSerializer(instance).data, status=status.HTTP_201_CREATED
+            ProgramMembershipReadSerializer(instance, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
         )
 
     def _audit_and_notify_role_change(
@@ -2030,7 +2036,9 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
         if new_role is not None and new_role != old_role:
             self._audit_and_notify_role_change(request, program, instance, old_role, new_role)
 
-        return Response(ProgramMembershipReadSerializer(instance).data)
+        return Response(
+            ProgramMembershipReadSerializer(instance, context={"request": request}).data
+        )
 
     @extend_schema(
         responses={

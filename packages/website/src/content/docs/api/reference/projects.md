@@ -375,6 +375,13 @@ saying it's taken. It never says which project holds the key.
 | PATCH | `/api/v1/projects/{id}/members/{mid}/` | Change role (Project Admin only). `role` only — `user` is not accepted |
 | DELETE | `/api/v1/projects/{id}/members/{mid}/` | Remove (Project Admin, or self) |
 
+**Roster email visibility (ships in 0.5).** `user_detail.email` on project, program
+and team roster rows will be `null` unless the caller is that member, holds the stored
+workspace Admin role, or is an Admin of the roster being read (project Admin, program
+Admin, or team Admin on `/api/v1/teams/{id}/members/`). Owning some other project does
+not qualify. Treat the field as nullable; the current release returns it to every
+roster reader.
+
 Program membership is the same shape, one tier up:
 
 | Method | Path | Notes |

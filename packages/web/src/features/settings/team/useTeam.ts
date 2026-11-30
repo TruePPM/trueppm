@@ -26,7 +26,7 @@ export interface TeamSummary {
 export interface TeamMember {
   id: string;
   user: string;
-  user_detail: { id: string; username: string; email: string };
+  user_detail: { id: string; username: string; email: string | null };
   role: TeamRole;
   role_label: string;
   is_scrum_master: boolean;

@@ -291,3 +291,10 @@ role >= Member  and not  (Scheduler <= role < Admin)
 ```
 
 That exclusion is the whole point of the field, and it is why a client must read it rather than compare ordinals. A Resource Manager sits *above* Team Member on the ladder and is nonetheless refused task content — so the obvious `role >= Member` test gets exactly one role wrong, and gets it wrong in the direction that shows someone a control the server will refuse. The band form (rather than "is this role exactly Scheduler") means an Enterprise custom role registered at 201–299 inherits the same exclusion instead of silently gaining authoring rights the tier beside it does not have.
+
+## Who can see member email addresses
+
+From the 0.5 release, a roster will show a member's email address only to that member,
+to a workspace Admin, and to an Admin of that roster (project Admin, program Admin, or
+team Admin for a team roster). Viewers, Members and Project Managers will see usernames
+without addresses. The current release shows addresses to everyone who can read the roster.
