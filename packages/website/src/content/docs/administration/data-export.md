@@ -421,6 +421,28 @@ A seed file is the program's **declarative state**, not its database internals.
 - schedule (CPM) results — early/late dates, float, the critical path,
 - `server_version` and other sync bookkeeping.
 
+**Not in a seed you export from the web app or the API.** These are not
+recomputed on import, so re-importing such a file loses them:
+
+| Left out | Why | Where else it is |
+|---|---|---|
+| Task comments, risk comments, sprint retrospectives and retro action items, sprint scope changes, and the assignment, block, estimate and points history | They exist only in a timeline export (`with_events`, seed schema v2), which only the `export_program --with-events` management command produces | Task comments, risk comments and retrospectives are rows in the workspace export. The project and program bundles carry change history (`history/*.json`) |
+| Time entries | The seed format has no place for them | `time_entries.json` in the project and program bundles. No import reads it |
+| Custom fields and their values | The seed format has no place for them ([#3156](https://gitlab.com/trueppm/trueppm/-/issues/3156)) | The workspace export |
+| File attachment binaries | A seed carries only attachments that are external links | `attachments/` in the project and program bundles. No import reads it |
+| Saved board views, project calendar layers, forecast snapshots and public share links | The seed format has no place for them | In none of the export files described on this page |
+
+Actual start and finish dates will be carried by the seed from 0.5. In 0.4 they
+are left out, so a re-imported in-flight project loses them and its schedule can
+move.
+
+**What can be imported back.** The web app's import takes a `.json` seed or an
+MS Project `.xml` file. From 0.5 the program import API will also accept a
+`.tar.gz` bundle, but it will read only `seed.json` from it (the other members are
+checked for integrity, not restored). The workspace export has no import path at
+all. A redesign of the round trip is tracked in
+[#1959](https://gitlab.com/trueppm/trueppm/-/issues/1959).
+
 **Included:**
 
 :::note[Ships in 0.5]
