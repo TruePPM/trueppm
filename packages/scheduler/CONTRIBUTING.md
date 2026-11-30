@@ -59,9 +59,10 @@ What is compared:
 | Field | Compared |
 |-------|----------|
 | `early_start`, `early_finish` (task with work) | Exactly, always |
-| `late_start`, `late_finish`, `total_float`, `free_float`, `is_critical` (task with work) | Exactly, unless a milestone lies downstream of the task or decides the project finish. Those depend on which edge of its day the milestone is shown on, a display rule the reference does not model. On a network with no milestones they are always compared. (tracked in #4275) |
+| `late_start`, `late_finish`, `total_float`, `free_float`, `is_critical` (task with work) | Exactly on every planning network, including work upstream of a milestone and networks a milestone finishes (#4275). On a network with progress inputs (data date, `planned_start`, recorded progress, per-task calendars), only where no milestone lies downstream of the task and work decides the project finish; the rest is tracked in #5221 |
 | Milestone early date | By working-time position: the shown day folded with `milestone_at_day_end`, never by shown day alone (#4178, #4207) |
-| Milestone late dates and floats, `scheduled_start`, `critical_path`, `driving_edges` | Not compared (tracked in #4275) |
+| Milestone `late_start`, `late_finish`, `total_float`, `free_float`, `is_critical` | Exactly on every planning network (#4275). The reference models where a milestone is *shown*: float stops where a slip would move the shown finish or the milestone's shown day and edge, a zero-lag milestone chain shares one reading, a milestone floored at the project start reads as a day start there and keeps zero float, and its late start keeps the edge of its early one. Not compared on a network with progress inputs, where about 0.2% of generated networks still disagree on display shapes the reference does not model (#5221); a completed milestone's `total_float`, `free_float` and `is_critical` are still compared there (zero, not critical) |
+| `scheduled_start`, `critical_path`, `driving_edges` | Not compared |
 | Monte Carlo | Not compared. Only the Python engine runs it; the Rust engine is deterministic CPM only |
 
 The reference also models progress (ADR-0132, ADR-0136; #4633): remaining
@@ -69,8 +70,10 @@ duration, the data-date and SNET floors, a verbatim `actual_start` as a floor,
 SS/SF links measured from the recorded or derived start (ADR-0132 §2a), completed
 work pinned at its actuals, completed milestones, completed successors and
 recorded-start links left out of the late-date and free-float searches, late
-dates floored at the early ones (#3963; modeled, but not discriminated by any
-generated or pinned case — the search never reaches the floor), and per-task
+dates floored at the early ones (#3963; modeled — for work the floor is not
+discriminated by any generated or pinned case, because the search never reaches
+it; for milestones the pinned shape
+`floored_at_the_project_start_keeps_zero_float` covers it), and per-task
 calendars. The
 `*_with_progress` properties draw percent complete, actual starts and finishes
 (including on non-working days and before the project start), a data date,

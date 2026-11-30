@@ -11,15 +11,18 @@ What is compared, exactly
 -------------------------
 * A task with work (``duration >= 1``): ``early_start`` and ``early_finish``,
   always. ``late_start``, ``late_finish``, ``total_float``, ``free_float`` and
-  ``is_critical`` too, unless a milestone lies downstream of it or a milestone
-  decides the project finish — then they depend on which edge of its day that
-  milestone is *shown* on (#4174, #4183), a display convention the reference does
-  not model (``RefTask.late_stated``). On a network with no milestones every one
-  of these fields is compared on every task.
-* A milestone (``duration == 0``): only its early **working-time position** — the
+  ``is_critical`` too, on every planning network — upstream of a milestone and
+  when a milestone decides the project finish included (#4275). On a network with
+  progress inputs, only where no milestone lies downstream and work decides the
+  finish (``RefTask.late_stated``); the rest is tracked in #5221.
+* A milestone (``duration == 0``): its early **working-time position** — the
   shown day folded with ``milestone_at_day_end`` (the end of day ``D`` is the same
-  position as the start of the next working day, #4178/#4207). Which of the two
-  days it is shown on, its late dates, and its floats are not compared.
+  position as the start of the next working day, #4178/#4207) — always; and on a
+  planning network its shown ``late_start`` and ``late_finish``, ``total_float``,
+  ``free_float`` and ``is_critical`` (#4275), for both engines (the Rust engine
+  through the corpus's ``milestone_late`` entry). The reference models where a
+  milestone is shown for that: float stops where a slip would move a shown day or
+  its edge. Not on a network with progress inputs (#5221).
 * Not compared at all: ``scheduled_start``, ``critical_path``, ``driving_edges``,
   ``project_finish`` (implied by the per-task dates), and Monte Carlo, which the
   Rust engine does not implement.
@@ -385,6 +388,23 @@ def mismatches(engine: dict[str, EngineTask], ref: RefResult, project: RefProjec
                     f"{tid}: milestone position {have} (shown {got.early_start}, "
                     f"at_day_end={got.milestone_at_day_end}), reference {need}"
                 )
+            if want.late_stated:
+                ms_pairs = [
+                    ("total_float", got.total_float, want.total_float),
+                    ("is_critical", got.is_critical, want.is_critical),
+                    ("free_float", got.free_float, want.free_float),
+                ]
+                if want.late_shown_on is not None:
+                    # A milestone is an instant: its late finish is the same shown day.
+                    ms_pairs += [
+                        ("late_start", got.late_start, want.late_shown_on),
+                        ("late_finish", got.late_finish, want.late_shown_on),
+                    ]
+                out.extend(
+                    f"{tid}: milestone {name} {g} != reference {w}"
+                    for name, g, w in ms_pairs
+                    if g != w
+                )
             continue
         pairs = [
             ("early_start", got.early_start, want.early_start),
@@ -693,8 +713,81 @@ def test_python_engine_matches_reference_on_networks_of_work(project: RefProject
 @example(FF_OUT_OF_A_START_OF_DAY_MILESTONE)
 @example(FF_LEAD_OUT_OF_A_START_OF_DAY_MILESTONE)
 def test_python_engine_matches_reference_with_milestones(project: RefProject) -> None:
-    """Milestones anywhere: their working-time position, and every task with work."""
+    """Milestones anywhere: their position, late start and floats, and every task with
+    work — upstream of a milestone and on a milestone-finished network too (#4275)."""
     assert_matches_reference(python_engine(project), project)
+
+
+def _shape(
+    start: date, durations: dict[str, int], links: str, mask: int = MON_TO_FRI
+) -> RefProject:
+    """A planning network from ``"A FS+1 B, ..."`` (lag in calendar days)."""
+    parsed = []
+    for part in filter(None, (p.strip() for p in links.split(","))):
+        pred, kind_lag, succ = part.split()
+        kind, lag = kind_lag[:2], int(kind_lag[2:] or 0)
+        parsed.append(RefLink(pred, succ, kind, lag))
+    return RefProject(
+        start=start, durations=durations, links=tuple(parsed), calendar=RefCalendar(mask)
+    )
+
+
+#: The display shapes the #4275 extension had to model, each with the milestone's
+#: expected ``(late_start, total_float, free_float)`` worked by hand. 2026-01-05 is a
+#: Monday.
+MILESTONE_LATE_SHAPES = {
+    # Held at the start of Monday, the project finishing at the end of Tuesday: at
+    # the start of Wednesday it would be shown past the finish, so one day of float.
+    "start_of_day_stops_at_the_finish_day": (
+        _shape(date(2026, 1, 5), {"W": 2, "M": 0}, ""),
+        "M",
+        (date(2026, 1, 6), 1, 1),
+    ),
+    # A lead puts M at Monday midnight, before a Wednesday project start, and its
+    # successor X must start by Thursday, so M's raw late instant (Tuesday) is
+    # still before the project start. Shown at the start of Wednesday it keeps
+    # zero float rather than a negative one (#3963, #4225).
+    "floored_at_the_project_start_keeps_zero_float": (
+        _shape(date(2026, 1, 7), {"W": 2, "M": 0, "X": 1}, "W SS-2 M, M FS+2 X"),
+        "M",
+        (date(2026, 1, 7), 0, 0),
+    ),
+    # Driven by work to the end of Monday, the project finishing at the end of
+    # Friday: its late start keeps the end-of-day edge and is shown on Friday.
+    "end_of_day_late_start_keeps_its_edge": (
+        _shape(date(2026, 1, 5), {"A": 1, "M": 0, "W": 5}, "A FS M"),
+        "M",
+        (date(2026, 1, 9), 4, 4),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(MILESTONE_LATE_SHAPES))
+def test_milestone_late_shapes_match_the_reference(name: str) -> None:
+    project, tid, (late_start, total, free) = MILESTONE_LATE_SHAPES[name]
+    ref = reference_schedule(project).tasks[tid]
+    assert ref.late_stated
+    assert (ref.late_shown_on, ref.total_float, ref.free_float) == (late_start, total, free)
+    got = python_engine(project)[tid]
+    assert (got.late_start, got.total_float, got.free_float) == (late_start, total, free)
+    assert_matches_reference(python_engine(project), project)
+
+
+@pytest.mark.fuzz
+@given(ref_projects(milestones=True))
+def test_the_reference_states_late_dates_on_every_planning_network(project: RefProject) -> None:
+    """Non-vacuity for #4275: on a planning network every task's late dates and floats
+    are stated, milestones and work upstream of them included, so the comparator
+    above is never quietly skipping them."""
+    ref = reference_schedule(project)
+    for tid, task in ref.tasks.items():
+        assert task.late_stated, tid
+        assert task.free_float is not None, tid
+        if task.is_milestone:
+            assert task.late_shown_on is not None, tid
+            event("milestone late start compared")
+        elif any(ref.tasks[s].is_milestone for s in _downstream(project, {tid}) - {tid}):
+            event("work upstream of a milestone compared")
 
 
 @st.composite
@@ -3346,7 +3439,21 @@ def _expected_row(project: RefProject, ref: RefResult, tid: str) -> dict[str, An
             # Only that case — any other non-working ``shown_at`` must still land on one
             # of the two working-time readings, or an engine regression would hide here.
             readings.append([want.shown_at.isoformat(), False])
-        return {"milestone_shown": readings}
+        row_ms: dict[str, Any] = {"milestone_shown": readings}
+        if want.late_stated:
+            # The shown late day and floats (#4275); a completed milestone states
+            # floats only — its late day is its pinned early one, not a shown reading.
+            late: dict[str, Any] = {
+                "total_float_days": want.total_float,
+                "free_float_days": want.free_float,
+            }
+            if want.late_shown_on is not None:
+                late |= {
+                    "late_start": want.late_shown_on.isoformat(),
+                    "late_finish": want.late_shown_on.isoformat(),
+                }
+            row_ms["milestone_late"] = late
+        return row_ms
     row: dict[str, Any] = {
         "early_start": want.early_start.isoformat(),
         "early_finish": want.early_finish.isoformat(),
@@ -3510,7 +3617,13 @@ def test_corpus_is_what_the_reference_generates() -> None:
 def _corpus_row_mismatches(row: dict[str, Any], got: EngineTask) -> list[str]:
     if "milestone_shown" in row:
         shown = [got.early_start.isoformat(), got.milestone_at_day_end]
-        return [] if shown in row["milestone_shown"] else [f"milestone shown {shown}"]
+        out = [] if shown in row["milestone_shown"] else [f"milestone shown {shown}"]
+        late = row.get("milestone_late", {})
+        return out + [f"milestone {m}" for m in _corpus_field_mismatches(late, got)]
+    return _corpus_field_mismatches(row, got)
+
+
+def _corpus_field_mismatches(row: dict[str, Any], got: EngineTask) -> list[str]:
     actual = {
         "early_start": got.early_start.isoformat(),
         "early_finish": got.early_finish.isoformat(),
