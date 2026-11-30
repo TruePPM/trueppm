@@ -1240,3 +1240,28 @@ def test_replayed_older_event_cannot_repromote_a_card_moved_back(
     # A genuine later event still applies.
     newer = _github_body_at("2099-01-01T00:00:00Z")
     assert _post(project, newer, _github_headers(newer)).json()["moved"] is True
+
+
+@pytest.mark.parametrize(
+    "updated_at",
+    [None, "not-a-date", "2026-13-01T00:00:00Z", "2020-01-01T00:00:00"],
+    ids=["absent", "garbage", "out-of-range", "naive"],
+)
+def test_unusable_event_timestamp_is_not_refused_as_stale(
+    project: Project, task: Task, automation: BoardAutomation, updated_at: str | None
+) -> None:
+    """Without a usable timestamp only the forward-only guard applies (#4384)."""
+    _github_link(task)
+    first = _github_body_at("2026-01-01T00:00:00Z")
+    assert _post(project, first, _github_headers(first)).json()["moved"] is True
+
+    task.refresh_from_db()
+    task.status = TaskStatus.IN_PROGRESS
+    task.save()
+
+    body = _github_body("opened") if updated_at is None else _github_body_at(updated_at)
+    with patch("trueppm_api.apps.integrations.throttles.claim_webhook_delivery", return_value=True):
+        resp = _post(project, body, _github_headers(body, delivery="uuid-9"))
+    assert resp.status_code == 200
+    assert resp.json()["reason"] == "opened_review"
+    assert resp.json()["moved"] is True

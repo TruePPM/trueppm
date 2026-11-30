@@ -88,7 +88,11 @@ function MemberRow({
         </span>
       </span>
 
-      <span className="text-xs text-neutral-text-secondary truncate">{user_detail.email}</span>
+      {/* Null when the caller may not see the address (#1727). The cell itself stays,
+          or the grid columns after it would shift left. */}
+      <span className="text-xs text-neutral-text-secondary truncate">
+        {user_detail.email ?? ''}
+      </span>
 
       {/* Program surface — ordinal 400 is "Program Admin" here, not "Project
           Admin" (#3476). `role_label` rides along only as the fallback for an

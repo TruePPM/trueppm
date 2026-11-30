@@ -295,4 +295,17 @@ describe('ProgramAccessPage (settings)', () => {
     renderPage();
     expect(screen.getByText(/No members yet/i)).toBeInTheDocument();
   });
+
+  it('keeps the row and its columns when a roster email is withheld (#1727)', () => {
+    useProgram.mockReturnValue({ data: { id: 'p-1', my_role: ROLE_MEMBER } });
+    useProgramMembers.mockReturnValue({
+      data: [makeMembership({ user: 2, user_detail: { id: 2, username: 'james.t', email: null } })],
+      isLoading: false,
+      isError: false,
+    });
+    renderPage();
+    const nameCell = screen.getByText('james.t').parentElement;
+    expect(nameCell?.nextElementSibling).toBeEmptyDOMElement();
+    expect(screen.queryByText('null')).not.toBeInTheDocument();
+  });
 });

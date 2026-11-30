@@ -573,6 +573,21 @@ the program/project visibility boundary. Resolve and render an @mention from `us
 | Announced | 0.4 (removed with no window; security-critical exception) |
 | Migration | use `username`; email is not available on these payloads |
 
+### Roster member email now nullable (#1727)
+
+From 0.5, `user_detail.email` on the project, program and team roster payloads will be
+`null` unless the caller is that member, a workspace Admin, or an Admin of the roster
+being read. Making a string field nullable is a **Breaking** change, taken without a
+window because it is a security fix: anyone who could read a roster, including a Viewer,
+could collect every co-member's email address. Clients must treat the field as nullable
+and identify a member by `username`. The `lead_detail.email` field on project and
+program payloads is not changed by this entry (#5222).
+
+| | |
+|---|---|
+| Announced | 0.5 (changed with no window; security-critical exception) |
+| Migration | handle `null` in `user_detail.email`; display `username` when it is |
+
 ### My Work delta high-water mark removed (#2512)
 
 `GET /api/v1/me/work/` no longer returns `server_version_high_water`. This is a

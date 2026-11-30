@@ -295,6 +295,10 @@ That exclusion is the whole point of the field, and it is why a client must read
 ## Who can see member email addresses
 
 From the 0.5 release, a roster will show a member's email address only to that member,
-to a workspace Admin, and to an Admin of that roster (project Admin, program Admin, or
-team Admin for a team roster). Viewers, Members and Project Managers will see usernames
-without addresses. The current release shows addresses to everyone who can read the roster.
+to a workspace Admin, and to an Admin of that roster (Project Manager (Admin) or above on a
+project roster, Program Manager (Admin) or above on a program roster, or team Admin on a
+team roster). Viewers, Team Members and Resource Managers will see usernames without
+addresses. The current release shows addresses to everyone who can read the roster.
+
+This rule covers roster rows only. The `lead_detail.email` field on project and program
+payloads is not covered by it and still reaches every reader of those payloads (#5222).
