@@ -90609,6 +90609,10 @@
                     "start_date": {
                         "$ref": "#/components/schemas/SeedDocumentSeedDate"
                     },
+                    "status_date": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate",
+                        "description": "The project's data date (status date). Omit when the project has none. Carried so an actual_start/actual_finish dated after today but on or before the data date, which is legal on the source, passes the ADR-1153 future bound on re-import (#4824)."
+                    },
                     "calendar": {
                         "$ref": "#/components/schemas/SeedDocumentSlug"
                     },
