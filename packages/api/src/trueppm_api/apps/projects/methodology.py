@@ -37,6 +37,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from trueppm_api.apps.projects.models import Methodology
+from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.core.extension_providers import (
     guard_single_provider,
     invoke_extension_provider,
@@ -125,12 +126,11 @@ def resolve_effective_methodology(
     # SUGGEST (or OSS ENFORCE with no provider): each scope's own value wins, then
     # the program tier, then the workspace default. Every value is non-null, so
     # this short-circuits at the object itself in the common case.
-    from trueppm_api.apps.projects.models import Program
 
     own = obj.methodology
     if own:
         return own
-    program = obj.program if (not isinstance(obj, Program) and obj.program_id) else None
+    program = program_of(obj)
     program_value = program.methodology if program else None
     return program_value or workspace.methodology or DEFAULT_METHODOLOGY
 
@@ -178,7 +178,6 @@ def resolve_inherited_methodology(
     up to the workspace) or, standalone, the workspace. Under an active lock the
     inherited value is the (mandatory) workspace default.
     """
-    from trueppm_api.apps.projects.models import Program
     from trueppm_api.apps.workspace.models import Workspace
 
     if workspace is None:
@@ -187,6 +186,6 @@ def resolve_inherited_methodology(
     if methodology_override_locked(workspace):
         return workspace.methodology or DEFAULT_METHODOLOGY
 
-    program = obj.program if (not isinstance(obj, Program) and obj.program_id) else None
+    program = program_of(obj)
     program_value = program.methodology if program else None
     return program_value or workspace.methodology or DEFAULT_METHODOLOGY

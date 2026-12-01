@@ -144,6 +144,7 @@ from trueppm_api.apps.projects.models import (
     three_point_estimates_ordered,
     validate_project_span,
 )
+from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.apps.projects.schema_migrations import (
     SURFACE_BOARD_SAVED_VIEW,
     migrate_payload,
@@ -1781,7 +1782,7 @@ class ProjectSerializer(serializers.ModelSerializer[Project]):
             return value
 
         instance: Project | None = self.instance
-        old_program = instance.program if instance is not None else None
+        old_program = program_of(instance) if instance is not None else None
         new_program = value
 
         # No change — nothing to enforce.
@@ -1894,7 +1895,7 @@ class ProjectSerializer(serializers.ModelSerializer[Project]):
         from .iteration_label import DEFAULT_ITERATION_LABEL
 
         ws = self._iteration_workspace()
-        program = obj.program if obj.program_id else None
+        program = program_of(obj)
         program_label = program.iteration_label if program else None
         return program_label or ws.iteration_label or DEFAULT_ITERATION_LABEL
 
@@ -12894,11 +12895,11 @@ class MeWorkTaskSerializer(serializers.Serializer[Any]):
     def get_program_name(self, obj: Any) -> str | None:
         # ``project__program`` is select_related in MeWorkView.get_queryset, so
         # reading ``.program`` here does not trigger a per-row query (no N+1).
-        program = obj.project.program if obj.project.program_id else None
+        program = program_of(obj.project)
         return program.name if program else None
 
     def get_program_color(self, obj: Any) -> str | None:
-        program = obj.project.program if obj.project.program_id else None
+        program = program_of(obj.project)
         return program.color if program else None
 
     def get_sprint_name(self, obj: Any) -> str | None:

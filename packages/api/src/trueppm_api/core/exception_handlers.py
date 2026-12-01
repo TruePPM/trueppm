@@ -36,7 +36,8 @@ found three times — a delete path written against the FKs that existed at the
 time, silently rotting as new ``PROTECT`` FKs landed. It guarantees the next one
 is a 409 rather than a 500 even if nobody remembers to update the view.
 
-Third, PostgreSQL's refusal of a NUL byte in a text value (#5093): a 400.
+Third, text the database cannot store (#5093): a NUL byte, which PostgreSQL
+refuses, or a lone surrogate, which cannot be encoded as UTF-8. Both are 400s.
 """
 
 from __future__ import annotations
@@ -239,6 +240,11 @@ def _attach_refusal(response: Response | None, context: dict[str, Any]) -> Respo
 _NUL_ERROR_MARKER = "cannot contain nul (0x00)"
 _NUL_DETAIL = "Text values must not contain NUL (0x00) characters."
 
+#: ``UnicodeEncodeError.reason`` for a lone surrogate. JSON's ``\\ud800`` escape
+#: decodes to one, and it fails only when the driver encodes it for the database.
+_SURROGATE_REASON = "surrogates not allowed"
+_SURROGATE_DETAIL = "Text values must not contain unpaired surrogate characters."
+
 
 def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     """Map malformed-UUID failures to 404/400 and PROTECT-ed deletes to 409.
@@ -252,6 +258,8 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
     elif isinstance(exc, DataError) and _NUL_ERROR_MARKER in str(exc).lower():
         # As a DRF exception it also marks the request's transaction for rollback.
         exc = DRFValidationError({"detail": _NUL_DETAIL})
+    elif isinstance(exc, UnicodeEncodeError) and exc.reason == _SURROGATE_REASON:
+        exc = DRFValidationError({"detail": _SURROGATE_DETAIL})
     elif isinstance(exc, ProtectedError):
         return protected_error_response(
             exc.protected_objects,

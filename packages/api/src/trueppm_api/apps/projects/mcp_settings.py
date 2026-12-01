@@ -44,6 +44,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from trueppm_api.apps.projects.program_access import program_of
+
 if TYPE_CHECKING:
     from django.db.models import QuerySet
     from rest_framework.request import Request
@@ -65,15 +67,6 @@ def _instance_enabled() -> bool:
     from django.conf import settings
 
     return bool(getattr(settings, "TRUEPPM_MCP_ENABLED", True))
-
-
-def _program_of(obj: Program | Project) -> Program | None:
-    """The program scope above ``obj`` (a Project's program), or None."""
-    from trueppm_api.apps.projects.models import Program
-
-    if not isinstance(obj, Program) and getattr(obj, "program_id", None):
-        return obj.program
-    return None
 
 
 def resolve_mcp_enabled(
@@ -128,7 +121,7 @@ def resolve_inherited_mcp_enabled(
     if not workspace.mcp_enabled:
         return False
 
-    program = _program_of(obj)
+    program = program_of(obj)
     return not (program is not None and program.mcp_enabled is False)
 
 
@@ -138,7 +131,7 @@ def _parent_and_own_enabled(obj: Program | Project) -> bool:
     Tri-state: the test is ``is False``, never truthiness — ``None`` is "no
     opinion" and must not be read as a denial.
     """
-    program = _program_of(obj)
+    program = program_of(obj)
     if program is not None and program.mcp_enabled is False:
         return False
     return obj.mcp_enabled is not False

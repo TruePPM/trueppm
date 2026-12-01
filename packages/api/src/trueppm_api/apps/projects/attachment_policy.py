@@ -36,6 +36,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
+from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.core.extension_providers import (
     guard_single_provider,
     invoke_extension_provider,
@@ -169,15 +170,6 @@ def clean_attachment_type_list(value: Iterable[str]) -> list[str]:
     return sorted(cleaned)
 
 
-def _program_of(obj: Program | Project) -> Program | None:
-    """The program scope above ``obj`` (a Project's program), or None."""
-    from trueppm_api.apps.projects.models import Program
-
-    if not isinstance(obj, Program) and getattr(obj, "program_id", None):
-        return obj.program
-    return None
-
-
 # --- attachments_enabled (boolean) ----------------------------------------
 
 
@@ -230,7 +222,7 @@ def resolve_inherited_attachments_enabled(
 
 
 def _parent_enabled(obj: Program | Project, workspace: Workspace) -> bool:
-    program = _program_of(obj)
+    program = program_of(obj)
     if program is not None and program.attachments_enabled is not None:
         return bool(program.attachments_enabled)
     return bool(workspace.attachments_enabled)
@@ -291,7 +283,7 @@ def resolve_inherited_attachment_types(
 
 
 def _parent_types(obj: Program | Project, workspace: Workspace) -> list[str]:
-    program = _program_of(obj)
+    program = program_of(obj)
     if program is not None and program.allowed_attachment_types is not None:
         return list(program.allowed_attachment_types)
     return list(workspace.allowed_attachment_types or [])

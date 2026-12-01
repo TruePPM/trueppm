@@ -23,6 +23,7 @@ from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
 from trueppm_api.apps.projects.models import (
     AcceptanceCriterion,
@@ -436,11 +437,19 @@ def split_story(parent: Task, actor: Any, *, name: str | None = None) -> Task:
     """
     from trueppm_api.apps.projects.models import AcceptanceCriterion
 
+    # The body is raw JSON: a non-string or over-long name is a 400, not a database
+    # error. The default is trimmed so a parent at the column limit can still split.
+    limit = Task._meta.get_field("name").max_length or 0
+    if name is not None and (not isinstance(name, str) or len(name) > limit):
+        raise ValidationError({"name": f"Must be a string of at most {limit} characters."})
+    suffix = " (split)"
+    default_name = f"{parent.name[: limit - len(suffix)]}{suffix}"
+
     unmet = [c for c in parent.acceptance_criteria.all() if not c.met]
     with transaction.atomic():
         child = Task.objects.create(
             project=parent.project,
-            name=name or f"{parent.name} (split)",
+            name=name or default_name,
             type=parent.type,
             parent_epic=parent.parent_epic,
             priority_rank=parent.priority_rank,
