@@ -25,6 +25,7 @@ from trueppm_api.apps.msproject.importer import build_children_map, expansion_re
 from trueppm_api.apps.projects.models import (
     Calendar,
     Dependency,
+    Program,
     Project,
     Task,
     TaskStatus,
@@ -674,6 +675,36 @@ def test_restoring_a_child_under_a_cross_project_target_is_guarded(
     else:
         assert response.status_code == 200, response.content
         assert trashed.is_deleted is False
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("dep_type", "retired"), [("FF", True), ("FS", False)])
+def test_restoring_a_project_retires_a_cross_project_link_a_summary_cannot_have(
+    project: Project, owner_client: APIClient, dep_type: str, retired: bool
+) -> None:
+    """Restore-all succeeds, but does not revive an FF link from a sibling into summary P.
+
+    The restore cascade retires it (#4437) before the view checks the graph, so the
+    check has nothing left to refuse (#5046).
+    """
+    program = Program.objects.create(name="Program")
+    other = Project.objects.create(
+        name="Other", start_date=project.start_date, calendar=project.calendar, program=program
+    )
+    project.program = program
+    project.save()
+    parent = _task(project, "P", "1")
+    _task(project, "Child", "1.1")
+    link = _link(_task(other, "Outside", "1"), parent, dep_type)
+    project.soft_delete()
+
+    response, _ = _send(owner_client, "post", f"/api/v1/projects/{project.pk}/restore/")
+
+    assert response.status_code == 200, response.content
+    project.refresh_from_db()
+    link.refresh_from_db()
+    assert project.is_deleted is False
+    assert link.is_deleted is retired
 
 
 @pytest.mark.django_db
