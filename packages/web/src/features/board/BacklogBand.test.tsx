@@ -429,7 +429,8 @@ describe('BacklogBand (rail)', () => {
       />,
     );
     const cls = screen.getByRole('button', { name: 'Actions for Spike auth flow' }).className;
-    expect(cls).toContain('before:inset-[-10px]');
+    expect(cls).toContain('before:inset-x-[-10px]');
+    expect(cls).toContain('before:bottom-[-12px]');
   });
 
   it('renders a ⌘K handoff button that opens the command palette', () => {

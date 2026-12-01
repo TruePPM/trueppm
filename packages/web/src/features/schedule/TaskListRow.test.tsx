@@ -857,9 +857,10 @@ describe('TaskListRow — the row has an Open affordance (#2979)', () => {
       const open = screen.getByTestId('row-open-task');
       expect(open.className).toContain('opacity-100');
       expect(open.className).not.toContain('opacity-0');
-      // …and the tap target reaches 44px through the `before:` overlay rather
-      // than by growing the icon, which would reflow the name cell.
-      expect(open.className).toContain('before:inset-[-13px]');
+      // …44px wide through the `before:` overlay (no width reflow), and a sized
+      // 40px height, because the name cell clips a pad vertically (#4966).
+      expect(open.className).toContain('before:inset-x-[-13px]');
+      expect(open.className).toContain('h-10');
     } finally {
       vi.unstubAllGlobals();
     }

@@ -4045,10 +4045,14 @@ function OpenTaskButton({ task }: { task: Task }) {
           coarse
             ? 'opacity-100'
             : 'opacity-0 group-hover:opacity-100 focus:opacity-100 group-focus-within:opacity-100',
-          // The icon is ~18px with its padding. A `before:` overlay lifts the hit
-          // target to 44px on a coarse pointer without changing the row's layout
-          // (rule 253's pattern) — 18 + 2*13 = 44.
-          coarse ? 'before:absolute before:inset-[-13px] before:content-[""]' : '',
+          // The icon is ~18px with its padding. The name cell's `overflow-hidden`
+          // wrapper is only as tall as its content, so a pad cannot reach above or
+          // below it (measured 44x18, #4966): on a coarse pointer the button itself
+          // is 40px tall (rows are 44px) and the `before:` overlay widens it to
+          // 44px without changing the row's width.
+          coarse
+            ? 'h-10 before:absolute before:inset-x-[-13px] before:inset-y-0 before:content-[""]'
+            : '',
           // `focus-visible:` deliberately, NOT `focus:` — the Schedule tree is the
           // standing carve-out to rule 4's standalone-control form (rule 137).
           // Do not "convert" this to `focus:` on a sweep.

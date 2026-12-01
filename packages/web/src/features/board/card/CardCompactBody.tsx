@@ -80,6 +80,8 @@ interface CardCompactBodyProps {
   onShowRisks?: (task: Task) => void;
   onChainHoverEnter: () => void;
   onChainHoverLeave: () => void;
+  /** The accept ✓ renders on this card, so the row must end before it (#4966). */
+  reserveAccept?: boolean;
 }
 
 /**
@@ -97,6 +99,7 @@ export function CardCompactBody({
   onShowRisks,
   onChainHoverEnter,
   onChainHoverLeave,
+  reserveAccept = false,
 }: CardCompactBodyProps) {
   // Compact-bar touch affordances (#1947, web-rule 256). On a coarse pointer the
   // compact card's hover-only health badge and truncated title have no reachable
@@ -120,8 +123,8 @@ export function CardCompactBody({
           extra right padding keeps the last pad off the `···` menu's. */}
       <div
         className={`pl-2.5 py-2 flex items-center min-w-0 ${
-          coarsePointer ? 'pr-9 gap-2 [&_button]:before:!inset-x-[-4px]' : 'pr-8 gap-1'
-        }`}
+          coarsePointer ? 'gap-2 [&_button]:before:!inset-x-[-4px]' : 'gap-1'
+        } ${reserveAccept ? 'pr-[68px]' : coarsePointer ? 'pr-9' : 'pr-8'}`}
       >
         {laneCrumb && (
           <span

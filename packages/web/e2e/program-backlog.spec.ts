@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { measure } from './fixtures/tap-pad';
 
 /**
  * Program backlog E2E (#742).
@@ -409,6 +410,25 @@ test.describe('Program backlog', () => {
     await expect(page.getByRole('button', { name: 'Remove tag backend' })).toBeVisible();
     // The input cleared and stays ready for the next tag.
     await expect(tagInput).toHaveValue('');
+  });
+
+  test('tag remove control measures a 44px target below md (#4966)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await setup(page, []);
+    await page.getByRole('button', { name: 'New backlog item' }).click();
+    const tagInput = page.getByRole('combobox', { name: 'Add a tag' });
+    await tagInput.click();
+    await tagInput.fill('backend');
+    await page.getByRole('option', { name: 'Create "backend"' }).click();
+    const remove = page.getByRole('button', { name: 'Remove tag backend' });
+    await remove.scrollIntoViewIfNeeded();
+    // 1px tolerance: a pad centred on a half pixel resolves 43 or 44. The
+    // content below the field takes the last 7px of the pad, and it keeps them:
+    // 37px is above the 24px AA floor, and lifting the ✕ over the next control
+    // would trade its taps away.
+    const pad = await measure(remove);
+    expect(pad.width, JSON.stringify(pad)).toBeGreaterThanOrEqual(43);
+    expect(pad.height, JSON.stringify(pad)).toBeGreaterThanOrEqual(36);
   });
 });
 
