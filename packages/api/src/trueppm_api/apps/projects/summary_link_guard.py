@@ -523,6 +523,8 @@ def _cross_project_barred(project_id: Any) -> frozenset[str]:
     """
     from trueppm_api.apps.projects.models import Dependency
 
+    # ``pending_acceptance`` links are counted on purpose: one is inert today, but
+    # accepting it later makes it live with no structural write left to guard.
     barred: set[str] = set()
     for pred_id, succ_id, dep_type, pred_project, succ_project in Dependency.live.filter(
         Q(predecessor__project_id=project_id, dep_type__in=sorted(SUMMARY_FORBIDDEN_LINK_TYPES))
@@ -600,6 +602,22 @@ def _both_views(rows: dict[str, _FeedRow], edges: list[TypedPair]) -> tuple[_Fee
     return _feed_graph(rows, edges, rolled_up=False), _feed_graph(rows, edges, rolled_up=True)
 
 
+def newly_barred_summaries(
+    before: tuple[_FeedGraph, _FeedGraph],
+    after: tuple[_FeedGraph, _FeedGraph],
+    barred: frozenset[str],
+) -> list[str]:
+    """Barred tasks (see :func:`_cross_project_barred`) that a write turns into summaries.
+
+    Compared view by view; the first view with any answers, sorted by id.
+    """
+    for (_, children_before), (_, children_after) in zip(before, after, strict=True):
+        newly = sorted((children_after.keys() - children_before.keys()) & barred)
+        if newly:
+            return newly
+    return []
+
+
 def _transition_block(
     before: tuple[_FeedGraph, _FeedGraph],
     after: tuple[_FeedGraph, _FeedGraph],
@@ -637,20 +655,19 @@ def _transition_block(
             ),
             code=UNSCHEDULABLE_CHANGE_CODE,
         )
-    for (_, children_before), (_, children_after) in zip(before, after, strict=True):
-        newly = sorted((children_after.keys() - children_before.keys()) & barred)
-        if newly:
-            return SummaryStartLinkBlock(
-                detail=(
-                    "This change would leave a schedule that cannot be recalculated: "
-                    f"“{printable_label(names[newly[0]])}” would become a summary task, "
-                    "and it has a link with a task in another project that a summary "
-                    "cannot have (Finish-to-Finish or Start-to-Finish into it, or "
-                    "Start-to-Start or Start-to-Finish from it). Change that link to "
-                    "Finish-to-Start, or delete it, first. Nothing was changed."
-                ),
-                code=UNSCHEDULABLE_CHANGE_CODE,
-            )
+    newly = newly_barred_summaries(before, after, barred)
+    if newly:
+        return SummaryStartLinkBlock(
+            detail=(
+                "This change would leave a schedule that cannot be recalculated: "
+                f"“{printable_label(names[newly[0]])}” would become a summary task, "
+                "and it has a link with a task in another project that a summary "
+                "cannot have (Finish-to-Finish or Start-to-Finish into it, or "
+                "Start-to-Start or Start-to-Finish from it). Change that link to "
+                "Finish-to-Start, or delete it, first. Nothing was changed."
+            ),
+            code=UNSCHEDULABLE_CHANGE_CODE,
+        )
     return None
 
 
@@ -741,6 +758,8 @@ class RecalcState:
     """A project's recalculation graph captured before a write :func:`recalc_state_block` checks."""
 
     views: tuple[_FeedGraph, _FeedGraph]
+    #: :func:`_cross_project_barred` at capture time.
+    barred: frozenset[str] = frozenset()
 
 
 def capture_recalc_state(project_id: Any) -> RecalcState:
@@ -751,8 +770,8 @@ def capture_recalc_state(project_id: Any) -> RecalcState:
     write, then call :func:`recalc_state_block` and roll back on a refusal. Three
     queries.
     """
-    rows, _, edges, _ = _load_feed(project_id)
-    return RecalcState(views=_both_views(rows, edges))
+    rows, _, edges, barred = _load_feed(project_id)
+    return RecalcState(views=_both_views(rows, edges), barred=barred)
 
 
 def recalc_state_block(project_id: Any, before: RecalcState) -> SummaryStartLinkBlock | None:

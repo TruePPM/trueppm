@@ -595,6 +595,110 @@ def test_restoring_a_committed_child_under_a_backlog_only_parent_is_guarded(
         assert trashed.is_deleted is False
 
 
+def _cross_project_parent(project: Project, dep_type: str) -> Task:
+    """``Outside -<dep_type>-> P`` from another project; ``project`` has no link of its own."""
+    other = Project.objects.create(
+        name="Other", start_date=project.start_date, calendar=project.calendar
+    )
+    parent = _task(project, "P", "1")
+    _link(_task(other, "Outside", "1"), parent, dep_type)
+    return parent
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("dep_type", "refused"), [("FF", True), ("FS", False)])
+def test_grouping_under_a_cross_project_target_is_guarded(
+    project: Project, owner_client: APIClient, dep_type: str, refused: bool
+) -> None:
+    """The new container is the first committed child of a parent that was a leaf."""
+    _cross_project_parent(project, dep_type)
+    child = _task(project, "Child", "1.1", status=TaskStatus.BACKLOG)
+    before = _outline(project)
+    response, _ = _send(
+        owner_client,
+        "post",
+        f"/api/v1/projects/{project.pk}/tasks/group/",
+        {"task_ids": [str(child.pk)]},
+    )
+    if refused:
+        assert response.status_code == 400, response.content
+        assert response.data["code"] == UNSCHEDULABLE_CHANGE_CODE
+        assert "another project" in response.data["detail"]
+        assert _outline(project) == before
+    else:
+        assert response.status_code == 200, response.content
+        assert _outline(project) != before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("dep_type", "refused"), [("FF", True), ("FS", False)])
+def test_ungrouping_into_a_cross_project_target_is_guarded(
+    project: Project, owner_client: APIClient, dep_type: str, refused: bool
+) -> None:
+    """A backlog wrapper hides its committed child from P; dissolving it does not."""
+    _cross_project_parent(project, dep_type)
+    wrapper = _task(project, "Wrapper", "1.1", status=TaskStatus.BACKLOG)
+    _task(project, "Child", "1.1.1")
+    before = _outline(project)
+    response, _ = _send(
+        owner_client,
+        "post",
+        f"/api/v1/projects/{project.pk}/tasks/ungroup/",
+        {"task_id": str(wrapper.pk)},
+    )
+    if refused:
+        assert response.status_code == 400, response.content
+        assert response.data["code"] == UNSCHEDULABLE_CHANGE_CODE
+        assert _outline(project) == before
+    else:
+        assert response.status_code == 200, response.content
+        assert _outline(project)["Child"] == "1.1"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("dep_type", "refused"), [("FF", True), ("FS", False)])
+def test_restoring_a_child_under_a_cross_project_target_is_guarded(
+    project: Project, owner_client: APIClient, dep_type: str, refused: bool
+) -> None:
+    _cross_project_parent(project, dep_type)
+    # A live backlog child keeps this off the first-child guard.
+    _task(project, "Parked", "1.1", status=TaskStatus.BACKLOG)
+    trashed = _task(project, "Trashed", "1.2")
+    trashed.soft_delete()
+    response, _ = _send(owner_client, "post", f"/api/v1/tasks/{trashed.pk}/restore/")
+    trashed.refresh_from_db()
+    if refused:
+        assert response.status_code == 400, response.content
+        assert response.data["code"] == UNSCHEDULABLE_CHANGE_CODE
+        assert trashed.is_deleted is True
+    else:
+        assert response.status_code == 200, response.content
+        assert trashed.is_deleted is False
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("dep_type", "refused"), [("FF", True), ("FS", False)])
+def test_creating_a_child_under_a_cross_project_target_is_guarded(
+    project: Project, owner_client: APIClient, dep_type: str, refused: bool
+) -> None:
+    parent = _cross_project_parent(project, dep_type)
+    _task(project, "Parked", "1.1", status=TaskStatus.BACKLOG)
+    response, _ = _send(
+        owner_client,
+        "post",
+        "/api/v1/tasks/",
+        {"project": str(project.pk), "name": "New", "parent_id": str(parent.pk)},
+    )
+    created = Task.objects.filter(project=project, name="New")
+    if refused:
+        assert response.status_code == 400, response.content
+        assert "another project" in str(response.data["parent_id"])
+        assert not created.exists()
+    else:
+        assert response.status_code == 201, response.content
+        assert created.exists()
+
+
 @pytest.mark.django_db
 def test_bulk_row_patch_refusal_is_per_row(project: Project, owner_client: APIClient) -> None:
     child = _backlog_child_setup(project, "FF", TaskStatus.NOT_STARTED)

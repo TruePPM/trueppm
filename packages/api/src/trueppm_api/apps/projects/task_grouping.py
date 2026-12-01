@@ -325,11 +325,16 @@ class GraphState(NamedTuple):
         if self.feed is None:
             return GraphState(self.edges, {}, None)
         stored, rolled_up = self.feed.views
-        return GraphState(self.edges, {}, RecalcState(views=((stored[0], {}), (rolled_up[0], {}))))
+        views = ((stored[0], {}), (rolled_up[0], {}))
+        return GraphState(self.edges, {}, RecalcState(views=views, barred=self.feed.barred))
 
 
 def capture_graph_state(project_id: Any) -> GraphState:
-    """Read the guard's inputs. Four queries; no cycle detection."""
+    """Read the guard's inputs. No cycle detection.
+
+    Five queries, or four when the project has no link of its own and no
+    cross-project link a summary cannot have (the feed then reads no rows).
+    """
     from trueppm_api.apps.projects.models import Dependency
     from trueppm_api.apps.projects.serializers import _load_project_tasks_and_children_map
     from trueppm_api.apps.projects.summary_link_guard import capture_recalc_state
@@ -343,7 +348,10 @@ def capture_graph_state(project_id: Any) -> GraphState:
             is_deleted=False, predecessor_id__in=[uuid.UUID(t) for t in task_ids]
         ).values_list("predecessor_id", "successor_id", "dep_type")
     ]
-    return GraphState(edges, children_map, capture_recalc_state(project_id) if edges else None)
+    # Always read the feed: a project with no link of its own can still hold a
+    # cross-project one that forbids a task to become a summary (#5046).
+    feed = capture_recalc_state(project_id)
+    return GraphState(edges, children_map, feed if edges or feed.barred else None)
 
 
 def _guard_errors() -> tuple[type[Exception], ...]:
@@ -399,6 +407,10 @@ def _assert_feed_transition(before: GraphState, after: GraphState) -> None:
     own pre-state, the same rule ``recalc_transition_block`` applies, so a pre-state
     that fails only the pair checks does not excuse a collision this write introduces.
     """
+    from trueppm_api.apps.projects.summary_link_guard import (
+        UNSCHEDULABLE_CHANGE_CODE,
+        newly_barred_summaries,
+    )
     from trueppm_api.apps.scheduling.graph_guard import validate_graph_transition
 
     if after.feed is None:
@@ -406,6 +418,15 @@ def _assert_feed_transition(before: GraphState, after: GraphState) -> None:
     before_views = before.feed.views if before.feed is not None else (([], {}), ([], {}))
     for before_view, after_view in zip(before_views, after.feed.views, strict=True):
         validate_graph_transition(before_view, after_view)
+    # The single-project graph above cannot hold a cross-project link (#5046).
+    if newly_barred_summaries(before_views, after.feed.views, after.feed.barred):
+        raise GroupingRejected(
+            UNSCHEDULABLE_CHANGE_CODE,
+            "This restructure would make a task a summary while it has a link with a task "
+            "in another project that a summary cannot have (Finish-to-Finish or "
+            "Start-to-Finish into it, or Start-to-Start or Start-to-Finish from it). "
+            "Change that link to Finish-to-Start, or delete it, first. No rows were moved.",
+        )
 
 
 def _is_schedulable(state: GraphState) -> bool:

@@ -192,8 +192,9 @@ same way. A mobile sync upload reports the refused row as a conflict, and an ext
 tool pushing through inbound task sync gets a warning while the task keeps its old
 status. Retype or delete the link into the parent first.
 
-A link with a task in another project is checked too, because the program schedule
-follows the same summary rule: the edit is refused when it would turn a task with a
+A link with a task in another project is checked too, including one still awaiting
+acceptance, because the program schedule follows the same summary rule. An edit,
+including grouping or ungrouping rows, is refused when it would turn a task with a
 Finish-to-Finish or Start-to-Finish link from another project, or a Start-to-Start or
 Start-to-Finish link to one, into a summary. A cycle or a link-type collision that
 only exists across several projects is not checked, and neither is returning
