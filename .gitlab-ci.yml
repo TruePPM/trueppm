@@ -3659,11 +3659,12 @@ scheduler:mutation:
   # A baseline exists now, so it is gone: the floor is real and the nightly and
   # instrument-change rules are job-level gating.
   #
-  # WHY allow_failure CAME OFF (job-level), when a fuzz job's case for keeping
-  # it does not transfer to the job as a whole. A fuzz finding is
-  # stochastic and open-ended, so redding the shared nightly schedule (Renovate +
-  # SonarCloud) on one trains maintainers to ignore nightly red. A mutation score
-  # crossing a fixed floor is neither: it is one deterministic number, measured
+  # WHY allow_failure CAME OFF (job-level). The case once made for keeping it on
+  # a fuzz job was that a fuzz finding is stochastic and open-ended, so redding
+  # the shared nightly schedule (Renovate + SonarCloud) on one trains maintainers
+  # to ignore nightly red. That case never applied here, and api:fuzz itself now
+  # gates the nightly too (#5093). A mutation score
+  # crossing a fixed floor is not stochastic: it is one deterministic number, measured
   # the same way every night, and a drop means a specific assertion got weaker.
   # The survivor list in the artifact says which. That is a
   # `lint:design-system-v2`-shaped ratchet, and a ratchet nobody can see breach
@@ -3671,7 +3672,7 @@ scheduler:mutation:
   # stay gating for this reason.
   #
   # WHY allow_failure IS PER-RULE, NOT PER-JOB, ON THE MEASURED-CODE MR RULE
-  # (#4147). That rule's `allow_failure: true` is not the fuzz argument above —
+  # (#4147). That rule's `allow_failure: true` is not the stochastic-finding argument above —
   # it is not shielding a shared schedule from a cause the run can't attribute.
   # Here the cause IS the triggering MR: it touched the exact files being
   # measured, so a drop is attributable to that diff, not to drift since the
