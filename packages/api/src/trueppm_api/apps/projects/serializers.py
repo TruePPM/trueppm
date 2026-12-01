@@ -9204,7 +9204,48 @@ class TaskRecurrenceRuleSerializer(serializers.ModelSerializer[TaskRecurrenceRul
         # The rule is anchored to one template task for life — reject repointing.
         if self.instance is not None and value != self.instance.task:
             raise serializers.ValidationError("task cannot be changed after creation.")
+        if (
+            self.instance is None
+            and TaskRecurrenceRule.objects.filter(task=value, is_deleted=False).exists()
+        ):
+            # ``task`` is a OneToOneField, so a second INSERT would hit the unique
+            # index and surface as a 500; refuse it as a handled 400 instead.
+            raise serializers.ValidationError("This task already has a recurrence rule.")
         return value
+
+    def create(self, validated_data: dict[str, Any]) -> TaskRecurrenceRule:
+        """Create the rule, reviving the task's tombstoned rule if one exists.
+
+        ``task`` is a OneToOneField, so its unique index is unconditional and a
+        soft-deleted rule still occupies the key: a plain INSERT after a delete
+        raised ``IntegrityError`` (a 500, #5174). The field stays one-to-one rather
+        than becoming a live-only partial constraint (as #4901 did for
+        ``Dependency``) because that would turn ``task.recurrence`` into a
+        multi-valued manager and change every reverse-accessor consumer. Reviving
+        keeps one row per template for life, and ``restore()`` re-publishes it to the
+        sync pull as a live row (clearing the tombstone), so offline clients see the
+        new rule rather than a tombstone plus an unrelated insert.
+        """
+        tombstone = (
+            TaskRecurrenceRule.objects.select_for_update()
+            .filter(task=validated_data["task"], is_deleted=True)
+            .first()
+        )
+        if tombstone is None:
+            return super().create(validated_data)
+        defaults = {
+            f.name: f.get_default()
+            for f in TaskRecurrenceRule._meta.concrete_fields
+            if f.has_default()
+            and f.name not in {"id", "is_deleted", "server_version", "sync_seq", "deleted_version"}
+        }
+        for name, value in {**defaults, **validated_data}.items():
+            setattr(tombstone, name, value)
+        # A revived rule starts a new series: the old generation cursor would skip
+        # the horizon the new schedule needs to materialize.
+        tombstone.generated_through = None
+        tombstone.restore()
+        return tombstone
 
     def validate_timezone(self, value: str) -> str:
         # Reject unknown IANA zones at write time so a bad value can't silently break

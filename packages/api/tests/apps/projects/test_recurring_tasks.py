@@ -849,3 +849,53 @@ def test_first_rule_interrupted_leaves_cursor_unchanged(project: Project) -> Non
     cache.set(key, str(rules[0].pk))
     run_interrupted()
     assert cache.get(key) == str(rules[0].pk)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recreate_rule_after_delete_revives_tombstone(project: Project, template: Task) -> None:
+    """#5174: create, delete, create must not 500 on the OneToOne ``task`` index."""
+    sched = User.objects.create_user(username="sched5174", password="pw")
+    ProjectMembership.objects.create(project=project, user=sched, role=Role.SCHEDULER)
+    client = _client_for(sched)
+    body = {"task": str(template.pk), "frequency": "DAILY", "end_type": "NEVER"}
+
+    with patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule") as mock_task:
+        mock_task.delay = MagicMock(return_value=MagicMock(id="celery-id"))
+        first = client.post("/api/v1/recurrence-rules/", body, format="json")
+        assert first.status_code == 201, first.content
+        assert client.delete(f"/api/v1/recurrence-rules/{first.data['id']}/").status_code == 204
+        tomb = TaskRecurrenceRule.objects.get(pk=first.data["id"])
+        assert tomb.is_deleted
+        tomb_seq = tomb.sync_seq
+        again = client.post(
+            "/api/v1/recurrence-rules/",
+            {**body, "frequency": "WEEKLY", "weekdays": 1},
+            format="json",
+        )
+    assert again.status_code == 201, again.content
+    # One row per template for life: the tombstone is revived, not duplicated.
+    assert again.data["id"] == first.data["id"]
+    assert TaskRecurrenceRule.objects.filter(task=template).count() == 1
+    rule = TaskRecurrenceRule.objects.get(task=template)
+    assert rule.is_deleted is False
+    assert rule.deleted_version is None
+    assert rule.frequency == "WEEKLY"
+    assert rule.generated_through is None
+    assert rule.sync_seq > tomb_seq  # the revival is visible to the delta pull
+    template.refresh_from_db()
+    assert template.is_recurring is True
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_second_live_rule_is_a_400_not_a_500(project: Project, template: Task) -> None:
+    """Negative control for #5174: a *live* duplicate is refused, not revived."""
+    sched = User.objects.create_user(username="sched5174b", password="pw")
+    ProjectMembership.objects.create(project=project, user=sched, role=Role.SCHEDULER)
+    _make_rule(template, frequency=TaskRecurrenceFrequency.DAILY)
+    resp = _client_for(sched).post(
+        "/api/v1/recurrence-rules/",
+        {"task": str(template.pk), "frequency": "DAILY", "end_type": "NEVER"},
+        format="json",
+    )
+    assert resp.status_code == 400, resp.content
+    assert TaskRecurrenceRule.objects.filter(task=template).count() == 1
