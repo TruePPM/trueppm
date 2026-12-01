@@ -1061,10 +1061,7 @@ release it is scheduled for:
 new scheduling features; the following are `release::committed` for 0.5 —
 they will ship with 0.5 or that release will slip:
 
-- **Correctness hardening** — extending the
-  independent CPM oracle's milestone late-date and float comparison to
-  networks with progress inputs
-  ([#5221](https://gitlab.com/trueppm/trueppm/-/issues/5221)); mutation-testing
+- **Correctness hardening** — mutation-testing
   phase 2 brings the engine itself into scope
   ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468)).
 - **Monte Carlo correctness** — the sprint-horizon clamp bug above will be
