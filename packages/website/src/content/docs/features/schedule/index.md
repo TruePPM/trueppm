@@ -332,6 +332,10 @@ Releasing a drag or a resize opens a **Confirm / Cancel** popover. Under the tas
 The cascade line lands in 0.5. In 0.4 the popover states only the dragged task's own change.
 :::
 
+### Dropping a task earlier than its predecessors allow
+
+The date you drop a task on is saved as its **start-no-earlier-than** date, not as a fixed start. The server still waits for the task's predecessors, so a task dropped earlier than they allow stays where the network puts it, and nothing downstream moves. The drag preview shows the same result: the bar stops at the earliest start its predecessors allow instead of following the pointer further left. A completed task is the exception: its predecessors no longer hold it, so it moves to the date you drop it on.
+
 ### Resizing a task, and why the bar sometimes doesn't move
 
 Dragging a task bar's **right edge** changes its **duration**, and duration is counted in **working days** taken from the project's [working calendar](/features/calendars/) — not in calendar days. A task's finish date always lands on a working day, because a day the calendar excludes is not a day the task can occupy.

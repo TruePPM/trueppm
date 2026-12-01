@@ -69,7 +69,7 @@ export function buildSubgraph(
   }
 
   const visited = reachableFrom(startTaskId, outgoing);
-  const anchors = externalPredecessors(startTaskId, effectiveLinks, visited, taskIndex);
+  const anchors = externalPredecessors(effectiveLinks, visited, taskIndex);
   const inputs = new Set([...visited, ...anchors]);
   return {
     tasks: [
@@ -87,18 +87,19 @@ export function buildSubgraph(
  * and B -> C, drag A). Without B the preview slid C back before B finished.
  * They ride along as fixed inputs: their own predecessors are not included, so
  * the pass leaves them where the last server run put them, and the result
- * collector omits them. The drag root's own predecessors are skipped — its
- * start is the user's input, not something the network derives.
+ * collector omits them. The drag root's own predecessors are included too
+ * (#5194): the server treats a drop as a start-no-earlier-than floor, not a
+ * placement, so a drop earlier than the root's predecessors allow leaves the
+ * root where the network puts it, and the preview needs those predecessors to
+ * show that.
  */
 function externalPredecessors(
-  startTaskId: string,
   links: TaskLink[],
   cone: Set<string>,
   taskIndex: Map<string, Task>,
 ): Set<string> {
   const anchors = new Set<string>();
   for (const link of links) {
-    if (link.targetId === startTaskId) continue;
     if (cone.has(link.targetId) && !cone.has(link.sourceId) && taskIndex.has(link.sourceId)) {
       anchors.add(link.sourceId);
     }

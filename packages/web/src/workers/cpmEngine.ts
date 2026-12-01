@@ -476,7 +476,7 @@ function runForwardPassCore(
   tasks: CpmTask[],
   edges: CpmEdge[],
   targetTaskId: string,
-  applyOverride: (target: TaskState | undefined) => void,
+  applyOverride: Override,
   calendar: PreviewCalendar | null | undefined,
 ): {
   results: PreviewTaskResult[];
@@ -499,6 +499,17 @@ function runForwardPassCore(
  * (#2857). `template` is a pristine, milestone-resolved state per task; a run
  * clones it because `relaxForward` mutates the states in place.
  */
+/**
+ * The gesture target's place in the network, handed to an override: its incoming
+ * edges (from fixed anchors, #5193/#5194) and the state map they read from.
+ */
+interface TargetNetwork {
+  preds: CpmEdge[];
+  stateMap: Map<string, TaskState>;
+}
+
+type Override = (target: TaskState | undefined, net: TargetNetwork) => void;
+
 export interface PreparedForwardPass {
   predecessors: Map<string, CpmEdge[]>;
   order: string[];
@@ -544,7 +555,7 @@ export function prepareCpmForwardPass(
 function runPrepared(
   prepared: PreparedForwardPass,
   targetTaskId: string,
-  applyOverride: (target: TaskState | undefined) => void,
+  applyOverride: Override,
 ): {
   results: PreviewTaskResult[];
   worstMilestone: PreviewMilestone | null;
@@ -553,7 +564,10 @@ function runPrepared(
   for (const [id, state] of prepared.template) stateMap.set(id, { ...state });
 
   // --- Override the gesture's target task ---
-  applyOverride(stateMap.get(targetTaskId));
+  applyOverride(stateMap.get(targetTaskId), {
+    preds: prepared.predecessors.get(targetTaskId) ?? [],
+    stateMap,
+  });
 
   // --- Forward pass ---
   relaxForward(prepared.order, stateMap, prepared.predecessors, targetTaskId);
@@ -565,7 +579,7 @@ function runPrepared(
 function runPreparedWithCalendar(
   prepared: PreparedForwardPass,
   targetTaskId: string,
-  applyOverride: (target: TaskState | undefined) => void,
+  applyOverride: Override,
   calendar: PreviewCalendar | null | undefined,
 ) {
   const previous = activeWorkingDay;
@@ -588,7 +602,7 @@ export function runCpmForwardPassPrepared(
   return runPreparedWithCalendar(
     prepared,
     draggedTaskId,
-    (dragged) => applyDrag(dragged, newStartIso, statusDate),
+    (dragged, net) => applyDrag(dragged, newStartIso, statusDate, net),
     calendar,
   );
 }
@@ -631,7 +645,7 @@ export function runCpmForwardPass(
     tasks,
     edges,
     draggedTaskId,
-    (dragged) => applyDrag(dragged, newStartIso, statusDate),
+    (dragged, net) => applyDrag(dragged, newStartIso, statusDate, net),
     calendar,
   );
 }
@@ -738,6 +752,7 @@ function applyDrag(
   dragged: TaskState | undefined,
   newStartIso: string,
   statusDate: string | null | undefined,
+  net: TargetNetwork,
 ): void {
   if (!dragged || dragged.isPinned) return;
   // An end-of-day milestone "dropped" on its own day has not moved: the drag
@@ -764,6 +779,24 @@ function applyDrag(
   }
   if (dragged.actualStartMs !== null && dragged.actualStartMs > earlyStartMs) {
     earlyStartMs = dragged.actualStartMs;
+  }
+
+  // The drop is a start-no-earlier-than FLOOR, not a placement (#5194): the
+  // server writes it as `planned_start` and still takes `ES = max(network,
+  // planned_start)`, so a drop earlier than the task's own predecessors allow
+  // leaves the task where the network puts it. The predecessors ride in as
+  // fixed anchors (`buildSubgraph`), final before this runs. Completed work is
+  // out of the network (ADR-0136, #4343): no predecessor moves it.
+  if (!dragged.isComplete && net.preds.some((e) => net.stateMap.has(e.sourceId))) {
+    if (dragged.instantMs !== null) {
+      // A milestone is placed as an instant by the same rule the pass uses for
+      // every other milestone, with the (floored) drop offered as its SNET.
+      dragged.plannedStartMs = earlyStartMs;
+      placeMilestone(dragged, net.preds, net.stateMap);
+      return;
+    }
+    const networkMs = latestConstraint(net.preds, net.stateMap, dragged);
+    if (networkMs > earlyStartMs) earlyStartMs = networkMs;
   }
 
   // The drop replaces this task's planned_start, so the span floor is the drop
