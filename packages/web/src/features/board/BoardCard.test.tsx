@@ -1129,6 +1129,20 @@ describe('BoardCard', () => {
       expect(scopeActions.onAccept).toHaveBeenCalledTimes(1);
     });
 
+    it('default density: the title row and menu pad make room only when the ✓ renders (#4966)', () => {
+      const rowClasses = () =>
+        screen.getByRole('button', { name: /^Backend Implementation, / }).parentElement?.className;
+      const menuClasses = () =>
+        screen.getByRole('button', { name: 'Actions for Backend Implementation' }).className;
+      const { unmount } = renderCard({ task: pendingTask, scopeActions });
+      expect(rowClasses()).toContain('pr-[60px]');
+      expect(menuClasses()).toContain('before:!left-0');
+      unmount();
+      renderCard({ task: pendingTask, scopeActions: { ...scopeActions, offline: true } });
+      expect(rowClasses()).toContain('pr-6');
+      expect(menuClasses()).not.toContain('before:!left-0');
+    });
+
     it('compact: the chip row reserves the accept slot only when the ✓ renders (#4966)', () => {
       const rowClasses = () =>
         screen.getByRole('button', { name: /^Backend Implementation, / }).parentElement?.className;

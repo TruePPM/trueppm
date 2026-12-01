@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import type { Task, TaskStatus } from '@/types';
+import { showsAcceptIcon } from './CardAcceptIcon';
 import type { BoardCardColumn, BoardCardScopeActions } from './types';
 
 interface CardOverflowMenuProps {
@@ -15,7 +16,8 @@ interface CardOverflowMenuProps {
   scopeActions?: BoardCardScopeActions;
   /** Iteration vocabulary for the reject label ("Reject from sprint"). */
   iterationLabel: string;
-  /** Compact density: on a coarse pointer, keep the tap pad off the chip row (web-rule 481). */
+  /** Compact density: on a coarse pointer, keep the tap pad off the chip row (web-rule 481).
+   *  A card showing the accept ✓ cuts the pad regardless. */
   boundPadLeft?: boolean;
 }
 
@@ -43,6 +45,9 @@ export function CardOverflowMenu({
   boundPadLeft,
 }: CardOverflowMenuProps) {
   const coarsePointer = useIsCoarsePointer();
+  // Beside the accept ✓ the pad reaches 6px into its box on any pointer, so it is
+  // cut there at every density; otherwise only a compact card on touch needs it.
+  const cutPadLeft = showsAcceptIcon(isPending, scopeActions) || (boundPadLeft && coarsePointer);
   const [menuOpen, setMenuOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   // issue 838: roving-focus keyboard nav for the overflow menu + submenu.
@@ -127,7 +132,7 @@ export function CardOverflowMenu({
         className={`relative before:absolute before:inset-[-10px] before:content-[''] w-6 h-6 flex items-center justify-center rounded-control text-neutral-text-secondary
           hover:bg-neutral-surface-raised opacity-0 group-hover:opacity-100 max-md:opacity-100
           focus:opacity-100 focus:ring-2 focus:ring-brand-primary
-          focus:ring-offset-1 ${boundPadLeft && coarsePointer ? 'before:!left-0' : ''}`}
+          focus:ring-offset-1 ${cutPadLeft ? 'before:!left-0' : ''}`}
         aria-label={`Actions for ${task.name}`}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
