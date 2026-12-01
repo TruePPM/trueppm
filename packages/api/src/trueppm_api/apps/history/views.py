@@ -9,7 +9,6 @@ from typing import Any
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -41,6 +40,7 @@ from trueppm_api.apps.history.serializers import (
     HistoryRecordSerializer,
 )
 from trueppm_api.apps.projects.models import Project
+from trueppm_api.core.dateparse import parse_datetime
 
 logger = logging.getLogger(__name__)
 

@@ -13,7 +13,6 @@ from __future__ import annotations
 from typing import Any
 
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers, status
 from rest_framework.generics import get_object_or_404
@@ -32,6 +31,7 @@ from trueppm_api.apps.projects.board_activity import (
     build_board_activity,
 )
 from trueppm_api.apps.projects.models import Project
+from trueppm_api.core.dateparse import parse_datetime
 
 # ---------------------------------------------------------------------------
 # Serializers (response schema for drf-spectacular)

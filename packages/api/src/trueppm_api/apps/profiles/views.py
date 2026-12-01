@@ -32,6 +32,7 @@ from trueppm_api.apps.profiles.serializers import (
     UserProfileSerializer,
 )
 from trueppm_api.apps.projects.models import Project, is_agent_token
+from trueppm_api.core.openapi import validation_envelope_400
 
 #: ``hidden_views`` deprecation (ADR-1478 §6.2, RFC 9745 / RFC 8594). The field is removed
 #: one minor release after 0.5; the Sunset date is that release's planning date.
@@ -167,6 +168,24 @@ _LAST_PLAN_LAYOUT = OpenApiResponse(
 )
 
 
+#: The same refusal on a write that also takes a body, which can be rejected before
+#: the layout rule is reached (a parse or field error, ``{"detail"}`` or a field map).
+#: ``anyOf`` keeps the typed ``last_plan_layout`` branch beside the standard
+#: envelope; the bodyless reset above is what registers the component (#5093).
+_LAST_PLAN_LAYOUT_OR_INVALID = OpenApiResponse(
+    response={
+        "anyOf": [
+            {"$ref": "#/components/schemas/ProjectViewsError"},
+            validation_envelope_400("The body failed validation.").response,
+        ]
+    },
+    description=(
+        "`code: last_plan_layout`: the write would leave Plan with no layout. A body "
+        "that fails validation returns the standard field-error shape instead."
+    ),
+)
+
+
 def _last_plan_layout_response() -> Response:
     return Response(
         {
@@ -227,7 +246,7 @@ class ProjectViewsView(McpReadableViewMixin, IdempotencyMixin, _ProjectViewsBase
     @extend_schema(
         summary="Change my view state for a project",
         request=ProjectViewsPatchSerializer,
-        responses={200: ProjectViewSetSerializer, 400: _LAST_PLAN_LAYOUT},
+        responses={200: ProjectViewSetSerializer, 400: _LAST_PLAN_LAYOUT_OR_INVALID},
     )
     def patch(self, request: Request, pk: Any) -> Response:
         project = self._project(pk)
@@ -261,7 +280,7 @@ class ProjectViewsApplySeedView(IdempotencyMixin, _ProjectViewsBase):
     @extend_schema(
         summary="Preview or apply a lens's view suggestions",
         request=ApplySeedRequestSerializer,
-        responses={200: SeedDiffSerializer, 400: _LAST_PLAN_LAYOUT},
+        responses={200: SeedDiffSerializer, 400: _LAST_PLAN_LAYOUT_OR_INVALID},
     )
     def post(self, request: Request, pk: Any) -> Response:
         project = self._project(pk)

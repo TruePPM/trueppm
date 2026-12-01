@@ -12,7 +12,6 @@ from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -37,6 +36,7 @@ from trueppm_api.apps.access.permissions import (
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.models import Project
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict
+from trueppm_api.core.dateparse import parse_datetime
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
 from trueppm_api.core.request_body import object_body
 

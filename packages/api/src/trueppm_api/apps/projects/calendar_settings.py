@@ -107,7 +107,14 @@ def _program_of(obj: Program | Project) -> Program | None:
 
     if isinstance(obj, Program):
         return None
-    return obj.program if obj.program_id else None
+    if not obj.program_id:
+        return None
+    try:
+        return obj.program
+    except Program.DoesNotExist:
+        # The program was hard-deleted after ``obj`` was loaded (the FK is
+        # SET_NULL), so the project is standalone now; not a 500 (#5093).
+        return None
 
 
 def resolve_effective_base_calendar(

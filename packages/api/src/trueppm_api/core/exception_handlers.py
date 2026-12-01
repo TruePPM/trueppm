@@ -35,6 +35,8 @@ act on the blocker list catch ``ProtectedError`` themselves and return the riche
 found three times — a delete path written against the FKs that existed at the
 time, silently rotting as new ``PROTECT`` FKs landed. It guarantees the next one
 is a 409 rather than a 500 even if nobody remembers to update the view.
+
+Third, PostgreSQL's refusal of a NUL byte in a text value (#5093): a 400.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ import uuid
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import DataError
 from django.db.models import ProtectedError
 from rest_framework.exceptions import APIException, ErrorDetail, NotFound
 from rest_framework.exceptions import ValidationError as DRFValidationError
@@ -230,6 +233,13 @@ def _attach_refusal(response: Response | None, context: dict[str, Any]) -> Respo
     return response
 
 
+#: psycopg's refusal of a NUL byte in a text value. ``RejectNullBytesMiddleware``
+#: covers the query string; a request *body* read without a serializer (whose
+#: ``CharField`` would reject it) reaches the database and lands here (#5093).
+_NUL_ERROR_MARKER = "cannot contain nul (0x00)"
+_NUL_DETAIL = "Text values must not contain NUL (0x00) characters."
+
+
 def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     """Map malformed-UUID failures to 404/400 and PROTECT-ed deletes to 409.
 
@@ -239,6 +249,9 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
     """
     if _is_malformed_uuid_error(exc):
         exc = NotFound() if _path_has_malformed_uuid(context) else DRFValidationError()
+    elif isinstance(exc, DataError) and _NUL_ERROR_MARKER in str(exc).lower():
+        # As a DRF exception it also marks the request's transaction for rollback.
+        exc = DRFValidationError({"detail": _NUL_DETAIL})
     elif isinstance(exc, ProtectedError):
         return protected_error_response(
             exc.protected_objects,

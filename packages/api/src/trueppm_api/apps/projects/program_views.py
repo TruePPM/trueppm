@@ -2559,7 +2559,10 @@ class ProgramViewSet(
     @extend_schema(
         summary="Tear down a sample program",
         request=None,
-        responses={204: OpenApiResponse(description="Sample program purged; empty body.")},
+        responses={
+            204: OpenApiResponse(description="Sample program purged; empty body."),
+            400: state_refusal_400("The program is not sample data, so nothing was deleted."),
+        },
     )
     @action(detail=True, methods=["post"], url_path="remove-sample")
     def remove_sample(self, request: Request, pk: str | None = None) -> Response:

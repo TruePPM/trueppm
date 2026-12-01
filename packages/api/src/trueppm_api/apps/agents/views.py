@@ -13,13 +13,13 @@ import uuid
 from typing import TYPE_CHECKING
 
 from django.db.models import Q
-from django.utils.dateparse import parse_datetime
 from rest_framework import permissions, viewsets
 
 from trueppm_api.apps.access.models import ProjectMembership
 from trueppm_api.apps.agents.models import AgentAction
 from trueppm_api.apps.agents.serializers import AgentActionSerializer
 from trueppm_api.apps.projects.models import Project
+from trueppm_api.core.dateparse import parse_datetime
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet

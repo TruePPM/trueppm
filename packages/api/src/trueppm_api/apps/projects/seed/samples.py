@@ -244,7 +244,9 @@ def sample_accounts(key: str) -> list[dict[str, Any]]:
     Raises:
         UnknownSampleError: if ``key`` is not registered.
     """
-    sample = SAMPLES.get(key)
+    # ``key`` arrives from a raw JSON body, so it can be a list or object, which a
+    # dict lookup rejects with TypeError (a 500) rather than a miss (#5093).
+    sample = SAMPLES.get(key) if isinstance(key, str) else None
     if sample is None:
         raise UnknownSampleError(f"Unknown sample {key!r}. Known: {sorted(SAMPLES)}")
     payload: dict[str, Any] = json.loads(sample.path.read_text(encoding="utf-8"))
@@ -278,7 +280,9 @@ def load_sample(
         UnknownSampleError: if ``key`` is not registered.
         SeedValidationError: if the bundled fixture fails validation.
     """
-    sample = SAMPLES.get(key)
+    # ``key`` arrives from a raw JSON body, so it can be a list or object, which a
+    # dict lookup rejects with TypeError (a 500) rather than a miss (#5093).
+    sample = SAMPLES.get(key) if isinstance(key, str) else None
     if sample is None:
         raise UnknownSampleError(f"Unknown sample {key!r}. Known: {sorted(SAMPLES)}")
 

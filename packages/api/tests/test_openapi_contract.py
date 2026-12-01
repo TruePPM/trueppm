@@ -317,6 +317,8 @@ _STATE_REFUSAL_OPERATIONS: frozenset[tuple[str, str]] = frozenset(
         ("delete", "/api/v1/me/credentials/{provider}/"),
         ("delete", "/api/v1/me/timesheets/{week_start}/submit/"),
         ("delete", "/api/v1/programs/{program_pk}/members/{id}/"),
+        # #5093: remove-sample refuses a program that holds no sample project.
+        ("post", "/api/v1/programs/{id}/remove-sample/"),
         ("delete", "/api/v1/projects/{id}/"),
         # ADR-1478: reset refuses with last_plan_layout when the restored seed plus the
         # caller's own hides would leave Plan with no layout (state, not body).
@@ -1693,3 +1695,27 @@ def test_token_readable_membership_operation_keeps_token_auth(schema: dict) -> N
     op = schema["paths"]["/api/v1/workspace/invites/"]["get"]
     schemes = {name for entry in op.get("security", []) for name in entry}
     assert "personalApiTokenAuth" in schemes
+
+
+def test_fuzzed_400_bodies_match_the_published_schema(schema: dict) -> None:
+    """The three refusals the nightly ``api:fuzz`` found off-schema (#5093)."""
+    cases = [
+        (
+            "/api/v1/projects/{id}/views/",
+            "patch",
+            {"non_field_errors": ["Send at least one field."]},
+        ),
+        ("/api/v1/projects/{id}/views/apply-seed/", "post", {"detail": "JSON parse error"}),
+        (
+            "/api/v1/projects/{id}/views/apply-seed/",
+            "post",
+            {"code": "last_plan_layout", "detail": "Plan needs at least one layout."},
+        ),
+        ("/api/v1/programs/{id}/remove-sample/", "post", {"detail": "This program is not."}),
+    ]
+    for path, method, body in cases:
+        declared = schema["paths"][path][method]["responses"]["400"]["content"]
+        jsonschema.validate(
+            body,
+            {**declared["application/json"]["schema"], "components": schema["components"]},
+        )
