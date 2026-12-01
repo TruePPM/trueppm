@@ -507,10 +507,21 @@ test.describe('Reports tab — empty state', () => {
 test.describe('Reports tab — project with no sprints', () => {
   test('hides the burn chart and explains why', async ({ page }) => {
     await setup(page, 200, BURN_RESPONSE, []);
+    // The drift card reads the baselines list (paginated).
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/baselines/`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+      }),
+    );
     await page.goto(`/projects/${PROJECT_ID}/reports`);
     await expect(page.getByText('No sprints yet')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('heading', { name: /burn chart/i })).toHaveCount(0);
     await expect(page.getByRole('group', { name: /chart variant/i })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Baseline drift' })).toContainText(
+      'No active baseline',
+    );
   });
 });
 

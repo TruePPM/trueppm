@@ -112,7 +112,8 @@ function DriftBody(props: DriftBodyProps) {
         No active baseline, so there is nothing to compare against.{' '}
         <Link
           to={`/projects/${projectId}/schedule`}
-          className="text-brand-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-primary rounded-sm"
+          // Underlined at rest: it sits inside a sentence (WCAG 1.4.1).
+          className="text-brand-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-primary rounded-sm"
         >
           Set one in the Schedule
         </Link>
@@ -160,7 +161,7 @@ function DriftBody(props: DriftBodyProps) {
           Largest slip:{' '}
           <Link
             to={`/projects/${projectId}/tasks/${top.task_id}`}
-            className="text-brand-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-primary rounded-sm"
+            className="text-brand-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-primary rounded-sm"
           >
             {top.task_name}
           </Link>
