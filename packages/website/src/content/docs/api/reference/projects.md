@@ -380,7 +380,8 @@ and team roster rows will be `null` unless the caller is that member, holds the 
 workspace Admin role, or is an Admin of the roster being read (project Admin, program
 Admin, or team Admin on `/api/v1/teams/{id}/members/`). Owning some other project does
 not qualify. Treat the field as nullable; the current release returns it to every
-roster reader.
+roster reader. `lead_detail.email` on the project and program payloads follows the same
+rule, with the lead in place of the member.
 
 Program membership is the same shape, one tier up:
 

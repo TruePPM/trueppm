@@ -40,7 +40,7 @@ interface MemberPickerProps {
    * not in the fetched page of members) — without it the picker would briefly
    * read "Unassigned" for an assigned lead.
    */
-  selectedDetail?: { id: string; username: string; email?: string } | null;
+  selectedDetail?: { id: string; username: string; email?: string | null } | null;
   /**
    * `aria-describedby` for the editable trigger — pass the owning `FieldRow`'s
    * render-prop `describedBy` so the row's visible hint is programmatically

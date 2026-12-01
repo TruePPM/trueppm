@@ -40,6 +40,7 @@ from trueppm_api.apps.access.models import (
     program_role_label,
     project_role_label,
 )
+from trueppm_api.apps.access.serializers import ROSTER_EMAIL_HELP_TEXT, EmailVisibilityMixin
 from trueppm_api.apps.projects.actual_date_rules import (
     ActualDateViolation,
     check_actual_date_bound,
@@ -317,11 +318,34 @@ class _UserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-
     Kept module-private (leading underscore) by convention — mirrors the same
     pattern in ``access.serializers``. Add a public wrapper if a different
     field set is ever needed.
+
+    ``email`` is null unless the parent Project/Program serializer fills it through
+    :class:`EmailVisibilityMixin` (#5222): a nested serializer cannot know which
+    container it sits in, so it fails closed on its own and the parent opts in.
     """
+
+    email = serializers.SerializerMethodField(help_text=ROSTER_EMAIL_HELP_TEXT)
+
+    def get_email(self, obj: Any) -> str | None:
+        return None
 
     class Meta:
         model = User
         fields = ["id", "username", "email"]
+
+
+def _fill_lead_email(
+    serializer: EmailVisibilityMixin, data: dict[str, Any], instance: Project | Program
+) -> None:
+    """Put the lead's email into ``lead_detail`` for callers the #1727 roster rule allows.
+
+    ``lead_detail`` used to hand every reader, a Viewer included, the lead's address
+    (#5222) while the membership roster beside it already withheld it. Subclasses that
+    drop ``lead_detail`` from their field list skip this at no cost.
+    """
+    detail = data.get("lead_detail")
+    if detail and serializer._may_see_email_of(instance.lead_id, instance):
+        detail["email"] = instance.lead.email
 
 
 class CalendarExceptionSerializer(serializers.ModelSerializer[CalendarException]):
@@ -728,7 +752,7 @@ _PROGRAM_LEAD_CREATE_REFUSAL = (
 )
 
 
-class ProjectSerializer(serializers.ModelSerializer[Project]):
+class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Project]):
     """Read/write serializer for projects.
 
     calendar is optional on create — the API will use the board's default
@@ -1598,6 +1622,15 @@ class ProjectSerializer(serializers.ModelSerializer[Project]):
             role = _membership_role(request, obj.pk)
         return role is not None and role >= Role.ADMIN
 
+    def _roster_scope(self, instance: Project) -> str:
+        return f"project:{instance.pk}"
+
+    def _is_roster_admin(self, request: Any, instance: Project) -> bool:
+        from trueppm_api.apps.access.permissions import _membership_role
+
+        role = _membership_role(request, instance.pk)
+        return role is not None and role >= Role.ADMIN
+
     def to_representation(self, instance: Project) -> dict[str, Any]:
         """Drop ``budget`` below project ADMIN (ADR-1324 §4, leak path L3).
 
@@ -1606,6 +1639,7 @@ class ProjectSerializer(serializers.ModelSerializer[Project]):
         the check is skipped for them at no cost.
         """
         data: dict[str, Any] = super().to_representation(instance)
+        _fill_lead_email(self, data, instance)
         if _is_workspace_non_member_read(self.context, instance):
             # A non-member reading a WORKSPACE row gets the summary record only
             # (ADR-1434 §6). Omitted, not nulled, like ``budget`` below.
@@ -2767,7 +2801,7 @@ def _program_name_visible(context: Mapping[str, Any], program: Program) -> bool:
     return ProgramMembership.objects.filter(program=program, user=user, is_deleted=False).exists()
 
 
-class ProgramSerializer(serializers.ModelSerializer[Program]):
+class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Program]):
     """Read/write serializer for Program (ADR-0070).
 
     ``my_role`` is the requesting user's role on this program — provided here
@@ -3486,9 +3520,19 @@ class ProgramSerializer(serializers.ModelSerializer[Program]):
             raise serializers.ValidationError("color must be a #RRGGBB hex string or null.")
         return value
 
+    def _roster_scope(self, instance: Program) -> str:
+        return f"program:{instance.pk}"
+
+    def _is_roster_admin(self, request: Any, instance: Program) -> bool:
+        from trueppm_api.apps.access.permissions import _program_membership_role
+
+        role = _program_membership_role(request, instance.pk)
+        return role is not None and role >= Role.ADMIN
+
     def to_representation(self, instance: Program) -> dict[str, Any]:
         """Summary record only for a non-member reading a WORKSPACE program (ADR-1434 §6)."""
         data: dict[str, Any] = super().to_representation(instance)
+        _fill_lead_email(self, data, instance)
         if _is_workspace_non_member_read(self.context, instance):
             return {k: v for k, v in data.items() if k in WORKSPACE_NON_MEMBER_PROGRAM_FIELDS}
         return data

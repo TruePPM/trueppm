@@ -581,7 +581,8 @@ being read. Making a string field nullable is a **Breaking** change, taken witho
 window because it is a security fix: anyone who could read a roster, including a Viewer,
 could collect every co-member's email address. Clients must treat the field as nullable
 and identify a member by `username`. The `lead_detail.email` field on project and
-program payloads is not changed by this entry (#5222).
+program payloads follows the same rule (#5222): `null` unless the caller is the lead, a
+workspace Admin, or an Admin of that project or program.
 
 | | |
 |---|---|
