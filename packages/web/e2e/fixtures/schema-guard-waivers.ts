@@ -49,10 +49,6 @@
  *
  * **(g) TEST AHEAD OF SERVER** — a field the client reads that this one endpoint
  * has not shipped.
- *
- * **(h) APP READS A FIELD NO SERIALIZER SENDS** — the component depends on it, so
- * the feature behind it cannot render against the real server. Deleting it from
- * the mock only hides that; the serializer or the component has to change.
  */
 export interface SchemaGuardWaiver {
   /** Why this drift is still served, and the issue whose closure removes it. */
@@ -66,41 +62,6 @@ export interface SchemaGuardWaiver {
 }
 
 export const SCHEMA_GUARD_WAIVERS: Readonly<Record<string, SchemaGuardWaiver>> = {
-  // ---------------------------------------------------------------------------
-  // (h) APP READS A FIELD NO SERIALIZER SENDS - product question, not a fixture fix - 4 operations
-  // ---------------------------------------------------------------------------
-  'GET /api/v1/resources/': {
-    reason:
-      'PRODUCT (#5158): useResources maps `is_deleted` to the Deactivated UI, but ' +
-      'ResourceSerializer never sends it. The fixture keeps it until that is decided.',
-    allow: [
-      'results[].is_deleted:unknown-property',
-    ],
-  },
-  'GET /api/v1/tasks/': {
-    reason:
-      'PRODUCT (#5159): ConversionNotice keys on `auto_container`, but ' +
-      'TaskSerializer never sends it. The fixture keeps it until that is decided.',
-    allow: [
-      'results[].auto_container:unknown-property',
-    ],
-  },
-  'POST /api/v1/resources/': {
-    reason:
-      'PRODUCT (#5158): useResources maps `is_deleted` to the Deactivated UI, but ' +
-      'ResourceSerializer never sends it. The fixture keeps it until that is decided.',
-    allow: [
-      'is_deleted:unknown-property',
-    ],
-  },
-  'POST /api/v1/resources/{id}/restore/': {
-    reason:
-      'PRODUCT (#5158): useResources maps `is_deleted` to the Deactivated UI, but ' +
-      'ResourceSerializer never sends it. The fixture keeps it until that is decided.',
-    allow: [
-      'is_deleted:unknown-property',
-    ],
-  },
   // ---------------------------------------------------------------------------
   // (a) SCHEMA WRONG - the server sends it, the published response does not declare it - 11 operations
   // ---------------------------------------------------------------------------

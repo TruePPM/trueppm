@@ -87499,10 +87499,15 @@
                             "$ref": "#/components/schemas/MissingSkill"
                         },
                         "readOnly": true
+                    },
+                    "is_deleted": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "id",
+                    "is_deleted",
                     "is_me",
                     "name",
                     "server_version",
