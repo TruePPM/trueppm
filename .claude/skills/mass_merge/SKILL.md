@@ -567,7 +567,12 @@ run. That is the whole point of the guard: without it you push nothing, GitLab
 creates no pipeline, and the poll times out after an hour on a pipeline that was
 never going to exist.
 
-Once green, merge and pull the result forward:
+Once green, run `scripts/mr-pipeline-status.sh <iid>` and carry every `WARNING:` line
+(a failed `allow_failure` job the green status absorbed, #3952) into the run report. Exit 3
+right after a force-push means `head_pipeline` still names the old sha; the sha-matched
+poll above stays the gate.
+
+Then merge and pull the result forward:
 
 <!-- pre-bash-deny hook: `glab mr merge` is allowed for agents only in the main session after the user typed `/mass_merge` (marker written by user-skill-unlock.sh; docs/harness/pre-bash-deny.md). -->
 ```bash

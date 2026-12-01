@@ -73,8 +73,16 @@ GitLab suppresses branch pipelines, so `glab ci list --ref=<branch>` shows a *fr
 pre-MR* success that ran almost no jobs. `head_pipeline` above is the real one.
 
 **A `success` that hides a failure.** A pipeline reports `success` while an
-`allow_failure: true` job failed. If the MR is green but something still looks wrong,
-query the jobs, not the pipeline summary.
+`allow_failure: true` job failed. Run this beside the call above, every time:
+
+```bash
+scripts/mr-pipeline-status.sh <MR>
+```
+
+It reads `head_pipeline` only, refuses one that is for an older sha (exit 3), walks every
+job, and prints `WARNING: allow_failure job FAILED: …` for each failure the green status
+absorbed (#3952). Exit 0 success, 1 failed, 2 status unknown, 3 not finished. Report its
+WARNING lines with the result; they do not block the merge, and they are never silence.
 
 **Getting the pipeline ID for Steps 2–3**, once you have chosen the pipeline branch:
 
@@ -325,6 +333,9 @@ glab api "projects/:id/merge_requests/<MR>" | jq -r '
   "merge_status:   \(.detailed_merge_status)",
   "has_conflicts:  \(.has_conflicts)"'
 ```
+
+Run `scripts/mr-pipeline-status.sh <MR>` too, and repeat every `WARNING:` line it prints
+in the report.
 
 **Only report ready to merge when `head_pipeline.status == "success"` AND
 `detailed_merge_status == "mergeable"`.** Both, every time:
