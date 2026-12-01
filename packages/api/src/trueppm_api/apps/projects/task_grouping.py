@@ -27,7 +27,7 @@ Two invariants this module exists to hold that the naive composition cannot:
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from django.db.models import Q
@@ -320,13 +320,13 @@ class GraphState(NamedTuple):
 
     def flattened(self) -> GraphState:
         """The same edges with the outline removed, as a baseline for an adoption check."""
-        from trueppm_api.apps.projects.summary_link_guard import RecalcState
-
         if self.feed is None:
             return GraphState(self.edges, {}, None)
         stored, rolled_up = self.feed.views
-        views = ((stored[0], {}), (rolled_up[0], {}))
-        return GraphState(self.edges, {}, RecalcState(views=views, barred=self.feed.barred))
+        # replace() keeps ``barred``, which the outline does not change.
+        return GraphState(
+            self.edges, {}, replace(self.feed, views=((stored[0], {}), (rolled_up[0], {})))
+        )
 
 
 def capture_graph_state(project_id: Any) -> GraphState:
