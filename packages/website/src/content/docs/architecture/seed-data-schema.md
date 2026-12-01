@@ -285,6 +285,14 @@ it as a single object makes the all-or-none invariant
 structurally enforceable: a task has all three points or none. Imported
 estimates are written as accepted, bypassing estimation governance.
 
+**A project's data date round-trips.** A project may carry an optional `status_date`
+(ISO date in v1, `seedDate` in v2), written only when the project has one and
+imported unsnapped. It is an additive optional key, so it needs no schema-version
+bump: a seed without it imports exactly as before, with no data date. It exists
+because the ADR-1153 future bound on actual dates is the later of today and the
+data date. Without it, an `actual_start` after today but on or before the source's
+data date exported cleanly and then failed validation on re-import.
+
 **Task actuals round-trip.** A task's `actual_start` and `actual_finish` are
 optional task keys (ISO dates in v1, `seedDate` in v2). The exporter writes each
 only when it is set, so a task with neither is unchanged, and the importer reads

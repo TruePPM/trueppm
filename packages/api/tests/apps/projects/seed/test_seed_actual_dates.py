@@ -310,3 +310,70 @@ def test_deadline_round_trips_through_seed_export_import(with_events: bool) -> N
     again = import_seed(json.loads(first), owner=owner, create_users=True, replace=True)
     assert _tasks(again)["3"].deadline == date(2026, 1, 10)
     assert dump_seed(export_program(again, with_events=with_events)) == first
+
+
+def _forward_dated(version: str, *, with_status_date: bool = True) -> dict[str, Any]:
+    """A project whose data date is a month ahead and whose task started after today."""
+    today = date.today()
+    doc = _doc(version)
+    project = doc["projects"][0]
+    project["tasks"] = [
+        {
+            "wbs_path": "1",
+            "name": "Started ahead",
+            "status": "IN_PROGRESS",
+            "duration": 10,
+            "actual_start": "A+10",
+        }
+    ]
+    if version == "1.0":
+        project["tasks"][0]["actual_start"] = date.fromordinal(today.toordinal() + 10).isoformat()
+        project["start_date"] = date.fromordinal(today.toordinal() - 30).isoformat()
+        status = date.fromordinal(today.toordinal() + 30).isoformat()
+    else:
+        doc["anchor"] = today.isoformat()
+        project["start_date"] = "A-30"
+        status = "A+30"
+    if with_status_date:
+        project["status_date"] = status
+    return doc
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("with_events", [False, True])
+def test_status_date_round_trips_and_keeps_a_forward_dated_actual_importable(
+    with_events: bool,
+) -> None:
+    """#4824: an actual after today but on or before the data date is legal on the
+    source; its export must re-import, which needs the data date to travel with it."""
+    version = "2.0" if with_events else "1.0"
+    doc = _forward_dated(version)
+    validate_seed(doc)
+    owner = User.objects.create_user("act-owner")
+    program = import_seed(doc, owner=owner, create_users=True)
+    project = program.projects.get()
+    assert project.status_date == date.fromordinal(date.today().toordinal() + 30)
+
+    first_doc = export_program(program, with_events=with_events)
+    assert "status_date" in first_doc["projects"][0]
+    validate_seed(first_doc)
+    first = dump_seed(first_doc)
+    again = import_seed(json.loads(first), owner=owner, create_users=True, replace=True)
+    assert again.projects.get().status_date == project.status_date
+    assert dump_seed(export_program(again, with_events=with_events)) == first
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("version", ["1.0", "2.0"])
+def test_a_forward_actual_without_a_declared_data_date_is_still_refused(version: str) -> None:
+    """The bound is unchanged for a project with no data date: today."""
+    errors = _errors(_forward_dated(version, with_status_date=False))
+    assert any("actual_start" in e for e in errors), errors
+
+
+@pytest.mark.django_db
+def test_an_older_seed_without_status_date_imports_with_no_data_date() -> None:
+    owner = User.objects.create_user("act-owner")
+    program = import_seed(_doc(), owner=owner, create_users=True)
+    assert program.projects.get().status_date is None
+    assert "status_date" not in export_program(program)["projects"][0]

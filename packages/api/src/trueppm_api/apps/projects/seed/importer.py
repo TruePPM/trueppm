@@ -1524,6 +1524,8 @@ class _SeedImporter:
             name=data["name"],
             description=data.get("description", ""),
             start_date=self._date(data["start_date"], slug),
+            # An exact data date, never snapped: it is a fact about the source project (#4824).
+            status_date=self._date_opt(data.get("status_date"), slug, snap=False),
             calendar=calendar,
             methodology=data["methodology"],
             # Assigned by ``_assign_project_key`` right after the INSERT, which
