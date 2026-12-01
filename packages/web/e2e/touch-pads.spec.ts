@@ -377,6 +377,62 @@ test.describe('Tap-pad measurement (#4966)', () => {
     await ctx.close();
   });
 
+  for (const coarse of [true, false]) {
+    test(`pending card at default density, ${coarse ? 'coarse' : 'fine'} pointer: neither the title nor the menu pad reaches the accept control`, async ({
+      browser,
+    }) => {
+      const ctx = await browser.newContext({
+        hasTouch: coarse,
+        isMobile: coarse,
+        viewport: { width: coarse ? 820 : 1280, height: 900 },
+      });
+      const page = await ctx.newPage();
+      await boot(page, [
+        task('t-1', 'Injected card with a title long enough to wrap onto a second row', '1', {
+          sprint: 'sprint-1',
+          sprint_pending: true,
+        }),
+      ]);
+      await page.goto(`/projects/${PROJECT_ID}/board`);
+      const accept = page.getByRole('button', { name: /^Accept Injected card .* into the / });
+      await expect(accept).toBeVisible({ timeout: 10_000 });
+      const menu = page.getByRole('button', { name: /^Actions for Injected card/ });
+      await menu.scrollIntoViewIfNeeded();
+      const title = page.getByRole('button', { name: /^Injected card .*, \d/ });
+
+      const titleBox = (await title.boundingBox())!;
+      const acceptBox = (await accept.boundingBox())!;
+      expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(acceptBox.x);
+
+      // The accept box is the accept control's from edge to edge: the later-painted
+      // `···` pad must not take its right side (web-rule 481).
+      const rightEdgeIsAccept = await accept.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.right - 1, r.top + r.height / 2);
+        return !!hit && el.contains(hit);
+      });
+      expect(rightEdgeIsAccept).toBe(true);
+      expect(await centreHitsItself(page, menu)).toBeNull();
+
+      const padSpan = (target: Locator) =>
+        target.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const b = getComputedStyle(el, '::before');
+          const border = Number.parseFloat(getComputedStyle(el).borderLeftWidth) || 0;
+          return {
+            from: r.left + border + Number.parseFloat(b.left),
+            to: r.right - border - Number.parseFloat(b.right),
+          };
+        });
+      const menuSpan = await padSpan(menu);
+      // On a fine pointer the accept pad keeps its full inset and sits under the
+      // menu's box, so only the menu pad is held to the accept box there.
+      const acceptEnd = coarse ? (await padSpan(accept)).to : acceptBox.x + acceptBox.width;
+      expect(menuSpan.from).toBeGreaterThanOrEqual(acceptEnd);
+      await ctx.close();
+    });
+  }
+
   test('backlog rail clear-search and card menu: measured 44px targets', async ({ page }) => {
     // The search row only appears once there is a pile to sift (#1973).
     const pile = Array.from({ length: 15 }, (_, i) =>

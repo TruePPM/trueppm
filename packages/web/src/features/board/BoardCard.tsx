@@ -244,6 +244,7 @@ function BoardCardImpl(props: BoardCardProps) {
           overallocByResource={overallocByResource}
           onShowDeps={onShowDeps}
           onShowRisks={onShowRisks}
+          reserveAccept={showsAcceptIcon(view.isPending, scopeActions)}
           {...chainHover}
         />
       )}
@@ -255,7 +256,6 @@ function BoardCardImpl(props: BoardCardProps) {
         isPending={view.isPending}
         scopeActions={scopeActions}
         iterationLabel={view.itl.lower}
-        boundPad={view.isCompact}
       />
       <CardOverflowMenu
         task={task}

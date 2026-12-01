@@ -103,6 +103,8 @@ interface CardFullBodyProps {
   onChainHoverLeave: () => void;
   /** Board-wide verdict from `readinessIsInformative` (#2430). */
   showReadiness?: boolean;
+  /** The accept ✓ renders on this card, so the title must end before it (#4966). */
+  reserveAccept?: boolean;
 }
 
 /**
@@ -120,6 +122,7 @@ export function CardFullBody({
   onChainHoverEnter,
   onChainHoverLeave,
   showReadiness = true,
+  reserveAccept = false,
 }: CardFullBodyProps) {
   // Worst-offender peek (issue 1305): on touch (no hover) the primary badge toggles
   // the full chip set open; `peekOpen` keeps it open after blur/un-hover. Desktop
@@ -191,8 +194,9 @@ export function CardFullBody({
         </span>
       )}
 
-      {/* Task name row */}
-      <div className="flex items-center gap-1.5 pr-6 min-w-0">
+      {/* Task name row. A pending card ends the title before the accept ✓ and its
+          pad, or a tap on the end of a long title accepts the task (web-rule 481). */}
+      <div className={`flex items-center gap-1.5 ${reserveAccept ? 'pr-[60px]' : 'pr-6'} min-w-0`}>
         {!view.isIdea && (
           <BoardProgressRing
             progress={view.effectiveProgress}
