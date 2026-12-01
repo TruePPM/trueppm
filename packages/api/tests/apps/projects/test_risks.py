@@ -1189,3 +1189,44 @@ class TestRiskOwnerMembership:
         )
         assert r.status_code == 400
         assert "owner" in r.data
+
+
+@pytest.mark.django_db
+class TestRiskOwnerOracle:
+    """An unused user id and an existing non-member get one identical refusal (#5164)."""
+
+    def test_unused_pk_and_non_member_answer_identically(
+        self,
+        client: APIClient,
+        project: Project,
+        owner_membership: ProjectMembership,
+        outsider_user: object,
+    ) -> None:
+        unused = max(User.objects.values_list("pk", flat=True)) + 1000
+
+        def attempt(pk: int) -> tuple[int, object]:
+            r = client.post(
+                f"/api/v1/projects/{project.pk}/risks/",
+                {"title": "Probe", "probability": 2, "impact": 2, "owner": pk},
+                format="json",
+            )
+            return r.status_code, r.json()
+
+        assert attempt(outsider_user.pk) == attempt(unused)
+        assert attempt(unused)[0] == 400
+
+    def test_owner_refusal_survives_another_field_error(
+        self,
+        client: APIClient,
+        project: Project,
+        owner_membership: ProjectMembership,
+        outsider_user: object,
+    ) -> None:
+        """The rule runs at field validation, so a second bad field cannot unmask it."""
+        r = client.post(
+            f"/api/v1/projects/{project.pk}/risks/",
+            {"title": "Probe", "probability": 99, "impact": 2, "owner": outsider_user.pk},
+            format="json",
+        )
+        assert r.status_code == 400
+        assert r.json()["owner"] == ["The owner must be a member of this project."]

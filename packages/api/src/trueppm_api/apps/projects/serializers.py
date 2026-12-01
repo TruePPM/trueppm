@@ -10549,6 +10549,36 @@ class BoardSavedViewSerializer(serializers.ModelSerializer[BoardSavedView]):
         ]
 
 
+class _RiskOwnerField(serializers.PrimaryKeyRelatedField[Any]):
+    """The ``Risk.owner`` write FK, resolvable only among the project's live members (#5164).
+
+    The queryset is the authorization rule, as in :class:`_TaskAssigneeField`: a pk
+    that names no account and a pk that names a non-member both miss it and raise the
+    same ``does_not_exist`` error at the same stage. A membership check in
+    ``validate()`` gave two different answers for those cases — an account-id oracle —
+    and is skipped entirely when another field already failed.
+    """
+
+    default_error_messages = {
+        "does_not_exist": "The owner must be a member of this project.",
+    }
+
+    def get_queryset(self) -> Any:
+        users = get_user_model()._default_manager
+        parent = cast("RiskSerializer", self.parent)
+        project_pk = parent.project_pk()
+        if not project_pk:
+            return users.none()
+        return users.filter(
+            is_active=True,
+            pk__in=ProjectMembership.objects.filter(
+                project_id=project_pk,
+                project__is_deleted=False,
+                is_deleted=False,
+            ).values("user_id"),
+        )
+
+
 class RiskSerializer(serializers.ModelSerializer[Risk]):
     """Read/write serializer for project risks.
 
@@ -10560,6 +10590,9 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
     queryset so OrderingFilter can sort without round-tripping to Python.
     """
 
+    owner = _RiskOwnerField(
+        queryset=get_user_model()._default_manager.all(), required=False, allow_null=True
+    )
     severity = serializers.SerializerMethodField()
     owner_name = serializers.SerializerMethodField()
     owner_initials = serializers.SerializerMethodField()
@@ -10645,17 +10678,22 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
         # whose mitigation deadline has already slipped.
         return value
 
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        # All linked tasks must belong to the same project as the risk.
-        # project is read-only, so resolve from URL kwargs on create or from
-        # the existing instance on update.
+    def project_pk(self) -> str:
+        """The project this write targets: the stored one on update, the URL's on create.
+
+        ``project`` is read-only, so it is never in the body. Empty when it cannot be
+        determined (no request, no instance), which makes the owner queryset empty.
+        """
         request = self.context.get("request")
         if self.instance:
-            project_pk = str(self.instance.project_id)
-        elif request is not None:
-            project_pk = str(request.parser_context["kwargs"].get("project_pk", ""))
-        else:
-            project_pk = ""
+            return str(self.instance.project_id)
+        if request is not None:
+            return str(request.parser_context["kwargs"].get("project_pk", ""))
+        return ""
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        # All linked tasks must belong to the same project as the risk.
+        project_pk = self.project_pk()
         tasks = attrs.get("tasks", [])
         if project_pk and tasks:
             bad = [t for t in tasks if str(t.project_id) != project_pk]
@@ -10664,28 +10702,7 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
                     {"tasks": "All linked tasks must belong to the same project as this risk."}
                 )
 
-        # #1725 (security): the risk owner must be a live member of the risk's
-        # project. ``owner`` is a writable, nullable FK with no membership guard
-        # (unlike Task.assignee, #684) — without this, any writer could point a
-        # risk at ANY existing user id and the serializer would echo back that
-        # user's real ``owner_name``/``owner_initials``, a display-name /
-        # user-enumeration disclosure primitive. Only validate when an owner is
-        # actually being set (unassigned is always valid); soft-deleted
-        # memberships are excluded, and the error names only "this project" so it
-        # leaks nothing about foreign projects.
-        owner = attrs.get("owner")
-        if "owner" in attrs and owner is not None and project_pk:
-            is_member = ProjectMembership.objects.filter(
-                project_id=project_pk,
-                project__is_deleted=False,
-                user=owner,
-                is_deleted=False,
-                user__is_active=True,
-            ).exists()
-            if not is_member:
-                raise serializers.ValidationError(
-                    {"owner": "The owner must be a member of this project."}
-                )
+        # The owner membership rule (#1725) lives on ``_RiskOwnerField``'s queryset (#5164).
         return attrs
 
     class Meta:
