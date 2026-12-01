@@ -29,6 +29,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll, setupTaskStore } from './fixtures';
+import { measure } from './fixtures/tap-pad';
 
 type Page = import('@playwright/test').Page;
 
@@ -166,6 +167,11 @@ test.describe('Seeded landing (#2731, ADR-0799)', () => {
     const banner = page.getByTestId('seed-banner');
     await expect(banner).toBeVisible();
     await expect(banner).toContainText('Delivery skeleton');
+    // Measured, not computed from classes (#4966). 1px tolerance: a pad centred
+    // on a half pixel resolves 43 or 44.
+    const pad = await measure(page.getByTestId('seed-banner-dismiss'));
+    expect(pad.width, JSON.stringify(pad)).toBeGreaterThanOrEqual(43);
+    expect(pad.height, JSON.stringify(pad)).toBeGreaterThanOrEqual(43);
     await expect(page.getByTestId('seed-banner-counts')).toHaveText(
       '3 rows · 1 milestone · 0 dependencies · scheduled on Standard 5-day',
     );
@@ -304,6 +310,11 @@ test.describe('Seeded landing (#2731, ADR-0799)', () => {
 
     const banner = page.getByTestId('seed-failure-banner');
     await expect(banner).toBeVisible({ timeout: 10_000 });
+    // Measured, not computed from classes (#4966). 1px tolerance: a pad centred
+    // on a half pixel resolves 43 or 44.
+    const pad = await measure(page.getByTestId('seed-failure-banner-dismiss'));
+    expect(pad.width, JSON.stringify(pad)).toBeGreaterThanOrEqual(43);
+    expect(pad.height, JSON.stringify(pad)).toBeGreaterThanOrEqual(43);
     await expect(banner).toContainText('Delivery skeleton');
     // The reassurance clause — the fact that was unsaid before this issue.
     await expect(banner).toContainText('Nothing was written');

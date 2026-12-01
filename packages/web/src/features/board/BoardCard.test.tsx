@@ -9,6 +9,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { DndContext } from '@dnd-kit/core';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { BoardCard } from './BoardCard';
+import { LaneCrumbProvider } from './LaneCrumbContext';
 import type { Task, TaskStatus } from '@/types';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 
@@ -1127,6 +1128,64 @@ describe('BoardCard', () => {
         screen.getByRole('button', { name: /Accept Backend Implementation into the sprint/ }),
       );
       expect(scopeActions.onAccept).toHaveBeenCalledTimes(1);
+    });
+
+    it('default density: the title row and menu pad make room only when the ✓ renders (#4966)', () => {
+      const rowClasses = () =>
+        screen.getByRole('button', { name: /^Backend Implementation, / }).parentElement?.className;
+      const menuClasses = () =>
+        screen.getByRole('button', { name: 'Actions for Backend Implementation' }).className;
+      const { unmount } = renderCard({ task: pendingTask, scopeActions });
+      expect(rowClasses()).toContain('pr-[60px]');
+      expect(menuClasses()).toContain('before:!left-0');
+      unmount();
+      renderCard({ task: pendingTask, scopeActions: { ...scopeActions, offline: true } });
+      expect(rowClasses()).toContain('pr-6');
+      expect(menuClasses()).not.toContain('before:!left-0');
+    });
+
+    it('default density: hides the rank label while the ✓ renders (#4966)', () => {
+      const ranked = { ...pendingTask, priorityRank: 7 };
+      const { unmount } = renderCard({ task: ranked, scopeActions });
+      expect(screen.queryByText('#7')).not.toBeInTheDocument();
+      unmount();
+      renderCard({ task: ranked, scopeActions: { ...scopeActions, offline: true } });
+      expect(screen.getByText('#7')).toBeInTheDocument();
+    });
+
+    it('default density: the lane crumb ends before the ✓ only when it renders (#4966)', () => {
+      const renderWithCrumb = (offline: boolean) =>
+        render(
+          <DndContext>
+            <LaneCrumbProvider value={new Map([['t1', 'Phase A']])}>
+              <BoardCard
+                task={pendingTask}
+                onMenuMove={() => {}}
+                columns={COLUMNS}
+                scopeActions={{ ...scopeActions, offline }}
+              />
+            </LaneCrumbProvider>
+          </DndContext>,
+        );
+      const { unmount } = renderWithCrumb(false);
+      expect(screen.getByTitle('In Phase A').className).toContain('pr-[60px]');
+      unmount();
+      renderWithCrumb(true);
+      expect(screen.getByTitle('In Phase A').className).not.toContain('pr-[60px]');
+    });
+
+    it('compact: the chip row reserves the accept slot only when the ✓ renders (#4966)', () => {
+      const rowClasses = () =>
+        screen.getByRole('button', { name: /^Backend Implementation, / }).parentElement?.className;
+      const { unmount } = renderCard({ task: pendingTask, scopeActions, density: 'compact' });
+      expect(rowClasses()).toContain('pr-[68px]');
+      unmount();
+      renderCard({
+        task: pendingTask,
+        scopeActions: { ...scopeActions, offline: true },
+        density: 'compact',
+      });
+      expect(rowClasses()).not.toContain('pr-[68px]');
     });
 
     it('hides the accept ✓ and reject menu item when the user cannot manage scope', () => {

@@ -10,6 +10,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { measure } from './fixtures/tap-pad';
 
 const PROJECT_ID = 'e2e-retro-handoff-0000-0000-0000-000000001471';
 const ROUTE = `/projects/${PROJECT_ID}/sprints`;
@@ -229,6 +230,12 @@ test.describe('Post-close retro handoff (#1471)', () => {
 
     const cta = page.getByRole('button', { name: /Run the Sprint Alpha retro/ });
     await expect(cta).toBeVisible();
+
+    // Measured, not computed from classes (#4966). 1px tolerance: a pad centred
+    // on a half pixel resolves 43 or 44.
+    const pad = await measure(page.getByRole('button', { name: 'Dismiss retro handoff' }));
+    expect(pad.width, JSON.stringify(pad)).toBeGreaterThanOrEqual(43);
+    expect(pad.height, JSON.stringify(pad)).toBeGreaterThanOrEqual(43);
 
     // Dismissing removes the handoff without opening the retro.
     await page.getByRole('button', { name: 'Dismiss retro handoff' }).click();

@@ -15,47 +15,7 @@
  */
 import { test, expect, type Locator, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
-
-interface Extent {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  width: number;
-  height: number;
-  box: { x: number; y: number; w: number; h: number };
-}
-
-/** Effective hit extent of `target`, scanned from its centre line outward. */
-async function measure(target: Locator, max = 40): Promise<Extent> {
-  return target.evaluate((el, maxPx) => {
-    const r = el.getBoundingClientRect();
-    const hits = (x: number, y: number) => {
-      const h = document.elementFromPoint(x, y);
-      return !!h && (h === el || el.contains(h));
-    };
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    const scan = (dx: number, dy: number, edgeX: number, edgeY: number) => {
-      let n = 0;
-      while (n < maxPx && hits(edgeX + dx * (n + 1), edgeY + dy * (n + 1))) n++;
-      return n;
-    };
-    const left = scan(-1, 0, r.left, cy);
-    const right = scan(1, 0, r.right - 1, cy);
-    const top = scan(0, -1, cx, r.top);
-    const bottom = scan(0, 1, cx, r.bottom - 1);
-    return {
-      left,
-      right,
-      top,
-      bottom,
-      width: r.width + left + right,
-      height: r.height + top + bottom,
-      box: { x: r.x, y: r.y, w: r.width, h: r.height },
-    };
-  }, max);
-}
+import { measure, type Extent } from './fixtures/tap-pad';
 
 /** The element at the centre of `other` must still be `other` (no pad swallows it). */
 async function centreHitsItself(_page: Page, other: Locator): Promise<string | null> {
@@ -336,5 +296,194 @@ test.describe('Tap-pad measurement (#4966)', () => {
     const padBottom = m.box.y + m.box.h + m.bottom;
     expect(padTop, JSON.stringify({ m, b })).toBeGreaterThanOrEqual(b.y);
     expect(padBottom, JSON.stringify({ m, b })).toBeLessThanOrEqual(b.y + b.height);
+  });
+
+  test('pending compact card: the accept control owns its box and no pad overlaps it', async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 820, height: 900 },
+    });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => localStorage.setItem('trueppm.board.density', 'compact'));
+    const busy = Object.fromEntries(FIELDS.map((f, i) => [f.id, `value ${i}`]));
+    await boot(page, [
+      task('t-1', 'Injected Card', '1', {
+        custom_fields: busy,
+        sprint: 'sprint-1',
+        sprint_pending: true,
+      }),
+    ]);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    const accept = page.getByRole('button', { name: /^Accept Injected Card into the / });
+    await expect(accept).toBeVisible({ timeout: 10_000 });
+    const menu = page.getByRole('button', { name: 'Actions for Injected Card' });
+    await menu.scrollIntoViewIfNeeded();
+
+    const m = await measure(accept);
+    expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(24);
+    expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(24);
+    expect(await centreHitsItself(page, accept)).toBeNull();
+    expect(await centreHitsItself(page, menu)).toBeNull();
+
+    // No chip-row control may sit under the accept control, and no pads may overlap.
+    const chips = page
+      .getByRole('button', { name: /^Injected Card, \d/ })
+      .locator('xpath=ancestor::*[1]')
+      .locator('> *');
+    const acceptBox = (await accept.boundingBox())!;
+    for (const chip of await chips.all()) {
+      const box = await chip.boundingBox();
+      if (!box) continue;
+      expect(box.x + box.width, (await chip.textContent()) ?? '').toBeLessThanOrEqual(acceptBox.x);
+    }
+    const padSpan = (target: Locator) =>
+      target.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const b = getComputedStyle(el, '::before');
+        if (b.content === 'none') return null;
+        const border = Number.parseFloat(getComputedStyle(el).borderLeftWidth) || 0;
+        return {
+          from: r.left + border + Number.parseFloat(b.left),
+          to: r.right - border - Number.parseFloat(b.right),
+        };
+      });
+    const spans = [];
+    for (const target of await page
+      .getByRole('button', { name: /^Injected Card, \d/ })
+      .locator('xpath=ancestor::*[1]')
+      .locator('button:visible')
+      .all()) {
+      const label = (await target.getAttribute('aria-label')) ?? (await target.textContent()) ?? '';
+      if (/^Injected Card, \d/.test(label)) continue;
+      expect(await centreHitsItself(page, target), `control ${label}`).toBeNull();
+      const size = await measure(target);
+      expect(size.width, `${label} ${JSON.stringify(size)}`).toBeGreaterThanOrEqual(24);
+      expect(size.height, `${label} ${JSON.stringify(size)}`).toBeGreaterThanOrEqual(24);
+      const span = await padSpan(target);
+      if (span) spans.push(span);
+    }
+    const menuSize = await measure(menu);
+    expect(menuSize.width, JSON.stringify(menuSize)).toBeGreaterThanOrEqual(24);
+    expect(menuSize.height, JSON.stringify(menuSize)).toBeGreaterThanOrEqual(24);
+    expect(spans.length, 'the card must render at least one padded chip').toBeGreaterThan(0);
+    for (const target of [accept, menu]) spans.push((await padSpan(target))!);
+    spans.sort((a, b) => a.from - b.from);
+    for (let i = 1; i < spans.length; i++) {
+      expect(spans[i].from, JSON.stringify(spans)).toBeGreaterThanOrEqual(spans[i - 1].to);
+    }
+    await ctx.close();
+  });
+
+  for (const coarse of [true, false]) {
+    test(`pending card at default density, ${coarse ? 'coarse' : 'fine'} pointer: neither the title nor the menu pad reaches the accept control`, async ({
+      browser,
+    }) => {
+      const ctx = await browser.newContext({
+        hasTouch: coarse,
+        isMobile: coarse,
+        viewport: { width: coarse ? 820 : 1280, height: 900 },
+      });
+      const page = await ctx.newPage();
+      await boot(page, [
+        task('t-1', 'Injected card with a title long enough to wrap onto a second row', '1', {
+          sprint: 'sprint-1',
+          sprint_pending: true,
+        }),
+      ]);
+      await page.goto(`/projects/${PROJECT_ID}/board`);
+      const accept = page.getByRole('button', { name: /^Accept Injected card .* into the / });
+      await expect(accept).toBeVisible({ timeout: 10_000 });
+      const menu = page.getByRole('button', { name: /^Actions for Injected card/ });
+      await menu.scrollIntoViewIfNeeded();
+      const title = page.getByRole('button', { name: /^Injected card .*, \d/ });
+
+      const titleBox = (await title.boundingBox())!;
+      const acceptBox = (await accept.boundingBox())!;
+      expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(acceptBox.x);
+
+      // The accept box is the accept control's from edge to edge: the later-painted
+      // `···` pad must not take its right side (web-rule 481).
+      const rightEdgeIsAccept = await accept.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.right - 1, r.top + r.height / 2);
+        return !!hit && el.contains(hit);
+      });
+      expect(rightEdgeIsAccept).toBe(true);
+      expect(await centreHitsItself(page, menu)).toBeNull();
+
+      const padSpan = (target: Locator) =>
+        target.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const b = getComputedStyle(el, '::before');
+          const border = Number.parseFloat(getComputedStyle(el).borderLeftWidth) || 0;
+          return {
+            from: r.left + border + Number.parseFloat(b.left),
+            to: r.right - border - Number.parseFloat(b.right),
+          };
+        });
+      const menuSpan = await padSpan(menu);
+      // On a fine pointer the accept pad keeps its full inset and sits under the
+      // menu's box, so only the menu pad is held to the accept box there.
+      const acceptEnd = coarse ? (await padSpan(accept)).to : acceptBox.x + acceptBox.width;
+      expect(menuSpan.from).toBeGreaterThanOrEqual(acceptEnd);
+      await ctx.close();
+    });
+  }
+
+  test('backlog rail clear-search and card menu: measured 44px targets', async ({ page }) => {
+    // The search row only appears once there is a pile to sift (#1973).
+    const pile = Array.from({ length: 15 }, (_, i) =>
+      task(`b-${i}`, i === 0 ? 'Parked Card' : `Idea ${i}`, `${i + 1}`, { status: 'BACKLOG' }),
+    );
+    await boot(page, pile);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    const filter = page.getByRole('textbox', { name: 'Filter backlog ideas' });
+    await expect(filter).toBeVisible({ timeout: 10_000 });
+    await filter.fill('Park');
+    const report: Record<string, unknown> = {};
+    const clear = page.getByRole('button', { name: 'Clear backlog search' });
+    report.clear = await measure(clear);
+    const menu = page.getByRole('button', { name: /actions.*Parked Card/i });
+    await menu.hover();
+    report.menu = await measure(menu);
+    for (const [name, m] of Object.entries(report) as [string, Extent][]) {
+      expect(m.width, `${name} ${JSON.stringify(report)}`).toBeGreaterThanOrEqual(43);
+      expect(m.height, `${name} ${JSON.stringify(report)}`).toBeGreaterThanOrEqual(43);
+    }
+  });
+
+  test('mobile compose bar close: measured 44px target', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await boot(page, [task('t-1', 'Only Card', '1')]);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    await page.getByRole('button', { name: 'Add task', exact: true }).click();
+    const close = page.getByRole('button', { name: 'Close compose bar' });
+    await expect(close).toBeVisible({ timeout: 10_000 });
+    const m = await measure(close);
+    expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+    expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+  });
+
+  test('schedule row open control on a coarse pointer: 44px wide and 40px tall', async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 1180, height: 820 },
+    });
+    const page = await ctx.newPage();
+    await boot(page, [task('s-1', 'Row One', '1'), task('s-2', 'Row Two', '2')]);
+    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+    const open = page.getByRole('button', { name: 'Open Row One' });
+    await expect(open).toBeVisible({ timeout: 20_000 });
+    const m = await measure(open);
+    expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+    // 40px in a 44px row: the name cell clips a pad, so the box itself is sized.
+    expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(39);
+    await ctx.close();
   });
 });

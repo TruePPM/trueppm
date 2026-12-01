@@ -507,10 +507,21 @@ test.describe('Reports tab — empty state', () => {
 test.describe('Reports tab — project with no sprints', () => {
   test('hides the burn chart and explains why', async ({ page }) => {
     await setup(page, 200, BURN_RESPONSE, []);
+    // The drift card reads the baselines list (paginated).
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/baselines/`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+      }),
+    );
     await page.goto(`/projects/${PROJECT_ID}/reports`);
     await expect(page.getByText('No sprints yet')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('heading', { name: /burn chart/i })).toHaveCount(0);
     await expect(page.getByRole('group', { name: /chart variant/i })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Baseline drift' })).toContainText(
+      'No active baseline',
+    );
   });
 });
 
@@ -544,5 +555,23 @@ test.describe('Reports tab — refused date window', () => {
     await expect(chart.getByLabel('To date')).toHaveValue('2026-04-14');
     await expect(chart.getByLabel('To date')).toHaveAttribute('max', /^\d{4}-\d{2}-\d{2}$/);
     await expect(chart.getByLabel('From date')).toHaveAttribute('min', /^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+test.describe('Compact burn chart - clean console (#3620)', () => {
+  // The compact chart mounts only in the Board sprint header; it shares BurnChart
+  // with Reports. Recharts warns through console.warn when a ResponsiveContainer
+  // renders at its default -1x-1 size.
+  test('mounts without a Recharts zero-size warning', async ({ page }) => {
+    const sizeWarnings: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.text().includes('should be greater than 0')) sizeWarnings.push(msg.text());
+    });
+    await setup(page);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    const compact = page.getByLabel('Sprint burndown', { exact: true });
+    // Gate on the drawn SVG, so the assertion cannot pass before the chart mounts.
+    await expect(compact.locator('svg.recharts-surface')).toBeVisible({ timeout: 10_000 });
+    expect(sizeWarnings).toEqual([]);
   });
 });

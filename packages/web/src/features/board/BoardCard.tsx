@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { BoardProgressRing } from './BoardProgressRing';
-import { CardAcceptIcon } from './card/CardAcceptIcon';
+import { CardAcceptIcon, showsAcceptIcon } from './card/CardAcceptIcon';
 import { CardCompactBody } from './card/CardCompactBody';
 import { CardFullBody } from './card/CardFullBody';
 import { CardOverflowMenu } from './card/CardOverflowMenu';
@@ -232,6 +232,7 @@ function BoardCardImpl(props: BoardCardProps) {
           customFieldDefs={customFieldDefs}
           onShowDeps={onShowDeps}
           onShowRisks={onShowRisks}
+          reserveAccept={showsAcceptIcon(view.isPending, scopeActions)}
           {...chainHover}
         />
       ) : (
@@ -243,6 +244,7 @@ function BoardCardImpl(props: BoardCardProps) {
           overallocByResource={overallocByResource}
           onShowDeps={onShowDeps}
           onShowRisks={onShowRisks}
+          reserveAccept={showsAcceptIcon(view.isPending, scopeActions)}
           {...chainHover}
         />
       )}

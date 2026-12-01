@@ -103,6 +103,8 @@ interface CardFullBodyProps {
   onChainHoverLeave: () => void;
   /** Board-wide verdict from `readinessIsInformative` (#2430). */
   showReadiness?: boolean;
+  /** The accept ✓ renders on this card, so the title must end before it (#4966). */
+  reserveAccept?: boolean;
 }
 
 /**
@@ -120,6 +122,7 @@ export function CardFullBody({
   onChainHoverEnter,
   onChainHoverLeave,
   showReadiness = true,
+  reserveAccept = false,
 }: CardFullBodyProps) {
   // Worst-offender peek (issue 1305): on touch (no hover) the primary badge toggles
   // the full chip set open; `peekOpen` keeps it open after blur/un-hover. Desktop
@@ -152,7 +155,8 @@ export function CardFullBody({
     <div className="pl-2.5 pr-2.5 pt-2.5 pb-2.5">
       {laneCrumb && (
         <div
-          className="mb-1 text-xs text-neutral-text-secondary truncate"
+          // Ends before the accept ✓ on a pending card, like the title row (web-rule 481).
+          className={`mb-1 text-xs text-neutral-text-secondary truncate ${reserveAccept ? 'pr-[60px]' : ''}`}
           // Not aria-hidden: "which phase is this in" is the whole point of the
           // crumb, and it is the one fact the lane header cannot carry for a
           // card that lives below it.
@@ -181,8 +185,9 @@ export function CardFullBody({
         </div>
       )}
 
-      {/* Priority rank — top-right, below the ··· menu */}
-      {task.priorityRank !== undefined && (
+      {/* Priority rank — top-right, below the ··· menu. Hidden while the accept ✓
+          renders: it sits under it, so tapping the label would accept (web-rule 481). */}
+      {task.priorityRank !== undefined && !reserveAccept && (
         <span
           className="absolute top-2 right-8 text-xs text-neutral-text-disabled"
           aria-hidden="true"
@@ -191,8 +196,9 @@ export function CardFullBody({
         </span>
       )}
 
-      {/* Task name row */}
-      <div className="flex items-center gap-1.5 pr-6 min-w-0">
+      {/* Task name row. A pending card ends the title before the accept ✓ and its
+          pad, or a tap on the end of a long title accepts the task (web-rule 481). */}
+      <div className={`flex items-center gap-1.5 ${reserveAccept ? 'pr-[60px]' : 'pr-6'} min-w-0`}>
         {!view.isIdea && (
           <BoardProgressRing
             progress={view.effectiveProgress}
