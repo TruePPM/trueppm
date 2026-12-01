@@ -1176,11 +1176,16 @@ class WorkspaceInviteDetailView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
 
     def delete(self, request: Request, invite_id: str) -> Response:
         invite = get_object_or_404(WorkspaceInvite, pk=invite_id)
-        if invite.status == InviteStatus.PENDING:
+        # Conditional update, not save(): between the read above and this write a
+        # durable-grant sweep can revoke the invite, or the invitee can accept it.
+        # A save() would write REVOKED over an ACCEPTED row and record a second
+        # INVITE_REVOKED event for a revocation that did not happen here.
+        if invite.status == InviteStatus.PENDING and WorkspaceInvite.objects.filter(
+            pk=invite.pk, status=InviteStatus.PENDING
+        ).update(status=InviteStatus.REVOKED, email_pending=False, email_token=""):
             invite.status = InviteStatus.REVOKED
             invite.email_pending = False
             invite.email_token = ""
-            invite.save(update_fields=["status", "email_pending", "email_token"])
             # Only on a real state change (#2911). A repeat DELETE of an already
             # revoked or accepted invite is a no-op and must not write a second row
             # claiming a revocation that did not occur — the guard above is what

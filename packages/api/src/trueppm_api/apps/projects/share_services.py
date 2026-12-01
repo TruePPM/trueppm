@@ -126,12 +126,27 @@ def mint_share_link(
 
 
 def revoke_share_link(link: ShareLink, user: Any) -> None:
-    """Soft-revoke a link. Idempotent — re-revoking an already-revoked link is a no-op."""
+    """Soft-revoke a link. Idempotent — re-revoking an already-revoked link is a no-op.
+
+    The write is a conditional ``UPDATE ... WHERE revoked_at IS NULL``, not a
+    ``save()`` of the caller's instance: ``link`` was read before this call, and a
+    durable-grant sweep (``revoke_personal_durable_grants``) can revoke the same row
+    in between. A ``save()`` would then overwrite the sweep's ``revoked_at`` and
+    ``revoked_by``, re-dating containment and re-attributing it to this caller on
+    the two fields an auditor reads (the ``ApiToken`` shape of #4580). A zero
+    rowcount means someone else revoked it first, and their record stands.
+    """
     if link.revoked_at is not None:
         return
-    link.revoked_at = timezone.now()
-    link.revoked_by = user if getattr(user, "is_authenticated", False) else None
-    link.save(update_fields=["revoked_at", "revoked_by"])
+    now = timezone.now()
+    actor = user if getattr(user, "is_authenticated", False) else None
+    if not ShareLink.objects.filter(pk=link.pk, revoked_at__isnull=True).update(
+        revoked_at=now, revoked_by=actor
+    ):
+        link.refresh_from_db(fields=["revoked_at", "revoked_by"])
+        return
+    link.revoked_at = now
+    link.revoked_by = actor
     logger.info(
         "share_link.revoked id=%s project=%s by=%s",
         link.id,
