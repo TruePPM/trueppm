@@ -127,20 +127,18 @@ test.describe('e2e schema guard — the oracle resolves', () => {
   });
 
   test('a free-form declared schema is reported as free-form, never as a pass', () => {
-    // Only 2 operations still declare `{"type":"object"}` with no properties,
-    // down from 46 before #3679 typed the projects analytics/rollup reads and
-    // #3680 typed the Monte Carlo endpoints (#3652's own sub-issue A). A mock
+    // A few operations still declare a bare object with no properties. A mock
     // for one of them cannot be wrong here, and calling that "checked" is the
     // exact "the guard's existence is read as coverage" failure this issue is
-    // an instance of. projects/{id}/export/ is used as the illustrative
-    // example — a downloadable seed document with no fixed response shape —
-    // rather than overview/ or monte-carlo/latest/ (both now typed for real).
-    const projectExport = resolveResponseSchema(
+    // an instance of. programs/samples/{key}/download/ is the illustration: it
+    // serves a raw seed file. The export reads used to be the example, until
+    // #3706 declared them as SeedDocument.
+    const sampleDownload = resolveResponseSchema(
       'GET',
-      'http://127.0.0.1:4173/api/v1/projects/p1/export/',
+      'http://127.0.0.1:4173/api/v1/programs/samples/demo/download/',
       200,
     );
-    expect(projectExport.kind === 'skipped' && projectExport.reason).toBe('free-form-schema');
+    expect(sampleDownload.kind === 'skipped' && sampleDownload.reason).toBe('free-form-schema');
     expect(isFreeForm({ type: 'object' })).toBe(true);
     expect(isFreeForm({ type: 'object', properties: { a: { type: 'string' } } })).toBe(false);
   });

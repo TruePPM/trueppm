@@ -61,4 +61,6 @@ def test_exporter_output_matches_the_published_schema(sample: Path) -> None:
     # Redacted form: a caller below workspace Admin gets no email keys.
     _validate(export_program(program, requesting_user=owner))
     # A caller who can read none of the member projects gets an empty list.
-    _validate(export_program(program, requesting_user=None))
+    unreadable = export_program(program, requesting_user=None)
+    assert unreadable["projects"] == []
+    _validate(unreadable)
