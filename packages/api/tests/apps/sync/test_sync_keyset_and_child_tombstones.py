@@ -24,6 +24,8 @@ from trueppm_api.apps.projects.models import (
     TaskRelation,
     TaskSuggestedAssignee,
     bulk_soft_delete_tasks,
+    cascade_project_children_restore,
+    cascade_project_children_soft_delete,
     cascade_task_children_restore,
 )
 
@@ -193,3 +195,63 @@ def test_children_already_tombstoned_are_not_bumped_twice(world) -> None:
     t1.soft_delete()
     link.refresh_from_db()
     assert link.server_version == version
+
+
+# --- #4951: the project cascade tombstones the same children --------------------
+
+
+@pytest.mark.django_db
+def test_project_cascade_tombstones_every_synced_child_with_the_tasks_cursor(world) -> None:
+    user, project, client = world
+    t1, _t2, made, relation = _children(user, project)
+    cursor = _watermark(client, project)
+
+    cascade_project_children_soft_delete(project)
+
+    changes = _pull(client, project, cursor)["changes"]
+    for name, row in made.items():
+        assert str(row.pk) in changes[name]["deleted"], name
+        row.refresh_from_db()
+        assert row.deleted_at is not None, name
+    assert str(relation.pk) in changes["task_relations"]["deleted"]
+    t1.refresh_from_db()
+    row = made["task_links"]
+    row.refresh_from_db()
+    assert row.sync_seq == t1.sync_seq  # one cascade value, shared with the task rows
+
+
+@pytest.mark.django_db
+def test_project_restore_returns_every_synced_child_live(world) -> None:
+    user, project, client = world
+    _t1, _t2, made, relation = _children(user, project)
+    cascade_project_children_soft_delete(project)
+    cursor = _watermark(client, project)
+
+    cascade_project_children_restore(project)
+
+    changes = _pull(client, project, cursor)["changes"]
+    for name, row in made.items():
+        assert str(row.pk) in [r["id"] for r in changes[name]["updated"]], name
+        row.refresh_from_db()
+        assert row.is_deleted is False and row.deleted_at is None, name
+    relation.refresh_from_db()
+    assert relation.is_deleted is False
+
+
+@pytest.mark.django_db
+def test_project_cascade_leaves_other_projects_children_alone(world) -> None:
+    user, project, _client = world
+    other = Project.objects.create(
+        name="O", start_date=date(2026, 1, 1), calendar=Calendar.objects.create(name="Std2")
+    )
+    _t1, _t2, mine, _rel = _children(user, project)
+    _o1, _o2, theirs, _orel = _children(user, other)
+
+    cascade_project_children_soft_delete(project)
+
+    for row in theirs.values():
+        row.refresh_from_db()
+        assert row.is_deleted is False
+    for row in mine.values():
+        row.refresh_from_db()
+        assert row.is_deleted is True

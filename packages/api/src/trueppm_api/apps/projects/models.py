@@ -2253,7 +2253,7 @@ def _task_child_filter(fields: tuple[str, ...], task_ids: Any) -> Q:
 
 
 def cascade_task_synced_children_soft_delete(
-    task_ids: list[Any], project_id: uuid.UUID | str, *, now: Any = None
+    task_ids: Any, project_id: uuid.UUID | str, *, now: Any = None, seq: int | None = None
 ) -> None:
     """Tombstone the synced children of ``task_ids`` in the caller's transaction (#4948).
 
@@ -2262,8 +2262,11 @@ def cascade_task_synced_children_soft_delete(
     drawn explicitly (once, lazily — only when some child actually exists) and
     stamped on every row, exactly as the parent's own tombstone is. Rows already
     tombstoned are skipped so a child is never bumped twice.
+
+    ``task_ids`` may be a list or a subquery of task pks (the project cascade passes the
+    project's tasks, #4951). A caller that already drew the cascade's cursor passes it as
+    ``seq`` so the children share the parent rows' value.
     """
-    seq: int | None = None
     for model, fields, has_deleted_at in _task_synced_children():
         pks = list(
             model.objects.filter(_task_child_filter(fields, task_ids), is_deleted=False)
@@ -2285,16 +2288,18 @@ def cascade_task_synced_children_soft_delete(
         model.objects.filter(pk__in=pks).update(**values)
 
 
-def cascade_task_synced_children_restore(task_ids: list[Any], project_id: uuid.UUID | str) -> None:
+def cascade_task_synced_children_restore(
+    task_ids: Any, project_id: uuid.UUID | str, *, seq: int | None = None
+) -> None:
     """Un-tombstone the synced children of now-live ``task_ids`` — inverse of the above.
 
     Same restore-all tradeoff as :func:`cascade_task_children_restore`: no marker
     separates "tombstoned by the task's delete" from "deleted individually
     earlier", so an earlier individually-deleted child may return with its parent.
     A ``TaskRelation`` returns only when BOTH endpoints are live, and the live
-    ``(source, target, relation_type)`` unique constraint is respected.
+    ``(source, target, relation_type)`` unique constraint is respected. ``task_ids`` and
+    ``seq`` behave as in :func:`cascade_task_synced_children_soft_delete`.
     """
-    seq: int | None = None
     for model, fields, has_deleted_at in _task_synced_children():
         qs = model.objects.filter(_task_child_filter(fields, task_ids), is_deleted=True)
         if model is TaskRelation:
@@ -2630,6 +2635,13 @@ def cascade_project_children_restore(project: Project | uuid.UUID | str) -> None
     from trueppm_api.apps.projects.summary_link_guard import retire_revived_summary_start_links
 
     retire_revived_summary_start_links(Task.objects.filter(project_id=project_id, is_deleted=False))
+    # Synced children of the now-live tasks (#4951), after the tasks and edges so a
+    # relation's endpoint check sees both ends live.
+    cascade_task_synced_children_restore(
+        Task.objects.filter(project_id=project_id, is_deleted=False).values("pk"),
+        project_id,
+        seq=seq,
+    )
     Sprint.objects.filter(project_id=project_id, is_deleted=True).update(
         is_deleted=False,
         server_version=F("server_version") + 1,
@@ -2986,6 +2998,12 @@ def cascade_project_children_soft_delete(project: Project | uuid.UUID | str) -> 
         sync_seq=seq,
         deleted_version=F("server_version") + 1,
         deleted_at=now,
+    )
+    # Synced children of the project's tasks (#4951): the task update above bypasses
+    # Task.soft_delete, so without this the reap hard-deletes them and no client is
+    # ever told. Same cursor as the tasks, so the delta is wholly one side of a checkpoint.
+    cascade_task_synced_children_soft_delete(
+        Task.objects.filter(project_id=project_id).values("pk"), project_id, now=now, seq=seq
     )
     Sprint.objects.filter(project_id=project_id, is_deleted=False).update(
         is_deleted=True,
