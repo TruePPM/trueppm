@@ -12,10 +12,10 @@ Apple M5 Pro (6 performance + 12 efficiency cores), 64 GB, macOS 27.2. Docker De
 29.9.3 allocated 18 CPU / 8 GB / 1 GB swap — the same machine and allocation as
 `../2026-09-16-same-host/`.
 
-**The host was not quiet.** Other work shared the machine for the whole run: the
-1-minute load average was 3 to 5 during the harness sweep and rose to 10, 14, then
-20 to 26 during the 16,000-, 32,000- and 100,000-task probes. `run.log` records it at
-each step. The page-number control below ran **3 to 5 times slower** than the quiet
+**The host was not quiet.** Other work shared the machine for the whole run. The
+1-minute load average was 4.65 to 6.37 across the harness sweep's steps, and at the
+start of each fresh-database probe it was 4.65 (8,000 tasks), 14.39 (16,000), 10.57
+(32,000) and 19.55 (100,000; 5-minute 22.05). `run.log` records these. The page-number control below ran **3 to 5 times slower** than the quiet
 2026-09-16 run of the same walk at the same sizes (8,000: 27.7 s against 6.8–8.4 s;
 16,000: 115 s against 37 s; 32,000: 560 s against 112 s), so:
 
@@ -55,7 +55,12 @@ Fresh database per size:
 | 8,000 | 5.4 s (4.9–5.5) | 364 / 324 / 347 ms | 27.7 s | 149 / 414 / 634 ms |
 | 16,000 | 14.3 s (13.9–15.9) | 446 / 473 / 468 ms | 115 s | 225 / 1,141 / 2,086 ms |
 | 32,000 | 30.0 s (22.9–53.2) | 609 / 345 / 363 ms | 560 s | 186 / 1,837 / 4,691 ms |
-| 100,000 | 179 s (138.8–238.0) | 983 / 835 / 911 ms | not walked (~2 h computed from first and last page) | 408 / 8,005 / 30,520 ms |
+| 100,000 | 179 s (138.8–238.0) | 983 / 835 / 911 ms | not walked (~1.5–2 h estimated, see below) | 408 / 8,005 / 30,520 ms |
+
+The 100,000-task page-number walk is an estimate. Pages times the mean of the first
+and last page (the 2026-09-16 method, 15.5 s per page) gives ~2 h, about 40 times the
+keyset walk. The measured middle page took 8.0 s, about half that, and weighting it in
+points to ~1.5 h, about 30 times. Quote it as ~30–40 times.
 
 A keyset page is 500 rows and a page-number page 200, so compare walks, not single
 pages. What the keyset pages show is their **shape**: the last page costs what the
