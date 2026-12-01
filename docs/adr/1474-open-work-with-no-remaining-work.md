@@ -96,9 +96,14 @@ produces, and a milestone's SS/SF links go through its instant, not its link sta
   calendars to FS/SS networks, so per-task calendars on SF/FF networks are checked only for
   monotonicity, engine agreement and `derive_value` agreement, not against the reference;
   extending the oracle there is tracked in #5115.
+  **Superseded by #5115 (2026-11-30):** the `no_remaining` draw now puts such a task on a
+  per-task calendar at an end of an FF or SF link, compared against the reference; only an
+  FF/SF link across two calendars stays refused (#4639).
 - The oracle compares only the position of instant-like tasks, so late dates and float for
   this case rest on hand-computed tests (`test_late_dates_and_float_of_a_task_with_no_remaining_work`)
   and engine agreement; tracked with #5115.
+  **Superseded by #5115 (2026-11-30):** the oracle now compares the late dates, total float
+  and free float of a live task with no remaining work too, for both engines.
 - No API request field changes. The API never sets the input from stored data; only the
   engine's own perturbation does.
 

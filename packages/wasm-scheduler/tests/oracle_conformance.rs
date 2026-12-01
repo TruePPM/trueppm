@@ -14,12 +14,12 @@
 //! holds the Python engine to it too.
 //!
 //! Each expected row carries only the fields the reference states: for a task with
-//! work, its early dates always, and its late dates and floats on every planning
-//! network (#4275) — with progress inputs, only where no milestone lies downstream
-//! and work decides the finish (#5221); for a milestone, the two shown readings of
-//! its working-time position, either of which is accepted, and — where the late
-//! side is stated — a `milestone_late` entry with its shown late start and finish
-//! and its total and free float in days (#4275).
+//! work, its early dates, late dates and floats on every network, planning (#4275)
+//! and progress (#5221) alike; for a milestone, the two shown readings of its
+//! working-time position, either of which is accepted, and a `milestone_late` entry
+//! with its shown late start and finish and its total and free float in days.
+//! The corpus agreeing is not proof of agreement on every network: known
+//! engine/reference disagreements are open in #5227, #5221 and #5229.
 
 use std::fs;
 use std::path::PathBuf;

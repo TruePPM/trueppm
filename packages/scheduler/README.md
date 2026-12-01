@@ -1027,6 +1027,10 @@ release it is scheduled for:
   tasks to the backlog, task delete, program-wide recalculation, links from
   another project)
   ([#5046](https://gitlab.com/trueppm/trueppm/-/issues/5046)).
+- **Engine/reference agreement** — the engine and the independent reference
+  oracle are known to disagree on some milestone floats and late dates in chains
+  and networks outside the seeded test corpus, and which side is wrong is not yet
+  settled ([#5227](https://gitlab.com/trueppm/trueppm/-/issues/5227), [#5221](https://gitlab.com/trueppm/trueppm/-/issues/5221), [#5229](https://gitlab.com/trueppm/trueppm/-/issues/5229)).
 - **Monte Carlo** — sprint-horizon
   clamping truncates the slow tail of a velocity-driven P80/P95, so it reads
   as a lower bound rather than a full forecast. From 0.5 the result will report
@@ -1061,9 +1065,8 @@ release it is scheduled for:
 new scheduling features; the following are `release::committed` for 0.5 —
 they will ship with 0.5 or that release will slip:
 
-- **Correctness hardening** — extending the
-  independent CPM oracle's milestone late-date and float comparison to
-  networks with progress inputs
+- **Correctness hardening** — settling the
+  remaining engine/reference disagreements on milestone late dates and floats
   ([#5221](https://gitlab.com/trueppm/trueppm/-/issues/5221)); mutation-testing
   phase 2 brings the engine itself into scope
   ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468)).
