@@ -9,6 +9,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { DndContext } from '@dnd-kit/core';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { BoardCard } from './BoardCard';
+import { LaneCrumbProvider } from './LaneCrumbContext';
 import type { Task, TaskStatus } from '@/types';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 
@@ -1141,6 +1142,36 @@ describe('BoardCard', () => {
       renderCard({ task: pendingTask, scopeActions: { ...scopeActions, offline: true } });
       expect(rowClasses()).toContain('pr-6');
       expect(menuClasses()).not.toContain('before:!left-0');
+    });
+
+    it('default density: hides the rank label while the ✓ renders (#4966)', () => {
+      const ranked = { ...pendingTask, priorityRank: 7 };
+      const { unmount } = renderCard({ task: ranked, scopeActions });
+      expect(screen.queryByText('#7')).not.toBeInTheDocument();
+      unmount();
+      renderCard({ task: ranked, scopeActions: { ...scopeActions, offline: true } });
+      expect(screen.getByText('#7')).toBeInTheDocument();
+    });
+
+    it('default density: the lane crumb ends before the ✓ only when it renders (#4966)', () => {
+      const renderWithCrumb = (offline: boolean) =>
+        render(
+          <DndContext>
+            <LaneCrumbProvider value={new Map([['t1', 'Phase A']])}>
+              <BoardCard
+                task={pendingTask}
+                onMenuMove={() => {}}
+                columns={COLUMNS}
+                scopeActions={{ ...scopeActions, offline }}
+              />
+            </LaneCrumbProvider>
+          </DndContext>,
+        );
+      const { unmount } = renderWithCrumb(false);
+      expect(screen.getByTitle('In Phase A').className).toContain('pr-[60px]');
+      unmount();
+      renderWithCrumb(true);
+      expect(screen.getByTitle('In Phase A').className).not.toContain('pr-[60px]');
     });
 
     it('compact: the chip row reserves the accept slot only when the ✓ renders (#4966)', () => {

@@ -155,7 +155,8 @@ export function CardFullBody({
     <div className="pl-2.5 pr-2.5 pt-2.5 pb-2.5">
       {laneCrumb && (
         <div
-          className="mb-1 text-xs text-neutral-text-secondary truncate"
+          // Ends before the accept ✓ on a pending card, like the title row (web-rule 481).
+          className={`mb-1 text-xs text-neutral-text-secondary truncate ${reserveAccept ? 'pr-[60px]' : ''}`}
           // Not aria-hidden: "which phase is this in" is the whole point of the
           // crumb, and it is the one fact the lane header cannot carry for a
           // card that lives below it.
@@ -184,8 +185,9 @@ export function CardFullBody({
         </div>
       )}
 
-      {/* Priority rank — top-right, below the ··· menu */}
-      {task.priorityRank !== undefined && (
+      {/* Priority rank — top-right, below the ··· menu. Hidden while the accept ✓
+          renders: it sits under it, so tapping the label would accept (web-rule 481). */}
+      {task.priorityRank !== undefined && !reserveAccept && (
         <span
           className="absolute top-2 right-8 text-xs text-neutral-text-disabled"
           aria-hidden="true"
