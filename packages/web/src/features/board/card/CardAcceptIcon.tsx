@@ -13,15 +13,16 @@ interface CardAcceptIconProps {
   boundPad?: boolean;
 }
 
+/** Whether the accept ✓ renders — the compact body reserves its slot on the same test. */
+export function showsAcceptIcon(isPending: boolean, scopeActions?: BoardCardScopeActions): boolean {
+  return isPending && !!scopeActions?.canManage && !scopeActions.offline;
+}
+
 /**
  * Single-tap accept ✓ for a pending scope injection (ADR-0102 §5). Additive
  * action → no confirm (frontend rule 150). Sits left of the ··· menu. Gated
  * by canManage; hidden offline (rule 152). Reject is in the overflow menu.
  */
-/** Whether the accept ✓ renders — the compact body reserves its slot on the same test. */
-export function showsAcceptIcon(isPending: boolean, scopeActions?: BoardCardScopeActions): boolean {
-  return isPending && !!scopeActions?.canManage && !scopeActions.offline;
-}
 
 export function CardAcceptIcon({
   task,

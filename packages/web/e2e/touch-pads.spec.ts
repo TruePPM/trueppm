@@ -356,10 +356,19 @@ test.describe('Tap-pad measurement (#4966)', () => {
       .locator('xpath=ancestor::*[1]')
       .locator('button:visible')
       .all()) {
-      if (/^Injected Card, \d/.test((await target.getAttribute('aria-label')) ?? '')) continue;
+      const label = (await target.getAttribute('aria-label')) ?? (await target.textContent()) ?? '';
+      if (/^Injected Card, \d/.test(label)) continue;
+      expect(await centreHitsItself(page, target), `control ${label}`).toBeNull();
+      const size = await measure(target);
+      expect(size.width, `${label} ${JSON.stringify(size)}`).toBeGreaterThanOrEqual(24);
+      expect(size.height, `${label} ${JSON.stringify(size)}`).toBeGreaterThanOrEqual(24);
       const span = await padSpan(target);
       if (span) spans.push(span);
     }
+    const menuSize = await measure(menu);
+    expect(menuSize.width, JSON.stringify(menuSize)).toBeGreaterThanOrEqual(24);
+    expect(menuSize.height, JSON.stringify(menuSize)).toBeGreaterThanOrEqual(24);
+    expect(spans.length, 'the card must render at least one padded chip').toBeGreaterThan(0);
     for (const target of [accept, menu]) spans.push((await padSpan(target))!);
     spans.sort((a, b) => a.from - b.from);
     for (let i = 1; i < spans.length; i++) {
@@ -421,5 +430,4 @@ test.describe('Tap-pad measurement (#4966)', () => {
     expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(39);
     await ctx.close();
   });
-
 });
