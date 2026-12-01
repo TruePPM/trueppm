@@ -557,3 +557,21 @@ test.describe('Reports tab — refused date window', () => {
     await expect(chart.getByLabel('From date')).toHaveAttribute('min', /^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+test.describe('Compact burn chart - clean console (#3620)', () => {
+  // The compact chart mounts only in the Board sprint header; it shares BurnChart
+  // with Reports. Recharts warns through console.warn when a ResponsiveContainer
+  // renders at its default -1x-1 size.
+  test('mounts without a Recharts zero-size warning', async ({ page }) => {
+    const sizeWarnings: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.text().includes('should be greater than 0')) sizeWarnings.push(msg.text());
+    });
+    await setup(page);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    const compact = page.getByLabel('Sprint burndown', { exact: true });
+    // Gate on the drawn SVG, so the assertion cannot pass before the chart mounts.
+    await expect(compact.locator('svg.recharts-surface')).toBeVisible({ timeout: 10_000 });
+    expect(sizeWarnings).toEqual([]);
+  });
+});

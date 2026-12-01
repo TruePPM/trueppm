@@ -364,7 +364,9 @@ function BacklogGroup({ sprintId, group, onRemoveTask, onOpenTask, iterationLowe
                 </span>
               </td>
               {onRemoveTask && (
-                <td className="px-2 max-md:pr-[14px] py-2 align-top w-8 text-right">
+                // `max-md:h-11` keeps rows >=44px apart: on a shorter row the next row's
+                // pad paints over the bottom of this one (web-rule 481, #4966).
+                <td className="px-2 max-md:pr-[14px] max-md:h-11 py-2 align-top w-8 text-right">
                   <button
                     type="button"
                     onClick={() => onRemoveTask(t.id)}

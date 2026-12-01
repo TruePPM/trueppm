@@ -5,6 +5,7 @@
  * grouped by board status with CP flags and the open-in-board link wired.
  */
 import { test, expect } from './fixtures/coverage';
+import { measure } from './fixtures/tap-pad';
 import { setupCatchAll } from './fixtures';
 
 const PROJECT_ID = 'e2e-sprints-backlog-00000000-0000-0000-0000-000000000030';
@@ -639,6 +640,30 @@ test.describe('Wave 10 — Sprints backlog table', () => {
     // Negative control: removing the padding must reintroduce the phantom width, else the
     // guard above proves nothing.
     expect(m.withoutFix).toBeGreaterThan(0);
+  });
+
+  test('every remove-from-sprint control measures a 44px target at 375px (#4966)', async ({
+    page,
+  }) => {
+    await setupCommon(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(BASE_URL);
+
+    const backlog = page.getByRole('region', { name: /Sprint Backlog/i });
+    await expect(backlog.getByText('Calibrate sensors')).toBeVisible();
+    const removes = backlog.getByRole('button', { name: /^Remove .+ from sprint$/ });
+    // Every row, the last included: nothing below it bounds the pad the same way.
+    const all = await removes.all();
+    expect(all.length).toBeGreaterThan(1);
+    for (const remove of all) {
+      // `elementFromPoint` is null off screen, so centre the control first.
+      await remove.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
+      const m = await measure(remove);
+      const name = (await remove.getAttribute('aria-label')) ?? '';
+      // 1px tolerance: a pad centred on a half pixel resolves 43 or 44.
+      expect(m.width, `${name} ${JSON.stringify(m)}`).toBeGreaterThanOrEqual(43);
+      expect(m.height, `${name} ${JSON.stringify(m)}`).toBeGreaterThanOrEqual(43);
+    }
   });
 
   test('group toggle hides rows and re-shows on second click', async ({ page }) => {
