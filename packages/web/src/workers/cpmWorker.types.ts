@@ -144,6 +144,12 @@ export interface DragStartMessage {
    * steps on the server's default Mon–Fri week.
    */
   calendar?: PreviewCalendar | null;
+  /**
+   * The project's `start_date`. Gates the completed-no-actuals data-date cap
+   * (#4539, #5045) the way the server's `_floor_above_start` does; null/absent
+   * skips that cap.
+   */
+  projectStart?: string | null;
 }
 
 /**
@@ -187,6 +193,8 @@ export interface RecalcMessage {
   statusDate?: string | null;
   /** See {@link DragStartMessage.calendar}. */
   calendar?: PreviewCalendar | null;
+  /** See {@link DragStartMessage.projectStart}. */
+  projectStart?: string | null;
 }
 
 /**

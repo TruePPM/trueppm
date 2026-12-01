@@ -80,6 +80,12 @@ interface UseDragCpmOptions {
    * Mon–Fri week. Null/undefined previews on Mon–Fri.
    */
   calendar?: PreviewCalendar | null;
+  /**
+   * The project's `start_date`, sent to the worker at gesture start. It gates
+   * the completed-no-actuals data-date cap (#4539, #5045) the way the server's
+   * `_floor_above_start` does; null/undefined skips that cap.
+   */
+  projectStart?: string | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -124,6 +130,7 @@ export function useDragCpm({
   statusDate,
   workingDaysMask,
   calendar,
+  projectStart,
 }: UseDragCpmOptions): void {
   const workerRef = useRef<Worker | null>(null);
   const seqRef = useRef(0);
@@ -157,6 +164,8 @@ export function useDragCpm({
   // engine listeners subscribe, and must not resubscribe them when it lands.
   const calendarRef = useRef(calendar ?? null);
   useEffect(() => { calendarRef.current = calendar ?? null; }, [calendar]);
+  const projectStartRef = useRef(projectStart ?? null);
+  useEffect(() => { projectStartRef.current = projectStart ?? null; }, [projectStart]);
   // Same treatment for the resize preview's mask (#4237) — the mask arrives
   // with the project detail fetch, after the engine listeners are subscribed.
   const workingDaysMaskRef = useRef(workingDaysMask ?? MON_FRI_MASK);
@@ -246,6 +255,7 @@ export function useDragCpm({
         subgraph,
         statusDate: statusDateRef.current,
         calendar: calendarRef.current,
+        projectStart: projectStartRef.current,
       };
       worker.postMessage(startMsg);
     });

@@ -58,6 +58,7 @@ let residentStatusDate: string | null = null;
 // The project's composed calendar for the active gesture (#4170) — resident for
 // the same reason: a drag does not change which days are working.
 let residentCalendar: PreviewCalendar | null = null;
+let residentProjectStart: string | null = null;
 // The invariant prologue (state template, predecessor map, topological order),
 // built once at *_START so each *_MOVE only relaxes (#2857). RECALC is
 // stateless and never touches it.
@@ -71,7 +72,12 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       residentTargetTaskId = msg.draggedTaskId;
       residentStatusDate = msg.statusDate ?? null;
       residentCalendar = msg.calendar ?? null;
-      residentPrepared = prepareCpmForwardPass(msg.subgraph.tasks, msg.subgraph.edges, residentCalendar);
+      residentProjectStart = msg.projectStart ?? null;
+      residentPrepared = prepareCpmForwardPass(
+        msg.subgraph.tasks,
+        msg.subgraph.edges,
+        residentCalendar,
+      );
       residentMode = 'drag';
       return;
 
@@ -79,7 +85,11 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       residentTargetTaskId = msg.resizedTaskId;
       residentStatusDate = null;
       residentCalendar = msg.calendar ?? null;
-      residentPrepared = prepareCpmForwardPass(msg.subgraph.tasks, msg.subgraph.edges, residentCalendar);
+      residentPrepared = prepareCpmForwardPass(
+        msg.subgraph.tasks,
+        msg.subgraph.edges,
+        residentCalendar,
+      );
       residentMode = 'resize';
       return;
 
@@ -88,6 +98,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       residentTargetTaskId = null;
       residentStatusDate = null;
       residentCalendar = null;
+      residentProjectStart = null;
       residentPrepared = null;
       residentMode = null;
       return;
@@ -107,6 +118,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
           msg.newStartIso,
           residentStatusDate,
           residentCalendar,
+          residentProjectStart,
         );
         emitResult(residentTargetTaskId, results, worstMilestone, msg.seq);
       }
@@ -141,6 +153,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         msg.seq,
         msg.statusDate ?? null,
         msg.calendar ?? null,
+        msg.projectStart ?? null,
       );
       return;
   }
@@ -189,6 +202,7 @@ function postResult(
   seq: number,
   statusDate: string | null,
   calendar: PreviewCalendar | null,
+  projectStart: string | null,
 ): void {
   const { results, worstMilestone } = runCpmForwardPass(
     tasks,
@@ -197,6 +211,7 @@ function postResult(
     newStartIso,
     statusDate,
     calendar,
+    projectStart,
   );
   emitResult(draggedTaskId, results, worstMilestone, seq);
 }

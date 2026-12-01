@@ -84,6 +84,12 @@ export interface UseKeyboardRescheduleOptions {
    */
   calendar?: PreviewCalendar | null;
   /**
+   * The project's `start_date`. Gates the completed-no-actuals data-date cap
+   * (#4539, #5045) the way the server's `_floor_above_start` does;
+   * null/undefined skips that cap.
+   */
+  projectStart?: string | null;
+  /**
    * True while the focused Timeline bar can be authored — build mode is on AND
    * this reader may edit the row (#2784).
    *
@@ -116,6 +122,7 @@ export function useKeyboardReschedule({
   keyboardModeRef,
   statusDate,
   calendar,
+  projectStart,
   authoringActive = false,
   onOpenDatePopover,
   onCommitReschedule,
@@ -141,6 +148,8 @@ export function useKeyboardReschedule({
   useEffect(() => { statusDateRef.current = statusDate ?? null; }, [statusDate]);
   const calendarRef = useRef(calendar ?? null);
   useEffect(() => { calendarRef.current = calendar ?? null; }, [calendar]);
+  const projectStartRef = useRef(projectStart ?? null);
+  useEffect(() => { projectStartRef.current = projectStart ?? null; }, [projectStart]);
   // Same treatment again: toggling build mode must not tear down and rebuild
   // the document listener, which would drop an in-flight reschedule.
   const authoringActiveRef = useRef(authoringActive);
@@ -217,6 +226,7 @@ export function useKeyboardReschedule({
         subgraph,
         statusDate: statusDateRef.current,
         calendar: calendarRef.current,
+        projectStart: projectStartRef.current,
       };
       worker.postMessage(msg);
       setKeyboardDelta(newDelta);

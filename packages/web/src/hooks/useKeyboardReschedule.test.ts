@@ -133,6 +133,7 @@ interface RenderOpts {
   onOpenDatePopover?: (taskId: string) => void;
   onCommitReschedule?: (taskId: string, newStartIso: string) => void;
   calendar?: { working_days: number; exceptions: { start: string; end: string }[] } | null;
+  projectStart?: string | null;
 }
 
 function renderReschedule(engine: ControllableEngine | null, opts: RenderOpts = {}) {
@@ -154,6 +155,7 @@ function renderReschedule(engine: ControllableEngine | null, opts: RenderOpts = 
       onOpenDatePopover,
       onCommitReschedule,
       calendar: opts.calendar,
+      projectStart: opts.projectStart,
     }),
   );
   return {
@@ -527,6 +529,16 @@ describe('useKeyboardReschedule', () => {
       press('ArrowRight');
       expect(workerMock.postMessage).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'RECALC', calendar }),
+      );
+    });
+
+    it('ships the project start with every RECALC for the data-date cap (#5045)', () => {
+      const engine = new ControllableEngine();
+      renderReschedule(engine, { projectStart: '2025-01-06' });
+      enterMode(engine);
+      press('ArrowRight');
+      expect(workerMock.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'RECALC', projectStart: '2025-01-06' }),
       );
     });
 

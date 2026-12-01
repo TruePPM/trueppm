@@ -419,6 +419,23 @@ describe('useDragCpm', () => {
       );
     });
 
+    it('ships the project start with DRAG_START for the data-date cap (#5045)', () => {
+      const engine = new ControllableEngine();
+      renderHook(() =>
+        useDragCpm({
+          engine,
+          tasks: TASKS,
+          links: LINKS,
+          ariaLiveRef: makeAriaRef(),
+          projectStart: '2025-01-06',
+        }),
+      );
+      void act(() => engine.emit('drag-task', { id: 't1' }));
+      expect(workerMock.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'DRAG_START', projectStart: '2025-01-06' }),
+      );
+    });
+
     it('sends null when the project detail carries no calendar', () => {
       const engine = new ControllableEngine();
       renderCpm(engine);

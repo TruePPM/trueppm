@@ -18,7 +18,8 @@
  *     `actual_finish`) is pinned outright — it never moves, not even when it IS
  *     the drag target. One complete by `percent_complete` alone sits at the
  *     later of the project start and its `planned_start`, so a drop (which
- *     lands as `planned_start`) still moves it.
+ *     lands as `planned_start`) still moves it — capped at the data date
+ *     (#4539, mirrored here by #5045), which needs the caller's `projectStart`.
  *  2. **In-progress work contributes only what is left.** The forward pass lays
  *     `remainingDuration` — not the full duration — ahead of the successors,
  *     and floors the task's early start at its recorded `actual_start`.
@@ -598,11 +599,12 @@ export function runCpmForwardPassPrepared(
   newStartIso: string,
   statusDate?: string | null,
   calendar?: PreviewCalendar | null,
+  projectStart?: string | null,
 ) {
   return runPreparedWithCalendar(
     prepared,
     draggedTaskId,
-    (dragged, net) => applyDrag(dragged, newStartIso, statusDate, net),
+    (dragged, net) => applyDrag(dragged, newStartIso, statusDate, net, projectStart),
     calendar,
   );
 }
@@ -626,7 +628,9 @@ export function runCpmResizeForwardPassPrepared(
  * Run the incremental CPM forward pass over the subgraph.
  *
  * The dragged task's earlyStart is overridden with `newStartIso`; all
- * downstream tasks are recalculated in topological order.
+ * downstream tasks are recalculated in topological order. `projectStart` is
+ * the project's `start_date`; it only gates the completed-no-actuals data-date
+ * cap (#4539, #5045), and omitting it skips that cap.
  *
  * Returns per-task results and the most-impacted milestone.
  */
@@ -637,6 +641,7 @@ export function runCpmForwardPass(
   newStartIso: string,
   statusDate?: string | null,
   calendar?: PreviewCalendar | null,
+  projectStart?: string | null,
 ): {
   results: PreviewTaskResult[];
   worstMilestone: PreviewMilestone | null;
@@ -645,7 +650,7 @@ export function runCpmForwardPass(
     tasks,
     edges,
     draggedTaskId,
-    (dragged, net) => applyDrag(dragged, newStartIso, statusDate, net),
+    (dragged, net) => applyDrag(dragged, newStartIso, statusDate, net, projectStart),
     calendar,
   );
 }
@@ -753,6 +758,7 @@ function applyDrag(
   newStartIso: string,
   statusDate: string | null | undefined,
   net: TargetNetwork,
+  projectStart?: string | null,
 ): void {
   if (!dragged || dragged.isPinned) return;
   // An end-of-day milestone "dropped" on its own day has not moved: the drag
@@ -799,6 +805,14 @@ function applyDrag(
     if (networkMs > earlyStartMs) earlyStartMs = networkMs;
   }
 
+  const cappedStartMs = completedNoActualsCap(dragged, earlyStartMs, statusDate, projectStart);
+  if (cappedStartMs !== null) {
+    // The SNET yields to the cap (a completed task cannot still be waiting to
+    // start), so the span floor is the capped start, not the drop.
+    setEarlyWindow(dragged, cappedStartMs, cappedStartMs);
+    return;
+  }
+
   // The drop replaces this task's planned_start, so the span floor is the drop
   // itself — not the stale span the task arrived with.
   setEarlyWindow(dragged, earlyStartMs, plannedStartMs);
@@ -807,6 +821,39 @@ function applyDrag(
     dragged.instantMs = earlyStartMs;
     dragged.startDisplay = true;
   }
+}
+
+/**
+ * The data-date cap on a completed task with no recorded actuals (#4539),
+ * mirrored from `_pinned_placement` in `trueppm_scheduler/engine/forward.py`
+ * (#5045): when its full-duration span laid out from `startMs` would finish after
+ * the data date, it is laid back to finish on the data date (the working day
+ * before it when that is not a working day), keeping its full duration. Work
+ * that is complete finished by the data date. The gate is the server's
+ * `_floor_above_start`: a data date that snaps to at or before the project start
+ * caps nothing. Returns the capped start, or null when the cap does not apply.
+ *
+ * Only a task this preview re-places can need it — every other completed task
+ * keeps the dates the server already capped. A completed milestone is left out:
+ * the server reads its instant through the separate closed-milestone rules
+ * (#4433), which this preview does not model, so it previews uncapped until the
+ * server reconciles.
+ */
+function completedNoActualsCap(
+  task: TaskState,
+  startMs: number,
+  statusDate: string | null | undefined,
+  projectStart: string | null | undefined,
+): number | null {
+  if (!task.isComplete || task.isPinned || task.instantMs !== null) return null;
+  if (!statusDate || !projectStart) return null;
+  const statusMs = toMs(statusDate);
+  const startBaseMs = nextWorkingDay(toMs(projectStart));
+  if (nextWorkingDay(statusMs) <= startBaseMs) return null;
+  // The server lays the span out from max(project start, SNET) before capping it.
+  const laidOutMs = Math.max(startMs, startBaseMs);
+  if (finishFromStart(laidOutMs, task.durationDays) <= statusMs) return null;
+  return startFromFinish(prevWorkingDay(statusMs), task.durationDays);
 }
 
 /**
