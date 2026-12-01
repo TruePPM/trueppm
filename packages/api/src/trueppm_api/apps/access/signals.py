@@ -153,8 +153,9 @@ def _evict_on_hard_delete(sender: type, instance: ProjectMembership, **kwargs: A
 def _evict_on_account_deactivation(sender: type, instance: Any, **kwargs: Any) -> None:
     """Evict every live project socket when an account is deactivated (#2850).
 
-    Authorization on both consumers runs exactly once, at connect, and ``is_active``
-    is read only there (``sync/ws_auth.py:_resolve_active_user``). So an off-boarded
+    Authorization on both consumers runs only at connect, and ``is_active`` is read
+    only there (``sync/ws_auth.py:_resolve_active_user`` and the post-join
+    ``recheck_after_join``). So an off-boarded
     member's open socket kept streaming ``task_created`` / ``task_dates_updated`` /
     presence for the whole session — while their REST access died immediately,
     because the JWT authenticator does honor ``is_active``.

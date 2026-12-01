@@ -725,9 +725,8 @@ The same protection holds for a request that is already running when the reset
 commits. Creating a personal token, project token, program token, share link,
 git-automation secret, outgoing webhook (or editing its URL or secret, or
 re-enabling it), or workspace invite takes a lock on the account's profile row,
-and the reset (or `revoke_api_tokens --user`, or the accounts `--all-personal`
-resolved before its confirmation prompt, see
-[#4753](https://gitlab.com/trueppm/trueppm/-/issues/4753)) takes the same
+and the reset (or `revoke_api_tokens --user`, or each account `--all-personal`
+sweeps, resolved again when the command commits) takes the same
 lock. The two therefore run one after the other. A creation that commits before
 the revocation takes the lock is seen by its sweep, so a personal token, share
 link, git-automation secret, outgoing webhook, or workspace invite is revoked
@@ -735,7 +734,12 @@ with the rest (project and program tokens are organization assets, which a reset
 never revokes). A creation that was authenticated with a credential issued
 before the reset, and is still waiting when the reset commits, is refused with
 a `401`. A personal token or share link can no longer slip through the
-milliseconds between the reset's sweep and its commit.
+milliseconds between the reset's sweep and its commit. The reset reads its clock
+only once it holds the lock, so a WebSocket ticket requested just before it,
+whose write to the ticket store is slow, is still issued before the reset's
+cutoff. A WebSocket connection that is opening while the reset commits checks
+the cutoff again once it has joined its project, and is closed with code `4001`
+if the reset landed in between.
 
 Signing in with a password and refreshing a session take the same lock, so a
 sign-in or refresh that is running when a reset commits cannot hand back a

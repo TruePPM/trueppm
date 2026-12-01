@@ -648,3 +648,86 @@ def test_user_scope_cuts_a_lone_access_jwt_with_nothing_else_to_revoke(alice: An
     assert client.get("/api/v1/auth/me/").status_code == 401
     # ...and it can no longer mint a durable grant either.
     assert client.post("/api/v1/me/api-tokens/", {"name": "x"}, format="json").status_code == 401
+
+
+@pytest.mark.django_db
+def test_account_with_first_token_minted_during_the_prompt_is_swept_under_all_personal(
+    alice: Any, bob: Any, project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The commit re-resolves --all-personal's accounts, not only its tokens (#4753).
+
+    Bob owns no personal token at the dry run, so the pre-prompt account list does
+    not name him. He mints his first one while the prompt is open: the re-applied
+    token scope revokes it, and his refresh token, share link and credential cutoff
+    must go with it, as they would have had he minted it before the dry run.
+    """
+    from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+    from rest_framework_simplejwt.tokens import RefreshToken
+
+    from trueppm_api.apps.access.management.commands.revoke_api_tokens import Command
+    from trueppm_api.core.credential_cutoff import credentials_revoked_at
+
+    _mint(owner=alice, created_by=alice, name="alice-token")
+    refresh = RefreshToken.for_user(bob)
+    link = ShareLink.objects.create(
+        project=project,
+        token_prefix="bob-prefix1",
+        token_hash=sha256_hex("bob-first-token-link"),
+        created_by=bob,
+    )
+    minted: list[ApiToken] = []
+
+    def _bob_mints_during_prompt(self: Any, options: Any, total: int) -> None:
+        minted.append(_mint(owner=bob, created_by=bob, name="bob-first"))
+
+    monkeypatch.setattr(Command, "_confirm", _bob_mints_during_prompt)
+    output = _run("--all-personal", "--commit")
+
+    minted[0].refresh_from_db()
+    link.refresh_from_db()
+    bob.refresh_from_db()
+    assert minted[0].revoked_at is not None
+    assert link.revoked_at is not None
+    outstanding = OutstandingToken.objects.get(jti=refresh["jti"])
+    assert BlacklistedToken.objects.filter(token=outstanding).exists()
+    assert credentials_revoked_at(bob) is not None
+    assert "Accounts added since the dry run: 1 (bob)" in output
+    assert "Cut off existing access tokens for 2 account(s)." in output
+
+
+@pytest.mark.django_db
+def test_dry_run_accounts_report_no_additions_when_nothing_changed(alice: Any) -> None:
+    _mint(owner=alice, created_by=alice, name="alice-token")
+
+    output = _run("--all-personal", "--commit", "--yes")
+
+    assert "Accounts added since the dry run" not in output
+    assert "Cut off existing access tokens for 1 account(s)." in output
+
+
+@pytest.mark.django_db
+def test_first_token_minted_after_the_commit_re_resolve_is_still_swept(
+    alice: Any, bob: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A token that lands between the re-resolve and the row lock still sweeps its owner."""
+    from trueppm_api.apps.access.management.commands.revoke_api_tokens import Command
+    from trueppm_api.core.credential_cutoff import credentials_revoked_at
+
+    _mint(owner=alice, created_by=alice, name="alice-token")
+    real = Command._resolve_affected_users
+    calls: list[int] = []
+
+    def _mint_after_second_resolve(self: Any, options: Any, target: Any, doomed: Any) -> Any:
+        result = real(self, options, target, doomed)
+        calls.append(1)
+        if len(calls) == 2:  # the commit-time re-resolve
+            _mint(owner=bob, created_by=bob, name="bob-late")
+        return result
+
+    monkeypatch.setattr(Command, "_resolve_affected_users", _mint_after_second_resolve)
+    output = _run("--all-personal", "--commit", "--yes")
+
+    bob.refresh_from_db()
+    assert credentials_revoked_at(bob) is not None
+    assert "Accounts added since the dry run: 1 (bob)" in output
+    assert "Revoked 2 token(s)." in output
