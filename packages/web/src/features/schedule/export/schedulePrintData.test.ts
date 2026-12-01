@@ -241,9 +241,9 @@ describe('isRowOverdue', () => {
   });
 
   it('compares on the date component only (ignores a stored time)', () => {
-    expect(isRowOverdue(row({ finish: '2026-04-14T23:00:00Z', pctComplete: 0 }), '2026-04-15')).toBe(
-      true,
-    );
+    expect(
+      isRowOverdue(row({ finish: '2026-04-14T23:00:00Z', pctComplete: 0 }), '2026-04-15'),
+    ).toBe(true);
   });
 
   it('falls back to a milestone start when it carries no finish date', () => {
@@ -452,6 +452,23 @@ describe('buildSchedulePrintData — KPIs', () => {
       expect(data.kpis.float.sub).toBeNull();
     });
 
+    it('ignores a completed row, whose pinned zero float says nothing (#5205)', () => {
+      const data = build({
+        tasks: [
+          task('done', { wbs: '1', totalFloat: 0, progress: 100 }),
+          task('open', { wbs: '2', totalFloat: 5 }),
+        ],
+      });
+      expect(data.kpis.float.value).toBe('5d');
+      expect(data.kpis.float.sub).toBe('tightest of 1 off the critical path');
+    });
+
+    it('says "all work is complete" when every leaf is finished', () => {
+      const data = build({ tasks: [task('done', { wbs: '1', totalFloat: 0, progress: 100 })] });
+      expect(data.kpis.float.value).toBe('—');
+      expect(data.kpis.float.sub).toBe('all work is complete');
+    });
+
     it('ignores a row whose float CPM has not computed', () => {
       const data = build({
         tasks: [task('n', { wbs: '1', totalFloat: null }), task('m', { wbs: '2', totalFloat: 7 })],
@@ -489,7 +506,14 @@ describe('buildSchedulePrintData — KPIs', () => {
   it('omits the next-milestone hint when every pending milestone is undated', () => {
     const data = build({
       tasks: [
-        task('m1', { wbs: '1', isMilestone: true, progress: 0, start: '', finish: '', status: 'IN_PROGRESS' }),
+        task('m1', {
+          wbs: '1',
+          isMilestone: true,
+          progress: 0,
+          start: '',
+          finish: '',
+          status: 'IN_PROGRESS',
+        }),
       ],
     });
     expect(data.kpis.milestones.value).toBe('0 / 1 met');
@@ -502,8 +526,18 @@ describe('buildSchedulePrintData — critical-path chain ordering edges', () => 
     const data = build({
       tasks: [
         // Same start — the earlier finish must lead.
-        task('lateFinish', { wbs: '1', isCritical: true, start: '2026-04-01', finish: '2026-04-05' }),
-        task('earlyFinish', { wbs: '2', isCritical: true, start: '2026-04-01', finish: '2026-04-03' }),
+        task('lateFinish', {
+          wbs: '1',
+          isCritical: true,
+          start: '2026-04-01',
+          finish: '2026-04-05',
+        }),
+        task('earlyFinish', {
+          wbs: '2',
+          isCritical: true,
+          start: '2026-04-01',
+          finish: '2026-04-03',
+        }),
         // Same (absent) start AND finish — the WBS code is the final tiebreak.
         // IN_PROGRESS keeps them out of the "unscheduled planned work" carve-out.
         task('u3', { wbs: '3', isCritical: true, status: 'IN_PROGRESS', start: '', finish: '' }),
@@ -521,8 +555,18 @@ describe('buildSchedulePrintData — critical-path chain ordering edges', () => 
     // chain order is driven by the finish date, never by the arrival order.
     const data = build({
       tasks: [
-        task('earlyFinish', { wbs: '1', isCritical: true, start: '2026-04-01', finish: '2026-04-03' }),
-        task('lateFinish', { wbs: '2', isCritical: true, start: '2026-04-01', finish: '2026-04-05' }),
+        task('earlyFinish', {
+          wbs: '1',
+          isCritical: true,
+          start: '2026-04-01',
+          finish: '2026-04-03',
+        }),
+        task('lateFinish', {
+          wbs: '2',
+          isCritical: true,
+          start: '2026-04-01',
+          finish: '2026-04-05',
+        }),
       ],
     });
     expect(data.cpChain.map((t) => t.id)).toEqual(['earlyFinish', 'lateFinish']);
@@ -730,7 +774,14 @@ describe('labelIndentPx', () => {
 describe('buildSchedulePrintData — Unscheduled — Planned Work (#1799)', () => {
   // A sprint-assigned BACKLOG task is CPM-excluded, so it has no start/finish.
   const sprintBacklog = (id: string, sprintId: string, overrides: Partial<Task> = {}) =>
-    task(id, { status: 'BACKLOG', sprintId, start: '', finish: '', plannedStart: null, ...overrides });
+    task(id, {
+      status: 'BACKLOG',
+      sprintId,
+      start: '',
+      finish: '',
+      plannedStart: null,
+      ...overrides,
+    });
 
   const sprint = (id: string, over: Record<string, unknown> = {}) =>
     ({
@@ -765,7 +816,10 @@ describe('buildSchedulePrintData — Unscheduled — Planned Work (#1799)', () =
 
   it('puts undated no-sprint work in a trailing "No sprint" bucket', () => {
     const data = build({
-      tasks: [sprintBacklog('2', 's1'), task('3', { status: 'BACKLOG', sprintId: null, start: '', finish: '', plannedStart: null })],
+      tasks: [
+        sprintBacklog('2', 's1'),
+        task('3', { status: 'BACKLOG', sprintId: null, start: '', finish: '', plannedStart: null }),
+      ],
       sprints: [sprint('s1')],
     });
     const keys = data.unscheduled.groups.map((g) => g.key);
@@ -776,7 +830,14 @@ describe('buildSchedulePrintData — Unscheduled — Planned Work (#1799)', () =
   it('keeps CPM-dated To Do tasks on the chart (only undated planned work is carved out)', () => {
     const data = build({
       // NOT_STARTED with CPM early dates → still a bar on the chart, not unscheduled.
-      tasks: [task('1', { status: 'NOT_STARTED', start: '2026-04-01', finish: '2026-04-03', plannedStart: null })],
+      tasks: [
+        task('1', {
+          status: 'NOT_STARTED',
+          start: '2026-04-01',
+          finish: '2026-04-03',
+          plannedStart: null,
+        }),
+      ],
     });
     expect(data.rows.map((r) => r.id)).toEqual(['1']);
     expect(data.unscheduled.count).toBe(0);

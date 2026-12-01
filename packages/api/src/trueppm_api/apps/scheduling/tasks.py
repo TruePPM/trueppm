@@ -1482,7 +1482,7 @@ def _apply_cpm_results(
         # test writes NULL for zero float — the defining value of every
         # critical-path task. NULL means "not scheduled"; 0 means "no slack", and
         # collapsing the two blanked the Float cell on exactly the tasks a PM
-        # inspects and made capture_forecast_snapshot's Min("total_float") skip
+        # inspects and made capture_forecast_snapshot's tightest-float aggregate skip
         # them, reporting the project's tightest slack as the smallest *positive*
         # float on the plan (#2802).
         db_task.total_float = sched.total_float.days if sched.total_float is not None else None

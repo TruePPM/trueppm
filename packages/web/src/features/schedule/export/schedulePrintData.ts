@@ -487,9 +487,15 @@ function buildKpis(
   // vocabulary beside the server's own (`total_float <= 5`, ADR-0088), owned by
   // nobody and disagreeing with it silently. Phases are excluded because a
   // summary row's float is its children's, so including them double-reports the
-  // tightest leaf under a name the reader cannot act on.
+  // tightest leaf under a name the reader cannot act on. Completed rows are
+  // excluded too, by the server's summary-rollup rule (#5183): the engine pins a
+  // finished task to its recorded dates, so its zero float says nothing about
+  // the open work and would read as "no slack anywhere" once one task is done.
+  // An all-complete plan therefore has no off-path float to report (see `sub`).
   const offPathFloats = rows
-    .filter((r) => !r.isCritical && r.kind !== 'phase' && r.totalFloat !== null)
+    .filter(
+      (r) => !r.isCritical && r.kind !== 'phase' && r.pctComplete < 100 && r.totalFloat !== null,
+    )
     .map((r) => r.totalFloat as number);
   const tightestOffPath = offPathFloats.length ? Math.min(...offPathFloats) : null;
 
@@ -538,7 +544,9 @@ function buildKpis(
         tightestOffPath === null
           ? rows.some((r) => r.isCritical)
             ? 'every row is critical'
-            : null
+            : total > 0 && done === total
+              ? 'all work is complete'
+              : null
           : `tightest of ${offPathFloats.length} off the critical path`,
     },
   };
