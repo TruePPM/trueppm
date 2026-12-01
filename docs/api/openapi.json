@@ -95755,6 +95755,11 @@
                         "readOnly": true,
                         "default": false
                     },
+                    "auto_container": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Set when this row became a container by gaining a child rather than by declaration. Governs whether losing the last child reverts it."
+                    },
                     "status_source": {
                         "type": "string",
                         "description": "'derived' | 'none' | 'committed' — see the field comment (#3531).",
@@ -96211,6 +96216,7 @@
                     "assignee_is_overallocated",
                     "assignee_load_includes_estimate",
                     "assignments",
+                    "auto_container",
                     "baseline_finish",
                     "baseline_finish_variance_days",
                     "baseline_start",
@@ -99555,6 +99561,11 @@
                         "readOnly": true,
                         "default": false
                     },
+                    "auto_container": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Set when this row became a container by gaining a child rather than by declaration. Governs whether losing the last child reverts it."
+                    },
                     "status_source": {
                         "type": "string",
                         "description": "'derived' | 'none' | 'committed' — see the field comment (#3531).",
@@ -100018,6 +100029,7 @@
                     "assignee_is_overallocated",
                     "assignee_load_includes_estimate",
                     "assignments",
+                    "auto_container",
                     "baseline_finish",
                     "baseline_finish_variance_days",
                     "baseline_start",
