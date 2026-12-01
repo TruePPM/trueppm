@@ -87977,7 +87977,7 @@
             },
             "RetroActionItem": {
                 "type": "object",
-                "description": "Read serializer for retro action items.\n\nIncludes ``promoted_task_id`` so the frontend can render a `T-XXX`\nlink back to the task created by promotion. The assignee FK is\nsurfaced as the username (``assignee_username``) for display; writes\nuse ``assignee_id``.",
+                "description": "Read serializer for retro action items.\n\nIncludes ``promoted_task_id`` so the frontend can render a `T-XXX`\nlink back to the task created by promotion. The assignee FK is\nsurfaced as the username (``assignee_username``) for display.\n\n``assignee`` is read-only (#5165): every write goes through the retro PUT, which\nvalidates membership in ``_validate_retro_assignees`` (#1725), so a writable\ndefault-queryset FK here would only be a second, unchecked door onto any account.\nA departed assignee still renders by username: the row is a historical record of\nwho the item was assigned to, and the write path already refuses a non-member, so\na stored non-member can only be someone who left after being assigned.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -87989,6 +87989,7 @@
                     },
                     "assignee": {
                         "type": "integer",
+                        "readOnly": true,
                         "nullable": true
                     },
                     "assignee_username": {
@@ -88015,6 +88016,7 @@
                     }
                 },
                 "required": [
+                    "assignee",
                     "assignee_username",
                     "created_at",
                     "id",

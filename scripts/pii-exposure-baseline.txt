@@ -12,7 +12,6 @@ trueppm_api/apps/projects/serializers.py::ProgramSerializer.lead  # reviewed #50
 trueppm_api/apps/projects/serializers.py::TaskDurationChangeEventSerializer.actor  # grandfathered, unreviewed (#3640)
 trueppm_api/apps/projects/serializers.py::CrossProjectSlipConflictSerializer.acknowledged_by  # grandfathered, unreviewed (#3640)
 trueppm_api/apps/projects/serializers.py::RiskSerializer.owner  # grandfathered, unreviewed (#3640)
-trueppm_api/apps/projects/serializers.py::RetroActionItemSerializer.assignee  # grandfathered, unreviewed (#3640)
 trueppm_api/apps/projects/serializers.py::ApiTokenAuditEntrySerializer.actor  # grandfathered, unreviewed (#3640)
 trueppm_api/apps/scheduling/serializers.py::VelocitySuggestionSerializer.accepted_by  # grandfathered, unreviewed (#3640)
 trueppm_api/apps/scheduling/serializers.py::VelocitySuggestionSerializer.dismissed_by  # grandfathered, unreviewed (#3640)

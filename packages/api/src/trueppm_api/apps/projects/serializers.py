@@ -12520,8 +12520,14 @@ class RetroActionItemSerializer(serializers.ModelSerializer[RetroActionItem]):
 
     Includes ``promoted_task_id`` so the frontend can render a `T-XXX`
     link back to the task created by promotion. The assignee FK is
-    surfaced as the username (``assignee_username``) for display; writes
-    use ``assignee_id``.
+    surfaced as the username (``assignee_username``) for display.
+
+    ``assignee`` is read-only (#5165): every write goes through the retro PUT, which
+    validates membership in ``_validate_retro_assignees`` (#1725), so a writable
+    default-queryset FK here would only be a second, unchecked door onto any account.
+    A departed assignee still renders by username: the row is a historical record of
+    who the item was assigned to, and the write path already refuses a non-member, so
+    a stored non-member can only be someone who left after being assigned.
     """
 
     assignee_username = serializers.SerializerMethodField()
@@ -12540,7 +12546,13 @@ class RetroActionItemSerializer(serializers.ModelSerializer[RetroActionItem]):
             "promoted_task_id",
             "created_at",
         ]
-        read_only_fields = ["id", "promoted_task_id", "created_at", "assignee_username"]
+        read_only_fields = [
+            "id",
+            "assignee",
+            "promoted_task_id",
+            "created_at",
+            "assignee_username",
+        ]
 
 
 class RetroBoardItemSerializer(serializers.ModelSerializer[RetroBoardItem]):
