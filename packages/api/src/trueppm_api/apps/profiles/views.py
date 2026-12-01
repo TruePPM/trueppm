@@ -32,6 +32,7 @@ from trueppm_api.apps.profiles.serializers import (
     UserProfileSerializer,
 )
 from trueppm_api.apps.projects.models import Project, is_agent_token
+from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.core.openapi import validation_envelope_400
 
 #: ``hidden_views`` deprecation (ADR-1478 §6.2, RFC 9745 / RFC 8594). The field is removed
@@ -135,7 +136,7 @@ def _pinned_item(pin: UserPin) -> dict[str, Any] | None:
     """
     project = pin.project
     if project is not None:
-        program = project.program
+        program = program_of(project)
         return {
             "kind": "project",
             "id": str(project.pk),

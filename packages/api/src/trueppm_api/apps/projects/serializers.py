@@ -13182,7 +13182,7 @@ class ProjectDetailSerializer(ProjectSerializer):
         teardown: notice in many places, act in one. Null for a non-sample program
         and for a sample with no recorded anchor.
         """
-        program = obj.program
+        program = program_of(obj)
         if program is None:
             return None
         if _is_workspace_non_member_read(self.context, obj) and not _program_name_visible(

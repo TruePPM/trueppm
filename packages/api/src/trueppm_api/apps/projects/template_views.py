@@ -49,6 +49,7 @@ from trueppm_api.apps.projects.models import (
     TemplateApplicationStatus,
     TemplateSource,
 )
+from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.apps.projects.program_views import SeedImportThrottle
 from trueppm_api.apps.projects.project_templates import (
     OUTLINE_KIND_GATE,
@@ -712,7 +713,8 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         # Own-program rows outrank workspace-wide ones on a tie, so a program that
         # already owns this name extends ITS chain rather than forking whichever
         # row happens to carry the higher version number.
-        scope = Q(program=project.program) | Q(program__isnull=True)
+        program = program_of(project)
+        scope = Q(program=program) | Q(program__isnull=True)
         existing = (
             ProjectTemplate.objects.filter(scope, name=name[:200])
             .annotate(
@@ -748,7 +750,7 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
             source_kind=source_kind,
             owner=cast("Any", request.user),
             published_by=cast("Any", request.user),
-            program=project.program,
+            program=program,
             source_project=project,
             supersedes=existing,
             version=(existing.version + 1) if existing is not None else 1,

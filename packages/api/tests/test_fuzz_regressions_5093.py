@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime
 from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.contrib.auth.models import User
@@ -13,6 +13,8 @@ from django.db import DataError
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.profiles.serializers import RecentProjectSerializer
+from trueppm_api.apps.profiles.views import _pinned_item
 from trueppm_api.apps.projects import (
     attachment_policy,
     calendar_settings,
@@ -21,8 +23,11 @@ from trueppm_api.apps.projects import (
     mcp_settings,
     methodology,
     near_critical_threshold,
+    sharing_settings,
     sprint_picker_settings,
+    task_duration_settings,
 )
+from trueppm_api.apps.projects.asset_feed import _project_ref
 from trueppm_api.apps.projects.models import (
     Program,
     Project,
@@ -32,7 +37,12 @@ from trueppm_api.apps.projects.models import (
     Task,
 )
 from trueppm_api.apps.projects.program_access import program_of
-from trueppm_api.apps.projects.serializers import MeWorkTaskSerializer, ProjectSerializer
+from trueppm_api.apps.projects.serializers import (
+    MeWorkTaskSerializer,
+    ProjectDetailSerializer,
+    ProjectSerializer,
+)
+from trueppm_api.apps.scheduling import forecast_history_settings
 from trueppm_api.core.dateparse import parse_date, parse_datetime
 from trueppm_api.core.exception_handlers import trueppm_exception_handler
 
@@ -205,6 +215,22 @@ PROGRAM_READERS: dict[str, Callable[[Project], object]] = {
     "serializer_iteration_label": lambda p: ProjectSerializer().get_inherited_iteration_label(p),
     "me_work_program_name": _me_work_field("program_name"),
     "me_work_program_color": _me_work_field("program_color"),
+    "task_duration": task_duration_settings.resolve_inherited_duration_policy,
+    "sharing": lambda p: sharing_settings.resolve_inherited_sharing(p, "public_sharing"),
+    "forecast_history": lambda p: forecast_history_settings.resolve_inherited_mc_history(
+        p, "mc_history_enabled"
+    ),
+    "recent_project_program_name": lambda p: RecentProjectSerializer().get_program_name(
+        SimpleNamespace(project=p)
+    ),
+    "pinned_project": lambda p: _pinned_item(
+        cast(Any, SimpleNamespace(project=p, program=None, pinned_at=None))
+    ),
+    # The class-level guard: every program read the project payload makes, including
+    # resolvers no entry above names.
+    "project_serializer": lambda p: ProjectSerializer(p).data,
+    "project_detail_program": lambda p: ProjectDetailSerializer().get_program_detail(p),
+    "asset_feed_project_ref": lambda p: _project_ref(SimpleNamespace(project=p)),
 }
 
 

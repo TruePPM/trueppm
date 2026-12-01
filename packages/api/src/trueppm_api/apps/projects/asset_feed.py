@@ -53,6 +53,8 @@ from django.urls import reverse
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
+from trueppm_api.apps.projects.program_access import program_of
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -214,7 +216,7 @@ def _project_ref(task: Any) -> dict[str, Any]:
     Harmless to the nested tiers, which simply ignore it.
     """
     project = task.project
-    program = project.program  # nullable (Project.program is SET_NULL)
+    program = program_of(project)  # nullable; survives a program deleted mid-request
     return {
         "project": {"id": str(project.pk), "name": project.name},
         "program": ({"id": str(program.pk), "name": program.name} if program is not None else None),
