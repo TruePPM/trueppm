@@ -43,7 +43,7 @@ Overlays burn down and burn up on the same axes. The area between the two lines 
 :::note[Ships in 0.5]
 From 0.5 the Reports tab changes in four ways:
 
-- A project with no sprints shows a **No sprints yet** card instead of the project burn chart; the chart appears once the project has a sprint.
+- A project with no sprints shows a **No sprints yet** card instead of the project burn chart; the chart appears once the project has a sprint. Below the card, a project that uses the Schedule also shows its **Baseline drift** summary, as on the project Overview.
 - The **From** / **To** pickers carry the server's limits (no `To` more than 31 days ahead, no span over 366 days), so the date pickers will not offer an out-of-range window. A date typed by hand can still go past them, and the server then refuses it with an explanation shown in the chart.
 - When the server shortened the window to its most recent 366 days, the chart says **Showing the most recent 366 days**. A project whose history is exactly 366 days long does not get it: the response carries an explicit `clamped` flag, so nothing is disclosed unless history was actually dropped.
 - If the server rejects the window with a 400, the chart shows the server's explanation in an alert with no **Retry** button, since retrying the same request cannot succeed. Other failures keep **Retry**.

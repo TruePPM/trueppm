@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { BurnChart } from './BurnChart';
 import { DecisionsPanel } from '@/features/decisions/DecisionsPanel';
+import { BaselineDriftSummary } from '@/features/project/BaselineDriftSummary';
+import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
+import { useProject } from '@/hooks/useProject';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useSprints } from '@/hooks/useSprints';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
@@ -46,6 +49,12 @@ export function ReportsView() {
   };
   const { sprints, isLoading: sprintsLoading, error: sprintsError } = useSprints(projectId);
   const itl = useIterationLabel(projectId);
+  const { data: project } = useProject(projectId);
+  const noSprints = !sprintsLoading && !sprintsError && sprints.length === 0;
+  // Same gate as the Overview's drift card (#1765): an AGILE project has no
+  // Schedule to set a baseline in. Waits for the project so it never flashes.
+  const showDrift =
+    !!project && isTabVisibleForMethodology('schedule', project.effective_methodology ?? 'HYBRID');
 
   // Roving tabindex for the Reports tablist (rule 167): Arrow/Home/End move DOM
   // focus across the tabs; activation (click / Enter / Space) selects. Without
@@ -137,19 +146,24 @@ export function ReportsView() {
               reads as a defect. Hide the chart until a sprint exists. While the
               list is loading nothing is rendered (no flash of the wrong state); if
               it failed, the chart is shown rather than claim the project has none. */}
-          {!sprintsLoading && !sprintsError && ordered.length === 0 ? (
-            <section
-              aria-label="Burn chart"
-              className="rounded-card border border-neutral-border bg-neutral-surface px-4 py-8 text-center"
-            >
-              <p className="text-sm font-medium text-neutral-text-primary">
-                No {itl.lowerPlural} yet
-              </p>
-              <p className="mt-1 text-xs text-neutral-text-secondary">
-                Burn charts need committed scope. Plan a {itl.lower} and its burn chart will appear
-                here.
-              </p>
-            </section>
+          {noSprints ? (
+            <>
+              <section
+                aria-label="Burn chart"
+                className="rounded-card border border-neutral-border bg-neutral-surface px-4 py-8 text-center"
+              >
+                <p className="text-sm font-medium text-neutral-text-primary">
+                  No {itl.lowerPlural} yet
+                </p>
+                <p className="mt-1 text-xs text-neutral-text-secondary">
+                  Burn charts need committed scope. Plan a {itl.lower} and its burn chart will
+                  appear here.
+                </p>
+              </section>
+              {/* What can be measured without sprints: the Overview's schedule
+                drift against the active baseline (#3611). */}
+              {projectId && showDrift && <BaselineDriftSummary projectId={projectId} />}
+            </>
           ) : (
             !sprintsLoading && <BurnChart projectId={projectId ?? undefined} />
           )}

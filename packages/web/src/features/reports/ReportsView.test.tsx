@@ -8,6 +8,11 @@ const useSprintsMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: useProjectIdMock }));
 vi.mock('@/hooks/useSprints', () => ({ useSprints: useSprintsMock }));
+const useProjectMock = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useProject', () => ({ useProject: useProjectMock }));
+vi.mock('@/features/project/BaselineDriftSummary', () => ({
+  BaselineDriftSummary: () => <div data-testid="baseline-drift" />,
+}));
 vi.mock('@/hooks/useIterationLabel', () => ({
   useIterationLabel: () => ({ singular: 'Sprint', lower: 'sprint', plural: 'Sprints', lowerPlural: 'sprints' }),
 }));
@@ -30,6 +35,26 @@ beforeEach(() => {
   vi.clearAllMocks();
   useProjectIdMock.mockReturnValue('p1');
   useSprintsMock.mockReturnValue({ sprints: [SPRINT], isLoading: false, error: null });
+  useProjectMock.mockReturnValue({ data: { effective_methodology: 'WATERFALL' } });
+});
+
+describe('ReportsView with no sprints (#3611)', () => {
+  beforeEach(() => {
+    useSprintsMock.mockReturnValue({ sprints: [], isLoading: false, error: null });
+  });
+
+  it('replaces the burn chart with the baseline drift summary', () => {
+    render(<ReportsView />);
+    expect(screen.queryByTestId('burn-chart')).not.toBeInTheDocument();
+    expect(screen.getByTestId('baseline-drift')).toBeInTheDocument();
+  });
+
+  it('omits the drift summary on an AGILE project, which has no Schedule', () => {
+    useProjectMock.mockReturnValue({ data: { effective_methodology: 'AGILE' } });
+    render(<ReportsView />);
+    expect(screen.getByText('No sprints yet')).toBeInTheDocument();
+    expect(screen.queryByTestId('baseline-drift')).not.toBeInTheDocument();
+  });
 });
 
 describe('ReportsView tablist', () => {
