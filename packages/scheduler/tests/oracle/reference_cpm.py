@@ -172,12 +172,15 @@ models that (:class:`ShownLimit`): float stops where a slip would move the shown
 project finish, or a milestone's shown day or its edge of that day; a zero-lag
 milestone chain shares one reading (#4526); a milestone floored at the project
 start reads as a day start there and keeps zero float (#3963, #4225); and its late
-start keeps the edge of its early one (:func:`late_shown_day`). On a planning
-network every late date and float is stated. With progress inputs a milestone's,
-and those of live work upstream of one or on a milestone-finished network, are
-not (``RefTask.late_stated``): about 0.2% of generated progress networks still
-disagree there on display shapes this module does not model (#5221). Completed work is
-always stated: pinned, its late dates are its early ones whatever the finish.
+start keeps the edge of its early one (:func:`late_shown_day`). Every late date and
+float is stated, with progress inputs too (#5221). Two progress shapes needed their
+own rules for that: a milestone its recorded ``actual_start`` holds is shown on that
+day verbatim, a non-working day included, so a start-of-day finish it sets opens
+that day and its zero-float late start is shown there (:func:`_shown_verbatim`,
+:func:`_late_shown_on`); and a predecessor slipping into a floored milestone's
+earliest equivalent midnight moves the instant its successors measure from, so its
+float stops where they move (:func:`_link_ok`, #4883). Completed work is pinned:
+its late dates are its early ones whatever the finish.
 """
 
 from __future__ import annotations
@@ -268,11 +271,7 @@ class RefTask:
     late_start_at: date
     late_finish_at: date
     total_float: int
-    free_float: int | None  # computed for every live task; meaningful only when ``late_stated``
-    # False only on a network with progress inputs, for a live milestone or live
-    # work upstream of one or on a milestone-finished network: display shapes the
-    # oracle does not model there yet (#5221). Always True on a planning network.
-    late_stated: bool = True
+    free_float: int
     # A milestone's shown instant: ``start_at`` floored at the project start.
     shown_at: date | None = None
     # Completed (ADR-0136): pinned, zero float, never critical.
@@ -898,6 +897,26 @@ def late_shown_day(instant: date, reads_start: bool, cal: RefCalendar) -> date:
     return last_working_on_or_before(instant - ONE_DAY, cal)
 
 
+def _late_shown_on(
+    project: RefProject, tid: str, instant: date, reads_start: bool, early: date, shown_at: date
+) -> date:
+    """The day live milestone ``tid``'s late start is shown on (#5221).
+
+    :func:`late_shown_day`, except for a started milestone with no float: its
+    recorded ``actual_start`` holds it on its own day, kept verbatim even when that
+    is not a working day (Scheduler Conventions, the milestone row and the float
+    row), and a late start is shown the way the early start is. So a late instant at
+    the working-time point it is shown at — that midnight up to the opening of the
+    first working day at or after it — is shown on the same day as the early start:
+    the recorded day, or the project's first working day when that is later. Held
+    there by a link instead, it keeps the edge that link gives it."""
+    cal = project.calendar_of(tid)
+    held = _progress(project, tid).actual_start == early
+    if held and shown_at <= instant <= first_working_on_or_after(shown_at, cal):
+        return shown_at
+    return late_shown_day(instant, reads_start, cal)
+
+
 @dataclass(frozen=True)
 class ShownLimit:
     """How far a milestone a slip reaches may be *shown* (#4275).
@@ -1007,9 +1026,18 @@ def _link_ok(
         return holds
     if not _shown_within(project, link, pred, shown):
         return False
+    need = link_need(link, pred, project.calendar_of(link.pred))
+    floor = _milestone_floor(project, link.succ)
+    if floor is not None and need <= floor:
+        # The floor still holds the milestone on its day, but its successors measure
+        # from the latest of its links and the floor's earliest working-time
+        # equivalent midnight (#4883, :func:`_floor_link`), so a proposal that slips
+        # into that window moves them unless they still hold from it (#5221).
+        return _all_hold(
+            project, link.succ, (need, need), placed, _binding_links(project, link.succ), shown
+        )
     if holds:
         return True
-    need = link_need(link, pred, project.calendar_of(link.pred))
     return _all_hold(
         project, link.succ, (need, need), placed, _binding_links(project, link.succ), shown
     )
@@ -1132,38 +1160,44 @@ def _project_finish(
     project: RefProject,
     early: dict[str, Span],
     shown: dict[str, date],
-    project_start: date,
     reads_start: dict[str, bool],
-) -> tuple[date, bool]:
-    """The project finish instant, and whether work alone decides it.
+) -> date:
+    """The project finish instant: the latest instant any task reaches.
 
-    The finish is the furthest working-time position any task reaches (a milestone
-    placed before the project start counts as the project start). When work
-    finishes there, it is the midnight closing that work's last day. When a
-    milestone decides it — alone, or lagged into the non-working time after that
+    When work finishes there, it is the midnight closing that work's last day. When
+    a milestone decides it — alone, or lagged into the non-working time after that
     day — how far anything may slip depends on the edge of the day the milestone
-    is *shown* on (#4174, #4183). The caller models that reading
-    (:class:`ShownLimit`, #4275) on a planning network; with progress inputs it
-    still states no late dates in that case (#5221).
+    is *shown* on (#4174, #4183), which the caller models (:class:`ShownLimit`,
+    #4275), with progress inputs too (#5221).
 
     A milestone read at the start of a day is shown at the start of the next day
     *its own* calendar works, and that is where it sits against the finish: a
     Monday-to-Friday milestone at Saturday midnight is shown at the start of
     Monday, past seven-day work ending on the Sunday. Marking it at the raw
-    Saturday instant let work "decide" a finish the milestone decides, and stated
-    late dates for a start-of-day finish this oracle does not model (#4436).
+    Saturday instant let work "decide" a finish the milestone decides (#4436). One
+    held by its recorded ``actual_start`` is the exception: it is shown on that day
+    verbatim (:func:`_shown_verbatim`).
     """
-    cal = project.calendar
     work = [early[t][1] for t in project.durations if not is_instant(project, t)]
     marks = [
-        start_at_or_after(shown[t], project.calendar_of(t)) if reads_start[t] else shown[t]
+        start_at_or_after(shown[t], project.calendar_of(t))
+        if reads_start[t] and not _shown_verbatim(project, t, early[t][0], shown[t])
+        else shown[t]
         for t in project.durations
         if is_instant(project, t)
     ]
-    finish = max(work + marks)
-    furthest = position_of(finish, project_start, cal)
-    by_work = [i for i in work if position_of(i, project_start, cal) == furthest]
-    return finish, bool(by_work) and max(by_work) == finish
+    return max(work + marks)
+
+
+def _shown_verbatim(project: RefProject, tid: str, instant: date, shown_at: date) -> bool:
+    """Is live milestone ``tid`` held by its recorded ``actual_start`` and shown there?
+
+    That start is kept verbatim, so the milestone is shown at the start of the
+    recorded day even when it is not a working day, and a start-of-day finish it
+    sets is that day's opening (Scheduler Conventions, the milestone and float
+    rows, #5221) — not the next working day's, which is the same working-time point
+    shown on a later day."""
+    return _progress(project, tid).actual_start == instant == shown_at
 
 
 def _sf_linked(project: RefProject, tid: str) -> bool:
@@ -1178,17 +1212,6 @@ def _shown_instant(project: RefProject, tid: str, raw: date) -> date:
     if _sf_linked(project, tid):
         return raw
     return max(raw, start_at_or_after(project.start, project.calendar_of(tid)))
-
-
-def _has_progress_inputs(project: RefProject) -> bool:
-    """Any progress-era input (#4439): a data date, an SNET, recorded progress,
-    or a per-task calendar."""
-    return bool(
-        project.status_date is not None
-        or project.planned_start
-        or project.progress
-        or project.task_calendar
-    )
 
 
 def _display_readings(
@@ -1208,18 +1231,6 @@ def _display_readings(
         if floored or not cal.is_working(instant - ONE_DAY):
             out[tid] = True
     return out
-
-
-def _feeds_a_milestone(project: RefProject, tid: str) -> bool:
-    """Does any milestone lie downstream of ``tid`` (or is ``tid`` one)?"""
-    frontier, seen = [tid], set()
-    while frontier:
-        current = frontier.pop()
-        if is_instant(project, current):
-            return True
-        seen.add(current)
-        frontier += [ln.succ for ln in outgoing(project, current) if ln.succ not in seen]
-    return False
 
 
 def _same_calendar(project: RefProject, link: RefLink) -> bool:
@@ -1338,18 +1349,22 @@ def reference_schedule(project: RefProject) -> RefResult:
         early[tid] = _forward_task(project, tid, early, links_from)
         links_from[tid] = (link_start(project, tid, early[tid]), early[tid][1])
 
-    project_finish, finish_by_work = _project_finish(
-        project, early, shown, project_start, reads_start
-    )
+    project_finish = _project_finish(project, early, shown, reads_start)
 
     # The shown project finish: the latest day anything is shown on. A milestone
     # slipped past it moves ``project_finish`` even at the same working-time
     # position as the finish instant (#4174, #4183).
     live_marks = [t for t in shown if not is_complete(project, t)]
     display = _display_readings(project, shown, reads_start)
+
+    def shown_on(t: str) -> date:
+        if _shown_verbatim(project, t, early[t][0], shown[t]):
+            return shown[t]
+        return shown_day(shown[t], display[t], project.calendar_of(t))
+
     finish_day = max(
         [early[t][1] - ONE_DAY for t in project.durations if not is_instant(project, t)]
-        + [shown_day(shown[t], display[t], project.calendar_of(t)) for t in shown]
+        + [shown_on(t) for t in shown]
     )
     late_limit = ShownLimit(
         dict.fromkeys(live_marks, (finish_day, project_finish)), display, chain=True
@@ -1380,18 +1395,8 @@ def reference_schedule(project: RefProject) -> RefResult:
         # before the project start is shown on the first working day (#4225).
         total = working_days_between(shown.get(tid, early[tid][0]), late[tid][0], own)
         n = project.durations[tid]
-        # Stated everywhere on a planning network (#4275). With progress inputs a
-        # live milestone's late dates, and the late dates of live work upstream of
-        # one, still carry display shapes this module does not model (about 0.2%
-        # of generated progress networks disagree), so there they keep the
-        # pre-#4275 scope until #5221 models them.
-        stated = (
-            complete
-            or not _has_progress_inputs(project)
-            or (finish_by_work and not _feeds_a_milestone(project, tid))
-        )
         if complete:
-            free: int | None = 0
+            free = 0
         elif is_instant(project, tid):
             free = _milestone_free_float(project, tid, early, shown[tid], total, early_limit)
         else:
@@ -1405,12 +1410,11 @@ def reference_schedule(project: RefProject) -> RefResult:
             late_finish_at=late[tid][1],
             total_float=total,
             free_float=free,
-            late_stated=stated,
             complete=complete,
             shown_at=shown.get(tid, early[tid][0]),
             no_remaining=no_remaining(project, tid),
             late_shown_on=(
-                late_shown_day(late[tid][0], display[tid], own)
+                _late_shown_on(project, tid, late[tid][0], display[tid], early[tid][0], shown[tid])
                 if tid in reads_start and not complete
                 else None
             ),

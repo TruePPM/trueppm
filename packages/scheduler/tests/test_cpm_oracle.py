@@ -11,18 +11,20 @@ What is compared, exactly
 -------------------------
 * A task with work (``duration >= 1``): ``early_start`` and ``early_finish``,
   always. ``late_start``, ``late_finish``, ``total_float``, ``free_float`` and
-  ``is_critical`` too, on every planning network — upstream of a milestone and
-  when a milestone decides the project finish included (#4275). On a network with
-  progress inputs, only where no milestone lies downstream and work decides the
-  finish (``RefTask.late_stated``); the rest is tracked in #5221.
-* A milestone (``duration == 0``): its early **working-time position** — the
-  shown day folded with ``milestone_at_day_end`` (the end of day ``D`` is the same
-  position as the start of the next working day, #4178/#4207) — always; and on a
-  planning network its shown ``late_start`` and ``late_finish``, ``total_float``,
-  ``free_float`` and ``is_critical`` (#4275), for both engines (the Rust engine
-  through the corpus's ``milestone_late`` entry). The reference models where a
-  milestone is shown for that: float stops where a slip would move a shown day or
-  its edge. Not on a network with progress inputs (#5221).
+  ``is_critical`` too, on every network — upstream of a milestone and when a
+  milestone decides the project finish included (#4275), with progress inputs too
+  (#5221).
+* A milestone (``duration == 0``), and live work with no remaining work
+  (``zero_remaining``, ADR-1474), which is placed as an instant: its early
+  **working-time position** — the shown day folded with ``milestone_at_day_end``
+  (the end of day ``D`` is the same position as the start of the next working
+  day, #4178/#4207) — and its shown ``late_start`` and ``late_finish``,
+  ``total_float``, ``free_float`` and ``is_critical`` (#4275, #5221, #5115), for
+  both engines (the Rust engine through the corpus's ``milestone_late`` entry).
+  The reference models where a milestone is shown for that: float stops where a
+  slip would move a shown day or its edge, a milestone its recorded
+  ``actual_start`` holds is shown on that day verbatim, and a slip into a floored
+  milestone's earliest equivalent midnight moves its successors (#4883).
 * Not compared at all: ``scheduled_start``, ``critical_path``, ``driving_edges``,
   ``project_finish`` (implied by the per-task dates), and Monte Carlo, which the
   Rust engine does not implement.
@@ -388,36 +390,32 @@ def mismatches(engine: dict[str, EngineTask], ref: RefResult, project: RefProjec
                     f"{tid}: milestone position {have} (shown {got.early_start}, "
                     f"at_day_end={got.milestone_at_day_end}), reference {need}"
                 )
-            if want.late_stated:
-                ms_pairs = [
-                    ("total_float", got.total_float, want.total_float),
-                    ("is_critical", got.is_critical, want.is_critical),
-                    ("free_float", got.free_float, want.free_float),
-                ]
-                if want.late_shown_on is not None:
-                    # A milestone is an instant: its late finish is the same shown day.
-                    ms_pairs += [
-                        ("late_start", got.late_start, want.late_shown_on),
-                        ("late_finish", got.late_finish, want.late_shown_on),
-                    ]
-                out.extend(
-                    f"{tid}: milestone {name} {g} != reference {w}"
-                    for name, g, w in ms_pairs
-                    if g != w
-                )
-            continue
-        pairs = [
-            ("early_start", got.early_start, want.early_start),
-            ("early_finish", got.early_finish, want.early_finish),
-        ]
-        if want.late_stated:
-            pairs += [
-                ("late_start", got.late_start, want.late_start),
-                ("late_finish", got.late_finish, want.late_finish),
+            # Late dates and floats on every network, progress inputs included
+            # (#5221), and for live work with no remaining work too (#5115).
+            ms_pairs = [
                 ("total_float", got.total_float, want.total_float),
                 ("is_critical", got.is_critical, want.is_critical),
                 ("free_float", got.free_float, want.free_float),
             ]
+            if want.late_shown_on is not None:
+                # A milestone is an instant: its late finish is the same shown day.
+                ms_pairs += [
+                    ("late_start", got.late_start, want.late_shown_on),
+                    ("late_finish", got.late_finish, want.late_shown_on),
+                ]
+            out.extend(
+                f"{tid}: milestone {name} {g} != reference {w}" for name, g, w in ms_pairs if g != w
+            )
+            continue
+        pairs = [
+            ("early_start", got.early_start, want.early_start),
+            ("early_finish", got.early_finish, want.early_finish),
+            ("late_start", got.late_start, want.late_start),
+            ("late_finish", got.late_finish, want.late_finish),
+            ("total_float", got.total_float, want.total_float),
+            ("is_critical", got.is_critical, want.is_critical),
+            ("free_float", got.free_float, want.free_float),
+        ]
         out.extend(f"{tid}: {name} {g} != reference {w}" for name, g, w in pairs if g != w)
     return out
 
@@ -766,7 +764,6 @@ MILESTONE_LATE_SHAPES = {
 def test_milestone_late_shapes_match_the_reference(name: str) -> None:
     project, tid, (late_start, total, free) = MILESTONE_LATE_SHAPES[name]
     ref = reference_schedule(project).tasks[tid]
-    assert ref.late_stated
     assert (ref.late_shown_on, ref.total_float, ref.free_float) == (late_start, total, free)
     got = python_engine(project)[tid]
     assert (got.late_start, got.total_float, got.free_float) == (late_start, total, free)
@@ -776,16 +773,18 @@ def test_milestone_late_shapes_match_the_reference(name: str) -> None:
 @pytest.mark.fuzz
 @given(ref_projects(milestones=True))
 def test_the_reference_states_late_dates_on_every_planning_network(project: RefProject) -> None:
-    """Non-vacuity for #4275: on a planning network every task's late dates and floats
-    are stated, milestones and work upstream of them included, so the comparator
-    above is never quietly skipping them."""
+    """Non-vacuity for #4275: every milestone has a shown late start, so the
+    comparator above never quietly skips one. Its progress-network twin below holds
+    the same with progress inputs (#5221)."""
+    _assert_late_dates_stated(project)
+
+
+def _assert_late_dates_stated(project: RefProject) -> None:
     ref = reference_schedule(project)
     for tid, task in ref.tasks.items():
-        assert task.late_stated, tid
-        assert task.free_float is not None, tid
-        if task.is_milestone:
+        if task.is_milestone and not task.complete:
             assert task.late_shown_on is not None, tid
-            event("milestone late start compared")
+            event("no-remaining late start" if task.no_remaining else "milestone late start")
         elif any(ref.tasks[s].is_milestone for s in _downstream(project, {tid}) - {tid}):
             event("work upstream of a milestone compared")
 
@@ -1311,8 +1310,9 @@ def progress_projects(
     with its own exceptions, beside a project calendar with any working-day mask.
 
     ``modeled`` keeps to what the reference models (:func:`reference_schedule`
-    refuses the rest): per-task calendars only on a network of FS/SS links, and a
-    completed milestone only without recorded actuals.
+    refuses the rest): an FF or SF link only between two tasks on one calendar
+    (the project's, or one per-task calendar; #4639), and a completed milestone
+    only without recorded actuals.
 
     ``no_remaining`` also marks some open tasks with work as having no remaining
     work (``Task.zero_remaining``, ADR-1474), with and without a recorded start or
@@ -3086,8 +3086,7 @@ def test_the_reference_states_the_adr_0132_and_0136_rules() -> None:
     # Late dates never precede early ones (#3963).
     for project in PROGRESS_EXAMPLES:
         for t in reference_schedule(project).tasks.values():
-            if t.late_stated:
-                assert t.late_start_at >= t.start_at and t.late_finish_at >= t.finish_at
+            assert t.late_start_at >= t.start_at and t.late_finish_at >= t.finish_at
 
 
 def test_ff_successor_of_a_non_working_actual_finish() -> None:
@@ -3352,6 +3351,45 @@ def test_rust_engine_matches_reference_with_no_remaining_work(
     assert_matches_reference(rust_engine.schedule(project), project)
 
 
+@pytest.mark.fuzz
+@given(project=progress_projects(modeled=True, no_remaining=True))
+def test_the_reference_states_late_dates_on_every_progress_network(project: RefProject) -> None:
+    """Non-vacuity for #5221 and #5115: with progress inputs, every live milestone and
+    every live task with no remaining work has a shown late start too."""
+    _assert_late_dates_stated(project)
+
+
+def _no_remaining_on_a_task_calendar_by_ff_or_sf(project: RefProject) -> bool:
+    """A live no-remaining task on a per-task calendar at an end of an FF or SF link."""
+    return any(
+        link.kind in ("FF", "SF")
+        and tid in project.task_calendar
+        and project.progress.get(tid, RefProgress()).zero_remaining
+        and not project.progress[tid].complete
+        and project.durations[tid] > 0
+        for link in project.links
+        for tid in (link.pred, link.succ)
+    )
+
+
+@pytest.mark.fuzz
+def test_the_no_remaining_generator_reaches_task_calendars_on_ff_sf_links() -> None:
+    """Non-vacuity for #5115: the ``no_remaining`` draw the reference properties run on
+    puts a no-remaining task on a per-task calendar at an end of an FF or SF link
+    (same-calendar; across two calendars is #4639), so that shape is compared — late
+    dates and floats included — against the reference, not only by monotonicity."""
+    hits = 0
+
+    @settings(max_examples=_ACCEPTANCE_DRAWS, derandomize=True, database=None)
+    @given(project=progress_projects(modeled=True, no_remaining=True))
+    def draw_projects(project: RefProject) -> None:
+        nonlocal hits
+        hits += _no_remaining_on_a_task_calendar_by_ff_or_sf(project)
+
+    draw_projects()
+    assert hits >= _ACCEPTANCE_DRAWS // 50, hits
+
+
 #: A 25-task sparse network is ~4x the cost of a 6-task one per example, so it runs
 #: only under the scheduled ``scheduler:fuzz-deep`` profile (#4671), not the MR gate.
 _DEEP_ONLY = pytest.mark.skipif(
@@ -3439,33 +3477,26 @@ def _expected_row(project: RefProject, ref: RefResult, tid: str) -> dict[str, An
             # Only that case — any other non-working ``shown_at`` must still land on one
             # of the two working-time readings, or an engine regression would hide here.
             readings.append([want.shown_at.isoformat(), False])
-        row_ms: dict[str, Any] = {"milestone_shown": readings}
-        if want.late_stated:
-            # The shown late day and floats (#4275); a completed milestone states
-            # floats only — its late day is its pinned early one, not a shown reading.
-            late: dict[str, Any] = {
-                "total_float_days": want.total_float,
-                "free_float_days": want.free_float,
-            }
-            if want.late_shown_on is not None:
-                late |= {
-                    "late_start": want.late_shown_on.isoformat(),
-                    "late_finish": want.late_shown_on.isoformat(),
-                }
-            row_ms["milestone_late"] = late
-        return row_ms
-    row: dict[str, Any] = {
-        "early_start": want.early_start.isoformat(),
-        "early_finish": want.early_finish.isoformat(),
-    }
-    if want.late_stated:
-        row |= {
-            "late_start": want.late_start.isoformat(),
-            "late_finish": want.late_finish.isoformat(),
+        # The shown late day and floats (#4275, #5221); a completed milestone states
+        # floats only — its late day is its pinned early one, not a shown reading.
+        late: dict[str, Any] = {
             "total_float_days": want.total_float,
             "free_float_days": want.free_float,
         }
-    return row
+        if want.late_shown_on is not None:
+            late |= {
+                "late_start": want.late_shown_on.isoformat(),
+                "late_finish": want.late_shown_on.isoformat(),
+            }
+        return {"milestone_shown": readings, "milestone_late": late}
+    return {
+        "early_start": want.early_start.isoformat(),
+        "early_finish": want.early_finish.isoformat(),
+        "late_start": want.late_start.isoformat(),
+        "late_finish": want.late_finish.isoformat(),
+        "total_float_days": want.total_float,
+        "free_float_days": want.free_float,
+    }
 
 
 def _corpus_case(name: str, project: RefProject) -> dict[str, Any]:
