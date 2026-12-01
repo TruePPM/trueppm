@@ -7,6 +7,8 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
+from django.db import OperationalError
 from django.utils import timezone
 from trueppm_scheduler import InvalidScheduleInput
 
@@ -237,6 +239,40 @@ def test_a_refused_program_pass_marks_every_member_failed_until_a_pass_succeeds(
 
     Dependency.objects.filter(dep_type="SS").update(is_deleted=True)
     recalculate_program_schedule.apply(args=[str(program.pk)])
+
+    for project in (a, b):
+        project.refresh_from_db()
+        assert project.schedule_failed_at is None
+        assert project.recalculated_at is not None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "failure",
+    [SoftTimeLimitExceeded(), OperationalError("canceling statement due to statement timeout")],
+    ids=["soft-time-limit", "retries-exhausted"],
+)
+def test_a_program_pass_that_times_out_or_exhausts_retries_marks_every_member(
+    failure: BaseException,
+) -> None:
+    """#5214: neither path went through the refusal handler, so no member was marked."""
+    program, a, b = _program("none")
+
+    # The lock client is stubbed so the assertion holds without a Valkey on localhost.
+    with (
+        patch("trueppm_api.core.idempotent.valkey.client"),
+        patch("trueppm_api.apps.projects.program_schedule.gather_program_schedule") as gather,
+    ):
+        gather.side_effect = failure
+        recalculate_program_schedule.apply(args=[str(program.pk)])
+
+    for project in (a, b):
+        project.refresh_from_db()
+        assert project.schedule_failed_at is not None
+        assert project.recalculated_at is None
+
+    with patch("trueppm_api.core.idempotent.valkey.client"):
+        recalculate_program_schedule.apply(args=[str(program.pk)])
 
     for project in (a, b):
         project.refresh_from_db()

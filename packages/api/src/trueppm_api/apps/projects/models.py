@@ -1869,10 +1869,9 @@ class Project(VersionedModel):
     # never reads as broken with uncomputed dates (#1053). Not a domain field
     # (excluded from history); updated via bulk .update() to avoid a sync bump.
     recalculated_at = models.DateTimeField(null=True, blank=True)
-    # When the most recent recalculation failed — the engine refused the stored data
-    # (per-project or program pass) or a per-project pass timed out — and null once
-    # one succeeds (#5186). A program-pass timeout and exhausted retries do not set
-    # it yet (#5214). A failed pass
+    # When the most recent recalculation failed — the engine refused the stored data,
+    # a pass (per-project or program) timed out, or a recompute failed with no retry
+    # left to repair it (#5214) — and null once one succeeds (#5186). A failed pass
     # writes no dates and leaves ``recalculated_at`` where it was, so without this
     # the previous dates read as current to everyone who missed the transient
     # ``task_run_failed`` / ``cpm_error`` broadcast. It carries no reason: the

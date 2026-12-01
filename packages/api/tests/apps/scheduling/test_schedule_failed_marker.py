@@ -53,9 +53,9 @@ def runs() -> Iterator[MagicMock]:
         yield mock
 
 
-def _execute(project: Project) -> None:
+def _execute(project: Project, retries: int = 0) -> None:
     task = sched_tasks.recalculate_schedule
-    task.push_request(id="m1")
+    task.push_request(id="m1", retries=retries)
     try:
         with patch("trueppm_api.core.idempotent.valkey.client"):
             task.run(str(project.pk))
@@ -137,3 +137,47 @@ def test_a_time_limit_after_the_results_are_saved_is_not_a_failed_run(
     assert project.recalculated_at is not None
     assert project.schedule_failed_at is None
     dead_letter.assert_not_called()
+
+
+def test_an_exhausted_retry_marks_the_project_but_leaves_the_outbox_row(
+    project: Project, runs: MagicMock
+) -> None:
+    """#5214: a recurring statement timeout has no verdict to retire, so the rows stay
+    DISPATCHED for the orphan sweep, but the project must still read as failed."""
+    from django.db import OperationalError
+
+    from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
+
+    ScheduleRequest.objects.create(project=project, status=ScheduleRequestStatus.DISPATCHED)
+    runs.side_effect = OperationalError("canceling statement due to statement timeout")
+
+    # A retry is still available: Celery re-runs it, so nothing is marked yet.
+    with pytest.raises(OperationalError):
+        _execute(project, retries=0)
+    project.refresh_from_db()
+    assert project.schedule_failed_at is None
+
+    with pytest.raises(OperationalError):
+        _execute(project, retries=sched_tasks.recalculate_schedule.max_retries)
+    project.refresh_from_db()
+    assert project.schedule_failed_at is not None
+    assert ScheduleRequest.objects.filter(
+        project=project, status=ScheduleRequestStatus.DISPATCHED
+    ).exists()
+
+    runs.side_effect = lambda pid, tracker=None, claimed_ids=(): (
+        retire_schedule_requests(claimed_ids) or False
+    )
+    _execute(project)
+    project.refresh_from_db()
+    assert project.schedule_failed_at is None
+
+
+def test_a_non_retriable_unexpected_error_marks_the_project_at_once(
+    project: Project, runs: MagicMock
+) -> None:
+    runs.side_effect = RuntimeError("boom")
+    with pytest.raises(RuntimeError):
+        _execute(project)
+    project.refresh_from_db()
+    assert project.schedule_failed_at is not None
