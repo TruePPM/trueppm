@@ -9601,7 +9601,19 @@ class DependencyViewSet(
         # the serializer's validate(); same-project edges fall back to the model
         # default (accepted, not pending).
         consent = getattr(serializer, "_consent", None)
-        instance = serializer.save(**consent) if consent else serializer.save()
+        # The serializer refuses a live duplicate, but a restore or a concurrent create
+        # can commit the same (predecessor, successor, dep_type) between that check and
+        # this INSERT. The partial unique index then raises; a savepoint keeps the
+        # request's transaction usable so the loser gets a handled 400, not a 500 (#5172).
+        try:
+            with transaction.atomic():
+                instance = serializer.save(**consent) if consent else serializer.save()
+        except IntegrityError as exc:
+            if "unique_dependency" not in str(exc):
+                raise
+            raise DRFValidationError(
+                {"non_field_errors": ["A dependency already links these two tasks."]}
+            ) from exc
         predecessor_pid = str(instance.predecessor.project_id)
         successor_pid = str(instance.successor.project_id)
         project_id = predecessor_pid

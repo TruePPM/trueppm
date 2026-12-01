@@ -14,7 +14,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models, router, transaction
+from django.db import IntegrityError, models, router, transaction
 from django.db.models import Exists, F, OuterRef, Q, QuerySet, Value
 from django.db.models.functions import Lower, Upper
 from django.utils import timezone
@@ -2538,13 +2538,25 @@ def revive_dependency_tombstones(candidates: QuerySet[Dependency], seq: int) -> 
         .distinct("predecessor_id", "successor_id", "dep_type")
         .values("pk")
     )
-    Dependency.objects.filter(pk__in=winners).update(
-        is_deleted=False,
-        server_version=F("server_version") + 1,
-        sync_seq=seq,
-        deleted_version=None,
-        deleted_at=None,
-    )
+    # The ``NOT EXISTS`` above reads a snapshot, so a request creating the same edge can
+    # commit between that read and this UPDATE's index write, and the partial unique
+    # index then refuses the revival (#5172). The savepoint keeps the surrounding
+    # restore alive, and the retry re-reads: the committed live row now excludes that
+    # key, so the restore skips the edge that already exists live instead of failing.
+    for attempt in (1, 2):
+        try:
+            with transaction.atomic():
+                Dependency.objects.filter(pk__in=winners).update(
+                    is_deleted=False,
+                    server_version=F("server_version") + 1,
+                    sync_seq=seq,
+                    deleted_version=None,
+                    deleted_at=None,
+                )
+            return
+        except IntegrityError:
+            if attempt == 2:
+                raise
 
 
 def cascade_project_children_restore(project: Project | uuid.UUID | str) -> None:
