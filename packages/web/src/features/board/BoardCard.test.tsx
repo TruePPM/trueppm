@@ -1129,6 +1129,20 @@ describe('BoardCard', () => {
       expect(scopeActions.onAccept).toHaveBeenCalledTimes(1);
     });
 
+    it('compact: the chip row reserves the accept slot only when the ✓ renders (#4966)', () => {
+      const rowClasses = () =>
+        screen.getByRole('button', { name: /^Backend Implementation, / }).parentElement?.className;
+      const { unmount } = renderCard({ task: pendingTask, scopeActions, density: 'compact' });
+      expect(rowClasses()).toContain('pr-[68px]');
+      unmount();
+      renderCard({
+        task: pendingTask,
+        scopeActions: { ...scopeActions, offline: true },
+        density: 'compact',
+      });
+      expect(rowClasses()).not.toContain('pr-[68px]');
+    });
+
     it('hides the accept ✓ and reject menu item when the user cannot manage scope', () => {
       renderCard({ task: pendingTask, scopeActions: { ...scopeActions, canManage: false } });
       expect(

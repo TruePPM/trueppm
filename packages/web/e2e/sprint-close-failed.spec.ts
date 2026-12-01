@@ -17,6 +17,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { measure } from './fixtures/tap-pad';
 
 const PROJECT_ID = 'e2e-close-failed-0000-0000-0000-000000002992';
 const ROUTE = `/projects/${PROJECT_ID}/sprints`;
@@ -307,6 +308,12 @@ test.describe('Terminal sprint-close failure (#2992)', () => {
 
     const banner = page.getByRole('alert').filter({ hasText: "didn't close" });
     await expect(banner).toBeVisible({ timeout: 15_000 });
+
+    // Measured, not computed from classes (#4966). 1px tolerance: a pad centred
+    // on a half pixel resolves 43 or 44.
+    const pad = await measure(banner.getByRole('button', { name: 'Dismiss close failure' }));
+    expect(pad.width, JSON.stringify(pad)).toBeGreaterThanOrEqual(43);
+    expect(pad.height, JSON.stringify(pad)).toBeGreaterThanOrEqual(43);
 
     // Retry re-opens the close dialog rather than firing a blind second POST —
     // the disposition choices matter as much on the second attempt as the first.

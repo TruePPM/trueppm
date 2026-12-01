@@ -349,10 +349,12 @@ function BacklogCardMenu({
         }}
         // 24px corner action + invisible expander to the 44px touch target
         // (rule 5); already position:absolute, so the pad anchors to the button.
+        // The pad is asymmetric because the card clips anything more than 8px
+        // above the button (measured, #4966).
         className="relative w-6 h-6 flex items-center justify-center rounded-control
           text-neutral-text-secondary hover:text-neutral-text-primary hover:bg-neutral-surface-raised
           focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
-          before:absolute before:inset-[-10px] before:content-['']"
+          before:absolute before:inset-x-[-10px] before:top-[-8px] before:bottom-[-12px] before:content-['']"
       >
         <span aria-hidden="true" className="leading-none">
           ···
