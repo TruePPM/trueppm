@@ -217,6 +217,7 @@ from trueppm_api.apps.projects.schema_migrations import (
     SURFACE_BOARD_SAVED_VIEW,
     current_version,
 )
+from trueppm_api.apps.projects.seed.openapi import SEED_DOCUMENT_REF
 from trueppm_api.apps.projects.serializers import (
     _DEFAULT_COLUMNS,
     TASK_BULK_ORIGIN_SOURCE_KINDS,
@@ -3469,7 +3470,7 @@ class ProjectViewSet(
         summary="Export project as canonical JSON seed (synchronous)",
         responses={
             200: OpenApiResponse(
-                response=OpenApiTypes.OBJECT,
+                response=SEED_DOCUMENT_REF,
                 description=(
                     "A downloadable canonical JSON seed document (ADR-0109) describing this "
                     "single project inside a synthesized single-project program wrapper. "

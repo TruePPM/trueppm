@@ -2651,6 +2651,8 @@ SPECTACULAR_SETTINGS = {
     # post-processor, which must be preserved (drf-spectacular default).
     "POSTPROCESSING_HOOKS": [
         "drf_spectacular.hooks.postprocess_schema_enums",
+        # Before the next hook, so its enum and format passes cover these too (#3706).
+        "trueppm_api.apps.projects.seed.openapi.postprocess_seed_document",
         "trueppm_api.core.openapi.postprocess_openapi",
     ],
     # Serve the Swagger UI / ReDoc assets from the bundled sidecar package (Django

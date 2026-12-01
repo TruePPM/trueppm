@@ -97,6 +97,7 @@ from trueppm_api.apps.projects.models import (
     format_short_id_display,
 )
 from trueppm_api.apps.projects.program_rollup import drift_counts_by_project
+from trueppm_api.apps.projects.seed.openapi import SEED_DOCUMENT_REF
 from trueppm_api.apps.projects.serializers import (
     ExportStartSerializer,
     LoadSampleBodySerializer,
@@ -1789,12 +1790,9 @@ class ProgramViewSet(
         summary="Export the program as a downloadable JSON seed file",
         responses={
             200: OpenApiResponse(
-                # The GET path serves the canonical seed as an application/json
-                # object (attachment), so declare OBJECT — matching the sibling
-                # project export. BINARY declared a string/binary body that the
-                # real JSON response violates under response_schema_conformance
-                # (#2213).
-                response=OpenApiTypes.OBJECT,
+                # The body is a JSON attachment, not BINARY (#2213), and its shape
+                # is the seed schema (#3706).
+                response=SEED_DOCUMENT_REF,
                 description=(
                     "A downloadable canonical JSON seed document describing this program "
                     "and the member projects the caller holds project membership on "
