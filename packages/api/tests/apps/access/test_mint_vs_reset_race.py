@@ -429,6 +429,42 @@ def test_reset_waits_for_an_in_flight_mint_and_sweeps_what_it_wrote(
         )
 
 
+@pytest.mark.parametrize("reset_kind", ["view", "command"])
+def test_ws_ticket_write_that_stalls_past_the_margin_still_precedes_the_cutoff(
+    reset_kind: str, user: Any, project: Project, program: Program, _no_real_ticket_store: Any
+) -> None:
+    """#5176: the reset reads its clock only once the mint's lock is released.
+
+    The ticket mint holds the profile lock, the reset parks behind it, and the
+    ticket's Valkey write then stalls for longer than the clock-skew margin. A reset
+    that read its clock before blocking stored a cutoff the ticket postdates, so the
+    handshake accepted a ticket minted with a pre-reset access token. The margin is
+    shrunk so the stall stays short; the ordering, not the margin, is under test.
+
+    Negative control: reading the clock before ``lock_profile_and_read_cutoff`` in
+    ``mark_credentials_revoked`` turns both cases red.
+    """
+    stall = 0.4
+    issued_at: list[float] = _no_real_ticket_store.issued_at
+
+    def _stalled_issue(user_id: str) -> str:
+        time.sleep(stall)
+        issued_at.append(time.time())
+        return "race-ticket"
+
+    _no_real_ticket_store.side_effect = _stalled_issue
+    mint = next(m for m in _MINTS if m.id == "ws-ticket")
+    with patch("trueppm_api.core.credential_cutoff.CLOCK_SKEW_MARGIN", timedelta(milliseconds=100)):
+        out = _mint_first(mint, reset_kind, _post(mint, project, program), user)
+    assert out["resp"].status_code == 200, out["resp"].data
+    (issued,) = issued_at
+    cutoff = UserProfile.objects.get(user=user).credentials_revoked_at
+    assert cutoff is not None
+    assert issued_before_cutoff(issued, cutoff, whole_seconds=False), (
+        f"ticket issued {issued - cutoff.timestamp():.3f}s after the cutoff"
+    )
+
+
 _SWEPT = [m for m in _MINTS if m.live is not None]
 
 
