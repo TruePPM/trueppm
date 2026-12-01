@@ -65,6 +65,10 @@ What is compared:
 | `scheduled_start`, `critical_path`, `driving_edges` | Not compared |
 | Monte Carlo | Not compared. Only the Python engine runs it; the Rust engine is deterministic CPM only |
 
+"Compared" is not "agrees on every network": the seeded corpus agrees, and known
+engine/reference disagreements on milestone late dates and floats, found outside
+it, are open in #5227, #5221 and #5229.
+
 The reference also models progress (ADR-0132, ADR-0136; #4633): remaining
 duration, the data-date and SNET floors, a verbatim `actual_start` as a floor,
 SS/SF links measured from the recorded or derived start (ADR-0132 §2a), completed
