@@ -1289,6 +1289,12 @@ export interface DragCascadeSummary {
    * or null when it cannot be stated (no subgraph for this gesture).
    */
   finishDeltaDays: number | null;
+  /**
+   * The gesture's own task's previewed start from the last worker result — where
+   * the server will place it, which differs from the drop when the drop is held
+   * at its predecessors' floor (#5194). Null/absent when the worker did not report it.
+   */
+  draggedStart?: string | null;
 }
 
 /** Drag state machine phases */

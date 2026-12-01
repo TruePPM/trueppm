@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useRescheduleTask } from '@/hooks/useTaskMutations';
 import { useUpdateProject } from '@/hooks/useProjectMutations';
 import { useScheduleStore } from '@/stores/scheduleStore';
+import { useDragStore } from '@/stores/dragStore';
 import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
 import { isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
 import { isDemoReadOnlySync } from '@/hooks/useDemoMode';
@@ -353,7 +354,7 @@ export function useScheduleCommit({
       // as a one-day move (#4079).
       const newStartIso = dragDropStartIso(left, task, scales);
       if (newStartIso === task.start) return; // No net move — skip popover.
-      const proposed = computeRescheduleResize(
+      let proposed = computeRescheduleResize(
         newStartIso,
         task.duration,
         resolveWorkingDayPredicate(calendarRef.current, workingDaysMaskRef.current),
@@ -361,6 +362,19 @@ export function useScheduleCommit({
       // A drop on the non-working days just before the bar snaps back onto its
       // own start — no net move after all.
       if (proposed.newStart === task.start) return;
+      // A drop earlier than the network allows is held at the start the worker
+      // computed for this gesture (the floor), so the pending bar and the popover
+      // show what the server will do, not the raw drop (#5194).
+      const cascade = useDragStore.getState().cascade;
+      const heldStart =
+        cascade && cascade.taskId === id && !task.isMilestone ? cascade.draggedStart : null;
+      if (heldStart && heldStart !== proposed.newStart) {
+        proposed = computeRescheduleResize(
+          heldStart,
+          task.duration,
+          resolveWorkingDayPredicate(calendarRef.current, workingDaysMaskRef.current),
+        );
+      }
       // Move the bar visually so the user sees where the change will land. A
       // dropped milestone becomes floor-held by its new SNET — the start of the
       // day, where the pointer let go — as the confirmed write will draw it (#4079).

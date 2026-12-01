@@ -174,7 +174,9 @@ function emitResult(
   // count every task that moves, not just the ten the overlay paints (#4314).
   let movedCount = 0;
   let maxFinish: string | null = null;
+  let draggedStart: string | null = null;
   for (const r of results) {
+    if (r.taskId === taskId) draggedStart = r.earlyStart;
     if (r.taskId !== taskId && r.deltaDays !== 0) movedCount += 1;
     if (maxFinish === null || r.earlyFinish > maxFinish) maxFinish = r.earlyFinish;
   }
@@ -188,6 +190,7 @@ function emitResult(
     overflowCount,
     movedCount,
     maxFinish,
+    draggedStart,
   };
 
   self.postMessage(response);

@@ -5,6 +5,7 @@ import { createRef, type ReactNode, type MutableRefObject } from 'react';
 import { createElement } from 'react';
 import { useScheduleCommit } from './useScheduleCommit';
 import { useScheduleStore } from '@/stores/scheduleStore';
+import { useDragStore } from '@/stores/dragStore';
 import { GanttEngineStub } from './engine';
 import type { GanttEngine, GanttEngineEventMap, GanttScaleData } from './engine';
 import type { Task, ApiSprint } from '@/types';
@@ -273,6 +274,34 @@ describe('useScheduleCommit', () => {
     expect(engine.updateTaskCalls[0]?.id).toBe('t1');
     expect(engine.updateTaskCalls[0]?.patch.start).toBe('2026-02-02');
     expect(typeof engine.updateTaskCalls[0]?.patch.finish).toBe('string');
+  });
+
+  describe('drop earlier than the network allows (#5194)', () => {
+    afterEach(() => useDragStore.setState({ cascade: null }));
+
+    it('holds the pending bar and the popover at the worker floor, not the raw drop', () => {
+      const engine = new ControllableEngine();
+      const { result } = renderCommit(engine);
+      // The worker held the drag root at its predecessors' floor, 2026-01-08.
+      useDragStore.setState({
+        cascade: { taskId: 't1', movedCount: 0, finishDeltaDays: 0, draggedStart: '2026-01-08' },
+      });
+      // Day 3 → Sun 2026-01-04, snapped to Mon 01-05: the raw drop, left of the floor.
+      act(() => engine.emit('drag-task-end', { id: 't1', left: 3, cancelled: false }));
+      expect(result.current.state!.newStart).toBe('2026-01-08');
+      expect(result.current.state!.action).toMatchObject({ newStartIso: '2026-01-08' });
+      expect(engine.updateTaskCalls[0]?.patch.start).toBe('2026-01-08');
+    });
+
+    it('ignores a cascade summary left by another task', () => {
+      const engine = new ControllableEngine();
+      const { result } = renderCommit(engine);
+      useDragStore.setState({
+        cascade: { taskId: 'other', movedCount: 0, finishDeltaDays: 0, draggedStart: '2026-01-08' },
+      });
+      act(() => engine.emit('drag-task-end', { id: 't1', left: 3, cancelled: false }));
+      expect(result.current.state!.newStart).toBe('2026-01-05');
+    });
   });
 
   describe('milestone drag (#4079)', () => {

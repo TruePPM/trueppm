@@ -164,6 +164,12 @@ describe('runCpmForwardPass — completed-no-actuals data-date cap (#4539, #5045
     expect(a?.earlyStart).toBe('2025-01-20');
   });
 
+  it('previews a drop before the project start at the project start, as the server lays it out', () => {
+    const a = run('2024-12-30', '2025-01-15', '2025-01-06');
+    expect(a?.earlyStart).toBe('2025-01-06');
+    expect(a?.earlyFinish).toBe('2025-01-08');
+  });
+
   it('caps nothing without a project start, which the gate needs', () => {
     expect(run('2025-01-20', '2025-01-15', null)?.earlyStart).toBe('2025-01-20');
   });

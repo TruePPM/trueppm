@@ -334,7 +334,7 @@ The cascade line lands in 0.5. In 0.4 the popover states only the dragged task's
 
 ### Dropping a task earlier than its predecessors allow
 
-The date you drop a task on is saved as its **start-no-earlier-than** date, not as a fixed start. The server still waits for the task's predecessors, so a task dropped earlier than they allow stays where the network puts it, and nothing downstream moves. The drag preview shows the same result: the bar stops at the earliest start its predecessors allow instead of following the pointer further left. A completed task is the exception: its predecessors no longer hold it, so it moves to the date you drop it on.
+The date you drop a task on is saved as its **start-no-earlier-than** date, not as a fixed start. The server still waits for the task's predecessors, so a task dropped earlier than they allow stays where the network puts it, and nothing downstream moves. The drag preview shows the same result: the preview bar stops at the earliest start its predecessors allow, although the drag shadow still follows the pointer further left. After you release, the pending bar and the confirmation popover show that held start. A completed task is the exception: its predecessors no longer hold it. A completed task with recorded actual dates is pinned and does not move, and one with no actual dates moves to the date you drop it on, but not past the project's data date.
 
 ### Resizing a task, and why the bar sometimes doesn't move
 

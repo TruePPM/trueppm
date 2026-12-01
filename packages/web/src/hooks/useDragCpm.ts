@@ -201,6 +201,7 @@ export function useDragCpm({
                 msg.draggedTaskId,
                 msg.maxFinish ?? null,
               ),
+              draggedStart: msg.draggedStart ?? null,
             },
       );
 

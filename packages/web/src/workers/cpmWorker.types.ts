@@ -303,4 +303,10 @@ export interface ResultMessage {
   movedCount?: number;
   /** Latest `earlyFinish` across the whole uncapped subgraph, ISO. */
   maxFinish?: string | null;
+  /**
+   * The gesture's own task's previewed `earlyStart`, read off the uncapped results.
+   * It is the start the server will lay the task at, so a drop earlier than the
+   * network allows reports the held start, not the drop (#5194).
+   */
+  draggedStart?: string | null;
 }

@@ -815,7 +815,13 @@ function applyDrag(
 
   // The drop replaces this task's planned_start, so the span floor is the drop
   // itself — not the stale span the task arrived with.
-  setEarlyWindow(dragged, earlyStartMs, plannedStartMs);
+  // The server lays a task out from max(project start, SNET) (`forward.py`), so a
+  // completed task dropped before the project start previews at the project
+  // start, not at the drop. Scoped to the completed task the cap covers (#5045).
+  if (dragged.isComplete && dragged.instantMs === null && projectStart) {
+    earlyStartMs = Math.max(earlyStartMs, nextWorkingDay(toMs(projectStart)));
+  }
+  setEarlyWindow(dragged, earlyStartMs, Math.max(plannedStartMs, earlyStartMs));
   if (dragged.instantMs !== null) {
     // A dropped milestone is held by its new SNET: the start of that day.
     dragged.instantMs = earlyStartMs;
@@ -837,7 +843,7 @@ function applyDrag(
  * keeps the dates the server already capped. A completed milestone is left out:
  * the server reads its instant through the separate closed-milestone rules
  * (#4433), which this preview does not model, so it previews uncapped until the
- * server reconciles.
+ * server reconciles (TODO(#5232)).
  */
 function completedNoActualsCap(
   task: TaskState,
