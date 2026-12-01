@@ -530,6 +530,7 @@ def program_project_rows(
     accessible_project_ids: Collection[Any],
     exclude_project_ids: Collection[Any] | None = None,
     schedule_bands: dict[Any, str] | None = None,
+    slip_ordered: bool = True,
 ) -> list[dict[str, Any]]:
     """One row per contributing project for the program overview (#4799).
 
@@ -548,7 +549,9 @@ def program_project_rows(
     status update narrative in particular is readable only by project members.
 
     Sorted by slip: the largest ``p80_delta_vs_commitment_days`` first, then the rows
-    with no delta, then by name. Cost: one forecast cache round trip and at most one
+    with no delta, then by name. ``slip_ordered=False`` sorts by name
+    alone: for a caller who may not read Baselines the order itself would encode the
+    withheld commitment delta (#5201). Cost: one forecast cache round trip and at most one
     DISTINCT ON run query, one SPI query, one DISTINCT ON status-update query, plus
     the commitment read per accessible project (its active baseline, and its calendar
     only when a delta is measured).
@@ -655,7 +658,10 @@ def program_project_rows(
         delta = row["p80_delta_vs_commitment_days"]
         return (0 if delta is not None else 1, -(delta or 0), row["name"].lower())
 
-    rows.sort(key=slip_key)
+    if slip_ordered:
+        rows.sort(key=slip_key)
+    else:
+        rows.sort(key=lambda row: (row["name"].lower(), str(row["id"])))
     return rows
 
 

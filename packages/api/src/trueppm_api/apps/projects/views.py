@@ -17389,6 +17389,8 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
         "capacity": {"resources": ("members",)},
         "commitment_status": {"dependencies": ("at_risk[].cause", "at_risk[].derivation_ref")},
+        # Ids of predecessors outside the sprint are Dependencies data on a Schedule read.
+        "reforecast_preview": {"dependencies": ("unmodeled_predecessor_ids",)},
     }
     serializer_class = SprintSerializer
     filter_backends = [filters.OrderingFilter]
@@ -18379,7 +18381,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         if not can_read_signal(request, sprint.project_id, "velocity"):
             payload["velocity_low"] = None
             payload["velocity_high"] = None
-        return Response(ReforecastPreviewSerializer(payload).data, status=status.HTTP_200_OK)
+        data = ReforecastPreviewSerializer(payload).data
+        apply_agent_strips(data, request, self.agent_strips["reforecast_preview"])
+        return Response(data, status=status.HTTP_200_OK)
 
     def _bulk_scope_change(self, request: Request, pk: str | None, *, accept: bool) -> Response:
         """Shared body for the bulk accept/reject scope-change actions (ADR-0102 §5).

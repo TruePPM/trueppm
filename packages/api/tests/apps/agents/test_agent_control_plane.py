@@ -1091,7 +1091,6 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "ProgramViewSet.list": "program rows",
     "ProgramViewSet.retrieve": "program row",
     "ProgramViewSet.mention_reach": "who an @mention would notify",
-    "ProgramViewSet.projects": "member project directory rows",
     "ProgramViewSet.risk_policy": "risk policy configuration",
     "ProgramViewSet.rollup_config": "KPI configuration, not values",
     "ProgramViewSet.task_search": "task id/name picker for the dependency dialog",
@@ -1141,7 +1140,6 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "SprintViewSet.outcome": "sprint outcome counts",
     "SprintViewSet.pulse": "sprint pulse counts",
     "SprintViewSet.pulse_trend": "sprint pulse series",
-    "SprintViewSet.reforecast_preview": "sprint finish reforecast from velocity",
     "SprintViewSet.retrieve": "one sprint row",
     "SprintViewSet.retro": "retrospective notes",
     "SprintViewSet.retro_board": "retrospective board cards",
@@ -1643,6 +1641,8 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
     return {
         "ProgramViewSet.rollup": f"/api/v1/programs/{prog}/rollup/",
         "ProgramViewSet.schedule": f"/api/v1/programs/{prog}/schedule/",
+        "ProgramViewSet.projects": f"/api/v1/programs/{prog}/projects/",
+        "SprintViewSet.reforecast_preview": f"/api/v1/sprints/{w['sprint'].id}/reforecast-preview/",
         "ProjectViewSet.list": "/api/v1/projects/",
         "ProjectViewSet.retrieve": f"/api/v1/projects/{pid}/",
         "TaskViewSet.list": f"/api/v1/tasks/?project={pid}",
@@ -1732,12 +1732,7 @@ _BODY_SCAN_REVIEWED: dict[str, str] = {
 
 #: Matches that are other-area data still served, each reported for a decision. Listed
 #: so the scan stays armed for every other key; remove an entry when its view strips it.
-_BODY_SCAN_RESIDUAL: dict[str, str] = {
-    "ProgramViewSet.projects:baseline_count": "count of a project's baselines (Baselines) (#5201)",
-    "SprintViewSet.reforecast_preview:unmodeled_predecessor_ids": (
-        "ids of predecessors outside the sprint (Dependencies) (#5201)"
-    ),
-}
+_BODY_SCAN_RESIDUAL: dict[str, str] = {}
 
 #: Each is a Schedule-area view whose read did not return 200 in the fixture world, so
 #: its body is not scanned; a new unscanned view must be reviewed and added here.

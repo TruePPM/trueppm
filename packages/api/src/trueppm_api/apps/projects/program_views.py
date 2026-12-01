@@ -903,6 +903,8 @@ class ProgramViewSet(
         # The merged graph's leaf-level edges are Dependencies data. Tasks, the
         # program-true dates and the critical path stay.
         "schedule": {"dependencies": ("links", "cross_project_edge_count")},
+        # The project count of baselines is Baselines data on a Schedule-area directory row.
+        "projects": {"baselines": ("baseline_count",)},
     }
     agent_action_areas: ClassVar[dict[str, str | tuple[str, ...]]] = {
         "resource_contention": "resources",
@@ -3261,9 +3263,12 @@ class ProgramViewSet(
         # to this serializer and that branch starts costing a membership query per
         # request — and the two overridden getters are what keep the per-ROW cost at
         # zero. See the query-count test before changing either.
-        return Response(
-            ProgramProjectRowSerializer(project_rows, many=True, context={"request": request}).data
-        )
+        rows_data = ProgramProjectRowSerializer(
+            project_rows, many=True, context={"request": request}
+        ).data
+        for row_data in rows_data:
+            apply_agent_strips(row_data, request, self.agent_strips["projects"])
+        return Response(rows_data)
 
     @extend_schema(
         summary="Get the program-scoped integrations summary",
@@ -3497,6 +3502,9 @@ class ProgramViewSet(
             accessible_project_ids=accessible,
             exclude_project_ids=excluded,
             schedule_bands=schedule_bands,
+            # Row order follows baseline slip; an agent without Baselines read gets a
+            # stable name order so the ranking cannot be read off the rows (#5201).
+            slip_ordered=not agent_lacks_read(request, "baselines"),
         )
         # The lead figure is served whether or not the KPI is enabled; reuse the KPI's
         # entry when it is (same project set) rather than reading the forecasts twice.
