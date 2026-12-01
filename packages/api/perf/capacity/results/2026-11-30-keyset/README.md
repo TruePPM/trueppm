@@ -55,12 +55,24 @@ Fresh database per size:
 | 8,000 | 5.4 s (4.9–5.5) | 364 / 324 / 347 ms | 27.7 s | 149 / 414 / 634 ms |
 | 16,000 | 14.3 s (13.9–15.9) | 446 / 473 / 468 ms | 115 s | 225 / 1,141 / 2,086 ms |
 | 32,000 | 30.0 s (22.9–53.2) | 609 / 345 / 363 ms | 560 s | 186 / 1,837 / 4,691 ms |
-| 100,000 | 179 s (138.8–238.0) | 983 / 835 / 911 ms | not walked (~1.5–2 h estimated, see below) | 408 / 8,005 / 30,520 ms |
+| 100,000 | 179 s (138.8–238.0) | 983 / 835 / 911 ms | not walked (~2–4 h estimated, see below) | 408 / 8,005 / 30,520 ms |
 
 The 100,000-task page-number walk is an estimate. Pages times the mean of the first
-and last page (the 2026-09-16 method, 15.5 s per page) gives ~2 h, about 40 times the
-keyset walk. The measured middle page took 8.0 s, about half that, and weighting it in
-points to ~1.5 h, about 30 times. Quote it as ~30–40 times.
+and last page (the 2026-09-16 method, 15.5 s per page, 500 pages) gives 2.1 h. In this
+run that method came out **below** the measured walk at every size where both exist:
+15.7 s against 27.7 s at 8,000 (43% low), 92 s against 115 s at 16,000 (20% low), and
+390 s against 560 s at 32,000 (30% low). So the estimate is more likely low than high;
+correcting 2.1 h by the 20% and 43% misses gives 2.7 h and 3.8 h. Quote it as ~2–4 h,
+roughly 30–75 times the keyset walk (2.1 h against the slowest 238 s keyset walk is 32
+times; 3.8 h against the 179 s median is 76 times).
+
+Every walk here is serial — one page after another. The 0.4 Schedule fetched four
+page-number pages at once (`SCHEDULE_FETCH_CONCURRENCY = 4` in
+`packages/web/src/hooks/useScheduleTasks.ts` at `v0.4.0`), so it opened sooner than its
+serial walk: 3.4 s for one user at 8,000 tasks on 2026-09-16, against 6.8–8.4 s for the
+serial walk on the same host. The 0.5 keyset walk is serial by construction. The ratios
+above therefore compare serial walks; they overstate how much sooner the Schedule opens,
+and the four-at-a-time walk was not re-run here.
 
 A keyset page is 500 rows and a page-number page 200, so compare walks, not single
 pages. What the keyset pages show is their **shape**: the last page costs what the
