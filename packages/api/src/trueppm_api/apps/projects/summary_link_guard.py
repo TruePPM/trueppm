@@ -513,12 +513,53 @@ def _feed_graph(
     return [e for e in edges if e[0] in included and e[1] in included], children_map
 
 
-def _load_feed(project_id: Any) -> tuple[dict[str, _FeedRow], dict[str, str], list[TypedPair]]:
-    """The project's rows, ``{wbs_path: id}`` and live same-project edges, as stored.
+def _cross_project_barred(project_id: Any) -> frozenset[str]:
+    """Ids of this project's tasks that a cross-project link forbids to be summaries.
+
+    An FF or SF link from another project into the task, or an SS or SF link from it
+    to another project. The single-project graph never holds these edges, but the
+    program schedule expands them through the same summary rule and refuses them, so
+    a task holding one must not become a summary (#5046).
+    """
+    from trueppm_api.apps.projects.models import Dependency
+
+    # ``pending_acceptance`` links are counted on purpose: one is inert today, but
+    # accepting it later makes it live with no structural write left to guard.
+    barred: set[str] = set()
+    for pred_id, succ_id, dep_type, pred_project, succ_project in Dependency.live.filter(
+        Q(predecessor__project_id=project_id, dep_type__in=sorted(SUMMARY_FORBIDDEN_LINK_TYPES))
+        | Q(
+            successor__project_id=project_id,
+            dep_type__in=sorted(SUMMARY_FORBIDDEN_INBOUND_LINK_TYPES),
+        )
+    ).values_list(
+        "predecessor_id",
+        "successor_id",
+        "dep_type",
+        "predecessor__project_id",
+        "successor__project_id",
+    ):
+        if pred_project == succ_project:
+            continue
+        if str(pred_project) == str(project_id) and dep_type in SUMMARY_FORBIDDEN_LINK_TYPES:
+            barred.add(str(pred_id))
+        if (
+            str(succ_project) == str(project_id)
+            and dep_type in SUMMARY_FORBIDDEN_INBOUND_LINK_TYPES
+        ):
+            barred.add(str(succ_id))
+    return frozenset(barred)
+
+
+def _load_feed(
+    project_id: Any,
+) -> tuple[dict[str, _FeedRow], dict[str, str], list[TypedPair], frozenset[str]]:
+    """The project's rows, ``{wbs_path: id}``, same-project edges and barred ids.
 
     Rows carry their parent resolved by path, which is the parenthood the CPM's own
-    children map reads. Returns no rows when the project has no dependencies: a
-    graph without edges cannot fail the recalculation, so the row read is skipped.
+    children map reads. Returns no rows when the project has no dependencies and no
+    cross-project link that could be violated: such a graph cannot fail the
+    recalculation, so the row read is skipped.
     """
     from trueppm_api.apps.projects.models import Dependency, Task
 
@@ -528,10 +569,11 @@ def _load_feed(project_id: Any) -> tuple[dict[str, _FeedRow], dict[str, str], li
             "predecessor_id", "successor_id", "dep_type"
         )
     ]
+    barred = _cross_project_barred(project_id)
     rows: dict[str, _FeedRow] = {}
     by_path: dict[str, str] = {}
-    if not edges:
-        return rows, by_path, edges
+    if not edges and not barred:
+        return rows, by_path, edges, barred
     for pk, path, status, task_type, is_recurring, is_subtask, name in Task.objects.filter(
         project_id=project_id, is_deleted=False
     ).values_list("id", "wbs_path", "status", "type", "is_recurring", "is_subtask", "name"):
@@ -549,7 +591,7 @@ def _load_feed(project_id: Any) -> tuple[dict[str, _FeedRow], dict[str, str], li
     for feed_row in rows.values():
         if feed_row.path and "." in feed_row.path:
             feed_row.parent = by_path.get(feed_row.path.rpartition(".")[0])
-    return rows, by_path, edges
+    return rows, by_path, edges, barred
 
 
 _FeedGraph = tuple[list[TypedPair], dict[str, list[str]]]
@@ -560,12 +602,34 @@ def _both_views(rows: dict[str, _FeedRow], edges: list[TypedPair]) -> tuple[_Fee
     return _feed_graph(rows, edges, rolled_up=False), _feed_graph(rows, edges, rolled_up=True)
 
 
+def newly_barred_summaries(
+    before: tuple[_FeedGraph, _FeedGraph],
+    after: tuple[_FeedGraph, _FeedGraph],
+    barred: frozenset[str],
+) -> list[str]:
+    """Barred tasks (see :func:`_cross_project_barred`) that a write turns into summaries.
+
+    Compared view by view; the first view with any answers, sorted by id.
+    """
+    for (_, children_before), (_, children_after) in zip(before, after, strict=True):
+        newly = sorted((children_after.keys() - children_before.keys()) & barred)
+        if newly:
+            return newly
+    return []
+
+
 def _transition_block(
     before: tuple[_FeedGraph, _FeedGraph],
     after: tuple[_FeedGraph, _FeedGraph],
     names: Mapping[str, str],
+    barred: frozenset[str],
 ) -> SummaryStartLinkBlock | None:
-    """Ask the engine about ``after`` against ``before`` in both views; render a refusal."""
+    """Ask the engine about ``after`` against ``before`` in both views; render a refusal.
+
+    ``barred`` (see :func:`_cross_project_barred`) covers the links the
+    single-project graph cannot hold: a refusal is returned when the write makes one
+    of those tasks a summary that was not one before.
+    """
     from trueppm_scheduler import CyclicDependencyError, InvalidScheduleInput
 
     from trueppm_api.apps.scheduling.graph_guard import InfeasibleGraphError
@@ -588,6 +652,19 @@ def _transition_block(
             detail=(
                 "This change would leave a schedule that cannot be recalculated: "
                 f"{message} Nothing was changed."
+            ),
+            code=UNSCHEDULABLE_CHANGE_CODE,
+        )
+    newly = newly_barred_summaries(before, after, barred)
+    if newly:
+        return SummaryStartLinkBlock(
+            detail=(
+                "This change would leave a schedule that cannot be recalculated: "
+                f"“{printable_label(names[newly[0]])}” would become a summary task, "
+                "and it has a link with a task in another project that a summary "
+                "cannot have (Finish-to-Finish or Start-to-Finish into it, or "
+                "Start-to-Start or Start-to-Finish from it). Change that link to "
+                "Finish-to-Start, or delete it, first. Nothing was changed."
             ),
             code=UNSCHEDULABLE_CHANGE_CODE,
         )
@@ -618,8 +695,9 @@ def recalc_transition_block(
     specific body for the cases they cover.
 
     Args:
-        project_id: The project being written. Same-project edges only, as the
-            single-project recalculation reads them.
+        project_id: The project being written. The engine check reads same-project
+            edges, as the single-project recalculation does; a cross-project link is
+            checked only against tasks the write turns into summaries.
         reparent: ``{task_id: new_parent_wbs_path}`` — each task moves, with its
             subtree, under the task at that path (``""`` for the root). Paths are the
             pre-write ones, so a caller states the move before it writes anything.
@@ -634,13 +712,13 @@ def recalc_transition_block(
             children" (#5046).
 
     Differential: a project whose recalculation already fails is not refused, so the
-    edits that repair it stay possible. Two queries; a project with no dependencies
-    returns after one.
+    edits that repair it stay possible. Three queries; a project with no
+    dependencies returns after two.
     """
     from trueppm_api.apps.projects.models import TaskStatus, TaskType
 
-    rows, by_path, edges = _load_feed(project_id)
-    if not edges:
+    rows, by_path, edges, barred = _load_feed(project_id)
+    if not edges and not barred:
         return None
     before = _both_views(rows, edges)
 
@@ -671,7 +749,7 @@ def recalc_transition_block(
         )
 
     return _transition_block(
-        before, _both_views(rows, edges), {tid: row.name for tid, row in rows.items()}
+        before, _both_views(rows, edges), {tid: row.name for tid, row in rows.items()}, barred
     )
 
 
@@ -680,6 +758,8 @@ class RecalcState:
     """A project's recalculation graph captured before a write :func:`recalc_state_block` checks."""
 
     views: tuple[_FeedGraph, _FeedGraph]
+    #: :func:`_cross_project_barred` at capture time.
+    barred: frozenset[str] = frozenset()
 
 
 def capture_recalc_state(project_id: Any) -> RecalcState:
@@ -687,20 +767,20 @@ def capture_recalc_state(project_id: Any) -> RecalcState:
 
     For a write too broad to state up front — a trash restore revives a subtree and
     the links touching it at once. Take the snapshot inside the write's transaction,
-    write, then call :func:`recalc_state_block` and roll back on a refusal. Two queries.
+    write, then call :func:`recalc_state_block` and roll back on a refusal. Three
+    queries.
     """
-    rows, _, edges = _load_feed(project_id)
-    return RecalcState(views=_both_views(rows, edges))
+    rows, _, edges, barred = _load_feed(project_id)
+    return RecalcState(views=_both_views(rows, edges), barred=barred)
 
 
 def recalc_state_block(project_id: Any, before: RecalcState) -> SummaryStartLinkBlock | None:
     """:func:`recalc_transition_block` for a write already applied, against ``before``."""
-    rows, _, edges = _load_feed(project_id)
-    if not edges:
+    rows, _, edges, barred = _load_feed(project_id)
+    if not edges and not barred:
         return None
-    return _transition_block(
-        before.views, _both_views(rows, edges), {tid: row.name for tid, row in rows.items()}
-    )
+    names = {tid: row.name for tid, row in rows.items()}
+    return _transition_block(before.views, _both_views(rows, edges), names, barred)
 
 
 class UnschedulableChange(APIException):

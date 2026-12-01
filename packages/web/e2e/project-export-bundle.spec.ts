@@ -10,6 +10,12 @@ import { setupCatchAll } from './fixtures/api-mocks';
  * are mocked via page.route() so no running backend is required.
  */
 
+const SEED_DOC = {
+  schema_version: '1.0',
+  program: { slug: 'apollo', name: 'Apollo', methodology: 'HYBRID' },
+  projects: [{ slug: 'apollo', name: 'Apollo', methodology: 'HYBRID' }],
+};
+
 const ME_ID = 'user-alice';
 const PROJECT_ID = 'e2e-export-00000000-0000-0000-0000-000000001266';
 const JOB_ID = 'job-00000000-0000-0000-0000-000000001266';
@@ -128,7 +134,7 @@ async function setup(page: Page, jobStatus: 'success' | 'failed', opts: SetupOpt
       });
       return;
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: pj({ ok: true }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: pj(SEED_DOC) });
   });
 
   // Poll + download (registered AFTER the export/ route so it wins for jobs URLs).

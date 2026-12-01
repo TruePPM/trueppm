@@ -11,6 +11,12 @@ import { setupCatchAll } from './fixtures/api-mocks';
  * is required.
  */
 
+const SEED_DOC = {
+  schema_version: '1.0',
+  program: { slug: 'apollo', name: 'Apollo', methodology: 'HYBRID' },
+  projects: [{ slug: 'apollo', name: 'Apollo', methodology: 'HYBRID' }],
+};
+
 const ME_ID = 'user-alice';
 const PROGRAM_ID = 'e2e-progexport-00000000-0000-0000-0000-000000001958';
 const JOB_ID = 'job-00000000-0000-0000-0000-000000001958';
@@ -123,7 +129,7 @@ async function setup(page: Page, jobStatus: 'success' | 'failed') {
       });
       return;
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: pj({ ok: true }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: pj(SEED_DOC) });
   });
 
   // Poll + download (registered AFTER the export/ route so it wins for jobs URLs).

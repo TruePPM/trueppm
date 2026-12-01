@@ -406,7 +406,7 @@ Each webhook reports its own delivery health:
 |---|---|
 | `consecutive_failures` | Terminal failures since the last success. Any success resets it to `0`. |
 | `last_failure_at`, `last_failure_reason` | When the most recent terminal failure happened, and why. |
-| `disabled_at`, `disabled_reason` | Set when the automatic guard deactivated the subscription, **or** when a security sweep revoked the credentials of its registrant, or of anyone who has ever set its URL or secret (see [Containment](#containment) below). A webhook an admin paused by hand has `disabled_at: null`. |
+| `disabled_at`, `disabled_reason` | Set when the automatic guard deactivated the subscription, **or** when a security sweep revoked the credentials of its registrant, or of anyone who has ever set its URL or secret (see [Containment](#containment) below), **or** when upgrading to 0.5 finds the webhook stored with no signing secret (set a new secret, then re-enable it). A webhook an admin paused by hand has `disabled_at: null`. |
 
 All five are read-only. To resume deliveries, fix the receiver and re-enable the
 webhook — `PATCH {"is_active": true}` clears the failure record in the same write,

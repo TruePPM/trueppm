@@ -23,6 +23,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -33,6 +34,7 @@ from trueppm_api.apps.scheduling.models import FailedTask, FailedTaskStatus
 from trueppm_api.apps.webhooks import tasks as wh_tasks
 from trueppm_api.apps.webhooks.backfill import (
     encrypt_webhook_secrets,
+    repair_empty_webhook_secrets,
     reverse_encrypt_webhook_secrets,
 )
 from trueppm_api.apps.webhooks.models import (
@@ -188,6 +190,10 @@ class _FakeManager:
         return iter(list(self.rows.values()))
 
     def filter(self, **kwargs: Any) -> Any:
+        if "secret_ciphertext" in kwargs:
+            wanted = kwargs["secret_ciphertext"]
+            pks = [r.pk for r in self.rows.values() if r.secret_ciphertext == wanted]
+            return MagicMock(values_list=lambda *a, **k: pks)
         row = self.rows[kwargs["pk"]]
 
         class _Filtered:
@@ -252,6 +258,20 @@ def test_migration_backfill_reverse_skips_an_undecryptable_row() -> None:
     rows = {1: _FakeRow(1, "", secret_ciphertext=b"not-a-fernet-token")}
     reverse_encrypt_webhook_secrets(_FakeApps(rows), None)
     assert rows[1].secret == ""
+
+
+def test_repair_replaces_only_empty_secrets_and_deactivates_those_rows() -> None:
+    """The pre-constraint repair leaves a usable, disabled subscription (#2935)."""
+    rows = {1: _FakeRow(1, ""), 2: _FakeRow(2, "", secret_ciphertext=b"kept")}
+
+    repair_empty_webhook_secrets(_FakeApps(rows), None)
+
+    assert decrypt_secret(rows[1].secret_ciphertext)
+    assert rows[1].is_active is False
+    assert rows[1].disabled_at is not None
+    assert "secret" in rows[1].disabled_reason
+    assert rows[2].secret_ciphertext == b"kept"
+    assert not hasattr(rows[2], "is_active")
 
 
 # ---------------------------------------------------------------------------
@@ -390,23 +410,33 @@ def test_no_standalone_timestamp_header_is_sent(webhook: Webhook) -> None:
     assert captured[0].get_header("X-trueppm-timestamp") is None
 
 
+@pytest.mark.django_db
+def test_database_refuses_an_empty_secret(webhook: Webhook) -> None:
+    """``webhook_secret_present`` holds for writers that skip the serializer (#2935)."""
+    with pytest.raises(IntegrityError, match="webhook_secret_present"), transaction.atomic():
+        Webhook.objects.filter(pk=webhook.pk).update(secret_ciphertext=b"")
+    with pytest.raises(IntegrityError, match="webhook_secret_present"), transaction.atomic():
+        Webhook.objects.create(
+            project=webhook.project, url="https://x.example/h", events=["task.created"]
+        )
+
+
 @pytest.mark.parametrize(
     ("ciphertext", "viewer_reason", "operator_reason"),
     [
-        (b"", "No signing secret", "No signing secret"),
         (
             b"not-a-valid-fernet-token",
             "unusable — contact an administrator",
             "INTEGRATION_ENCRYPTION_KEY has changed",
         ),
     ],
-    ids=["empty", "undecryptable"],
+    ids=["undecryptable"],
 )
 @pytest.mark.django_db
 def test_unusable_secret_is_terminal_rather_than_an_unsigned_post(
     webhook: Webhook, ciphertext: bytes, viewer_reason: str, operator_reason: str
 ) -> None:
-    """Both shapes of "the secret is unusable" fail terminally, and neither loops.
+    """An unusable secret fails terminally and does not loop.
 
     The undecryptable case is the dangerous one: it is what a database restored
     without its INTEGRATION_ENCRYPTION_KEY produces, and letting the decryption error

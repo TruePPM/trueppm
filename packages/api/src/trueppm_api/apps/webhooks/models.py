@@ -191,9 +191,11 @@ class Webhook(models.Model):
     # ``consecutive_failures`` counts *terminal* failures (a delivery that will
     # never be attempted again), not individual attempts, and resets to 0 on the
     # next success. ``disabled_at``/``disabled_reason`` are set by the automatic
-    # guard OR by ``revoke_personal_durable_grants`` (#4461) — never by a human
-    # PATCH — so the UI can distinguish "an admin paused this" from "TruePPM gave
-    # up on this" from "the registrant's credentials were revoked".
+    # guard, by ``revoke_personal_durable_grants`` (#4461), or by the
+    # ``webhooks.0018`` upgrade repair of a webhook stored with no signing secret
+    # (#2935) — never by a human PATCH — so the UI can distinguish "an admin paused
+    # this" from "TruePPM gave up on this" from "the registrant's credentials were
+    # revoked" from "there was no secret to sign with".
     consecutive_failures = models.PositiveIntegerField(
         default=0,
         help_text="Terminal delivery failures since the last success. Resets to 0 "
@@ -239,6 +241,14 @@ class Webhook(models.Model):
                     | models.Q(project__isnull=True, program__isnull=False)
                 ),
                 name="webhook_scope_xor",
+            ),
+            # #2935: every delivery is signed, so a subscription with no stored
+            # secret can only ever terminally fail. The serializer already
+            # generates or requires one; this holds the same invariant for every
+            # other writer (a fixture, ``.update()``, an extension).
+            models.CheckConstraint(
+                condition=~models.Q(secret_ciphertext=b""),
+                name="webhook_secret_present",
             ),
         ]
 

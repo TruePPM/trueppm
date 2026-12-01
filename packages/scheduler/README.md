@@ -1024,8 +1024,8 @@ release it is scheduled for:
   ([#5055](https://gitlab.com/trueppm/trueppm/-/issues/5055)). An FF/SF link
   into a parent with backlog, epic or recurring children can still be left
   unrecalculable by paths the API does not yet check (sprint close returning
-  tasks to the backlog, task delete, program-wide recalculation, links from
-  another project)
+  tasks to the backlog, task delete, cycles that only exist across a whole
+  program)
   ([#5046](https://gitlab.com/trueppm/trueppm/-/issues/5046)).
 - **Engine/reference agreement** — the engine and the independent reference
   oracle are known to disagree on some milestone floats and late dates in chains

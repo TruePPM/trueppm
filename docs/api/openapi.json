@@ -12318,8 +12318,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "$ref": "#/components/schemas/SeedDocument"
                                 }
                             }
                         },
@@ -24411,8 +24410,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "$ref": "#/components/schemas/SeedDocument"
                                 }
                             }
                         },
@@ -89440,6 +89438,1906 @@
                     "will_open_on",
                     "will_show"
                 ]
+            },
+            "SeedDocument": {
+                "title": "TruePPM seed data v2",
+                "description": "A canonical TruePPM seed document (ADR-0109). `resources[].email` and `accounts[].email` are omitted unless the caller holds workspace Admin+.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "schema_version",
+                    "program",
+                    "projects"
+                ],
+                "properties": {
+                    "schema_version": {
+                        "type": "string",
+                        "description": "Schema major.minor. validate_seed() rejects unsupported majors. 2.1 is an additive minor (#3603): program backlog_items / ceremonies / agent_actions, project share_links, task acceptance_criteria, and the task.note / task.react / task.ack / time.log events. 2.2 is an additive minor (#4776): program decisions. A 2.0 or 2.1 document is valid unchanged.",
+                        "enum": [
+                            "1.0",
+                            "2.0",
+                            "2.1",
+                            "2.2"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "anchor": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Optional explicit reference date for relative offsets (\"A\"). When omitted, the anchor resolves to the import day, so the demo always looks current. Authoring an explicit anchor pins a fixed-date demo (discouraged)."
+                    },
+                    "program": {
+                        "$ref": "#/components/schemas/SeedDocumentProgram"
+                    },
+                    "accounts": {
+                        "type": "array",
+                        "maxItems": 2000,
+                        "description": "User logins referenced by the seed. Created only when import runs with --create-users; on the sample path they resolve to namespaced unusable-password persona rows.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentAccount"
+                        }
+                    },
+                    "calendars": {
+                        "type": "array",
+                        "maxItems": 200,
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentCalendar"
+                        }
+                    },
+                    "resources": {
+                        "type": "array",
+                        "maxItems": 5000,
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentResource"
+                        }
+                    },
+                    "risks": {
+                        "type": "array",
+                        "maxItems": 5000,
+                        "description": "Program-scoped risks. Project-scoped risks live under each project.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentRisk"
+                        }
+                    },
+                    "projects": {
+                        "type": "array",
+                        "maxItems": 200,
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentProject"
+                        }
+                    },
+                    "events": {
+                        "type": "array",
+                        "description": "Ordered timeline (ADR-0114). Each event mutates a target through a real write path and writes a history row dated to `at`. Events are applied in `at` order (ties broken by array index). The synthesizer fills unauthored status moves; authored events always win.",
+                        "maxItems": 100000,
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentEvent"
+                        }
+                    }
+                }
+            },
+            "SeedDocumentAcceptanceCriterion": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "text"
+                ],
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                    },
+                    "given": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "when": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "then": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "met": {
+                        "type": "boolean"
+                    },
+                    "met_by": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "met_at": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedTimestamp"
+                    }
+                }
+            },
+            "SeedDocumentAccount": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "username"
+                ],
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "username": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "display_name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "role": {
+                        "enum": [
+                            "VIEWER",
+                            "MEMBER",
+                            "SCHEDULER",
+                            "ADMIN",
+                            "OWNER"
+                        ],
+                        "description": "Program membership role granted on import.",
+                        "x-trueppm-enum": "open"
+                    }
+                }
+            },
+            "SeedDocumentAgentAction": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "at",
+                    "action",
+                    "verdict"
+                ],
+                "description": "One audited agent decision (AgentAction, ADR-0112). Sample-only — see program.agent_actions.",
+                "properties": {
+                    "at": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedTimestamp"
+                    },
+                    "principal": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug",
+                        "description": "Account on whose behalf the agent acted."
+                    },
+                    "action": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                    },
+                    "method": {
+                        "enum": [
+                            "GET",
+                            "POST",
+                            "PUT",
+                            "PATCH",
+                            "DELETE"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "capability": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "project": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "object_type": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "object": {
+                        "type": "string",
+                        "description": "Task the action addressed, as \"<project-slug>:<wbs-path>\".",
+                        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*:[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                    },
+                    "verdict": {
+                        "enum": [
+                            "allowed",
+                            "refused",
+                            "requires_approval"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "refusal_reason": {
+                        "enum": [
+                            "identity",
+                            "policy"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "refusal_constraint": {
+                        "enum": [
+                            "capability_scope",
+                            "token_identity",
+                            "graph_validation",
+                            "sprint_sovereignty",
+                            "rollup_lock",
+                            "engine_referee"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "projected_impact": {
+                        "type": "object",
+                        "maxProperties": 20
+                    },
+                    "summary": {
+                        "type": "string",
+                        "maxLength": 2000
+                    }
+                }
+            },
+            "SeedDocumentBacklogItem": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "title"
+                ],
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 100000
+                    },
+                    "item_type": {
+                        "enum": [
+                            "epic",
+                            "feature",
+                            "story",
+                            "task",
+                            "bug",
+                            "spike",
+                            "chore"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "status": {
+                        "enum": [
+                            "proposed",
+                            "pulled",
+                            "archived"
+                        ],
+                        "description": "Default proposed. pulled requires pulled_to.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "tags": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                        }
+                    },
+                    "priority_rank": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "story_points": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 32767
+                    },
+                    "pulled_to": {
+                        "type": "string",
+                        "description": "The task this item became, as \"<project-slug>:<wbs-path>\". Only valid with status pulled.",
+                        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*:[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                    },
+                    "pulled_by": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "pulled_at": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedTimestamp"
+                    },
+                    "created_by": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "created_at": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedTimestamp"
+                    }
+                }
+            },
+            "SeedDocumentBaseline": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "name",
+                    "tasks"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    },
+                    "captured_at": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate",
+                        "description": "When the baseline was captured (drives backdated Baseline history). Defaults to the project start."
+                    },
+                    "tasks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentBaselineTask"
+                        }
+                    }
+                }
+            },
+            "SeedDocumentBaselineTask": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "task"
+                ],
+                "properties": {
+                    "task": {
+                        "$ref": "#/components/schemas/SeedDocumentWbsPath"
+                    },
+                    "start": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "finish": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "duration": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "story_points": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
+            "SeedDocumentBoardColumn": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "status",
+                    "label"
+                ],
+                "description": "One Kanban column. Mirrors BoardColumnConfig.columns; the seed cannot express a shape the board API would reject.",
+                "properties": {
+                    "status": {
+                        "enum": [
+                            "BACKLOG",
+                            "NOT_STARTED",
+                            "IN_PROGRESS",
+                            "REVIEW",
+                            "COMPLETE"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32
+                    },
+                    "visible": {
+                        "type": "boolean"
+                    },
+                    "color": {
+                        "type": "string",
+                        "nullable": true,
+                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                    },
+                    "wip_limit": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "age_threshold_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "lanes": {
+                        "type": "array",
+                        "maxItems": 6,
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentBoardLane"
+                        }
+                    }
+                }
+            },
+            "SeedDocumentBoardLane": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "key",
+                    "label"
+                ],
+                "description": "A named lane WITHIN a board column (#2967). Keys are unique project-wide.",
+                "properties": {
+                    "key": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32
+                    },
+                    "wip_limit": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1
+                    }
+                }
+            },
+            "SeedDocumentCalendar": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "name"
+                ],
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "working_days": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 127,
+                        "description": "Bitmask Mon=1..Sun=64. Default 31 (Mon-Fri)."
+                    },
+                    "hours_per_day": {
+                        "type": "number",
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "maximum": 24
+                    },
+                    "timezone": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "exceptions": {
+                        "type": "array",
+                        "description": "Non-working date ranges (holidays, shutdowns, PTO). Materialized as CalendarException rows and also treated as non-working days by the relative-date resolver (a date snapped forward will skip these).",
+                        "maxItems": 500,
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "exc_start",
+                                "exc_end"
+                            ],
+                            "properties": {
+                                "exc_start": {
+                                    "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                                },
+                                "exc_end": {
+                                    "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                                },
+                                "description": {
+                                    "type": "string",
+                                    "maxLength": 255
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "SeedDocumentCeremony": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "name",
+                    "cadence_type"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                    },
+                    "cadence_type": {
+                        "enum": [
+                            "weekly",
+                            "biweekly",
+                            "monthly",
+                            "on_milestone"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "cadence_day": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "weekly/biweekly: a weekday (\"tuesday\"); monthly: ordinal-weekday (\"1st-thursday\"); omit for on_milestone."
+                    },
+                    "cadence_time": {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                        "description": "HH:MM. Required for weekly/biweekly/monthly."
+                    },
+                    "duration_minutes": {
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 1440
+                    },
+                    "owner_role": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "SeedDocumentColor": {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "SeedDocumentDependency": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "predecessor",
+                    "successor",
+                    "dep_type"
+                ],
+                "properties": {
+                    "predecessor": {
+                        "$ref": "#/components/schemas/SeedDocumentTaskRef"
+                    },
+                    "successor": {
+                        "$ref": "#/components/schemas/SeedDocumentTaskRef"
+                    },
+                    "dep_type": {
+                        "enum": [
+                            "FS",
+                            "SS",
+                            "FF",
+                            "SF"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "lag": {
+                        "type": "integer",
+                        "description": "Calendar days. Positive = delay, negative = lead."
+                    }
+                }
+            },
+            "SeedDocumentEstimate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "optimistic",
+                    "most_likely",
+                    "pessimistic"
+                ],
+                "description": "Three-point PERT estimate in working days. All-or-none: present means all three; omit entirely for unestimated tasks. Never set on summary or milestone tasks.",
+                "properties": {
+                    "optimistic": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "most_likely": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "pessimistic": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
+            "SeedDocumentEvent": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "at",
+                    "action"
+                ],
+                "description": "One timeline beat. `target` identifies what is mutated (\"task:<taskRef>\", \"sprint:<sprintRef>\", \"risk:<slug>\"). `actor` is an account slug; the row's history_user is attributed to it.",
+                "properties": {
+                    "at": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedTimestamp"
+                    },
+                    "actor": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "action": {
+                        "enum": [
+                            "task.status",
+                            "task.assign",
+                            "task.estimate",
+                            "task.points",
+                            "task.comment",
+                            "task.ac_met",
+                            "task.block",
+                            "task.unblock",
+                            "sprint.activate",
+                            "sprint.close",
+                            "sprint.scope_inject",
+                            "sprint.scope_resolve",
+                            "baseline.capture",
+                            "risk.status",
+                            "risk.note",
+                            "retro.action",
+                            "retro.promote",
+                            "task.note",
+                            "task.react",
+                            "task.ack",
+                            "time.log"
+                        ],
+                        "description": "Replayed actions. retro.action creates a RetroActionItem on the target sprint's retro, lazily creating the parent SprintRetro on first use; an optional `notes` on any retro.action beat sets/updates that SprintRetro's meeting-summary notes (typically authored once, on the retro's last action-item beat). retro.promote promotes an existing action item (matched by `body`) into a project-backlog task (ADR-0114 §7 / #1109). task.block/task.unblock raise and clear the explicit blocker flag, so a blocked span has a real duration on the timeline rather than a field that reads \"blocked 0 days\". risk.note appends a RiskComment, giving a risk.status flip its reason. v2.1 (#3603): task.note appends a dated TaskNote (`decision`/`pinned` optional); task.react / task.ack add a reaction or an acknowledgement to a comment declared with a `slug`; time.log writes a TimeEntry dated to the beat and is never forward-dated.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "target": {
+                        "type": "string",
+                        "description": "What the event mutates: \"task:<project-slug>:<wbs-path>\" (task.*, scope_inject/resolve, time.log), \"sprint:<project-slug>:<sprint-slug>\" (sprint.activate/close, retro.action/promote), \"project:<project-slug>\" (baseline.capture), \"risk:<slug>\" (risk.status, risk.note), or \"comment:<slug>\" (task.react, task.ack).",
+                        "maxLength": 320
+                    },
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug",
+                        "description": "On task.comment: a document-unique comment id that reply_to, task.react and task.ack can refer to."
+                    },
+                    "reply_to": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug",
+                        "description": "On task.comment: the slug of the top-level comment this one replies to. Replies are one level deep."
+                    },
+                    "criterion": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "On task.ac_met: zero-based index into the target task's acceptance_criteria to tick. Omit to mark the story ready instead."
+                    },
+                    "emoji": {
+                        "enum": [
+                            "👍"
+                        ],
+                        "description": "On task.react. Mirrors the API's reaction allow-list.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "minutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440,
+                        "description": "On time.log: logged effort."
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "source": {
+                        "enum": [
+                            "manual",
+                            "timer"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "pinned": {
+                        "type": "boolean"
+                    },
+                    "decision": {
+                        "type": "boolean",
+                        "description": "On task.note: mark the note as a decision so it appears in the Decisions view."
+                    },
+                    "from": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "to": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "goal_impact": {
+                        "type": "boolean",
+                        "description": "On sprint.scope_inject: whether the injection threatens the sprint goal."
+                    },
+                    "points": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "remaining_points": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "estimate": {
+                        "$ref": "#/components/schemas/SeedDocumentEstimate"
+                    },
+                    "assignee": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "body": {
+                        "type": "string",
+                        "maxLength": 10000
+                    },
+                    "notes": {
+                        "type": "string",
+                        "maxLength": 10000,
+                        "description": "On retro.action: sets the target sprint's SprintRetro.notes (the meeting-summary text) rather than the RetroActionItem itself. Optional and typically authored once per retro."
+                    },
+                    "is_active": {
+                        "type": "boolean",
+                        "description": "On baseline.capture: whether this capture supersedes the project's current active baseline (deactivating it), collapsing the real app's separate capture + activate steps into one beat. Defaults to false — a captured baseline stays superseded unless authored active."
+                    },
+                    "goal_outcome": {
+                        "enum": [
+                            "MET",
+                            "PARTIAL",
+                            "MISSED"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "outcomes": {
+                        "type": "array",
+                        "description": "On sprint.close: the sprint's membership-at-close, one entry per task that was in the sprint when it closed (#3740). A task the close carried to a later sprint or returned to the backlog is born in its final sprint, so replay cannot re-derive it from live membership; these entries let it restore each SprintTaskOutcome row. Optional: a close without it derives rows from the tasks still in the sprint.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "task",
+                                "disposition",
+                                "final_status"
+                            ],
+                            "properties": {
+                                "task": {
+                                    "type": "string",
+                                    "maxLength": 255,
+                                    "description": "WBS path of the task within the sprint's project."
+                                },
+                                "disposition": {
+                                    "enum": [
+                                        "completed",
+                                        "carried",
+                                        "dropped"
+                                    ],
+                                    "x-trueppm-enum": "open"
+                                },
+                                "final_status": {
+                                    "enum": [
+                                        "BACKLOG",
+                                        "NOT_STARTED",
+                                        "IN_PROGRESS",
+                                        "REVIEW",
+                                        "ON_HOLD",
+                                        "COMPLETE"
+                                    ],
+                                    "x-trueppm-enum": "open"
+                                },
+                                "next_sprint": {
+                                    "$ref": "#/components/schemas/SeedDocumentSlug",
+                                    "description": "Slug of the sprint a `carried` task moved to."
+                                },
+                                "was_pending": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "blocker_type": {
+                        "enum": [
+                            "dependency",
+                            "resource",
+                            "vendor",
+                            "decision",
+                            "other"
+                        ],
+                        "description": "On task.block: the structured triage classification.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "blocking_task": {
+                        "type": "string",
+                        "maxLength": 512,
+                        "description": "On task.block: a soft \"waiting on\" task ref. Never enters CPM."
+                    }
+                }
+            },
+            "SeedDocumentForecastHistory": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Backfill parameters for ProjectForecastSnapshot history (#376, ADR-0211). Synthesizes one snapshot per day across `days`, drifting the CPM finish and each Monte Carlo percentile from its `*_start` to its `*_end` date while `commitment_finish` stays fixed — so the forecast-trend chart shows a real slip and total-float pressure turning negative. Deterministic (seeded on program + project). MC percentiles are all-or-none: provide the full p50/p80/p95 start+end set, or omit them for a CPM-only history (MC lines stay null until someone runs Monte Carlo).",
+                "required": [
+                    "days",
+                    "commitment_finish",
+                    "cpm_start",
+                    "cpm_end"
+                ],
+                "properties": {
+                    "days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 365
+                    },
+                    "commitment_finish": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate",
+                        "description": "The promised finish date that does NOT move over the window; total_float_days is derived as (commitment_finish - cpm_finish) each day."
+                    },
+                    "cpm_start": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "cpm_end": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "p50_start": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "p50_end": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "p80_start": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "p80_end": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "p95_start": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "p95_end": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "mc_iterations": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "completion_ratio": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "Fraction of tasks complete by the newest snapshot; completed_task_count ramps 0 -> round(completion_ratio * task_count) across the window. Default 0.5."
+                    }
+                }
+            },
+            "SeedDocumentLabel": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "name"
+                ],
+                "description": "A project-scoped, colored task label (ADR-0400). Referenced by task.labels via slug.",
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50
+                    },
+                    "color": {
+                        "enum": [
+                            "slate",
+                            "teal",
+                            "purple",
+                            "blue",
+                            "rose",
+                            "amber",
+                            "green",
+                            "cyan"
+                        ],
+                        "description": "Stable categorical palette key (LabelColor), never a raw hex.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "position": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
+            "SeedDocumentProficiency": {
+                "enum": [
+                    "beginner",
+                    "intermediate",
+                    "expert"
+                ],
+                "x-trueppm-enum": "open"
+            },
+            "SeedDocumentProgram": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "name",
+                    "methodology"
+                ],
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug",
+                        "description": "Program natural key. Persisted into Program.code; re-import upserts on (workspace, code)."
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 100000
+                    },
+                    "methodology": {
+                        "enum": [
+                            "WATERFALL",
+                            "AGILE",
+                            "HYBRID"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "color": {
+                        "$ref": "#/components/schemas/SeedDocumentColor"
+                    },
+                    "lead": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug",
+                        "description": "Account slug of the program lead."
+                    },
+                    "backlog_items": {
+                        "type": "array",
+                        "maxItems": 5000,
+                        "description": "v2.1. Program backlog (BacklogItem, ADR-0069) — the intake pool work is proposed into before any project commits to it.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentBacklogItem"
+                        }
+                    },
+                    "ceremonies": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "description": "v2.1. Recurring program ceremonies (CeremonyTemplate, ADR-0079). Sprint events — standup, sprint review, retrospective — are team-level and rejected here, exactly as the API rejects them.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentCeremony"
+                        }
+                    },
+                    "decisions": {
+                        "type": "array",
+                        "maxItems": 5000,
+                        "description": "v2.2. The program decision log (ProgramDecision, ADR-1310) — the questions a program is waiting on and the ones it has answered.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentProgramDecision"
+                        }
+                    },
+                    "agent_actions": {
+                        "type": "array",
+                        "maxItems": 1000,
+                        "description": "v2.1, BUNDLED SAMPLES ONLY. An audited agent trail for the agent-oversight panel. Audit evidence must not be authorable by a file a user controls, so every non-sample import rejects this key. Rows are written through the real hash chain and marked as sample data in hashed fields.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentAgentAction"
+                        }
+                    },
+                    "mc_history_enabled": {
+                        "type": "boolean",
+                        "description": "Program-level override of the Monte Carlo run-history feature (ADR-0144). Omit to inherit the workspace default; set true on a program whose projects author `forecast_history` so the MC history panel/tornado are populated on load (#3494)."
+                    },
+                    "mc_history_attribution_audience": {
+                        "enum": [
+                            "admin_owner",
+                            "scheduler_plus",
+                            "none"
+                        ],
+                        "description": "Program-level override of who may see the run-author name on Monte Carlo history (ADR-0144). Omit to inherit the workspace default.",
+                        "x-trueppm-enum": "open"
+                    }
+                }
+            },
+            "SeedDocumentProgramDecision": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "title"
+                ],
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                    },
+                    "owner": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug",
+                        "description": "Account slug of the person who owns the call."
+                    },
+                    "due_date": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "status": {
+                        "enum": [
+                            "awaiting",
+                            "made",
+                            "withdrawn"
+                        ],
+                        "description": "Default awaiting. decided_at is meaningful only for made.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "decided_at": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedTimestamp"
+                    },
+                    "linked_task": {
+                        "type": "string",
+                        "description": "The task this decision is about, as \"<project-slug>:<wbs-path>\". At most one of linked_task / linked_risk.",
+                        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*:[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                    },
+                    "linked_risk": {
+                        "type": "string",
+                        "description": "The risk this decision is about, as \"<project-slug>:<risk-slug>\" (risk slugs are only unique within a project). At most one of linked_task / linked_risk.",
+                        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$"
+                    },
+                    "impact_note": {
+                        "type": "string",
+                        "maxLength": 100000
+                    },
+                    "created_by": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "created_at": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedTimestamp"
+                    },
+                    "updated_at": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedTimestamp",
+                        "description": "Restored verbatim: the UI's \"as of\" date derives from it."
+                    }
+                }
+            },
+            "SeedDocumentProject": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "name",
+                    "methodology",
+                    "start_date"
+                ],
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 100000
+                    },
+                    "methodology": {
+                        "enum": [
+                            "WATERFALL",
+                            "AGILE",
+                            "HYBRID"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "start_date": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "calendar": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "code": {
+                        "type": "string",
+                        "maxLength": 12
+                    },
+                    "lead": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug",
+                        "description": "Account slug of this project's lead. Distinct from the program lead and from the OWNER membership: a workstream lead is who a program manager asks about this project, and is what the project header and program roll-up display."
+                    },
+                    "default_view": {
+                        "enum": [
+                            "SCHEDULE",
+                            "BOARD",
+                            "TABLE",
+                            "OVERVIEW"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "health": {
+                        "enum": [
+                            "AUTO",
+                            "ON_TRACK",
+                            "AT_RISK",
+                            "CRITICAL"
+                        ],
+                        "description": "PM override for the project health chip (#520). Omit or AUTO to defer to the rollup; the explicit values are a manual judgment that surfaces immediately in lists and on the program overview.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "estimation_mode": {
+                        "enum": [
+                            "open",
+                            "suggest_approve",
+                            "pm_only"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "members": {
+                        "type": "array",
+                        "maxItems": 2000,
+                        "description": "Per-project memberships. Omit to grant every account its program-level accounts[].role on this project; declare it to give one person different roles on different projects.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentProjectMember"
+                        }
+                    },
+                    "agile_features": {
+                        "type": "boolean",
+                        "deprecated": true,
+                        "description": "Accepted and ignored. The model field was removed in migration 0123 and the value is now derived from the project's own sprints; a document carrying this key still imports so an existing hand-authored seed does not break on upgrade."
+                    },
+                    "forecast_history": {
+                        "$ref": "#/components/schemas/SeedDocumentForecastHistory"
+                    },
+                    "team": {
+                        "$ref": "#/components/schemas/SeedDocumentTeam"
+                    },
+                    "share_links": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "description": "v2.1, BUNDLED SAMPLES ONLY. Public read-only links on this project; see $defs/shareLink.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentShareLink"
+                        }
+                    },
+                    "board_columns": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "description": "Kanban board configuration (BoardColumnConfig). All five canonical statuses must appear exactly once. Omit to leave the project on the API's hardcoded defaults.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentBoardColumn"
+                        }
+                    },
+                    "labels": {
+                        "type": "array",
+                        "description": "Project label catalog (ADR-0400). Tasks reference these by slug via task.labels.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentLabel"
+                        }
+                    },
+                    "tasks": {
+                        "type": "array",
+                        "maxItems": 20000,
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentTask"
+                        }
+                    },
+                    "dependencies": {
+                        "type": "array",
+                        "maxItems": 50000,
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentDependency"
+                        }
+                    },
+                    "sprints": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentSprint"
+                        }
+                    },
+                    "baselines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentBaseline"
+                        }
+                    },
+                    "risks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentRisk"
+                        }
+                    }
+                }
+            },
+            "SeedDocumentProjectMember": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "account",
+                    "role"
+                ],
+                "description": "One project-level membership. See project.members.",
+                "properties": {
+                    "account": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "role": {
+                        "enum": [
+                            "VIEWER",
+                            "MEMBER",
+                            "SCHEDULER",
+                            "ADMIN",
+                            "OWNER"
+                        ],
+                        "description": "Project membership role granted on import.",
+                        "x-trueppm-enum": "open"
+                    }
+                }
+            },
+            "SeedDocumentRecurrence": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "frequency"
+                ],
+                "description": "v2.1. Makes this task a recurrence template (TaskRecurrenceRule, ADR-0090). Only the rule is seeded; occurrences spawn lazily on the generator's horizon, and the template leaves the CPM graph. end_date or end_count bounds the series; neither means it never ends.",
+                "properties": {
+                    "frequency": {
+                        "enum": [
+                            "DAILY",
+                            "WEEKLY",
+                            "MONTHLY"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "interval": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 365
+                    },
+                    "weekdays": {
+                        "type": "array",
+                        "uniqueItems": true,
+                        "maxItems": 7,
+                        "description": "WEEKLY only; required for it.",
+                        "items": {
+                            "enum": [
+                                "mon",
+                                "tue",
+                                "wed",
+                                "thu",
+                                "fri",
+                                "sat",
+                                "sun"
+                            ],
+                            "x-trueppm-enum": "open"
+                        }
+                    },
+                    "day_of_month": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31,
+                        "description": "MONTHLY only; required for it."
+                    },
+                    "time_of_day": {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                    },
+                    "end_date": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "end_count": {
+                        "type": "integer",
+                        "minimum": 1
+                    }
+                }
+            },
+            "SeedDocumentResource": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "name"
+                ],
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "job_role": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "max_units": {
+                        "type": "number",
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "maximum": 99.99,
+                        "description": "Availability fraction. 1.0 = full-time. 0.1 = 10% advisor."
+                    },
+                    "calendar": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "account": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug",
+                        "description": "Optional account slug linking this resource to a user login (Resource.user)."
+                    },
+                    "skills": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "description": "v2.1. Skills on the workspace catalog (Skill, de-duplicated case-insensitively) with this resource's proficiency.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentResourceSkill"
+                        }
+                    }
+                }
+            },
+            "SeedDocumentResourceSkill": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "name"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                    },
+                    "proficiency": {
+                        "$ref": "#/components/schemas/SeedDocumentProficiency"
+                    },
+                    "category": {
+                        "type": "string",
+                        "maxLength": 60
+                    }
+                }
+            },
+            "SeedDocumentRisk": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "title",
+                    "status",
+                    "probability",
+                    "impact"
+                ],
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 100000
+                    },
+                    "status": {
+                        "enum": [
+                            "OPEN",
+                            "MITIGATING",
+                            "RESOLVED",
+                            "ACCEPTED",
+                            "CLOSED"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "probability": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                    },
+                    "impact": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                    },
+                    "category": {
+                        "enum": [
+                            "TECHNICAL",
+                            "EXTERNAL",
+                            "ORGANIZATIONAL",
+                            "PROJECT_MANAGEMENT"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "response": {
+                        "enum": [
+                            "AVOID",
+                            "MITIGATE",
+                            "TRANSFER",
+                            "ACCEPT"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "mitigation_due_date": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "trigger": {
+                        "type": "string",
+                        "maxLength": 10000
+                    },
+                    "contingency": {
+                        "type": "string",
+                        "maxLength": 10000
+                    },
+                    "notes": {
+                        "type": "string",
+                        "maxLength": 10000
+                    },
+                    "owner": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "tasks": {
+                        "type": "array",
+                        "description": "Task refs this risk is linked to. Bare wbs path = enclosing project; \"<slug>:<wbs>\" = sibling project (program-scoped risks only).",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentTaskRef"
+                        }
+                    }
+                }
+            },
+            "SeedDocumentSeedDate": {
+                "type": "string",
+                "description": "Either an ISO date (\"2026-01-05\") or an anchor-relative offset (\"A-120\", \"A+15\"). The offset is capped at 4 digits (~27 years) so a crafted seed can't drive an unbounded replay span. A trailing \"!\" opts out of weekend-snapping so the date lands exactly. Relative dates that fall on a non-working day snap forward to the next working day via the project calendar.",
+                "pattern": "^(\\d{4}-\\d{2}-\\d{2}|A[+-]\\d{1,4}!?)$"
+            },
+            "SeedDocumentSeedTimestamp": {
+                "type": "string",
+                "description": "An event time: ISO datetime (\"2026-01-05T14:10\"), or anchor-relative \"A-87T14:10\" / \"A-87\" (midnight). The offset is capped at 4 digits (~27 years). Timestamps are never weekend-snapped — an event occurs when it occurs.",
+                "pattern": "^(\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2})?|A[+-]\\d{1,4}(T\\d{2}:\\d{2})?)$"
+            },
+            "SeedDocumentShareLink": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "v2.1, BUNDLED SAMPLES ONLY. A public read-only link (ShareLink, ADR-0245). The token is always minted at load and never read from the file; every non-sample import rejects this key.",
+                "properties": {
+                    "content_kind": {
+                        "enum": [
+                            "board",
+                            "schedule"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "label": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "show_assignees": {
+                        "type": "boolean"
+                    },
+                    "show_milestone_dates": {
+                        "type": "boolean"
+                    },
+                    "created_by": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "expires_in_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 365
+                    }
+                }
+            },
+            "SeedDocumentSkillRequirement": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "skill"
+                ],
+                "properties": {
+                    "skill": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                    },
+                    "min_proficiency": {
+                        "$ref": "#/components/schemas/SeedDocumentProficiency"
+                    }
+                }
+            },
+            "SeedDocumentSlug": {
+                "type": "string",
+                "description": "File-local stable identifier, kebab-case. Capped at 40 so the program slug fits Program.code.",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "maxLength": 40
+            },
+            "SeedDocumentSprint": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "slug",
+                    "name",
+                    "state",
+                    "start_date",
+                    "finish_date"
+                ],
+                "properties": {
+                    "slug": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "goal": {
+                        "type": "string",
+                        "maxLength": 10000
+                    },
+                    "notes": {
+                        "type": "string",
+                        "maxLength": 10000
+                    },
+                    "start_date": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "finish_date": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "state": {
+                        "enum": [
+                            "PLANNED",
+                            "ACTIVE",
+                            "COMPLETED",
+                            "CANCELLED"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "committed_points": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "completed_points": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "capacity_points": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "target_milestone": {
+                        "$ref": "#/components/schemas/SeedDocumentWbsPath",
+                        "description": "wbs_path of a milestone task in the same project."
+                    }
+                }
+            },
+            "SeedDocumentSprintRef": {
+                "type": "string",
+                "description": "A sprint as \"<project-slug>:<sprint-slug>\".",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            "SeedDocumentTask": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "wbs_path",
+                    "name"
+                ],
+                "properties": {
+                    "wbs_path": {
+                        "$ref": "#/components/schemas/SeedDocumentWbsPath"
+                    },
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                    },
+                    "type": {
+                        "enum": [
+                            "epic",
+                            "story",
+                            "task",
+                            "bug",
+                            "spike",
+                            "tech_debt"
+                        ],
+                        "description": "TaskType. tech_debt (2.1) is schedulable work that counts toward velocity like a story.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "is_subtask": {
+                        "type": "boolean",
+                        "description": "v2.1. A drawer subtask (ADR-0060): its wbs_path is one level under a leaf task that has no structural children, and it cannot itself have children."
+                    },
+                    "recurrence": {
+                        "$ref": "#/components/schemas/SeedDocumentRecurrence"
+                    },
+                    "skill_requirements": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "description": "v2.1. Skills this task needs (TaskSkillRequirement), matched against resources[].skills by name, case-insensitively.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentSkillRequirement"
+                        }
+                    },
+                    "status": {
+                        "enum": [
+                            "BACKLOG",
+                            "NOT_STARTED",
+                            "IN_PROGRESS",
+                            "REVIEW",
+                            "ON_HOLD",
+                            "COMPLETE"
+                        ],
+                        "description": "Final state at import. The events timeline + synthesizer reconstruct how the task reached it.",
+                        "x-trueppm-enum": "open"
+                    },
+                    "is_milestone": {
+                        "type": "boolean"
+                    },
+                    "duration": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "planned_start": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "actual_start": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "actual_finish": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "deadline": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "percent_complete": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                    },
+                    "notes": {
+                        "type": "string",
+                        "maxLength": 10000
+                    },
+                    "estimate": {
+                        "$ref": "#/components/schemas/SeedDocumentEstimate"
+                    },
+                    "story_points": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "remaining_points": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "assignee": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "sprint": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "parent_epic": {
+                        "$ref": "#/components/schemas/SeedDocumentWbsPath",
+                        "description": "wbs_path of the epic task grouping this story (Task.parent_epic)."
+                    },
+                    "dor": {
+                        "enum": [
+                            "idea",
+                            "refine",
+                            "ready"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "sprint_rank": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "governance_class": {
+                        "enum": [
+                            "gated",
+                            "flow",
+                            "hybrid"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "delivery_mode": {
+                        "enum": [
+                            "waterfall",
+                            "scrum",
+                            "kanban",
+                            "milestone"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "color": {
+                        "$ref": "#/components/schemas/SeedDocumentColor"
+                    },
+                    "labels": {
+                        "type": "array",
+                        "description": "Slugs of project labels (ADR-0400) attached to this task, referencing project.labels.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentSlug"
+                        }
+                    },
+                    "links": {
+                        "type": "array",
+                        "default": [],
+                        "description": "Informational task-to-task relations (ADR-0455) authored on this task as the source, e.g. \"relates to\" / \"blocks\" / \"duplicates\". A relation is a non-scheduling cross-reference — distinct from a CPM `dependency` — so it carries no lag, dep_type, or schedule effect.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentTaskRelation"
+                        }
+                    },
+                    "board_lane": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug",
+                        "description": "Named lane WITHIN this task's status column (#2967); must match a lane key on the project's board_columns entry for that status."
+                    },
+                    "blocked": {
+                        "$ref": "#/components/schemas/SeedDocumentTaskBlocker"
+                    },
+                    "acceptance_criteria": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "description": "v2.1. Tickable acceptance criteria (AcceptanceCriterion, ADR-0105), in display order. A task.ac_met beat carrying `criterion` ticks one by index on a dated beat.",
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentAcceptanceCriterion"
+                        }
+                    },
+                    "attachments": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentTaskAttachment"
+                        }
+                    },
+                    "assignments": {
+                        "type": "array",
+                        "description": "Resource allocations on this task. assignee is the responsible user; assignments are capacity (Resource + units fraction of max_units).",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "resource"
+                            ],
+                            "properties": {
+                                "resource": {
+                                    "$ref": "#/components/schemas/SeedDocumentSlug"
+                                },
+                                "units": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "exclusiveMinimum": true,
+                                    "maximum": 99.99
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "SeedDocumentTaskAttachment": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "external_url"
+                ],
+                "description": "An external reference on a task. URL-only: TaskAttachment stores a file XOR an external_url, and a seed is a text document, so the file half is deliberately not expressible.",
+                "properties": {
+                    "external_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "maxLength": 2048
+                    },
+                    "external_title": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "is_pinned": {
+                        "type": "boolean"
+                    },
+                    "uploaded_by": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    }
+                }
+            },
+            "SeedDocumentTaskBlocker": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "The explicit human blocker flag (#1135, ADR-0124). A present cluster means blocked. `reason` is optional: an export withholds the private reason text from anyone but the task's assignee or an @-mentioned user (#4082), and the importer stamps a placeholder so the task still imports as blocked. NOT the derived has-incomplete-predecessors signal, and `blocking_task` is a soft 'waiting on' link that never enters CPM.",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100000
+                    },
+                    "since": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "type": {
+                        "enum": [
+                            "dependency",
+                            "resource",
+                            "vendor",
+                            "decision",
+                            "other"
+                        ],
+                        "x-trueppm-enum": "open"
+                    },
+                    "blocking_task": {
+                        "type": "string",
+                        "maxLength": 512
+                    },
+                    "by": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    }
+                }
+            },
+            "SeedDocumentTaskRef": {
+                "type": "string",
+                "description": "A task by wbs path. Bare for the enclosing project, or \"<project-slug>:<wbs-path>\" for a sibling project.",
+                "pattern": "^([a-z0-9]+(-[a-z0-9]+)*:)?[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+            },
+            "SeedDocumentTaskRelation": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "target",
+                    "link_type"
+                ],
+                "description": "An informational task-to-task cross-reference (ADR-0455), authored on a task's `links` array with that task as the source. `target` is a task ref (bare wbs path for the enclosing project, or \"<project-slug>:<wbs-path>\" for a sibling project in the same program). Distinct from a scheduling `dependency`: inert, no CPM edge, no lag.",
+                "properties": {
+                    "target": {
+                        "$ref": "#/components/schemas/SeedDocumentTaskRef"
+                    },
+                    "link_type": {
+                        "enum": [
+                            "relates_to",
+                            "blocks",
+                            "duplicates"
+                        ],
+                        "description": "RELATES_TO is symmetric; BLOCKS and DUPLICATES are directional (source → target).",
+                        "x-trueppm-enum": "open"
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 280
+                    }
+                }
+            },
+            "SeedDocumentTeam": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "members"
+                ],
+                "description": "v2.1. The project's default team (ADR-0078): its name and the Scrum Master / Product Owner facets. Membership itself mirrors the project's members; list here only the people whose facets or presence you want to state.",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "members": {
+                        "type": "array",
+                        "maxItems": 2000,
+                        "items": {
+                            "$ref": "#/components/schemas/SeedDocumentTeamMember"
+                        }
+                    }
+                }
+            },
+            "SeedDocumentTeamMember": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "account"
+                ],
+                "properties": {
+                    "account": {
+                        "$ref": "#/components/schemas/SeedDocumentSlug"
+                    },
+                    "scrum_master": {
+                        "type": "boolean"
+                    },
+                    "product_owner": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "SeedDocumentWbsPath": {
+                "type": "string",
+                "description": "ltree path, e.g. \"1.2.3\". Per-project task identity.",
+                "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$",
+                "maxLength": 255
             },
             "SeedImportQueuedResponse": {
                 "type": "object",

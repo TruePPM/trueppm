@@ -956,7 +956,9 @@ def test_program_export_get_is_the_seed_document_not_a_program(schema: dict) -> 
         "GET program export must not reference the Program schema — the body is a seed "
         "document (#2455)."
     )
-    assert sch.get("type") == "object"
+    # #3706: the declared body is the seed component, no longer a free-form object.
+    assert sch == {"$ref": "#/components/schemas/SeedDocument"}
+    assert schema["components"]["schemas"]["SeedDocument"]["type"] == "object"
 
 
 def test_program_export_post_returns_the_async_job(schema: dict) -> None:
