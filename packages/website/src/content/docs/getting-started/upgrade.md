@@ -321,9 +321,9 @@ Read those lines after the upgrade if a plan shows a dependency missing from a p
 The migration will leave alone a link into a parent whose only children are backlog
 items. After the upgrade, committing one of those children while the link is in place
 will be refused with `code: "unschedulable_change"`, and the task will keep its old
-status: retype or delete the link first. Returning tasks to the backlog when a sprint
-closes, deleting a task, recalculating a whole program, and links from another project
-will not be checked yet
+status: retype or delete the link first. Links with another project's tasks will be
+checked the same way. Returning tasks to the backlog when a sprint closes, deleting a
+task, and cycles that only exist across a whole program will not be checked yet
 ([#5046](https://gitlab.com/trueppm/trueppm/-/issues/5046)).
 
 ### Webhooks with no signing secret will be deactivated (`webhooks.0018`)

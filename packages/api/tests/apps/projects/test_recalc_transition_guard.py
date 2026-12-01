@@ -335,6 +335,53 @@ def test_committing_a_backlog_child_under_an_ff_target_is_refused(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("parent_status", "parent_is_successor", "dep_type", "refused"),
+    [
+        (TaskStatus.NOT_STARTED, True, "FF", True),
+        (TaskStatus.BACKLOG, True, "SF", True),
+        (TaskStatus.NOT_STARTED, False, "SS", True),
+        (TaskStatus.NOT_STARTED, True, "FS", False),
+        (TaskStatus.NOT_STARTED, False, "FF", False),
+    ],
+)
+def test_committing_a_backlog_child_sees_links_from_another_project(
+    project: Project,
+    owner_client: APIClient,
+    parent_status: str,
+    parent_is_successor: bool,
+    dep_type: str,
+    refused: bool,
+) -> None:
+    """The program schedule expands cross-project links through the same rule (#5046).
+
+    The project has no link of its own, so this also covers the early return.
+    """
+    other = Project.objects.create(
+        name="Other", start_date=project.start_date, calendar=project.calendar
+    )
+    parent = _task(project, "P", "1", status=parent_status)
+    child = _task(project, "Child", "1.1", status=TaskStatus.BACKLOG)
+    outside = _task(other, "Outside", "1")
+    pred, succ = (outside, parent) if parent_is_successor else (parent, outside)
+    _link(pred, succ, dep_type)
+
+    response, _ = _send(
+        owner_client, "patch", f"/api/v1/tasks/{child.pk}/", {"status": "NOT_STARTED"}
+    )
+
+    child.refresh_from_db()
+    if refused:
+        assert response.status_code == 400, response.content
+        assert "another project" in str(response.data["status"])
+        assert "Outside" not in str(response.data)
+        assert child.status == TaskStatus.BACKLOG
+    else:
+        assert response.status_code == 200, response.content
+        assert child.status == TaskStatus.NOT_STARTED
+
+
+@pytest.mark.django_db
 def test_committing_a_backlog_child_under_an_fs_target_is_allowed(
     project: Project, owner_client: APIClient
 ) -> None:

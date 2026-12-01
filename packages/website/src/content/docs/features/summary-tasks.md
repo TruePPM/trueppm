@@ -192,12 +192,13 @@ same way. A mobile sync upload reports the refused row as a conflict, and an ext
 tool pushing through inbound task sync gets a warning while the task keeps its old
 status. Retype or delete the link into the parent first.
 
-The check reads the project's own links only. Returning unfinished tasks to the
-backlog when a sprint closes, deleting a task, and recalculating a whole program are
-not checked yet, and a link from a task in another project is not seen at all. A
-Finish-to-Finish or Start-to-Finish link from another project into a parent can still
-stop the program's schedule from recalculating when one of the parent's backlog
-subtasks is committed. Those remaining paths are tracked in
+A link with a task in another project is checked too, because the program schedule
+follows the same summary rule: the edit is refused when it would turn a task with a
+Finish-to-Finish or Start-to-Finish link from another project, or a Start-to-Start or
+Start-to-Finish link to one, into a summary. A cycle or a link-type collision that
+only exists across several projects is not checked, and neither is returning
+unfinished tasks to the backlog when a sprint closes or deleting a task. Those
+remaining paths are tracked in
 [#5046](https://gitlab.com/trueppm/trueppm/-/issues/5046). The seed importer does not
 run the type-aware check yet either
 ([#5154](https://gitlab.com/trueppm/trueppm/-/issues/5154)).
