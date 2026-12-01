@@ -730,9 +730,10 @@ def _shape(
     )
 
 
-#: The display shapes the #4275 extension had to model, each with the milestone's
-#: expected ``(late_start, total_float, free_float)`` worked by hand. 2026-01-05 is a
-#: Monday.
+#: The display shapes the #4275 extension had to model, and the progress shapes #5221
+#: did, each with the milestone's expected ``(late_start, total_float, free_float)``
+#: worked by hand. Named because a derandomized gate run need not draw them.
+#: 2026-01-05 is a Monday.
 MILESTONE_LATE_SHAPES = {
     # Held at the start of Monday, the project finishing at the end of Tuesday: at
     # the start of Wednesday it would be shown past the finish, so one day of float.
@@ -756,6 +757,38 @@ MILESTONE_LATE_SHAPES = {
         _shape(date(2026, 1, 5), {"A": 1, "M": 0, "W": 5}, "A FS M"),
         "M",
         (date(2026, 1, 9), 4, 4),
+    ),
+    # #5221: T1 is held by its recorded start on Tuesday 01-06, a holiday, and
+    # shown there verbatim, so the start-of-day finish it sets opens 01-06 — not
+    # Wednesday, the same working-time point shown a day later
+    # (``_shown_verbatim``). T0, which feeds it, has no float; marking the finish
+    # at Wednesday gave T0 a day of total and free float and a late start of 01-07.
+    "recorded_start_on_a_holiday_sets_the_finish_that_day": (
+        RefProject(
+            start=date(2026, 1, 5),
+            durations={"T0": 0, "T1": 0},
+            links=(RefLink("T0", "T1", "FS", 0),),
+            calendar=RefCalendar(MON_TO_FRI, exceptions=((date(2026, 1, 6), date(2026, 1, 6)),)),
+            planned_start={"T0": date(2026, 1, 5)},
+            progress={"T1": RefProgress(actual_start=date(2026, 1, 6))},
+        ),
+        "T0",
+        (date(2026, 1, 5), 0, 0),
+    ),
+    # #5221's Saturday example: T2 started on Saturday 01-10 has no float, and its
+    # late start is shown on that Saturday like its early start, kept verbatim
+    # (``_late_shown_on``), not on Monday 01-12. Without the verbatim finish the
+    # zero-day T1 beside it would also read a day of float.
+    "saturday_recorded_start_keeps_its_late_start_that_day": (
+        RefProject(
+            start=date(2026, 1, 9),
+            durations={"T0": 1, "T1": 0, "T2": 0},
+            links=(),
+            calendar=RefCalendar(MON_TO_FRI),
+            progress={"T2": RefProgress(actual_start=date(2026, 1, 10))},
+        ),
+        "T2",
+        (date(2026, 1, 10), 0, 0),
     ),
 }
 
