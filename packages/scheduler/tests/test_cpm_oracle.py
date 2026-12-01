@@ -803,6 +803,36 @@ def test_milestone_late_shapes_match_the_reference(name: str) -> None:
     assert_matches_reference(python_engine(project), project)
 
 
+#: ``T3``'s raw instant is Saturday 01-03, floored to the start of Monday 01-05;
+#: ``T4`` sits at the end of that Monday, held there by ``T1``. The engine gives
+#: ``T3`` a day of free float, the reference none; which side is wrong is not
+#: settled (the free_float row's same-midnight edge clause against ``T1`` holding
+#: ``T4``'s instant).
+FLOORED_MILESTONE_BESIDE_AN_END_OF_DAY_SUCCESSOR = RefProject(
+    start=date(2026, 1, 5),
+    durations={"T0": 0, "T1": 0, "T2": 0, "T3": 0, "T4": 0, "T5": 2},
+    links=(
+        RefLink("T0", "T1", "FS", 1),
+        RefLink("T1", "T3", "FS", -3),
+        RefLink("T0", "T4", "FS", 0),
+        RefLink("T1", "T4", "FS", 0),
+        RefLink("T2", "T4", "FS", 0),
+        RefLink("T3", "T4", "FS", 0),
+    ),
+    planned_start={"T0": date(2026, 1, 5), "T1": date(2026, 1, 5)},
+)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="TODO(#5227): the engine gives T3 free_float 1, the reference 0; settle the "
+    "free_float rule, fix the wrong side, and make this a plain test",
+)
+def test_free_float_of_a_floored_milestone_tied_beside_an_end_of_day_successor() -> None:
+    project = FLOORED_MILESTONE_BESIDE_AN_END_OF_DAY_SUCCESSOR
+    assert_matches_reference(python_engine(project), project)
+
+
 @pytest.mark.fuzz
 @given(ref_projects(milestones=True))
 def test_the_reference_states_late_dates_on_every_planning_network(project: RefProject) -> None:
