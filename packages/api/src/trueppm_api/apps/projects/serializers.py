@@ -344,8 +344,9 @@ def _fill_lead_email(
     drop ``lead_detail`` from their field list skip this at no cost.
     """
     detail = data.get("lead_detail")
-    if detail and serializer._may_see_email_of(instance.lead_id, instance):
-        detail["email"] = instance.lead.email
+    lead = instance.lead
+    if detail and lead is not None and serializer._may_see_email_of(lead.pk, instance):
+        detail["email"] = lead.email
 
 
 class CalendarExceptionSerializer(serializers.ModelSerializer[CalendarException]):
