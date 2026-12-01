@@ -207,7 +207,8 @@ Install k6 from <https://k6.io/docs/get-started/installation/> (Homebrew:
 ## Cadence in CI
 
 The `perf:load` job is schedule-only (`rules: if $CI_PIPELINE_SOURCE ==
-"schedule"`) and non-gating (`allow_failure: true`). Like `api:fuzz`, it
+"schedule"`) and non-gating (`allow_failure: true`). Like `api:fuzz` (which,
+unlike this job, fails its scheduled pipeline), it
 piggybacks on the existing nightly schedules that the workflow allowlist admits
 (Renovate / SonarCloud, #2092) — it runs on those scheduled pipelines and never
 on MR/push pipelines.

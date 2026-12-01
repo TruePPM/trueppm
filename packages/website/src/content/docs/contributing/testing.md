@@ -133,9 +133,9 @@ In CI this runs as **`scheduler:mutation`**. The nightly run is **gating**:
 under the pinned mutmut 3.8.0 (96.1–97.2%, 2026-11-14 to 2026-11-25; the details
 are in the `scheduler:mutation` job comment in `.gitlab-ci.yml`), and a
 nightly that scores below it goes red and stays red until the survivor is
-killed. Unlike the fuzz jobs it does *not* carry job-level `allow_failure`,
-because a mutation score crossing a fixed floor is one deterministic number
-rather than an open-ended stochastic finding. Raise the floor from a new
+killed. Like the fuzz jobs (`scheduler:fuzz-deep`, `api:fuzz`) it does *not*
+carry job-level `allow_failure` on the nightly; a mutation score crossing a fixed
+floor is one deterministic number. Raise the floor from a new
 multi-night record as the score improves; never lower it to quiet a red.
 
 It also runs on two merge request shapes, not only on the nightly schedule.

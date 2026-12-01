@@ -569,8 +569,9 @@ never going to exist.
 
 Once green, run `scripts/mr-pipeline-status.sh <iid>` and carry every `WARNING:` line
 (a failed `allow_failure` job the green status absorbed, #3952) into the run report. Exit 3
-right after a force-push means `head_pipeline` still names the old sha; the sha-matched
-poll above stays the gate.
+right after a force-push means `head_pipeline` still names the old sha, so no jobs were read:
+re-run the script until it exits something other than 3 before merging, or failed
+`allow_failure` jobs go unreported. The sha-matched poll above stays the gate.
 
 Then merge and pull the result forward:
 

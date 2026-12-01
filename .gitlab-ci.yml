@@ -3843,9 +3843,9 @@ api:mutation:
   # job-level allow_failure: true. Unlike the scheduler's nightly (which
   # dropped allow_failure once #3215 gave it a real floor to enforce), this
   # job has no floor yet to make redding meaningful, and it shares the nightly
-  # schedule with Renovate/SonarCloud/scheduler:mutation/api:fuzz — the same
-  # "do not train maintainers to ignore nightly red over an open-ended,
-  # unfloored signal" reasoning api:fuzz documents above. Survivors are
+  # schedule with Renovate/SonarCloud/scheduler:mutation/api:fuzz, and
+  # maintainers must not be trained to ignore nightly red over an open-ended,
+  # unfloored signal. Survivors are
   # triaged from the JUnit-adjacent JSON artifact + `mutmut results`, same as
   # the scheduler job; this is not a merge blocker on any MR shape.
   #
@@ -4154,9 +4154,10 @@ perf:load:
   # in-pipeline uvicorn process on shared runner hardware, so absolute numbers are
   # noise — the value is the trend across runs and the loose tripwires in the k6
   # `thresholds`. k6 exits non-zero on a threshold breach, but `allow_failure:
-  # true` (as api:fuzz, #2212) keeps a breach a triage signal, never a merge gate.
+  # true` keeps a breach a triage signal, never a merge gate.
   #
-  # Schedule-only and non-gating: like api:fuzz, it piggybacks on the existing
+  # Schedule-only and non-gating. Like api:fuzz (which does gate its nightly), it
+  # piggybacks on the existing
   # nightly schedules (the workflow rules admit only the Renovate and SonarCloud
   # schedules) and never blocks an MR. A dedicated PERF_SCHEDULED schedule was the
   # original design, but pipeline-schedule variables are disabled for this
@@ -8272,6 +8273,9 @@ registry:release-images:
   # Runs on MRs that touch the check itself so the harness is validated before
   # merge; a green nightly proves nothing if the probe never worked.
   stage: publish
+  # needs: [] -- stage ordering would skip this nightly probe whenever a gating
+  # test-stage job (api:fuzz, #5093) fails; it reads only the registry.
+  needs: []
   image: docker:27@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
   services:
     - docker:27-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
@@ -8314,6 +8318,9 @@ registry:ghcr-release-images:
   # `docker manifest inspect` — the packages are public, and that is also what a
   # self-hoster's `docker compose pull` does.
   stage: publish
+  # needs: [] -- stage ordering would skip this nightly probe whenever a gating
+  # test-stage job (api:fuzz, #5093) fails; it reads only the registry.
+  needs: []
   image: docker:27@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
   services:
     - docker:27-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
@@ -8350,6 +8357,9 @@ registry:chart-resolution:
   # that no diff controls, so it would red an unrelated MR the moment the registry
   # is wrong; the self-test is what proves the gate can still fail (#3194).
   stage: publish
+  # needs: [] -- stage ordering would skip this nightly probe whenever a gating
+  # test-stage job (api:fuzz, #5093) fails; it reads only the registry.
+  needs: []
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $REGISTRY_NIGHTLY == "true"'
