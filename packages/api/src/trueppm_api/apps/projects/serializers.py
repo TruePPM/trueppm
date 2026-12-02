@@ -9225,6 +9225,12 @@ class TaskRecurrenceRuleSerializer(serializers.ModelSerializer[TaskRecurrenceRul
         keeps one row per template for life, and ``restore()`` re-publishes it to the
         sync pull as a live row (clearing the tombstone), so offline clients see the
         new rule rather than a tombstone plus an unrelated insert.
+
+        The revived row is a new series. The deleted series' occurrences, live or
+        tombstoned, are detached first and stay as ordinary tasks: they still point at
+        this pk, and every series computation keys on that link (the AFTER_N budget,
+        the per-date skip, ``occurrence_count``), so left linked the new rule would
+        count the old series as its own and could generate nothing.
         """
         tombstone = (
             TaskRecurrenceRule.objects.select_for_update()
@@ -9255,7 +9261,12 @@ class TaskRecurrenceRuleSerializer(serializers.ModelSerializer[TaskRecurrenceRul
         for name, value in {**defaults, **validated_data}.items():
             setattr(tombstone, name, value)
         # A revived rule starts a new series: the old generation cursor would skip
-        # the horizon the new schedule needs to materialize.
+        # the horizon the new schedule needs to materialize, and the old occurrences
+        # would be counted as the new series'. The detach runs in the caller's
+        # transaction, under the tombstone's row lock, so it commits with the revive.
+        from trueppm_api.apps.sync.tasks import detach_recurrence_occurrences
+
+        detach_recurrence_occurrences(validated_data["task"].project_id, [tombstone.pk])
         tombstone.generated_through = None
         tombstone.restore()
         return tombstone

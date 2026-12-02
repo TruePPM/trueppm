@@ -299,6 +299,9 @@ triggers a recompute; detaching puts it back. See
 A task has at most one live rule. A `POST` for a task whose rule was deleted
 revives that rule under the same `id` (a new series: every field the body omits goes
 back to its default or `null`, and the generation cursor resets), so a sync client
-sees the row come back rather than a tombstone plus a new row. A `POST` for a task
+sees the row come back rather than a tombstone plus a new row. The previous series'
+occurrences are detached and stay as ordinary tasks: they no longer count toward the
+new rule's `occurrence_count` or an `AFTER_N` limit, and they come down the sync pull
+again with the link cleared. A `POST` for a task
 that already has a live rule answers `400` with `This task already has a recurrence
 rule.`, including when two requests race.
