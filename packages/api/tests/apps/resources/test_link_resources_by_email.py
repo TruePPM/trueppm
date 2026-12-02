@@ -67,3 +67,33 @@ def test_user_with_an_existing_linked_resource_is_skipped() -> None:
     dup.refresh_from_db()
     assert linked.user_id == user.pk
     assert dup.user_id is None
+
+
+def test_skip_rule_leaves_the_cost_line_unchanged() -> None:
+    """A same-email duplicate at another rate stays unlinked, so project cost is stable."""
+    from decimal import Decimal
+
+    from tests.apps.projects import cost_helpers as h
+    from trueppm_api.apps.projects.cost import project_cost_facts
+
+    user = h.user("pricer")
+    user.email = "pricer@example.com"
+    user.save()
+    p = h.project("Priced", budget="10000.00")
+    task = h.task(p, "T1", 50)
+    h.resource("Primary", user, "100.00")
+    dup = Resource.objects.create(
+        name="Duplicate", email="PRICER@example.com", cost_rate=Decimal("200.00")
+    )
+    h.log(task, user, 60)
+
+    def lines() -> dict[str, Decimal | None]:
+        cost = project_cost_facts([p.pk])[p.pk]
+        return {ln.name: ln.cost for ln in cost.lines}
+
+    before = lines()
+    assert before == {"Primary": Decimal("100.00")}
+    assert _link() == 0
+    dup.refresh_from_db()
+    assert dup.user_id is None
+    assert lines() == before

@@ -389,16 +389,20 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
    **resource-allocation** views and the project **seed export** build their
    responses separately from that serializer and still include `email` for
    resources attached to a project you administer.
-   **Linking a resource to a person.** "Me" on a resource, and the **My Work** list,
-   follow the resource's linked user account, never its email address. A resource with
+   **Linking a resource to a person.** "Me" on a resource (`is_me`), and the Board
+   **My tasks** view (`?mine=true`), follow the resource's linked user account, never
+   its email address. A resource with
    no linked account is never yours, even when its email equals your sign-in email.
    From 0.5, a one-time migration will link each unlinked resource to the account
    whose email matches it case-insensitively, but only when exactly one account
    matches and that account has no linked resource already; ambiguous, unmatched and
-   already-covered rows stay unlinked. The `user` link is not writable through the
+   already-covered rows stay unlinked. If you had a second, unlinked resource with
+   your email next to a resource already linked to you, tasks assigned to that
+   duplicate counted as yours by email before the upgrade; after it, they drop out of
+   your Board **My tasks** because the duplicate stays unlinked. The `user` link is not writable through the
    resources API or the web UI yet, so until the admin linking action (#5237) ships,
    the link for a resource created after the upgrade can only be set directly in the
-   database, and that resource stays out of My Work until then.
+   database, and that resource does not count as "me" until then.
 2. Maintain the Workspace skill catalog and tag resources with proficiency (in 0.5 this needs the workspace Admin role).
 3. Build per-project rosters with role and capacity overrides.
 4. Assign resources to tasks at fractional capacity.

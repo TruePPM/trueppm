@@ -11,7 +11,8 @@ def link_unlinked_resources_by_email(resource_model: Any, user_model: Any) -> in
 
     Identity used to be inferred from ``Resource.email`` at read time. Email is mutable,
     so that inference is gone and ``Resource.user`` is the only identity. Linking once at
-    upgrade keeps everyone who relied on the old match from losing My Work. A resource is
+    upgrade keeps everyone who relied on the old match from losing ``is_me`` and the Board
+    "My tasks" filter (``?mine=true``). A resource is
     linked only when exactly one account matches case-insensitively: ambiguous and
     unmatched rows stay unlinked rather than guessing between two people.
 

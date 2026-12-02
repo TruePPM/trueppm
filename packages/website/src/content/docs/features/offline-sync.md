@@ -95,6 +95,8 @@ A calendar is a workspace-wide library row that several projects can share, so i
 
 Adopt `calendar_cursor` alongside `timestamp` once the drain completes and send both back on the next pull. `calendar_cursor` is pinned for the session like `timestamp`, so an exception edited mid-drain is sent again on the next pull rather than lost.
 
+A project with no calendar of its own that inherits one from its program or workspace will not be sent that calendar by the pull; this is tracked in #5238.
+
 In the current release (0.4) a calendar draws its cursor from every project that shares it, so editing a shared calendar advances, and locks for the rest of the request, every one of those projects, including ones the editor is not a member of, and a quiet project's `timestamp` jumps to the busiest co-owner's count. From 0.5, a calendar edit will not touch any project's sequence.
 
 Retro rows are visibility-filtered (ADR-0071): a Viewer pulling a project whose retros are **team-only** does not receive the retro's raw notes or action-item text — those rows are excluded at the queryset level, and tombstones are delivered for visibility-removed rows so the local database drops them.

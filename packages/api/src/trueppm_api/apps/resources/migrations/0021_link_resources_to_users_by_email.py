@@ -7,8 +7,9 @@ from trueppm_api.apps.resources.backfill import link_unlinked_resources
 class Migration(migrations.Migration):
     """One-time link of user-less resources to the single account sharing their email.
 
-    Pairs with removing the read-time email match from ``is_me`` and My Work: without
-    this, every install relying on that match would see an empty My Work after upgrade.
+    Pairs with removing the read-time email match from ``is_me`` and the Board "My tasks"
+    filter (``?mine=true``): without this, every install relying on that match would see
+    an empty "My tasks" after upgrade.
     Not elidable and reversed as a no-op (the original links are indistinguishable).
     """
 
