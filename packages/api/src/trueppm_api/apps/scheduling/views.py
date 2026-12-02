@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import date as _date
 from datetime import datetime as _datetime
 from datetime import timedelta
-from typing import Any, TypedDict, cast
+from typing import Any, ClassVar, TypedDict, cast
 
 from django.conf import settings
 from django.core.cache import cache
@@ -54,6 +54,7 @@ from trueppm_api.apps.access.permissions import (
     declare_scope_in_body,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.projects.agent_scope import apply_agent_strips
 from trueppm_api.apps.projects.metric_provenance import (
     forecast_commitment_facts,
     latest_forecast_result,
@@ -1371,6 +1372,18 @@ def simulate_and_record_monte_carlo(
     return result_dict
 
 
+_COMMITMENT_FIELDS = (
+    "commitment_date",
+    "commitment_source",
+    "p80_delta_vs_commitment_days",
+    "p80_delta_vs_commitment_reason",
+    # The glossary entries describe how the withheld figures were derived ("the active
+    # baseline's finish"), so they travel with them.
+    "definitions.commitment_date",
+    "definitions.p80_delta_vs_commitment_days",
+)
+
+
 class MonteCarloLatestView(McpReadableViewMixin, APIView):
     """Return the cached result of the most recent MC simulation for this project.
 
@@ -1390,6 +1403,15 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
     # nothing. Declared per view because `pk` means something else on other routes.
     project_url_kwarg = "pk"
     permission_classes = [IsAuthenticated, IsProjectMember, IsProjectNotArchived]
+
+    # The commitment is the active baseline's finish, so these four keys are Baselines
+    # data inside a Schedule-area read; withheld, not nulled, from an agent without it.
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        None: {"baselines": _COMMITMENT_FIELDS}
+    }
+
+    def _respond(self, request: Request, payload: dict[str, Any]) -> Response:
+        return Response(apply_agent_strips(payload, request, self.agent_strips[None]))
 
     @extend_schema(
         summary="Latest cached Monte Carlo forecast for the project",
@@ -1466,7 +1488,8 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
             # served for 24 hours, and both `risk_premium_ratio` (a share of the
             # duration still remaining today) and `risk_premium_state` (which ages into
             # `stale`) would be wrong by the time it is read back.
-            return Response(
+            return self._respond(
+                request,
                 {
                     # `engine_epoch` is the classifier's input, not part of the response.
                     **{k: v for k, v in cached.items() if k != "engine_epoch"},
@@ -1498,7 +1521,7 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                         p80_at_day_start=cached.get("p80_at_day_start"),
                         calendar_for=lambda: compose_project_calendar(project),
                     ),
-                }
+                },
             )
 
         if latest is None:
@@ -1522,7 +1545,8 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                 calendar_memo.append(compose_project_calendar(project))
             return calendar_memo[0]
 
-        return Response(
+        return self._respond(
+            request,
             {
                 # The live-run payload has carried `project_id` since #172; the
                 # from-history branch omitted it, and the client maps it straight
@@ -1575,7 +1599,7 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                     p80_at_day_start=latest.p80_at_day_start,
                     calendar_for=calendar_for,
                 ),
-            }
+            },
         )
 
 
