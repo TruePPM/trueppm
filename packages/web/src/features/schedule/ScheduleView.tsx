@@ -88,6 +88,7 @@ import {
 } from '@/hooks/useScheduleLegendCollapsed';
 import { ScheduleDisplayMenu } from './ScheduleDisplayMenu';
 import { ScheduleSummaryChip } from './ScheduleSummaryChip';
+import { deriveScheduleFailure } from './scheduleFailure';
 import { ScheduleAddMilestoneButton } from './ScheduleAddMilestoneButton';
 import { ScheduleAddPhaseButton } from './ScheduleAddPhaseButton';
 import { ScheduleViewOnlyBadge } from './ScheduleViewOnlyBadge';
@@ -1639,12 +1640,8 @@ export function ScheduleView() {
   // refetch that success triggers lands (both timestamps are the client clock).
   const cpmSucceededAt = useSchedulerStore((s) => s.cpmSucceededAt);
   const scheduleFailure = useMemo(
-    () =>
-      projectDetail?.schedule_failed_at &&
-      !(cpmSucceededAt != null && cpmSucceededAt > projectFetchedAt)
-        ? { reason: projectDetail.schedule_failure_reason ?? null }
-        : null,
-    [projectDetail, cpmSucceededAt, projectFetchedAt],
+    () => deriveScheduleFailure(projectDetail, projectIdUndef, cpmSucceededAt, projectFetchedAt),
+    [projectDetail, projectIdUndef, cpmSucceededAt, projectFetchedAt],
   );
   // Shell v2 Schedule (#4796): a different toolbar, a persistent legend and no
   // docked forecast strip. Off, v1's Schedule is untouched.

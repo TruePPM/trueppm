@@ -11,7 +11,7 @@
  *                       except `dates_changed: true` on the data-date arming run, which invalidates tasks)
  *   task_dates_updated → splice per-task CPM date deltas (and a split delta's compact float_tasks) into the tasks cache; truncated payload → invalidate (ADR-0091)
  *                        and record the moved count for the reforecast panel (#3158)
- *   cpm_error         → schedulerStore.setCpmError(), setRecalculating(false)
+ *   cpm_error         → schedulerStore.setCpmError(), setRecalculating(false), refetch project
  *   project_calendar_changed → invalidate project (scheduling_calendar) + calendars
  *   task_created / task_deleted / task_restored → invalidate tasks
  *   task_updated → unless self-echo (actor_id === current user) or a duplicate/replayed
@@ -333,7 +333,9 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
         // spins forever (#1976).
         setRecalculating(false);
       }
-      useSchedulerStore.getState().markCpmSucceeded();
+      if (projectIdRef.current) {
+        useSchedulerStore.getState().markCpmSucceeded(projectIdRef.current);
+      }
       // Task-date freshness is owned by the task_dates_updated delta event
       // (ADR-0091) — we no longer invalidate the tasks query here. We still
       // refresh the project-finish pill and the shell health stats, and the
@@ -407,6 +409,13 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
       cycle: [],
     } as CpmError);
     setRecalculating(false);
+    // The timeout path sends this after its dead-letter row and the project's
+    // failure marker commit (ADR-1533, #4831): refetch the detail so the chip reads
+    // the server's marker and drops any earlier refusal's reason.
+    void queryClient.invalidateQueries({
+      queryKey: ['project', projectIdRef.current],
+      exact: true,
+    });
   });
 
   // --- Legacy CPM compat broadcast ---

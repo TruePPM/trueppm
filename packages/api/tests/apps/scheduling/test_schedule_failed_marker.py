@@ -20,12 +20,21 @@ from uuid import UUID
 import pytest
 from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
-from trueppm_scheduler import SchedulerError
+from trueppm_scheduler import CyclicDependencyError, SchedulerError
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Project
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Dependency,
+    Program,
+    Project,
+    Task,
+    format_short_id_display,
+)
 from trueppm_api.apps.scheduling import tasks as sched_tasks
+from trueppm_api.apps.scheduling.failure_reason import failure_reason_for
 from trueppm_api.apps.scheduling.services import retire_schedule_requests
 
 pytestmark = pytest.mark.django_db
@@ -83,9 +92,7 @@ def test_failure_marks_the_project_and_recovery_clears_it(
     assert project.schedule_failed_at is not None
     assert project.recalculated_at is None, "a failed pass must not read as a completed one"
 
-    runs.side_effect = lambda pid, tracker=None, claimed_ids=(): (
-        retire_schedule_requests(claimed_ids) or False
-    )
+    runs.side_effect = _succeeds
     _execute(project)
 
     project.refresh_from_db()
@@ -179,6 +186,28 @@ def test_the_refusal_is_recorded_before_the_run_reports_failure(
     runs.side_effect = _succeeds
     _execute(project)
     assert seen[-1] == (None, "")
+
+    # A timeout and a final internal error after a refusal: the reason is cleared
+    # before the terminal event, so a refetch on it cannot show the old refusal as
+    # this failure's reason.
+    for failure in (SoftTimeLimitExceeded(), RuntimeError("/srv/app/worker.py: boom")):
+        runs.side_effect = SchedulerError(ENGINE_MESSAGE)
+        _execute(project)
+        assert seen[-1][1] == ENGINE_MESSAGE
+        runs.side_effect = failure
+        with contextlib.suppress(RuntimeError):
+            _execute(project)
+        assert seen[-1][0] is not None and seen[-1][1] == "", type(failure).__name__
+
+
+def test_a_timeout_writes_the_marker_once(project: Project, runs: MagicMock) -> None:
+    """The in-tracker write covers the timeout; the outer handler must not repeat it."""
+    runs.side_effect = SoftTimeLimitExceeded()
+    with patch.object(
+        sched_tasks, "_mark_schedule_failed", wraps=sched_tasks._mark_schedule_failed
+    ) as mark:
+        _execute(project)
+    assert mark.call_count == 1
 
 
 def test_a_long_refusal_is_capped(project: Project, runs: MagicMock) -> None:
@@ -297,3 +326,180 @@ def test_unbounded_retries_are_never_final() -> None:
     task = MagicMock(max_retries=None)
     task.request.retries = 10_000
     assert sched_tasks._failure_is_final(task, exc) is False
+
+
+def test_the_serializer_hides_a_stale_reason_while_the_marker_is_clear(project: Project) -> None:
+    """The reason is shown only with its marker: a leftover value is never read alone."""
+    Project.objects.filter(pk=project.pk).update(
+        schedule_failed_at=None, schedule_failure_reason="left over"
+    )
+    viewer = get_user_model().objects.create_user(username="stale_viewer", password="pw")
+    ProjectMembership.objects.create(project=project, user=viewer, role=Role.VIEWER)
+    client = APIClient()
+    client.force_authenticate(user=viewer)
+    res = client.get(f"/api/v1/projects/{project.pk}/")
+    assert res.status_code == 200, res.data
+    assert res.data["schedule_failed_at"] is None
+    assert res.data["schedule_failure_reason"] is None
+
+
+# --- The stored reason names tasks, not uuids (ADR-1533) -------------------------
+
+
+def _label(task: Task) -> str:
+    return f"'{task.name}' ({format_short_id_display(task.short_id, 'T')})"
+
+
+def _summary_link_message(summary: Task) -> str:
+    """The engine's real wording for an SS link from a summary (summary.py)."""
+    return (
+        "Start-to-Start/Start-to-Finish dependency from summary task "
+        f"{summary.pk!s} is not supported (ADR-0024); link to a specific leaf task instead."
+    )
+
+
+def test_a_real_engine_refusal_is_stored_with_the_task_name(project: Project) -> None:
+    """End to end, the real engine: the uuid in its refusal becomes the task's name."""
+    phase = Task.objects.create(project=project, name="Design phase", duration=0, wbs_path="1")
+    Task.objects.create(project=project, name="Wireframes", duration=2, wbs_path="1.1")
+    review = Task.objects.create(project=project, name="Review", duration=1, wbs_path="2")
+    Dependency.objects.create(predecessor=phase, successor=review, dep_type="SS")
+
+    with (
+        patch("trueppm_api.apps.taskruns.tracker.TaskRunTracker"),
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"),
+    ):
+        _execute(project)
+
+    project.refresh_from_db()
+    phase.refresh_from_db()
+    assert project.schedule_failed_at is not None
+    assert project.schedule_failure_reason == (
+        f"Start-to-Start/Start-to-Finish dependency from summary task {_label(phase)} is "
+        "not supported (ADR-0024); link to a specific leaf task instead."
+    )
+    assert str(phase.pk) not in project.schedule_failure_reason
+
+
+def test_a_cycle_names_its_tasks_and_leaves_a_foreign_uuid_alone(project: Project) -> None:
+    a = Task.objects.create(project=project, name="Build", duration=1)
+    b = Task.objects.create(project=project, name="Test", duration=1)
+    gone = Task.objects.create(project=project, name="Removed", duration=1, is_deleted=True)
+    stranger = "00000000-0000-4000-8000-000000000000"
+    exc = CyclicDependencyError([str(a.pk), str(b.pk), str(gone.pk), stranger, str(a.pk)])
+
+    reason = failure_reason_for(exc, project.pk, own_tasks_only=False)
+
+    assert reason == (
+        f"Cyclic dependency detected: {_label(a)} → {_label(b)} → '{gone.pk}' → "
+        f"'{stranger}' → {_label(a)}"
+    )
+    # A program pass may not show text naming a task outside the project.
+    assert failure_reason_for(exc, project.pk, own_tasks_only=True) is None
+
+
+def test_the_cap_applies_after_names_are_resolved(project: Project, runs: MagicMock) -> None:
+    task = Task.objects.create(project=project, name="N" * 500, duration=1)
+    # ~200 characters before resolving, ~2,500 after: the cap must see the latter.
+    runs.side_effect = SchedulerError(" → ".join([f"'{task.pk}'"] * 5))
+    _execute(project)
+    project.refresh_from_db()
+    assert project.schedule_failure_reason.startswith("'NNN")
+    assert len(project.schedule_failure_reason) == sched_tasks._FAILURE_REASON_MAX
+
+
+# --- A refused program pass (ADR-0120 D5) ----------------------------------------
+
+GENERIC = (
+    "The program schedule could not be recalculated because of a problem in "
+    "another project in this program. Ask a member of that project to resolve it."
+)
+
+
+def _program(bad: str) -> tuple[Project, Project, dict[str, Task]]:
+    """Two member projects joined by an accepted cross edge Leaf (A) -> Go-live (B).
+
+    ``bad="summary"`` adds an SS link from a summary inside A; ``bad="cross-cycle"``
+    closes a cycle through both projects with a second accepted edge back into A.
+    """
+    cal = Calendar.objects.create(name="Standard")
+    program = Program.objects.create(name="Launch")
+    a = Project.objects.create(name="A", start_date=date(2026, 3, 2), calendar=cal, program=program)
+    b = Project.objects.create(name="B", start_date=date(2026, 3, 2), calendar=cal, program=program)
+    t = {
+        "phase": Task.objects.create(project=a, name="Phase", duration=0, wbs_path="1"),
+        "leaf": Task.objects.create(project=a, name="Leaf", duration=2, wbs_path="1.1"),
+        "other": Task.objects.create(project=a, name="Other", duration=1, wbs_path="2"),
+        "target": Task.objects.create(project=b, name="Go-live secret", duration=1, wbs_path="1"),
+    }
+    accepted = {"pending_acceptance": False, "accepted_at": timezone.now()}
+    Dependency.objects.create(
+        predecessor=t["leaf"], successor=t["target"], dep_type="FS", **accepted
+    )
+    if bad == "summary":
+        Dependency.objects.create(predecessor=t["phase"], successor=t["other"], dep_type="SS")
+    else:
+        Dependency.objects.create(
+            predecessor=t["target"], successor=t["other"], dep_type="FS", **accepted
+        )
+        Dependency.objects.create(predecessor=t["other"], successor=t["leaf"], dep_type="FS")
+    for task in t.values():
+        task.refresh_from_db()
+    return a, b, t
+
+
+def _refuse_program(project: Project) -> None:
+    from trueppm_api.apps.scheduling.tasks import recalculate_program_schedule
+
+    task = recalculate_program_schedule
+    task.push_request(id="p1", retries=0)
+    try:
+        with (
+            patch("trueppm_api.core.idempotent.valkey.client"),
+            patch("trueppm_api.apps.taskruns.tracker.broadcast_board_event"),
+        ):
+            task.run(str(project.program_id))
+    finally:
+        task.pop_request()
+
+
+def _viewer_body(project: Project, username: str) -> str:
+    viewer = get_user_model().objects.create_user(username=username, password="pw")
+    ProjectMembership.objects.create(project=project, user=viewer, role=Role.VIEWER)
+    client = APIClient()
+    client.force_authenticate(user=viewer)
+    res = client.get(f"/api/v1/projects/{project.pk}/")
+    assert res.status_code == 200, res.data
+    return str(res.content.decode())
+
+
+def test_a_program_refusal_gives_the_offender_the_named_text_and_the_rest_the_generic() -> None:
+    a, b, t = _program("summary")
+    _refuse_program(a)
+    a.refresh_from_db()
+    b.refresh_from_db()
+
+    raw = (
+        f"Start-to-Start/Start-to-Finish dependency from summary task {_label(t['phase'])} "
+        "is not supported (ADR-0024); link to a specific leaf task instead."
+    )
+    assert a.schedule_failure_reason == raw
+    assert b.schedule_failure_reason == GENERIC
+    body = _viewer_body(b, "bystander_viewer")
+    assert "Phase" not in body and str(t["phase"].pk) not in body
+    assert GENERIC in body
+
+
+def test_a_cross_project_cycle_is_never_shown_to_either_member() -> None:
+    """The cycle names tasks of both projects, so neither member gets its text."""
+    a, b, t = _program("cross-cycle")
+    _refuse_program(a)
+    for project in (a, b):
+        project.refresh_from_db()
+        assert project.schedule_failed_at is not None
+        assert project.schedule_failure_reason == GENERIC
+    for project, name in ((a, "a_viewer"), (b, "b_viewer")):
+        body = _viewer_body(project, name)
+        for task in t.values():
+            assert str(task.pk) not in body
+        assert "Go-live secret" not in body and "'Leaf'" not in body

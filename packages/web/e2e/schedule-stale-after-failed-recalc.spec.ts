@@ -12,9 +12,11 @@ import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
 const PROJECT_ID = 'e2e-stale-00000000-0000-0000-0000-000000004831';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
+// The engine's real wording, with the summary's uuid resolved to its name and short
+// id by the API before it is stored (ADR-1533).
 const REASON =
-  "Task 'Framing' has a start-to-start link from summary task 'Phase 1'; " +
-  'change or remove that link.';
+  "Start-to-Start/Start-to-Finish dependency from summary task 'Phase 1' (T-3) is not " +
+  'supported (ADR-0024); link to a specific leaf task instead.';
 
 const TASKS = [
   {
@@ -89,7 +91,8 @@ test.describe('Schedule summary chip — persistent recalculation failure (#4831
       'aria-label',
       new RegExp(
         'CPM error\\. Schedule not recalculated; the dates shown are from the last ' +
-          'successful run\\. Task .Framing. has a start-to-start link',
+          'successful run\\. Start-to-Start/Start-to-Finish dependency from summary task ' +
+          '.Phase 1. \\(T-3\\) is not supported',
       ),
     );
     await expect(page.getByTestId('cpm-healthy-check')).toHaveCount(0);

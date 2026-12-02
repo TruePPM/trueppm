@@ -42,24 +42,47 @@ Two sources of truth were possible:
   ADR-0120 D5 (the raw refusal is withheld only from callers who cannot read the
   project that owns the offending task) and the `TaskRunRefused.public_result`
   precedent (a refusal reason every member may read).
+- The stored text names tasks, not uuids. The engine is a separate library with no
+  ORM, so its refusals name a task by its uuid (`summary task '<uuid>'`, a cycle's
+  `'<uuid>' → '<uuid>'`). Before the text is stored, the API replaces each uuid that is
+  a live task of this project with `'<name>' (T-<n>)`, keeping the engine's wording
+  around it, in one query for all the ids the message names
+  (`apps/scheduling/failure_reason.py`). A uuid that is not one of this project's
+  tasks is left as it is. The 2,000-character cap applies after resolving.
 - On a refused program pass, the same D5 split applies to the column as to the runs:
-  the project that owns the offending task gets the engine's text; every other member
-  gets the generic "a problem in another project in this program" sentence. When the
-  offender cannot be attributed, every member gets the generic sentence.
+  the project that owns the offending task gets the engine's (resolved) text; every
+  other member gets the generic "a problem in another project in this program"
+  sentence. When the offender cannot be attributed, every member gets the generic
+  sentence. **The offender gets the engine's text only when every task id the refusal
+  names is its own.** A cycle through several member projects names tasks of each, and
+  the offender's Viewers may not be able to open those projects; in that case the
+  offender stores the generic sentence too. The same scan of the ids a message names
+  (`task_ids_named`: a cycle's full path, plus any uuid in the text) drives both the
+  name resolution and this check.
 - The text is capped at 2,000 characters.
 - Ordering: the per-project pass writes the marker and its reason, and on success
   clears them, **inside** the `TaskRunTracker` block, so the column is committed
   before `task_run_failed` / `task_run_completed` is broadcast. A client that refetches
-  the project on that event reads the new state, not the previous one.
+  the project on that event reads the new state, not the previous one. This holds for
+  every failure kind: a refusal, a timeout and a final internal error each write the
+  marker inside the block (the last two with a blank reason, which clears an earlier
+  refusal's), so a refetch cannot show an earlier refusal as this failure's reason.
+  The timeout path's `cpm_error`, broadcast after its dead-letter row commits, also
+  refetches the project.
 - The web Schedule chip reads the server fact, and falls back to the live WebSocket
-  `cpmError` while the refetch is in flight. A live success newer than the last
-  project fetch overrides a stale server marker.
+  `cpmError` while the refetch is in flight. A live success on the **same project**,
+  newer than that project's last fetch, overrides a stale server marker; a success on
+  another project never does.
 
 ## Consequences
 
 - MCP and agents read the same fact the web does, from the project detail.
 - The `#5186` test that asserted a Viewer cannot see the engine message now asserts
   the opposite, deliberately.
-- Not verified here: whether a per-project refusal can name a task in another project
-  (through an external predecessor). If it can, this decision has to be revisited for
-  that case, as ADR-0120 D5 did for program passes.
+- A per-project refusal names only that project's tasks. The single-project pass feeds
+  the engine only edges whose two ends are both among this project's tasks
+  (`_run_schedule` keeps a dependency only when its predecessor and successor are in
+  `included_ids`), and a project with any accepted cross-project edge escalates to the
+  program pass before the engine runs (ADR-0120 D3). So a per-project message cannot
+  carry another project's task id; the cross-project case exists only on the program
+  pass, where the own-tasks-only rule above applies.

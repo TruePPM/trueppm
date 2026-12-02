@@ -13,17 +13,19 @@ interface SchedulerState {
   /** ISO timestamp of the most recent successful cpm_complete event. */
   recalculatedAt: string | null;
   /**
-   * Client clock (ms) of the last recalculation this session saw succeed (#4831).
-   * Compared against the project query's `dataUpdatedAt` — also the client clock,
-   * so server/client skew cannot flip it — to let a live success override a
-   * `schedule_failed_at` the cached project detail still carries.
+   * The project and client clock (ms) of the last recalculation this session saw
+   * succeed (#4831). Compared against that project's query `dataUpdatedAt` — also
+   * the client clock, so server/client skew cannot flip it — to let a live success
+   * override a `schedule_failed_at` the cached project detail still carries. Keyed
+   * by project: a success on project A says nothing about project B, whose cached
+   * detail may still be inside its staleTime when the user returns to it.
    */
-  cpmSucceededAt: number | null;
+  cpmSucceededAt: { projectId: string; at: number } | null;
   setRecalculating: (isRecalculating: boolean) => void;
   setCpmError: (error: CpmError) => void;
   setCpmComplete: (recalculatedAt: string) => void;
-  /** A scheduling run completed: clears the live error and stamps `cpmSucceededAt`. */
-  markCpmSucceeded: () => void;
+  /** A scheduling run on `projectId` completed: clears the live error and stamps `cpmSucceededAt`. */
+  markCpmSucceeded: (projectId: string) => void;
 }
 
 export const useSchedulerStore = create<SchedulerState>()((set) => ({
@@ -35,5 +37,6 @@ export const useSchedulerStore = create<SchedulerState>()((set) => ({
   setCpmError: (error) => set({ isRecalculating: false, cpmError: error }),
   setCpmComplete: (recalculatedAt) =>
     set({ isRecalculating: false, cpmError: null, recalculatedAt }),
-  markCpmSucceeded: () => set({ cpmError: null, cpmSucceededAt: Date.now() }),
+  markCpmSucceeded: (projectId) =>
+    set({ cpmError: null, cpmSucceededAt: { projectId, at: Date.now() } }),
 }));

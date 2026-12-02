@@ -2521,7 +2521,10 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     dispatch('task_run_completed', { task_run_id: 'run-1', result_summary: null });
 
     expect(spy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'], exact: true });
-    expect(useSchedulerStore.getState().cpmSucceededAt).not.toBeNull();
+    expect(useSchedulerStore.getState().cpmSucceededAt).toEqual({
+      projectId: 'proj-1',
+      at: expect.any(Number) as number,
+    });
     expect(useSchedulerStore.getState().cpmError).toBeNull();
   });
 
@@ -2537,6 +2540,16 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
 
     expect(spy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'], exact: true });
     expect(useSchedulerStore.getState().cpmError).not.toBeNull();
+  });
+
+  it('refetches the project detail on cpm_error, sent after the timeout marker commits', () => {
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    dispatch('cpm_error', { error: 'timeout' });
+
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'], exact: true });
+    expect(useSchedulerStore.getState().cpmError).not.toBeNull();
+    expect(useSchedulerStore.getState().isRecalculating).toBe(false);
   });
 });
 

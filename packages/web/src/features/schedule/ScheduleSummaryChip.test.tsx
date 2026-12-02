@@ -7,11 +7,18 @@ import { useSchedulerStore } from '@/stores/schedulerStore';
 import type { Task } from '@/types';
 
 const baseTask: Omit<Task, 'id' | 'wbs' | 'name'> = {
-  start: '2026-04-05', finish: '2026-04-09',
-  duration: 5, progress: 0,
+  start: '2026-04-05',
+  finish: '2026-04-09',
+  duration: 5,
+  progress: 0,
   parentId: null,
-  isCritical: false, isComplete: false, isSummary: false, isMilestone: false,
-  status: 'NOT_STARTED', assignees: [], notes: '',
+  isCritical: false,
+  isComplete: false,
+  isSummary: false,
+  isMilestone: false,
+  status: 'NOT_STARTED',
+  assignees: [],
+  notes: '',
 };
 
 function makeTask(id: string, overrides: Partial<Task> = {}): Task {
@@ -59,9 +66,7 @@ describe('ScheduleSummaryChip', () => {
   // chip counted.
   it('uses the governed neutral noun, never "task"', () => {
     render(
-      <ScheduleSummaryChip
-        visibleTasks={[makeTask('a'), makeTask('b', { isSummary: true })]}
-      />,
+      <ScheduleSummaryChip visibleTasks={[makeTask('a'), makeTask('b', { isSummary: true })]} />,
     );
     expect(screen.getByText('items')).toBeInTheDocument();
     expect(screen.queryByText(/^tasks?$/)).toBeNull();
@@ -144,9 +149,9 @@ describe('ScheduleSummaryChip', () => {
 
     /** The mono number slots actually painted, in order. */
     const painted = () =>
-      Array.from(
-        screen.getByTestId('schedule-summary-chip').querySelectorAll('.tppm-mono'),
-      ).map((el) => el.textContent);
+      Array.from(screen.getByTestId('schedule-summary-chip').querySelectorAll('.tppm-mono')).map(
+        (el) => el.textContent,
+      );
 
     it('carries all four tokens at full', () => {
       render(<ScheduleSummaryChip visibleTasks={TASKS} density="full" />);
@@ -168,9 +173,7 @@ describe('ScheduleSummaryChip', () => {
 
     it('keeps the accessible name spelled out at every density (rule 161)', () => {
       for (const density of ['full', 'mid', 'min'] as const) {
-        const { unmount } = render(
-          <ScheduleSummaryChip visibleTasks={TASKS} density={density} />,
-        );
+        const { unmount } = render(<ScheduleSummaryChip visibleTasks={TASKS} density={density} />);
         expect(
           screen.getByLabelText(SPELLED),
           `density=${density} shortened the accessible name`,
@@ -221,7 +224,11 @@ describe('ScheduleSummaryChip', () => {
   // ADR-1533 (#4831): the server fact survives a reload, which the live store
   // does not, and carries the engine's reason instead of a generic error.
   describe('server schedule failure', () => {
-    const REASON = "Task 'Design' links SS from a summary task; change or remove that link.";
+    // The engine's real wording, with the summary's uuid resolved to its name and
+    // short id by the API before it is stored (ADR-1533).
+    const REASON =
+      "Start-to-Start/Start-to-Finish dependency from summary task 'Design' (T-4) is not " +
+      'supported (ADR-0024); link to a specific leaf task instead.';
 
     it('shows the stale state and the engine reason with no live error', () => {
       render(
@@ -240,7 +247,9 @@ describe('ScheduleSummaryChip', () => {
 
     it('says the recalculation failed when the server gave no reason', () => {
       render(<ScheduleSummaryChip visibleTasks={[]} scheduleFailure={{ reason: null }} />);
-      expect(screen.getByLabelText(/CPM error\. .*The recalculation failed\.$/)).toBeInTheDocument();
+      expect(
+        screen.getByLabelText(/CPM error\. .*The recalculation failed\.$/),
+      ).toBeInTheDocument();
     });
 
     it('a live error without the server fact uses the generic sentence', () => {

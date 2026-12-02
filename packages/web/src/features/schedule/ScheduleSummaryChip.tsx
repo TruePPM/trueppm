@@ -96,11 +96,7 @@ export function ScheduleSummaryChip({
   // engine's reason. The store's `cpmError` covers the moment between a live
   // failure and the project refetch it triggers.
   const failed = scheduleFailure != null || cpmError != null;
-  const status: 'loading' | 'ok' | 'error' = isRecalculating
-    ? 'loading'
-    : failed
-      ? 'error'
-      : 'ok';
+  const status: 'loading' | 'ok' | 'error' = isRecalculating ? 'loading' : failed ? 'error' : 'ok';
   const failureSentence =
     status === 'error' ? scheduleFailureSentence(scheduleFailure?.reason ?? null) : null;
 

@@ -8,11 +8,21 @@ from unittest.mock import patch
 
 import pytest
 from celery.exceptions import SoftTimeLimitExceeded
+from django.contrib.auth import get_user_model
 from django.db import OperationalError
 from django.utils import timezone
+from rest_framework.test import APIClient
 from trueppm_scheduler import InvalidScheduleInput
 
-from trueppm_api.apps.projects.models import Calendar, Dependency, Program, Project, Task
+from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Dependency,
+    Program,
+    Project,
+    Task,
+    format_short_id_display,
+)
 from trueppm_api.apps.scheduling.models import (
     FailedTask,
     ScheduleRequest,
@@ -236,11 +246,27 @@ def test_a_refused_program_pass_marks_every_member_failed_until_a_pass_succeeds(
     for project in (a, b):
         project.refresh_from_db()
         assert project.schedule_failed_at is not None
-    # #4831: every member carries a reason, and only the offender's is the raw
-    # engine text (ADR-0120 D5); the rest get the generic program sentence.
-    reasons = [a.schedule_failure_reason, b.schedule_failure_reason]
-    assert all(reasons)
-    assert sum(r.startswith("The program schedule could not be recalculated") for r in reasons) >= 1
+    # #4831: only the offender (A, which holds the summary) gets the engine's text,
+    # with the summary's uuid resolved to its name (ADR-0120 D5, ADR-1533); the
+    # bystander gets the generic program sentence and its detail never carries the
+    # offender's text.
+    summary = Task.objects.get(project=a, name="Phase")
+    raw = (
+        "Start-to-Start/Start-to-Finish dependency from summary task "
+        f"'Phase' ({format_short_id_display(summary.short_id, 'T')}) is not supported "
+        "(ADR-0024); link to a specific leaf task instead."
+    )
+    assert a.schedule_failure_reason == raw
+    assert b.schedule_failure_reason == (
+        "The program schedule could not be recalculated because of a problem in "
+        "another project in this program. Ask a member of that project to resolve it."
+    )
+    viewer = get_user_model().objects.create_user(username="b_viewer", password="pw")
+    ProjectMembership.objects.create(project=b, user=viewer, role=Role.VIEWER)
+    client = APIClient()
+    client.force_authenticate(user=viewer)
+    body = client.get(f"/api/v1/projects/{b.pk}/").content.decode()
+    assert raw not in body and str(summary.pk) not in body
 
     Dependency.objects.filter(dep_type="SS").update(is_deleted=True)
     recalculate_program_schedule.apply(args=[str(program.pk)])

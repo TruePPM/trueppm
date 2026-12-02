@@ -5,7 +5,6 @@ from __future__ import annotations
 import functools
 import logging
 import operator
-import re
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, timedelta
@@ -17,6 +16,7 @@ from django.db import OperationalError
 from trueppm_scheduler import SchedulerError
 
 from trueppm_api.apps.projects.services import clear_uncommitted_cpm_output
+from trueppm_api.apps.scheduling.failure_reason import failure_reason_for, task_ids_named
 from trueppm_api.apps.scheduling.finish_reading import (
     Finish,
     finish_shift_days,
@@ -117,6 +117,9 @@ def recalculate_schedule(
     # Set once the results are committed and the project is stamped, so a time limit
     # in the follow-up steps is not recorded as a failed recalculation (#4421).
     results_saved = False
+    # Set once the failure marker is written inside the tracker, so the outer handlers
+    # below do not write it a second time.
+    marked = False
     try:
         with TaskRunTracker(
             self,
@@ -125,12 +128,12 @@ def recalculate_schedule(
         ) as tracker:
             try:
                 escalated = _run_schedule(project_id, tracker, claimed_ids)
-            except SchedulerError as exc:
-                # Written INSIDE the tracker, so the marker and its reason commit
-                # before the tracker broadcasts task_run_failed: a client that
-                # refetches the project on that event reads the reason, not the
-                # previous state (#4831).
-                _mark_schedule_failed(project_id, reason=str(exc))
+            except Exception as exc:
+                # Written INSIDE the tracker, so the marker (and a refusal's reason)
+                # commits before the tracker broadcasts task_run_failed: a client
+                # that refetches the project on that event reads this failure, not
+                # an earlier refusal's reason (#4831).
+                marked = _mark_failure_before_report(self, project_id, exc)
                 raise
             if not escalated:
                 # Stamp the successful CPM completion so the web Schedule view can
@@ -219,7 +222,10 @@ def recalculate_schedule(
                 self, project_id, SoftTimeLimitExceeded("CPM computation timed out")
             )
             retire_schedule_requests(claimed_ids)
-            _mark_schedule_failed(project_id)
+            if not marked:
+                # A limit that fired inside the tracker but outside the pass
+                # (entering it, or the success stamp) was not marked above.
+                _mark_schedule_failed(project_id)
 
             def _broadcast_error(pid: str = project_id) -> None:
                 broadcast_board_event(
@@ -234,7 +240,7 @@ def recalculate_schedule(
         # a success clears the column anyway. Not after the results are saved, where
         # the dates are good and a follow-up step failed. The outbox rows stay
         # DISPATCHED either way (see below).
-        if not results_saved and _failure_is_final(self, exc):
+        if not results_saved and not marked and _failure_is_final(self, exc):
             _mark_schedule_failed(project_id)
         raise
     # Any other failure leaves the claimed rows DISPATCHED, deliberately. Only the
@@ -901,6 +907,25 @@ def _mark_program_members_failed(program_id: str, run_started: Any) -> None:
         ),
         f"program {program_id}",
     )
+
+
+def _mark_failure_before_report(task: object, project_id: str, exc: BaseException) -> bool:
+    """Write the failure marker for a pass that raised ``exc``; True when written.
+
+    Called inside the ``TaskRunTracker`` block, so the write commits before the
+    tracker's ``task_run_failed`` reaches a client (#4831). A refusal stores the
+    engine's text with task uuids resolved to this project's task names (ADR-1533);
+    a timeout or a final internal error stores no reason, so an earlier refusal's
+    reason is cleared; a retriable error with retries left writes nothing (#5214).
+    """
+    if isinstance(exc, SchedulerError):
+        reason = failure_reason_for(exc, project_id, own_tasks_only=False)
+        _mark_schedule_failed(project_id, reason=reason or "")
+        return True
+    if isinstance(exc, SoftTimeLimitExceeded) or _failure_is_final(task, exc):
+        _mark_schedule_failed(project_id)
+        return True
+    return False
 
 
 def _mark_schedule_failed(project_id: str, reason: str = "") -> None:
@@ -2829,37 +2854,26 @@ def _register_program_broadcasts(
         transaction.on_commit(_capture)
 
 
-_UUID_RE = re.compile(
-    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-)
-
-
 def _offending_project_id(exc: SchedulerError, member_ids: list[Any]) -> str | None:
     """The member project owning the task a scheduler refusal names, if it can tell.
 
-    Same attribution as the on-read path's ``_raise_invalid_input``: a cycle carries
-    its task ids, other refusals embed the task uuid in the message. Any uuid is
-    matched, not only ``Task '<uuid>'``, because the summary-link refusal words it
-    "summary task '<uuid>'".
+    Same attribution as the on-read path's ``_raise_invalid_input``: the first named
+    id (``task_ids_named``: a cycle's ids, else any uuid in the text, since the
+    summary-link refusal words it "summary task '<uuid>'") that is a task of a member.
     """
-    from trueppm_scheduler import CyclicDependencyError
-
     from trueppm_api.apps.projects.models import Task
 
-    if isinstance(exc, CyclicDependencyError):
-        task_ids = [str(t) for t in exc.cycle]
-    else:
-        task_ids = _UUID_RE.findall(str(exc))
+    task_ids = task_ids_named(exc)
     if not task_ids:
         return None
-    for task_id in task_ids:
-        project_id = (
-            Task.objects.filter(id=task_id, project_id__in=member_ids)
-            .values_list("project_id", flat=True)
-            .first()
+    owners = dict(
+        Task.objects.filter(id__in=task_ids, project_id__in=member_ids).values_list(
+            "id", "project_id"
         )
-        if project_id is not None:
-            return str(project_id)
+    )
+    for task_id in task_ids:
+        if task_id in owners:
+            return str(owners[task_id])
     return None
 
 
@@ -2906,6 +2920,12 @@ def _end_refused_program_run(
     # unredacted text stays on the operator-only FailedTask below. When the offender
     # cannot be attributed, nobody gets the raw text.
     owner_id = _offending_project_id(exc, member_ids)
+    # The offender's stored reason is the raw (name-resolved) text only when every
+    # task the refusal names is the offender's own: a cross-project cycle names other
+    # members' tasks, which the offender's Viewers may not be able to read (#4831).
+    owner_reason = (
+        failure_reason_for(exc, owner_id, own_tasks_only=True) if owner_id is not None else None
+    )
     generic = SchedulerError(
         "The program schedule could not be recalculated because of a problem in "
         "another project in this program. Ask a member of that project to resolve it."
@@ -2921,7 +2941,8 @@ def _end_refused_program_run(
     bystanders.update(schedule_failed_at=now, schedule_failure_reason=str(generic))
     if owner_id is not None:
         Project.objects.filter(pk=owner_id).update(
-            schedule_failed_at=now, schedule_failure_reason=str(exc)[:_FAILURE_REASON_MAX]
+            schedule_failed_at=now,
+            schedule_failure_reason=(owner_reason or str(generic))[:_FAILURE_REASON_MAX],
         )
     for member_id in member_ids:
         try:
