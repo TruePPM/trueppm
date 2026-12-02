@@ -17,7 +17,11 @@ from django.conf import settings
 from trueppm_api.apps.access.permissions import role_can_subscribe_live
 from trueppm_api.apps.observability.otel import metrics
 from trueppm_api.apps.sync.broadcast import group_name_for_project
-from trueppm_api.apps.sync.ws_auth import authenticate_scope, warn_if_legacy
+from trueppm_api.apps.sync.ws_auth import (
+    authenticate_scope,
+    recheck_after_join,
+    warn_if_legacy,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -235,12 +239,23 @@ class ProjectConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
             await self._refuse(WS_CLOSE_FORBIDDEN)
             return
 
+        group_name = group_name_for_project(project_pk)
+        await self.channel_layer.group_add(group_name, self.channel_name)
+        # Re-check the credential cutoff now that the socket is in the group (#5167):
+        # a password reset that commits after this read sends its eviction after the
+        # group_add above, so it reaches this socket; one that committed before it is
+        # seen here. See recheck_after_join for why this is not a locked read.
+        # Refused before self.group_name/_user are set, so disconnect() neither
+        # discards twice nor broadcasts a presence leave for a join that never was.
+        if not await recheck_after_join(auth):
+            await self.channel_layer.group_discard(group_name, self.channel_name)
+            await self._refuse(WS_CLOSE_UNAUTHENTICATED)
+            return
+
         self.project_pk = project_pk
-        self.group_name = group_name_for_project(project_pk)
+        self.group_name = group_name
         self._user = user
         self._display_name: str = user.get_full_name() or user.username
-
-        await self.channel_layer.group_add(self.group_name, self.channel_name)
 
         # Register presence in Redis and notify other clients.
         await self._presence_join()
