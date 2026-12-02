@@ -1275,7 +1275,10 @@ class ProgramViewSet(
         # Re-fetch through the get_queryset so the response includes my_role
         # and the count annotations.
         fresh = self.get_queryset().get(pk=program.pk)
-        return Response(ProgramSerializer(fresh).data, status=status.HTTP_201_CREATED)
+        return Response(
+            ProgramSerializer(fresh, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
 
     @extend_schema(
         summary="Dry-run: validate a JSON seed bundle without importing it",
@@ -2469,7 +2472,7 @@ class ProgramViewSet(
         fresh = self.get_queryset().get(pk=program.pk)
         return Response(
             {
-                "program": ProgramSerializer(fresh).data,
+                "program": ProgramSerializer(fresh, context=self.get_serializer_context()).data,
                 "landing_project_id": (
                     str(landing_project.id) if landing_project is not None else None
                 ),
@@ -2792,7 +2795,10 @@ class ProgramViewSet(
                 lambda: broadcast_board_event(program_id, "program_closed", {"id": program_id})
             )
         fresh = self.get_queryset().get(pk=program.pk)
-        return Response(ProgramSerializer(fresh).data, status=status.HTTP_200_OK)
+        return Response(
+            ProgramSerializer(fresh, context=self.get_serializer_context()).data,
+            status=status.HTTP_200_OK,
+        )
 
     @extend_schema(
         summary="Reopen a closed program",
@@ -2815,7 +2821,10 @@ class ProgramViewSet(
                 lambda: broadcast_board_event(program_id, "program_reopened", {"id": program_id})
             )
         fresh = self.get_queryset().get(pk=program.pk)
-        return Response(ProgramSerializer(fresh).data, status=status.HTTP_200_OK)
+        return Response(
+            ProgramSerializer(fresh, context=self.get_serializer_context()).data,
+            status=status.HTTP_200_OK,
+        )
 
     @extend_schema(
         summary="Transfer program sponsorship to another member",
@@ -2909,7 +2918,10 @@ class ProgramViewSet(
             )
         )
         fresh = self.get_queryset().get(pk=program.pk)
-        return Response(ProgramSerializer(fresh).data, status=status.HTTP_200_OK)
+        return Response(
+            ProgramSerializer(fresh, context=self.get_serializer_context()).data,
+            status=status.HTTP_200_OK,
+        )
 
     @extend_schema(
         summary="Split a program into sub-programs",
@@ -3006,8 +3018,10 @@ class ProgramViewSet(
         fresh = self.get_queryset().get(pk=program.pk)
         return Response(
             {
-                "program": ProgramSerializer(fresh).data,
-                "sub_programs": ProgramSerializer(sub_programs, many=True).data,
+                "program": ProgramSerializer(fresh, context=self.get_serializer_context()).data,
+                "sub_programs": ProgramSerializer(
+                    sub_programs, many=True, context=self.get_serializer_context()
+                ).data,
             },
             status=status.HTTP_200_OK,
         )
