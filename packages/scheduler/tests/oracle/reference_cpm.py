@@ -634,7 +634,9 @@ def _pinned(project: RefProject, tid: str) -> tuple[Span, date]:
     has finished by then, so it ends no later than the close of the last working day
     on or before ``status_date``, laid back by its full duration from there. The SNET
     yields to that cap; a data date at or before the project start caps nothing
-    (#4635).
+    (#4635). A recorded ``actual_start`` with no ``actual_finish`` takes the same
+    cap on its finish but keeps its start, so it ends where an ``actual_finish`` on
+    the data date would end it (#5043); a start after the cap is left uncapped.
     """
     cal = project.calendar_of(tid)
     n = project.durations[tid]
@@ -661,16 +663,20 @@ def _pinned(project: RefProject, tid: str) -> tuple[Span, date]:
         finish = recorded.actual_finish + ONE_DAY
         start = recorded.actual_start or start_from_finish(finish, n, cal)
         return (start, finish), start
-    if recorded.actual_start is not None:
-        start = recorded.actual_start
-        return (start, finish_from_start(start, n, cal)), start
-    start = base if snet is None else max(base, start_at_or_after(snet, cal))
-    finish = finish_from_start(start, n, cal)
+    cap: date | None = None
     if project.status_date is not None and start_at_or_after(project.status_date, cal) > base:
         cap = last_working_on_or_before(project.status_date, cal) + ONE_DAY
-        if finish > cap:
+    if recorded.actual_start is not None:
+        start = recorded.actual_start
+        finish = finish_from_start(start, n, cal)
+        if cap is not None and start < cap < finish:
             finish = cap
-            start = start_from_finish(finish, n, cal)
+        return (start, finish), start
+    start = base if snet is None else max(base, start_at_or_after(snet, cal))
+    finish = finish_from_start(start, n, cal)
+    if cap is not None and finish > cap:
+        finish = cap
+        start = start_from_finish(finish, n, cal)
     return (start, finish), start
 
 

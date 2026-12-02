@@ -451,9 +451,7 @@ def _pinned_placement(
     That span is capped at the data date (#4539): when ``status_date`` is set and the
     span would finish after it, the task is laid back to finish on the data date (the
     working day before it when the data date is not a working day). Work that is
-    complete finished by the data date. That is the no-actuals case only: a task
-    that records an ``actual_start`` but no ``actual_finish`` takes a different
-    branch and is not capped here (#5043). Without the cap, recording *no* actuals could
+    complete finished by the data date. Without the cap, recording *no* actuals could
     slip the task and its successors further than recording an ``actual_finish`` on
     the data date, the latest one the user could truthfully record. The cap only
     ever moves the task earlier, and the SNET yields to it, because a completed task
@@ -462,6 +460,15 @@ def _pinned_placement(
     the project start, as one laid back from a recorded ``actual_finish`` does. A
     data date at or before the project start caps nothing, as it floors nothing
     (:func:`_floor_above_start`, #4635).
+
+    A task that records an ``actual_start`` but no ``actual_finish`` is capped the
+    same way, for the same reason, except that its start stays on the
+    recorded ``actual_start``: only the finish moves back, to where an
+    ``actual_finish`` on the data date would put it, so the span is shorter than the
+    full duration. Laying the full duration back from the cap instead would move a
+    recorded start, and actuals are truth. An ``actual_start`` after the cap (a data
+    date older than the recorded progress) is not capped: the finish could not move
+    before the start.
 
     Returns ``None`` — "schedule this one through the network" — only when the task
     is not complete.
@@ -490,21 +497,42 @@ def _pinned_placement(
         return start, task.actual_finish
     if task.actual_start is not None:
         # Start is known (e.g. a REVIEW task: done, awaiting sign-off); lay the full
-        # duration forward from it.
-        return task.actual_start, _finish_from_start(task.actual_start, full_days, cal)
+        # duration forward from it, but never past the data date.
+        finish = _finish_from_start(task.actual_start, full_days, cal)
+        cap = _completed_finish_cap(finish, status_date, cal, start_base)
+        if cap is not None and cap >= task.actual_start:
+            finish = cap
+        return task.actual_start, finish
     # No actuals: the un-floored project start, or the SNET when it is later.
     start = start_base
     if task.planned_start is not None:
         start = max(start, _next_working_day(task.planned_start, cal))
     finish = _finish_from_start(start, full_days, cal)
-    if (
-        status_date is not None
-        and finish > status_date
-        and _floor_above_start(status_date, cal, start_base) is not None
-    ):
-        finish = _prev_working_day(status_date, cal)
+    cap = _completed_finish_cap(finish, status_date, cal, start_base)
+    if cap is not None:
+        finish = cap
         start = _start_from_finish(finish, full_days, cal)
     return start, finish
+
+
+def _completed_finish_cap(
+    finish: date, status_date: date | None, cal: Calendar, start_base: date
+) -> date | None:
+    """The finish a completed task is laid back to, or ``None`` when it needs none.
+
+    Complete work finished by the data date, so a pinned span finishing after
+    ``status_date`` ends on it instead (the working day before it when the data date
+    is not a working day). A data date at or before the project start caps nothing,
+    as it floors nothing (:func:`_floor_above_start`, #4635). Shared by both
+    :func:`_pinned_placement` branches that derive a finish rather than read one.
+    """
+    if (
+        status_date is None
+        or finish <= status_date
+        or _floor_above_start(status_date, cal, start_base) is None
+    ):
+        return None
+    return _prev_working_day(status_date, cal)
 
 
 def _live_milestone_edge(

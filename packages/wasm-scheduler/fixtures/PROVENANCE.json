@@ -1481,6 +1481,16 @@
       "issue": "#4539",
       "evidence": "#4539: regenerated with REGEN_EXPECTED=1, then checked by hand: B (5d, SNET Wed 03-11) would end Tue 03-17; capped at Sat 03-14 data date it ends Fri 03-13 and starts Mon 03-09; C and A start Mon 03-16; D unchanged at 03-02..03-03"
     },
+    "progress_completed_actual_start_capped_at_data_date.json": {
+      "provenance": "hand-verified",
+      "issue": "#5043",
+      "evidence": "input fixture for the #5043 data-date cap on a completed task with an actual_start and no actual_finish; expected values computed by hand before regeneration"
+    },
+    "expected/progress_completed_actual_start_capped_at_data_date.json": {
+      "provenance": "hand-verified",
+      "issue": "#5043",
+      "evidence": "#5043: computed by hand, then REGEN_EXPECTED=1 from the Python engine agreed and cargo test conformance agrees: B (5d, actual_start Mon 03-09) would end Fri 03-13; capped at the Wed 03-11 data date it keeps its start and ends 03-11, so C starts Thu 03-12 (03-12..03-13); D (actual_start Thu 03-12, after the cap) is not capped, 03-12..03-18, and sets the project finish, so C has 3 working days of float; E (03-02..03-03) is inside the data date and unchanged"
+    },
     "progress_completed_milestone_capped_at_data_date.json": {
       "provenance": "unknown",
       "issue": "#4539",

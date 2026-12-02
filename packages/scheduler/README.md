@@ -1021,10 +1021,7 @@ release it is scheduled for:
   MS-Project-parity cases — SF out of a milestone, mixed SF+FS/SS/FF at the
   project-start floor — remain unverified against a real MS Project export
   ([#4327](https://gitlab.com/trueppm/trueppm/-/issues/4327),
-  [#4319](https://gitlab.com/trueppm/trueppm/-/issues/4319)). Progress and
-  actuals: a 100%-complete task with an `actual_start` but no `actual_finish` is
-  still laid out over its full span, so it can finish after the data date
-  ([#5043](https://gitlab.com/trueppm/trueppm/-/issues/5043)). Moving the
+  [#4319](https://gitlab.com/trueppm/trueppm/-/issues/4319)). Moving the
   project start later can still move a floored milestone's successors earlier
   ([#5055](https://gitlab.com/trueppm/trueppm/-/issues/5055)). An FF/SF link
   into a parent with backlog, epic or recurring children can still be left

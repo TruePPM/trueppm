@@ -1174,8 +1174,11 @@ def test_duration_walk_spends_only_working_days(project: Project) -> None:
     ``actual_finish`` (:func:`_pinned_placement`) deliberately spans whatever its
     actuals say — possibly out of sequence, possibly longer or shorter than its
     estimate — because actuals are truth (ADR-0136), so its window is not a
-    statement about duration at all. An ``early_finish`` pushed out by an FF/SF
-    constraint is likewise longer than the duration by design.
+    statement about duration at all. A completed task with only a recorded
+    ``actual_start`` is cut short at the data date when its full span would run past
+    it, keeping that start, so it may hold fewer working days, ending exactly on that
+    cap. An ``early_finish`` pushed out by an FF/SF constraint is likewise longer than
+    the duration by design.
     """
     try:
         with _time_limit(HANG_SECONDS):
@@ -1218,6 +1221,23 @@ def test_duration_walk_spends_only_working_days(project: Project) -> None:
             for n in range((t.early_finish - t.early_start).days + 1)
             if cal.is_working_day(t.early_start + timedelta(days=n))
         )
+        if (
+            worked < duration_days
+            and pct >= 100
+            and t.actual_start is not None
+            and project.status_date is not None
+        ):
+            # Completed work with only a recorded start is cut short at the data date,
+            # keeping that start: the one sanctioned shortfall, and it must end on the
+            # last working day on or before the data date.
+            cap = project.status_date
+            while not cal.is_working_day(cap):
+                cap -= timedelta(days=1)
+            assert t.early_finish == cap, (
+                f"{t.id}: completed window {t.early_start}..{t.early_finish} is short of "
+                f"its duration but does not end on the data-date cap {cap}"
+            )
+            continue
         assert worked == duration_days, (
             f"{t.id}: early window {t.early_start}..{t.early_finish} holds {worked} "
             f"working days but the pass laid out {duration_days} "
