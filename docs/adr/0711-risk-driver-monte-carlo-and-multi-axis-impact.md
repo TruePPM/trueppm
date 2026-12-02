@@ -62,6 +62,12 @@ Cross-program and portfolio-level risk rollup remains Enterprise.
 - **The engine must stay Django-free.** `trueppm-scheduler` ships standalone on
   PyPI; risk drivers must reach library consumers who have no `Risk` model.
 - **Seeded reproducibility is a documented, load-bearing invariant.**
+  *(Amended 2026-12-02: the "single seeded `rng`" and "byte-for-byte unchanged"
+  claims in this bullet are superseded by #5020 and ADR-1245's amendment.
+  `_sample_duration_matrix` now takes one root draw from the seeded generator and
+  gives each task its own PCG64 stream keyed by that root and a blake2b hash of the
+  task id; completed tasks draw nothing. The order-independence invariant still
+  holds.)*
   `_sample_duration_matrix` samples column-by-column in lexicographic topological
   order "from the single seeded `rng` so the stream — and therefore seeded
   P50/P80/P95 — is independent of task insertion order", and the completed-task
@@ -190,7 +196,11 @@ expose. It is also a far more principled way to introduce inter-task correlation
 than the arbitrary correlation matrices comparable tools ask for, because every
 correlation here is named, owned, and auditable.
 
-**The risk draws come from a separate RNG stream.** `_sample_duration_matrix`
+**The risk draws come from a separate RNG stream.**
+*(Amended 2026-12-02: the next sentence describes the pre-#5020 sampler. Per-task
+streams are keyed by one root draw plus the task id, and the `rng.spawn` risk-draw
+design below still composes with that scheme, since it derives an independent child
+generator from the same seed and takes nothing from the per-task streams.)* `_sample_duration_matrix`
 consumes the single seeded `rng` in a documented, order-independent sequence, and
 the codebase already goes out of its way to keep that stream byte-for-byte stable.
 Interleaving risk draws into it would change every existing seeded P50/P80/P95 and

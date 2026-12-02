@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import (
     Callable,
     Iterator,
@@ -81,7 +82,7 @@ def _sample_pert(
     ml: float,
     pess: float,
     n: int,
-    rng: np.random.Generator,
+    rng: np.random.Generator | None,
 ) -> np.ndarray:
     """Sample n durations from a PERT-Beta distribution.
 
@@ -94,10 +95,13 @@ def _sample_pert(
     wider (#4133). Switching conventions would move every seeded percentile, so it
     is a semantics change with a migration, not a bugfix (ADR-1245).
 
-    When opt == pess (degenerate task), returns the constant ``ml``.
+    When opt == pess (degenerate task), returns the constant ``ml`` and draws
+    nothing, so ``rng`` may be ``None`` there (:func:`_column_draws`).
     """
     if pess - opt < 1e-9:
         return np.full(n, ml)
+    if rng is None:
+        raise AssertionError("a non-degenerate PERT triple needs a random stream")
 
     # PERT mean and variance via the standard formulas.
     mu = (opt + 4.0 * ml + pess) / 6.0
@@ -699,11 +703,17 @@ def _sample_duration_matrix(
 ) -> np.ndarray:
     """Sample each task's per-run duration column into a ``(runs, n_tasks)`` matrix.
 
-    Durations are sampled column-by-column in ``topo_order`` from the single seeded
-    ``rng`` so the stream — and therefore seeded P50/P80/P95 — is independent of
-    task insertion order. Each task takes one of three paths in priority order
-    (velocity → three-point PERT → deterministic); a completed task's column is
-    collapsed to its base duration *after* sampling so the RNG stream is unchanged.
+    Each task draws from its own random stream (:func:`_task_stream`), keyed by one
+    root value taken from the seeded ``rng`` and the task's id, so a task's draws
+    depend only on the seed, its id and its own inputs. Adding an estimate to one
+    task, or removing a task, leaves every other task's draws bit-identical, which
+    is what makes two seeded runs that differ in one task (a what-if) a paired
+    comparison rather than two independent samples. Task order plays no part.
+    ``rng`` is advanced by exactly one draw whatever the project holds, so what is
+    drawn from it afterwards (the velocity capacity seeds) does not move either.
+
+    Each task takes one of three paths in priority order (velocity → three-point
+    PERT → deterministic); a completed task's column is its base duration.
 
     Every sampled column is then floored at the task's deterministic
     ``duration`` — see :func:`_floor_sampled_at_duration` for why.
@@ -723,11 +733,48 @@ def _sample_duration_matrix(
     dur_matrix = np.empty((runs, len(topo_order)), dtype=np.float64)
     velocity_points = _velocity_points(project)
     mean = _velocity_mean(project)
+    root = _draw_stream_root(rng)
     for col, tid in enumerate(topo_order):
-        dur_matrix[:, col] = _sample_column(
-            project, task_map[tid], velocity_points, mean, runs, rng
-        )
+        t = task_map[tid]
+        stream = _task_stream(root, tid) if _column_draws(t, velocity_points) else None
+        dur_matrix[:, col] = _sample_column(project, t, velocity_points, mean, runs, stream)
     return dur_matrix
+
+
+def _draw_stream_root(rng: np.random.Generator) -> int:
+    """The one value the per-task streams share, drawn from the seeded generator.
+
+    Always exactly one draw, whether or not any task samples, so the seeded
+    generator's later draws do not depend on which tasks carry an estimate.
+    """
+    return int(rng.integers(0, np.iinfo(np.int64).max, dtype=np.int64))
+
+
+def _task_stream(root: int, task_id: str) -> np.random.Generator:
+    """The random stream one task's durations are drawn from: ``(root, task id)``.
+
+    The id enters through a fixed hash (blake2b, not Python's salted ``hash``) so
+    the stream is the same in every process. ``SeedSequence`` mixes the two into
+    a well-separated PCG64 state, so streams of distinct ids do not overlap.
+    """
+    digest = hashlib.blake2b(task_id.encode("utf-8"), digest_size=16).digest()
+    key = int.from_bytes(digest, "big")
+    return np.random.Generator(np.random.PCG64(np.random.SeedSequence([root, key])))
+
+
+def _column_draws(t: Task, velocity_points: Mapping[str, float]) -> bool:
+    """Whether :func:`_sample_column` draws random numbers for ``t``.
+
+    Only an open task on the PERT path with a non-degenerate triple draws; building
+    a stream for any other task would cost time and change nothing.
+    """
+    if _is_complete(t) or t.id in velocity_points:
+        return False
+    if t.optimistic_duration is None or t.pessimistic_duration is None:
+        return False
+    if t.most_likely_duration is None:
+        return False
+    return float(t.pessimistic_duration.days) - float(t.optimistic_duration.days) >= 1e-9
 
 
 def _sample_column(
@@ -736,16 +783,25 @@ def _sample_column(
     velocity_points: dict[str, float],
     mean: float | None,
     n: int,
-    rng: np.random.Generator,
+    rng: np.random.Generator | None,
 ) -> np.ndarray:
     """One task's ``n`` sampled durations, floored and (if completed) collapsed.
 
     The single per-column rule both :func:`_sample_duration_matrix` and
     :class:`_SampledDurations` apply, so the whole-matrix and replayed paths cannot
     drift apart. Every operation after the draw is elementwise, which is what lets a
-    column be redrawn a row block at a time from a saved generator state.
+    column be redrawn a row block at a time from a saved generator state. ``rng`` is
+    the task's own stream, ``None`` when :func:`_column_draws` says it draws nothing.
     """
     base = float(t.duration.days)
+    # A completed task is pinned to a constant offset pair in the forward pass (its
+    # sampled column is never read there), so its sampled duration cannot move the
+    # finish; a varying column would only put bootstrap noise in the sensitivity
+    # tornado, which documents completed tasks as omitted (#1827). A constant column
+    # has ``np.ptp == 0`` and is excluded. Each task has its own stream, so not
+    # drawing here moves no other task's draws.
+    if _is_complete(t):
+        return np.full(n, base)
     # No remaining work (ADR-1474): the column is sampled as a total, floored at the
     # elapsed days rather than the duration, and handed on as remaining work, since
     # the forward pass subtracts no elapsed days from such a task (forward.py).
@@ -775,44 +831,37 @@ def _sample_column(
     else:
         column = np.full(n, base)
     _floor_sampled_at_duration(column, base)
-    # A completed task is pinned to a constant offset pair in the forward pass
-    # (its sampled column is never read there), so its sampled duration cannot
-    # move the finish — a varying column would surface in the sensitivity tornado
-    # as pure bootstrap noise, contradicting the documented contract that
-    # completed tasks are omitted (#1827). Collapse the column to a constant so
-    # ``np.ptp == 0`` excludes it from the tornado. Done *after* sampling (not by
-    # skipping it) so the seeded RNG stream — and therefore every other task's
-    # samples and P50/P80/P95 — is byte-for-byte unchanged.
-    if _is_complete(t):
-        column[:] = base
-    elif elapsed_only:
+    if elapsed_only:
         column -= base
     return column
 
 
-def _pack_pcg64_state(bit_generator: np.random.BitGenerator) -> tuple[int, int, int]:
-    """A PCG64 position as ``(state, has_uint32, uinteger)``; the increment is shared."""
+def _pack_pcg64_state(bit_generator: np.random.BitGenerator) -> tuple[int, int, int, int]:
+    """A PCG64 position as ``(state, inc, has_uint32, uinteger)``.
+
+    The increment is part of it because every task's stream has its own.
+    """
     s = bit_generator.state
-    return (s["state"]["state"], s["has_uint32"], s["uinteger"])
+    return (s["state"]["state"], s["state"]["inc"], s["has_uint32"], s["uinteger"])
 
 
 class _SampledDurations:
     """The ``(runs, n_tasks)`` sampled durations, held whole or replayed per column (#3824).
 
     Whole, this is the matrix :func:`_sample_duration_matrix` returns. Replayed, it is
-    the same matrix without ever holding it: the seeded stream is consumed column by
-    column (each task's ``runs`` draws in a row, in ``topo_order``), so a row block of
-    the matrix cannot be drawn on its own without changing the stream. Instead the
-    sampler runs once in full, one column at a time, and keeps for each column that
-    actually varies only the generator position its draws start from. A row block is
-    then rebuilt by restoring each such column's position into a second generator,
-    drawing that block's rows, and saving where the column's draws reached. Numpy's
-    ``beta`` fills ``size=n`` with ``n`` sequential scalar draws, so ``k`` draws
-    followed by ``n - k`` from where they stopped are the ``n`` draws bit for bit;
-    everything after the draw is elementwise (:func:`_sample_column`). The seeded
-    output is therefore byte-identical to the whole matrix, and the main generator
-    ends where the full sampler leaves it, so the velocity capacity seeds drawn after
-    it (ADR-1412) are unchanged.
+    the same matrix without ever holding it: each task's ``runs`` draws come in a row
+    from its own stream (:func:`_task_stream`), so a row block of a column cannot be
+    drawn without the draws of the blocks before it. Instead the sampler runs once in
+    full, one column at a time, and keeps for each column that actually varies only
+    the generator position its draws start from. A row block is then rebuilt by
+    restoring each such column's position into a second generator, drawing that
+    block's rows, and saving where the column's draws reached. Numpy's ``beta`` fills
+    ``size=n`` with ``n`` sequential scalar draws, so ``k`` draws followed by ``n - k``
+    from where they stopped are the ``n`` draws bit for bit; everything after the draw
+    is elementwise (:func:`_sample_column`). The seeded output is therefore
+    byte-identical to the whole matrix, and the main generator ends where the full
+    sampler leaves it (one root draw), so the velocity capacity seeds drawn after it
+    (ADR-1412) are unchanged.
 
     The price is drawing each varying column three times (the recording pass, the
     forward pass's row blocks, and the sensitivity subsample) for O(chunk x tasks)
@@ -844,9 +893,6 @@ class _SampledDurations:
         self._project = project
         self._velocity_points = _velocity_points(project)
         self._mean = _velocity_mean(project)
-        # Replaying restores positions by value, which is only defined here for PCG64
-        # (what ``default_rng`` builds); any other generator keeps the whole matrix.
-        replay = replay and isinstance(rng.bit_generator, np.random.PCG64)
         self._matrix: np.ndarray | None = None
         if not replay:
             self._matrix = sample_matrix(project, topo_order, task_map, runs, rng)
@@ -855,22 +901,28 @@ class _SampledDurations:
         self._any = np.zeros(n_tasks, dtype=bool)
         const_cols: list[int] = []
         const_vals: list[float] = []
-        self._start: dict[int, tuple[int, int, int]] = {}
+        # Positions are restored by value, which every task stream supports: each is
+        # a PCG64 (:func:`_task_stream`), whatever generator the caller passed.
+        self._start: dict[int, tuple[int, int, int, int]] = {}
+        root = _draw_stream_root(rng)
         for col, t in enumerate(self._tasks):
-            position = _pack_pcg64_state(rng.bit_generator)
-            column = _sample_column(project, t, self._velocity_points, self._mean, runs, rng)
+            stream = _task_stream(root, t.id) if _column_draws(t, self._velocity_points) else None
+            position = None if stream is None else _pack_pcg64_state(stream.bit_generator)
+            column = _sample_column(project, t, self._velocity_points, self._mean, runs, stream)
             self._any[col] = bool(column.any())
             if column.min() == column.max():
                 const_cols.append(col)
                 const_vals.append(float(column[0]))
             else:
+                # Only a drawing column can vary; every other path is a constant.
+                assert position is not None
                 self._start[col] = position
         self._const_cols = np.asarray(const_cols, dtype=np.intp)
         self._const_vals = np.asarray(const_vals, dtype=np.float64)
         self._cursor = dict(self._start)
         self._next_row = 0
-        self._template = rng.bit_generator.state
         self._replay = np.random.Generator(np.random.PCG64(0))
+        self._template = self._replay.bit_generator.state
         self._keep_rows = min(keep_rows, runs)
         self._written = np.asarray(
             [col for col, t in enumerate(self._tasks) if t.id in self._velocity_points],
@@ -899,11 +951,11 @@ class _SampledDurations:
             return bool(self._matrix[:, col].any())
         return bool(self._any[col])
 
-    def _draw(self, col: int, position: tuple[int, int, int], n: int) -> np.ndarray:
-        value, has_uint32, uinteger = position
+    def _draw(self, col: int, position: tuple[int, int, int, int], n: int) -> np.ndarray:
+        value, inc, has_uint32, uinteger = position
         self._replay.bit_generator.state = {
             **self._template,
-            "state": {**self._template["state"], "state": value},
+            "state": {"state": value, "inc": inc},
             "has_uint32": has_uint32,
             "uinteger": uinteger,
         }

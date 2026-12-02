@@ -45,7 +45,7 @@ vector, a slow sprint delays everything in flight and the band widens as it shou
 
 Velocity tasks claim capacity in the Monte Carlo forward pass's column order: the
 lexicographic topological order (predecessors first, otherwise by task id). That order
-is deterministic, independent of task insertion order, and already fixes the RNG stream; a separate "earliest start first" order would need a per-run sort and could not
+is deterministic, independent of task insertion order, and already fixes the task order (amended 2026-12-02: the per-task streams of #5020 key each task's draws on its id, so the order no longer fixes the RNG stream); a separate "earliest start first" order would need a per-run sort and could not
 be vectorized across runs. Within a run:
 
 - A task becomes ready at the early start its constraints give it: its predecessors,

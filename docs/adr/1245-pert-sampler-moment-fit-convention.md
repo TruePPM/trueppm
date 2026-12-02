@@ -246,3 +246,29 @@ ruler (`_to_reference_offset`) carry deliberately.
   lands in non-working time can read up to a day late. That is a conservative
   approximation and never reads early.
 - `packages/wasm-scheduler` has no Monte Carlo path, so conformance is unaffected.
+
+## Amendment: per-task random streams (Amended 2026-12-02)
+
+`monte_carlo()` no longer draws every task from one shared generator. One root
+value is taken from the seeded generator, and each task that draws gets its own
+stream keyed by that root and a hash of its id. A task's draws now depend only on
+`(seed, task id, its own inputs)`, so a seeded what-if differs from its baseline
+by the change and not by sampling noise, and tasks that are completed or have no
+estimate draw nothing. This is a change of reading, not of risk, and like the
+sampler change above it moves every seeded result once.
+
+- **Seeded percentiles move.** Measured over 200 seeded random FS networks (5 to 30
+  tasks, about 70% of them PERT-estimated, Monday to Friday calendar), 2,000 runs,
+  seed 42, against the merge-base engine. 103 of 200 networks changed at least one of
+  P50, P80, P95. P50 changed in 33, P80 in 43 and P95 in 60. The median shift is 0
+  working days, the mean absolute shift is 0.16 (P50), 0.22 (P80) and 0.30 (P95),
+  and the largest is 1 working day for P50 and P80 and 2 for P95, in both
+  directions. The shifts are sampling noise at 2,000 runs, not a bias. Larger run
+  counts shrink them. Networks with no estimates are unaffected, because nothing
+  draws.
+- **Every API forecast shifts once.** `POST /monte-carlo/` is always seeded
+  (`_mc_input_seed`), so a project re-run after the upgrade can differ from its
+  pre-upgrade forecast without any change to the plan. Persisted forecast history
+  (ADR-0175) shows a one-time step at the upgrade, in either direction.
+- **Unseeded runs, the CPM finish and the Rust engine are unaffected.** The
+  stability corpus and the WASM conformance fixtures do not exercise Monte Carlo.

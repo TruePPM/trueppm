@@ -933,9 +933,14 @@ Outside it, it is not promised. The dependency range is `numpy>=1.26,<3`, and
 numpy guarantees a `Generator`'s random stream (`Generator.beta` included) only
 within one release ([NEP 19](https://numpy.org/neps/nep-0019-rng-policy.html)),
 so upgrading numpy can move seeded percentiles. A `trueppm-scheduler` release
-can move them too — a sampling fix or a change to the order tasks are sampled
-in is recorded in the changelog. If a seeded baseline must stay bit-identical,
-pin both packages alongside the seed.
+can move them too, and a sampling change that does is recorded in the changelog.
+If a seeded baseline must stay bit-identical, pin both packages alongside the seed.
+
+From 0.5, each task will draw from its own random stream, keyed by the seed and
+the task's id, so a task's draws will depend only on the seed and its own inputs.
+Two seeded runs that differ in one task (a what-if) then share every other task's
+draws run by run, and task order plays no part. The change moves every seeded
+percentile once ([#5020](https://gitlab.com/trueppm/trueppm/-/issues/5020)).
 
 This is a statement about *repeatability of the sampling*, not about the shape
 of the answer — a seeded Monte Carlo run still returns a probability
@@ -1039,10 +1044,7 @@ release it is scheduled for:
   ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)); a what-if pull-in can
   move a band later when a velocity task's points reach 0 and it falls to its PERT
   estimate
-  ([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)); and one shared
-  random stream couples unrelated tasks, so adding an estimate to one task
-  changes another task's draws under the same seed
-  ([#5020](https://gitlab.com/trueppm/trueppm/-/issues/5020)).
+  ([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)).
 - **Scale / performance** — from 0.5 the engine will bound the longest dependency chain, not
   the task count, so a 100,000-task project of ordinary parallel work will schedule;
   only the total work ceiling (`MAX_PROJECT_WORK_DAYS`, see Project work above)

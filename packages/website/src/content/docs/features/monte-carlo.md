@@ -334,7 +334,11 @@ rejected with a `400`. Point it at a leaf task that still has work left instead.
 
 Both forecasts sample with the same fixed RNG seed, so the delta isolates the effect
 of your change rather than run-to-run noise, and the same query always returns the
-same answer.
+same answer. From 0.5, every task will draw from its own random stream, so the tasks
+you did not change will take the same draws in both forecasts, run by run
+([#5020](https://gitlab.com/trueppm/trueppm/-/issues/5020)). In 0.4 one shared stream
+ran through every task, so a change to one task's estimate re-dealt the draws of the
+others and a small delta could come out with the wrong sign.
 
 **In-progress tasks.** On a task that is already partly done, the change applies to
 the work that is *left*. The working days already completed stay fixed. The task's

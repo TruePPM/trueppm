@@ -180,7 +180,7 @@ def _mixed_sampling_project() -> Project:
             pessimistic_duration=timedelta(days=4),
         ),
         Task(id="det", name="det", duration=timedelta(days=3)),
-        # Completed: draws (the stream moves) but collapses to a constant.
+        # Completed: draws nothing and is a constant.
         Task(
             id="done",
             name="done",
@@ -452,9 +452,10 @@ def _instant_chain_project(
 
 # Seeded P50/P80/P95 and the SHA-256 of the full ``to_dict()`` of
 # _instant_dense_project() at runs=300, seed=3824, as the full-width instant matrices
-# of origin/main produced them before _InstantColumns.
+# of origin/main produced them before _InstantColumns, recaptured when each task
+# got its own random stream.
 PINNED_INSTANT_PERCENTILES = ("2026-01-20", "2026-01-21", "2026-01-22")
-PINNED_INSTANT_RESULT_SHA256 = "f550e96fef017c5c09f60f4ffa4341d47a59f861ecd15113e0d07be3d4d927c3"
+PINNED_INSTANT_RESULT_SHA256 = "6da74b2fbea6050d97bbd1f3ec48284f710b2d2a781c0e4ade5f5ddc34d35579"
 
 
 def test_instant_columns_are_exact_under_chunking(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -487,8 +488,9 @@ def test_instant_columns_store_only_instant_columns() -> None:
 
 
 # SHA-256 over every chain of test_instant_chains_are_exact_under_chunking, as the
-# full-width instant matrices of origin/main produced them.
-PINNED_INSTANT_CHAINS_SHA256 = "01bf075da312eb01be7681966ffa7ce8e6973b5720e007db3248f10d89135a24"
+# full-width instant matrices of origin/main produced them, recaptured when each
+# task got its own random stream.
+PINNED_INSTANT_CHAINS_SHA256 = "6003f72b0d7210311a58df5492a1fe217095aaba8c56b1dc8818af6d6c215e93"
 
 
 def test_instant_chains_are_exact_under_chunking(monkeypatch: pytest.MonkeyPatch) -> None:

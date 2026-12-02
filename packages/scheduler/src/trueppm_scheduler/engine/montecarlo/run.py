@@ -881,7 +881,11 @@ def monte_carlo(
                    the same numpy version and the same trueppm-scheduler
                    version**. numpy only guarantees a ``Generator``'s stream
                    (``Generator.beta`` included) within one release (NEP 19), so
-                   upgrading numpy can move seeded percentiles (#4099).
+                   upgrading numpy can move seeded percentiles (#4099). Each
+                   task draws from its own stream, keyed by the seed and its
+                   id, so a task's draws depend only on the seed and its own
+                   inputs: two seeded runs that differ in one task (a what-if)
+                   share every other task's draws run by run.
         max_runs:  Maximum allowed value for ``runs``, or ``None`` for no cap.
                    Default ``None`` — the library does not cap by itself; an
                    embedding layer (e.g. the TruePPM API) passes its own value.
@@ -989,10 +993,10 @@ def monte_carlo(
     # optimization as schedule(): the cycle reconstruction in _canonical_cycle
     # runs only on the error path, in _raise_cycle_error.
     #
-    # The sort is lexicographic on the task id so the RNG is consumed in a
-    # deterministic order that does not depend on task insertion order. Because
-    # durations are sampled column-by-column in this order from a single seeded
-    # RNG, any reordering would silently change seeded P50/P80/P95.
+    # The sort is lexicographic on the task id so the matrix's column layout does
+    # not depend on task insertion order. The sampled values do not depend on it
+    # either way: each task draws from its own stream keyed by its id
+    # (:func:`_sample_duration_matrix`).
     try:
         topo_order = _topological_order(g)
     except _GraphHasCycle:

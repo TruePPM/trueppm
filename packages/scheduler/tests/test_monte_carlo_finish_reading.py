@@ -521,8 +521,12 @@ _PROPERTY_RUNS = 64
 
 
 def _simulate(project: Project) -> MonteCarloResult | None:
+    # Seed 6 puts P95 of _outranked_start_of_day_project() on a Monday that a run's
+    # start-of-day ``join`` shares with ``t3``'s part-way finish, which is the case
+    # that project exists to pin. Seed 5 did so before each task got its own random
+    # stream.
     try:
-        return monte_carlo(project, runs=_PROPERTY_RUNS, seed=5, max_runs=None, max_tasks=None)
+        return monte_carlo(project, runs=_PROPERTY_RUNS, seed=6, max_runs=None, max_tasks=None)
     except SchedulerError:
         return None
 
@@ -659,16 +663,16 @@ def test_each_percentile_is_a_quantile_of_the_distribution(project: Project) -> 
 def test_an_outranked_start_of_day_milestone_does_not_move_the_percentile() -> None:
     """Known answer for the #4786 counterexample: P95 is ranked in working time.
 
-    Run 61 of 64 finishes with ``t3`` partway into Monday 03-30 and ``join`` at the
-    start of that Monday. Its working-time position is ``t3``'s, so P95 is read from
-    ``t3``'s finish: the END of Monday 03-30, not the start-of-day reading the
+    Three of the 64 runs finish with ``t3`` partway into Monday 03-30 and ``join`` at
+    the start of that Monday. Their working-time position is ``t3``'s, so P95 is read
+    from ``t3``'s finish: the END of Monday 03-30, not the start-of-day reading the
     milestone's whole-day shown offset would give. Before #4697 a position partway
     into Monday was read as the nearest day, the end of Friday 03-27; it is now the
-    day the work ends in, and P50 moves from 03-18 to 03-19 for the same reason.
+    day the work ends in.
     """
     mc = _simulate(_outranked_start_of_day_project())
     assert mc is not None
-    assert [mc.p50, mc.p80, mc.p95] == [date(2026, 3, 19), date(2026, 3, 25), date(2026, 3, 30)]
+    assert [mc.p50, mc.p80, mc.p95] == [date(2026, 3, 18), date(2026, 3, 25), date(2026, 3, 30)]
     assert not (mc.p50_at_day_start or mc.p80_at_day_start or mc.p95_at_day_start)
 
 
@@ -992,7 +996,11 @@ class TestPercentileOnAReferenceGapDay:
 
     def test_p95_is_not_before_p50_or_any_run(self) -> None:
         project = self._project()
-        mc = monte_carlo(project, runs=1000, seed=21)
+        # Seed 156 draws exactly 50 of the 1,000 ``A`` durations over 4 days, so P95
+        # interpolates between the last start-of-Monday run and the first part-way
+        # one, onto the Friday gap (seed 21 did before each task got its own
+        # random stream).
+        mc = monte_carlo(project, runs=1000, seed=156)
         finish = schedule(project).project_finish
         assert finish == date(2026, 3, 9)
         assert mc.p50 <= mc.p80 <= mc.p95
