@@ -696,6 +696,43 @@ def test_account_with_first_token_minted_during_the_prompt_is_swept_under_all_pe
 
 
 @pytest.mark.django_db
+def test_invite_of_an_account_added_during_the_prompt_is_counted_in_the_report(
+    alice: Any, bob: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The invite line reports what the commit swept, not the dry-run count (#4753).
+
+    The dry run matches no invite. Bob mints his first token and has a pending
+    invite while the prompt is open; the commit sweeps both, so the report must
+    count the invite rather than print nothing.
+    """
+    from trueppm_api.apps.access.management.commands.revoke_api_tokens import Command
+    from trueppm_api.apps.workspace import services
+    from trueppm_api.apps.workspace.models import (
+        InviteStatus,
+        Workspace,
+        WorkspaceInvite,
+        WorkspaceRole,
+    )
+
+    _mint(owner=alice, created_by=alice, name="alice-token")
+
+    def _bob_acts_during_prompt(self: Any, options: Any, total: int) -> None:
+        _mint(owner=bob, created_by=bob, name="bob-first")
+        services.create_invite(
+            workspace=Workspace.load(),
+            email="late@out.io",
+            role=WorkspaceRole.MEMBER,
+            invited_by=bob,
+        )
+
+    monkeypatch.setattr(Command, "_confirm", _bob_acts_during_prompt)
+    output = _run("--all-personal", "--commit")
+
+    assert WorkspaceInvite.objects.get(email="late@out.io").status == InviteStatus.REVOKED
+    assert "Revoked 1 pending workspace invite(s)" in output
+
+
+@pytest.mark.django_db
 def test_dry_run_accounts_report_no_additions_when_nothing_changed(alice: Any) -> None:
     _mint(owner=alice, created_by=alice, name="alice-token")
 

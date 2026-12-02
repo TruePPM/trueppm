@@ -87,6 +87,7 @@ class Command(BaseCommand):
     # Accounts the commit swept that the dry run had not resolved (#4753); reset
     # per commit and reported after it.
     accounts_added_since_dry_run: list[Any]
+    invites_swept: int
 
     def add_arguments(self, parser: Any) -> None:
         scope = parser.add_mutually_exclusive_group(required=True)
@@ -207,6 +208,15 @@ class Command(BaseCommand):
             secrets_qs = secrets_qs.filter(configured_by=user)
             webhooks_qs = webhooks_qs.filter(Q(created_by=user) | Q(editors__user=user))
         return links.count(), secrets_qs.count(), webhooks_qs.count()
+
+    def _count_live_invites(self, user: Any) -> int:
+        """Count the invites ``revoke_pending_workspace_invites(user)`` is about to sweep."""
+        from trueppm_api.apps.workspace.models import InviteStatus, WorkspaceInvite
+
+        live = WorkspaceInvite.objects.filter(
+            status__in=(InviteStatus.PENDING, InviteStatus.FAILED)
+        )
+        return (live if user is None else live.filter(invited_by=user)).count()
 
     def _count_pending_invites(self, options: dict[str, Any], affected_users: list[Any]) -> int:
         """Read-only mirror of ``revoke_pending_workspace_invites``'s filter (#4589).
@@ -387,6 +397,9 @@ class Command(BaseCommand):
         now = timezone.now()
         to_revoke: list[ApiToken] = []
         self.accounts_added_since_dry_run = []
+        # Taken at commit, like every other count, so an account added since the
+        # dry run is reported; the sweep itself returns no invite count.
+        self.invites_swept = 0
         with transaction.atomic():
             if options["all_personal"]:
                 # The dry run resolved the accounts before the confirmation prompt,
@@ -479,6 +492,7 @@ class Command(BaseCommand):
             if options["all"]:
                 from trueppm_api.apps.access.services import revoke_personal_durable_grants
 
+                self.invites_swept = self._count_live_invites(None)
                 links_revoked, secrets_cleared, webhooks_deactivated = (
                     revoke_personal_durable_grants(actor=None)
                 )
@@ -495,6 +509,7 @@ class Command(BaseCommand):
                     # and neither mutates ProjectMembership, so order doesn't matter.
                     sockets_evicted += self._count_live_project_memberships(user.pk)
                     refresh_revoked += revoke_all_refresh_tokens(user)
+                    self.invites_swept += self._count_live_invites(user)
                     u_links, u_secrets, u_webhooks = revoke_personal_durable_grants(
                         user, actor=None
                     )
@@ -655,11 +670,11 @@ class Command(BaseCommand):
                     f"Cut off existing access tokens for {len(affected_users)} account(s)."
                 )
             )
-        if invites_matched:
+        if self.invites_swept:
             scope = "instance-wide" if options["all"] else "sent by the targeted account(s)"
             self.stdout.write(
                 self.style.SUCCESS(
-                    f"Revoked {invites_matched} pending workspace invite(s) {scope}."
+                    f"Revoked {self.invites_swept} pending workspace invite(s) {scope}."
                 )
             )
         # Per-mode, because only the per-account sweep reaches sessions: it runs
