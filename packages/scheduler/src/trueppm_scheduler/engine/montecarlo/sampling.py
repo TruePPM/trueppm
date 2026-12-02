@@ -283,7 +283,9 @@ def _velocity_fallback_reasons(project: Project) -> tuple[str, ...]:
 
 #: Per-run probability, at most, that a run's drawn team capacity ends before its
 #: backlog is burned down, before any hard cap applies (#2469). Small enough that
-#: no run count the engine accepts expects even one saturated run.
+#: a run count up to about a million expects no saturated run; the engine accepts
+#: up to 1e8 runs, where about a hundred are expected (and counted in
+#: ``velocity_saturated_runs``).
 _VELOCITY_TAIL_EPSILON = 1e-6
 
 

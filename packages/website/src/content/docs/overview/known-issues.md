@@ -155,7 +155,7 @@ same way, so the same caveat applies to the throughput forecast.
   percentile" qualifier and a help icon explaining the clamp — on the backlog
   forecast, the sprint release-horizon chips, and the board's flow analytics card.
   See [Interpreting results](/features/monte-carlo/#velocity-and-throughput-forecasts-are-a-floor).
-- **Fixed in 0.5 for the project Monte Carlo forecast** — [#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469). <!-- known-issues-ack:closed -->
+- **Fixed in 0.5 for the project Monte Carlo forecast** — [#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469); the backlog and throughput residual is tracked in [#5239](https://gitlab.com/trueppm/trueppm/-/issues/5239). <!-- known-issues-ack:closed -->
   From 0.5 the project Monte Carlo forecast will size each run's sprint horizon from
   the spread of the team's velocity history, so a lumpy team's slow runs will be
   sampled rather than clamped and its P80/P95 will be an estimate. Only a hard cap
