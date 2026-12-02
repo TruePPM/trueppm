@@ -343,6 +343,71 @@ def test_the_serializer_hides_a_stale_reason_while_the_marker_is_clear(project: 
     assert res.data["schedule_failure_reason"] is None
 
 
+def test_a_workspace_visible_non_member_never_reads_the_reason(
+    project: Project, runs: MagicMock
+) -> None:
+    """ADR-1434: a non-member retrieves a WORKSPACE project's record but nothing under
+    it, so the reason, which names the project's tasks, must not reach them. The
+    summary-record allowlist (``WORKSPACE_NON_MEMBER_PROJECT_FIELDS``) is what keeps
+    it out; MCP ``get_project`` reads this same endpoint, so it is covered too."""
+    from trueppm_api.apps.projects.models import Visibility
+
+    Project.objects.filter(pk=project.pk).update(visibility=Visibility.WORKSPACE)
+    phase = Task.objects.create(project=project, name="Phase 1", duration=0, wbs_path="1")
+    runs.side_effect = SchedulerError(_summary_link_message(phase))
+    _execute(project)
+    project.refresh_from_db()
+    phase.refresh_from_db()
+    assert _label(phase) in project.schedule_failure_reason
+
+    outsider = get_user_model().objects.create_user(username="ws_outsider", password="pw")
+    client = APIClient()
+    client.force_authenticate(user=outsider)
+    res = client.get(f"/api/v1/projects/{project.pk}/")
+    assert res.status_code == 200, res.data
+    assert res.data["my_role"] is None
+    assert res.data.get("schedule_failure_reason") is None
+    body = res.content.decode()
+    assert "Phase 1" not in body and str(phase.pk) not in body
+    assert format_short_id_display(phase.short_id, "T") not in body
+
+    # A member of the same project still reads it.
+    member = get_user_model().objects.create_user(username="ws_member", password="pw")
+    ProjectMembership.objects.create(project=project, user=member, role=Role.VIEWER)
+    client.force_authenticate(user=member)
+    res = client.get(f"/api/v1/projects/{project.pk}/")
+    assert res.data["schedule_failure_reason"] == project.schedule_failure_reason
+
+
+def test_a_failing_name_lookup_does_not_replace_the_refusal(
+    project: Project, runs: MagicMock
+) -> None:
+    """The name lookup queries while the refusal is handled; if it dies, the refusal's
+    own handling (dead-letter row, retired outbox rows, marker) must still run."""
+    from django.db import OperationalError
+
+    from trueppm_api.apps.scheduling.models import (
+        FailedTask,
+        ScheduleRequest,
+        ScheduleRequestStatus,
+    )
+
+    ScheduleRequest.objects.create(project=project, status=ScheduleRequestStatus.DISPATCHED)
+    runs.side_effect = SchedulerError(ENGINE_MESSAGE)
+    with patch.object(
+        sched_tasks, "failure_reason_for", side_effect=OperationalError("lookup died")
+    ):
+        _execute(project)  # returns cleanly: no retry path
+
+    project.refresh_from_db()
+    assert project.schedule_failed_at is not None
+    assert project.schedule_failure_reason == ""
+    assert FailedTask.objects.filter(project=project).exists()
+    assert not ScheduleRequest.objects.filter(
+        project=project, status=ScheduleRequestStatus.DISPATCHED
+    ).exists()
+
+
 # --- The stored reason names tasks, not uuids (ADR-1533) -------------------------
 
 
@@ -413,6 +478,12 @@ def test_the_cap_applies_after_names_are_resolved(project: Project, runs: MagicM
 GENERIC = (
     "The program schedule could not be recalculated because of a problem in "
     "another project in this program. Ask a member of that project to resolve it."
+)
+LOOP = (
+    "The program schedule could not be recalculated because a dependency loop runs "
+    "through this project and another project in this program. Review the "
+    "cross-project links on this project's tasks, and ask the other project's "
+    "members to review theirs."
 )
 
 
@@ -491,13 +562,21 @@ def test_a_program_refusal_gives_the_offender_the_named_text_and_the_rest_the_ge
 
 
 def test_a_cross_project_cycle_is_never_shown_to_either_member() -> None:
-    """The cycle names tasks of both projects, so neither member gets its text."""
+    """The cycle names tasks of both projects, so neither member gets its text. Both
+    hold part of the loop, so both are told to review their own cross-project links
+    rather than to wait on another project; a member outside the loop is a bystander."""
     a, b, t = _program("cross-cycle")
+    c = Project.objects.create(
+        name="C", start_date=date(2026, 3, 2), calendar=a.calendar, program=a.program
+    )
     _refuse_program(a)
     for project in (a, b):
         project.refresh_from_db()
         assert project.schedule_failed_at is not None
-        assert project.schedule_failure_reason == GENERIC
+        assert project.schedule_failure_reason == LOOP
+    c.refresh_from_db()
+    assert c.schedule_failed_at is not None
+    assert c.schedule_failure_reason == GENERIC
     for project, name in ((a, "a_viewer"), (b, "b_viewer")):
         body = _viewer_body(project, name)
         for task in t.values():

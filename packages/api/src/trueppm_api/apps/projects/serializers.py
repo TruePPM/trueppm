@@ -13241,7 +13241,8 @@ class ProjectDetailSerializer(ProjectSerializer):
     recalculated_at = serializers.DateTimeField(read_only=True, allow_null=True)
     # Set when the latest recalculation failed and cleared by the next success
     # (#5186): non-null means the dates on this project are the last ones that
-    # computed, not current. Exposed to every role that can read the project.
+    # computed, not current. Exposed to every project member; a workspace-visible
+    # non-member gets the summary record, which carries neither field (ADR-1434 §6).
     schedule_failed_at = serializers.DateTimeField(
         read_only=True,
         allow_null=True,
@@ -13251,10 +13252,12 @@ class ProjectDetailSerializer(ProjectSerializer):
         ),
     )
     # Why (ADR-1533, #4831): the engine's refusal of this project's stored data,
-    # which names only tasks every reader of the project can already see and tells
-    # them which link to fix. Null when there is no failure, and for a timeout or an
-    # internal error, whose raw text stays in the Admin-only dead-letter detail. A
-    # plain column read, so no extra query per project.
+    # which names only tasks every member of the project can already see and tells
+    # them which link to fix. Kept from a workspace-visible non-member by
+    # ``WORKSPACE_NON_MEMBER_PROJECT_FIELDS``, since it names tasks they cannot read.
+    # Null when there is no failure, and for a timeout or an internal error, whose raw
+    # text stays in the run's Admin-only ``error_detail`` and the operator-only
+    # dead-letter row. A plain column read, so no extra query per project.
     schedule_failure_reason = serializers.SerializerMethodField(
         help_text=(
             "The scheduling engine's reason the latest recalculation was refused, "

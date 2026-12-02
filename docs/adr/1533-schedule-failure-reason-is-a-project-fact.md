@@ -35,10 +35,12 @@ Two sources of truth were possible:
   `schedule_failed_at` and cleared with it. The project detail exposes it as a
   nullable string, `null` whenever `schedule_failed_at` is null.
 - Only a `SchedulerError` verdict is stored. A timeout or an internal error writes a
-  blank reason (and so clears any earlier one): its raw text stays in the Admin-only
-  dead-letter record.
-- It is readable by every role that can read the project, Viewer included. The text
-  names only this project's tasks, which those readers already see. This follows
+  blank reason (and so clears any earlier one): its raw text stays in the run's Admin-only
+  `error_detail` and the operator-only dead-letter record.
+- It is readable by every project member, Viewer included; a workspace-visible
+  non-member sees neither it nor the marker. The text names only this project's tasks,
+  which members already see, while ADR-1434 gives a non-member the project record and
+  nothing under it, so the field stays out of `WORKSPACE_NON_MEMBER_PROJECT_FIELDS`. This follows
   ADR-0120 D5 (the raw refusal is withheld only from callers who cannot read the
   project that owns the offending task) and the `TaskRunRefused.public_result`
   precedent (a refusal reason every member may read).
@@ -56,7 +58,12 @@ Two sources of truth were possible:
   sentence. **The offender gets the engine's text only when every task id the refusal
   names is its own.** A cycle through several member projects names tasks of each, and
   the offender's Viewers may not be able to open those projects; in that case the
-  offender stores the generic sentence too. The same scan of the ids a message names
+  offender does not get the engine's text. Every member whose own tasks the cycle runs
+  through (the offender included) instead stores a sentence saying a dependency loop
+  runs through this project and another project in the program, and asking them to
+  review the cross-project links on their tasks and ask the other project's members to
+  do the same; it names nothing from the other projects. Members outside the loop keep
+  the generic sentence. The same scan of the ids a message names
   (`task_ids_named`: a cycle's full path, plus any uuid in the text) drives both the
   name resolution and this check.
 - The text is capped at 2,000 characters.

@@ -13,7 +13,7 @@ from typing import Any, NamedTuple, cast
 import redis as redis_lib
 from celery.exceptions import SoftTimeLimitExceeded
 from django.db import OperationalError
-from trueppm_scheduler import SchedulerError
+from trueppm_scheduler import CyclicDependencyError, SchedulerError
 
 from trueppm_api.apps.projects.services import clear_uncommitted_cpm_output
 from trueppm_api.apps.scheduling.failure_reason import failure_reason_for, task_ids_named
@@ -919,13 +919,34 @@ def _mark_failure_before_report(task: object, project_id: str, exc: BaseExceptio
     reason is cleared; a retriable error with retries left writes nothing (#5214).
     """
     if isinstance(exc, SchedulerError):
-        reason = failure_reason_for(exc, project_id, own_tasks_only=False)
+        reason = _readable_reason(exc, project_id, own_tasks_only=False)
         _mark_schedule_failed(project_id, reason=reason or "")
         return True
     if isinstance(exc, SoftTimeLimitExceeded) or _failure_is_final(task, exc):
         _mark_schedule_failed(project_id)
         return True
     return False
+
+
+def _readable_reason(exc: BaseException, project_id: Any, *, own_tasks_only: bool) -> str | None:
+    """``failure_reason_for``, best-effort: a failed name lookup yields ``None``.
+
+    The lookup runs a query while the original refusal is being handled. If that
+    query raises (a dropped connection), the new error would replace the refusal and
+    skip the refusal's own handling — the dead-letter row and the retired outbox
+    rows — sending the pass down the generic retry path instead. A refusal whose
+    text cannot be resolved still marks the project, with no reason.
+    """
+    try:
+        return failure_reason_for(exc, project_id, own_tasks_only=own_tasks_only)
+    except Exception as lookup_exc:
+        logger.warning(
+            "schedule failure reason for project %s could not be resolved: %s",
+            project_id,
+            lookup_exc,
+            exc_info=True,
+        )
+        return None
 
 
 def _mark_schedule_failed(project_id: str, reason: str = "") -> None:
@@ -2877,6 +2898,25 @@ def _offending_project_id(exc: SchedulerError, member_ids: list[Any]) -> str | N
     return None
 
 
+def _member_projects_in_cycle(exc: SchedulerError, member_ids: list[Any]) -> set[str]:
+    """The member projects a cross-project cycle runs through; empty for anything else.
+
+    Empty for a refusal that is not a cycle, and for a cycle inside one project, whose
+    owner gets the engine's own text instead.
+    """
+    from trueppm_api.apps.projects.models import Task
+
+    if not isinstance(exc, CyclicDependencyError):
+        return set()
+    projects = {
+        str(pid)
+        for pid in Task.objects.filter(
+            id__in=task_ids_named(exc), project_id__in=member_ids
+        ).values_list("project_id", flat=True)
+    }
+    return projects if len(projects) > 1 else set()
+
+
 def _end_refused_program_run(
     task: object,
     program_id: str,
@@ -2924,25 +2964,40 @@ def _end_refused_program_run(
     # task the refusal names is the offender's own: a cross-project cycle names other
     # members' tasks, which the offender's Viewers may not be able to read (#4831).
     owner_reason = (
-        failure_reason_for(exc, owner_id, own_tasks_only=True) if owner_id is not None else None
+        _readable_reason(exc, owner_id, own_tasks_only=True) if owner_id is not None else None
     )
     generic = SchedulerError(
         "The program schedule could not be recalculated because of a problem in "
         "another project in this program. Ask a member of that project to resolve it."
+    )
+    # A cycle through several members is not "a problem in another project" for the
+    # members whose own tasks are in it: telling them to ask someone else would leave
+    # their half of the loop in place. They get their own instruction, which names
+    # nothing from the other projects (#4831).
+    in_loop = _member_projects_in_cycle(exc, member_ids)
+    loop_reason = (
+        "The program schedule could not be recalculated because a dependency loop runs "
+        "through this project and another project in this program. Review the "
+        "cross-project links on this project's tasks, and ask the other project's "
+        "members to review theirs."
     )
     # #5186: no member was recomputed, so every member's stored dates are stale, not
     # only the offender's. Same bookkeeping write as ``_mark_schedule_failed``; the
     # program success path clears it for every member. The reason follows the same
     # D5 split as the runs below (#4831): the raw text only on the offender.
     now = timezone.now()
-    bystanders = Project.objects.filter(pk__in=member_ids)
+    bystanders = Project.objects.filter(pk__in=member_ids).exclude(pk__in=in_loop)
     if owner_id is not None:
         bystanders = bystanders.exclude(pk=owner_id)
     bystanders.update(schedule_failed_at=now, schedule_failure_reason=str(generic))
+    Project.objects.filter(pk__in=in_loop - {owner_id}).update(
+        schedule_failed_at=now, schedule_failure_reason=loop_reason
+    )
     if owner_id is not None:
+        fallback = loop_reason if owner_id in in_loop else str(generic)
         Project.objects.filter(pk=owner_id).update(
             schedule_failed_at=now,
-            schedule_failure_reason=(owner_reason or str(generic))[:_FAILURE_REASON_MAX],
+            schedule_failure_reason=(owner_reason or fallback)[:_FAILURE_REASON_MAX],
         )
     for member_id in member_ids:
         try:
