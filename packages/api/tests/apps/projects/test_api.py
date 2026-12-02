@@ -1169,8 +1169,13 @@ class TestDependencyTypeCollision:
                 assert self._post(client, pred, succ, "FS").status_code == 201
             return len(ctx)
 
-        baseline = _count(extra[0], extra[1])
-        for i in range(2, 10):
+        # The first write inserts the project's pending recompute request; every later
+        # write coalesces onto that row (a rejected insert, then a read of the existing
+        # one), which costs a few queries more. Warm up so both measured writes take the
+        # coalescing path and the comparison isolates growth with the dependency count.
+        _count(extra[0], extra[1])
+        baseline = _count(extra[2], extra[3])
+        for i in range(4, 10):
             Dependency.objects.create(predecessor=extra[i], successor=extra[i + 1], dep_type="FS")
         assert _count(extra[10], extra[11]) == baseline
 
