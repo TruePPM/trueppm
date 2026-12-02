@@ -154,6 +154,64 @@ class TestSingleProjectRecompute:
         assert str(b.pk) in rows
         assert rows[str(b.pk)]["early_start"] is None
 
+    def test_dates_cleared_when_every_committed_card_is_groomed_are_returned(
+        self, calendar: Calendar
+    ) -> None:
+        """The recompute returns before its write-back when nothing is left to schedule,
+        and clears the residue on that early path instead."""
+        project = _project(calendar, "Emptied")
+        chain = _chain(project)
+        sched_tasks._run_schedule(str(project.pk), tracker=None)
+        client = _client_for(project)
+
+        for task in chain:
+            _edit(task, status=TaskStatus.BACKLOG)
+        cursor = _pull(client, project, 0)["timestamp"]
+        sched_tasks._run_schedule(str(project.pk), tracker=None)
+
+        rows = _updated(_pull(client, project, cursor))
+        for task in chain:
+            assert str(task.pk) in rows
+            assert rows[str(task.pk)]["early_start"] is None
+
+    def test_the_cursor_draw_comes_after_every_task_row_write(self, calendar: Calendar) -> None:
+        """The draw locks the project row until commit, and ``save()`` takes the task row
+        first and the project row second. A draw followed by another task-row write (the
+        clear, the phase rollup) can deadlock with a concurrent edit, and holds every edit
+        in the project for the rest of the write-back. Moved and cleared rows also share
+        the one draw."""
+        project = _project(calendar, "Order")
+        a, _b, c = _chain(project)
+        sched_tasks._run_schedule(str(project.pk), tracker=None)
+        _edit(a, duration=6)
+        _edit(c, status=TaskStatus.BACKLOG)
+        a_seq_after_edit = a.sync_seq
+
+        with CaptureQueriesContext(connection) as ctx:
+            sched_tasks._run_schedule(str(project.pk), tracker=None)
+
+        sqls = [q["sql"] for q in ctx.captured_queries]
+        draws = [
+            i
+            for i, sql in enumerate(sqls)
+            if sql.startswith('UPDATE "projects_project"') and "last_sync_version" in sql
+        ]
+        assert len(draws) == 1, "moved and cleared rows share one draw per project"
+        task_writes_after = [
+            sql
+            for sql in sqls[draws[0] + 1 :]
+            if sql.startswith(('UPDATE "projects_task"', 'INSERT INTO "projects_task"'))
+            and not sql.startswith('UPDATE "projects_task" SET "sync_seq"')
+        ]
+        assert task_writes_after == []
+        stamped = sum(1 for sql in sqls if sql.startswith('UPDATE "projects_task" SET "sync_seq"'))
+        assert stamped == 1, "one row UPDATE for both the moved and the cleared rows"
+        a.refresh_from_db()
+        c.refresh_from_db()
+        assert c.early_start is None, "premise: the recompute clears the groomed card"
+        assert a.sync_seq > a_seq_after_edit, "premise: the recompute moves A"
+        assert a.sync_seq == c.sync_seq
+
 
 @pytest.mark.django_db
 def test_program_pass_stamps_each_member_from_its_own_sequence(calendar: Calendar) -> None:
@@ -161,12 +219,15 @@ def test_program_pass_stamps_each_member_from_its_own_sequence(calendar: Calenda
     first = _project(calendar, "First", program)
     second = _project(calendar, "Second", program)
     a1, b1, _ = _chain(first)
-    a2, b2, _ = _chain(second)
+    a2, b2, c2 = _chain(second)
     sched_tasks._run_program_schedule(str(program.pk))
     client = _client_for(first, second)
 
     for a in (a1, a2):
         _edit(a, duration=7)
+    # The program pass clears a groomed card itself (escalation makes it the sole
+    # writer), so the clear's rows need a cursor value from this pass too.
+    _edit(c2, status=TaskStatus.BACKLOG)
     cursors = {p.pk: _pull(client, p, 0)["timestamp"] for p in (first, second)}
     sched_tasks._run_program_schedule(str(program.pk))
 
@@ -178,6 +239,10 @@ def test_program_pass_stamps_each_member_from_its_own_sequence(calendar: Calenda
         # Drawn from the row's own project: never above that project's checkpoint,
         # or the row would be redelivered on every pull.
         assert b.sync_seq <= project.last_sync_version
+
+    groomed = _updated(_pull(client, second, cursors[second.pk]))
+    assert str(c2.pk) in groomed
+    assert groomed[str(c2.pk)]["early_start"] is None
 
 
 @pytest.mark.django_db

@@ -341,11 +341,15 @@ def stamp_rows_with_sync_seq(
     one allocator ``UPDATE`` per project plus one ``UPDATE`` per ``batch_size`` rows,
     however large the cascade.
 
-    **Call after the rows' own write, in the same transaction.** ``save()`` locks the
-    task row before the project row (its ``server_version`` bump precedes the draw).
-    Drawing first here would take the two in the opposite order, and a concurrent
-    ``save()`` holding one of these rows while waiting on the project lock would
-    deadlock with us. Projects are visited in a total order for the same reason.
+    **Call after the transaction's last task-row write, in the same transaction.**
+    The draw locks the project row until commit. ``save()`` locks the task row first
+    and the project row second (its ``server_version`` bump precedes the draw), so a
+    caller that draws and then writes more task rows takes the two in the opposite
+    order: a concurrent ``save()`` holding one of those later rows while it waits on
+    the project lock deadlocks with the caller, and every ``save()`` in the project
+    queues behind the rest of the caller's transaction. Drawing last takes the project
+    lock last and holds it only until commit. Projects are visited in a total order so
+    two stampers cannot cycle on project rows either.
 
     ``server_version`` is deliberately left alone: it counts saves 1:1 with history
     rows, and the field-level merge (ADR-0217) reads a version gap with no history
