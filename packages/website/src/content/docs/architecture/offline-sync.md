@@ -140,6 +140,19 @@ of every delta from a cold start onward. The fix is a rule, not a special case:
 **any model that appears as a delta source must allocate `sync_seq` on every
 write that reaches it**, including bulk paths.
 
+The schedule recompute is the largest of those bulk paths. It writes each task's
+early and late dates, scheduled start, total and free float and critical flag with
+a `bulk_update`, and no client recomputes those values itself, so the delta pull
+is how an offline or reconnecting client learns them. The recompute therefore
+gives every row whose computed values changed a fresh `sync_seq`, including a row
+it clears because it left the schedule (groomed to backlog, for example). All the
+changed rows in one project share one value, so a recompute costs one allocator
+draw per project and one `UPDATE` per 500 rows, however far the change cascades.
+A recompute that changes nothing draws nothing. It does not touch
+`server_version`: the recompute writes no history row, and a version step without
+one would make the field-level merge below refuse the user's next edit to that
+task as ambiguous.
+
 ### Atomicity: an `UPDATE ... RETURNING`, not a Django `F()` expression
 
 Both counters are advanced the same way, and it is not the pattern you'd get

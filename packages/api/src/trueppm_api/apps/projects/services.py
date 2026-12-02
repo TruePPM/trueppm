@@ -8460,7 +8460,12 @@ CPM write-back, which is also history-silent by design (ADR-0091).
 """
 
 
-def clear_uncommitted_cpm_output(task_model: Any, project_ids: Any = None) -> int:
+def clear_uncommitted_cpm_output(
+    task_model: Any,
+    project_ids: Any = None,
+    *,
+    cleared_rows: list[tuple[Any, Any]] | None = None,
+) -> int:
     """Null the CPM output columns on every row outside the committed set.
 
     ADR-1152 makes the eight columns' contract total: **non-null iff the row is in
@@ -8498,6 +8503,16 @@ def clear_uncommitted_cpm_output(task_model: Any, project_ids: Any = None) -> in
             program pass passes every member project, not just the schedulable
             subset, because a member whose entire committed set was groomed away
             contributes no scheduled rows yet still holds residue.
+        cleared_rows: when given, the ``(pk, project_id)`` of every row this call
+            clears is appended to it, for the caller to stamp with a fresh
+            ``sync_seq`` so the delta pull returns the nulls. The recompute passes a
+            list: a card groomed to BACKLOG usually syncs its status before the
+            recompute clears its dates, and without a new cursor value a resyncing
+            client keeps those dates. The caller stamps, not this function, because
+            the draw locks the project row until commit and has to come after the
+            transaction's last task-row write (see ``stamp_rows_with_sync_seq``).
+            Omitted for the backfill, which runs before any client could have pulled
+            the cleared state and must not draw on every project's sequence at upgrade.
 
     Returns:
         The number of rows cleared — ``0`` in the steady state.
@@ -8532,7 +8547,30 @@ def clear_uncommitted_cpm_output(task_model: Any, project_ids: Any = None) -> in
     if project_ids is not None:
         qs = qs.filter(project_id__in=project_ids)
 
-    return int(qs.update(**cleared))
+    if cleared_rows is None:
+        return int(qs.update(**cleared))
+
+    from django.db import transaction
+
+    from trueppm_api.apps.sync.sequence import STAMP_BATCH_SIZE
+
+    # Read the matching rows first so the caller's stamp can name them; the steady
+    # state is still one empty statement. The UPDATE re-applies the predicate, so a row
+    # that rejoined the committed set in between is not cleared (only redelivered, which
+    # is harmless), and one that left it in between is cleared by the next pass.
+    rows = list(qs.values_list("pk", "project_id"))
+    if not rows:
+        return 0
+    count = 0
+    with transaction.atomic():
+        for start in range(0, len(rows), STAMP_BATCH_SIZE):
+            chunk = [pk for pk, _ in rows[start : start + STAMP_BATCH_SIZE]]
+            count += int(qs.filter(pk__in=chunk).update(**cleared))
+    # May include a row that rejoined the committed set between the SELECT and the
+    # UPDATE: it is stamped without this transaction having locked it (narrow race,
+    # accepted; the cost is a redelivered row).
+    cleared_rows.extend(rows)
+    return count
 
 
 BACKFILL_PROJECT_CHUNK = 500

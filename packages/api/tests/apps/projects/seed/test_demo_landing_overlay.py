@@ -269,28 +269,40 @@ def test_the_overlay_does_not_touch_the_other_sample_projects(
 
     The seed stores phases as NOT_STARTED; the first program pass now materializes
     their derived status (#3531), which legitimately bumps the sync cursor of the
-    sibling projects. So the guarantee is narrowed from "``last_sync_version``
-    unchanged" to: health, and every non-phase task's content and sync stamps, are
-    untouched.
+    sibling projects. A recompute also stamps ``sync_seq`` on a leaf whose computed
+    dates it moved, so a resyncing client receives them, and that never touches
+    ``server_version``. So the guarantee is: health, and every non-phase task's
+    content and ``server_version``, are untouched, and ``sync_seq`` only moves
+    forward.
     """
     from trueppm_api.apps.projects.models import task_is_phase
 
     others = list(Project.objects.filter(program=program).exclude(name=LANDING_PROJECT_NAME))
 
-    def _leaf_state(project: Project) -> dict[Any, tuple[Any, ...]]:
-        return {
-            t.pk: (t.name, t.status, t.server_version, t.sync_seq)
+    def _leaves(project: Project) -> list[Any]:
+        return [
+            t
             for t in Task.objects.filter(project=project, is_deleted=False)
             if not task_is_phase(t)
-        }
+        ]
+
+    def _leaf_state(project: Project) -> dict[Any, tuple[Any, ...]]:
+        return {t.pk: (t.name, t.status, t.server_version) for t in _leaves(project)}
+
+    def _leaf_seq(project: Project) -> dict[Any, int]:
+        return {t.pk: t.sync_seq for t in _leaves(project)}
 
     before = {p.pk: (p.health, _leaf_state(p)) for p in others}
+    before_seq = {p.pk: _leaf_seq(p) for p in others}
     assert len(before) == 2
 
     apply_demo_landing_overlay(program)
 
     for project in Project.objects.filter(pk__in=before):
         assert (project.health, _leaf_state(project)) == before[project.pk]
+        after_seq = _leaf_seq(project)
+        assert after_seq.keys() == before_seq[project.pk].keys()
+        assert all(after_seq[pk] >= seq for pk, seq in before_seq[project.pk].items())
 
 
 # ---------------------------------------------------------------------------

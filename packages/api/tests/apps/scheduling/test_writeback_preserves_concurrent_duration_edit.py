@@ -7,7 +7,7 @@ outputs (early/late dates, floats, ``is_critical`` …) that is harmless: the ed
 that raced the recalc also enqueued a follow-up recalc, which recomputes them. For
 ``duration`` on a leaf it is a silent lost update: ``duration`` is a user INPUT the
 engine does not compute, the follow-up recalc reads the reverted value as truth,
-and ``bulk_update`` allocates no ``sync_seq``, so no client is ever told.
+and that write-back allocated no ``sync_seq``, so no client was ever told.
 
 Each test injects the concurrent edit at the last point before the write-back
 transaction (``_build_schedule_shift_events`` runs after the load and before the

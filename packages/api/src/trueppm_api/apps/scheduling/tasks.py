@@ -1517,11 +1517,13 @@ def _apply_cpm_results(
     aggregates must still see every row.
 
     INTENTIONAL DESIGN: the caller persists these via ``bulk_update``, which
-    bypasses ``VersionedModel.save()`` so ``server_version`` is NOT incremented —
-    CPM fields (early_start, is_critical, etc.) are read-only computed values the
-    mobile client derives locally, and bumping server_version here would flood
-    every connected client with sync deltas on every recalc. Do NOT change the
-    call sites to ``save()`` without understanding that consequence.
+    bypasses ``VersionedModel.save()``, so ``server_version`` is NOT incremented and
+    no history row is written. The moved rows do take a fresh ``sync_seq``
+    (:func:`_stamp_recomputed_rows`): no client recomputes CPM output, so the delta
+    pull is the only way a reconnecting or offline client learns the new dates.
+    ``server_version`` stays put because the ADR-0217 merge reads a version gap with
+    no history row as ambiguous and would refuse the user's next edit with a 409. Do
+    NOT change the call sites to ``save()`` without understanding both consequences.
     """
     tasks_to_update: list[Any] = []
     old_cpm_dates: dict[str, tuple[Any, Any, Any, Any]] = {}
@@ -1622,7 +1624,7 @@ that races the recalc enqueues that next recalc, so a stale output is transient.
 
 ``duration`` is deliberately NOT here (#4371). On a leaf it is a user INPUT the engine
 never computes: writing it back reverted a PATCH committed mid-recalc, the follow-up
-recalc then read the reverted value as truth, and ``bulk_update`` allocates no
+recalc then read the reverted value as truth, and that write-back allocated no
 ``sync_seq``, so no client ever learned of it. Summary durations, which the engine
 does compute (#3530), go through a separate ``duration``-only write restricted to
 summary rows — see :func:`_bulk_write_cpm_results`. Narrowing the write-back to the
@@ -1706,7 +1708,8 @@ def _bulk_write_cpm_results(
     1. The engine outputs (:data:`_CPM_WRITE_FIELDS`) on every changed row. This UPDATE
        also takes the row lock on every row it writes, which is what makes the two
        re-reads below see a committed state no concurrent writer can change before
-       this transaction commits.
+       this transaction commits. The same rows take a fresh ``sync_seq`` later, at the
+       end of the write-back (:func:`_stamp_recomputed_rows`), not here.
     2. ``duration`` on summary rows only — the only rows whose duration the recalc
        computes (#3530) — and only those that STILL have a live child now. The
        summary set was captured at load time; if an accidental container lost its last
@@ -1771,7 +1774,7 @@ def _apply_driving_flags(deps: list[Any], driving_edges: Iterable[Any]) -> None:
     as the engine reports; summary-level edges (expanded before CPM) carry no
     driving fact and stay non-driving (the visual default). bulk_update at the call
     site bypasses ``VersionedModel.save`` — is_driving is a derived CPM output, not
-    a user edit, and must not trigger a mobile-sync pull.
+    a user edit, and it is not in the sync payload, so no cursor value is drawn.
     """
     driving_edge_keys = {(e.predecessor_id, e.successor_id, e.dep_type) for e in driving_edges}
     for dep in deps:
@@ -1782,6 +1785,34 @@ def _apply_driving_flags(deps: list[Any], driving_edges: Iterable[Any]) -> None:
         ) in driving_edge_keys
 
 
+def _stamp_recomputed_rows(
+    task_model: Any, moved_tasks: list[Any], cleared_rows: list[tuple[Any, Any]]
+) -> None:
+    """Give every row the recompute rewrote or cleared a fresh ``sync_seq``.
+
+    The sync pull returns the CPM columns and selects rows by ``sync_seq``, so a row
+    whose output changed must take a new cursor value or a client that resyncs keeps
+    its old dates. Moved and cleared rows share one draw per project.
+
+    Call it as the LAST statement of the write-back's ``transaction.atomic()`` block,
+    after every task-row write (phase rollup, the clear, the program pass's other
+    statements): the draw locks the project row until commit, and ``save()`` takes the
+    task row first and the project row second. Drawing earlier would hold the project
+    lock across later task-row writes, which can deadlock with a concurrent ``save()``
+    and makes every edit in the project wait out the rest of the write-back. The stamp
+    runs after this transaction's last task-row write; a phase-status rollup that runs
+    earlier still draws before writing phase rows (tracked in #5235).
+    """
+    from trueppm_api.apps.sync.sequence import stamp_rows_with_sync_seq
+
+    rows = [(t.pk, t.project_id) for t in moved_tasks]
+    rows.extend(cleared_rows)
+    seqs = stamp_rows_with_sync_seq(task_model, rows)
+    for t in moved_tasks:
+        if seqs.get(t.project_id):
+            t.sync_seq = seqs[t.project_id]
+
+
 def _clear_output_of_fully_groomed_project(project_id: str) -> None:
     """Clear stale CPM output for a project whose committed set is empty.
 
@@ -1790,9 +1821,16 @@ def _clear_output_of_fully_groomed_project(project_id: str) -> None:
     paths, where the program run is the sole writer and clears the whole program's
     project set itself.
     """
+    from django.db import transaction
+
     from trueppm_api.apps.projects.models import Task
 
-    cleared = clear_uncommitted_cpm_output(Task, project_ids=[project_id])
+    cleared_rows: list[tuple[Any, Any]] = []
+    with transaction.atomic():
+        cleared = clear_uncommitted_cpm_output(
+            Task, project_ids=[project_id], cleared_rows=cleared_rows
+        )
+        _stamp_recomputed_rows(Task, [], cleared_rows)
     if cleared:
         logger.info(
             "recalculate_schedule: project %s cleared CPM output on %d unscheduled row(s)",
@@ -1807,8 +1845,9 @@ def _persist_driving_flags_and_shift_events(
     """Persist driving-link flags and schedule-shift events inside the caller's atomic block.
 
     bulk_update bypasses VersionedModel.save so it never bumps server_version —
-    is_driving is a derived CPM output, not a user edit, and must not trigger a
-    mobile-sync pull (same rationale as Task).
+    is_driving is a derived CPM output, not a user edit. Unlike the task CPM columns it
+    is not in the sync payload, so there is nothing for a delta pull to deliver and no
+    ``sync_seq`` is drawn.
     """
     from trueppm_api.apps.projects.models import Dependency, TaskActivityEvent
 
@@ -2102,8 +2141,8 @@ def _run_schedule(
     _apply_driving_flags(db_deps, result.driving_edges)
 
     # Apply CPM results to every task the engine returned, in memory; only the changed
-    # rows are persisted (#4096). server_version is intentionally NOT bumped — see
-    # _apply_cpm_results. old_cpm_dates snapshots
+    # rows are persisted (#4096) and take a fresh sync_seq; server_version is
+    # intentionally NOT bumped — see _apply_cpm_results. old_cpm_dates snapshots
     # each task's dates before the overwrite so the shift-events helper can tell
     # which tasks actually moved (ADR-0207); moved_tasks is that same moved subset
     # as a list, and is what the ADR-0091 delta broadcast ships (#2573).
@@ -2146,9 +2185,10 @@ def _run_schedule(
     # single-field edit into a full paginated re-fetch per connected client (#2573).
     # Best-effort, same tier as cpm_complete. Field names mirror SyncTaskSerializer so the
     # web client can splice the payload straight into its task cache (and a future mobile
-    # client could too); the server_version carve-out above is preserved — this is an
-    # optimization layer over the sync protocol, not a replacement for it. server_version
-    # is intentionally NOT in the payload: clients splice these as optimistic CPM updates,
+    # client could too); this is an optimization layer over the sync protocol, not a
+    # replacement for it: the same rows also take a fresh sync_seq, so a client that
+    # misses this broadcast gets them from its next delta pull. server_version is
+    # intentionally NOT in the payload: clients splice these as optimistic CPM updates,
     # they are not a sync anchor (bulk_update bypasses VersionedModel.save(), ADR-0091).
     # Built via the shared helper so the single-project and program-pass deltas (and
     # their >CPM_DELTA_BROADCAST_CAP truncation) can never drift.
@@ -2215,11 +2255,12 @@ def _run_schedule(
         # nine project-level aggregates over Task.objects. Same atomic block as the
         # bulk_update on purpose: the committed set's new dates and the non-committed
         # set's nulls are one consistent picture, or neither lands.
-        clear_uncommitted_cpm_output(Task, project_ids=[project_id])
+        cleared_rows: list[tuple[Any, Any]] = []
+        clear_uncommitted_cpm_output(Task, project_ids=[project_id], cleared_rows=cleared_rows)
 
         # Persist driving-link flags (#2095). bulk_update bypasses VersionedModel.save
         # so it never bumps server_version — is_driving is a derived CPM output, not a
-        # user edit, and must not trigger a mobile-sync pull (same rationale as Task).
+        # user edit, and it is not in the sync payload, so no sync_seq is drawn.
         _persist_driving_flags_and_shift_events(db_deps, schedule_shift_events)
 
         # Mark the claimed outbox rows done so the drain knows they are served.
@@ -2250,6 +2291,10 @@ def _run_schedule(
             safe_capture_forecast_snapshot(pid, ForecastSnapshotTrigger.RECOMPUTE)
 
         transaction.on_commit(_capture_forecast)
+
+        # Last, after every task-row write above: the draw holds the project row lock
+        # until commit (see _stamp_recomputed_rows).
+        _stamp_recomputed_rows(Task, moved_tasks, cleared_rows)
 
     logger.info(
         "recalculate_schedule: updated %d of %d tasks for project %s (finish=%s)",
@@ -3068,7 +3113,8 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
         # escalate-to-program returns in _run_schedule, which deliberately clear
         # nothing themselves because the program run is the sole writer while
         # escalation holds (ADR-0120 D3).
-        clear_uncommitted_cpm_output(Task, project_ids=member_ids)
+        cleared_rows: list[tuple[Any, Any]] = []
+        clear_uncommitted_cpm_output(Task, project_ids=member_ids, cleared_rows=cleared_rows)
 
         # Persist driving-link flags (#2095) — bulk_update, no server_version bump.
         if program_db_deps:
@@ -3113,6 +3159,10 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
             float_only_ids=float_only_ids,
             arming_project_ids=arming_ids,
         )
+
+        # Last, after every task-row write above, one draw per member project: the
+        # draw holds that project's row lock until commit (see _stamp_recomputed_rows).
+        _stamp_recomputed_rows(Task, moved_tasks, cleared_rows)
 
     logger.info(
         "recalculate_program_schedule: program %s — %d member project(s), %d of %d task(s) updated",

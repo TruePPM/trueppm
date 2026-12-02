@@ -99,6 +99,13 @@ so every synced row in a project is ordered against every other one. This is wha
 treat `timestamp` as an opaque checkpoint and echo it back, which is what the
 protocol has always asked for.
 
+The two can move separately. When a schedule recompute changes a task's computed
+values (early and late dates, scheduled start, float, the critical flag) and
+nothing else, the task gets a new `sync_seq` and keeps its `server_version`, so
+the next pull returns it with the new dates. Clients do not need to recompute the
+schedule to stay current. A task whose computed values the recompute left as they
+were is not returned again.
+
 `since=0` returns live rows only, with no tombstones. A cold start holds nothing to delete, and a client that has to rebuild discards its local store before pulling from 0 (see [Tombstone retention and `resync_required`](#tombstone-retention-and-resync_required)), so no stale row can survive. Any `since` above 0 returns tombstones as before. The user-scoped program pull (`/sync/user/programs/`) behaves the same way.
 
 ## Conflict resolution

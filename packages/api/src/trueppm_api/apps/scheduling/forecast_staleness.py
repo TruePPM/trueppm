@@ -30,25 +30,30 @@ Three properties make it the right counter, and all three are load-bearing:
   forecast can read stale when it is not. It can never read fresh when it is not, and
   since the defect being fixed is an *unreachable action*, false-stale costs a button
   nobody needed while false-fresh costs the action entirely.
-* **A CPM recompute does not bump it.** CPM output writes go through ``bulk_update``
-  (ADR-0091) — no ``save()``, no allocation — so a recalc cannot manufacture staleness
-  on a plan nobody touched.
+* **A CPM recompute bumps it only when it moved a row.** CPM output writes go through
+  ``bulk_update`` (ADR-0091) and then draw one value per project for the rows whose
+  output changed, so the sync pull delivers them. A recalc that moved nothing draws
+  nothing and cannot manufacture staleness on a plan nobody touched; one that moved
+  dates is already ``project_changed`` through ``recalculated_at`` below.
 * **A Monte Carlo run does not bump it.** ``MonteCarloRun`` is a plain ``models.Model``
   outside the sync union, so a run can never make itself stale.
 
-**The second property also opens the only false-fresh hole, which is why there is a second
-term.** A run's ``cpm_finish`` is read from *persisted CPM output* (``max(early_finish)``),
-and a recalc rewrites that output without touching the counter. So: an edit bumps the
+**The second term predates the recompute drawing from the counter, and still backs it.**
+A run's ``cpm_finish`` is read from *persisted CPM output* (``max(early_finish)``), and a
+recalc used to rewrite that output without touching the counter. So: an edit bumps the
 counter to N+1 and queues a recalc; the user reruns the forecast before the recalc lands,
 recording ``plan_version = N+1`` against pre-recalc dates; the recalc then lands and moves
-every ``early_finish``. Comparing N+1 to N+1 says ``current`` while the run's
+every ``early_finish``. Comparing N+1 to N+1 said ``current`` while the run's
 ``cpm_finish`` — and therefore its ``delta_vs_cpm`` and its whole risk-premium family —
 describes a schedule that no longer exists. The window is not exotic: Rerun sits beside
 the drag that queues the recalc.
 
 ``Project.recalculated_at`` (ADR-0114) closes it for free. It is stamped when the recalc
 task succeeds, so a run older than it provably predates the current CPM output, and every
-caller already holds the project row — no extra query.
+caller already holds the project row — no extra query. The recompute now also draws a new
+counter value when it moves a row, which closes the same window from the version side;
+``recalculated_at`` stays because it costs nothing and does not depend on which rows the
+write-back judged to have moved.
 
 **What is stored where, because the split is not the obvious one.** ``plan_version`` is an
 *observation* made at run time, so it rides both the ``mc_latest`` cache entry and the
