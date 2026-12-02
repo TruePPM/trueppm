@@ -380,6 +380,7 @@ from trueppm_api.apps.projects.wbs_paths import wbs_order
 from trueppm_api.apps.scheduling.finish_reading import FINISH_READING_FIELDS
 from trueppm_api.apps.scheduling.models import ScheduleRequestReason
 from trueppm_api.apps.scheduling.services import enqueue_recalculate as _enqueue_recalculate
+from trueppm_api.apps.scheduling.services import recalc_lock_order
 from trueppm_api.apps.sync.conflict import FieldLevelMergeMixin, check_field_conflict
 from trueppm_api.apps.webhooks.models import (
     DeliveryStatus,
@@ -1445,7 +1446,7 @@ def _enqueue_calendar_recalc(
     if not project_id_strs:
         return
 
-    for pid in project_id_strs:
+    for pid in recalc_lock_order(project_id_strs):
         _enqueue_recalculate(pid, reason=ScheduleRequestReason.CALENDAR_CHANGE)
 
     def _dispatch() -> None:
@@ -9644,9 +9645,10 @@ class DependencyViewSet(
             if accepted_cross
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
-        _enqueue_recalculate(predecessor_pid, reason=recalc_reason)
-        if accepted_cross:
-            _enqueue_recalculate(successor_pid, reason=recalc_reason)
+        for pid in recalc_lock_order(
+            (predecessor_pid, successor_pid) if accepted_cross else (predecessor_pid,)
+        ):
+            _enqueue_recalculate(pid, reason=recalc_reason)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_created", {"id": dep_id})
         )
@@ -9691,9 +9693,10 @@ class DependencyViewSet(
             if accepted_cross
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
-        _enqueue_recalculate(project_id, reason=recalc_reason)
-        if accepted_cross:
-            _enqueue_recalculate(successor_pid, reason=recalc_reason)
+        for pid in recalc_lock_order(
+            (project_id, successor_pid) if accepted_cross else (project_id,)
+        ):
+            _enqueue_recalculate(pid, reason=recalc_reason)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_updated", {"id": dep_id})
         )
@@ -9721,9 +9724,10 @@ class DependencyViewSet(
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
         instance.soft_delete()
-        _enqueue_recalculate(predecessor_pid, reason=recalc_reason)
-        if accepted_cross:
-            _enqueue_recalculate(successor_pid, reason=recalc_reason)
+        for pid in recalc_lock_order(
+            (predecessor_pid, successor_pid) if accepted_cross else (predecessor_pid,)
+        ):
+            _enqueue_recalculate(pid, reason=recalc_reason)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_deleted", {"id": dep_id})
         )
@@ -9833,12 +9837,8 @@ class DependencyViewSet(
             # Each per-project dispatch self-escalates and the program run coalesces
             # them — and that run upserts any D4 sprint-boundary slip conflict the
             # newly-bound edge introduces.
-            _enqueue_recalculate(
-                predecessor_pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
-            )
-            _enqueue_recalculate(
-                successor_pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
-            )
+            for pid in recalc_lock_order((predecessor_pid, successor_pid)):
+                _enqueue_recalculate(pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY)
             transaction.on_commit(
                 lambda: broadcast_board_event(
                     predecessor_pid, "dependency_accepted", {"id": dep_id}
@@ -11766,7 +11766,7 @@ def _register_bulk_commit_hooks(
         # target the refetch instead of blind-refetching the whole board.
         broadcast_board_event(project_id, "tasks_bulk_mutated", {"task_ids": ids})
 
-    for recalc_id in {project_id} | dep_recalc_ids:
+    for recalc_id in recalc_lock_order({project_id} | dep_recalc_ids):
         _enqueue_recalculate(recalc_id)
     transaction.on_commit(_broadcast_bulk_mutated)
 

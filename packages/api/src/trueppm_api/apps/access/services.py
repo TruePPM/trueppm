@@ -290,7 +290,9 @@ def delete_program_cascade(program_id: uuid.UUID | str, *, actor: Any = None) ->
     # references. We must go through ``Project.save()`` (not ``update()``) so
     # ``server_version`` increments and mobile sync clients pick up the change.
     detached: list[uuid.UUID] = []
-    for project in Project.objects.select_for_update().filter(program=program):
+    # pk order: each iteration enqueues a recompute whose pending-row lock is held to
+    # commit, so the loop must take those locks in ``recalc_lock_order``'s order.
+    for project in Project.objects.select_for_update().filter(program=program).order_by("pk"):
         project.program = None
         project.save(update_fields=["program"])
         _enqueue_program_membership_recalc(project)
@@ -574,8 +576,11 @@ def split_program(
         )
         # Filter by program=program as well as pk so a project moved out by a
         # racing request (despite the lock) is never silently captured.
-        for project in Project.objects.select_for_update().filter(
-            program=program, pk__in=ids, is_deleted=False
+        # pk order matches ``recalc_lock_order`` (see ``delete_program_cascade``).
+        for project in (
+            Project.objects.select_for_update()
+            .filter(program=program, pk__in=ids, is_deleted=False)
+            .order_by("pk")
         ):
             project.program = sub
             project.save(update_fields=["program"])

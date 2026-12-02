@@ -8317,8 +8317,12 @@ def restore_program(program: Any, *, actor: Any) -> list[str]:
         )
 
     reattached_live: list[str] = []
-    for project in Project.objects.select_for_update().filter(
-        pk__in=detached, program__isnull=True
+    # pk order matches ``recalc_lock_order``: each enqueue below holds its project's
+    # pending-row lock to commit.
+    for project in (
+        Project.objects.select_for_update()
+        .filter(pk__in=detached, program__isnull=True)
+        .order_by("pk")
     ):
         project.program = locked
         project.save(update_fields=["program"])
@@ -8878,7 +8882,7 @@ def fan_out_cross_project_edges(
     if not rows:
         return
     from trueppm_api.apps.scheduling.models import ScheduleRequestReason
-    from trueppm_api.apps.scheduling.services import enqueue_recalculate
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate, recalc_lock_order
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
     def _recalc(pid: str) -> None:
@@ -8903,7 +8907,7 @@ def fan_out_cross_project_edges(
             (_created if created else _deleted)(pid, row["id"])
             if not row["pending_acceptance"]:
                 recalc.add(pid)
-    for pid in sorted(recalc):
+    for pid in recalc_lock_order(recalc):
         _recalc(pid)
 
 

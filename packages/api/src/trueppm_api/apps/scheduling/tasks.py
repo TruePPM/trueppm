@@ -1872,10 +1872,10 @@ def _schedule_backlog_flip_recompute(project_ids: set[Any]) -> None:
     if not project_ids:
         return
 
-    from trueppm_api.apps.scheduling.services import enqueue_recalculate
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate, recalc_lock_order
 
-    for pid in sorted(project_ids, key=str):
-        enqueue_recalculate(str(pid))
+    for pid in recalc_lock_order(project_ids):
+        enqueue_recalculate(pid)
 
 
 def _run_schedule(
@@ -2244,6 +2244,7 @@ def _run_schedule(
 
         # #3531: materialize phase status beside the date rollup, same transaction.
         _, backlog_flips, status_changed = rollup_phase_statuses_detailed([project_id])
+        # Known, accepted lock cycle: this takes a pending-row lock while holding task locks.
         _schedule_backlog_flip_recompute(backlog_flips)
 
         # ADR-1152 (#3578): the write-back above covers only the rows the engine

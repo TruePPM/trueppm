@@ -101,7 +101,7 @@ from trueppm_api.apps.resources.models import (
     TaskSkillRequirement,
 )
 from trueppm_api.apps.resources.services import ensure_project_resource
-from trueppm_api.apps.scheduling.services import enqueue_recalculate
+from trueppm_api.apps.scheduling.services import enqueue_recalculate, recalc_lock_order
 from trueppm_api.apps.sync.broadcast import broadcast_board_event
 from trueppm_api.apps.sync.sequence import allocate_for_projects, coalesce_sync_seq
 from trueppm_api.apps.timetracking.models import (
@@ -522,7 +522,7 @@ class _SeedImporter:
         # Seeded tasks have no CPM dates; recompute so the schedule renders.
         # The recompute request row is written in the import transaction (it rolls
         # back with a failed import); its dispatch and the broadcast run post-commit.
-        for pid in project_ids:
+        for pid in recalc_lock_order(project_ids):
             enqueue_recalculate(project_id=pid)
 
             # A direct call rather than partial(broadcast_board_event, ...): the WS

@@ -26,6 +26,7 @@ import functools
 import logging
 import statistics
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -114,6 +115,19 @@ def resolve_cpm_status_date(project: Any) -> date:
     schedule-derivation builder) cannot drift on which data date they used.
     """
     return project.status_date or project_today(project)
+
+
+def recalc_lock_order(project_ids: Iterable[object]) -> list[str]:
+    """Return the distinct project ids in the order a multi-project enqueue must use.
+
+    ``enqueue_recalculate`` writes in the caller's transaction and holds a row lock
+    on each project's pending ``ScheduleRequest`` until that transaction commits.
+    Two transactions that each enqueue the same two projects in opposite orders
+    (an edge A to B created while B to A is deleted) can therefore deadlock. Every
+    caller that enqueues more than one project in one transaction iterates this
+    list, so all of them take the locks in one global order.
+    """
+    return sorted({str(pid) for pid in project_ids})
 
 
 def enqueue_recalculate(

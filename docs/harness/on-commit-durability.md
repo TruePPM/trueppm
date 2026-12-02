@@ -36,7 +36,11 @@ the gate to fail on it, and proves the docs-drift check trips on a changed regis
   `enqueue_recalculate` is that kind, so it is deliberately absent from the registry and
   the gate flags any callback that calls it. Call it inside the write's transaction; it
   writes the `ScheduleRequest` row there and defers only `dispatch_schedule_request` (which
-  is registered) to commit.
+  is registered) to commit. Because it then holds that project's pending-row lock until
+  commit, a transaction that enqueues several projects iterates `recalc_lock_order(...)`
+  (sorted, distinct ids), so two writers touching the same projects cannot deadlock. The
+  scheduler's own write-back, which enqueues while holding task locks, is a known and
+  accepted exception.
 * `# on-commit-ok: <reason>` on the line or the comment line above opts one callsite out
   (reason required). A rubber stamp that removes the silence, like `# layering-ok:`.
 

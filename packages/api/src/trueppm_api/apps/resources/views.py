@@ -71,6 +71,7 @@ from trueppm_api.apps.resources.services import (
     task_is_summary,
 )
 from trueppm_api.apps.scheduling.services import enqueue_recalculate as _enqueue_recalculate
+from trueppm_api.apps.scheduling.services import recalc_lock_order
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict, is_workspace_admin
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
@@ -1244,8 +1245,8 @@ class ResourceViewSet(
                 .values_list("task__project_id", flat=True)
                 .distinct()
             )
-            for project_id in affected_project_ids:
-                _enqueue_recalculate(str(project_id))
+            for project_id in recalc_lock_order(affected_project_ids):
+                _enqueue_recalculate(project_id)
 
         # The roster cascade above reaches projects the assignment fan-out does not:
         # a resource can sit on a roster carrying no tasks at all, which is exactly
