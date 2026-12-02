@@ -206,7 +206,7 @@ it can't honor.
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/v1/dependencies/` | List (filter: `?project=`, `?dep_type=FS`, `?task=`) |
-| POST | `/api/v1/dependencies/` | Create |
+| POST | `/api/v1/dependencies/` | Create. Answers `400` (`A dependency already links these two tasks.`) when an edge with the same predecessor, successor and type exists, including when another create or a restore commits it first |
 | GET | `/api/v1/dependencies/{id}/` | Retrieve |
 | PUT / PATCH | `/api/v1/dependencies/{id}/` | Update |
 | DELETE | `/api/v1/dependencies/{id}/` | Soft-delete |
@@ -295,3 +295,10 @@ CRUD via `/api/v1/recurrence-rules/` (Resource Manager+ to write; any member
 may read). Attaching a rule pulls its template task out of the CPM graph and
 triggers a recompute; detaching puts it back. See
 [Recurring tasks](/features/recurring-tasks/) for the UI and field reference.
+
+A task has at most one live rule. A `POST` for a task whose rule was deleted
+revives that rule under the same `id` (a new series: every field the body omits goes
+back to its default or `null`, and the generation cursor resets), so a sync client
+sees the row come back rather than a tombstone plus a new row. A `POST` for a task
+that already has a live rule answers `400` with `This task already has a recurrence
+rule.`, including when two requests race.

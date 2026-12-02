@@ -250,7 +250,7 @@ raises the floor in the same transaction as the delete and never lowers it. A pu
 client discards its store and pulls again from `since=0`. The program pull has the
 same guard against an installation-wide floor, raised whenever programs or program
 memberships are hard-deleted (`hard_delete_program` and `purge_workspace`). The
-floor never exceeds the sequence head, so the full re-sync always terminates. Deleting a task tombstones its task links, relations, recurrence rules and suggested assignees with it, so reaping the task later removes only tombstones. Its time entries stay live on purpose (they still count as cost), so reaping a deleted task that has time entries forces a full re-sync for every client of that project. So does reaping a task whose project was deleted and restored, because the project-level delete does not yet tombstone those children (#4951). See
+floor never exceeds the sequence head, so the full re-sync always terminates. Deleting a task tombstones its task links, relations, recurrence rules and suggested assignees with it, so reaping the task later removes only tombstones. Its time entries stay live on purpose (they still count as cost), so reaping a deleted task that has time entries forces a full re-sync for every client of that project. Deleting a project tombstones its tasks' synced children the same way, so reaping those tasks later does not force a re-sync either. Rows deleted before that behavior shipped had no tombstones written, and reaping them still does. See
 [Tombstone retention and `resync_required`](/features/offline-sync/#tombstone-retention-and-resync_required)
 for the client contract and ADR-0686 for the concurrency argument.
 
