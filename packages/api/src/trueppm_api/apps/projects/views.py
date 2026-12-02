@@ -1445,13 +1445,15 @@ def _enqueue_calendar_recalc(
     if not project_id_strs:
         return
 
+    for pid in project_id_strs:
+        _enqueue_recalculate(pid, reason=ScheduleRequestReason.CALENDAR_CHANGE)
+
     def _dispatch() -> None:
         # Imported inside the callback, as every other broadcast site in this module
         # does, so a test patching trueppm_api.apps.sync.broadcast intercepts it.
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         for pid in project_id_strs:
-            _enqueue_recalculate(pid, reason=ScheduleRequestReason.CALENDAR_CHANGE)
             broadcast_board_event(
                 pid,
                 "project_calendar_changed",
@@ -2216,19 +2218,13 @@ class ProjectViewSet(
             )
 
         if instance.calendar_id != old_calendar_id:
-            transaction.on_commit(
-                lambda: _enqueue_recalculate(
-                    project_id, reason=ScheduleRequestReason.CALENDAR_CHANGE
-                )
-            )
+            _enqueue_recalculate(project_id, reason=ScheduleRequestReason.CALENDAR_CHANGE)
         elif old_schedule_inputs is not None and old_schedule_inputs != (
             instance.start_date,
             instance.status_date,
             instance.program_id,
         ):
-            transaction.on_commit(
-                lambda: _enqueue_recalculate(project_id, reason=ScheduleRequestReason.TASK_CHANGE)
-            )
+            _enqueue_recalculate(project_id, reason=ScheduleRequestReason.TASK_CHANGE)
 
     def perform_destroy(self, instance: Project) -> None:
         """Delete a project — soft by default, hard when ``?force=true``.
@@ -3312,11 +3308,11 @@ class ProjectViewSet(
             ) -> None:
                 from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-                _enqueue_recalculate(pid, reason=ScheduleRequestReason.CALENDAR_CHANGE)
                 broadcast_board_event(
                     pid, "project_calendar_changed", {"id": pid, "actor": actor, "actor_id": uid}
                 )
 
+            _enqueue_recalculate(str(project.id), reason=ScheduleRequestReason.CALENDAR_CHANGE)
             transaction.on_commit(_dispatch)
 
         project = (
@@ -6330,7 +6326,7 @@ def _defer_task_create_events(
 
     project_id = str(instance.project_id)
     task_id = str(instance.pk)
-    transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+    _enqueue_recalculate(project_id)
     transaction.on_commit(
         lambda: broadcast_board_event(project_id, "task_created", {"id": task_id})
     )
@@ -6468,7 +6464,7 @@ def _defer_task_update_broadcasts(
     # Distinct from an empty ``changed_fields`` with noop=False, which means "unknown"
     # and still recalculates defensively.
     if not noop and (not changed_fields or not changed_fields <= _NON_SCHEDULE_TASK_FIELDS):
-        transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+        _enqueue_recalculate(project_id)
 
     # ADR-0152 (#327): carry the field-level delta (names only — never gated values),
     # the post-commit server_version, and the actor so the originating client can
@@ -7772,7 +7768,7 @@ class TaskViewSet(
         # upload delete path (``_apply_deleted_row``, #4463) so both delete
         # surfaces run the identical repair.
         resync_structural_parent_after_delete(parent)
-        transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+        _enqueue_recalculate(project_id)
         from trueppm_api.apps.projects import amend
 
         amend.record_from_request(self.request, instance.project, "delete", [instance.pk])
@@ -8076,7 +8072,7 @@ class TaskViewSet(
                 status=status.HTTP_409_CONFLICT,
             )
 
-        transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+        _enqueue_recalculate(project_id)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "task_restored", {"id": task_id})
         )
@@ -8196,7 +8192,7 @@ class TaskViewSet(
 
         if deleted:
             project_id_str = str(project.pk)
-            transaction.on_commit(lambda: _enqueue_recalculate(project_id_str))
+            _enqueue_recalculate(project_id_str)
             transaction.on_commit(
                 lambda: broadcast_board_event(project_id_str, "tasks_restructured", {})
             )
@@ -9634,9 +9630,9 @@ class DependencyViewSet(
             if accepted_cross
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
-        transaction.on_commit(lambda: _enqueue_recalculate(predecessor_pid, reason=recalc_reason))
+        _enqueue_recalculate(predecessor_pid, reason=recalc_reason)
         if accepted_cross:
-            transaction.on_commit(lambda: _enqueue_recalculate(successor_pid, reason=recalc_reason))
+            _enqueue_recalculate(successor_pid, reason=recalc_reason)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_created", {"id": dep_id})
         )
@@ -9681,9 +9677,9 @@ class DependencyViewSet(
             if accepted_cross
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
-        transaction.on_commit(lambda: _enqueue_recalculate(project_id, reason=recalc_reason))
+        _enqueue_recalculate(project_id, reason=recalc_reason)
         if accepted_cross:
-            transaction.on_commit(lambda: _enqueue_recalculate(successor_pid, reason=recalc_reason))
+            _enqueue_recalculate(successor_pid, reason=recalc_reason)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_updated", {"id": dep_id})
         )
@@ -9711,9 +9707,9 @@ class DependencyViewSet(
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
         instance.soft_delete()
-        transaction.on_commit(lambda: _enqueue_recalculate(predecessor_pid, reason=recalc_reason))
+        _enqueue_recalculate(predecessor_pid, reason=recalc_reason)
         if accepted_cross:
-            transaction.on_commit(lambda: _enqueue_recalculate(successor_pid, reason=recalc_reason))
+            _enqueue_recalculate(successor_pid, reason=recalc_reason)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_deleted", {"id": dep_id})
         )
@@ -9823,15 +9819,11 @@ class DependencyViewSet(
             # Each per-project dispatch self-escalates and the program run coalesces
             # them — and that run upserts any D4 sprint-boundary slip conflict the
             # newly-bound edge introduces.
-            transaction.on_commit(
-                lambda: _enqueue_recalculate(
-                    predecessor_pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
-                )
+            _enqueue_recalculate(
+                predecessor_pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
             )
-            transaction.on_commit(
-                lambda: _enqueue_recalculate(
-                    successor_pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
-                )
+            _enqueue_recalculate(
+                successor_pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
             )
             transaction.on_commit(
                 lambda: broadcast_board_event(
@@ -10392,7 +10384,7 @@ class TaskRecurrenceRuleViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Task
         if flag_flipped:
             template.is_recurring = True
             template.save(update_fields=["is_recurring"])
-        transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+        _enqueue_recalculate(project_id)
         # The template's is_recurring badge changed — notify live boards (ADR-0060
         # parent-update pattern); the save() above already bumped its server_version.
         # actor=None: useRecurrenceRule invalidates only the rule key, so the
@@ -10426,7 +10418,7 @@ class TaskRecurrenceRuleViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Task
         if flag_flipped:
             template.is_recurring = False
             template.save(update_fields=["is_recurring"])
-        transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+        _enqueue_recalculate(project_id)
         # actor=None: useRecurrenceRule invalidates only the rule key, so the
         # editor's tasks cache needs this frame to pick up is_recurring (ADR-0152).
         defer_task_updated(
@@ -10630,7 +10622,7 @@ class TaskReorderView(IdempotencyMixin, APIView):
             amend.record_from_request(request, project, "move", list(ordered_ids))
 
             project_id = str(project.pk)
-            transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+            _enqueue_recalculate(project_id)
             transaction.on_commit(lambda: broadcast_board_event(project_id, "tasks_reordered", {}))
 
         return Response(
@@ -10979,7 +10971,7 @@ class TaskIndentView(IdempotencyMixin, APIView):
             amend.record_from_request(request, project, "move", [task.pk])
 
             project_id = str(project.pk)
-            transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+            _enqueue_recalculate(project_id)
             transaction.on_commit(
                 lambda: broadcast_board_event(project_id, "tasks_restructured", {})
             )
@@ -11243,7 +11235,7 @@ class TaskOutdentView(IdempotencyMixin, APIView):
             amend.record_from_request(request, project, "move", [task.pk])
 
             project_id = str(project.pk)
-            transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+            _enqueue_recalculate(project_id)
             transaction.on_commit(
                 lambda: broadcast_board_event(project_id, "tasks_restructured", {})
             )
@@ -11528,7 +11520,7 @@ class TaskReparentView(IdempotencyMixin, APIView):
             amend.record_from_request(request, project, "move", [task.pk])
 
             project_id = str(project.pk)
-            transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+            _enqueue_recalculate(project_id)
             transaction.on_commit(
                 lambda: broadcast_board_event(project_id, "tasks_restructured", {})
             )
@@ -11614,7 +11606,7 @@ class _TaskGroupingViewBase(IdempotencyMixin, APIView):
                     else [],
                 )
 
-                transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+                _enqueue_recalculate(project_id)
                 transaction.on_commit(
                     lambda: broadcast_board_event(project_id, "tasks_restructured", {})
                 )
@@ -11761,9 +11753,7 @@ def _register_bulk_commit_hooks(
         broadcast_board_event(project_id, "tasks_bulk_mutated", {"task_ids": ids})
 
     for recalc_id in {project_id} | dep_recalc_ids:
-        transaction.on_commit(
-            lambda rid=recalc_id: _enqueue_recalculate(rid)  # type: ignore[misc]
-        )
+        _enqueue_recalculate(recalc_id)
     transaction.on_commit(_broadcast_bulk_mutated)
 
     # #3770: one aggregated event carrying every applied edge's id, mirroring
@@ -12202,7 +12192,7 @@ class TaskClassificationView(IdempotencyMixin, APIView):
                     # delivery_mode feeds the rollup engine's percent_complete
                     # interpretation and the agile-aware Monte Carlo, so a cascade
                     # invalidates the schedule even though it moved no dates.
-                    transaction.on_commit(lambda: _enqueue_recalculate(project_id))
+                    _enqueue_recalculate(project_id)
                     transaction.on_commit(_broadcast)
         except Task.DoesNotExist as exc:
             # 404 rather than a 400 naming the id: the subtree root is either a live
@@ -16977,7 +16967,7 @@ class PhaseReorderView(IdempotencyMixin, APIView):
             transaction.on_commit(
                 lambda: broadcast_board_event(project_id_str, "phases_reordered", {})
             )
-            transaction.on_commit(lambda: _enqueue_recalculate(project_id_str))
+            _enqueue_recalculate(project_id_str)
             # Reordering phases moves them in the plan's shape: on a committed plan
             # it is a structural act like any other move (ADR-1477 §2).
             amend.record_from_request(request, project, "move", [tid for tid, _ in parsed])
@@ -17695,9 +17685,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         # build_sched_tasks floors a sprint-assigned task at sprint.start_date
         # (ADR-0168), so moving it shifts every assigned task's computed dates (#5179).
         if instance.start_date != old_start_date:
-            transaction.on_commit(
-                lambda: _enqueue_recalculate(project_id, reason=ScheduleRequestReason.TASK_CHANGE)
-            )
+            _enqueue_recalculate(project_id, reason=ScheduleRequestReason.TASK_CHANGE)
         new_milestone_id = instance.target_milestone_id
         if old_milestone_id is not None and old_milestone_id != new_milestone_id:
             recompute_milestone_rollup(old_milestone_id)
@@ -17720,9 +17708,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
             lambda: broadcast_board_event(project_id, "sprint_deleted", {"id": sprint_id})
         )
         # A deleted sprint no longer floors its assigned tasks (ADR-0168, #5179).
-        transaction.on_commit(
-            lambda: _enqueue_recalculate(project_id, reason=ScheduleRequestReason.TASK_CHANGE)
-        )
+        _enqueue_recalculate(project_id, reason=ScheduleRequestReason.TASK_CHANGE)
         # ADR-0074: a deleted sprint stops contributing to the rollup.
         if target_milestone_id is not None:
             recompute_milestone_rollup(target_milestone_id)

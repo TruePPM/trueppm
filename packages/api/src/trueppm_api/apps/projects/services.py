@@ -5400,7 +5400,7 @@ def promote_sprint_to_milestone(
     # schedule so its early_finish materializes. Binding an existing milestone
     # needs no CPM run (the task already has its dates).
     if created:
-        transaction.on_commit(lambda: enqueue_recalculate(project_id_str))
+        enqueue_recalculate(project_id_str)
     # Reflect the new binding in the milestone rollup immediately (denominator).
     recompute_milestone_rollup(milestone.pk)
     return sprint, created
@@ -8877,9 +8877,7 @@ def fan_out_cross_project_edges(
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
     def _recalc(pid: str) -> None:
-        transaction.on_commit(
-            lambda: enqueue_recalculate(pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY)
-        )
+        enqueue_recalculate(pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY)
 
     # Literal event types, one direct call per helper, so the WS freeze-test AST
     # scanner registers them. The helpers bind per-iteration values (no late-binding

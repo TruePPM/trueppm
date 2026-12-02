@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import dataclasses
 import uuid
-from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
@@ -907,7 +906,7 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             # on it, so per-row granularity is not needed.
             project_id = str(project.pk)
             if applied.changed:
-                transaction.on_commit(partial(enqueue_recalculate, project_id))
+                enqueue_recalculate(project_id)
             mutated_ids = [task_id for _event_type, task_id in applied.events]
             if mutated_ids:
                 # default-arg binding (not closure capture) so a future branch

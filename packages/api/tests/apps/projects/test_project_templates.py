@@ -1970,16 +1970,18 @@ def test_undo_broadcasts_the_forward_paths_event_and_recalculates(
 
 
 @pytest.mark.django_db
-def test_undo_defers_its_broadcast_and_recalc_to_commit(
+def test_undo_writes_its_recalc_request_now_and_defers_its_broadcast(
     source_project: Project, target_project: Project
 ) -> None:
-    """Both hooks must be registered, and neither may fire before the commit.
+    """The recompute request is written in the transaction; the broadcast waits for commit.
 
-    A broadcast sent from inside the transaction announces rows that a rollback can
-    still bring back, and there is no correcting event afterwards — the client simply
-    believes it. The negative control is the whole test: ``on_commit`` is replaced with
-    a recorder that does **not** run its callbacks, so anything observed on the mocks
-    before the manual drain below was called inline rather than deferred.
+    The request row must commit with the undo, so a crash after the commit cannot lose
+    it (``enqueue_recalculate`` itself defers only the Celery send). A broadcast sent
+    from inside the transaction announces rows that a rollback can still bring back,
+    and there is no correcting event afterwards: the client simply believes it. The
+    negative control is the whole test: ``on_commit`` is replaced with a recorder that
+    does **not** run its callbacks, so a broadcast observed before the manual drain
+    below was sent inline rather than deferred.
     """
     _, application = _seeded_application(source_project, target_project)
     deferred: list[Any] = []
@@ -1995,8 +1997,8 @@ def test_undo_defers_its_broadcast_and_recalc_to_commit(
         undo_template_application(application)
 
         mock_broadcast.assert_not_called()
-        mock_recalc.assert_not_called()
-        assert len(deferred) == 2
+        mock_recalc.assert_called_once_with(str(target_project.pk))
+        assert len(deferred) == 1
 
         for callback in deferred:
             callback()

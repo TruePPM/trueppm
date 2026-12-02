@@ -423,12 +423,12 @@ def _defer_side_effects(
         "source": resolved.source,  # X-Source semantics per ADR-0065 addendum
     }
 
+    # The recompute request is written now, in the inbound write's own transaction.
+    _enqueue_recalculate(project_id)
+
     # Bind each lambda's captured values via default arguments so closure
     # late-binding can never substitute a different value if this function
     # is extended later to register multiple branches per call.
-    def _recalc(pid: str = project_id) -> None:
-        _enqueue_recalculate(pid)
-
     # Intentionally bare (not ``defer_task_updated``) for both event types: this is a
     # token-authenticated system write with no actor to attribute, and the
     # unversioned, unattributed frame makes every client refetch the task. The
@@ -446,7 +446,6 @@ def _defer_side_effects(
     ) -> None:
         dispatch_webhooks(pid, we, wp)
 
-    transaction.on_commit(_recalc)
     transaction.on_commit(_broadcast)
     transaction.on_commit(_dispatch)
 

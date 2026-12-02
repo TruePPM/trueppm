@@ -227,11 +227,8 @@ def promote_retro_action_item(
                         "suggested_user_id": suggested_user_id,
                     },
                 )
-            enqueue_recalculate(
-                project_id,
-                reason=ScheduleRequestReason.TASK_CHANGE,
-            )
 
+        enqueue_recalculate(project_id, reason=ScheduleRequestReason.TASK_CHANGE)
         transaction.on_commit(_on_commit_dispatch)
 
     return task

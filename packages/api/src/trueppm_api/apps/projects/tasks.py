@@ -1972,8 +1972,9 @@ def _finalize_timed_out_import(job_id: str, program: Any, resource_report: dict[
     did. The limit can also fire in a post-commit callback, and calling that
     ``failed`` would invite a re-import on top of data that is already there.
 
-    The importer queues one recalculation per project as a separate post-commit
-    callback, so a limit raised inside one of them skips the rest. They are queued
+    The importer writes one recalculation request per project in its transaction and
+    dispatches each in a separate post-commit callback, so a limit raised inside one
+    of them skips the rest. They are queued
     again here: ``enqueue_recalculate`` adopts a project's PENDING row if it has
     one, and a project that was already recalculated only gets one more pass.
     A failure for one project is logged and the rest are still queued. The

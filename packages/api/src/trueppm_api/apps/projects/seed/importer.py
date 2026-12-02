@@ -38,7 +38,6 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from datetime import time as dt_time
 from decimal import Decimal
-from functools import partial
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -521,10 +520,10 @@ class _SeedImporter:
 
         project_ids = [str(p.pk) for p in self.projects.values()]
         # Seeded tasks have no CPM dates; recompute so the schedule renders.
-        # Both effects are deferred to post-commit so they never fire on a
-        # rolled-back import.
+        # The recompute request row is written in the import transaction (it rolls
+        # back with a failed import); its dispatch and the broadcast run post-commit.
         for pid in project_ids:
-            transaction.on_commit(partial(enqueue_recalculate, project_id=pid))
+            enqueue_recalculate(project_id=pid)
 
             # A direct call rather than partial(broadcast_board_event, ...): the WS
             # freeze guard AST-scans for the event-type literal in the argument slot

@@ -92,9 +92,12 @@ class TestScheduleRequestModel:
 @pytest.mark.django_db
 class TestEnqueueRecalculate:
     def _call(self, project_id: str) -> None:
+        from tests.on_commit import capture_on_commit_callbacks
         from trueppm_api.apps.scheduling.services import enqueue_recalculate
 
-        enqueue_recalculate(project_id)
+        # A caller with no open transaction: the on-commit dispatch runs at once.
+        with capture_on_commit_callbacks(execute=True):
+            enqueue_recalculate(project_id)
 
     def test_creates_outbox_row_and_dispatches(self, project) -> None:
         mock_result = MagicMock()
@@ -532,7 +535,9 @@ class TestTriggerScheduleView:
 class TestImportMSProjectOutbox:
     """import_msproject calls enqueue_recalculate at completion (outbox path)."""
 
-    def test_import_completion_enqueues_via_outbox(self, project) -> None:
+    def test_import_completion_enqueues_via_outbox(
+        self, project, django_capture_on_commit_callbacks
+    ) -> None:
         """Tasks-created > 0: enqueue_recalculate is called, outbox row created."""
         mock_summary = {"tasks_created": 3, "tasks_updated": 0, "dependencies_created": 0}
         with (
@@ -552,6 +557,9 @@ class TestImportMSProjectOutbox:
                 "trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay",
                 return_value=MagicMock(id="import-task-id"),
             ) as mock_delay,
+            # The task body runs with no open transaction, where the deferred
+            # dispatch fires at once; the test's own transaction would hold it.
+            django_capture_on_commit_callbacks(execute=True),
         ):
             from trueppm_api.apps.msproject.tasks import import_msproject
 
@@ -606,3 +614,97 @@ class TestImportMSProjectOutbox:
 
         req = ScheduleRequest.objects.get(project=project)
         assert req.status == ScheduleRequestStatus.PENDING
+
+
+# ---------------------------------------------------------------------------
+# The outbox row commits with the write that needs the recompute
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestOutboxRowCommitsWithTheWrite:
+    """A crash between commit and the on-commit dispatch must not lose the request.
+
+    Discarding the captured callbacks (``execute=False``) is the crash: the
+    transaction committed and nothing registered for after it ever ran.
+    """
+
+    def test_row_survives_a_crash_between_commit_and_dispatch(
+        self, project, django_capture_on_commit_callbacks
+    ) -> None:
+        from django.db import transaction
+
+        from trueppm_api.apps.scheduling.services import enqueue_recalculate
+        from trueppm_api.apps.scheduling.tasks import _do_drain
+
+        pid = str(project.pk)
+        with (
+            patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay") as delay,
+            django_capture_on_commit_callbacks(execute=False) as callbacks,
+        ):
+            with transaction.atomic():
+                enqueue_recalculate(pid)
+
+            delay.assert_not_called()
+            req = ScheduleRequest.objects.get(project=project)
+            assert req.status == ScheduleRequestStatus.PENDING
+
+        assert len(callbacks) == 1, "only the dispatch is deferred to commit"
+        delay.assert_not_called()
+
+        # The drain recovers the committed row the lost callback never sent.
+        with patch(
+            "trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay",
+            return_value=MagicMock(id="drained"),
+        ) as delay:
+            _do_drain()
+
+        delay.assert_called_once_with(pid)
+        req.refresh_from_db()
+        assert req.status == ScheduleRequestStatus.DISPATCHED
+        assert req.celery_task_id == "drained"
+
+    def test_rolled_back_write_leaves_no_row(
+        self, project, django_capture_on_commit_callbacks
+    ) -> None:
+        from django.db import transaction
+
+        from trueppm_api.apps.scheduling.services import enqueue_recalculate
+
+        with (
+            patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay") as delay,
+            django_capture_on_commit_callbacks(execute=False) as callbacks,
+            pytest.raises(RuntimeError),
+            transaction.atomic(),
+        ):
+            enqueue_recalculate(str(project.pk))
+            raise RuntimeError("the write failed")
+
+        assert callbacks == []
+        delay.assert_not_called()
+        assert not ScheduleRequest.objects.filter(project=project).exists()
+
+    def test_request_path_writes_the_row_before_its_callbacks_run(
+        self, project, django_capture_on_commit_callbacks
+    ) -> None:
+        """Through a real view under ``ATOMIC_REQUESTS``, callbacks discarded."""
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+
+        from trueppm_api.apps.access.models import ProjectMembership, Role
+
+        user = get_user_model().objects.create_user(username="crash_user", password="pw")
+        ProjectMembership.objects.create(project=project, user=user, role=Role.SCHEDULER)
+        client = APIClient()
+        client.force_authenticate(user=user)
+        with (
+            patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay") as delay,
+            django_capture_on_commit_callbacks(execute=False),
+        ):
+            resp = client.post(f"/api/v1/projects/{project.pk}/schedule/")
+
+        assert resp.status_code == 202
+        delay.assert_not_called()
+        req = ScheduleRequest.objects.get(project=project)
+        assert req.status == ScheduleRequestStatus.PENDING
+        assert req.reason == ScheduleRequestReason.MANUAL

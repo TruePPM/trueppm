@@ -30,6 +30,13 @@ the gate to fail on it, and proves the docs-drift check trips on a changed regis
   self-grant in the file it guards; the reviewer reading the diff is the control. The
   comparison is skipped with a note when no merge base exists (no `origin/main`, or on
   `main`); a named but unreachable base ref fails closed. Baselined sites are tracked in #5082.
+* An outbox helper is one whose row is already committed when the callback runs. A helper
+  that *writes* its row when called is not one: called from a callback, it writes the row
+  after commit, and a crash in between loses the request with no record (#5187).
+  `enqueue_recalculate` is that kind, so it is deliberately absent from the registry and
+  the gate flags any callback that calls it. Call it inside the write's transaction; it
+  writes the `ScheduleRequest` row there and defers only `dispatch_schedule_request` (which
+  is registered) to commit.
 * `# on-commit-ok: <reason>` on the line or the comment line above opts one callsite out
   (reason required). A rubber stamp that removes the silence, like `# layering-ok:`.
 

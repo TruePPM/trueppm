@@ -9,7 +9,8 @@ It also owns ``compute_velocity_suggestions`` — the sprint-close hook that
 generates ``VelocitySuggestion`` rows from rolling team velocity (ADR-0065).
 
 Call sites:
-  - ``projects.views`` — task/dependency mutations (via ``transaction.on_commit``)
+  - ``projects.views`` — task/dependency mutations (direct call, inside the
+    ``ATOMIC_REQUESTS`` transaction; the row commits with the write)
   - ``scheduling.views`` — manual trigger endpoint (direct call, inside
     ``ATOMIC_REQUESTS`` transaction)
   - ``msproject.tasks`` — post-import recalculation (direct call, Celery task
@@ -21,6 +22,7 @@ Call sites:
 from __future__ import annotations
 
 import contextlib
+import functools
 import logging
 import statistics
 import uuid
@@ -118,11 +120,16 @@ def enqueue_recalculate(
     project_id: str,
     reason: ScheduleRequestReason = ScheduleRequestReason.TASK_CHANGE,
 ) -> None:
-    """Insert a ScheduleRequest outbox row and attempt immediate dispatch.
+    """Insert a ScheduleRequest outbox row now and dispatch it once the caller commits.
 
-    Safe to call from:
-      - ``transaction.on_commit()`` callbacks (HTTP request context)
-      - Celery task bodies (no ambient transaction; ``atomic()`` opens its own)
+    Call it directly inside the transaction whose write needs the recompute, never
+    from a ``transaction.on_commit()`` callback. The row is written in the caller's
+    transaction, so it commits or rolls back with the write it describes: a process
+    death between that commit and the dispatch leaves a committed PENDING row for
+    ``drain_schedule_queue``, rather than no record at all. Only the Celery send is
+    deferred to ``on_commit``, because a worker started before the commit would
+    find the row invisible, or recompute from data without the write. Outside any transaction
+    (a Celery task body after its writes) ``on_commit`` runs the send at once.
 
     The ``reason`` is recorded on the outbox row purely for forensics — it does
     not change dispatch behavior. When the same project already has a PENDING
@@ -149,7 +156,9 @@ def enqueue_recalculate(
     if found is None:
         return
     req, adopted = found
-    dispatch_schedule_request(project_id, req, adopted=adopted)
+    transaction.on_commit(
+        functools.partial(dispatch_schedule_request, project_id, req, adopted=adopted)
+    )
 
 
 def ensure_pending_schedule_request(

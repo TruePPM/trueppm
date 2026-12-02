@@ -36,14 +36,12 @@ gate fails when it drifts.
 | Outbox helper | Outbox model | Drain task |
 |---|---|---|
 | `_dispatch_webhooks` | `WebhookDelivery` | `drain_webhook_queue` |
-| `_enqueue_recalculate` | `ScheduleRequest` | `drain_schedule_queue` |
 | `dispatch_schedule_request` | `ScheduleRequest` | `drain_schedule_queue` |
 | `dispatch_webhooks` | `WebhookDelivery` | `drain_webhook_queue` |
 | `enqueue_csv_import` | `CsvImportRequest` | `csv import drain` |
 | `enqueue_import` | `ImportRequest` | `import drain` |
 | `enqueue_jira_import` | `JiraImportRequest` | `jira import drain` |
 | `enqueue_project_cascade_soft_delete` | `ProjectCascadeRequest` | `drain_project_cascade_requests` |
-| `enqueue_recalculate` | `ScheduleRequest` | `drain_schedule_queue` |
 | `enqueue_sprint_close` | `SprintCloseRequest` | `drain_sprint_close_requests` |
 | `notify_board_config_change` | `ConfigNoticeRequest` | `drain_config_notice_requests` |
 | `notify_surface_changes` | `ConfigNoticeRequest` | `drain_config_notice_requests` |
