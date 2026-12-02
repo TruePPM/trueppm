@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -37,6 +38,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import OperationalError, connection, connections, transaction
+from django.db.models import QuerySet
 from django.db.transaction import TransactionManagementError
 from rest_framework.test import APIClient
 
@@ -58,6 +60,13 @@ from trueppm_api.apps.projects.models import (
 User = get_user_model()
 
 _TIMEOUT = 30.0
+
+# Fixed sprint pks, source below target. The project cascade locks a project's sprints
+# in pk order, and the carryover/cascade cycle (#4959) only closes when the cascade
+# takes the source sprint before it blocks on the target: with random uuid4 pks a
+# regression showed up in about half the runs.
+SOURCE_SPRINT_PK = uuid.UUID("00000000-0000-4000-8000-000000000001")
+TARGET_SPRINT_PK = uuid.UUID("00000000-0000-4000-8000-000000000002")
 
 
 def _wait_until_blocked_on_lock(pid: int) -> bool:
@@ -205,6 +214,7 @@ def scenario(db: object) -> tuple[Project, Sprint, Task, RetroActionItem, Any]:
     user = User.objects.create_user(username="m", password="pw")
     ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
     sprint = Sprint.objects.create(
+        pk=SOURCE_SPRINT_PK,
         project=project,
         name="S1",
         start_date=date(2026, 4, 1),
@@ -215,6 +225,7 @@ def scenario(db: object) -> tuple[Project, Sprint, Task, RetroActionItem, Any]:
     task = Task.objects.create(project=project, name="T", duration=1)
     item = RetroActionItem.objects.create(retro=retro, text="x", promoted_task_id=task.pk)
     Sprint.objects.create(
+        pk=TARGET_SPRINT_PK,
         project=project,
         name="S2",
         start_date=date(2026, 4, 15),
@@ -439,6 +450,29 @@ def test_project_cascade_and_carryover_do_not_deadlock(
     assert results["contender"] == "ok", results
     assert isinstance(results["holder"], Task), results
     assert Sprint.objects.filter(project=project, is_deleted=False).count() == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_negative_control_carryover_bare_for_update_deadlocks_with_cascade(
+    scenario: tuple[Project, Sprint, Task, RetroActionItem, Any],
+) -> None:
+    """A bare FOR UPDATE on the item also locks the joined source sprint, after the
+    project; the cascade holds that sprint (lower pk) and waits on the target."""
+    project, sprint, _task, item, user = scenario
+    target = _planned(project)
+    assert (sprint.pk, target.pk) == (SOURCE_SPRINT_PK, TARGET_SPRINT_PK)
+    original = QuerySet.select_for_update
+
+    def bare(self: QuerySet[Any], *args: Any, **kwargs: Any) -> QuerySet[Any]:
+        if self.model is RetroActionItem:
+            kwargs.pop("of", None)
+        return original(self, *args, **kwargs)
+
+    with patch.object(QuerySet, "select_for_update", bare):
+        results = _hold_and_contend(
+            _carryover_gated_before_project(item, target, user), _cascade(project)
+        )
+    assert _deadlocked(results), f"expected a Postgres deadlock, got {results}"
 
 
 @pytest.mark.django_db(transaction=True)

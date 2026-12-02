@@ -1303,6 +1303,13 @@ def cascade_project_soft_delete(self: object, project_id: str) -> None:
     resolve to a safe no-op. A vanished project (hard-deleted in the meantime, so
     its children are gone via DB CASCADE) is simply skipped.
 
+    No Celery retry on a database error: the decorator sets ``max_retries`` and the
+    ``retry_*`` backoff but no ``autoretry_for``, and ``on_contention="skip"`` never
+    calls ``self.retry``, so an ``OperationalError`` (a deadlock Postgres broke on
+    this side, #4959) fails the run with the cascade rolled back. Recovery is the
+    request row: it stays ``DISPATCHED``, and ``drain_project_cascade_requests``
+    re-dispatches it once ``PROJECT_CASCADE_RECOVERY_WINDOW`` (15 minutes) passes.
+
     No broadcast here: the ``project_deleted`` board event already fired from
     ``perform_destroy`` on commit, and child tombstones reach mobile clients via
     the sync delta pull (the ``sync_seq`` cursor this cascade stamps, ADR-0686),
