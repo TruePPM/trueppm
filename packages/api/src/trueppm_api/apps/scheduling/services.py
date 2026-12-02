@@ -794,7 +794,7 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
     from trueppm_scheduler.models import DeliveryMode as SchedDeliveryMode
     from trueppm_scheduler.models import Task as SchedTask
 
-    from trueppm_api.apps.projects.models import DeliveryMode, EstimateStatus
+    from trueppm_api.apps.projects.models import DeliveryMode, EstimateStatus, SprintState
 
     def _pert(value: int | None, estimate_status: str | None) -> timedelta | None:
         if value is None:
@@ -823,14 +823,20 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
             # and leaves Task.sprint_id pointing at it, so without the is_deleted
             # check a deleted sprint would keep pinning its tasks to a window that
             # no longer exists, and the recompute the delete enqueues would change
-            # nothing. ``t.sprint`` is already loaded for the start_date read, so
-            # the check costs no query.
+            # nothing. A CANCELLED sprint floors nothing either (ADR-0168 amendment):
+            # it will never run, so its window is not a commitment. ``t.sprint`` is
+            # already loaded for the start_date read, so the checks cost no query.
             planned_start=(
                 t.planned_start
                 if t.planned_start is not None
                 else (
                     t.sprint.start_date
-                    if (t.sprint_id and not t.is_milestone and not t.sprint.is_deleted)
+                    if (
+                        t.sprint_id
+                        and not t.is_milestone
+                        and not t.sprint.is_deleted
+                        and t.sprint.state != SprintState.CANCELLED
+                    )
                     else None
                 )
             ),

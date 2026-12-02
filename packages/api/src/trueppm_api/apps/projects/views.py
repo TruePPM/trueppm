@@ -18200,6 +18200,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
             sprint.save(update_fields=["state"])
             project_id_str = str(sprint.project_id)
             sprint_id_str = str(sprint.pk)
+            # A cancelled sprint no longer floors its tasks (ADR-0168 amendment), so
+            # the schedule they were pinned to is stale.
+            _enqueue_recalculate(project_id_str, reason=ScheduleRequestReason.TASK_CHANGE)
             transaction.on_commit(
                 lambda: broadcast_board_event(
                     project_id_str, "sprint_cancelled", {"id": sprint_id_str}

@@ -293,6 +293,7 @@ def delete_program_cascade(program_id: uuid.UUID | str, *, actor: Any = None) ->
     for project in Project.objects.select_for_update().filter(program=program):
         project.program = None
         project.save(update_fields=["program"])
+        _enqueue_program_membership_recalc(project)
         # Live and already-trashed children alike: restore re-attaches whichever
         # are still unparented then, so a project trashed before the program comes
         # back under it too once both are restored.
@@ -301,6 +302,23 @@ def delete_program_cascade(program_id: uuid.UUID | str, *, actor: Any = None) ->
     program.detached_project_ids = detached
     program.deleted_by = actor if actor is not None and actor.is_authenticated else None
     program.soft_delete()
+
+
+def _enqueue_program_membership_recalc(project: Project) -> None:
+    """Queue a recompute for a project whose ``program`` just changed.
+
+    The recompute reads the program's calendar for a project with none of its own
+    and program escalation reads ``program_id``, so a membership change shifts
+    scheduled dates even though no task was touched. Call it inside the write's
+    transaction: ``enqueue_recalculate`` writes the outbox row there and defers only
+    the dispatch. A trashed project has no live schedule to refresh.
+    """
+    if project.is_deleted:
+        return
+    from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate
+
+    enqueue_recalculate(str(project.pk), reason=ScheduleRequestReason.TASK_CHANGE)
 
 
 @transaction.atomic
@@ -561,6 +579,7 @@ def split_program(
         ):
             project.program = sub
             project.save(update_fields=["program"])
+            _enqueue_program_membership_recalc(project)
         sub_programs.append(sub)
 
     if not program.is_closed:

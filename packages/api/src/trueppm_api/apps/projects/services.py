@@ -8296,6 +8296,8 @@ def restore_program(program: Any, *, actor: Any) -> list[str]:
 
     from trueppm_api.apps.access.models import ProgramMembership
     from trueppm_api.apps.projects.models import ObjectKeySource, Program, Project
+    from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate
     from trueppm_api.apps.sync.sequence import allocate_program_seq
 
     # Raises Program.DoesNotExist when a concurrent restore already won the lock;
@@ -8322,6 +8324,9 @@ def restore_program(program: Any, *, actor: Any) -> list[str]:
         project.save(update_fields=["program"])
         if not project.is_deleted:
             reattached_live.append(str(project.pk))
+            # Program calendar and escalation are recompute inputs (see
+            # access.services._enqueue_program_membership_recalc).
+            enqueue_recalculate(str(project.pk), reason=ScheduleRequestReason.TASK_CHANGE)
     program.refresh_from_db()
     return reattached_live
 
