@@ -202,6 +202,8 @@ export function useDragCpm({
                 msg.maxFinish ?? null,
               ),
               draggedStart: msg.draggedStart ?? null,
+              draggedAtDayEnd: msg.draggedAtDayEnd ?? false,
+              draggedStartFor: msg.forStartIso ?? null,
             },
       );
 

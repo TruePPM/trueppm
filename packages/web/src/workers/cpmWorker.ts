@@ -120,7 +120,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
           residentCalendar,
           residentProjectStart,
         );
-        emitResult(residentTargetTaskId, results, worstMilestone, msg.seq);
+        emitResult(residentTargetTaskId, results, worstMilestone, msg.seq, msg.newStartIso);
       }
       return;
     }
@@ -165,6 +165,7 @@ function emitResult(
   results: PreviewTaskResult[],
   worstMilestone: PreviewMilestone | null,
   seq: number,
+  forStartIso: string | null = null,
 ): void {
   // Cap at 10 visible preview bars; report overflow count for the "+N more" label.
   const PREVIEW_CAP = 10;
@@ -175,8 +176,12 @@ function emitResult(
   let movedCount = 0;
   let maxFinish: string | null = null;
   let draggedStart: string | null = null;
+  let draggedAtDayEnd = false;
   for (const r of results) {
-    if (r.taskId === taskId) draggedStart = r.earlyStart;
+    if (r.taskId === taskId) {
+      draggedStart = r.earlyStart;
+      draggedAtDayEnd = r.milestoneAtDayEnd ?? false;
+    }
     if (r.taskId !== taskId && r.deltaDays !== 0) movedCount += 1;
     if (maxFinish === null || r.earlyFinish > maxFinish) maxFinish = r.earlyFinish;
   }
@@ -191,6 +196,8 @@ function emitResult(
     movedCount,
     maxFinish,
     draggedStart,
+    draggedAtDayEnd,
+    forStartIso,
   };
 
   self.postMessage(response);
@@ -216,5 +223,5 @@ function postResult(
     calendar,
     projectStart,
   );
-  emitResult(draggedTaskId, results, worstMilestone, seq);
+  emitResult(draggedTaskId, results, worstMilestone, seq, newStartIso);
 }

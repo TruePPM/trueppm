@@ -1290,11 +1290,23 @@ export interface DragCascadeSummary {
    */
   finishDeltaDays: number | null;
   /**
-   * The gesture's own task's previewed start from the last worker result — where
-   * the server will place it, which differs from the drop when the drop is held
-   * at its predecessors' floor (#5194). Null/absent when the worker did not report it.
+   * The gesture's own task's held start from the last worker result to ARRIVE:
+   * the preview's span start, floored by its predecessors, the data date, its
+   * `actual_start`, the completed-task cap and the project start. It differs from
+   * the drop when the drop is held at its predecessors' floor (#5194). For an
+   * in-progress task the span start the preview uses is not where the server lays
+   * the task (#4896), so this is the preview's answer, not the server's.
+   * Null/absent when the worker did not report it.
    */
   draggedStart?: string | null;
+  /** For a milestone, whether the held instant sits at the end of its day. */
+  draggedAtDayEnd?: boolean;
+  /**
+   * The drop `draggedStart` answers. Worker replies are async, so the last one to
+   * arrive can be for an earlier pointer position than the release: read
+   * `draggedStart` only when this equals the drop being committed (#5194).
+   */
+  draggedStartFor?: string | null;
 }
 
 /** Drag state machine phases */

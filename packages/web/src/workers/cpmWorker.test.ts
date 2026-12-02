@@ -376,3 +376,61 @@ describe('cpmWorker cascade summary (#4314)', () => {
     expect(r?.maxFinish).not.toBeNull();
   });
 });
+
+describe('cpmWorker held drop (#5194)', () => {
+  // A waits on P (an out-of-cone predecessor, fixed input) finishing Fri 01-10,
+  // so the earliest A can start is Mon 01-13.
+  const P: CpmTask = { ...TASK_A, id: 'P', name: 'P', fixedInput: true };
+  const A: CpmTask = {
+    ...TASK_A,
+    earlyStart: '2025-01-13',
+    earlyFinish: '2025-01-17',
+    lateFinish: '2025-01-17',
+  };
+  const FS = { sourceId: 'P', targetId: 'A', type: 'FS', lag: 0 } as CpmEdge;
+  const held = { tasks: [P, A], edges: [FS] };
+
+  it('reports the held start and the drop it answers on every DRAG_MOVE', () => {
+    send({ type: 'DRAG_START', draggedTaskId: 'A', subgraph: held });
+    send({ type: 'DRAG_MOVE', seq: 1, newStartIso: '2025-01-08' });
+    expect(lastResult()).toMatchObject({
+      draggedStart: '2025-01-13',
+      draggedAtDayEnd: false,
+      forStartIso: '2025-01-08',
+    });
+    // A later move is answered with ITS drop, so a consumer can tell the two apart.
+    send({ type: 'DRAG_MOVE', seq: 2, newStartIso: '2025-01-20' });
+    expect(lastResult()).toMatchObject({ draggedStart: '2025-01-20', forStartIso: '2025-01-20' });
+  });
+
+  it('echoes the RECALC drop for the keyboard path', () => {
+    send({ type: 'RECALC', seq: 1, draggedTaskId: 'A', newStartIso: '2025-01-07', subgraph: held });
+    expect(lastResult()).toMatchObject({ draggedStart: '2025-01-13', forStartIso: '2025-01-07' });
+  });
+
+  it('reports a held milestone at the end of its predecessor’s day', () => {
+    const M: CpmTask = {
+      ...A,
+      id: 'M',
+      name: 'M',
+      isMilestone: true,
+      durationDays: 0,
+      earlyFinish: '2025-01-13',
+      lateFinish: '2025-01-13',
+    };
+    const toM = { ...FS, targetId: 'M' } as CpmEdge;
+    send({ type: 'DRAG_START', draggedTaskId: 'M', subgraph: { tasks: [P, M], edges: [toM] } });
+    send({ type: 'DRAG_MOVE', seq: 1, newStartIso: '2025-01-08' });
+    expect(lastResult()).toMatchObject({
+      draggedStart: '2025-01-10',
+      draggedAtDayEnd: true,
+      forStartIso: '2025-01-08',
+    });
+  });
+
+  it('answers no drop on a resize', () => {
+    send({ type: 'RESIZE_START', resizedTaskId: 'A', subgraph: SUBGRAPH_A });
+    send({ type: 'RESIZE_MOVE', seq: 1, newDurationDays: 8 });
+    expect(lastResult()?.forStartIso).toBeNull();
+  });
+});
