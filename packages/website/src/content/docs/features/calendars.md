@@ -90,6 +90,8 @@ are **not** part of this release.
 | `PUT /api/v1/projects/{id}/calendars/` | Replace the applied set (base calendar + ordered overlays) |
 | `GET /api/v1/projects/{id}/calendars/preview/?start=&end=` | Per-day effective working time, with the source that blocked each non-working day |
 
+The preview evaluates the same base calendar the schedule uses. A project with no calendar of its own is previewed against the calendar it inherits from its program or the workspace, and a project under a locked workspace calendar is previewed against that calendar, so a day shown as non-working is a day the schedule skips. `GET /calendars/` still lists only the calendar applied directly to the project.
+
 ## Effect on the schedule
 
 When the scheduling engine works out task dates, non-working days — weekends, plus any day

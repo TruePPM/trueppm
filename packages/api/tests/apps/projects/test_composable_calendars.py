@@ -424,3 +424,77 @@ def test_overlay_calendar_edit_recomputes_using_project(
 
     assert resp.status_code == 200
     assert ScheduleRequest.objects.filter(project=project).exists()
+
+
+# ---------------------------------------------------------------------------
+# Preview resolves the base the way the engine does
+# ---------------------------------------------------------------------------
+
+
+def _engine_working_by_date(project: Project, start: date, end: date) -> dict[str, bool]:
+    """The engine's own verdict per day, via the composition CPM schedules against."""
+    from datetime import timedelta
+
+    from trueppm_api.apps.scheduling.calendars import compose_project_calendar
+
+    sched = compose_project_calendar(Project.objects.get(pk=project.pk))
+    return {
+        (start + timedelta(days=i)).isoformat(): sched.is_working_day(start + timedelta(days=i))
+        for i in range((end - start).days + 1)
+    }
+
+
+@pytest.mark.django_db
+def test_preview_inheriting_project_matches_engine(
+    member_client: APIClient, project: Project
+) -> None:
+    """A project with no own calendar and no overlays previews the inherited base.
+
+    Before the fix no base was evaluated, so Saturday/Sunday reported working and the
+    inherited holiday was missing.
+    """
+    from trueppm_api.apps.workspace.models import Workspace
+
+    ws_cal = Calendar.objects.create(name="Workspace cal")
+    CalendarException.objects.create(
+        calendar=ws_cal, exc_start=date(2026, 3, 4), exc_end=date(2026, 3, 4), description="Off"
+    )
+    ws = Workspace.load()
+    ws.calendar = ws_cal
+    ws.save()
+    Project.objects.filter(pk=project.pk).update(calendar=None)
+
+    resp = member_client.get(_preview_url(project), {"start": "2026-03-02", "end": "2026-03-08"})
+
+    assert resp.status_code == 200
+    got = {d["date"]: d["working"] for d in resp.json()["days"]}
+    assert got == _engine_working_by_date(project, date(2026, 3, 2), date(2026, 3, 8))
+    assert got["2026-03-07"] is False  # Saturday
+    assert got["2026-03-04"] is False  # inherited holiday
+
+
+@pytest.mark.django_db
+def test_preview_workspace_locked_project_ignores_stale_override(
+    member_client: APIClient, project: Project
+) -> None:
+    """Under a locked workspace calendar the project's stale override must not show."""
+    from trueppm_api.apps.workspace.models import TermOverridePolicy, Workspace
+
+    # The stale override blocks Wednesday; the workspace calendar does not.
+    CalendarException.objects.create(
+        calendar=project.calendar,
+        exc_start=date(2026, 3, 4),
+        exc_end=date(2026, 3, 4),
+        description="Stale",
+    )
+    ws = Workspace.load()
+    ws.calendar = Calendar.objects.create(name="Locked workspace cal")
+    ws.calendar_override_policy = TermOverridePolicy.INHERIT
+    ws.save()
+
+    resp = member_client.get(_preview_url(project), {"start": "2026-03-02", "end": "2026-03-08"})
+
+    assert resp.status_code == 200
+    got = {d["date"]: d["working"] for d in resp.json()["days"]}
+    assert got == _engine_working_by_date(project, date(2026, 3, 2), date(2026, 3, 8))
+    assert got["2026-03-04"] is True

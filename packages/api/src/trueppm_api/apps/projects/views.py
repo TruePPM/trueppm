@@ -3178,7 +3178,7 @@ class ProjectViewSet(
     # -- Composable working calendars (#906, ADR-0251) ----------------------
 
     def _applied_calendars_with_roles(
-        self, project: Project
+        self, project: Project, *, effective_base: bool = False
     ) -> list[tuple[ProjectCalendarLayer | None, str, Calendar]]:
         """Ordered ``[(layer_or_None, role, calendar)]`` — base first, then overlays.
 
@@ -3186,9 +3186,17 @@ class ProjectViewSet(
         ``ProjectCalendarLayer`` row and its role, ordered by ``sort_order`` (the
         model's default ordering). Callers must have prefetched ``calendar`` and
         ``calendar_layers__calendar`` (plus their exceptions for the preview).
+
+        ``effective_base=False`` lists the project's own explicit override, which is
+        the settings apply-set that ``PUT`` round-trips. ``effective_base=True``
+        resolves the base through the same inheritance chain the engine schedules
+        against (own, program, workspace, honoring the workspace lock), which is what
+        a "what does the schedule actually skip" view must show.
         """
+        from trueppm_api.apps.projects.calendar_settings import resolve_effective_base_calendar
+
         applied: list[tuple[ProjectCalendarLayer | None, str, Calendar]] = []
-        base = project.calendar
+        base = resolve_effective_base_calendar(project) if effective_base else project.calendar
         if base is not None:
             applied.append((None, CalendarRole.PROJECT.value, base))
         for layer in project.calendar_layers.all():
@@ -3346,8 +3354,12 @@ class ProjectViewSet(
 
         obj = self.get_object()  # 404 + object-level permission
         project = (
-            Project.objects.select_related("calendar")
-            .prefetch_related("calendar__exceptions", "calendar_layers__calendar__exceptions")
+            Project.objects.select_related("calendar", "program__calendar")
+            .prefetch_related(
+                "calendar__exceptions",
+                "program__calendar__exceptions",
+                "calendar_layers__calendar__exceptions",
+            )
             .get(pk=obj.pk)
         )
 
@@ -3375,7 +3387,9 @@ class ProjectViewSet(
         # check attributes the block back to its source calendar.
         sources = [
             (role, calendar, build_sched_calendar(calendar))
-            for (_layer, role, calendar) in self._applied_calendars_with_roles(project)
+            for (_layer, role, calendar) in self._applied_calendars_with_roles(
+                project, effective_base=True
+            )
         ]
 
         # TODO(#5009): may legitimately stay hand-rolled — it evaluates each source calendar
