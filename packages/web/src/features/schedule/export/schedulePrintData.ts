@@ -301,7 +301,8 @@ function riskBandFor(task: Task): SchedulePrintRiskBand {
  * color, because red already means critical (ADR-0277). Dates compare as
  * YYYY-MM-DD strings (a stored time component can't drift a same-day boundary).
  *
- * - Task: `finish < dataDate` AND `pctComplete < 100`.
+ * - Task: `finish < dataDate` AND not finished ({@link isRowFinished}: under 100%
+ *   with no recorded actual finish — a task with an actual finish is done).
  * - Milestone: pending (not met) AND its date has passed.
  *
  * Returns false when there is no data date (no "now" to be past), so an export
@@ -314,7 +315,7 @@ export function isRowOverdue(row: SchedulePrintRow, dataDate: string | null | un
     const on = (row.finish ?? row.start)?.slice(0, 10);
     return !row.milestoneMet && on != null && on < dd;
   }
-  return row.finish != null && row.pctComplete < 100 && row.finish.slice(0, 10) < dd;
+  return row.finish != null && !isRowFinished(row) && row.finish.slice(0, 10) < dd;
 }
 
 function toPrintRow(task: Task): SchedulePrintRow {
@@ -344,7 +345,10 @@ function toPrintRow(task: Task): SchedulePrintRow {
     riskBand: riskBandFor(task),
     isMilestone: task.isMilestone,
     milestoneAtDayEnd: task.isMilestone && !!task.milestoneAtDayEnd,
-    milestoneMet: task.isMilestone ? task.isComplete || task.progress >= 100 : null,
+    // Met by the same rule as `isRowFinished`: an actual finish is delivery at any percent.
+    milestoneMet: task.isMilestone
+      ? task.isComplete || task.progress >= 100 || !!task.actualFinish
+      : null,
   };
 }
 

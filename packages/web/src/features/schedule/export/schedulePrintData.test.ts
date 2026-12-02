@@ -150,6 +150,13 @@ describe('buildSchedulePrintData — rows', () => {
     });
     expect(data.rows.map((r) => r.milestoneMet)).toEqual([true, true, false]);
   });
+
+  it('marks a milestone met when it has an actual finish below 100% (#5205)', () => {
+    const data = build({
+      tasks: [task('m', { wbs: '1', isMilestone: true, progress: 0, actualFinish: '2026-01-09' })],
+    });
+    expect(data.rows[0]?.milestoneMet).toBe(true);
+  });
 });
 
 describe('buildSchedulePrintData — risk band', () => {
@@ -227,6 +234,15 @@ describe('isRowOverdue', () => {
 
   it('does not mark a completed task, even past its finish', () => {
     expect(isRowOverdue(row({ finish: '2026-04-10', pctComplete: 100 }), '2026-04-15')).toBe(false);
+  });
+
+  it('does not mark a task with an actual finish below 100% (#5205)', () => {
+    expect(
+      isRowOverdue(
+        row({ finish: '2026-04-10', pctComplete: 60, hasActualFinish: true }),
+        '2026-04-15',
+      ),
+    ).toBe(false);
   });
 
   it('does not mark a task whose finish is on or after the data date', () => {
