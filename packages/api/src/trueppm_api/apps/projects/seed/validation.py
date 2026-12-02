@@ -1104,6 +1104,13 @@ def _project_reference_errors(
     label_slugs = _collect_slugs(project.get("labels", []), f"{base}.labels", errors)
     _check_sprint_milestones(project, base, own_tasks, errors)
 
+    # Same v2 seedDate-is-a-regex hazard as the task actuals: an impossible
+    # calendar date would reach the importer's date parse as a bare ValueError.
+    for key in ("start_date", "status_date"):
+        raw = project.get(key)
+        if isinstance(raw, str) and _resolve_seed_date(raw, ctx.anchor or date.today()) is None:
+            errors.append(f"{base}.{key}: {raw!r} is not a valid date")
+
     seen_wbs: set[str] = set()
     for j, task in enumerate(project.get("tasks", [])):
         tpath = f"{base}.tasks[{j}]"
@@ -1254,9 +1261,10 @@ def _check_actual_dates(
     ``InvalidScheduleInput``) and the sign-off gate.
 
     ``anchor`` is the importer's own resolution (explicit anchor, else today), so
-    relative dates mean here what they will mean at import. The bound mirrors a
-    freshly imported project, whose ``status_date`` is null and so resolves to
-    today; the project start is resolved without weekend-snapping, which differs
+    relative dates mean here what they will mean at import. The bound mirrors
+    ``actual_date_rules._bound_upper``: the later of today and the project's
+    declared ``status_date`` (absent from older seeds, which resolve to today). The
+    project start is resolved without weekend-snapping, which differs
     from the importer by at most a few days and cannot matter against a
     366,000-day cap. The future bound only loosens as wall-clock time passes, so
     re-importing an older export never starts failing because of when it runs.
@@ -1271,11 +1279,12 @@ def _check_actual_dates(
         # reach date.fromisoformat at import time as an unhandled ValueError.
         if isinstance(value, str) and resolved[field] is None:
             errors.append(f"{tpath}.{field}: {value!r} is not a valid date")
+    data_date = _resolve_seed_date(project.get("status_date"), anchor)
     violation = check_resolved_actual_dates(
         actual_start=resolved["actual_start"],
         actual_finish=resolved["actual_finish"],
         status=task.get("status", "NOT_STARTED"),
-        upper=date.today(),
+        upper=max(date.today(), data_date) if data_date is not None else date.today(),
         project_start=_resolve_seed_date(project.get("start_date"), anchor),
     )
     if violation is not None:

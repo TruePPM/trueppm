@@ -214,6 +214,16 @@ def recalculate_schedule(
                 )
 
             transaction.on_commit(_broadcast_error)
+    except Exception as exc:
+        # #5214: a failure that is neither a refusal nor a timeout leaves no dates
+        # written, so the marker must go up once no retry is left to repair it. A
+        # retriable error with retries remaining is not marked: Celery re-runs it and
+        # a success clears the column anyway. Not after the results are saved, where
+        # the dates are good and a follow-up step failed. The outbox rows stay
+        # DISPATCHED either way (see below).
+        if not results_saved and _failure_is_final(self, exc):
+            _mark_schedule_failed(project_id)
+        raise
     # Any other failure leaves the claimed rows DISPATCHED, deliberately. Only the
     # verdicts above are known to be deterministic. Anything else may be transient
     # even when it is outside _RETRIABLE (an InterfaceError on a closed connection, a
@@ -840,6 +850,46 @@ def _do_prune_forecast_snapshots() -> int:
     return total_deleted
 
 
+def _failure_is_final(task: object, exc: BaseException) -> bool:
+    """True when no further automatic attempt will repair ``exc`` (#5214).
+
+    Errors in ``_RETRIABLE`` are re-run by Celery until ``max_retries`` is spent;
+    anything else is not retried at all, so the first occurrence is final.
+    """
+    if not isinstance(exc, _RETRIABLE):
+        return True
+    retries = getattr(getattr(task, "request", None), "retries", 0) or 0
+    max_retries = getattr(task, "max_retries", 0)
+    # Celery reads ``max_retries = None`` as "retry forever": never final.
+    return max_retries is not None and retries >= max_retries
+
+
+def _mark_program_members_failed(program_id: str, run_started: Any) -> None:
+    """Mark every member the program pass did not stamp, after a timeout or exhausted
+    retries (#5214).
+
+    The pass stamps ``recalculated_at`` on every member in the same write that
+    clears the marker, so a member still older than ``run_started`` was not
+    recomputed by this run. That keeps a time limit that fires in a follow-up step,
+    after the results were saved, from marking good dates as failed.
+    """
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from trueppm_api.apps.projects.lifecycle import visible_projects
+    from trueppm_api.apps.projects.models import Project
+
+    members = visible_projects(Project.objects.filter(program_id=program_id, is_deleted=False))
+    _best_effort_mark(
+        lambda: (
+            Project.objects.filter(pk__in=members.values("pk"))
+            .filter(Q(recalculated_at__isnull=True) | Q(recalculated_at__lt=run_started))
+            .update(schedule_failed_at=timezone.now())
+        ),
+        f"program {program_id}",
+    )
+
+
 def _mark_schedule_failed(project_id: str) -> None:
     """Record on the project that its stored dates were not recomputed (#5186).
 
@@ -854,7 +904,27 @@ def _mark_schedule_failed(project_id: str) -> None:
 
     from trueppm_api.apps.projects.models import Project
 
-    Project.objects.filter(pk=project_id).update(schedule_failed_at=timezone.now())
+    _best_effort_mark(
+        lambda: Project.objects.filter(pk=project_id).update(schedule_failed_at=timezone.now()),
+        f"project {project_id}",
+    )
+
+
+def _best_effort_mark(write: Any, what: str) -> None:
+    """Run a marker write without letting its failure replace the original error.
+
+    The marker is only written from an error handler. If the original failure was a
+    dead DB connection, this write raises too, and a second exception would mask the
+    first in both the traceback and the ``FailedTask`` record. A savepoint keeps a
+    failed statement from poisoning an enclosing atomic block.
+    """
+    from django.db import transaction
+
+    try:
+        with transaction.atomic():
+            write()
+    except Exception:
+        logger.warning("could not record schedule_failed_at for %s", what, exc_info=True)
 
 
 def _dead_letter_current(task: object, project_id: str, exc: BaseException) -> None:
@@ -2486,7 +2556,20 @@ def recalculate_program_schedule(self: object, program_id: str) -> None:
     but a per-project task can never *write* while escalation holds (it self-aborts
     at the pre-write guard), so the two never produce a torn write.
     """
-    _run_program_schedule(program_id, task=self)
+    from django.utils import timezone
+
+    run_started = timezone.now()
+    try:
+        _run_program_schedule(program_id, task=self)
+    except SoftTimeLimitExceeded:
+        # #5214: nothing in the program pass handled the limit, so no member was marked.
+        logger.error("recalculate_program_schedule: soft time limit exceeded for %s", program_id)
+        _mark_program_members_failed(program_id, run_started)
+        raise
+    except Exception as exc:
+        if _failure_is_final(self, exc):
+            _mark_program_members_failed(program_id, run_started)
+        raise
 
 
 class _CpmDeltaPlan(NamedTuple):

@@ -341,6 +341,10 @@ and the team activity feed are tracked for a later release (#599). See
 resource catalog in [Resources](/features/resources/) — see that page for
 the full CRUD surface and the skill-match warning codes.
 
+Every resource row carries a read-only `is_deleted` boolean. It is `false` on the default
+list, and `true` only on a deactivated resource returned by `?include_deleted=true`
+(workspace Admin); deactivate with `DELETE`, reactivate with `restore/`.
+
 `/api/v1/resource-skills/` lists tags for **active** resources only. A
 deactivated resource's catalog row is already admin-only, and its skill tags
 follow it: they leave the list for every caller, and `POST` refuses the resource

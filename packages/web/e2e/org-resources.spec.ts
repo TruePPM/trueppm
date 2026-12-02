@@ -133,10 +133,7 @@ async function mockResourceRoutes(
       if (id) {
         const found = active.find((r) => r.id === id);
         if (!found) return route.fulfill({ status: 404, json: { detail: 'Not found.' } });
-        // The detail schema declares no `is_deleted`.
-        const detail: Partial<typeof found> = { ...found };
-        delete detail.is_deleted;
-        return route.fulfill({ json: detail });
+        return route.fulfill({ json: found });
       }
       return route.fulfill({ json: paginated(active) });
     }

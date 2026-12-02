@@ -87499,10 +87499,15 @@
                             "$ref": "#/components/schemas/MissingSkill"
                         },
                         "readOnly": true
+                    },
+                    "is_deleted": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "id",
+                    "is_deleted",
                     "is_me",
                     "name",
                     "server_version",
@@ -90603,6 +90608,10 @@
                     },
                     "start_date": {
                         "$ref": "#/components/schemas/SeedDocumentSeedDate"
+                    },
+                    "status_date": {
+                        "$ref": "#/components/schemas/SeedDocumentSeedDate",
+                        "description": "The project's data date (status date). Omit when the project has none. Carried so an actual_start/actual_finish dated after today but on or before the data date, which is legal on the source, passes the ADR-1153 future bound on re-import (#4824)."
                     },
                     "calendar": {
                         "$ref": "#/components/schemas/SeedDocumentSlug"
@@ -95755,6 +95764,11 @@
                         "readOnly": true,
                         "default": false
                     },
+                    "auto_container": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Set when this row became a container by gaining a child rather than by declaration. Governs whether losing the last child reverts it."
+                    },
                     "status_source": {
                         "type": "string",
                         "description": "'derived' | 'none' | 'committed' — see the field comment (#3531).",
@@ -96211,6 +96225,7 @@
                     "assignee_is_overallocated",
                     "assignee_load_includes_estimate",
                     "assignments",
+                    "auto_container",
                     "baseline_finish",
                     "baseline_finish_variance_days",
                     "baseline_start",
@@ -99555,6 +99570,11 @@
                         "readOnly": true,
                         "default": false
                     },
+                    "auto_container": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Set when this row became a container by gaining a child rather than by declaration. Governs whether losing the last child reverts it."
+                    },
                     "status_source": {
                         "type": "string",
                         "description": "'derived' | 'none' | 'committed' — see the field comment (#3531).",
@@ -100018,6 +100038,7 @@
                     "assignee_is_overallocated",
                     "assignee_load_includes_estimate",
                     "assignments",
+                    "auto_container",
                     "baseline_finish",
                     "baseline_finish_variance_days",
                     "baseline_start",

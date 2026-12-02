@@ -310,3 +310,118 @@ def test_deadline_round_trips_through_seed_export_import(with_events: bool) -> N
     again = import_seed(json.loads(first), owner=owner, create_users=True, replace=True)
     assert _tasks(again)["3"].deadline == date(2026, 1, 10)
     assert dump_seed(export_program(again, with_events=with_events)) == first
+
+
+def _forward_dated(version: str, *, with_status_date: bool = True) -> dict[str, Any]:
+    """A project whose data date is a month ahead and whose task started after today."""
+    today = date.today()
+    doc = _doc(version)
+    project = doc["projects"][0]
+    project["tasks"] = [
+        {
+            "wbs_path": "1",
+            "name": "Started ahead",
+            "status": "IN_PROGRESS",
+            "duration": 10,
+            "actual_start": "A+10",
+        }
+    ]
+    if version == "1.0":
+        project["tasks"][0]["actual_start"] = date.fromordinal(today.toordinal() + 10).isoformat()
+        project["start_date"] = date.fromordinal(today.toordinal() - 30).isoformat()
+        status = date.fromordinal(today.toordinal() + 30).isoformat()
+    else:
+        doc["anchor"] = today.isoformat()
+        project["start_date"] = "A-30"
+        status = "A+30"
+    if with_status_date:
+        project["status_date"] = status
+    return doc
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("with_events", [False, True])
+def test_status_date_round_trips_and_keeps_a_forward_dated_actual_importable(
+    with_events: bool,
+) -> None:
+    """#4824: an actual after today but on or before the data date is legal on the
+    source; its export must re-import, which needs the data date to travel with it."""
+    version = "2.0" if with_events else "1.0"
+    doc = _forward_dated(version)
+    validate_seed(doc)
+    owner = User.objects.create_user("act-owner")
+    program = import_seed(doc, owner=owner, create_users=True)
+    project = program.projects.get()
+    assert project.status_date == date.fromordinal(date.today().toordinal() + 30)
+
+    first_doc = export_program(program, with_events=with_events)
+    assert "status_date" in first_doc["projects"][0]
+    validate_seed(first_doc)
+    first = dump_seed(first_doc)
+    again = import_seed(json.loads(first), owner=owner, create_users=True, replace=True)
+    assert again.projects.get().status_date == project.status_date
+    assert dump_seed(export_program(again, with_events=with_events)) == first
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("version", ["1.0", "2.0"])
+def test_a_forward_actual_without_a_declared_data_date_is_still_refused(version: str) -> None:
+    """The bound is unchanged for a project with no data date: today."""
+    errors = _errors(_forward_dated(version, with_status_date=False))
+    assert any("actual_start" in e for e in errors), errors
+
+
+@pytest.mark.django_db
+def test_an_older_seed_without_status_date_imports_with_no_data_date() -> None:
+    owner = User.objects.create_user("act-owner")
+    program = import_seed(_doc(), owner=owner, create_users=True)
+    assert program.projects.get().status_date is None
+    assert "status_date" not in export_program(program)["projects"][0]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("version", ["1.0", "2.0"])
+def test_a_weekend_status_date_is_imported_unsnapped(version: str) -> None:
+    """The data date is a fact about the source project, not a plan date: a Saturday
+    stays a Saturday instead of moving forward to the next working day."""
+    saturday = date(2030, 1, 5)
+    assert saturday.weekday() == 5
+    doc = _doc(version)
+    doc["projects"][0]["status_date"] = saturday.isoformat()
+    owner = User.objects.create_user("act-owner")
+    program = import_seed(doc, owner=owner, create_users=True)
+    assert program.projects.get().status_date == saturday
+
+
+@pytest.mark.django_db
+def test_an_imported_status_date_becomes_the_cpm_data_date_and_an_old_seed_has_none() -> None:
+    """#4824: a re-imported project now carries its data date into CPM (ADR-0752's
+    status-date floor on open work), where an import before this change had none and
+    resolved to today. A seed from an older exporter, with no ``status_date``, still
+    imports with no data date and so still resolves to today."""
+    from trueppm_api.apps.scheduling.services import project_today, resolve_cpm_status_date
+
+    owner = User.objects.create_user("act-owner")
+    with_date = _doc()
+    with_date["projects"][0]["status_date"] = "2030-01-04"
+    dated = import_seed(with_date, owner=owner, create_users=True).projects.get()
+    assert resolve_cpm_status_date(dated) == date(2030, 1, 4)
+
+    older = import_seed(_doc(), owner=owner, create_users=True, replace=True).projects.get()
+    assert older.status_date is None
+    assert resolve_cpm_status_date(older) == project_today(older)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("key", ["status_date", "start_date"])
+@pytest.mark.parametrize("bad", ["2026-02-30", "2026-13-40"])
+def test_malformed_project_date_is_a_validation_error_not_a_crash(key: str, bad: str) -> None:
+    """v2's seedDate is a regex, so an impossible calendar date passes the schema and
+    would otherwise reach ``date.fromisoformat`` in the importer as a bare ValueError
+    (a 500 from the import view, which only catches SeedValidationError)."""
+    doc = _doc("2.0")
+    doc["projects"][0][key] = bad
+    assert any(f"projects[0].{key}" in e and "not a valid date" in e for e in _errors(doc))
+    owner = User.objects.create_user("act-bad-date")
+    with pytest.raises(SeedValidationError):
+        import_seed(doc, owner=owner, create_users=True)

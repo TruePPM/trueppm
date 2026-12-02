@@ -882,6 +882,7 @@
         "description": { "type": "string", "maxLength": 100000 },
         "methodology": { "enum": ["WATERFALL", "AGILE", "HYBRID"] },
         "start_date": { "$ref": "#/$defs/seedDate" },
+        "status_date": { "$ref": "#/$defs/seedDate", "description": "The project's data date (status date). Omit when the project has none. Carried so an actual_start/actual_finish dated after today but on or before the data date, which is legal on the source, passes the ADR-1153 future bound on re-import (#4824)." },
         "calendar": { "$ref": "#/$defs/slug" },
         "code": { "type": "string", "maxLength": 12 },
         "lead": {

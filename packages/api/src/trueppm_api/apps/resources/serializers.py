@@ -226,6 +226,8 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             "is_me",
             "skill_fit",
             "missing_skills",
+            # Deactivated state (#5158): only ``?include_deleted=true`` lists such rows.
+            "is_deleted",
         ]
         read_only_fields = [
             "id",
@@ -235,6 +237,7 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             "cost_rate",
             "skill_fit",
             "missing_skills",
+            "is_deleted",
         ]
 
     def get_is_me(self, obj: Resource) -> bool:

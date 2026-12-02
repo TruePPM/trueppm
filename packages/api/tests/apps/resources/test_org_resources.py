@@ -318,6 +318,27 @@ class TestResourceSoftDelete:
         ids = [r["id"] for r in res.data["results"]]
         assert str(resource.pk) in ids
 
+    def test_is_deleted_is_served_on_the_row(
+        self, operator_client: APIClient, resource: Resource
+    ) -> None:
+        """#5158: the web Deactivated state reads ``is_deleted``; it must be sent."""
+        active = operator_client.get("/api/v1/resources/")
+        row = next(r for r in active.data["results"] if r["id"] == str(resource.pk))
+        assert row["is_deleted"] is False
+
+        operator_client.delete(f"/api/v1/resources/{resource.pk}/")
+        res = operator_client.get("/api/v1/resources/?include_deleted=true")
+        row = next(r for r in res.data["results"] if r["id"] == str(resource.pk))
+        assert row["is_deleted"] is True
+
+    def test_is_deleted_is_read_only(self, operator_client: APIClient, resource: Resource) -> None:
+        """Deactivation goes through DELETE; a PATCH cannot flip the flag."""
+        operator_client.patch(
+            f"/api/v1/resources/{resource.pk}/", {"is_deleted": True}, format="json"
+        )
+        resource.refresh_from_db()
+        assert resource.is_deleted is False
+
     def test_member_include_deleted_param_ignored(
         self, member_client: APIClient, resource: Resource
     ) -> None:

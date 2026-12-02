@@ -85,6 +85,36 @@ class TestIndentDeclaresTheContainerItCreates:
         assert head.structure_role == StructureRole.CONTAINER
         assert head.auto_container is True, "promoted by the act, so the reverse is automatic"
 
+    def test_auto_container_is_served_on_list_and_detail(
+        self, owner_client: APIClient, project: Project
+    ) -> None:
+        """#5159: the web ConversionNotice keys on ``auto_container``; the serializer
+        must send it, read-only, on both the list and the detail response."""
+        head = _task(project, "Mobilization", "1", duration=7)
+        mover = _task(project, "Permits", "2", duration=4)
+        owner_client.post(f"/api/v1/projects/{project.id}/tasks/{mover.id}/indent/")
+
+        detail = owner_client.get(f"/api/v1/tasks/{head.id}/")
+        assert detail.status_code == 200
+        assert detail.data["auto_container"] is True
+
+        rows = owner_client.get(f"/api/v1/tasks/?project={project.id}").data["results"]
+        by_id = {str(r["id"]): r for r in rows}
+        assert by_id[str(head.id)]["auto_container"] is True
+        assert by_id[str(mover.id)]["auto_container"] is False
+
+    def test_auto_container_is_read_only(self, owner_client: APIClient, project: Project) -> None:
+        """A client cannot forge the marker that decides whether a container reverts."""
+        task = _task(project, "Plain", "1")
+        r = owner_client.patch(
+            f"/api/v1/tasks/{task.id}/",
+            {"auto_container": True},
+            format="json",
+        )
+        assert r.status_code == 200
+        task.refresh_from_db()
+        assert task.auto_container is False
+
     def test_indent_parks_the_authors_status_and_estimate(
         self, owner_client: APIClient, project: Project
     ) -> None:

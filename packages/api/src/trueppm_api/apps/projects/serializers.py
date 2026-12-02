@@ -5199,6 +5199,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "is_stalled",
             "is_summary",
             "is_phase",
+            # Server-managed container marker (#5159): web ConversionNotice keys on it.
+            "auto_container",
             "status_source",
             "status_rollup_count",
             "parent_id",
@@ -5316,6 +5318,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "is_stalled",
             "is_summary",
             "is_phase",
+            "auto_container",
             "status_source",
             "status_rollup_count",
             # Shadow values are SERVER-managed (#2950): the server parks them when a
