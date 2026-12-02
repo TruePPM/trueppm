@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRef, type ReactNode, type MutableRefObject } from 'react';
 import { createElement } from 'react';
 import { useScheduleCommit } from './useScheduleCommit';
+import { useDragCpm } from '@/hooks/useDragCpm';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { useDragStore } from '@/stores/dragStore';
 import { GanttEngineStub } from './engine';
@@ -16,6 +17,11 @@ import { queryClient } from '@/lib/queryClient';
 
 const { patchMock } = vi.hoisted(() => ({
   patchMock: vi.fn().mockResolvedValue({ data: {} }),
+}));
+
+const workerPost = vi.hoisted(() => vi.fn());
+vi.mock('@/workers/createCpmWorker', () => ({
+  createCpmWorker: vi.fn(() => ({ postMessage: workerPost, terminate: vi.fn(), onmessage: null })),
 }));
 
 vi.mock('@/api/client', () => ({
@@ -361,6 +367,71 @@ describe('useScheduleCommit', () => {
       expect(ariaAssertiveRef.current?.textContent).toBe(
         'Reschedule not applied. This task cannot start before Jan 12.',
       );
+    });
+
+    it('ignores a reply that lands after the popover opened — it keeps the raw drop', () => {
+      const engine = new ControllableEngine();
+      const { result } = renderCommit(engine);
+      // Release before the worker answered: no cascade yet, the popover shows the drop.
+      act(() => engine.emit('drag-task-end', { id: 't1', left: 3, cancelled: false }));
+      expect(result.current.state!.newStart).toBe('2026-01-05');
+      // The reply for that very drop arrives late.
+      act(() => heldBy('t1', '2026-01-08', '2026-01-04'));
+      expect(result.current.state!.newStart).toBe('2026-01-05');
+      expect(result.current.state!.plannedStart).toBe('2026-01-05');
+      expect(engine.updateTaskCalls).toHaveLength(1);
+      expect(engine.updateTaskCalls[0]?.patch.start).toBe('2026-01-05');
+    });
+
+    describe('preview and commit read one drop (cross-hook identity)', () => {
+      beforeEach(() => workerPost.mockClear());
+
+      /** The newStartIso useDragCpm sends the worker for a pointer at `left`. */
+      function previewSends(engine: ControllableEngine, task: Task, left: number): string {
+        workerPost.mockClear();
+        const ariaLiveRef = makeAriaRef();
+        const { unmount } = renderHook(() =>
+          useDragCpm({ engine, tasks: [task], links: [], ariaLiveRef }),
+        );
+        act(() => engine.emit('drag-task', { id: task.id }));
+        act(() => engine.emit('drag-task-move', { id: task.id, left }));
+        const move = workerPost.mock.calls
+          .map((c) => c[0] as { type: string; newStartIso?: string })
+          .find((m) => m.type === 'DRAG_MOVE');
+        unmount();
+        return move!.newStartIso!;
+      }
+
+      it('a normal task: the preview asks about the day the commit proposes', () => {
+        const engine = new ControllableEngine();
+        const { result } = renderCommit(engine);
+        // Tue 2026-01-06 is a working day, so the proposal is the raw drop.
+        expect(previewSends(engine, TASK_A, 5)).toBe('2026-01-06');
+        act(() => engine.emit('drag-task-end', { id: 't1', left: 5, cancelled: false }));
+        expect(result.current.state!.plannedStart).toBe('2026-01-06');
+      });
+
+      it('a day-end milestone: both read an in-place release as the unmoved start', () => {
+        const engine = new ControllableEngine();
+        const M: Task = {
+          ...TASK_A,
+          id: 'mx',
+          start: '2026-01-13',
+          finish: '2026-01-13',
+          duration: 0,
+          isMilestone: true,
+          milestoneAtDayEnd: true,
+        };
+        const { result } = renderCommit(engine, { tasks: [M] });
+        // x = 13 is the start of Wednesday, the diamond's own anchor.
+        expect(previewSends(engine, M, 13)).toBe('2026-01-13');
+        act(() => engine.emit('drag-task-end', { id: 'mx', left: 13, cancelled: false }));
+        expect(result.current.state).toBeNull();
+        // One day further is a real move for both.
+        expect(previewSends(engine, M, 14)).toBe('2026-01-15');
+        act(() => engine.emit('drag-task-end', { id: 'mx', left: 14, cancelled: false }));
+        expect(result.current.state!.action).toMatchObject({ newStartIso: '2026-01-15' });
+      });
     });
 
     describe('milestones', () => {
