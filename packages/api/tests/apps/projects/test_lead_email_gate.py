@@ -202,14 +202,13 @@ def test_program_create_response_shows_lead_email_when_creator_is_the_lead() -> 
 
 
 @pytest.mark.django_db
-def test_program_create_response_shows_lead_email_to_the_creating_admin_who_is_not_the_lead() -> (
-    None
-):
-    """The Admin branch, not the "self" rule: the creator is not the lead."""
-    creator = _user("creator2")
-    lead = _user("otherlead", LEAD_EMAIL)
-    resp = _client(creator).post(
-        "/api/v1/programs/", {"name": "New2", "lead": lead.pk}, format="json"
+def test_program_write_response_shows_lead_email_to_a_non_lead_admin(program: Program) -> None:
+    """The Admin branch, not the "self" rule. A create cannot exercise it (a new
+    program can only start with its creator as lead), so use the update response."""
+    admin = _user("padm2")
+    ProgramMembership.objects.create(program=program, user=admin, role=Role.ADMIN)
+    resp = _client(admin).patch(
+        f"/api/v1/programs/{program.pk}/", {"name": "Renamed"}, format="json"
     )
-    assert resp.status_code == 201, resp.content
+    assert resp.status_code == 200, resp.content
     assert resp.data["lead_detail"]["email"] == LEAD_EMAIL
