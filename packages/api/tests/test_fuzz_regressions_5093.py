@@ -156,6 +156,17 @@ def test_split_refuses_an_unstorable_name(client: APIClient, story: Task, name: 
     assert "name" in response.json()
 
 
+@pytest.mark.parametrize("name", ["   ", "\t\n"])
+def test_split_refuses_a_whitespace_only_name(
+    client: APIClient, story: Task, project: Project, name: str
+) -> None:
+    before = Task.objects.filter(project=project).count()
+    response = client.post(f"/api/v1/tasks/{story.pk}/split/", {"name": name}, format="json")
+    assert response.status_code == 400
+    assert "name" in response.json()
+    assert Task.objects.filter(project=project).count() == before
+
+
 @pytest.mark.parametrize("body", [{}, {"name": "y" * 512}])
 def test_split_accepts_a_name_at_the_limit(
     client: APIClient, story: Task, body: dict[str, str]
