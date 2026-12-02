@@ -51,15 +51,43 @@ from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import OperationalError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
 REASON = "operator_bulk_revoke"
 
+#: PostgreSQL's SQLSTATE for ``deadlock_detected``.
+DEADLOCK_SQLSTATE = "40P01"
+
+DEADLOCK_MESSAGE = (
+    "A concurrent credential change (such as a password reset) deadlocked with this "
+    "run and PostgreSQL rolled the run back: nothing was revoked. Re-run the command."
+)
+
+
+def _is_deadlock(exc: BaseException) -> bool:
+    """Whether ``exc`` (a Django ``OperationalError``) wraps a PostgreSQL deadlock.
+
+    Django re-raises the driver's error as its own ``OperationalError`` with the
+    driver's exception as ``__cause__``; psycopg 3 exposes the SQLSTATE as
+    ``sqlstate``, psycopg2 as ``pgcode``.
+    """
+    seen: BaseException | None = exc
+    while seen is not None:
+        code = getattr(seen, "sqlstate", None) or getattr(seen, "pgcode", None)
+        if code == DEADLOCK_SQLSTATE:
+            return True
+        seen = seen.__cause__
+    return False
+
 
 class Command(BaseCommand):
     help = "Revoke API tokens instance-wide or for one account (breach recovery, #2878)."
+    # Accounts the commit swept that the dry run had not resolved (#4753); reset
+    # per commit and reported after it.
+    accounts_added_since_dry_run: list[Any]
+    invites_swept: int
 
     def add_arguments(self, parser: Any) -> None:
         scope = parser.add_mutually_exclusive_group(required=True)
@@ -181,6 +209,15 @@ class Command(BaseCommand):
             webhooks_qs = webhooks_qs.filter(Q(created_by=user) | Q(editors__user=user))
         return links.count(), secrets_qs.count(), webhooks_qs.count()
 
+    def _count_live_invites(self, user: Any) -> int:
+        """Count the invites ``revoke_pending_workspace_invites(user)`` is about to sweep."""
+        from trueppm_api.apps.workspace.models import InviteStatus, WorkspaceInvite
+
+        live = WorkspaceInvite.objects.filter(
+            status__in=(InviteStatus.PENDING, InviteStatus.FAILED)
+        )
+        return (live if user is None else live.filter(invited_by=user)).count()
+
     def _count_pending_invites(self, options: dict[str, Any], affected_users: list[Any]) -> int:
         """Read-only mirror of ``revoke_pending_workspace_invites``'s filter (#4589).
 
@@ -251,9 +288,11 @@ class Command(BaseCommand):
         ``--all-personal`` has no independent "every user" population to draw on;
         its own scope is "every personal access token on the instance" (see the
         module docstring), so the accounts it sweeps for the other grant classes
-        are each account owning an unrevoked personal token as of the dry run,
-        expired or not (expiry narrows which tokens are revoked, never which
-        accounts are contained). An
+        are each account owning an unrevoked personal token, expired or not. The
+        dry run resolves them for its report; ``_commit_revocation`` resolves them
+        again inside its transaction (#4753), so an account whose first personal
+        token appears while the confirmation prompt is open is swept too (expiry
+        narrows which tokens are revoked, never which accounts are contained). An
         account that owns durable grants but no live personal token sits outside
         ``--all-personal``'s stated scope — ``--user`` is the lever for containing
         it by name, ``--all`` the lever for the whole instance regardless of token
@@ -357,7 +396,23 @@ class Command(BaseCommand):
 
         now = timezone.now()
         to_revoke: list[ApiToken] = []
+        self.accounts_added_since_dry_run = []
+        # Taken at commit, like every other count, so an account added since the
+        # dry run is reported; the sweep itself returns no invite count.
+        self.invites_swept = 0
         with transaction.atomic():
+            if options["all_personal"]:
+                # The dry run resolved the accounts before the confirmation prompt,
+                # possibly minutes ago. An account that minted its first personal
+                # token while the prompt was open would have that token revoked by
+                # the re-applied scope below, but keep its refresh tokens, share
+                # links, secrets, webhooks, invites and sockets (#4753). Re-resolve
+                # from the same live owner query here, before the cutoffs, so the
+                # UserProfile -> ApiToken lock order below still holds. The list is
+                # extended in place: the caller reports from it after the commit.
+                self._extend_affected_users(
+                    affected_users, self._resolve_affected_users(options, None, [])
+                )
             if not options["all"]:
                 # Stamp the cutoff, and so take each account's UserProfile lock, BEFORE
                 # the PAT sweep below (#4839). A durable-grant mint takes the same lock
@@ -391,6 +446,29 @@ class Command(BaseCommand):
                 revoked = ApiToken.objects.filter(
                     pk__in=[token.pk for token in to_revoke], revoked_at__isnull=True
                 ).update(revoked_at=now)
+                if options["all_personal"]:
+                    # A first token minted between the re-resolve above and the row
+                    # lock is in `to_revoke` but its owner is not yet in the sweep.
+                    # Its cutoff is stamped here, after the ApiToken locks: the one
+                    # place this command takes a UserProfile lock out of order, and
+                    # only for an account that appeared in that sub-second window.
+                    # A concurrent reset of that same account can deadlock with
+                    # this. PostgreSQL aborts whichever transaction's deadlock check
+                    # fires first, so either side can be the victim. If it is this
+                    # run, the whole run rolls back, revokes nothing, and handle()
+                    # exits non-zero telling the operator to re-run it. If it is the
+                    # reset, that password-reset confirm fails with a server error
+                    # (its stamp and sweep roll back; the user retries it) and this
+                    # run proceeds.
+                    from trueppm_api.core.credential_cutoff import mark_credentials_revoked
+
+                    User = get_user_model()
+                    known = {account.pk for account in affected_users}
+                    owner_ids = {t.owner_id for t in to_revoke if t.owner_id is not None}
+                    stragglers = list(User.objects.filter(pk__in=owner_ids - known).order_by("pk"))
+                    for account in stragglers:
+                        mark_credentials_revoked(account)
+                    self._extend_affected_users(affected_users, stragglers)
                 # One audit row per token, in the same transaction as the revocation.
                 # The scope XOR on ApiTokenAuditEntry requires exactly one of
                 # owner/project/program, mirroring the token's own.
@@ -414,6 +492,7 @@ class Command(BaseCommand):
             if options["all"]:
                 from trueppm_api.apps.access.services import revoke_personal_durable_grants
 
+                self.invites_swept = self._count_live_invites(None)
                 links_revoked, secrets_cleared, webhooks_deactivated = (
                     revoke_personal_durable_grants(actor=None)
                 )
@@ -430,6 +509,7 @@ class Command(BaseCommand):
                     # and neither mutates ProjectMembership, so order doesn't matter.
                     sockets_evicted += self._count_live_project_memberships(user.pk)
                     refresh_revoked += revoke_all_refresh_tokens(user)
+                    self.invites_swept += self._count_live_invites(user)
                     u_links, u_secrets, u_webhooks = revoke_personal_durable_grants(
                         user, actor=None
                     )
@@ -462,6 +542,19 @@ class Command(BaseCommand):
             sockets_evicted,
         )
 
+    def _extend_affected_users(self, affected_users: list[Any], live: list[Any]) -> None:
+        """Append the accounts in ``live`` that the dry run did not resolve (#4753).
+
+        A union, not a replacement: an account the operator confirmed at the prompt
+        stays in the sweep even if its last token was revoked in the meantime.
+        """
+        known = {account.pk for account in affected_users}
+        for account in live:
+            if account.pk not in known:
+                known.add(account.pk)
+                affected_users.append(account)
+                self.accounts_added_since_dry_run.append(account)
+
     def handle(self, *args: Any, **options: Any) -> None:
         target_user = self._resolve_target_user(options)
         queryset, scope_label = self._resolve_scope(options, target_user)
@@ -474,8 +567,7 @@ class Command(BaseCommand):
         # three non-token durable grants, and live project sockets for every
         # account the token revocation above targets — not PATs alone. See
         # _resolve_affected_users for exactly which accounts that is per scope.
-        # TODO(#4753): resolved before the prompt, so an account whose first personal
-        # token appears while the prompt is open is not swept for its other credentials.
+        # --all-personal resolves them again at commit (#4753).
         affected_users = self._resolve_affected_users(options, target_user, doomed)
         (
             refresh_matched,
@@ -528,16 +620,34 @@ class Command(BaseCommand):
             + invites_matched
             + cutoffs_matched,
         )
-        (
-            revoked,
-            links_revoked,
-            secrets_cleared,
-            webhooks_deactivated,
-            refresh_revoked,
-            sockets_evicted,
-        ) = self._commit_revocation(doomed, affected_users, options)
+        try:
+            (
+                revoked,
+                links_revoked,
+                secrets_cleared,
+                webhooks_deactivated,
+                refresh_revoked,
+                sockets_evicted,
+            ) = self._commit_revocation(doomed, affected_users, options)
+        except OperationalError as exc:
+            # The commit is one transaction, so a deadlock (see the straggler
+            # stamp in _commit_revocation) rolled all of it back. Say so plainly
+            # rather than leaving the operator a driver traceback to interpret.
+            if not _is_deadlock(exc):
+                raise
+            raise CommandError(DEADLOCK_MESSAGE) from exc
 
         self.stdout.write(self.style.SUCCESS(f"Revoked {revoked} token(s)."))
+        if self.accounts_added_since_dry_run:
+            names = ", ".join(a.username for a in self.accounts_added_since_dry_run)
+            self.stdout.write(
+                self.style.WARNING(
+                    f"Accounts added since the dry run: "
+                    f"{len(self.accounts_added_since_dry_run)} ({names}). They minted "
+                    "their first personal token while the prompt was open and were "
+                    "swept with the rest."
+                )
+            )
         if options["all"]:
             self.stdout.write(
                 self.style.SUCCESS(
@@ -560,11 +670,11 @@ class Command(BaseCommand):
                     f"Cut off existing access tokens for {len(affected_users)} account(s)."
                 )
             )
-        if invites_matched:
+        if self.invites_swept:
             scope = "instance-wide" if options["all"] else "sent by the targeted account(s)"
             self.stdout.write(
                 self.style.SUCCESS(
-                    f"Revoked {invites_matched} pending workspace invite(s) {scope}."
+                    f"Revoked {self.invites_swept} pending workspace invite(s) {scope}."
                 )
             )
         # Per-mode, because only the per-account sweep reaches sessions: it runs

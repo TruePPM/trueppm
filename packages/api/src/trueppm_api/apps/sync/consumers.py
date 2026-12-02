@@ -17,7 +17,11 @@ from django.conf import settings
 from trueppm_api.apps.access.permissions import role_can_subscribe_live
 from trueppm_api.apps.observability.otel import metrics
 from trueppm_api.apps.sync.broadcast import group_name_for_project
-from trueppm_api.apps.sync.ws_auth import authenticate_scope, warn_if_legacy
+from trueppm_api.apps.sync.ws_auth import (
+    authenticate_scope,
+    recheck_after_join,
+    warn_if_legacy,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -235,12 +239,32 @@ class ProjectConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
             await self._refuse(WS_CLOSE_FORBIDDEN)
             return
 
+        group_name = group_name_for_project(project_pk)
+        await self.channel_layer.group_add(group_name, self.channel_name)
+        # Re-check both gates now that the socket is in the group (#5167). Every
+        # revocation that can close this socket (a password reset, a membership
+        # soft-delete or demotion, a project trash) sends its eviction to the group
+        # on commit. One that commits after these reads sends it after the group_add
+        # above, so it reaches this socket; one that committed before them is seen
+        # here. The reads above ran before group_add, so an eviction sent between
+        # them and the join reached nobody. See recheck_after_join for why these are
+        # not locked reads. Refused before self.group_name/_user are set, so
+        # disconnect() neither discards twice nor broadcasts a presence leave for a
+        # join that never was.
+        refusal: int | None = None
+        if not await recheck_after_join(auth):
+            refusal = WS_CLOSE_UNAUTHENTICATED
+        elif not role_can_subscribe_live(await self._get_role(user, project_pk)):
+            refusal = WS_CLOSE_FORBIDDEN
+        if refusal is not None:
+            await self.channel_layer.group_discard(group_name, self.channel_name)
+            await self._refuse(refusal)
+            return
+
         self.project_pk = project_pk
-        self.group_name = group_name_for_project(project_pk)
+        self.group_name = group_name
         self._user = user
         self._display_name: str = user.get_full_name() or user.username
-
-        await self.channel_layer.group_add(self.group_name, self.channel_name)
 
         # Register presence in Redis and notify other clients.
         await self._presence_join()

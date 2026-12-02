@@ -42,6 +42,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import AuthenticationFailed
@@ -61,9 +62,21 @@ def mark_credentials_revoked(user: Any, *, at: datetime | None = None) -> dateti
     transaction: the cutoff must commit or roll back with the revocation it
     accompanies.
 
+    **The clock is read after the profile row lock is held, never before (#5176).**
+    A WebSocket ticket mint holds this lock while it writes the ticket to Valkey
+    (``lock_and_recheck_credential_cutoff`` in the ticket view), and the ticket has
+    no database row for a sweep to revoke: the handshake can only compare its issue
+    time to the cutoff. Reading the clock first, then blocking on the mint's lock,
+    let a ticket write that stalled longer than :data:`CLOCK_SKEW_MARGIN` land after
+    the cutoff it was meant to precede, and the handshake accepted a ticket minted
+    with a pre-reset access token. With the lock taken first, every mint that held
+    it has finished its write (and committed) before the instant is read.
+
     Args:
         user: The account whose existing credentials are being cut off.
-        at: The revocation instant. Defaults to now. :data:`CLOCK_SKEW_MARGIN` is
+        at: The revocation instant. Defaults to now, read once the lock is held.
+            An explicit ``at`` is stored as given, so a caller passing one owns the
+            ordering above; no production caller does. :data:`CLOCK_SKEW_MARGIN` is
             added either way, so the stored cutoff is always ``at + margin``.
 
     Returns:
@@ -71,8 +84,18 @@ def mark_credentials_revoked(user: Any, *, at: datetime | None = None) -> dateti
     """
     from trueppm_api.apps.profiles.models import UserProfile
 
-    cutoff = (at or timezone.now()) + CLOCK_SKEW_MARGIN
-    UserProfile.objects.update_or_create(user=user, defaults={"credentials_revoked_at": cutoff})
+    # atomic() is a savepoint inside the caller's transaction, so the lock is held to
+    # the caller's commit; outside one it still makes lock, read and write one unit.
+    with transaction.atomic():
+        lock_profile_and_read_cutoff(user)
+        cutoff = (at or timezone.now()) + CLOCK_SKEW_MARGIN
+        profile, _ = UserProfile.objects.update_or_create(
+            user=user, defaults={"credentials_revoked_at": cutoff}
+        )
+    # When the lock's get_or_create created the row, it cached that pre-stamp
+    # instance on ``user.profile``; point the accessor at the stamped one so a later
+    # ``credentials_revoked_at(user)`` in the same request does not read ``None``.
+    user.profile = profile
     return cutoff
 
 

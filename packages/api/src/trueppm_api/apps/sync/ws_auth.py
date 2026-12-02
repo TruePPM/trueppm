@@ -10,7 +10,8 @@ log (#818); the fix is a short-lived, single-use **ticket** (RFC 6750 §2.3):
 * :func:`consume_ticket` is called from the async consumer at connect time. It
   uses ``GETDEL`` so a ticket is valid exactly once — a ticket that later turns
   up in a log is already spent.
-* :func:`authenticate_scope` is the single entry point both consumers use: it
+* :func:`authenticate_scope` is the single entry point ``ProjectConsumer`` uses
+  (the other consumer, ``asgi._CloseConsumer``, authenticates nothing): it
   prefers ``?ticket=``. The **deprecated** ``?token=<jwt>`` fallback is now gated
   behind ``TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED`` (default off, #1723) — a raw JWT
   in the URL leaks into every access log, so the fallback is opt-in for one last
@@ -135,10 +136,15 @@ class WsAuthResult:
     ``user`` is ``None`` when authentication failed (missing/invalid/spent
     credential). ``via`` records which path resolved it so the consumer can warn
     on the deprecated token path; it is ``None`` when no credential was supplied.
+    ``issued_at`` is the credential's issue time (epoch seconds), kept so
+    :func:`recheck_after_join` can compare it to the cutoff a second time;
+    ``whole_seconds`` says whether it is a JWT ``iat`` (second precision).
     """
 
     user: Any | None
     via: str | None  # "ticket" | "token" | None
+    issued_at: float | None = None
+    whole_seconds: bool = False
 
 
 def _parse_query(query_string: bytes) -> dict[bytes, bytes]:
@@ -180,7 +186,7 @@ async def authenticate_token(token: str) -> Any | None:
     """Validate a JWT access token and return the active user, or ``None``.
 
     The legacy ``?token=`` handshake path (deprecated by ADR-0141). Kept as a
-    module function so both consumers share one implementation.
+    module function so it can be called and tested on its own.
     """
     from channels.db import database_sync_to_async
 
@@ -229,14 +235,86 @@ async def authenticate_scope(scope: dict[str, Any]) -> WsAuthResult:
     if ticket_bytes:
         claim = await consume_ticket(ticket_bytes.decode("utf-8"))
         user = await _resolve_active_user(claim.user_id, claim.issued_at) if claim else None
-        return WsAuthResult(user=user, via="ticket")
+        return WsAuthResult(user=user, via="ticket", issued_at=claim.issued_at if claim else None)
 
     token_bytes = params.get(b"token")
     if token_bytes and getattr(settings, "TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED", False):
-        user = await authenticate_token(token_bytes.decode("utf-8"))
-        return WsAuthResult(user=user, via="token")
+        token = token_bytes.decode("utf-8")
+        user = await authenticate_token(token)
+        return WsAuthResult(
+            user=user,
+            via="token",
+            issued_at=_token_iat(token) if user is not None else None,
+            whole_seconds=True,
+        )
 
     return WsAuthResult(user=None, via=None)
+
+
+def _token_iat(token: str) -> float | None:
+    """The ``iat`` of a JWT :func:`authenticate_token` already accepted, or ``None``."""
+    from rest_framework_simplejwt.exceptions import TokenError
+    from rest_framework_simplejwt.tokens import AccessToken
+
+    try:
+        iat = AccessToken(token).get("iat")  # type: ignore[arg-type]
+    except TokenError:
+        return None
+    if isinstance(iat, bool) or not isinstance(iat, int | float):
+        return None
+    return float(iat)
+
+
+async def recheck_after_join(result: WsAuthResult) -> bool:
+    """Re-read the account's cutoff once the socket has joined its group (#5167).
+
+    :func:`authenticate_scope` reads the cutoff with a plain read, so a handshake
+    that runs while a password reset's transaction is open sees the *old* cutoff
+    and passes. The reset evicts live sockets only after it commits
+    (``evict_all_live_project_sockets`` defers to ``on_commit``), so a handshake
+    that joins its group after that eviction was sent is never evicted, and stays
+    connected on a ticket minted before the reset.
+
+    The consumer re-reads the caller's project role at the same point, for the same
+    reason: a membership revocation and a project trash also evict on commit.
+
+    Calling this after ``group_add`` closes that window with no lock on the
+    handshake path. Either the reset committed before this read, and the read sees
+    the new cutoff and refuses; or it commits after, and its eviction is sent
+    after ``group_add`` and is queued on this channel, so the socket is closed as
+    soon as the connect returns. A locked read of the profile row in
+    :func:`authenticate_scope` was the alternative: it would make every handshake
+    wait on a reset (and on every ticket mint, which holds the same row lock) and
+    would still leave the gap between that read and ``group_add``. The cost here
+    is one primary-key read per handshake.
+
+    Returns:
+        ``True`` when the socket may stay; ``False`` when the account was
+        deactivated or its cutoff now covers the credential that opened it.
+    """
+    user = result.user
+    if user is None:
+        return False
+    from channels.db import database_sync_to_async
+
+    @database_sync_to_async  # type: ignore[untyped-decorator]
+    def _still_valid() -> bool:
+        from django.contrib.auth import get_user_model
+
+        from trueppm_api.core.credential_cutoff import (
+            credentials_revoked_at,
+            issued_before_cutoff,
+        )
+
+        User = get_user_model()
+        fresh = User.objects.select_related("profile").filter(pk=user.pk, is_active=True).first()
+        if fresh is None:
+            return False
+        return not issued_before_cutoff(
+            result.issued_at, credentials_revoked_at(fresh), whole_seconds=result.whole_seconds
+        )
+
+    return bool(await _still_valid())
 
 
 def warn_if_legacy(result: WsAuthResult, *, consumer: str, project_pk: str) -> None:
