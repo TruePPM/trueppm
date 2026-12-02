@@ -442,7 +442,11 @@ def test_ws_ticket_write_that_stalls_past_the_margin_still_precedes_the_cutoff(
     shrunk so the stall stays short; the ordering, not the margin, is under test.
 
     Negative control: reading the clock before ``lock_profile_and_read_cutoff`` in
-    ``mark_credentials_revoked`` turns both cases red.
+    ``mark_credentials_revoked`` turns only the ``[view]`` case red. ``[command]``
+    stays green under that mutation and is not a control for it: ``revoke_api_tokens
+    --user`` stamps the cutoff a second time (``revoke_all_refresh_tokens`` calls
+    ``mark_credentials_revoked`` again once the lock is held), and that later stamp
+    postdates the ticket whatever the first one read. It pins the command's outcome.
     """
     stall = 0.4
     issued_at: list[float] = _no_real_ticket_store.issued_at
