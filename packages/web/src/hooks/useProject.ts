@@ -187,7 +187,7 @@ export interface ApiProjectDetail {
   /** User id of the displayed project lead, or null when unset (#966). */
   lead: string | null;
   /** Read-only nested user payload for the lead — null when `lead` is null (#966). */
-  lead_detail: { id: string; username: string; email: string } | null;
+  lead_detail: { id: string; username: string; email: string | null } | null;
   /**
    * Iteration-container label OVERRIDE for this project (ADR-0111/0116). NULL =
    * inherit the program/workspace default. Display-only — never gates behavior.

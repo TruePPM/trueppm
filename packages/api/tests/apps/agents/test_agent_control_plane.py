@@ -1091,7 +1091,6 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "ProgramViewSet.list": "program rows",
     "ProgramViewSet.retrieve": "program row",
     "ProgramViewSet.mention_reach": "who an @mention would notify",
-    "ProgramViewSet.projects": "member project directory rows",
     "ProgramViewSet.risk_policy": "risk policy configuration",
     "ProgramViewSet.rollup_config": "KPI configuration, not values",
     "ProgramViewSet.task_search": "task id/name picker for the dependency dialog",
@@ -1141,7 +1140,6 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "SprintViewSet.outcome": "sprint outcome counts",
     "SprintViewSet.pulse": "sprint pulse counts",
     "SprintViewSet.pulse_trend": "sprint pulse series",
-    "SprintViewSet.reforecast_preview": "sprint finish reforecast from velocity",
     "SprintViewSet.retrieve": "one sprint row",
     "SprintViewSet.retro": "retrospective notes",
     "SprintViewSet.retro_board": "retrospective board cards",
@@ -1643,6 +1641,8 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
     return {
         "ProgramViewSet.rollup": f"/api/v1/programs/{prog}/rollup/",
         "ProgramViewSet.schedule": f"/api/v1/programs/{prog}/schedule/",
+        "ProgramViewSet.projects": f"/api/v1/programs/{prog}/projects/",
+        "SprintViewSet.reforecast_preview": f"/api/v1/sprints/{w['sprint'].id}/reforecast-preview/",
         "ProjectViewSet.list": "/api/v1/projects/",
         "ProjectViewSet.retrieve": f"/api/v1/projects/{pid}/",
         "TaskViewSet.list": f"/api/v1/tasks/?project={pid}",
@@ -1716,7 +1716,7 @@ def test_every_declared_strip_is_present_for_a_person_and_absent_for_an_agent(
 #: covered only where a view declares them in ``agent_strips``.
 _OTHER_AREA_KEY = re.compile(
     r"baseline|commitment|(^|_)spi($|_)|variance|utiliz|cost|budget|^links$|assignments"
-    r"|overallocat|predecessor_ids|successor_ids|^edges$"
+    r"|overallocat|predecessor|successor|^edges$|dependenc|blocking|blocker"
 )
 
 #: Key paths (``[]`` dropped) the body scan matched that were reviewed as Schedule
@@ -1728,15 +1728,29 @@ _BODY_SCAN_REVIEWED: dict[str, str] = {
     "pending_commitment_slip": "a sprint-commitment scope change (ADR-1485), not a baseline",
     "outcome.commitment": "the sprint's committed points",
     "review.commitment": "the sprint's committed points",
+    "blocker_type": "the triage category a person picked for a blocked task, not a link",
+    "blocking_task": (
+        "the free-form soft 'waiting on' pointer ({id, short_id, title}); it carries no link "
+        "type, lag or driving-path data and is not a Dependency row (#5201)"
+    ),
+    "blocking_task_detail": "same soft pointer as blocking_task",
+    "dor_blockers": "which Definition-of-Ready checks fail on the task (readiness, ADR-0047)",
+    "blocker_summary": "counts of blocked tasks by triage category",
+    "new_blockers": "tasks newly flagged blocked since yesterday (Schedule status)",
 }
 
 #: Matches that are other-area data still served, each reported for a decision. Listed
 #: so the scan stays armed for every other key; remove an entry when its view strips it.
 _BODY_SCAN_RESIDUAL: dict[str, str] = {
-    "ProgramViewSet.projects:baseline_count": "count of a project's baselines (Baselines) (#5201)",
-    "SprintViewSet.reforecast_preview:unmodeled_predecessor_ids": (
-        "ids of predecessors outside the sprint (Dependencies) (#5201)"
+    "ProgramViewSet.projects:dependency_count": (
+        "a count of dependency edges on each project row, served to a dependencies=none "
+        "agent; needs a strip decision (residual of #5201)"
     ),
+    "TaskViewSet.list:predecessor_count": (
+        "a count of predecessor edges per task, served to a dependencies=none agent; "
+        "needs a strip decision (residual of #5201)"
+    ),
+    "TaskViewSet.retrieve:predecessor_count": "same as TaskViewSet.list:predecessor_count",
 }
 
 #: Each is a Schedule-area view whose read did not return 200 in the fixture world, so
@@ -1751,13 +1765,25 @@ _BODY_SCAN_SKIPPED_REASONS: dict[str, str] = {
     "ProgramViewSet.download_sample": "needs a sample-file kind; not JSON data",
     "ProgramViewSet.export_job_detail": "needs an export job id the fixture does not create",
     "ProgramViewSet.import_job_detail": "needs an import job id the fixture does not create",
-    "ProjectViewSet.export_job_detail": "needs an export job id the fixture does not create",
-    "ProjectViewSet.working_calendars_preview": "needs query parameters the scan does not supply",
+    "ProjectViewSet.export_job_detail": (
+        "not scanned (no fixture row or parameters); field review: file-job row (ProjectExportJobSerializer: id, project, status, file_size, file_sha256, encryption_mode, error_detail, expires_at, timestamps, download_url); no plan, edge, cost or baseline fields"  # noqa: E501
+    ),
+    "ProjectViewSet.working_calendars_preview": (
+        "not scanned (no fixture row or parameters); field review: {start, end, days}: per day working or not, with the calendar exception that blocks it; no plan, edge, cost or baseline fields"  # noqa: E501
+    ),
     "RiskViewSet.export_csv": "CSV file response, no key-bearing body",
-    "SprintViewSet.close_request": "no pending close request in the fixture; 404",
-    "SprintViewSet.pulse": "needs a sprint state the fixture does not reach",
-    "SprintViewSet.retro": "no retrospective in the fixture; 404",
-    "SprintViewSet.retro_prior": "no prior sprint retrospective in the fixture; 404",
+    "SprintViewSet.close_request": (
+        "not scanned (no fixture row or parameters); field review: SprintCloseRequestStateSerializer: close-job state, terminal flag, timestamps and a role-gated failure text; no plan, edge, cost or baseline fields"  # noqa: E501
+    ),
+    "SprintViewSet.pulse": (
+        "not scanned (no fixture row or parameters); field review: PulseResponseSerializer: id, retro, mood, energy, confidence, updated_at (team-pulse scores); no plan, edge, cost or baseline fields"  # noqa: E501
+    ),
+    "SprintViewSet.retro": (
+        "not scanned (no fixture row or parameters); field review: SprintRetroSerializer/SprintRetroSummarySerializer: notes, action items with the bare assignee (the task-read convention), counts, kind; no edge, cost or baseline fields"  # noqa: E501
+    ),
+    "SprintViewSet.retro_prior": (
+        "not scanned (no fixture row or parameters); field review: the same serializers as retro; no edge, cost or baseline fields"  # noqa: E501
+    ),
 }
 _BODY_SCAN_SKIPPED = frozenset(_BODY_SCAN_SKIPPED_REASONS)
 

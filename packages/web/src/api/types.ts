@@ -506,7 +506,7 @@ export interface Program {
   /** User PK (integer) of the displayed program lead, or null when unset. */
   lead: number | null;
   /** Read-only nested user payload for the lead — null when ``lead`` is null. */
-  lead_detail: { id: number; username: string; email: string } | null;
+  lead_detail: { id: number; username: string; email: string | null } | null;
   created_by: number | null;
   created_at: string;
   updated_at: string;

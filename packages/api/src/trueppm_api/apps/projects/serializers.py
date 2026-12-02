@@ -40,6 +40,7 @@ from trueppm_api.apps.access.models import (
     program_role_label,
     project_role_label,
 )
+from trueppm_api.apps.access.serializers import EmailVisibilityMixin
 from trueppm_api.apps.projects.actual_date_rules import (
     ActualDateViolation,
     check_actual_date_bound,
@@ -311,17 +312,43 @@ class StructureRoleConflict(APIException):
     default_code = "structure_role_contradicted"
 
 
-class _UserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
-    """Compact user payload nested inside Program/Project responses.
+LEAD_EMAIL_HELP_TEXT = (
+    "The lead's email address, or null. Returned only to the lead themself, to a workspace "
+    "Admin, and to an Admin of the project or program that names them lead; null for "
+    "everyone else."
+)
 
-    Kept module-private (leading underscore) by convention — mirrors the same
-    pattern in ``access.serializers``. Add a public wrapper if a different
-    field set is ever needed.
-    """
+
+class _UserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
+    """Compact user summary: id, username and, where permitted, email."""
+
+    # Module-private (leading underscore) by convention, mirroring ``access.serializers``.
+    # ``email`` is null unless the parent Project/Program serializer fills it through
+    # ``EmailVisibilityMixin`` (#5222): a nested serializer cannot know which container
+    # it sits in, so it fails closed on its own and the parent opts in.
+    email = serializers.SerializerMethodField(help_text=LEAD_EMAIL_HELP_TEXT)
+
+    def get_email(self, obj: Any) -> str | None:
+        return None
 
     class Meta:
         model = User
         fields = ["id", "username", "email"]
+
+
+def _fill_lead_email(
+    serializer: EmailVisibilityMixin, data: dict[str, Any], instance: Project | Program
+) -> None:
+    """Put the lead's email into ``lead_detail`` for callers the #1727 roster rule allows.
+
+    ``lead_detail`` used to hand every reader, a Viewer included, the lead's address
+    (#5222) while the membership roster beside it already withheld it. Subclasses that
+    drop ``lead_detail`` from their field list skip this at no cost.
+    """
+    detail = data.get("lead_detail")
+    lead = instance.lead
+    if detail and lead is not None and serializer._may_see_email_of(lead.pk, instance):
+        detail["email"] = lead.email
 
 
 class CalendarExceptionSerializer(serializers.ModelSerializer[CalendarException]):
@@ -728,7 +755,7 @@ _PROGRAM_LEAD_CREATE_REFUSAL = (
 )
 
 
-class ProjectSerializer(serializers.ModelSerializer[Project]):
+class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Project]):
     """Read/write serializer for projects.
 
     calendar is optional on create — the API will use the board's default
@@ -1598,6 +1625,20 @@ class ProjectSerializer(serializers.ModelSerializer[Project]):
             role = _membership_role(request, obj.pk)
         return role is not None and role >= Role.ADMIN
 
+    def _roster_scope(self, instance: Project) -> str:
+        return f"project:{instance.pk}"
+
+    def _is_roster_admin(self, request: Any, instance: Project) -> bool:
+        # The viewset's `_my_role` annotation is final when present (NULL = no
+        # membership), so a list pays no per-row role query.
+        if hasattr(instance, "_my_role"):
+            role = instance._my_role
+        else:
+            from trueppm_api.apps.access.permissions import _membership_role
+
+            role = _membership_role(request, instance.pk)
+        return role is not None and role >= Role.ADMIN
+
     def to_representation(self, instance: Project) -> dict[str, Any]:
         """Drop ``budget`` below project ADMIN (ADR-1324 §4, leak path L3).
 
@@ -1606,6 +1647,7 @@ class ProjectSerializer(serializers.ModelSerializer[Project]):
         the check is skipped for them at no cost.
         """
         data: dict[str, Any] = super().to_representation(instance)
+        _fill_lead_email(self, data, instance)
         if _is_workspace_non_member_read(self.context, instance):
             # A non-member reading a WORKSPACE row gets the summary record only
             # (ADR-1434 §6). Omitted, not nulled, like ``budget`` below.
@@ -2767,7 +2809,7 @@ def _program_name_visible(context: Mapping[str, Any], program: Program) -> bool:
     return ProgramMembership.objects.filter(program=program, user=user, is_deleted=False).exists()
 
 
-class ProgramSerializer(serializers.ModelSerializer[Program]):
+class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Program]):
     """Read/write serializer for Program (ADR-0070).
 
     ``my_role`` is the requesting user's role on this program — provided here
@@ -3486,9 +3528,22 @@ class ProgramSerializer(serializers.ModelSerializer[Program]):
             raise serializers.ValidationError("color must be a #RRGGBB hex string or null.")
         return value
 
+    def _roster_scope(self, instance: Program) -> str:
+        return f"program:{instance.pk}"
+
+    def _is_roster_admin(self, request: Any, instance: Program) -> bool:
+        if hasattr(instance, "_my_role"):
+            role = instance._my_role
+        else:
+            from trueppm_api.apps.access.permissions import _program_membership_role
+
+            role = _program_membership_role(request, instance.pk)
+        return role is not None and role >= Role.ADMIN
+
     def to_representation(self, instance: Program) -> dict[str, Any]:
         """Summary record only for a non-member reading a WORKSPACE program (ADR-1434 §6)."""
         data: dict[str, Any] = super().to_representation(instance)
+        _fill_lead_email(self, data, instance)
         if _is_workspace_non_member_read(self.context, instance):
             return {k: v for k, v in data.items() if k in WORKSPACE_NON_MEMBER_PROGRAM_FIELDS}
         return data
@@ -3967,7 +4022,8 @@ class ProgramRollupSerializer(serializers.Serializer[dict[str, Any]]):
         read_only=True,
         help_text=(
             METRIC_DEFINITIONS["rollup.project_row"]
-            + " Sorted by slip: the largest P80 delta first, then projects with no delta."
+            + " Sorted by slip (the largest P80 delta first, then projects with no delta) "
+            "for a caller who may read Baselines; sorted by name for an agent that may not."
         ),
     )
     forecast = ProgramRollupKpiEntrySerializer(
@@ -10505,6 +10561,36 @@ class BoardSavedViewSerializer(serializers.ModelSerializer[BoardSavedView]):
         ]
 
 
+class _RiskOwnerField(serializers.PrimaryKeyRelatedField[Any]):
+    """The ``Risk.owner`` write FK, resolvable only among the project's live members (#5164).
+
+    The queryset is the authorization rule, as in :class:`_TaskAssigneeField`: a pk
+    that names no account and a pk that names a non-member both miss it and raise the
+    same ``does_not_exist`` error at the same stage. A membership check in
+    ``validate()`` gave two different answers for those cases — an account-id oracle —
+    and is skipped entirely when another field already failed.
+    """
+
+    default_error_messages = {
+        "does_not_exist": "The owner must be a member of this project.",
+    }
+
+    def get_queryset(self) -> Any:
+        users = get_user_model()._default_manager
+        parent = cast("RiskSerializer", self.parent)
+        project_pk = parent.project_pk()
+        if not project_pk:
+            return users.none()
+        return users.filter(
+            is_active=True,
+            pk__in=ProjectMembership.objects.filter(
+                project_id=project_pk,
+                project__is_deleted=False,
+                is_deleted=False,
+            ).values("user_id"),
+        )
+
+
 class RiskSerializer(serializers.ModelSerializer[Risk]):
     """Read/write serializer for project risks.
 
@@ -10516,6 +10602,9 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
     queryset so OrderingFilter can sort without round-tripping to Python.
     """
 
+    owner = _RiskOwnerField(
+        queryset=get_user_model()._default_manager.all(), required=False, allow_null=True
+    )
     severity = serializers.SerializerMethodField()
     owner_name = serializers.SerializerMethodField()
     owner_initials = serializers.SerializerMethodField()
@@ -10601,17 +10690,22 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
         # whose mitigation deadline has already slipped.
         return value
 
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        # All linked tasks must belong to the same project as the risk.
-        # project is read-only, so resolve from URL kwargs on create or from
-        # the existing instance on update.
+    def project_pk(self) -> str:
+        """The project this write targets: the stored one on update, the URL's on create.
+
+        ``project`` is read-only, so it is never in the body. Empty when it cannot be
+        determined (no request, no instance), which makes the owner queryset empty.
+        """
         request = self.context.get("request")
         if self.instance:
-            project_pk = str(self.instance.project_id)
-        elif request is not None:
-            project_pk = str(request.parser_context["kwargs"].get("project_pk", ""))
-        else:
-            project_pk = ""
+            return str(self.instance.project_id)
+        if request is not None:
+            return str(request.parser_context["kwargs"].get("project_pk", ""))
+        return ""
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        # All linked tasks must belong to the same project as the risk.
+        project_pk = self.project_pk()
         tasks = attrs.get("tasks", [])
         if project_pk and tasks:
             bad = [t for t in tasks if str(t.project_id) != project_pk]
@@ -10620,28 +10714,7 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
                     {"tasks": "All linked tasks must belong to the same project as this risk."}
                 )
 
-        # #1725 (security): the risk owner must be a live member of the risk's
-        # project. ``owner`` is a writable, nullable FK with no membership guard
-        # (unlike Task.assignee, #684) — without this, any writer could point a
-        # risk at ANY existing user id and the serializer would echo back that
-        # user's real ``owner_name``/``owner_initials``, a display-name /
-        # user-enumeration disclosure primitive. Only validate when an owner is
-        # actually being set (unassigned is always valid); soft-deleted
-        # memberships are excluded, and the error names only "this project" so it
-        # leaks nothing about foreign projects.
-        owner = attrs.get("owner")
-        if "owner" in attrs and owner is not None and project_pk:
-            is_member = ProjectMembership.objects.filter(
-                project_id=project_pk,
-                project__is_deleted=False,
-                user=owner,
-                is_deleted=False,
-                user__is_active=True,
-            ).exists()
-            if not is_member:
-                raise serializers.ValidationError(
-                    {"owner": "The owner must be a member of this project."}
-                )
+        # The owner membership rule (#1725) lives on ``_RiskOwnerField``'s queryset (#5164).
         return attrs
 
     class Meta:
@@ -12472,14 +12545,18 @@ class FlowMetricsSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class RetroActionItemSerializer(serializers.ModelSerializer[RetroActionItem]):
-    """Read serializer for retro action items.
+    """Retro action item, including the task it was promoted to.
 
-    Includes ``promoted_task_id`` so the frontend can render a `T-XXX`
-    link back to the task created by promotion. The assignee FK is
-    surfaced as the username (``assignee_username``) for display; writes
-    use ``assignee_id``.
+    ``promoted_task_id`` links back to the task created by promotion, and the assignee
+    is shown by username (``assignee_username``). ``assignee`` itself is read-only.
     """
 
+    # ``assignee`` is read-only (#5165): every write goes through the retro PUT, which
+    # validates membership in ``_validate_retro_assignees`` (#1725), so a writable
+    # default-queryset FK here would only be a second, unchecked door onto any account.
+    # A departed assignee still renders by username: the row is a historical record of
+    # who the item was assigned to, and the write path already refuses a non-member, so
+    # a stored non-member can only be someone who left after being assigned.
     assignee_username = serializers.SerializerMethodField()
 
     def get_assignee_username(self, obj: RetroActionItem) -> str | None:
@@ -12496,7 +12573,13 @@ class RetroActionItemSerializer(serializers.ModelSerializer[RetroActionItem]):
             "promoted_task_id",
             "created_at",
         ]
-        read_only_fields = ["id", "promoted_task_id", "created_at", "assignee_username"]
+        read_only_fields = [
+            "id",
+            "assignee",
+            "promoted_task_id",
+            "created_at",
+            "assignee_username",
+        ]
 
 
 class RetroBoardItemSerializer(serializers.ModelSerializer[RetroBoardItem]):

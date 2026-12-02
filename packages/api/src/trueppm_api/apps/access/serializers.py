@@ -173,15 +173,16 @@ ROSTER_EMAIL_HELP_TEXT = (
 )
 
 
-class RosterEmailMixin:
-    """Fill ``user_detail.email`` on a roster row for callers allowed to see it (#1727).
+class EmailVisibilityMixin:
+    """The #1727 rule for who may read an account's email, shared by every nested user.
 
-    A roster used to echo every co-member's ``auth.User.email`` to a Viewer, the same
-    harvest ``ResourceSerializer`` (#891) was hardened against. The address is now
-    returned only to (a) the member themself, (b) a workspace Admin by the *stored*
-    role — never ``IsOrgAdmin``, which any account can grant itself (#3569) — and
-    (c) an Admin of that roster's own container. A serializer built without a request
-    in its context reveals nothing.
+    Used by roster rows (:class:`RosterEmailMixin`) and by the project and program
+    ``lead_detail`` (#5222), so the lead's address follows the same decision as the
+    membership roster beside it rather than a second, drifting copy of the rule.
+    The address is returned only to (a) the account itself, (b) a workspace Admin by
+    the *stored* role — never ``IsOrgAdmin``, which any account can grant itself
+    (#3569) — and (c) an Admin of the container being read. A serializer built
+    without a request in its context reveals nothing.
     """
 
     context: dict[str, Any]
@@ -194,19 +195,38 @@ class RosterEmailMixin:
         """Whether the caller is an Admin of the container this roster belongs to."""
         raise NotImplementedError
 
-    def _may_see_email(self, instance: Any) -> bool:
+    def _may_see_email_of(self, user_id: Any, instance: Any) -> bool:
+        """Whether the caller may read the email of ``user_id`` shown on ``instance``."""
         request = self.context.get("request")
         user = getattr(request, "user", None)
         if user is None or not user.is_authenticated:
             return False
-        if instance.user_id == user.pk:
+        if user_id is not None and user_id == user.pk:
             return True
         # One decision per container per response, so a list stays O(1) queries.
         cache: dict[str, bool] = self.context.setdefault("_roster_email_visible", {})
         key = self._roster_scope(instance)
         if key not in cache:
-            cache[key] = is_workspace_admin(user) or self._is_roster_admin(request, instance)
+            # The workspace-Admin answer is per caller, not per container, so it is
+            # resolved once per response under its own key; keyed per container it
+            # would re-run `workspace_role_for_user` for every row of a list.
+            ws_key = "workspace-admin"
+            if ws_key not in cache:
+                cache[ws_key] = is_workspace_admin(user)
+            cache[key] = cache[ws_key] or self._is_roster_admin(request, instance)
         return cache[key]
+
+
+class RosterEmailMixin(EmailVisibilityMixin):
+    """Fill ``user_detail.email`` on a roster row for callers allowed to see it (#1727).
+
+    A roster used to echo every co-member's ``auth.User.email`` to a Viewer, the same
+    harvest ``ResourceSerializer`` (#891) was hardened against; the gate is
+    :class:`EmailVisibilityMixin`.
+    """
+
+    def _may_see_email(self, instance: Any) -> bool:
+        return self._may_see_email_of(instance.user_id, instance)
 
     def to_representation(self, instance: Any) -> dict[str, Any]:
         data: dict[str, Any] = super().to_representation(instance)  # type: ignore[misc]

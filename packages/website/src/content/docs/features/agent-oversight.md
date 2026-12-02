@@ -160,21 +160,22 @@ lacks the other area, rather than sending them empty:
   and budget utilization figures in a program's rollup, the per-person hours in a
   sprint's capacity, and, because a budget-weighted rollup would reveal budget ratios,
   budget-weighted program health, which is reported as restricted.
+- **Baselines** also governs the order of the program overview's project rows and the
+  `baseline_count` on the program projects list. Without Baselines read the overview rows
+  are sorted by name instead of by slip, so the ranking cannot be read off them.
+- **Dependencies** also governs `unmodeled_predecessor_ids` and `unmodeled_dependency` on
+  the sprint reforecast preview.
 
-Three gaps remain:
+Two gaps remain:
 
-- The program overview still lists its projects in order of slip against the
-  commitment, so an agent without Baselines read can infer that ranking, though not
-  the dates or day counts
-  ([#5201](https://gitlab.com/trueppm/trueppm/-/issues/5201)).
-- The program projects list still returns each project's `baseline_count` to an agent
-  without Baselines read, and the sprint reforecast preview still returns
-  `unmodeled_predecessor_ids` to an agent without Dependencies read
-  ([#5201](https://gitlab.com/trueppm/trueppm/-/issues/5201)).
 - The project forecast and the Monte Carlo reads are not yet covered. They still return
   the commitment date, its source and the P80 slip against it to an agent without
   Baselines read, and the commitment date is the active baseline's finish when one
   exists ([#5202](https://gitlab.com/trueppm/trueppm/-/issues/5202)).
+- Two counts of dependency links are still served to an agent without Dependencies
+  read: `predecessor_count` on a task and `dependency_count` on each row of a
+  program's project list. Neither names a link, a predecessor or a lag
+  ([#5201](https://gitlab.com/trueppm/trueppm/-/issues/5201)).
 
 A person is never affected. The aggregated project changelog, which includes
 dependency history, is not on the agent read surface at all. The resource list
