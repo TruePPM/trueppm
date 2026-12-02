@@ -47,7 +47,9 @@ User = get_user_model()
 # after #1546 (the old bare-Task serialize measured 31), with zero headroom so a new
 # per-field query on the pull response fails here and forces a conscious bump.
 # +7 since ADR-1477 §2: a pull into a committed plan records one changeset entry.
-_PULL_QUERY_BOUND = 37
+# +3 since the recompute outbox row is written in the originating transaction: the
+# pending-row INSERT runs inside its own savepoint (savepoint, insert, release).
+_PULL_QUERY_BOUND = 40
 
 
 # ---------------------------------------------------------------------------
