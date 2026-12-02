@@ -769,6 +769,8 @@ fn compute_scheduled_start(task: &Task, calendar: &Calendar) -> Result<NaiveDate
 /// schedule further than an `actual_finish` on the data date would. The SNET
 /// yields to the cap, the full duration is kept (so a long span can start before
 /// the project start), and a data date at or before the project start caps nothing.
+/// A task with a recorded `actual_start` but no `actual_finish` is capped too,
+/// keeping its recorded start so only its finish moves back (actuals are truth).
 ///
 /// Returns `None` — meaning "schedule this one through the network" — only when
 /// the task is not complete.
@@ -801,8 +803,17 @@ fn pinned_placement(
     }
     if let Some(a) = task.actual_start {
         // Start known (e.g. done, awaiting sign-off): lay full duration forward
-        // from it.
-        return Ok(Some((a, finish_from_start(a, full_days, calendar)?)));
+        // from it, but never past the data date. The recorded start stays put and
+        // only the finish moves back, to where an `actual_finish` on the data date
+        // would put it; an `actual_start` after the cap is left uncapped, since the
+        // finish cannot move before the start.
+        let ef = finish_from_start(a, full_days, calendar)?;
+        return Ok(Some(
+            match completed_finish_cap(ef, status_date, calendar, start_base)? {
+                Some(cap) if cap >= a => (a, cap),
+                _ => (a, ef),
+            },
+        ));
     }
     // No actuals: the un-floored project start, or the SNET when it is later.
     let es = match task.planned_start {
@@ -810,20 +821,34 @@ fn pinned_placement(
         None => start_base,
     };
     let ef = finish_from_start(es, full_days, calendar)?;
-    // A data date at or before the project start caps nothing, as it floors
-    // nothing (`floor_above_start`, #4635).
-    let cap_date = match status_date {
-        Some(sd) if ef > sd && floor_above_start(sd, calendar, start_base)?.is_some() => Some(sd),
-        _ => None,
-    };
-    if let Some(sd) = cap_date {
-        let capped = prev_working_day(sd, calendar)?;
+    if let Some(capped) = completed_finish_cap(ef, status_date, calendar, start_base)? {
         return Ok(Some((
             start_from_finish(capped, full_days, calendar)?,
             capped,
         )));
     }
     Ok(Some((es, ef)))
+}
+
+/// The finish a completed task is laid back to, or `None` when it needs none.
+///
+/// Complete work finished by the data date, so a pinned span finishing after
+/// `status_date` ends on it instead (the working day before it when the data
+/// date is not a working day). A data date at or before the project start caps
+/// nothing, as it floors nothing (`floor_above_start`, #4635). Mirrors the
+/// Python `_completed_finish_cap`.
+fn completed_finish_cap(
+    finish: NaiveDate,
+    status_date: Option<NaiveDate>,
+    calendar: &Calendar,
+    start_base: NaiveDate,
+) -> Result<Option<NaiveDate>, String> {
+    match status_date {
+        Some(sd) if finish > sd && floor_above_start(sd, calendar, start_base)?.is_some() => {
+            Ok(Some(prev_working_day(sd, calendar)?))
+        }
+        _ => Ok(None),
+    }
 }
 
 /// Whether a closed milestone sits at the *start* of its recorded day (#4433, #5017).

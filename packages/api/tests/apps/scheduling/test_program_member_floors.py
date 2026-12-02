@@ -253,6 +253,37 @@ def test_a_completed_task_without_actuals_matches_the_single_pass(calendar: Cale
     assert (st.early_start, st.early_finish, st.scheduled_start) == single
 
 
+@pytest.mark.django_db
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Known residual of #5178, tracked in #5204: a task marked complete with only a "
+        "recorded actual start keeps that start and is capped to finish on its project's "
+        "data date by the single pass (#5043), which reads the engine-level status_date; "
+        "the merged program project carries none. Exact parity needs a per-member "
+        "data-date anchor in the engine (engine-first)."
+    ),
+)
+def test_a_completed_task_with_only_an_actual_start_matches_the_single_pass(
+    calendar: Calendar,
+) -> None:
+    t = _fixture(calendar)
+    done = Task.objects.create(
+        project=t["a"],
+        name="A done, start only",
+        duration=20,
+        percent_complete=100,
+        actual_start=A_START,
+    )
+    _run_schedule(str(t["a"].pk))
+    single = _dates(done)
+
+    graph = gather_program_schedule(t["program"], enforce_max=False)
+
+    st = graph.result_map[str(done.pk)]
+    assert (st.early_start, st.early_finish, st.scheduled_start) == single
+
+
 PAST = date(2026, 1, 5)  # C's start: a schedule last computed long before today
 
 

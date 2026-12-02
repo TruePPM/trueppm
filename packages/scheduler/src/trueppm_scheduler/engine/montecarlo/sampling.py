@@ -281,23 +281,69 @@ def _velocity_fallback_reasons(project: Project) -> tuple[str, ...]:
     return tuple(reasons)
 
 
+#: Per-run probability, at most, that a run's drawn team capacity ends before its
+#: backlog is burned down, before any hard cap applies (#2469). Small enough that
+#: a run count up to about a million expects no saturated run; the engine accepts
+#: up to 1e8 runs, where about a hundred are expected (and counted in
+#: ``velocity_saturated_runs``).
+_VELOCITY_TAIL_EPSILON = 1e-6
+
+
+def _velocity_tail_sprints(backlog: float, observations: np.ndarray) -> int:
+    """Sprints after which a bootstrap burn-down of ``backlog`` is all but certain (#2469).
+
+    The fixed ``ceil(backlog / mean) * 4 + 10`` horizon is generous for a steady team
+    but cuts off a lumpy one: with ``[100] + [0] * 99`` a 100-point story fails to
+    finish within its 410 sprints in ~1.6% of runs, enough to pin P95 to the horizon.
+    This sizes the horizon from the history's spread instead, with Bernstein's
+    inequality for the lower tail of a sum of ``n`` independent draws with mean
+    ``mu``, variance ``var`` and largest shortfall below the mean ``d = mu - min``:
+    ``P(sum <= n * mu - t) <= exp(-t**2 / (2 * (n * var + d * t / 3)))``. Setting the
+    bound to :data:`_VELOCITY_TAIL_EPSILON` with ``n * mu = backlog + t`` gives a
+    quadratic in ``t``; its positive root is the slack the horizon needs. The bound
+    is distribution-free, so it is loose (about twice the exact count for the
+    example above), which costs draws but never accuracy.
+    """
+    # Finite inputs can still overflow here (a history spanning 1e300 has an infinite
+    # variance); the horizon is then past every cap anyway, so report it as the cap.
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        mu = float(observations.mean())
+        var = float(observations.var())
+        shortfall = mu - float(observations.min())
+        log_inv = float(np.log(1.0 / _VELOCITY_TAIL_EPSILON))
+        a = 2.0 * log_inv * (var / mu + shortfall / 3.0)
+        slack = a / 2.0 + float(np.sqrt(a * a / 4.0 + 2.0 * log_inv * var * backlog / mu))
+        sprints = (backlog + slack) / mu
+    if not np.isfinite(sprints):
+        return MAX_VELOCITY_SPRINTS
+    return int(np.ceil(sprints))
+
+
 def _velocity_capacity_horizon(
     project: Project, points: Mapping[str, float], ready_days: int
 ) -> int:
     """Sprints of team capacity each run draws for the shared-capacity model.
 
-    The old per-task horizon, ``ceil(points / mean) * 4 + 10``, applied to the whole
-    remaining backlog, plus the sprints that can pass before the last story is ready
-    (``ready_days`` project-calendar working days from the sprint origin to where the
-    walk with no velocity term ends). Clamped at :data:`MAX_VELOCITY_SPRINTS` and so
-    that the capacity span stays inside :data:`MAX_PROJECT_SPAN_DAYS`. A run that runs
-    out of drawn capacity clamps and is counted as saturated (#2469).
+    Enough sprints for the whole remaining backlog to burn down in all but a
+    vanishing share of runs — the larger of ``ceil(backlog / mean) * 4 + 10`` and
+    :func:`_velocity_tail_sprints` — plus the sprints that can pass before the last
+    story is ready (``ready_days`` project-calendar working days from the sprint
+    origin to where the walk with no velocity term ends). Clamped at
+    :data:`MAX_VELOCITY_SPRINTS` and so that the capacity span stays inside
+    :data:`MAX_PROJECT_SPAN_DAYS`; only those hard caps leave a run out of drawn
+    capacity in practice, and such a run clamps and is counted as saturated (#2469).
+
+    Raising the horizon moves no run that burned down under a smaller one: each
+    run's capacity is drawn sprint-major, so extra sprints are appended after the
+    ones it already had (:meth:`_VelocityCapacity.rows`).
     """
     mean = _velocity_mean(project)
     sprint_days = project.sprint_length_days
     assert mean is not None and sprint_days is not None and sprint_days > 0
     backlog = float(sum(points.values()))
-    sprints = int(np.ceil(backlog / mean)) * 4 + 10 + -(-ready_days // sprint_days)
+    observations = np.asarray(_velocity_observations(project.velocity_samples or []), dtype=float)
+    burn = max(int(np.ceil(backlog / mean)) * 4 + 10, _velocity_tail_sprints(backlog, observations))
+    sprints = burn + -(-ready_days // sprint_days)
     return max(1, min(sprints, MAX_VELOCITY_SPRINTS, MAX_PROJECT_SPAN_DAYS // sprint_days))
 
 
@@ -1137,7 +1183,14 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
     ``duration``, so the sampled inputs are lowered by those days as well: the sampled
     remaining work still moves by ``delta_days``. The velocity branch subtracts no
     elapsed days, so it needs no such correction: a pull-in that consumes the
-    remaining points sets them to zero and the task leaves the velocity branch. A
+    remaining points sets them to zero. A velocity task with no points left has no
+    sprint work to burn down, so it never switches estimator: its three-point triple
+    is cleared too, and it is sampled at its deterministic remaining work, which is
+    exactly what the velocity branch answers for zero points, since that branch is
+    floored at the deterministic remaining days. Falling to the shifted PERT triple
+    instead could report a band later than no pull-in at all, because the triple is
+    a different, often wider, estimate than the velocity draw it replaced, and its
+    draws also moved every later task's share of the seeded stream. A
     milestone has no work to consume, so a negative delta leaves its duration,
     percentage and actuals alone, and a positive delta turns it into an open task of
     ``delta_days`` days. A zero delta is an exact identity on every task.
@@ -1153,7 +1206,8 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
             it in. Durations floor at zero, which is where a pull-in of all remaining
             work lands whatever the elapsed days, and so do story points — a shift
             that would zero the remaining points drops the task to its deterministic
-            duration, the honest reading of "this work no longer takes a sprint".
+            remaining work, never to its three-point estimate, the honest reading of
+            "this work no longer takes a sprint".
             Zero returns a project equal to ``project``.
 
     Returns:
@@ -1219,6 +1273,8 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
     sampled_delta = delta_days
 
     story_points = target.story_points
+    # Set when a velocity task's points run out: see the clearing below.
+    points_exhausted = False
     # Gate the points conversion on the same predicate the sampler uses, so a task
     # that will NOT take the velocity branch keeps its points untouched.
     if target.id in _velocity_points(project):
@@ -1243,12 +1299,25 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
         remaining = max(0.0, _remaining_story_points(target) + delta_days * points_per_working_day)
         keep = 1.0 - min(shifted.percent_complete or 0.0, 100.0) / 100.0
         story_points = remaining / keep if keep > 0 else 0.0
+        points_exhausted = remaining <= 0.0
 
+    if points_exhausted:
+        # The task was sampled from velocity, and zero points leave that branch with
+        # nothing to draw: its answer is the deterministic remaining work it is floored
+        # at. Leaving the triple would hand the task to PERT instead, an estimate the
+        # forecast never used for it, which can sit later than the velocity draw the
+        # pull-in started from. Without a triple the sampler takes the deterministic
+        # path, which also draws nothing, so the seeded stream is the baseline's.
+        optimistic = most_likely = pessimistic = None
+    else:
+        optimistic = _shift_duration(target.optimistic_duration, sampled_delta)
+        most_likely = _shift_duration(target.most_likely_duration, sampled_delta)
+        pessimistic = _shift_duration(target.pessimistic_duration, sampled_delta)
     perturbed = replace(
         shifted,
-        optimistic_duration=_shift_duration(target.optimistic_duration, sampled_delta),
-        most_likely_duration=_shift_duration(target.most_likely_duration, sampled_delta),
-        pessimistic_duration=_shift_duration(target.pessimistic_duration, sampled_delta),
+        optimistic_duration=optimistic,
+        most_likely_duration=most_likely,
+        pessimistic_duration=pessimistic,
         story_points=story_points,
     )
     return replace(

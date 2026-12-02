@@ -155,12 +155,16 @@ same way, so the same caveat applies to the throughput forecast.
   percentile" qualifier and a help icon explaining the clamp — on the backlog
   forecast, the sprint release-horizon chips, and the board's flow analytics card.
   See [Interpreting results](/features/monte-carlo/#velocity-and-throughput-forecasts-are-a-floor).
-- **Partly fixed in 0.5** — [#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469). <!-- known-issues-ack:closed -->
-  0.5 will report the truncation but will not remove the bias. The project Monte Carlo
-  forecast response will carry `velocity_saturated_runs`, the count of runs clamped at
-  the sprint horizon, and the backlog forecast will carry `horizon_saturated`, so a
-  caller can tell a truncated P80/P95 from an ordinary one. The percentiles themselves
-  will still be lower bounds when either is non-zero.
+- **Fixed in 0.5 for the project Monte Carlo forecast** — [#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469); the backlog and throughput residual is tracked in [#5239](https://gitlab.com/trueppm/trueppm/-/issues/5239). <!-- known-issues-ack:closed -->
+  From 0.5 the project Monte Carlo forecast will size each run's sprint horizon from
+  the spread of the team's velocity history, so a lumpy team's slow runs will be
+  sampled rather than clamped and its P80/P95 will be an estimate. Only a hard cap
+  (10,000 sprints, or the longest span the engine can represent) will still cut a
+  run off, and the response's `velocity_saturated_runs` will count any run it did.
+  The backlog forecast and the weekly-throughput forecast will keep the fixed horizon:
+  they will report a cut-off with `horizon_saturated`, so a caller can tell a
+  truncated P80/P95 from an ordinary one, but their percentiles will still be lower
+  bounds when it is true.
 
 ## Resource management and capacity
 

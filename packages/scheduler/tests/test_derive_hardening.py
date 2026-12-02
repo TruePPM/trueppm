@@ -481,6 +481,17 @@ def test_completed_with_actual_start_only_is_start_first() -> None:
     assert _contribs(p, "A", Quantity.EARLY_FINISH) == [as_, {**af, "is_binding": True}]
 
 
+def test_completed_actual_start_only_capped_at_the_data_date_cites_it() -> None:
+    """A recorded start keeps binding the start; the data date, which cut the full
+    span short, binds the finish (the span would otherwise end Wed 03-04)."""
+    p = dataclasses.replace(_completed(actual_start=date(2026, 3, 2)), status_date=date(2026, 3, 3))
+    as_ = _c("actual_start", imposed_date="2026-03-02")
+    dd = _c("data_date", imposed_date="2026-03-03", calendar_days_added=0)
+    assert _contribs(p, "A", Quantity.EARLY_START) == [{**as_, "is_binding": True}, dd]
+    assert _contribs(p, "A", Quantity.EARLY_FINISH) == [as_, {**dd, "is_binding": True}]
+    assert derive_value(p, "A", Quantity.EARLY_FINISH).value == "2026-03-03"
+
+
 def test_completed_bare_100_percent_cites_the_project_start() -> None:
     p = _completed()  # 100% complete, no recorded actuals
     ps = _c("project_start", imposed_date="2026-03-02", calendar_days_added=0)

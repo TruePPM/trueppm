@@ -2962,6 +2962,29 @@ COMPLETE_WITHOUT_ACTUALS_CAPPED_ON_ITS_OWN_CALENDAR = RefProject(
     calendars={"sun_thu": RefCalendar(working_mask=0b1001111)},
     task_calendar={"B": "sun_thu"},
 )
+#: #5043 — completed work with an ``actual_start`` but no ``actual_finish`` whose
+#: full span (Mon 03-09 .. Fri 03-13) would run past the Wed 03-11 data date: it
+#: keeps its recorded start and ends on the data date, where an ``actual_finish``
+#: of 03-11 would end it.
+COMPLETE_WITH_ACTUAL_START_CAPPED_AT_DATA_DATE = RefProject(
+    start=date(2026, 3, 2),
+    durations={"B": 5, "C": 2},
+    links=(RefLink("B", "C", "FS", 0),),
+    status_date=date(2026, 3, 11),
+    progress={"B": RefProgress(percent_complete=100.0, actual_start=date(2026, 3, 9))},
+)
+#: #5043 on a data date that is not a working day (Sat 03-14): the cap is the
+#: close of Friday 03-13; an ``actual_start`` after the cap is left uncapped.
+COMPLETE_WITH_ACTUAL_START_CAPPED_AT_A_WEEKEND_DATA_DATE = RefProject(
+    start=date(2026, 3, 2),
+    durations={"B": 5, "C": 2, "D": 3},
+    links=(RefLink("B", "C", "FS", 0),),
+    status_date=date(2026, 3, 14),
+    progress={
+        "B": RefProgress(percent_complete=100.0, actual_start=date(2026, 3, 11)),
+        "D": RefProgress(percent_complete=100.0, actual_start=date(2026, 3, 16)),
+    },
+)
 #: #4332 — a Saturday ``actual_start`` kept verbatim, with a data date the Monday
 #: after: the remaining window opens on the data date.
 SATURDAY_ACTUAL_START = RefProject(
@@ -3039,6 +3062,8 @@ PROGRESS_EXAMPLES = (
     COMPLETE_WITHOUT_ACTUALS_CAPPED_AT_A_WEEKEND_DATA_DATE,
     COMPLETE_MILESTONE_WITHOUT_ACTUALS_CAPPED_AT_DATA_DATE,
     COMPLETE_WITHOUT_ACTUALS_CAPPED_ON_ITS_OWN_CALENDAR,
+    COMPLETE_WITH_ACTUAL_START_CAPPED_AT_DATA_DATE,
+    COMPLETE_WITH_ACTUAL_START_CAPPED_AT_A_WEEKEND_DATA_DATE,
     SATURDAY_ACTUAL_START,
     COMPLETE_WITHOUT_ACTUALS_MID_CHAIN,
     SUNDAY_FINISH_BEHIND_A_MILESTONE,
@@ -3120,6 +3145,37 @@ def test_the_reference_states_the_adr_0132_and_0136_rules() -> None:
     weekend = reference_schedule(COMPLETE_WITHOUT_ACTUALS_CAPPED_AT_A_WEEKEND_DATA_DATE).tasks
     assert weekend["B"].early_finish == date(2026, 3, 13)
     assert weekend["C"].early_start == date(2026, 3, 16)
+
+    # #5043: an actual_start with no actual_finish is capped the same way, keeping
+    # its recorded start, and lands exactly where an actual_finish on the data date
+    # would.
+    started = reference_schedule(COMPLETE_WITH_ACTUAL_START_CAPPED_AT_DATA_DATE).tasks
+    assert (started["B"].early_start, started["B"].early_finish) == (
+        date(2026, 3, 9),
+        date(2026, 3, 11),
+    )
+    assert started["C"].early_start == date(2026, 3, 12)
+    recorded = replace(
+        COMPLETE_WITH_ACTUAL_START_CAPPED_AT_DATA_DATE,
+        progress={
+            "B": RefProgress(
+                percent_complete=100.0,
+                actual_start=date(2026, 3, 9),
+                actual_finish=date(2026, 3, 11),
+            )
+        },
+    )
+    assert reference_schedule(recorded).tasks["C"].early_start == started["C"].early_start
+    weekend = reference_schedule(COMPLETE_WITH_ACTUAL_START_CAPPED_AT_A_WEEKEND_DATA_DATE).tasks
+    assert (weekend["B"].early_start, weekend["B"].early_finish) == (
+        date(2026, 3, 11),
+        date(2026, 3, 13),
+    )
+    assert weekend["C"].early_start == date(2026, 3, 16)
+    assert (weekend["D"].early_start, weekend["D"].early_finish) == (
+        date(2026, 3, 16),
+        date(2026, 3, 18),
+    )
     milestone = reference_schedule(COMPLETE_MILESTONE_WITHOUT_ACTUALS_CAPPED_AT_DATA_DATE).tasks
     assert milestone["M"].early_start == date(2026, 3, 11)
     assert milestone["C"].early_start == date(2026, 3, 11)

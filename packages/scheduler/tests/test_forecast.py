@@ -196,8 +196,10 @@ def test_forecast_is_reproducible_and_monotonic() -> None:
 
 
 def test_saturation_is_reported_for_a_stalled_team() -> None:
+    # The tail horizon would need ~29,500 sprints; the project span caps 80-day
+    # sprints at 4,575, where ~1% of runs have not burned down (#2469).
     f = forecast_velocity_delivery(
-        100.0, [100.0] + [0.0] * 99, sprint_length_days=14, today=TODAY, seed=1, runs=1500
+        1000.0, [1000.0] + [0.0] * 999, sprint_length_days=80, today=TODAY, seed=1, runs=1500
     )
     assert f is not None
     assert f.horizon_saturated is True

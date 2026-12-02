@@ -2680,6 +2680,72 @@ class TestCompletedNoActualsIsPinned:
         assert bare["C"].early_start == recorded["C"].early_start == date(2026, 3, 13)
         assert bare["B"].early_finish == recorded["B"].early_finish
 
+    def test_actual_start_only_never_finishes_after_the_data_date(self) -> None:
+        """A recorded ``actual_start`` with no ``actual_finish`` is capped too.
+
+        B (5d, 100%, started Mon 03-09) would run to Fri 03-13, past the Wed 03-11
+        data date. It keeps its recorded start and finishes on the data date, exactly
+        where an ``actual_finish`` of 03-11 puts it, and so does its successor.
+        """
+
+        def project(**b: object) -> Project:
+            p = make_project(
+                tasks=[
+                    task("B", "B", 5, percent_complete=100.0, actual_start=date(2026, 3, 9), **b),
+                    task("C", "C", 2),
+                ],
+                dependencies=[Dependency("B", "C")],
+            )
+            return dataclasses.replace(p, status_date=date(2026, 3, 11))
+
+        bare = {t.id: t for t in schedule(project()).tasks}
+        assert (bare["B"].early_start, bare["B"].early_finish) == (
+            date(2026, 3, 9),
+            date(2026, 3, 11),
+        )
+        recorded = {t.id: t for t in schedule(project(actual_finish=date(2026, 3, 11))).tasks}
+        assert bare["C"].early_start == recorded["C"].early_start == date(2026, 3, 12)
+        assert bare["B"].early_finish == recorded["B"].early_finish
+        assert bare["B"].scheduled_start == date(2026, 3, 9)
+
+    def test_actual_start_only_cap_edges(self) -> None:
+        """A weekend data date caps at the Friday before; an ``actual_start`` after the
+        cap is left alone (the finish cannot move before the start); a data date at or
+        before the project start caps nothing; a span inside the data date is kept."""
+
+        def b_window(actual_start: date, status_date: date) -> tuple[object, object]:
+            p = make_project(
+                tasks=[task("B", "B", 5, percent_complete=100.0, actual_start=actual_start)]
+            )
+            b = schedule(dataclasses.replace(p, status_date=status_date)).tasks[0]
+            return b.early_start, b.early_finish
+
+        # Sat 03-14 data date: the cap is the close of Fri 03-13.
+        assert b_window(date(2026, 3, 11), date(2026, 3, 14)) == (
+            date(2026, 3, 11),
+            date(2026, 3, 13),
+        )
+        # Started Thu 03-12, after a Wed 03-11 data date: full span, uncapped.
+        assert b_window(date(2026, 3, 12), date(2026, 3, 11)) == (
+            date(2026, 3, 12),
+            date(2026, 3, 18),
+        )
+        # Started on the data date itself: a one-day span ending on it.
+        assert b_window(date(2026, 3, 11), date(2026, 3, 11)) == (
+            date(2026, 3, 11),
+            date(2026, 3, 11),
+        )
+        # A data date before the project start caps nothing.
+        assert b_window(date(2026, 2, 23), date(2026, 3, 1)) == (
+            date(2026, 2, 23),
+            date(2026, 2, 27),
+        )
+        # Finishing by the data date: untouched.
+        assert b_window(date(2026, 3, 2), date(2026, 3, 11)) == (
+            date(2026, 3, 2),
+            date(2026, 3, 6),
+        )
+
     def test_no_actuals_cap_keeps_full_duration_and_ignores_a_sub_start_data_date(
         self,
     ) -> None:

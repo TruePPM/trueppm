@@ -391,13 +391,31 @@ def _completed_forward_contribs(
                 is_binding=not want_finish,
             )
         )
-        contribs.append(
-            DerivationContribution(
-                kind=ContributionKind.ACTUAL_FINISH,
-                imposed_date=task.early_finish,
-                is_binding=want_finish,
+        # The engine caps the full span at the data date but keeps the recorded start,
+        # so a finish short of that span is the data date's doing, not the duration's.
+        # Read off the engine's own placement so the two cannot disagree on the gate.
+        full_finish = _finish_from_start(task.actual_start, task.duration.days, cal)
+        if (
+            status_date is not None
+            and task.early_finish is not None
+            and task.early_finish < full_finish
+        ):
+            contribs.append(
+                DerivationContribution(
+                    kind=ContributionKind.DATA_DATE,
+                    imposed_date=task.early_finish,
+                    calendar_days_added=_days_between(status_date, task.early_finish),
+                    is_binding=want_finish,
+                )
             )
-        )
+        else:
+            contribs.append(
+                DerivationContribution(
+                    kind=ContributionKind.ACTUAL_FINISH,
+                    imposed_date=task.early_finish,
+                    is_binding=want_finish,
+                )
+            )
     else:
         # 100%-complete with no recorded actuals: full duration from the later of the
         # un-floored project start and the SNET — exactly the two terms

@@ -1,0 +1,21 @@
+{
+  "id": "p-progress-completed-actual-start-capped",
+  "name": "Completed work with an actual_start but no actual_finish never finishes after the data date (#5043)",
+  "start_date": "2026-03-02",
+  "status_date": "2026-03-11",
+  "tasks": [
+    {"id": "B", "name": "Done, actual_start only, full span past the data date", "duration": 432000.0, "percent_complete": 100.0, "actual_start": "2026-03-09"},
+    {"id": "C", "name": "Next", "duration": 172800.0},
+    {"id": "D", "name": "Done, actual_start after the data date", "duration": 432000.0, "percent_complete": 100.0, "actual_start": "2026-03-12"},
+    {"id": "E", "name": "Done, actual_start only, inside the data date", "duration": 172800.0, "percent_complete": 100.0, "actual_start": "2026-03-02"}
+  ],
+  "dependencies": [
+    {"predecessor_id": "B", "successor_id": "C", "dep_type": "FS", "lag": 0.0}
+  ],
+  "calendar": {
+    "working_days": 31,
+    "exceptions": [],
+    "hours_per_day": 8.0,
+    "timezone": "UTC"
+  }
+}

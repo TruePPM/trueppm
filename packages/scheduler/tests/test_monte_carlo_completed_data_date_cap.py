@@ -73,3 +73,22 @@ def test_a_data_date_at_or_before_the_project_start_caps_nothing() -> None:
     sub_start = _project(date(2026, 3, 1))
     assert _finish(sub_start) == date(2026, 3, 19)
     assert monte_carlo(sub_start, runs=256, seed=1).p50 >= date(2026, 3, 19)
+
+
+def test_a_recorded_actual_start_is_capped_the_same_way() -> None:
+    """A completed task with an ``actual_start`` but no ``actual_finish`` is capped too.
+
+    B starts Wed 03-11 (recorded) and would run to Tue 03-17 over its full span; it
+    keeps its start and ends on the Thursday data date, so the simulation forecasts
+    exactly like an ``actual_finish`` on the data date.
+    """
+    started = _project(DATA_DATE, actual_start=date(2026, 3, 11))
+    recorded = _project(DATA_DATE, actual_start=date(2026, 3, 11), actual_finish=DATA_DATE)
+    uncapped = _project(None, actual_start=date(2026, 3, 11))
+    b = next(t for t in schedule(started).tasks if t.id == "B")
+    assert (b.early_start, b.early_finish) == (date(2026, 3, 11), DATA_DATE)
+    assert _finish(started) == _finish(recorded) == date(2026, 3, 16)
+    mc = monte_carlo(started, runs=256, seed=1)
+    ref = monte_carlo(recorded, runs=256, seed=1)
+    assert (mc.p50, mc.p80, mc.p95) == (ref.p50, ref.p80, ref.p95)
+    assert mc.p95 < monte_carlo(uncapped, runs=256, seed=1).p95

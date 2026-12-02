@@ -151,7 +151,7 @@ Rules:
   the server reconciles. *Amendment 2026-12-01 (#5045):* the drag preview now mirrors
   the cap for a dragged completed task with no actuals, with the project start threaded
   into the preview engine for the gate; a completed milestone still previews uncapped
-  until the server reconciles (tracked in #5232). (Superseded rule, before #4343: "positioned by its
+  until the server reconciles (tracked in #5232). *Amendment 2026-12-02 (#5043):* a completed task with an `actual_start` but no `actual_finish` is capped the same way, keeping its recorded start: only the finish moves back to the data date (so its span is shorter than its duration, as it would be with an `actual_finish` recorded there), because laying the full duration back from the cap would move a recorded actual. An `actual_start` after the cap is left uncapped. The Python engine, the Monte Carlo pass (which reads the deterministic placement), derive and the Rust/WASM engine apply it; the drag preview needs nothing, since it never moves a task with a recorded actual. (Superseded rule, before #4343: "positioned by its
   FS/SS predecessor constraints, `planned_start`, and project start". The forward pass
   applied it while the backward pass did not, which is the defect #4343 fixed.)
 - **A completed milestone with no actuals stays an instant.** Pinning takes a

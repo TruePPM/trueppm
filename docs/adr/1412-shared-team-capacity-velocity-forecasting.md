@@ -184,3 +184,5 @@ Monte Carlo counterpart and keeps its own bootstrap. API call sites found on 202
   `bundled_templates.py`: carry `sprint_length_days` on templates.
 
 > **Amended 2026-11-28 (#4910):** blocks are now a constant 64 runs drawn sprint-major, so a run's first k sprints are the same draws at any horizon and a what-if that moves the backlog's points shares its draws with the current forecast.
+
+> **Amended 2026-12-02 (#2469):** the capacity no longer stops at `ceil(remaining backlog / mean velocity) * 4 + 10` sprints when the history is lumpy. The horizon is the larger of that and a Bernstein-inequality bound on the sprints after which the backlog has burned down in all but one run in a million (`_velocity_tail_sprints`), plus the ready sprints, under the same two caps. Because blocks are sprint-major (#4910), the longer horizon only appends sprints, so no run that burned down before moves; `velocity_saturated_runs` now counts only runs a hard cap cut off.

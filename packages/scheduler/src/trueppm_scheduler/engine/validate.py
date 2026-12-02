@@ -170,12 +170,14 @@ def _velocity_worst_case_days(
 ) -> int:
     """Upper bound (working days) on a scrum task's velocity-sampled duration.
 
-    Mirrors the ``max_sprints`` clamp of the shared-capacity horizon (ADR-1412; the
-    per-task :func:`_sample_velocity_durations` applies the same clamp) —
-    the sampler never returns a duration above ``max_sprints * sprint_length_days``
-    — so this bound is exact, not heuristic. Used both to size the Monte Carlo
-    working-day index (a sampled completion past the index end would be silently
-    clamped to the last entry, #1067) and to count scrum tasks against
+    Mirrors the ``max_sprints`` clamp of the per-task :func:`_sample_velocity_durations`
+    — that sampler never returns a duration above ``max_sprints * sprint_length_days``
+    — so for it this bound is exact, not heuristic. The shared-capacity horizon
+    (ADR-1412) is sized from the history's spread and can exceed it, so the Monte
+    Carlo index builder (``montecarlo/index.py``) zeroes this term when
+    ``capacity_end`` is set and raises the bound to ``capacity_end`` instead. Used both to
+    size the Monte Carlo working-day index (a sampled completion past the index end
+    would be silently clamped to the last entry, #1067) and to count scrum tasks against
     :data:`MAX_PROJECT_SPAN_DAYS` (the sampler allocates ``runs * max_sprints``
     draws, so an unbounded ``story_points`` is a memory amplification, #1067).
     Returns 0 when the task would not take the velocity path.

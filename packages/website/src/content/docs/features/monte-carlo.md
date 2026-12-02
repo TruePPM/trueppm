@@ -379,9 +379,10 @@ capacity rather than in sprint-sized steps
 When a pull-in uses up the remaining work of a task that has already started, its bands
 can still move further than the days you pulled in.
 
-Do not rely on a bigger pull-in never landing a band later in one case. A task that has
-a three-point estimate and whose story points the what-if reduces to zero falls back to
-the estimate, and a bigger pull-in can land a band later
+From 0.5, a sprint-delivered task whose story points a pull-in reduces to zero will
+stay on the velocity forecast with no sprint work left. It will be forecast at its
+remaining planned duration and will not fall back to its three-point estimate, so a
+pull-in that uses up its points will not land a band later than a smaller one
 ([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)). From 0.5, a what-if that
 changes story points will no longer change the sampled sprint velocities: every run draws
 the same velocity for each sprint whatever the backlog size, so the current and
@@ -939,10 +940,21 @@ run hit the horizon. The project Monte Carlo forecast, and the scheduler library
 `MonteCarloResult`, carry `velocity_saturated_runs`, the number of runs in which an
 open scrum task's velocity draw hit it. A forecast read back from history after its
 cache entry expires does not carry it. When either is false or zero, nothing was truncated and the upper
-percentiles are ordinary estimates. The horizon is
+percentiles are ordinary estimates. The backlog and throughput forecasts' horizon is
 `min(ceil(remaining / mean pace) × 4 + 10, 10,000)` sprints or weeks, and the API and
 the library share that one cap
 ([#2645](https://gitlab.com/trueppm/trueppm/-/issues/2645)).
+
+:::note[Ships in 0.5]
+From 0.5 the project Monte Carlo forecast will not stop at that horizon for a lumpy
+team. Its drawn team capacity will be the larger of that formula and a bound sized
+from the spread of the velocity history, long enough for the backlog to burn down in
+all but about one run in a million, so its slow runs will be sampled rather than
+clamped. Only the 10,000-sprint cap, or the longest span the engine can represent,
+will still cut a run off, and `velocity_saturated_runs` will be non-zero only then
+([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)). The backlog and
+throughput forecasts will keep the fixed horizon above.
+:::
 
 **Read the distribution, not just the percentiles.** The `distribution` field
 contains every simulated finish date. A bimodal distribution — two clusters of
