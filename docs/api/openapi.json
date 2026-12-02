@@ -80682,7 +80682,7 @@
                             "$ref": "#/components/schemas/ProgramRollupProjectRow"
                         },
                         "readOnly": true,
-                        "description": "One contributing project: its own latest forecast (P50 and P80) and the P80's working-day delta against its commitment, its schedule band, and its project manager's latest posted status update. Projects the caller is not a member of carry only their name. Sorted by slip: the largest P80 delta first, then projects with no delta."
+                        "description": "One contributing project: its own latest forecast (P50 and P80) and the P80's working-day delta against its commitment, its schedule band, and its project manager's latest posted status update. Projects the caller is not a member of carry only their name. Sorted by slip (the largest P80 delta first, then projects with no delta) for a caller who may read Baselines; sorted by name for an agent that may not."
                     },
                     "forecast": {
                         "allOf": [
@@ -103180,7 +103180,7 @@
                         "type": "string",
                         "nullable": true,
                         "readOnly": true,
-                        "description": "The member's email address, or null. Returned only to the member themself, to a workspace Admin, and to an Admin of the roster being read (project Admin, program Admin, or team Admin); null for everyone else."
+                        "description": "The lead's email address, or null. Returned only to the lead themself, to a workspace Admin, and to an Admin of the project or program that names them lead; null for everyone else."
                     }
                 },
                 "required": [

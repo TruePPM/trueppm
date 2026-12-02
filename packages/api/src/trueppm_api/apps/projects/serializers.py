@@ -40,7 +40,7 @@ from trueppm_api.apps.access.models import (
     program_role_label,
     project_role_label,
 )
-from trueppm_api.apps.access.serializers import ROSTER_EMAIL_HELP_TEXT, EmailVisibilityMixin
+from trueppm_api.apps.access.serializers import EmailVisibilityMixin
 from trueppm_api.apps.projects.actual_date_rules import (
     ActualDateViolation,
     check_actual_date_bound,
@@ -312,6 +312,13 @@ class StructureRoleConflict(APIException):
     default_code = "structure_role_contradicted"
 
 
+LEAD_EMAIL_HELP_TEXT = (
+    "The lead's email address, or null. Returned only to the lead themself, to a workspace "
+    "Admin, and to an Admin of the project or program that names them lead; null for "
+    "everyone else."
+)
+
+
 class _UserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
     """Compact user payload nested inside Program/Project responses.
 
@@ -324,7 +331,7 @@ class _UserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-
     container it sits in, so it fails closed on its own and the parent opts in.
     """
 
-    email = serializers.SerializerMethodField(help_text=ROSTER_EMAIL_HELP_TEXT)
+    email = serializers.SerializerMethodField(help_text=LEAD_EMAIL_HELP_TEXT)
 
     def get_email(self, obj: Any) -> str | None:
         return None
@@ -4020,7 +4027,8 @@ class ProgramRollupSerializer(serializers.Serializer[dict[str, Any]]):
         read_only=True,
         help_text=(
             METRIC_DEFINITIONS["rollup.project_row"]
-            + " Sorted by slip: the largest P80 delta first, then projects with no delta."
+            + " Sorted by slip (the largest P80 delta first, then projects with no delta) "
+            "for a caller who may read Baselines; sorted by name for an agent that may not."
         ),
     )
     forecast = ProgramRollupKpiEntrySerializer(
