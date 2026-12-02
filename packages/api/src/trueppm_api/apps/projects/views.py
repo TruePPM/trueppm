@@ -3199,14 +3199,28 @@ class ProjectViewSet(
         the settings apply-set that ``PUT`` round-trips. ``effective_base=True``
         resolves the base through the same inheritance chain the engine schedules
         against (own, program, workspace, honoring the workspace lock), which is what
-        a "what does the schedule actually skip" view must show.
+        a "what does the schedule actually skip" view must show. An effective base
+        the workspace supplies is labeled ``workspace``, so a workspace holiday is not
+        attributed to the project; one the program supplies keeps ``project``, as the
+        role enum has no program value.
         """
-        from trueppm_api.apps.projects.calendar_settings import resolve_effective_base_calendar
+        from trueppm_api.apps.projects.calendar_settings import (
+            resolve_calendar_source,
+            resolve_effective_base_calendar,
+        )
+        from trueppm_api.apps.workspace.models import Workspace
 
         applied: list[tuple[ProjectCalendarLayer | None, str, Calendar]] = []
-        base = resolve_effective_base_calendar(project) if effective_base else project.calendar
+        base_role = CalendarRole.PROJECT.value
+        if effective_base:
+            workspace = Workspace.load()
+            base = resolve_effective_base_calendar(project, workspace=workspace)
+            if resolve_calendar_source(project, workspace=workspace) == "workspace":
+                base_role = CalendarRole.WORKSPACE.value
+        else:
+            base = project.calendar
         if base is not None:
-            applied.append((None, CalendarRole.PROJECT.value, base))
+            applied.append((None, base_role, base))
         for layer in project.calendar_layers.all():
             applied.append((layer, layer.role, layer.calendar))
         return applied

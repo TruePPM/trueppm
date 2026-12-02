@@ -498,3 +498,34 @@ def test_preview_workspace_locked_project_ignores_stale_override(
     got = {d["date"]: d["working"] for d in resp.json()["days"]}
     assert got == _engine_working_by_date(project, date(2026, 3, 2), date(2026, 3, 8))
     assert got["2026-03-04"] is True
+
+
+@pytest.mark.django_db
+def test_preview_attributes_an_inherited_base_to_its_scope(
+    member_client: APIClient, project: Project
+) -> None:
+    """A workspace-inherited holiday names the workspace, an own-base one the project."""
+    from trueppm_api.apps.workspace.models import Workspace
+
+    ws_cal = Calendar.objects.create(name="Workspace cal")
+    CalendarException.objects.create(
+        calendar=ws_cal, exc_start=date(2026, 3, 4), exc_end=date(2026, 3, 4), description="Off"
+    )
+    ws = Workspace.load()
+    ws.calendar = ws_cal
+    ws.save()
+    params = {"start": "2026-03-04", "end": "2026-03-04"}
+
+    own_cal = project.calendar
+    CalendarException.objects.create(
+        calendar=own_cal, exc_start=date(2026, 3, 4), exc_end=date(2026, 3, 4), description="Own"
+    )
+    resp = member_client.get(_preview_url(project), params)
+    assert resp.status_code == 200
+    assert [s["role"] for s in resp.json()["days"][0]["sources"]] == ["project"]
+
+    Project.objects.filter(pk=project.pk).update(calendar=None)
+    resp = member_client.get(_preview_url(project), params)
+    assert resp.status_code == 200
+    sources = resp.json()["days"][0]["sources"]
+    assert [(s["role"], s["calendar_id"]) for s in sources] == [("workspace", str(ws_cal.pk))]
