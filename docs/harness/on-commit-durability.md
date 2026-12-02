@@ -47,8 +47,10 @@ the gate to fail on it, and proves the docs-drift check trips on a changed regis
   pending-row locks, and a new path that enqueues twice in one transaction without the
   collector reopens the hole. The accepted residual is the scheduler's own write-back,
   which inserts a pending row while holding task row locks (`scheduling/tasks.py`,
-  `_schedule_backlog_flip_recompute`): a deadlock there aborts one side with
-  `OperationalError`, which is in the task's `_RETRIABLE` set, so the run is retried.
+  `_schedule_backlog_flip_recompute`): a deadlock there raises
+  `OperationalError` in whichever side Postgres picks as the victim. When the worker is
+  chosen, the error is in the task's `_RETRIABLE` set, so the run is retried; a request
+  chosen as the victim fails (a 500) and is not retried, so the client retries.
   No `lock_timeout` is set and the pending-row locks are held to the end of the request
   (#5240).
 * `# on-commit-ok: <reason>` on the line or the comment line above opts one callsite out

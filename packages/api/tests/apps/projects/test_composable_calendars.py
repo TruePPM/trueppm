@@ -501,7 +501,7 @@ def test_preview_workspace_locked_project_ignores_stale_override(
 
 
 @pytest.mark.django_db
-def test_preview_attributes_an_inherited_base_to_its_scope(
+def test_preview_reports_an_inherited_base_under_the_project_role(
     member_client: APIClient, project: Project
 ) -> None:
     """An inherited base blocks the day the engine skips, and still reports ``project``.

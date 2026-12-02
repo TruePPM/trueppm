@@ -131,7 +131,9 @@ def recalc_lock_order(project_ids: Iterable[object]) -> list[str]:
     :func:`collect_recalculates`, which holds every enqueue until the block ends and
     then takes the locks once, in this order. The scheduler's write-back, which
     enqueues while holding task row locks, is the accepted residual: a deadlock
-    there aborts one side, and the Celery task retries it.
+    there can abort either side: Postgres picks the victim. The Celery task retries
+    when the worker is chosen; a web request chosen as the victim fails and the
+    client retries.
     """
     return sorted({str(pid) for pid in project_ids})
 

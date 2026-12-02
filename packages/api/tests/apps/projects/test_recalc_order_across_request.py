@@ -9,6 +9,8 @@ opposite orders and one of them would be aborted by Postgres.
 
 from __future__ import annotations
 
+import uuid
+from contextlib import nullcontext
 from datetime import date
 from typing import Any
 from unittest.mock import patch
@@ -117,4 +119,44 @@ class TestSortedAcrossTheRequest:
         with cm:
             r = client.post(f"/api/v1/projects/{PRED_PID}/restore/")
         assert r.status_code == 200, r.data
+        assert order.seen == SORTED
+
+    def test_bulk_delete_in_the_lower_project(
+        self, client: APIClient, world: dict[str, Any]
+    ) -> None:
+        """A bulk delete cascades the same cross-project edge as a single delete."""
+        cm, order = _recorded()
+        with cm:
+            r = client.post(
+                f"/api/v1/projects/{SUCC_PID}/tasks/bulk/",
+                {"operations": [{"op": "delete", "id": str(world["s1"].pk)}]},
+                format="json",
+            )
+        assert r.status_code in (200, 207), r.data
+        assert r.data["applied"], r.data
+        assert order.seen == SORTED
+
+    def test_sync_upload_delete_in_the_lower_project(
+        self, client: APIClient, world: dict[str, Any]
+    ) -> None:
+        """A synced tombstone cascades the edge, then the view enqueues its own project."""
+        body = {
+            "client_batch_id": str(uuid.uuid4()),
+            "changes": {"tasks": {"created": [], "updated": [], "deleted": [str(world["s1"].pk)]}},
+        }
+        cm, order = _recorded()
+        with (
+            cm,
+            patch(
+                "trueppm_api.apps.sync.throttles.SyncUploadThrottle.allow_request",
+                return_value=True,
+            ),
+            patch(
+                "trueppm_api.apps.sync.throttles.sync_batch_concurrency_slot",
+                return_value=nullcontext(),
+            ),
+        ):
+            r = client.post(f"/api/v1/projects/{SUCC_PID}/sync/", body, format="json")
+        assert r.status_code == 200, r.data
+        assert len(r.data["applied"]["tasks"]["deleted"]) == 1, r.data
         assert order.seen == SORTED
