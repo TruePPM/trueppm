@@ -657,6 +657,7 @@ Then confirm the MR is real and points at the right code:
 ```bash
 glab api "projects/:id/merge_requests/<iid>" \
   | jq -r '"sha=\(.sha) pipeline=\(.head_pipeline.status) closes=\(.description|test("Closes #"))"'
+scripts/mr-pipeline-status.sh <iid>   # head pipeline + any failed allow_failure job (#3952)
 ```
 
 `HEAD == MR sha == pipeline sha`. A worktree is not private — another session can

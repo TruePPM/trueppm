@@ -100,6 +100,15 @@ def _require_strings(**values: object) -> None:
         raise ValidationError(errors)
 
 
+def _require_color_fits(color: str | None) -> None:
+    """Refuse a color longer than its column, which PostgreSQL would answer with a 500."""
+    from trueppm_api.apps.projects.models import RetroBoardItem
+
+    limit = RetroBoardItem._meta.get_field("color").max_length
+    if color and limit and len(color) > limit:
+        raise ValidationError({"color": f"A color cannot exceed {limit} characters."})
+
+
 def create_board_item(
     sprint: Sprint,
     *,
@@ -121,6 +130,7 @@ def create_board_item(
     # The body is raw JSON: a non-string value would reach ``.strip()`` as an
     # AttributeError (500) rather than a 400.
     _require_strings(text=text, color=color, column=column)
+    _require_color_fits(color)
     body = (text or "").strip()
     if not body:
         raise ValidationError({"text": "A sticky cannot be empty."})
@@ -170,6 +180,7 @@ def update_board_item(
     """
     _assert_board_writable(item.retro.sprint)
     _require_strings(text=text, color=color)
+    _require_color_fits(color)
     fields: list[str] = []
     if text is not None:
         body = text.strip()

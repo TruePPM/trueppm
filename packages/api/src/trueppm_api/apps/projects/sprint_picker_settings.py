@@ -34,6 +34,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
+from trueppm_api.apps.projects.program_access import program_of
+
 if TYPE_CHECKING:
     from trueppm_api.apps.projects.models import Program, Project
     from trueppm_api.apps.workspace.models import Workspace
@@ -47,22 +49,13 @@ SPRINT_PICKER_READY_ONLY_FIELD = "sprint_picker_ready_only_default"
 SprintPickerReadyOnlySource = Literal["project", "program", "workspace"]
 
 
-def _program_of(obj: Program | Project) -> Program | None:
-    """The owning program of a project, or None for a program/standalone project."""
-    from trueppm_api.apps.projects.models import Program
-
-    if isinstance(obj, Program):
-        return None
-    return obj.program if obj.program_id else None
-
-
 def _parent_value(obj: Program | Project, *, workspace: Workspace) -> bool:
     """Resolve the default from ``obj``'s parent scope up to the workspace.
 
     A Program's parent is the workspace. A Project's parent is its program (whose
     own override resolves up to the workspace) or, if standalone, the workspace.
     """
-    program = _program_of(obj)
+    program = program_of(obj)
     if program is not None:
         program_override = getattr(program, SPRINT_PICKER_READY_ONLY_FIELD)
         if program_override is not None:
@@ -126,7 +119,7 @@ def resolve_sprint_picker_ready_only_source(
         return "project"
     if isinstance(obj, Program) and getattr(obj, SPRINT_PICKER_READY_ONLY_FIELD) is not None:
         return "program"
-    program = _program_of(obj)
+    program = program_of(obj)
     if program is not None and getattr(program, SPRINT_PICKER_READY_ONLY_FIELD) is not None:
         return "program"
     return "workspace"

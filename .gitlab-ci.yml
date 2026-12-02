@@ -773,7 +773,7 @@ scripts:test:
         - scripts/tests/check-release-images.test.sh
         # Brace-merged: GitLab caps a rules:changes list at 50 entries, and this one sat
         # at exactly 50 before the schema-breaking gate joined it.
-        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh}
+        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh}
         - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh}
         # pre-tool-agent-budget.test.sh also reads the /wave skill and its agent file (#5001).
         - ".claude/{settings.json,skills/wave/SKILL.md,agents/wave-harness-worker.md}"
@@ -827,7 +827,7 @@ scripts:test:
         - scripts/tests/check-release-images.test.sh
         # Brace-merged: GitLab caps a rules:changes list at 50 entries, and this one sat
         # at exactly 50 before the schema-breaking gate joined it.
-        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh}
+        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh}
         - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh}
         # pre-tool-agent-budget.test.sh also reads the /wave skill and its agent file (#5001).
         - ".claude/{settings.json,skills/wave/SKILL.md,agents/wave-harness-worker.md}"
@@ -875,6 +875,7 @@ scripts:test:
     - bash scripts/tests/check-schema-breaking.test.sh
     - bash scripts/tests/pip-floor.test.sh
     - bash scripts/tests/ci-step.test.sh
+    - bash scripts/tests/mr-pipeline-status.test.sh
 
 boundary:check:
   extends: .fast-job
@@ -3658,11 +3659,12 @@ scheduler:mutation:
   # A baseline exists now, so it is gone: the floor is real and the nightly and
   # instrument-change rules are job-level gating.
   #
-  # WHY allow_failure CAME OFF (job-level), given fuzz-deep and api:fuzz keep it.
-  # Their reason does not transfer to the job as a whole. A fuzz finding is
-  # stochastic and open-ended, so redding the shared nightly schedule (Renovate +
-  # SonarCloud) on one trains maintainers to ignore nightly red. A mutation score
-  # crossing a fixed floor is neither: it is one deterministic number, measured
+  # WHY allow_failure CAME OFF (job-level). The case once made for keeping it on
+  # a fuzz job was that a fuzz finding is stochastic and open-ended, so redding
+  # the shared nightly schedule (Renovate + SonarCloud) on one trains maintainers
+  # to ignore nightly red. That case never applied here, and api:fuzz itself now
+  # gates the nightly too (#5093). A mutation score
+  # crossing a fixed floor is not stochastic: it is one deterministic number, measured
   # the same way every night, and a drop means a specific assertion got weaker.
   # The survivor list in the artifact says which. That is a
   # `lint:design-system-v2`-shaped ratchet, and a ratchet nobody can see breach
@@ -3670,7 +3672,7 @@ scheduler:mutation:
   # stay gating for this reason.
   #
   # WHY allow_failure IS PER-RULE, NOT PER-JOB, ON THE MEASURED-CODE MR RULE
-  # (#4147). That rule's `allow_failure: true` is not the fuzz argument above —
+  # (#4147). That rule's `allow_failure: true` is not the stochastic-finding argument above —
   # it is not shielding a shared schedule from a cause the run can't attribute.
   # Here the cause IS the triggering MR: it touched the exact files being
   # measured, so a drop is attributable to that diff, not to drift since the
@@ -3842,9 +3844,9 @@ api:mutation:
   # job-level allow_failure: true. Unlike the scheduler's nightly (which
   # dropped allow_failure once #3215 gave it a real floor to enforce), this
   # job has no floor yet to make redding meaningful, and it shares the nightly
-  # schedule with Renovate/SonarCloud/scheduler:mutation/api:fuzz — the same
-  # "do not train maintainers to ignore nightly red over an open-ended,
-  # unfloored signal" reasoning api:fuzz documents above. Survivors are
+  # schedule with Renovate/SonarCloud/scheduler:mutation/api:fuzz, and
+  # maintainers must not be trained to ignore nightly red over an open-ended,
+  # unfloored signal. Survivors are
   # triaged from the JUnit-adjacent JSON artifact + `mutmut results`, same as
   # the scheduler job; this is not a merge blocker on any MR shape.
   #
@@ -3921,20 +3923,17 @@ api:mutation:
 
 api:fuzz:
   # Nightly OpenAPI contract-fuzzing of the live HTTP API with Schemathesis
-  # (#2121) — the API-surface sibling of scheduler:fuzz-deep. Schedule-only and
-  # non-gating: it runs on the existing nightly pipeline (the workflow rules
-  # admit only the Renovate and SonarCloud schedules, and this piggybacks on
-  # them the same way scheduler:fuzz-deep does) and NEVER blocks an MR. A red run
-  # is a triage signal, not a merge gate — reproduce the failing case as a
-  # deterministic pytest, then fix.
+  # (#2121) — the API-surface sibling of scheduler:fuzz-deep. Schedule-only, so
+  # it runs on the existing nightly pipeline (the workflow rules admit only the
+  # Renovate and SonarCloud schedules, and this piggybacks on them the same way
+  # scheduler:fuzz-deep does) and never blocks an MR. A red run reds that
+  # scheduled pipeline — reproduce the failing case as a deterministic pytest,
+  # then fix.
   #
-  # `allow_failure: true` (#2212) encodes exactly that intent: a fuzz finding must
-  # NOT red the nightly *schedule* pipeline, which is shared with Renovate and
-  # SonarCloud — a red there conflates "the API has a 500" with "a dependency
-  # needs review" and trains maintainers to ignore nightly red. The findings stay
-  # visible via the JUnit report (pipeline Tests tab + a ⚠️ warning on the job)
-  # and the 30-day artifact; a green pipeline is still the correct outcome. The
-  # durable signal (failure -> auto-file/notify) is tracked in #2212.
+  # `allow_failure: true` (#2212) was removed in #5093 once a nightly had run
+  # green with zero errored operations: while it was set, the job failed nearly
+  # every night and nobody read it. Generation is seeded randomly, so a red here
+  # can be a defect older than the last merge; the seed in the SUMMARY replays it.
   #
   # Triage a red run from the Schemathesis SUMMARY at the end of the job log; the
   # server-side tracebacks for its 500s are in the `uvicorn-fuzz.log` artifact
@@ -3965,7 +3964,6 @@ api:fuzz:
   # full 30 examples and 1200/1200 generated bodies are structurally valid, so
   # suppressing costs zero coverage and hides no defect.
   stage: test
-  allow_failure: true
   image: $CI_REGISTRY_IMAGE/ci-integration:$PLAYWRIGHT_BASE_TAG
   needs:
     - job: ci:build-integration-image
@@ -4157,9 +4155,10 @@ perf:load:
   # in-pipeline uvicorn process on shared runner hardware, so absolute numbers are
   # noise — the value is the trend across runs and the loose tripwires in the k6
   # `thresholds`. k6 exits non-zero on a threshold breach, but `allow_failure:
-  # true` (as api:fuzz, #2212) keeps a breach a triage signal, never a merge gate.
+  # true` keeps a breach a triage signal, never a merge gate.
   #
-  # Schedule-only and non-gating: like api:fuzz, it piggybacks on the existing
+  # Schedule-only and non-gating. Like api:fuzz (which does gate its nightly), it
+  # piggybacks on the existing
   # nightly schedules (the workflow rules admit only the Renovate and SonarCloud
   # schedules) and never blocks an MR. A dedicated PERF_SCHEDULED schedule was the
   # original design, but pipeline-schedule variables are disabled for this
@@ -8275,6 +8274,9 @@ registry:release-images:
   # Runs on MRs that touch the check itself so the harness is validated before
   # merge; a green nightly proves nothing if the probe never worked.
   stage: publish
+  # needs: [] -- stage ordering would skip this nightly probe whenever a gating
+  # test-stage job (api:fuzz, #5093) fails; it reads only the registry.
+  needs: []
   image: docker:27@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
   services:
     - docker:27-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
@@ -8317,6 +8319,9 @@ registry:ghcr-release-images:
   # `docker manifest inspect` — the packages are public, and that is also what a
   # self-hoster's `docker compose pull` does.
   stage: publish
+  # needs: [] -- stage ordering would skip this nightly probe whenever a gating
+  # test-stage job (api:fuzz, #5093) fails; it reads only the registry.
+  needs: []
   image: docker:27@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
   services:
     - docker:27-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
@@ -8353,6 +8358,9 @@ registry:chart-resolution:
   # that no diff controls, so it would red an unrelated MR the moment the registry
   # is wrong; the self-test is what proves the gate can still fail (#3194).
   stage: publish
+  # needs: [] -- stage ordering would skip this nightly probe whenever a gating
+  # test-stage job (api:fuzz, #5093) fails; it reads only the registry.
+  needs: []
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $REGISTRY_NIGHTLY == "true"'

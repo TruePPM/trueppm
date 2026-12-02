@@ -135,9 +135,6 @@
     "prCreation": "immediate",
     "labels": ["dependencies", "renovate", "security", "no-changelog"]
   },
-  "docker": {
-    "enabled": true
-  },
   "gitlabci": {
     "enabled": true
   },

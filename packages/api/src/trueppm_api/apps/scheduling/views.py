@@ -18,7 +18,6 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import connection, models, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.decorators import method_decorator
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -131,6 +130,7 @@ from trueppm_api.apps.scheduling.services import (
     resolve_cpm_status_date,
 )
 from trueppm_api.apps.scheduling.telemetry import monte_carlo_span
+from trueppm_api.core.dateparse import parse_date, parse_datetime
 from trueppm_api.workflows.consumers.requeue_failed_task import WORKFLOW_NAME as REQUEUE_WORKFLOW
 from trueppm_api.workflows.services import in_flight_idempotency_keys, start_workflow
 

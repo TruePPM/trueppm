@@ -199,13 +199,12 @@ def _parent_value(
     own override resolves up to the workspace) or, if standalone, the workspace.
     """
     # Local import keeps this module import-safe from migrations.
-    from trueppm_api.apps.projects.models import Program
+    from trueppm_api.apps.projects.program_access import program_of
 
     # A Program's parent is the workspace (no intermediate scope); a Project's
     # parent is its program, if it has one.
-    program: Program | None = None
-    if not isinstance(obj, Program) and obj.program_id:
-        program = obj.program
+    # A program deleted after ``obj`` was loaded resolves as standalone (#5093).
+    program: Program | None = program_of(obj)
 
     if program is not None:
         program_override = getattr(program, field)

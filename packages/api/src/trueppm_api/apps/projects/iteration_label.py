@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.core.extension_providers import (
     guard_single_provider,
     invoke_extension_provider,
@@ -88,7 +89,7 @@ def resolve_effective_iteration_label(
         # Enterprise lock: the workspace term wins regardless of lower overrides.
         return workspace.iteration_label or DEFAULT_ITERATION_LABEL
 
-    program = project.program if project.program_id else None
+    program = program_of(project)
     program_label = program.iteration_label if program else None
     return (
         project.iteration_label

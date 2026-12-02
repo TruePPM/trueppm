@@ -36,6 +36,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
+from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.core.extension_providers import (
     guard_single_provider,
     invoke_extension_provider,
@@ -101,15 +102,6 @@ def calendar_override_locked(workspace: Workspace) -> bool:
     return False
 
 
-def _program_of(obj: Program | Project) -> Program | None:
-    """The owning program of a project, or None for a program/standalone project."""
-    from trueppm_api.apps.projects.models import Program
-
-    if isinstance(obj, Program):
-        return None
-    return obj.program if obj.program_id else None
-
-
 def resolve_effective_base_calendar(
     obj: Program | Project, *, workspace: Workspace | None = None
 ) -> Calendar | None:
@@ -131,7 +123,7 @@ def resolve_effective_base_calendar(
         return workspace.calendar
 
     own = None if isinstance(obj, Program) else obj.calendar
-    program = _program_of(obj)
+    program = program_of(obj)
     program_calendar = program.calendar if program else None
     if own is not None:
         return own
@@ -162,7 +154,7 @@ def resolve_inherited_base_calendar(
 
     if isinstance(obj, Program):
         return workspace.calendar
-    program = _program_of(obj)
+    program = program_of(obj)
     program_calendar = program.calendar if program else None
     return program_calendar or workspace.calendar
 
@@ -187,7 +179,7 @@ def resolve_calendar_source(
     if not locked and isinstance(obj, Program) and obj.calendar_id:
         return "program"
     if not locked:
-        program = _program_of(obj)
+        program = program_of(obj)
         if program and program.calendar_id:
             return "program"
     if workspace.calendar_id:

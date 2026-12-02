@@ -35,6 +35,9 @@ act on the blocker list catch ``ProtectedError`` themselves and return the riche
 found three times — a delete path written against the FKs that existed at the
 time, silently rotting as new ``PROTECT`` FKs landed. It guarantees the next one
 is a 409 rather than a 500 even if nobody remembers to update the view.
+
+Third, text the database cannot store (#5093): a NUL byte, which PostgreSQL
+refuses, or a lone surrogate, which cannot be encoded as UTF-8. Both are 400s.
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ import uuid
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import DataError
 from django.db.models import ProtectedError
 from rest_framework.exceptions import APIException, ErrorDetail, NotFound
 from rest_framework.exceptions import ValidationError as DRFValidationError
@@ -230,6 +234,18 @@ def _attach_refusal(response: Response | None, context: dict[str, Any]) -> Respo
     return response
 
 
+#: psycopg's refusal of a NUL byte in a text value. ``RejectNullBytesMiddleware``
+#: covers the query string; a request *body* read without a serializer (whose
+#: ``CharField`` would reject it) reaches the database and lands here (#5093).
+_NUL_ERROR_MARKER = "cannot contain nul (0x00)"
+_NUL_DETAIL = "Text values must not contain NUL (0x00) characters."
+
+#: ``UnicodeEncodeError.reason`` for a lone surrogate. JSON's ``\\ud800`` escape
+#: decodes to one, and it fails only when the driver encodes it for the database.
+_SURROGATE_REASON = "surrogates not allowed"
+_SURROGATE_DETAIL = "Text values must not contain unpaired surrogate characters."
+
+
 def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     """Map malformed-UUID failures to 404/400 and PROTECT-ed deletes to 409.
 
@@ -239,6 +255,11 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
     """
     if _is_malformed_uuid_error(exc):
         exc = NotFound() if _path_has_malformed_uuid(context) else DRFValidationError()
+    elif isinstance(exc, DataError) and _NUL_ERROR_MARKER in str(exc).lower():
+        # As a DRF exception it also marks the request's transaction for rollback.
+        exc = DRFValidationError({"detail": _NUL_DETAIL})
+    elif isinstance(exc, UnicodeEncodeError) and exc.reason == _SURROGATE_REASON:
+        exc = DRFValidationError({"detail": _SURROGATE_DETAIL})
     elif isinstance(exc, ProtectedError):
         return protected_error_response(
             exc.protected_objects,

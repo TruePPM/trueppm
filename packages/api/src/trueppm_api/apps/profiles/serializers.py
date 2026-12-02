@@ -9,6 +9,7 @@ from rest_framework import serializers
 
 from trueppm_api.apps.profiles.constants import HIDEABLE_VIEW_KEYS
 from trueppm_api.apps.profiles.models import RoleContext, UserProfile
+from trueppm_api.apps.projects.program_access import program_of
 
 #: OpenAPI shape of the deprecated ``hidden_views`` field (ADR-1478 §6.2).
 HIDDEN_VIEWS_DEPRECATED_SCHEMA: dict[str, Any] = {
@@ -223,7 +224,8 @@ class RecentProjectSerializer(serializers.Serializer[Any]):
         return str(visit.project.program_id) if visit.project.program_id else None
 
     def get_program_name(self, visit: Any) -> str | None:
-        return visit.project.program.name if visit.project.program_id else None
+        program = program_of(visit.project)
+        return program.name if program is not None else None
 
 
 class PinnedItemSerializer(serializers.Serializer[Any]):
