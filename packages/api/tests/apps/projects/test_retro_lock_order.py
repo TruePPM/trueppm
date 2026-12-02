@@ -50,6 +50,7 @@ from trueppm_api.apps.projects.models import (
     SprintRetro,
     SprintState,
     Task,
+    _lock_project_sprints,
     cascade_project_children_restore,
     cascade_project_children_soft_delete,
 )
@@ -461,9 +462,16 @@ def test_project_restore_and_carryover_into_a_tombstoned_sprint_do_not_deadlock(
     project, _sprint, _task, item, user = scenario
     target = _planned(project)
     cascade_project_children_soft_delete(project.pk)
+    Project.objects.get(pk=project.pk).soft_delete()
 
     def restore() -> str:
-        cascade_project_children_restore(project.pk)
+        # The order ``ProjectViewSet.restore`` runs: sprints locked, then the project
+        # row (``project.restore()`` draws its cursor), then the cascade. Calling the
+        # cascade alone would not model that path.
+        with transaction.atomic():
+            _lock_project_sprints(project.pk, deleted=True)
+            Project.objects.get(pk=project.pk).restore()
+            cascade_project_children_restore(project.pk)
         return "ok"
 
     results = _hold_and_contend(_carryover_gated_before_project(item, target, user), restore)

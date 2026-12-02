@@ -887,6 +887,77 @@ def test_recreate_rule_after_delete_revives_tombstone(project: Project, template
 
 
 @pytest.mark.django_db(transaction=True)
+def test_revived_rule_does_not_inherit_the_deleted_rules_nullable_fields(
+    project: Project, template: Task
+) -> None:
+    """#5174: nullable columns with no default (``day_of_month``/``end_date``/
+    ``end_count``) are reset, in the response, the row and the sync payload."""
+    sched = User.objects.create_user(username="sched5174c", password="pw")
+    ProjectMembership.objects.create(project=project, user=sched, role=Role.SCHEDULER)
+    client = _client_for(sched)
+    with patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule") as mock_task:
+        mock_task.delay = MagicMock(return_value=MagicMock(id="celery-id"))
+        first = client.post(
+            "/api/v1/recurrence-rules/",
+            {
+                "task": str(template.pk),
+                "frequency": "MONTHLY",
+                "day_of_month": 15,
+                "end_type": "ON_DATE",
+                "end_date": "2099-01-01",
+            },
+            format="json",
+        )
+        assert first.status_code == 201, first.content
+        assert client.delete(f"/api/v1/recurrence-rules/{first.data['id']}/").status_code == 204
+        again = client.post(
+            "/api/v1/recurrence-rules/",
+            {"task": str(template.pk), "frequency": "WEEKLY", "weekdays": 1, "end_type": "NEVER"},
+            format="json",
+        )
+    assert again.status_code == 201, again.content
+    for field in ("day_of_month", "end_date", "end_count"):
+        assert again.data[field] is None, field
+    row = TaskRecurrenceRule.objects.get(task=template)
+    assert (row.day_of_month, row.end_date, row.end_count) == (None, None, None)
+    from trueppm_api.apps.sync.serializers import SyncTaskRecurrenceRuleSerializer
+
+    payload = SyncTaskRecurrenceRuleSerializer(row).data
+    for field in ("day_of_month", "end_date", "end_count"):
+        assert payload[field] is None, field
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_losing_the_unique_index_is_a_400_not_a_500(
+    project: Project, template: Task
+) -> None:
+    """#5174: two creates that both pass the duplicate check collide on the unique index.
+
+    Not forced through a second thread: the request holds row locks a test thread would
+    only deadlock with (as for dependencies, #5172). The rule is committed and the
+    serializer's duplicate check is blinded, so the violation is raised by Postgres.
+    """
+    from trueppm_api.apps.projects.serializers import TaskRecurrenceRuleSerializer
+
+    sched = User.objects.create_user(username="sched5174d", password="pw")
+    ProjectMembership.objects.create(project=project, user=sched, role=Role.SCHEDULER)
+    _make_rule(template, frequency=TaskRecurrenceFrequency.DAILY)
+    with (
+        patch.object(TaskRecurrenceRuleSerializer, "validate_task", lambda self, value: value),
+        patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule") as mock_task,
+    ):
+        mock_task.delay = MagicMock(return_value=MagicMock(id="celery-id"))
+        resp = _client_for(sched).post(
+            "/api/v1/recurrence-rules/",
+            {"task": str(template.pk), "frequency": "DAILY", "end_type": "NEVER"},
+            format="json",
+        )
+    assert resp.status_code == 400, resp.content
+    assert "already has a recurrence rule" in str(resp.json())
+    assert TaskRecurrenceRule.objects.filter(task=template).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
 def test_create_second_live_rule_is_a_400_not_a_500(project: Project, template: Task) -> None:
     """Negative control for #5174: a *live* duplicate is refused, not revived."""
     sched = User.objects.create_user(username="sched5174b", password="pw")

@@ -2607,8 +2607,10 @@ def cascade_project_children_restore(project: Project | uuid.UUID | str) -> None
 
 
 def _cascade_project_children_restore(project_id: uuid.UUID | str) -> None:
-    # Sprints first, as in the delete cascade (#4959): a carryover that read the
-    # project before it was tombstoned can still be in flight against a sprint.
+    # Re-take the sprint locks (a no-op when the caller already holds them, as
+    # ``ProjectViewSet.restore`` does before ``project.restore()`` so the sprint-then-
+    # project order holds there, #4959). A caller that has not touched the project row
+    # yet gets the same order from this call.
     _lock_project_sprints(project_id, deleted=True)
 
     # These bulk .update()s bypass save(), so they draw no delta cursor on their own

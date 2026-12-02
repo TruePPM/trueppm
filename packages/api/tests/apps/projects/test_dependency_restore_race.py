@@ -183,3 +183,44 @@ def test_negative_control_bare_insert_hits_the_index(
     a, b, _tomb, _user = scenario
     res = _race(a, b, lambda: Dependency.objects.create(predecessor=a, successor=b, dep_type="FS"))
     assert isinstance(res["contender"], IntegrityError), res
+
+
+@pytest.mark.django_db(transaction=True)
+def test_structural_undo_restore_skips_an_edge_created_concurrently(
+    scenario: tuple[Task, Task, Dependency, Any],
+) -> None:
+    """The undo's own restore loop (not ``revive_dependency_tombstones``) survives the race.
+
+    The twin is committed and the loop's collision check is blinded, which is the state
+    the loop is in when the twin commits after that check. A true two-thread race is not
+    usable here: ``dep.restore()`` bumps the project row the holder's insert also
+    touches, so the threads deadlock on ``projects_project`` instead of meeting at the
+    index (observed). The violation is still raised by Postgres's partial unique index.
+    Negative control: with the savepoint/``IntegrityError`` handling removed from
+    ``_restore_dependencies`` this fails with the ``IntegrityError``.
+    """
+    from types import SimpleNamespace
+
+    from trueppm_api.apps.projects.structural_operation_services import _restore_dependencies
+
+    a, b, tomb, _user = scenario
+    Dependency.objects.create(predecessor=a, successor=b, dep_type="FS")
+    locked = SimpleNamespace(removed_dependency_ids=[tomb.pk], project_id=a.project_id)
+
+    class _BlindCollisionManager:
+        """Real manager, except the collision lookup (keyed on ``predecessor_id``)."""
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(Dependency.objects, name)
+
+        def filter(self, *args: Any, **kwargs: Any) -> Any:
+            if "predecessor_id" in kwargs:
+                return Dependency.objects.none()
+            return Dependency.objects.filter(*args, **kwargs)
+
+    blind = SimpleNamespace(objects=_BlindCollisionManager())
+    with transaction.atomic():
+        restored, skipped = _restore_dependencies(locked, Task, blind)
+    assert (len(restored), skipped) == (0, 1)
+    assert Dependency.live.filter(predecessor=a, successor=b, dep_type="FS").count() == 1
+    assert Dependency.objects.get(pk=tomb.pk).is_deleted is True

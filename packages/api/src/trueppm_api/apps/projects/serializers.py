@@ -9233,11 +9233,24 @@ class TaskRecurrenceRuleSerializer(serializers.ModelSerializer[TaskRecurrenceRul
         )
         if tombstone is None:
             return super().create(validated_data)
+        # Every request-settable column the body omitted goes back to its default, or
+        # None for a nullable column with no default (``day_of_month``, ``end_date``,
+        # ``end_count``, ``generated_through``): filtering on ``has_default()`` alone
+        # left those carrying the deleted rule's values, which a later PATCH would then
+        # validate against instead of rejecting as missing.
         defaults = {
             f.name: f.get_default()
             for f in TaskRecurrenceRule._meta.concrete_fields
-            if f.has_default()
-            and f.name not in {"id", "is_deleted", "server_version", "sync_seq", "deleted_version"}
+            if f.name
+            not in {
+                "id",
+                "task",
+                "is_deleted",
+                "server_version",
+                "sync_seq",
+                "deleted_version",
+                "deleted_at",
+            }
         }
         for name, value in {**defaults, **validated_data}.items():
             setattr(tombstone, name, value)
