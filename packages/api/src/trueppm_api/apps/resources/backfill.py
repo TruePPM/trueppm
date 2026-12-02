@@ -15,8 +15,17 @@ def link_unlinked_resources_by_email(resource_model: Any, user_model: Any) -> in
     linked only when exactly one account matches case-insensitively: ambiguous and
     unmatched rows stay unlinked rather than guessing between two people.
 
+    A user who already has a linked resource is skipped, and the unlinked duplicate stays
+    unlinked. Cost pricing used to ignore that duplicate for such a person (only loggers
+    with no linked resource fell back to email); linking it would hand the pricer a choice
+    between two resources and could silently move a project's cost to the duplicate's rate
+    on upgrade.
+
     Idempotent: only rows with ``user`` null are considered, so a re-run converges.
     """
+    already_linked = set(
+        resource_model.objects.filter(user__isnull=False).values_list("user_id", flat=True)
+    )
     by_email: dict[str, list[Any]] = defaultdict(list)
     for pk, email in user_model.objects.exclude(email="").values_list("pk", "email"):
         by_email[email.strip().lower()].append(pk)
@@ -25,7 +34,7 @@ def link_unlinked_resources_by_email(resource_model: Any, user_model: Any) -> in
     candidates = resource_model.objects.filter(user__isnull=True).exclude(email="")
     for resource in candidates.only("pk", "email"):
         matches = by_email.get(resource.email.strip().lower(), [])
-        if len(matches) == 1:
+        if len(matches) == 1 and matches[0] not in already_linked:
             resource_model.objects.filter(pk=resource.pk, user__isnull=True).update(
                 user_id=matches[0]
             )

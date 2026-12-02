@@ -424,11 +424,18 @@ The project pull delivers the project's calendar on a second cursor,
 
 - sent when `since = 0`, when the client sends no `calendar_cursor`, when the cursor
   names another calendar (a repointed project), or when the calendar's
-  `server_version` is higher than the cursor's. Every exception write saves the
+  `server_version` is higher than the cursor's. Every exception write through the API saves the
   calendar (ADR-0193), so the version moves with the nested exception set;
 - read before the delta queries and pinned in the pagination token for the paging
   session, for the same reason as `timestamp` (#2568): a mid-drain edit leaves the
   adopted cursor below the edited version, so it is re-sent, never lost.
+
+The issue's third acceptance criterion (`sync_seq <= last_sync_version` for every
+owner of a shared calendar) is superseded by the separate calendar cursor. The
+property it protected, no endless redelivery, is kept by the echoed
+`calendar_cursor`; a client that sends no cursor receives the calendar on every pull.
+A project with no calendar of its own that inherits one from its program or workspace
+is not delivered by the pull; that gap predates this change and is tracked in #5238.
 
 The calendar-link receivers (`pre_save` / `post_save` on `Project`) and
 `Project.from_db`'s loaded-FK capture existed only to allocate a calendar when a

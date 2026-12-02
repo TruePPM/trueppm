@@ -653,7 +653,7 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
 
         Filtered on the calendar's own ``server_version``, not ``sync_seq``: a
         shared calendar draws from no project's sequence (see the class
-        docstring). Every exception write saves the calendar, so the version
+        docstring). Every exception write through the API saves the calendar, so the version
         moves whenever the nested exception set does. A repointed project names a
         different calendar than the cursor and is sent the new one in full.
         """

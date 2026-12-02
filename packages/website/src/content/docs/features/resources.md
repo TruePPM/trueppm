@@ -392,12 +392,13 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
    **Linking a resource to a person.** "Me" on a resource, and the **My Work** list,
    follow the resource's linked user account, never its email address. A resource with
    no linked account is never yours, even when its email equals your sign-in email.
-   On upgrade, a one-time migration links each unlinked resource to the account whose
-   email matches it case-insensitively, but only when exactly one account matches;
-   ambiguous and unmatched rows stay unlinked. The `user` link is not writable through
-   the resources API or the web UI yet (a dedicated action is not built), so an
-   unlinked person's resource stays out of My Work until an operator sets the link
-   directly in the database.
+   From 0.5, a one-time migration will link each unlinked resource to the account
+   whose email matches it case-insensitively, but only when exactly one account
+   matches and that account has no linked resource already; ambiguous, unmatched and
+   already-covered rows stay unlinked. The `user` link is not writable through the
+   resources API or the web UI yet, so until the admin linking action (#5237) ships,
+   the link for a resource created after the upgrade can only be set directly in the
+   database, and that resource stays out of My Work until then.
 2. Maintain the Workspace skill catalog and tag resources with proficiency (in 0.5 this needs the workspace Admin role).
 3. Build per-project rosters with role and capacity overrides.
 4. Assign resources to tasks at fractional capacity.

@@ -91,7 +91,7 @@ A calendar is a workspace-wide library row that several projects can share, so i
 
 - `since` is `0`, or you sent no `calendar_cursor`;
 - your `calendar_cursor` names a different calendar (the project was repointed); or
-- the calendar's `server_version` is higher than the one your cursor names. Adding, editing or removing a calendar exception counts.
+- the calendar's `server_version` is higher than the one your cursor names. Adding, editing or removing a calendar exception through the API counts.
 
 Adopt `calendar_cursor` alongside `timestamp` once the drain completes and send both back on the next pull. `calendar_cursor` is pinned for the session like `timestamp`, so an exception edited mid-drain is sent again on the next pull rather than lost.
 

@@ -55,3 +55,15 @@ def test_already_linked_resource_is_untouched_and_rerun_is_idempotent() -> None:
     free.refresh_from_db()
     assert res.user_id == owner.pk
     assert free.user_id == other.pk
+
+
+def test_user_with_an_existing_linked_resource_is_skipped() -> None:
+    """The unlinked duplicate stays unlinked so cost pricing for that person is unchanged."""
+    user = get_user_model().objects.create_user(username="d", email="d@example.com", password="x")
+    linked = Resource.objects.create(name="Primary", email="other@example.com", user=user)
+    dup = Resource.objects.create(name="Duplicate", email="D@example.com")
+    assert _link() == 0
+    linked.refresh_from_db()
+    dup.refresh_from_db()
+    assert linked.user_id == user.pk
+    assert dup.user_id is None
