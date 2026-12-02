@@ -1447,6 +1447,40 @@ _FORECAST_DEDUP_FIELDS = (
 )
 
 
+def _open_leaf_tightest_float(
+    rows: Iterable[tuple[Any, int | None, Any, float | None]],
+) -> int | None:
+    """Tightest ``total_float`` over the incomplete leaves of a committed set (#5205).
+
+    ``rows`` are ``(wbs_path, total_float, actual_finish, percent_complete)``. This is
+    the #5183 rule that :func:`_rollup_one_summary` applies to a summary row, lifted
+    to the project: the engine pins a completed task to its recorded dates, which
+    yields a zero float that says nothing about the open work, so a plain ``Min``
+    reported "0 days of slack" for every project holding one finished task. Summary
+    rows are skipped because their float is already a rollup of these same leaves.
+
+    An all-complete set reads like a completed leaf: ``0`` when any leaf carries a
+    float, ``None`` when none does (nothing was scheduled). A set whose open leaves
+    carry no float reports ``None``, not the zero of its finished work — NULL and 0
+    are different facts here (``test_cpm_zero_float_writeback``).
+    """
+    materialized = list(rows)
+    parents = {
+        str(path).rsplit(".", 1)[0] for path, *_ in materialized if path and "." in str(path)
+    }
+    leaves = [r for r in materialized if not (r[0] and str(r[0]) in parents)]
+    open_floats: list[int] = []
+    any_open = False
+    for _path, total_float, actual_finish, percent in leaves:
+        if actual_finish is None and (percent or 0) < 100:
+            any_open = True
+            if total_float is not None:
+                open_floats.append(total_float)
+    if any_open:
+        return min(open_floats) if open_floats else None
+    return 0 if any(r[1] is not None for r in leaves) else None
+
+
 def capture_forecast_snapshot(project_id: str | uuid.UUID, trigger: str) -> Any | None:
     """Capture a project-grain ``ProjectForecastSnapshot`` (ADR-0154, #388).
 
@@ -1465,7 +1499,7 @@ def capture_forecast_snapshot(project_id: str | uuid.UUID, trigger: str) -> Any 
     """
     from datetime import timedelta
 
-    from django.db.models import Count, Max, Min, Q
+    from django.db.models import Count, Max, Q
     from django.utils import timezone
 
     from trueppm_api.apps.projects.models import Task, TaskStatus
@@ -1478,8 +1512,9 @@ def capture_forecast_snapshot(project_id: str | uuid.UUID, trigger: str) -> Any 
     from trueppm_api.apps.scheduling.views import mc_latest_read_floor
 
     # One aggregate query for the whole-project schedule shape. cpm_finish is the
-    # latest task finish; total_float_days is the tightest slack across the project
-    # (negative = a constraint is breached).
+    # latest task finish; total_float_days is the tightest slack across the project's
+    # incomplete leaves (negative = a constraint is breached; #5205 — see
+    # _open_leaf_tightest_float for why finished work is left out).
     #
     # The population is Task.committed, NOT Task.objects (#3539). A snapshot must
     # describe the population CPM actually ran on, and every SchedProject
@@ -1509,9 +1544,13 @@ def capture_forecast_snapshot(project_id: str | uuid.UUID, trigger: str) -> Any 
     # finish with a whole-board task count).
     agg = Task.committed.filter(project_id=project_id).aggregate(
         cpm_finish=Max("early_finish"),
-        total_float_days=Min("total_float"),
         task_count=Count("id"),
         completed=Count("id", filter=Q(status=TaskStatus.COMPLETE)),
+    )
+    agg["total_float_days"] = _open_leaf_tightest_float(
+        Task.committed.filter(project_id=project_id).values_list(
+            "wbs_path", "total_float", "actual_finish", "percent_complete"
+        )
     )
 
     latest_mc = (

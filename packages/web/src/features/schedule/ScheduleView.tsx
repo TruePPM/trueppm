@@ -2053,6 +2053,8 @@ export function ScheduleView() {
     ariaLiveRef,
     keyboardModeRef,
     statusDate,
+    // #5045: gates the completed-no-actuals data-date cap, as on the server.
+    projectStart: projectDetail?.start_date ?? null,
     // #4237: the resize preview's pixel→duration conversion needs the
     // project's real weekday mask — same field `useScheduleCommit` already
     // reads for the resize-commit path's working-day count (#2561/#1987).
@@ -2397,6 +2399,7 @@ export function ScheduleView() {
     keyboardModeRef,
     statusDate,
     calendar: previewCalendar,
+    projectStart: projectDetail?.start_date ?? null,
     authoringActive,
     onOpenDatePopover: handleOpenDatePopover,
     // The keyboard path's PATCH (#3141). Shares the pointer path's floor guard and

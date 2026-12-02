@@ -18,7 +18,8 @@
  *     `actual_finish`) is pinned outright — it never moves, not even when it IS
  *     the drag target. One complete by `percent_complete` alone sits at the
  *     later of the project start and its `planned_start`, so a drop (which
- *     lands as `planned_start`) still moves it.
+ *     lands as `planned_start`) still moves it — capped at the data date
+ *     (#4539, mirrored here by #5045), which needs the caller's `projectStart`.
  *  2. **In-progress work contributes only what is left.** The forward pass lays
  *     `remainingDuration` — not the full duration — ahead of the successors,
  *     and floors the task's early start at its recorded `actual_start`.
@@ -476,7 +477,7 @@ function runForwardPassCore(
   tasks: CpmTask[],
   edges: CpmEdge[],
   targetTaskId: string,
-  applyOverride: (target: TaskState | undefined) => void,
+  applyOverride: Override,
   calendar: PreviewCalendar | null | undefined,
 ): {
   results: PreviewTaskResult[];
@@ -499,6 +500,17 @@ function runForwardPassCore(
  * (#2857). `template` is a pristine, milestone-resolved state per task; a run
  * clones it because `relaxForward` mutates the states in place.
  */
+/**
+ * The gesture target's place in the network, handed to an override: its incoming
+ * edges (from fixed anchors, #5193/#5194) and the state map they read from.
+ */
+interface TargetNetwork {
+  preds: CpmEdge[];
+  stateMap: Map<string, TaskState>;
+}
+
+type Override = (target: TaskState | undefined, net: TargetNetwork) => void;
+
 export interface PreparedForwardPass {
   predecessors: Map<string, CpmEdge[]>;
   order: string[];
@@ -544,7 +556,7 @@ export function prepareCpmForwardPass(
 function runPrepared(
   prepared: PreparedForwardPass,
   targetTaskId: string,
-  applyOverride: (target: TaskState | undefined) => void,
+  applyOverride: Override,
 ): {
   results: PreviewTaskResult[];
   worstMilestone: PreviewMilestone | null;
@@ -553,7 +565,10 @@ function runPrepared(
   for (const [id, state] of prepared.template) stateMap.set(id, { ...state });
 
   // --- Override the gesture's target task ---
-  applyOverride(stateMap.get(targetTaskId));
+  applyOverride(stateMap.get(targetTaskId), {
+    preds: prepared.predecessors.get(targetTaskId) ?? [],
+    stateMap,
+  });
 
   // --- Forward pass ---
   relaxForward(prepared.order, stateMap, prepared.predecessors, targetTaskId);
@@ -565,7 +580,7 @@ function runPrepared(
 function runPreparedWithCalendar(
   prepared: PreparedForwardPass,
   targetTaskId: string,
-  applyOverride: (target: TaskState | undefined) => void,
+  applyOverride: Override,
   calendar: PreviewCalendar | null | undefined,
 ) {
   const previous = activeWorkingDay;
@@ -584,11 +599,12 @@ export function runCpmForwardPassPrepared(
   newStartIso: string,
   statusDate?: string | null,
   calendar?: PreviewCalendar | null,
+  projectStart?: string | null,
 ) {
   return runPreparedWithCalendar(
     prepared,
     draggedTaskId,
-    (dragged) => applyDrag(dragged, newStartIso, statusDate),
+    (dragged, net) => applyDrag(dragged, newStartIso, statusDate, net, projectStart),
     calendar,
   );
 }
@@ -612,7 +628,9 @@ export function runCpmResizeForwardPassPrepared(
  * Run the incremental CPM forward pass over the subgraph.
  *
  * The dragged task's earlyStart is overridden with `newStartIso`; all
- * downstream tasks are recalculated in topological order.
+ * downstream tasks are recalculated in topological order. `projectStart` is
+ * the project's `start_date`; it only gates the completed-no-actuals data-date
+ * cap (#4539, #5045), and omitting it skips that cap.
  *
  * Returns per-task results and the most-impacted milestone.
  */
@@ -623,6 +641,7 @@ export function runCpmForwardPass(
   newStartIso: string,
   statusDate?: string | null,
   calendar?: PreviewCalendar | null,
+  projectStart?: string | null,
 ): {
   results: PreviewTaskResult[];
   worstMilestone: PreviewMilestone | null;
@@ -631,7 +650,7 @@ export function runCpmForwardPass(
     tasks,
     edges,
     draggedTaskId,
-    (dragged) => applyDrag(dragged, newStartIso, statusDate),
+    (dragged, net) => applyDrag(dragged, newStartIso, statusDate, net, projectStart),
     calendar,
   );
 }
@@ -738,6 +757,8 @@ function applyDrag(
   dragged: TaskState | undefined,
   newStartIso: string,
   statusDate: string | null | undefined,
+  net: TargetNetwork,
+  projectStart?: string | null,
 ): void {
   if (!dragged || dragged.isPinned) return;
   // An end-of-day milestone "dropped" on its own day has not moved: the drag
@@ -766,14 +787,79 @@ function applyDrag(
     earlyStartMs = dragged.actualStartMs;
   }
 
+  // The drop is a start-no-earlier-than FLOOR, not a placement (#5194): the
+  // server writes it as `planned_start` and still takes `ES = max(network,
+  // planned_start)`, so a drop earlier than the task's own predecessors allow
+  // leaves the task where the network puts it. The predecessors ride in as
+  // fixed anchors (`buildSubgraph`), final before this runs. Completed work is
+  // out of the network (ADR-0136, #4343): no predecessor moves it.
+  if (!dragged.isComplete && net.preds.some((e) => net.stateMap.has(e.sourceId))) {
+    if (dragged.instantMs !== null) {
+      // A milestone is placed as an instant by the same rule the pass uses for
+      // every other milestone, with the (floored) drop offered as its SNET.
+      dragged.plannedStartMs = earlyStartMs;
+      placeMilestone(dragged, net.preds, net.stateMap);
+      return;
+    }
+    const networkMs = latestConstraint(net.preds, net.stateMap, dragged);
+    if (networkMs > earlyStartMs) earlyStartMs = networkMs;
+  }
+
+  const cappedStartMs = completedNoActualsCap(dragged, earlyStartMs, statusDate, projectStart);
+  if (cappedStartMs !== null) {
+    // The SNET yields to the cap (a completed task cannot still be waiting to
+    // start), so the span floor is the capped start, not the drop.
+    setEarlyWindow(dragged, cappedStartMs, cappedStartMs);
+    return;
+  }
+
   // The drop replaces this task's planned_start, so the span floor is the drop
   // itself — not the stale span the task arrived with.
-  setEarlyWindow(dragged, earlyStartMs, plannedStartMs);
+  // The server lays a task out from max(project start, SNET) (`forward.py`), so a
+  // completed task dropped before the project start previews at the project
+  // start, not at the drop. Scoped to the completed task the cap covers (#5045).
+  if (dragged.isComplete && dragged.instantMs === null && projectStart) {
+    earlyStartMs = Math.max(earlyStartMs, nextWorkingDay(toMs(projectStart)));
+  }
+  setEarlyWindow(dragged, earlyStartMs, Math.max(plannedStartMs, earlyStartMs));
   if (dragged.instantMs !== null) {
     // A dropped milestone is held by its new SNET: the start of that day.
     dragged.instantMs = earlyStartMs;
     dragged.startDisplay = true;
   }
+}
+
+/**
+ * The data-date cap on a completed task with no recorded actuals (#4539),
+ * mirrored from `_pinned_placement` in `trueppm_scheduler/engine/forward.py`
+ * (#5045): when its full-duration span laid out from `startMs` would finish after
+ * the data date, it is laid back to finish on the data date (the working day
+ * before it when that is not a working day), keeping its full duration. Work
+ * that is complete finished by the data date. The gate is the server's
+ * `_floor_above_start`: a data date that snaps to at or before the project start
+ * caps nothing. Returns the capped start, or null when the cap does not apply.
+ *
+ * Only a task this preview re-places can need it — every other completed task
+ * keeps the dates the server already capped. A completed milestone is left out:
+ * the server reads its instant through the separate closed-milestone rules
+ * (#4433), which this preview does not model, so it previews uncapped until the
+ * server reconciles (TODO(#5232)).
+ */
+function completedNoActualsCap(
+  task: TaskState,
+  startMs: number,
+  statusDate: string | null | undefined,
+  projectStart: string | null | undefined,
+): number | null {
+  if (!task.isComplete || task.isPinned || task.instantMs !== null) return null;
+  if (!statusDate || !projectStart) return null;
+  const statusMs = toMs(statusDate);
+  const startBaseMs = nextWorkingDay(toMs(projectStart));
+  if (nextWorkingDay(statusMs) <= startBaseMs) return null;
+  // The server lays the span out from max(project start, SNET) before capping it.
+  const laidOutMs = Math.max(startMs, startBaseMs);
+  if (finishFromStart(laidOutMs, task.durationDays) <= statusMs) return null;
+  return startFromFinish(prevWorkingDay(statusMs), task.durationDays);
 }
 
 /**

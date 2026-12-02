@@ -332,6 +332,10 @@ Releasing a drag or a resize opens a **Confirm / Cancel** popover. Under the tas
 The cascade line lands in 0.5. In 0.4 the popover states only the dragged task's own change.
 :::
 
+### Dropping a task earlier than its predecessors allow
+
+The date you drop a task on is saved as its **start-no-earlier-than** date, not as a fixed start. The server still waits for the task's predecessors, so a task dropped earlier than they allow stays where the network puts it, and nothing downstream moves. The drag preview shows the same result: the preview bar stops at the earliest start its predecessors allow, although the drag shadow still follows the pointer further left. After you release, the pending bar and the confirmation popover show that held start (for a milestone too), and confirming saves the date you dropped on, so the task can move earlier toward it later if its predecessors do. A task that already sits at the earliest start it can take does not move when you drop it earlier: no confirmation opens, nothing is saved, and a notice says it cannot start before its current date. If you release before the preview has caught up with the pointer (a very fast release), the confirmation shows the date you dropped on instead of the held start; confirming saves the same date either way, and the server still decides where the task lands. A completed task is the exception: its predecessors no longer hold it. A completed task with recorded actual dates is pinned and does not move, and one with no actual dates moves to the date you drop it on, but not past the project's data date.
+
 ### Resizing a task, and why the bar sometimes doesn't move
 
 Dragging a task bar's **right edge** changes its **duration**, and duration is counted in **working days** taken from the project's [working calendar](/features/calendars/) — not in calendar days. A task's finish date always lands on a working day, because a day the calendar excludes is not a day the task can occupy.

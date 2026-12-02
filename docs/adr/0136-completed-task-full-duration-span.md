@@ -148,7 +148,10 @@ Rules:
   project start caps nothing. The Python engine, the Monte Carlo index and the Rust/WASM
   engine all apply it; the in-browser drag preview does not yet mirror it, so a
   100%-complete task with no actuals dropped past the data date previews uncapped until
-  the server reconciles. (Superseded rule, before #4343: "positioned by its
+  the server reconciles. *Amendment 2026-12-01 (#5045):* the drag preview now mirrors
+  the cap for a dragged completed task with no actuals, with the project start threaded
+  into the preview engine for the gate; a completed milestone still previews uncapped
+  until the server reconciles (tracked in #5232). (Superseded rule, before #4343: "positioned by its
   FS/SS predecessor constraints, `planned_start`, and project start". The forward pass
   applied it while the backward pass did not, which is the defect #4343 fixed.)
 - **A completed milestone with no actuals stays an instant.** Pinning takes a

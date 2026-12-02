@@ -142,6 +142,54 @@ class TestCapture:
         assert snap.task_count == 2
         assert snap.completed_task_count == 1
 
+    def test_float_ignores_completed_tasks(self, project: Project) -> None:
+        """A finished task's pinned zero float does not become the project's slack (#5205)."""
+        Task.objects.create(
+            project=project,
+            name="Done",
+            duration=5,
+            early_finish=date(2026, 3, 1),
+            total_float=0,
+            percent_complete=100,
+            actual_finish=date(2026, 3, 1),
+            status=TaskStatus.COMPLETE,
+        )
+        Task.objects.create(
+            project=project,
+            name="Open",
+            duration=5,
+            early_finish=date(2026, 6, 30),
+            total_float=8,
+            status=TaskStatus.NOT_STARTED,
+        )
+        snap = capture_forecast_snapshot(project.pk, ForecastSnapshotTrigger.RECOMPUTE)
+        assert snap is not None
+        assert snap.total_float_days == 8
+
+    def test_float_ignores_summary_rows(self, project: Project) -> None:
+        """A summary row's float is a rollup of its leaves, not a second reading."""
+        Task.objects.create(project=project, name="Phase", duration=0, wbs_path="1", total_float=0)
+        Task.objects.create(project=project, name="Leaf", duration=5, wbs_path="1.1", total_float=6)
+        snap = capture_forecast_snapshot(project.pk, ForecastSnapshotTrigger.RECOMPUTE)
+        assert snap is not None
+        assert snap.total_float_days == 6
+
+    def test_all_complete_float_is_zero(self, project: Project) -> None:
+        """An all-complete project reads like a completed leaf: zero float."""
+        Task.objects.create(
+            project=project,
+            name="Done",
+            duration=5,
+            early_finish=date(2026, 3, 1),
+            total_float=0,
+            percent_complete=100,
+            actual_finish=date(2026, 3, 1),
+            status=TaskStatus.COMPLETE,
+        )
+        snap = capture_forecast_snapshot(project.pk, ForecastSnapshotTrigger.RECOMPUTE)
+        assert snap is not None
+        assert snap.total_float_days == 0
+
     def test_no_monte_carlo_leaves_mc_fields_null(self, project: Project) -> None:
         Task.objects.create(project=project, name="A", duration=5, early_finish=date(2026, 3, 1))
         snap = capture_forecast_snapshot(project.pk, ForecastSnapshotTrigger.RECOMPUTE)

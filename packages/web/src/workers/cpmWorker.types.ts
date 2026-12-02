@@ -144,6 +144,12 @@ export interface DragStartMessage {
    * steps on the server's default Mon–Fri week.
    */
   calendar?: PreviewCalendar | null;
+  /**
+   * The project's `start_date`. Gates the completed-no-actuals data-date cap
+   * (#4539, #5045) the way the server's `_floor_above_start` does; null/absent
+   * skips that cap.
+   */
+  projectStart?: string | null;
 }
 
 /**
@@ -187,6 +193,8 @@ export interface RecalcMessage {
   statusDate?: string | null;
   /** See {@link DragStartMessage.calendar}. */
   calendar?: PreviewCalendar | null;
+  /** See {@link DragStartMessage.projectStart}. */
+  projectStart?: string | null;
 }
 
 /**
@@ -295,4 +303,22 @@ export interface ResultMessage {
   movedCount?: number;
   /** Latest `earlyFinish` across the whole uncapped subgraph, ISO. */
   maxFinish?: string | null;
+  /**
+   * The gesture's own task's previewed span start, read off the uncapped results:
+   * the preview's held start, floored by its predecessors, the data date, its
+   * `actual_start`, the completed-task cap and the project start, so a drop
+   * earlier than the network allows reports the held start, not the drop (#5194).
+   * For an in-progress task this span start is not where the server lays the
+   * task (#4896), so it is a preview value, not the server's answer.
+   */
+  draggedStart?: string | null;
+  /** For a dragged milestone, whether that held instant sits at the end of its day. */
+  draggedAtDayEnd?: boolean;
+  /**
+   * The drop this result answers — the `newStartIso` of the DRAG_MOVE / RECALC it
+   * was computed for; null for a resize. RESULTs arrive asynchronously, so the
+   * last one to arrive need not be the one for the final drop: a consumer reading
+   * `draggedStart` must check that this matches the drop it is acting on (#5194).
+   */
+  forStartIso?: string | null;
 }

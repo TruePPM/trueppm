@@ -44,6 +44,12 @@ export interface SchedulePrintRow {
   finish: string | null;
   /** 0–100. */
   pctComplete: number;
+  /**
+   * The task has a recorded actual finish. The engine counts such a task complete
+   * whatever its percent says (`_is_complete`), so {@link isRowFinished} reads it
+   * beside `pctComplete`. Optional: absent reads as no actual finish.
+   */
+  hasActualFinish?: boolean;
   isCritical: boolean;
   /**
    * True when the task is behind schedule (negative float, a 'behind'/'at_risk' SPI
@@ -62,6 +68,20 @@ export interface SchedulePrintRow {
   milestoneAtDayEnd?: boolean;
   /** Met/pending for milestone rows; null for non-milestones. */
   milestoneMet: boolean | null;
+}
+
+/**
+ * Whether a row is finished work, by the server's rule (`_open_leaf_tightest_float`,
+ * #5183): a recorded actual finish OR 100% complete. The write path normally keeps
+ * the two together (a finish needs REVIEW/COMPLETE, which forces 100%), but an
+ * imported or pre-gate task can carry an actual finish below 100%, and the engine
+ * pins it as complete all the same — so its zero float must not read as the plan's
+ * tightest slack.
+ */
+export function isRowFinished(
+  row: Pick<SchedulePrintRow, 'pctComplete' | 'hasActualFinish'>,
+): boolean {
+  return row.pctComplete >= 100 || row.hasActualFinish === true;
 }
 
 export interface SchedulePrintLink {
@@ -281,7 +301,8 @@ function riskBandFor(task: Task): SchedulePrintRiskBand {
  * color, because red already means critical (ADR-0277). Dates compare as
  * YYYY-MM-DD strings (a stored time component can't drift a same-day boundary).
  *
- * - Task: `finish < dataDate` AND `pctComplete < 100`.
+ * - Task: `finish < dataDate` AND not finished ({@link isRowFinished}: under 100%
+ *   with no recorded actual finish — a task with an actual finish is done).
  * - Milestone: pending (not met) AND its date has passed.
  *
  * Returns false when there is no data date (no "now" to be past), so an export
@@ -294,7 +315,7 @@ export function isRowOverdue(row: SchedulePrintRow, dataDate: string | null | un
     const on = (row.finish ?? row.start)?.slice(0, 10);
     return !row.milestoneMet && on != null && on < dd;
   }
-  return row.finish != null && row.pctComplete < 100 && row.finish.slice(0, 10) < dd;
+  return row.finish != null && !isRowFinished(row) && row.finish.slice(0, 10) < dd;
 }
 
 function toPrintRow(task: Task): SchedulePrintRow {
@@ -317,13 +338,17 @@ function toPrintRow(task: Task): SchedulePrintRow {
     start: task.start || null,
     finish: task.finish || null,
     pctComplete: task.progress,
+    hasActualFinish: !!task.actualFinish,
     isCritical: task.isCritical,
     isBehind: isTaskBehind(task),
     totalFloat: task.totalFloat ?? null,
     riskBand: riskBandFor(task),
     isMilestone: task.isMilestone,
     milestoneAtDayEnd: task.isMilestone && !!task.milestoneAtDayEnd,
-    milestoneMet: task.isMilestone ? task.isComplete || task.progress >= 100 : null,
+    // Met by the same rule as `isRowFinished`: an actual finish is delivery at any percent.
+    milestoneMet: task.isMilestone
+      ? task.isComplete || task.progress >= 100 || !!task.actualFinish
+      : null,
   };
 }
 
@@ -487,9 +512,15 @@ function buildKpis(
   // vocabulary beside the server's own (`total_float <= 5`, ADR-0088), owned by
   // nobody and disagreeing with it silently. Phases are excluded because a
   // summary row's float is its children's, so including them double-reports the
-  // tightest leaf under a name the reader cannot act on.
+  // tightest leaf under a name the reader cannot act on. Completed rows are
+  // excluded too, by the server's summary-rollup rule (#5183): the engine pins a
+  // finished task to its recorded dates, so its zero float says nothing about
+  // the open work and would read as "no slack anywhere" once one task is done.
+  // An all-complete plan therefore has no off-path float to report (see `sub`).
   const offPathFloats = rows
-    .filter((r) => !r.isCritical && r.kind !== 'phase' && r.totalFloat !== null)
+    .filter(
+      (r) => !r.isCritical && r.kind !== 'phase' && !isRowFinished(r) && r.totalFloat !== null,
+    )
     .map((r) => r.totalFloat as number);
   const tightestOffPath = offPathFloats.length ? Math.min(...offPathFloats) : null;
 
@@ -497,7 +528,7 @@ function buildKpis(
   // them avoids double-counting).
   const leaves = rows.filter((r) => r.kind !== 'phase');
   const total = leaves.length;
-  const done = leaves.filter((r) => r.pctComplete >= 100).length;
+  const done = leaves.filter(isRowFinished).length;
   const meanPct = total ? Math.round(leaves.reduce((s, r) => s + r.pctComplete, 0) / total) : 0;
 
   // Milestones.
@@ -538,7 +569,9 @@ function buildKpis(
         tightestOffPath === null
           ? rows.some((r) => r.isCritical)
             ? 'every row is critical'
-            : null
+            : total > 0 && done === total
+              ? 'all work is complete'
+              : null
           : `tightest of ${offPathFloats.length} off the critical path`,
     },
   };

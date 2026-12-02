@@ -419,6 +419,23 @@ describe('useDragCpm', () => {
       );
     });
 
+    it('ships the project start with DRAG_START for the data-date cap (#5045)', () => {
+      const engine = new ControllableEngine();
+      renderHook(() =>
+        useDragCpm({
+          engine,
+          tasks: TASKS,
+          links: LINKS,
+          ariaLiveRef: makeAriaRef(),
+          projectStart: '2025-01-06',
+        }),
+      );
+      void act(() => engine.emit('drag-task', { id: 't1' }));
+      expect(workerMock.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'DRAG_START', projectStart: '2025-01-06' }),
+      );
+    });
+
     it('sends null when the project detail carries no calendar', () => {
       const engine = new ControllableEngine();
       renderCpm(engine);
@@ -767,5 +784,57 @@ describe('anchors in the subgraph (#5193)', () => {
     });
     // Anchor B (finish 03-31) holds the project end, so the delta is 0.
     expect(useDragStore.getState().cascade?.finishDeltaDays).toBe(0);
+  });
+});
+
+describe('held drop reaches the cascade with the drop it answers (#5194)', () => {
+  it('copies draggedStart, its day-end reading and its drop identity off the RESULT', () => {
+    useDragStore.setState(INITIAL_STORE);
+    const engine = new ControllableEngine();
+    renderCpm(engine);
+    void act(() => engine.emit('drag-task', { id: 't1' }));
+    void act(() => engine.emit('drag-task-move', { id: 't1', left: 0 }));
+    void act(() => {
+      workerMock.simulateResult({
+        type: 'RESULT',
+        seq: 1,
+        draggedTaskId: 't1',
+        results: [],
+        worstMilestone: null,
+        overflowCount: 0,
+        movedCount: 0,
+        maxFinish: null,
+        draggedStart: '2025-01-13',
+        draggedAtDayEnd: true,
+        forStartIso: '2025-01-08',
+      });
+    });
+    expect(useDragStore.getState().cascade).toMatchObject({
+      taskId: 't1',
+      draggedStart: '2025-01-13',
+      draggedAtDayEnd: true,
+      draggedStartFor: '2025-01-08',
+    });
+  });
+
+  it('records no drop identity when an older worker build omits it', () => {
+    useDragStore.setState(INITIAL_STORE);
+    const engine = new ControllableEngine();
+    renderCpm(engine);
+    void act(() => engine.emit('drag-task', { id: 't1' }));
+    void act(() => engine.emit('drag-task-move', { id: 't1', left: 0 }));
+    void act(() => {
+      workerMock.simulateResult({
+        type: 'RESULT',
+        seq: 1,
+        draggedTaskId: 't1',
+        results: [],
+        worstMilestone: null,
+        overflowCount: 0,
+        movedCount: 0,
+        draggedStart: '2025-01-13',
+      });
+    });
+    expect(useDragStore.getState().cascade?.draggedStartFor).toBeNull();
   });
 });

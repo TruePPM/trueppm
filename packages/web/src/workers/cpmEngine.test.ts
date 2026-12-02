@@ -67,6 +67,140 @@ describe('runCpmForwardPass — external join predecessor (#5193)', () => {
   });
 });
 
+describe('runCpmForwardPass — a drop is a floor, not a placement (#5194)', () => {
+  // P (Mon 6 – Fri 10 Jan 2025, 5d) feeds A (3d), which feeds C (2d). P is a
+  // fixed input, as `buildSubgraph` now ships the drag root's predecessors. The
+  // server writes the drop as `planned_start` and takes ES = max(network, SNET),
+  // so dropping A earlier than P allows leaves A where the network puts it.
+  const P = { ...task('P', '2025-01-06', '2025-01-10'), fixedInput: true };
+  const start = (results: { taskId: string; earlyStart: string }[], id: string) =>
+    results.find((r) => r.taskId === id)?.earlyStart;
+
+  it('holds an earlier FS drop at the predecessor floor, and carries nothing downstream', () => {
+    const tasks = [P, task('A', '2025-01-13', '2025-01-15'), task('C', '2025-01-16', '2025-01-17')];
+    const edges = [edge('P', 'A'), edge('A', 'C')];
+    const { results } = runCpmForwardPass(tasks, edges, 'A', '2025-01-08');
+    expect(start(results, 'A')).toBe('2025-01-13');
+    expect(start(results, 'C')).toBe('2025-01-16');
+    expect(results.some((r) => r.taskId === 'P')).toBe(false);
+  });
+
+  it('counts an FS lag in calendar days, snapped forward, as the floor', () => {
+    // Day after Fri 10 + 3 calendar days = Tue 14.
+    const tasks = [P, task('A', '2025-01-14', '2025-01-16')];
+    const { results } = runCpmForwardPass(tasks, [edge('P', 'A', 'FS', 3)], 'A', '2025-01-06');
+    expect(start(results, 'A')).toBe('2025-01-14');
+  });
+
+  it('holds an earlier SS drop at the predecessor start plus lag', () => {
+    const tasks = [P, task('A', '2025-01-07', '2025-01-09')];
+    const { results } = runCpmForwardPass(tasks, [edge('P', 'A', 'SS', 1)], 'A', '2025-01-02');
+    expect(start(results, 'A')).toBe('2025-01-07');
+  });
+
+  it('holds an earlier FF drop so the finish is not before the predecessor finish', () => {
+    // A (3d) may not finish before Fri 10 → starts no earlier than Wed 8.
+    const tasks = [P, task('A', '2025-01-08', '2025-01-10')];
+    const { results } = runCpmForwardPass(tasks, [edge('P', 'A', 'FF')], 'A', '2025-01-02');
+    expect(start(results, 'A')).toBe('2025-01-08');
+  });
+
+  it('places a drop later than the network at the drop', () => {
+    const tasks = [P, task('A', '2025-01-13', '2025-01-15'), task('C', '2025-01-16', '2025-01-17')];
+    const edges = [edge('P', 'A'), edge('A', 'C')];
+    const { results } = runCpmForwardPass(tasks, edges, 'A', '2025-01-20');
+    expect(start(results, 'A')).toBe('2025-01-20');
+    expect(start(results, 'C')).toBe('2025-01-23');
+  });
+
+  it('does not floor a completed task at its predecessors (ADR-0136)', () => {
+    const tasks = [P, task('A', '2025-01-13', '2025-01-15', { isComplete: true })];
+    const { results } = runCpmForwardPass(tasks, [edge('P', 'A')], 'A', '2025-01-08');
+    expect(start(results, 'A')).toBe('2025-01-08');
+  });
+
+  it('holds an earlier milestone drop behind its FS predecessor', () => {
+    const tasks = [
+      P,
+      task('M', '2025-01-10', '2025-01-10', { durationDays: 0, isMilestone: true }),
+    ];
+    const { results } = runCpmForwardPass(tasks, [edge('P', 'M')], 'M', '2025-01-07');
+    const m = results.find((r) => r.taskId === 'M');
+    expect(m?.earlyStart).toBe('2025-01-10');
+  });
+});
+
+describe('runCpmForwardPass — completed-no-actuals data-date cap (#4539, #5045)', () => {
+  // A (3d) is complete by percent alone, so a drop moves it (it lands as
+  // planned_start). Data date Wed 15 Jan 2025, project start Mon 6 Jan.
+  const A = () => task('A', '2025-01-08', '2025-01-10', { isComplete: true });
+  const run = (drop: string, statusDate: string | null, projectStart: string | null) => {
+    const { results } = runCpmForwardPass([A()], [], 'A', drop, statusDate, null, projectStart);
+    return results.find((r) => r.taskId === 'A');
+  };
+
+  it('lays a drop past the data date back to finish on it, keeping the full duration', () => {
+    // Laid out from Mon 20 the span ends Wed 22 > Wed 15 → finish Wed 15, start Mon 13.
+    const a = run('2025-01-20', '2025-01-15', '2025-01-06');
+    expect(a?.earlyStart).toBe('2025-01-13');
+    expect(a?.earlyFinish).toBe('2025-01-15');
+  });
+
+  it('finishes on the working day before a weekend data date', () => {
+    // Data date Sat 18 → finish Fri 17, start Wed 15.
+    const a = run('2025-01-27', '2025-01-18', '2025-01-06');
+    expect(a?.earlyFinish).toBe('2025-01-17');
+    expect(a?.earlyStart).toBe('2025-01-15');
+  });
+
+  it('leaves a span that finishes by the data date where it was dropped', () => {
+    const a = run('2025-01-09', '2025-01-15', '2025-01-06');
+    expect(a?.earlyStart).toBe('2025-01-09');
+    expect(a?.earlyFinish).toBe('2025-01-13');
+  });
+
+  it('caps nothing when the data date is at or before the project start', () => {
+    const a = run('2025-01-20', '2025-01-04', '2025-01-06');
+    expect(a?.earlyStart).toBe('2025-01-20');
+  });
+
+  it('previews a drop before the project start at the project start, as the server lays it out', () => {
+    const a = run('2024-12-30', '2025-01-15', '2025-01-06');
+    expect(a?.earlyStart).toBe('2025-01-06');
+    expect(a?.earlyFinish).toBe('2025-01-08');
+  });
+
+  it('caps nothing without a project start, which the gate needs', () => {
+    expect(run('2025-01-20', '2025-01-15', null)?.earlyStart).toBe('2025-01-20');
+  });
+
+  it('never caps an incomplete task (it is floored at the data date instead)', () => {
+    const { results } = runCpmForwardPass(
+      [task('B', '2025-01-08', '2025-01-10')],
+      [],
+      'B',
+      '2025-01-20',
+      '2025-01-15',
+      null,
+      '2025-01-06',
+    );
+    expect(results.find((r) => r.taskId === 'B')?.earlyStart).toBe('2025-01-20');
+  });
+
+  it('applies the same cap on the prepared (resident drag) path', () => {
+    const prepared = prepareCpmForwardPass([A()], []);
+    const { results } = runCpmForwardPassPrepared(
+      prepared,
+      'A',
+      '2025-01-20',
+      '2025-01-15',
+      null,
+      '2025-01-06',
+    );
+    expect(results.find((r) => r.taskId === 'A')?.earlyStart).toBe('2025-01-13');
+  });
+});
+
 describe('runCpmForwardPass', () => {
   it('moves a single task to the new start with correct finish', () => {
     const tasks: CpmTask[] = [task('A', '2025-01-06', '2025-01-10')]; // 5 days

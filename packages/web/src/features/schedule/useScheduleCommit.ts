@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useRescheduleTask } from '@/hooks/useTaskMutations';
 import { useUpdateProject } from '@/hooks/useProjectMutations';
 import { useScheduleStore } from '@/stores/scheduleStore';
+import { useDragStore } from '@/stores/dragStore';
 import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
 import { isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
 import { isDemoReadOnlySync } from '@/hooks/useDemoMode';
@@ -10,7 +11,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, dragDropStartIso, leftToDate } from './engine';
 import { CHART_HEADER_HEIGHT, ROW_HEIGHT } from './scheduleConstants';
-import type { Task, ApiSprint } from '@/types';
+import type { Task, ApiSprint, DragCascadeSummary } from '@/types';
 import type { CommitAction } from './ScheduleCommitPopover';
 import {
   countWorkingDaysInclusive,
@@ -53,6 +54,14 @@ export interface ScheduleCommitState {
   originalStart: string;
   originalFinish: string;
   originalDuration: number;
+  /**
+   * The date Confirm PATCHes as `planned_start` (start-no-earlier-than) on a
+   * reschedule: the raw drop, snapped to a working day. It differs from
+   * `newStart` when the preview held the drop at its predecessors' floor — the
+   * bar and popover show the held start, the write keeps the date the user chose
+   * so the task can later pull in toward it (#5194). Equals `newStart` on a resize.
+   */
+  plannedStart: string;
   /** New computed state — applied to the engine for visual preview. */
   newStart: string;
   newFinish: string;
@@ -265,6 +274,40 @@ function computeRescheduleResize(
   return { newStart, newFinish, newDuration };
 }
 
+/**
+ * Where the drag preview held THIS drop, or null to show the drop itself (#5194).
+ *
+ * The cascade summary holds the last worker RESULT to arrive, and DRAG_MOVE
+ * replies are async: a quick move-and-release opens the popover before the reply
+ * for the final position lands, so the summary can describe an earlier pointer
+ * position. It is used only when it names this task and answers this exact drop
+ * (`draggedStartFor === dropIso`). A floor can only push a task later, so a held
+ * start that is not later than the snapped drop is ignored too. A milestone held
+ * at the end of a predecessor's day D sits at the start of D+1, which is the
+ * instant compared.
+ *
+ * @param cascade The drag store's cascade summary.
+ * @param taskId The released task.
+ * @param dropIso The drop exactly as the preview was asked about it (`dragDropStartIso`).
+ * @param snappedDropIso The drop snapped forward to a working day — what Confirm PATCHes.
+ */
+export function heldDropPosition(
+  cascade: DragCascadeSummary | null,
+  taskId: string,
+  dropIso: string,
+  snappedDropIso: string,
+): { start: string; atDayEnd: boolean } | null {
+  if (cascade?.taskId !== taskId) return null;
+  const start = cascade.draggedStart;
+  if (!start || cascade.draggedStartFor !== dropIso) return null;
+  const atDayEnd = cascade.draggedAtDayEnd ?? false;
+  const heldInstantIso = atDayEnd
+    ? isoFromUtcMs(new Date(start + 'T00:00:00Z').getTime() + DAY_MS)
+    : start;
+  if (heldInstantIso <= snappedDropIso) return null;
+  return { start, atDayEnd };
+}
+
 export function useScheduleCommit({
   engine,
   projectId,
@@ -353,24 +396,60 @@ export function useScheduleCommit({
       // as a one-day move (#4079).
       const newStartIso = dragDropStartIso(left, task, scales);
       if (newStartIso === task.start) return; // No net move — skip popover.
-      const proposed = computeRescheduleResize(
-        newStartIso,
-        task.duration,
-        resolveWorkingDayPredicate(calendarRef.current, workingDaysMaskRef.current),
+      const isWorkingDay = resolveWorkingDayPredicate(
+        calendarRef.current,
+        workingDaysMaskRef.current,
       );
+      // `proposed` is the raw drop: the date Confirm PATCHes as `planned_start`.
+      const proposed = computeRescheduleResize(newStartIso, task.duration, isWorkingDay);
       // A drop on the non-working days just before the bar snaps back onto its
       // own start — no net move after all.
       if (proposed.newStart === task.start) return;
+      // A drop earlier than the network allows is held where the drag preview
+      // held it, so the pending bar and the popover show the held start, not the
+      // raw drop (#5194). Only the preview's answer for THIS drop counts.
+      const held = heldDropPosition(
+        useDragStore.getState().cascade,
+        id,
+        newStartIso,
+        proposed.newStart,
+      );
+      const shown = held
+        ? computeRescheduleResize(held.start, task.duration, isWorkingDay)
+        : proposed;
+      const shownAtDayEnd = held?.atDayEnd ?? false;
+      // The hold put the task back where it already is (it sat at its floor and
+      // was dropped earlier). No popover: it could only read "X → X", the phantom
+      // move #4079 removed. Confirming would PATCH the raw drop and lower the
+      // task's start-no-earlier-than date with no visible effect, and a move
+      // gesture that moved nothing is the wrong place to ask for an invisible
+      // constraint edit — so nothing is written, and the toast says so rather
+      // than leaving the release silent.
+      if (
+        held &&
+        shown.newStart === task.start &&
+        (!task.isMilestone || shownAtDayEnd === Boolean(task.milestoneAtDayEnd))
+      ) {
+        setScheduleActionToast({
+          message: `This task can't start before ${formatDayLabel(task.start)} — it stays where it is, and the drop wasn't saved.`,
+        });
+        if (ariaAssertiveRef.current) {
+          ariaAssertiveRef.current.textContent = `Reschedule not applied. This task cannot start before ${formatDayLabel(task.start)}.`;
+        }
+        return;
+      }
       // Move the bar visually so the user sees where the change will land. A
       // dropped milestone becomes floor-held by its new SNET — the start of the
-      // day, where the pointer let go — as the confirmed write will draw it (#4079).
+      // day, where the pointer let go — as the confirmed write will draw it
+      // (#4079), unless the preview held it later, at the end of a predecessor's
+      // day, which is where the server places it too.
       engine.updateTask(id, {
-        start: proposed.newStart,
-        finish: proposed.newFinish,
-        ...(task.isMilestone ? { milestoneAtDayEnd: false } : {}),
+        start: shown.newStart,
+        finish: shown.newFinish,
+        ...(task.isMilestone ? { milestoneAtDayEnd: shownAtDayEnd } : {}),
       });
-      const newBarRight = dateToLeft(proposed.newFinish, scales);
-      const anchor = computeAnchor(id, left, newBarRight);
+      const newBarRight = dateToLeft(shown.newFinish, scales);
+      const anchor = computeAnchor(id, held ? dateToLeft(shown.newStart, scales) : left, newBarRight);
       if (!anchor) return;
       setState({
         taskId: id,
@@ -378,14 +457,15 @@ export function useScheduleCommit({
         action: {
           kind: 'reschedule',
           oldStartIso: task.start,
-          newStartIso: proposed.newStart,
+          newStartIso: shown.newStart,
         },
         originalStart: task.start,
         originalFinish: task.finish,
         originalDuration: task.duration,
-        newStart: proposed.newStart,
-        newFinish: proposed.newFinish,
-        newDuration: proposed.newDuration,
+        plannedStart: proposed.newStart,
+        newStart: shown.newStart,
+        newFinish: shown.newFinish,
+        newDuration: shown.newDuration,
         anchor,
         error: null,
         demoRefusal: false,
@@ -395,7 +475,14 @@ export function useScheduleCommit({
         ariaAssertiveRef.current.textContent = 'Reschedule pending. Confirm or cancel.';
       }
     });
-  }, [engine, projectId, computeAnchor, findActiveSprintName, ariaAssertiveRef]);
+  }, [
+    engine,
+    projectId,
+    computeAnchor,
+    findActiveSprintName,
+    ariaAssertiveRef,
+    setScheduleActionToast,
+  ]);
 
   // Resize-end → open popover (or commit on no-op).
   useEffect(() => {
@@ -476,6 +563,7 @@ export function useScheduleCommit({
         originalStart: task.start,
         originalFinish: task.finish,
         originalDuration: task.duration,
+        plannedStart: task.start,
         newStart: task.start,
         newFinish: landedFinish,
         newDuration,
@@ -564,6 +652,10 @@ export function useScheduleCommit({
       if (!task) return;
       if (newStartIso === task.start) return; // No net move — nothing to persist.
 
+      // Persists the same kind of value as the pointer path's Confirm: the
+      // requested date (snapped to a working day) as `planned_start`, the
+      // start-no-earlier-than date — never the start the preview held it at
+      // (#5194). The server still waits for the task's predecessors.
       const proposed = computeRescheduleResize(
         newStartIso,
         task.duration,
@@ -642,7 +734,7 @@ export function useScheduleCommit({
       setScheduleError("You're offline — change not saved.");
       return;
     }
-    const { taskId, newStart, newFinish, newDuration, action } = state;
+    const { taskId, plannedStart, newStart, newFinish, newDuration, action } = state;
     // Project-start floor (#868): a reschedule that lands before the project
     // start does not PATCH — it opens the snap/move/cancel prompt instead of
     // silently clamping. The engine bar preview stays at the attempted date.
@@ -650,11 +742,13 @@ export function useScheduleCommit({
     // Compare against the effective floor (first working day, #884), not the
     // literal start — a weekend start floors to the next working day, and
     // snapping to the literal weekend date would re-trip the backend guard.
+    // The guard reads the date the PATCH carries (`plannedStart`, the raw drop),
+    // not the held start the bar shows: it is `planned_start` the server refuses.
     const floor = effectiveFloorDate ?? projectStartDate;
-    if (action.kind === 'reschedule' && floor && newStart < floor) {
+    if (action.kind === 'reschedule' && floor && plannedStart < floor) {
       setBeforeStartPrompt({
         taskId,
-        attemptedStart: newStart,
+        attemptedStart: plannedStart,
         duration: newDuration,
         projectStartDate: projectStartDate ?? floor,
         effectiveFloorDate: floor,
@@ -678,7 +772,10 @@ export function useScheduleCommit({
         ? {
             id: taskId,
             projectId,
-            planned_start: newStart,
+            // The raw drop is saved as the start-no-earlier-than date — the same
+            // kind of value the keyboard path sends — while the optimistic bar
+            // stays at the held start the popover named (#5194).
+            planned_start: plannedStart,
             optimistic: { start: newStart, finish: newFinish },
             // This popover is already anchored at the moved bar, so it renders the
             // demo's refusal itself (ADR-1197 D3) and the global toast stands down.

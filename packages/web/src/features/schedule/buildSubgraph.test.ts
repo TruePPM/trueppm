@@ -61,24 +61,29 @@ describe('buildSubgraph', () => {
     expect(subTasks).toHaveLength(4);
   });
 
-  it('excludes tasks upstream of start', () => {
+  it("carries the start task's predecessor as a fixed input, never as derived work (#5194)", () => {
     const tasks = [task('Upstream'), task('A'), task('B')];
     const links = [link('l1', 'Upstream', 'A'), link('l2', 'A', 'B')];
     const { tasks: subTasks } = buildSubgraph('A', tasks, links);
-    const ids = subTasks.map((t) => t.id);
-    expect(ids).not.toContain('Upstream');
-    expect(ids).toContain('A');
-    expect(ids).toContain('B');
+    const byId = new Map(subTasks.map((t) => [t.id, t]));
+    expect(byId.get('Upstream')?.fixedInput).toBe(true);
+    expect(byId.get('A')?.fixedInput).toBeUndefined();
+    expect(byId.get('B')?.fixedInput).toBeUndefined();
+  });
+
+  it("does not reach further upstream than the start task's direct predecessors", () => {
+    const tasks = [task('Far'), task('Upstream'), task('A')];
+    const links = [link('l0', 'Far', 'Upstream'), link('l1', 'Upstream', 'A')];
+    const ids = buildSubgraph('A', tasks, links).tasks.map((t) => t.id);
+    expect(ids).not.toContain('Far');
   });
 
   it('includes only edges internal to the subgraph', () => {
     const tasks = [task('Upstream'), task('A'), task('B')];
     const links = [link('l1', 'Upstream', 'A'), link('l2', 'A', 'B')];
     const { edges } = buildSubgraph('A', tasks, links);
-    // l1 has Upstream (not in subgraph) → excluded; l2 is internal → included
-    expect(edges).toHaveLength(1);
-    expect(edges[0].sourceId).toBe('A');
-    expect(edges[0].targetId).toBe('B');
+    // l1 feeds the start task from its fixed-input predecessor; l2 is internal.
+    expect(edges.map((e) => `${e.sourceId}>${e.targetId}`)).toEqual(['Upstream>A', 'A>B']);
   });
 
   it('maps CpmTask fields correctly', () => {
@@ -148,11 +153,10 @@ describe('buildSubgraph', () => {
   });
 
   it('does not include edges where only one end is in the subgraph', () => {
-    // A has no links, but a link from X→A exists. Starting from A only includes A.
-    const tasks = [task('A'), task('X')];
-    const links = [link('l1', 'X', 'A')];
+    // A link between two tasks that are neither in A's cone nor its predecessors.
+    const tasks = [task('A'), task('X'), task('Z')];
+    const links = [link('l1', 'X', 'Z')];
     const { edges } = buildSubgraph('A', tasks, links);
-    // X is not reachable from A, so this edge is excluded
     expect(edges).toHaveLength(0);
   });
 
@@ -251,9 +255,10 @@ describe('buildSubgraph — external predecessors (#5193)', () => {
     expect(sub.edges.some((e) => e.targetId === 'B')).toBe(false);
   });
 
-  it('does not pull in the drag root predecessors', () => {
+  it('pulls in the drag root predecessors as fixed inputs (#5194)', () => {
     const sub = buildSubgraph('A', [...tasks, task('U')], [...links, link('l3', 'U', 'A')]);
-    expect(sub.tasks.map((t) => t.id)).not.toContain('U');
+    expect(sub.tasks.find((t) => t.id === 'U')?.fixedInput).toBe(true);
+    expect(sub.edges.some((e) => e.sourceId === 'U' && e.targetId === 'A')).toBe(true);
   });
 });
 
