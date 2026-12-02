@@ -442,9 +442,9 @@ def test_monte_carlo_replayed_durations_peak_memory(monkeypatch: pytest.MonkeyPa
         tracemalloc.stop()
 
     assert (result.p50, result.p80, result.p95) == (
-        date(2097, 7, 23),
+        date(2097, 7, 22),
         date(2097, 10, 2),
-        date(2097, 12, 10),
+        date(2097, 12, 5),
     )
     assert peak < 240_000_000, (
         f"peak {peak / 1e6:.1f} MB — the sampled-duration matrix is held whole again "

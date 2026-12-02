@@ -197,6 +197,20 @@ change between releases. Pin an exact version (e.g.
 
 ### Fixed
 
+- **Each task draws from its own random stream, so unrelated tasks no longer move
+  each other's draws ([#5020](https://gitlab.com/trueppm/trueppm/-/issues/5020)).**
+  `monte_carlo()` drew every task's durations from one seeded stream in turn, so a
+  task's draws depended on every task sampled before it: giving task `a` an estimate
+  changed task `z`'s draws under the same seed, and a seeded what-if compared two
+  independent samples rather than a paired difference, so a small change could come
+  out with the wrong sign. Each task now draws from a stream keyed by one value taken
+  from the seed and by its id, so its draws depend only on the seed, its id and its
+  own inputs; adding, removing or re-estimating another task leaves them
+  bit-identical. A completed task no longer draws at all.
+  **Seeded results move once on upgrade:** every seeded P50/P80/P95, distribution
+  and sensitivity index changes, and a seeded baseline recorded on an earlier
+  version will not reproduce. Unseeded runs are statistically unchanged.
+
 - **A velocity what-if shares its random draws with the current forecast
   ([#4910](https://gitlab.com/trueppm/trueppm/-/issues/4910)).** The shared-capacity
   horizon is sized from the backlog's story points, and each run's sprint velocities
