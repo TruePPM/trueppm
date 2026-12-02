@@ -2602,6 +2602,14 @@ def cascade_project_children_restore(project: Project | uuid.UUID | str) -> None
       trap the delete cascade avoids by tombstoning risks per-row.
     """
     project_id = project.pk if isinstance(project, Project) else project
+    with transaction.atomic():
+        _cascade_project_children_restore(project_id)
+
+
+def _cascade_project_children_restore(project_id: uuid.UUID | str) -> None:
+    # Sprints first, as in the delete cascade (#4959): a carryover that read the
+    # project before it was tombstoned can still be in flight against a sprint.
+    _lock_project_sprints(project_id, deleted=True)
 
     # These bulk .update()s bypass save(), so they draw no delta cursor on their own
     # and the restored rows would stay below every client checkpoint — an offline
@@ -2929,8 +2937,33 @@ def _repath_occupied_descendants(task: Task, seq: int) -> None:
         )
 
 
+def _lock_project_sprints(project_id: uuid.UUID | str, *, deleted: bool) -> None:
+    """Lock the project's sprints, in pk order, before the cascade draws its cursor (#4959).
+
+    Retro carryover locks its target sprint and then the project row
+    (``lock_project_before_items``), as do activate, cancel and ``close_sprint``. The
+    cascade used to take the project row first (its cursor draw) and update the
+    sprints last, which closes a cycle with any of them. Taking the sprints first puts
+    the cascade in the same sprint-then-project order, so there is no cycle to detect.
+    ``FOR NO KEY UPDATE`` for the reason ``_lock_carryover_target_sprint`` gives: it
+    still conflicts with the ``FOR UPDATE`` the state changers take, and does not block
+    the key-share a task moving into a sprint takes. Pk order keeps two cascades (and a
+    cascade against a multi-sprint locker) from forming a cycle among sprints. Caller
+    must be inside ``atomic()``.
+    """
+    list(
+        Sprint.objects.select_for_update(no_key=True)
+        .filter(project_id=project_id, is_deleted=deleted)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
 def cascade_project_children_soft_delete(project: Project | uuid.UUID | str) -> None:
     """Tombstone every board-scoped child of a (soft-deleted) project.
+
+    Runs in one transaction (opened here when the caller has none) because it takes row
+    locks that must be held until its writes commit.
 
     Split out of ``Project.soft_delete`` in #1112 so the expensive cascade can run
     in a background Celery task instead of the request transaction. Callable
@@ -2969,13 +3002,20 @@ def cascade_project_children_soft_delete(project: Project | uuid.UUID | str) -> 
     ``deleted_version`` (both set here), not history, so this is intended.
     """
     project_id = project.pk if isinstance(project, Project) else project
+    with transaction.atomic():
+        _cascade_project_children_soft_delete(project_id)
+
+
+def _cascade_project_children_soft_delete(project_id: uuid.UUID | str) -> None:
     now = timezone.now()
+    # Sprints before the cursor draw below: sprint-then-project is the order every
+    # sprint locker uses, so this cannot deadlock with a retro carryover (#4959).
+    _lock_project_sprints(project_id, deleted=False)
 
     # These tombstones are the *only* way an offline client learns the children are
     # gone, and bulk .update() bypasses save() — without an explicit cursor they sit
     # below every checkpoint and the client keeps showing deleted rows forever
     # (ADR-0686). One value for the whole cascade: it is one logical operation.
-    # TODO(#4959): project-then-sprint order can cycle with an in-flight retro carryover.
     seq = _allocate_cascade_seq(project_id)
 
     # Edges before tasks is not required for correctness — soft-delete leaves each

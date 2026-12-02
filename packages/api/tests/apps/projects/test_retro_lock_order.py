@@ -20,8 +20,8 @@ locks the project and then items, so the two already share one order.
 ``_cancel_holder`` and ``_close_carry_holder`` model the lock sequence of the real
 activate/cancel and ``close_sprint`` paths; they do not drive that code. A future
 Task ``post_save`` receiver that UPDATEs the target Sprint row would reintroduce the
-close deadlock while these tests stay green. The project soft-delete cascade takes
-the project row before sprints, which can still cycle with a carryover (#4959).
+close deadlock while these tests stay green. The project soft-delete cascade locks the
+project's sprints before it draws its cursor, so it runs in the same order (#4959).
 """
 
 from __future__ import annotations
@@ -50,6 +50,8 @@ from trueppm_api.apps.projects.models import (
     SprintRetro,
     SprintState,
     Task,
+    cascade_project_children_restore,
+    cascade_project_children_soft_delete,
 )
 
 User = get_user_model()
@@ -391,3 +393,80 @@ def test_negative_control_carryover_for_update_target_deadlocks_with_close(
             _close_carry_holder(active, carried, target), _carryover(item, target, user)
         )
     assert _deadlocked(results), f"expected a Postgres deadlock, got {results}"
+
+
+def _carryover_gated_before_project(
+    item: RetroActionItem, target: Sprint, user: Any
+) -> Callable[[Callable[[], None]], Task]:
+    """The real carryover, paused after it locked the target sprint and before the project."""
+
+    def holder(gate: Callable[[], None]) -> Task:
+        original = retro_services.lock_project_before_items
+
+        def gated(project_id: Any) -> None:
+            gate()
+            original(project_id)
+
+        with patch.object(retro_services, "lock_project_before_items", gated):
+            return retro_services.pull_carryover_item_to_sprint(
+                RetroActionItem.objects.get(pk=item.pk), Sprint.objects.get(pk=target.pk), user
+            )
+
+    return holder
+
+
+def _cascade(project: Project) -> Callable[[], str]:
+    def contender() -> str:
+        cascade_project_children_soft_delete(project.pk)
+        return "ok"
+
+    return contender
+
+
+@pytest.mark.django_db(transaction=True)
+def test_project_cascade_and_carryover_do_not_deadlock(
+    scenario: tuple[Project, Sprint, Task, RetroActionItem, Any],
+) -> None:
+    """#4959: the cascade waits for the carryover's sprint lock instead of taking the
+    project row first, so the carryover commits and the cascade then tombstones it."""
+    project, _sprint, _task, item, user = scenario
+    target = _planned(project)
+    results = _hold_and_contend(
+        _carryover_gated_before_project(item, target, user), _cascade(project)
+    )
+    assert results["contender_blocked"] is True
+    assert results["contender"] == "ok", results
+    assert isinstance(results["holder"], Task), results
+    assert Sprint.objects.filter(project=project, is_deleted=False).count() == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_negative_control_cascade_project_before_sprint_deadlocks(
+    scenario: tuple[Project, Sprint, Task, RetroActionItem, Any],
+) -> None:
+    """Without the sprint lock the cascade takes the project row first and cycles."""
+    project, _sprint, _task, item, user = scenario
+    target = _planned(project)
+    with patch("trueppm_api.apps.projects.models._lock_project_sprints", lambda *a, **k: None):
+        results = _hold_and_contend(
+            _carryover_gated_before_project(item, target, user), _cascade(project)
+        )
+    assert _deadlocked(results), f"expected a Postgres deadlock, got {results}"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_project_restore_and_carryover_into_a_tombstoned_sprint_do_not_deadlock(
+    scenario: tuple[Project, Sprint, Task, RetroActionItem, Any],
+) -> None:
+    project, _sprint, _task, item, user = scenario
+    target = _planned(project)
+    cascade_project_children_soft_delete(project.pk)
+
+    def restore() -> str:
+        cascade_project_children_restore(project.pk)
+        return "ok"
+
+    results = _hold_and_contend(_carryover_gated_before_project(item, target, user), restore)
+    assert results["contender_blocked"] is True
+    assert results["contender"] == "ok", results
+    assert not _deadlocked(results)
