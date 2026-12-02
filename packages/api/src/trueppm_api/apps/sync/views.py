@@ -848,13 +848,19 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
         rolls back the row writes *and* the batch row together — nothing commits,
         and the client re-uploads the whole batch under the same id.
         """
-        from trueppm_api.apps.scheduling.services import enqueue_recalculate
+        from trueppm_api.apps.scheduling.services import (
+            collect_recalculates,
+            enqueue_recalculate,
+        )
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
         from trueppm_api.apps.sync.models import SyncBatch, SyncBatchStatus
         from trueppm_api.apps.sync.sequence import coalesce_sync_seq
         from trueppm_api.apps.sync.upload import apply_task_changes
 
-        with transaction.atomic():
+        # Each deleted row's cascade enqueues the far side of its cross-project edges
+        # and this view enqueues the project itself: the collector takes every
+        # pending-row lock once, sorted, at the end of the block.
+        with transaction.atomic(), collect_recalculates():
             batch = SyncBatch.objects.create(
                 client_batch_id=client_batch_id,
                 project=project,

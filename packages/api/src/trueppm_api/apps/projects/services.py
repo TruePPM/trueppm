@@ -8876,8 +8876,11 @@ def fan_out_cross_project_edges(
     ``cross_project_edge_rows``) this broadcasts ``dependency_created`` /
     ``dependency_deleted`` to every endpoint project not in ``skip_project_ids`` and
     enqueues one recalc per such project for *accepted* edges (a pending edge is inert
-    to CPM). Everything is deferred with ``transaction.on_commit``; the payload is the
-    bare edge id, as for the direct dependency endpoints.
+    to CPM). The broadcasts are deferred with ``transaction.on_commit``; each recalc
+    writes its outbox row in the caller's transaction and defers only the dispatch.
+    A caller that also enqueues its own project wraps both in
+    ``collect_recalculates`` so the pending-row locks are taken in one sorted order.
+    The payload is the bare edge id, as for the direct dependency endpoints.
     """
     if not rows:
         return

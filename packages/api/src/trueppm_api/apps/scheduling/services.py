@@ -22,11 +22,12 @@ Call sites:
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import functools
 import logging
 import statistics
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -123,11 +124,48 @@ def recalc_lock_order(project_ids: Iterable[object]) -> list[str]:
     ``enqueue_recalculate`` writes in the caller's transaction and holds a row lock
     on each project's pending ``ScheduleRequest`` until that transaction commits.
     Two transactions that each enqueue the same two projects in opposite orders
-    (an edge A to B created while B to A is deleted) can therefore deadlock. Every
-    caller that enqueues more than one project in one transaction iterates this
-    list, so all of them take the locks in one global order.
+    (an edge A to B created while B to A is deleted) can therefore deadlock. Sorting
+    orders only the ids passed to one call: a transaction that enqueues in several
+    calls (its own project here, the far side of a cascaded edge there) still takes
+    the locks in call order. Such a transaction wraps its writes in
+    :func:`collect_recalculates`, which holds every enqueue until the block ends and
+    then takes the locks once, in this order. The scheduler's write-back, which
+    enqueues while holding task row locks, is the accepted residual: a deadlock
+    there aborts one side, and the Celery task retries it.
     """
     return sorted({str(pid) for pid in project_ids})
+
+
+_COLLECTING: contextvars.ContextVar[dict[str, ScheduleRequestReason] | None] = (
+    contextvars.ContextVar("recalc_collector", default=None)
+)
+
+
+@contextlib.contextmanager
+def collect_recalculates() -> Iterator[None]:
+    """Hold every ``enqueue_recalculate`` in the block; enqueue once, sorted, on exit.
+
+    For a write whose recomputes are enqueued from more than one place (a task
+    delete enqueues the far side of each cascaded cross-project edge inside the
+    cascade helper and its own project afterwards): the outbox rows are written only
+    when the block ends, in ``recalc_lock_order``, so two such writes on the same
+    pair of projects cannot take the pending-row locks in opposite orders. The block
+    therefore ends after the last write that locks task rows. Nothing is enqueued
+    when the block raises, which is also when the transaction rolls back. A nested
+    block defers to the outermost one. The first reason recorded for a project wins,
+    as it does on an adopted row.
+    """
+    if _COLLECTING.get() is not None:
+        yield
+        return
+    held: dict[str, ScheduleRequestReason] = {}
+    token = _COLLECTING.set(held)
+    try:
+        yield
+    finally:
+        _COLLECTING.reset(token)
+    for pid in recalc_lock_order(held):
+        enqueue_recalculate(pid, reason=held[pid])
 
 
 def enqueue_recalculate(
@@ -135,6 +173,9 @@ def enqueue_recalculate(
     reason: ScheduleRequestReason = ScheduleRequestReason.TASK_CHANGE,
 ) -> None:
     """Insert a ScheduleRequest outbox row now and dispatch it once the caller commits.
+
+    Inside a :func:`collect_recalculates` block the insert is held until the block
+    ends, so the block can order it against the other projects it enqueues.
 
     Call it directly inside the transaction whose write needs the recompute, never
     from a ``transaction.on_commit()`` callback. The row is written in the caller's
@@ -166,53 +207,73 @@ def enqueue_recalculate(
     If the broker is unavailable the row is left PENDING and
     ``drain_schedule_queue`` picks it up within 30 seconds.
     """
-    found = ensure_pending_schedule_request(project_id, reason)
-    if found is None:
+    held = _COLLECTING.get()
+    if held is not None:
+        held.setdefault(str(project_id), reason)
         return
-    req, adopted = found
+    req, adopted = ensure_pending_schedule_request(project_id, reason)
     transaction.on_commit(
         functools.partial(dispatch_schedule_request, project_id, req, adopted=adopted)
     )
 
 
+class PendingScheduleRequestLost(RuntimeError):
+    """No PENDING outbox row could be secured for an edit after repeated claims."""
+
+
+_ENSURE_PENDING_ATTEMPTS = 3
+
+
 def ensure_pending_schedule_request(
     project_id: str,
     reason: ScheduleRequestReason = ScheduleRequestReason.TASK_CHANGE,
-) -> tuple[ScheduleRequest, bool] | None:
+) -> tuple[ScheduleRequest, bool]:
     """Insert, or adopt, the project's PENDING outbox row without dispatching.
 
     The insert runs in a savepoint so the one-pending-per-project unique index
-    cannot poison a caller's enclosing transaction. Returns ``(row, adopted)`` or
-    ``None`` when the pending row moved on between insert and lookup. A caller
-    inside its own transaction calls this there (the row is the durable outbox,
-    recovered by ``drain_schedule_queue`` if the dispatch never happens) and
+    cannot poison a caller's enclosing transaction. Returns ``(row, adopted)``. A
+    caller inside its own transaction calls this there (the row is the durable
+    outbox, recovered by ``drain_schedule_queue`` if the dispatch never happens) and
     defers :func:`dispatch_schedule_request` to ``transaction.on_commit``.
+
+    Raises :class:`PendingScheduleRequestLost` when no row can be secured within a
+    few attempts, so the request fails rather than committing an edit no outbox row
+    describes.
     """
     from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
 
-    try:
-        with transaction.atomic():
-            return ScheduleRequest.objects.create(project_id=project_id, reason=reason), False
-    except IntegrityError:
-        # A pending row already exists. Adopt it instead of returning — the
-        # existing row may be stranded (the request that created it failed to
-        # dispatch, e.g. broker outage) and every subsequent edit will pile up
-        # on it. Re-dispatching it now coalesces all those edits into a single
-        # CPM run with the latest data.
-        # Row lock: a worker claiming this row (``claim_schedule_request``) waits
-        # for the lock, so a caller still inside its own transaction cannot have its
-        # request consumed by a run that read the data before that commit.
-        with transaction.atomic():
-            existing = (
-                ScheduleRequest.objects.select_for_update()
-                .filter(project_id=project_id, status=ScheduleRequestStatus.PENDING)
-                .first()
-            )
-        if existing is None:
-            # Race: row transitioned out of PENDING between insert + lookup.
-            # Whoever moved it reads the data afterwards; nothing to do.
-            return None
-        return existing, True
+    for _attempt in range(_ENSURE_PENDING_ATTEMPTS):
+        try:
+            with transaction.atomic():
+                return ScheduleRequest.objects.create(project_id=project_id, reason=reason), False
+        except IntegrityError:
+            # A pending row already exists. Adopt it instead of returning — the
+            # existing row may be stranded (the request that created it failed to
+            # dispatch, e.g. broker outage) and every subsequent edit will pile up
+            # on it. Re-dispatching it now coalesces all those edits into a single
+            # CPM run with the latest data.
+            # Row lock, held to the end of the caller's transaction (no lock_timeout
+            # is set; the cost of that is #5240): a worker claiming this row
+            # (``claim_schedule_request``) waits for it, so a caller still inside its
+            # own transaction cannot have its request consumed by a run that read the
+            # data before that commit.
+            with transaction.atomic():
+                existing = (
+                    ScheduleRequest.objects.select_for_update()
+                    .filter(project_id=project_id, status=ScheduleRequestStatus.PENDING)
+                    .first()
+                )
+            if existing is not None:
+                return existing, True
+            # A worker claimed the row between the conflicting insert and the lookup.
+            # That run reads committed data, and this caller's write is still
+            # uncommitted, so the run cannot carry it: returning here would leave the
+            # edit with no outbox row and the schedule stale until the next edit.
+            # Insert again; the claim has freed the one-pending-per-project slot.
+    raise PendingScheduleRequestLost(
+        f"project {project_id}: no PENDING ScheduleRequest after "
+        f"{_ENSURE_PENDING_ATTEMPTS} attempts"
+    )
 
 
 def dispatch_schedule_request(

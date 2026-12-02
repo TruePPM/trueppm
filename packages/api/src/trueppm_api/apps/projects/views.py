@@ -379,8 +379,8 @@ from trueppm_api.apps.projects.task_keyset import (
 from trueppm_api.apps.projects.wbs_paths import wbs_order
 from trueppm_api.apps.scheduling.finish_reading import FINISH_READING_FIELDS
 from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+from trueppm_api.apps.scheduling.services import collect_recalculates, recalc_lock_order
 from trueppm_api.apps.scheduling.services import enqueue_recalculate as _enqueue_recalculate
-from trueppm_api.apps.scheduling.services import recalc_lock_order
 from trueppm_api.apps.sync.conflict import FieldLevelMergeMixin, check_field_conflict
 from trueppm_api.apps.webhooks.models import (
     DeliveryStatus,
@@ -1360,7 +1360,7 @@ def _enqueue_calendar_recalc(
     calendar_id: Any = None,
     extra_metadata: dict[str, Any] | None = None,
 ) -> None:
-    """Defer a CALENDAR_CHANGE recompute for each project to ``transaction.on_commit``.
+    """Write a CALENDAR_CHANGE outbox row per project now; each dispatches on commit.
 
     Routed through the scheduling outbox (ADR-0027) so a broker outage cannot drop the
     recompute; ``enqueue_recalculate`` coalesces onto any PENDING request per project,
@@ -3029,7 +3029,10 @@ class ProjectViewSet(
         self.check_object_permissions(request, project)
 
         try:
-            with transaction.atomic():
+            # The collector flushes after the savepoint below releases: this project's
+            # own enqueue and the far side of every revived edge in one sorted order,
+            # and nothing at all when the restore is refused.
+            with collect_recalculates(), transaction.atomic():
                 # Sprints before the project row, as the delete cascade does (#4959):
                 # restore() below draws the project's cursor, and a carryover holds its
                 # target sprint and then the project row, so the project-first order
@@ -3088,7 +3091,11 @@ class ProjectViewSet(
                 # stored dates were computed on with nothing in this request showing
                 # it. Written here so it commits or rolls back with the restore.
                 _enqueue_recalculate(str(project.pk), reason=ScheduleRequestReason.TASK_CHANGE)
-                cross_edges = cross_project_edge_rows(project_id=project.pk)
+                fan_out_cross_project_edges(
+                    cross_project_edge_rows(project_id=project.pk),
+                    created=True,
+                    skip_project_ids={str(project.pk)},
+                )
                 _record_project_audit_event(
                     event_type="project_restored",
                     actor=request.user,
@@ -3104,7 +3111,6 @@ class ProjectViewSet(
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "project_restored", {"id": project_id})
         )
-        fan_out_cross_project_edges(cross_edges, created=True, skip_project_ids={project_id})
         serializer = self.get_serializer(project)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -3199,28 +3205,22 @@ class ProjectViewSet(
         the settings apply-set that ``PUT`` round-trips. ``effective_base=True``
         resolves the base through the same inheritance chain the engine schedules
         against (own, program, workspace, honoring the workspace lock), which is what
-        a "what does the schedule actually skip" view must show. An effective base
-        the workspace supplies is labeled ``workspace``, so a workspace holiday is not
-        attributed to the project; one the program supplies keeps ``project``, as the
-        role enum has no program value.
+        a "what does the schedule actually skip" view must show. An inherited base
+        still reports ``role=project``: the role names which overlay blocked a day,
+        and the web reads ``workspace`` as a shutdown overlay, so labeling an
+        inherited base by its scope would show every inherited weekend as a shutdown
+        and count it as a lost workday.
         """
-        from trueppm_api.apps.projects.calendar_settings import (
-            resolve_calendar_source,
-            resolve_effective_base_calendar,
-        )
+        from trueppm_api.apps.projects.calendar_settings import resolve_effective_base_calendar
         from trueppm_api.apps.workspace.models import Workspace
 
         applied: list[tuple[ProjectCalendarLayer | None, str, Calendar]] = []
-        base_role = CalendarRole.PROJECT.value
         if effective_base:
-            workspace = Workspace.load()
-            base = resolve_effective_base_calendar(project, workspace=workspace)
-            if resolve_calendar_source(project, workspace=workspace) == "workspace":
-                base_role = CalendarRole.WORKSPACE.value
+            base = resolve_effective_base_calendar(project, workspace=Workspace.load())
         else:
             base = project.calendar
         if base is not None:
-            applied.append((None, base_role, base))
+            applied.append((None, CalendarRole.PROJECT.value, base))
         for layer in project.calendar_layers.all():
             applied.append((layer, layer.role, layer.calendar))
         return applied
@@ -7793,18 +7793,22 @@ class TaskViewSet(
         project_id = str(instance.project_id)
         task_id = str(instance.pk)
         parent = structural_parent(instance)
-        # Collect BEFORE the cascade tombstones the edges: afterwards a live-edge
-        # query finds nothing (#4592).
-        soft_delete_task_with_cross_fanout(instance)
-        # The former parent may have just lost its last child (#2950). An
-        # ACCIDENTAL container reverts and gets its own estimate back; a DECLARED
-        # one stays declared and becomes an empty lane — silently un-declaring
-        # somebody's phase because its last task was deleted is the same silent
-        # identity change structure_role exists to remove. Shared with the sync
-        # upload delete path (``_apply_deleted_row``, #4463) so both delete
-        # surfaces run the identical repair.
-        resync_structural_parent_after_delete(parent)
-        _enqueue_recalculate(project_id)
+        # The cascade enqueues the far side of each cross-project edge and this view
+        # its own project: one sorted enqueue for all of them, after the parent repair,
+        # which is the last write here that locks a task row.
+        with collect_recalculates():
+            # Collect BEFORE the cascade tombstones the edges: afterwards a live-edge
+            # query finds nothing (#4592).
+            soft_delete_task_with_cross_fanout(instance)
+            # The former parent may have just lost its last child (#2950). An
+            # ACCIDENTAL container reverts and gets its own estimate back; a DECLARED
+            # one stays declared and becomes an empty lane — silently un-declaring
+            # somebody's phase because its last task was deleted is the same silent
+            # identity change structure_role exists to remove. Shared with the sync
+            # upload delete path (``_apply_deleted_row``, #4463) so both delete
+            # surfaces run the identical repair.
+            resync_structural_parent_after_delete(parent)
+            _enqueue_recalculate(project_id)
         from trueppm_api.apps.projects import amend
 
         amend.record_from_request(self.request, instance.project, "delete", [instance.pk])
@@ -8108,11 +8112,13 @@ class TaskViewSet(
                 status=status.HTTP_409_CONFLICT,
             )
 
-        _enqueue_recalculate(project_id)
+        # Own project and the far side of every revived edge in one sorted enqueue.
+        with collect_recalculates():
+            _enqueue_recalculate(project_id)
+            fan_out_cross_project_edges(cross_edges, created=True, skip_project_ids={project_id})
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "task_restored", {"id": task_id})
         )
-        fan_out_cross_project_edges(cross_edges, created=True, skip_project_ids={project_id})
 
         # Re-fetch through the annotated read path so the response carries the same shape
         # as retrieve (labels, rollups) rather than the bare trashed row.
@@ -11968,7 +11974,9 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
         out = BulkOutcome()
         project_id = str(project.pk)
 
-        with transaction.atomic():
+        # The collector holds the deleted-edge fan-out and the batch's own recalc list
+        # for one sorted enqueue at the end of the block.
+        with transaction.atomic(), collect_recalculates():
             # One edge query for the whole batch, collected before any delete op
             # cascades its edges away (#4592).
             bulk_cross_edges = cross_project_edge_rows(

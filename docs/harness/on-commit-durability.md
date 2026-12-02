@@ -37,10 +37,20 @@ the gate to fail on it, and proves the docs-drift check trips on a changed regis
   the gate flags any callback that calls it. Call it inside the write's transaction; it
   writes the `ScheduleRequest` row there and defers only `dispatch_schedule_request` (which
   is registered) to commit. Because it then holds that project's pending-row lock until
-  commit, a transaction that enqueues several projects iterates `recalc_lock_order(...)`
-  (sorted, distinct ids), so two writers touching the same projects cannot deadlock. The
-  scheduler's own write-back, which enqueues while holding task locks, is a known and
-  accepted exception.
+  commit, a transaction that enqueues several projects takes those locks in
+  `recalc_lock_order(...)` (sorted, distinct ids): a single call iterates that list, and a
+  write whose enqueues come from several places (a task delete enqueues the far side of
+  each cascaded cross-project edge inside the cascade helper and its own project
+  afterwards) wraps them in `collect_recalculates()`, which holds every enqueue and
+  writes the rows once, sorted, when the block ends. That is what the guarantee rests
+  on: two writers that both enqueue through one sorted list cannot deadlock on the
+  pending-row locks, and a new path that enqueues twice in one transaction without the
+  collector reopens the hole. The accepted residual is the scheduler's own write-back,
+  which inserts a pending row while holding task row locks (`scheduling/tasks.py`,
+  `_schedule_backlog_flip_recompute`): a deadlock there aborts one side with
+  `OperationalError`, which is in the task's `_RETRIABLE` set, so the run is retried.
+  No `lock_timeout` is set and the pending-row locks are held to the end of the request
+  (#5240).
 * `# on-commit-ok: <reason>` on the line or the comment line above opts one callsite out
   (reason required). A rubber stamp that removes the silence, like `# layering-ok:`.
 

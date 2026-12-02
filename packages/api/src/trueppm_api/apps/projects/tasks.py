@@ -396,16 +396,14 @@ def close_sprint(self: object, request_id: str) -> None:
             # commit. Dispatching here would let a worker run against pre-close
             # state and exit, stranding a DISPATCHED row for RECALC_ORPHAN_AFTER.
             # If the dispatch never happens, drain_schedule_queue replays the row.
-            found = ensure_pending_schedule_request(
+            recalc_row, recalc_adopted = ensure_pending_schedule_request(
                 str(project_id), reason=ScheduleRequestReason.SPRINT_CLOSED
             )
-            if found is not None:
-                recalc_row, recalc_adopted = found
-                transaction.on_commit(
-                    lambda: dispatch_schedule_request(
-                        str(project_id), recalc_row, adopted=recalc_adopted
-                    )
+            transaction.on_commit(
+                lambda: dispatch_schedule_request(
+                    str(project_id), recalc_row, adopted=recalc_adopted
                 )
+            )
 
             _compute_velocity_suggestions_safe(sprint)
 

@@ -368,8 +368,8 @@ def trigger_schedule(request: Request, pk: str) -> Response:
     # happily against an archived plan, rewriting every task's dates.
     assert_project_not_archived(project.pk)
 
-    # Defer until any outer transaction commits so the ScheduleRequest row is
-    # never visible to the drain before its parent write lands.
+    # The ScheduleRequest row is written in this request's transaction; only the
+    # dispatch waits for commit, so the drain never sees the row before the write.
     project_id = str(project.pk)
     enqueue_recalculate(project_id, reason=ScheduleRequestReason.MANUAL)
     return Response({"queued": True}, status=status.HTTP_202_ACCEPTED)
