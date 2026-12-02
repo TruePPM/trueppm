@@ -288,6 +288,14 @@ if [ "${DRILL_MODE}" = "dev" ]; then
     || fail "could not inspect /secrets in the api container"
   [ "${dev_key_out}" = "OK" ] || fail "dev SECRET_KEY is missing or is the published default (got '${dev_key_out}')"
 
+  # #5226: a process exec'd into the running api container does not inherit the
+  # JWT_SIGNING_KEY the start command exports, so settings must load the key
+  # file the start command wrote. `check` fails with ImproperlyConfigured if
+  # that file or the settings fallback regresses.
+  log "asserting an exec'd manage.py check loads settings in the dev api"
+  compose exec -T api python manage.py check >/dev/null 2>&1 \
+    || fail "manage.py check failed in an exec'd dev api shell — JWT signing key file not written or not read (#5226)"
+
   log "asserting GET /api/v1/readyz reports ok"
   readyz="$(curl -s "${API_BASE_URL}/api/v1/readyz")"
   grep -q '"status": *"ok"' <<<"${readyz}" || fail "readyz is not ok: ${readyz}"

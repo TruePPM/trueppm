@@ -107,10 +107,8 @@ test-web: ## Run packages/web tests (vitest)
 # before `git push` to catch failures locally instead of in CI.
 
 migrations-check: ## Verify no missing Django migrations (local venv, tree sources; never the api container)
-	@# Always the symlinked venv, never `docker compose exec api`: (1) an exec'd process
-	@# does not inherit the JWT_SIGNING_KEY the dev api generates in its start command,
-	@# so settings raise ImproperlyConfigured whenever the stack is up (#4754, #4648);
-	@# (2) the container bind-mounts the MAIN checkout, so from a worktree it would check
+	@# Always the symlinked venv, never `docker compose exec api`: the container
+	@# bind-mounts the MAIN checkout, so from a worktree it would check
 	@# main's models, not the branch's. PYTHONPATH=src forces the *worktree* source
 	@# rather than main's editable install. makemigrations --check is a model-vs-files
 	@# diff and needs no database, but it still runs check_consistent_history against

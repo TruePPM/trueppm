@@ -229,7 +229,7 @@ Poll `glab api "projects/trueppm%2Ftrueppm/pipelines?ref=main&sha=$(git rev-pars
 
 A `git fetch --tags` that rejects tags with "would clobber existing tag" means this clone holds a local tag that diverges from `origin` (0.4.0-beta.2 was cut twice). Repair it per tag with `git tag -d <tag> && git fetch origin tag <tag>`; `origin` is the published one.
 
-Then watch all three tag pipelines to completion (`glab api "projects/trueppm%2Ftrueppm/pipelines?ref=<tag>"`). Publish jobs sit behind `tag:wait-for-main`. Report every publish job's final status. If a publish job fails, read its log first and never delete a tag whose images have published (Step 5).
+Then watch all three tag pipelines to completion (`glab api "projects/trueppm%2Ftrueppm/pipelines?ref=<tag>"`). Publish jobs sit behind `tag:wait-for-main`. Report every publish job's final status. A `success` can still hide a failed `allow_failure` job, so for each of the three tag pipelines run `glab api --paginate "projects/:id/pipelines/<tag pipeline id>/jobs?per_page=100" | bash scripts/lib/pipeline-job-warnings.sh` and tell the user about every WARNING line (report only; it does not block or change the status you report). If a publish job fails, read its log first and never delete a tag whose images have published (Step 5).
 
 Pushing the tag triggers the release pipeline. What happens next depends on the version line:
 

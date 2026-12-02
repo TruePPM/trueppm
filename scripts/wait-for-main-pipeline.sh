@@ -104,6 +104,10 @@ list_jobs() {
     $MAIN_JOBS_LIST "$id"
     return
   fi
+  if [ -z "${CI_API_V4_URL:-}" ] || [ -z "${CI_PROJECT_ID:-}" ]; then
+    echo "ERROR: CI_API_V4_URL / CI_PROJECT_ID not set — not running in GitLab CI?" >&2
+    return 1
+  fi
   local curl_cmd="${WAIT_FOR_MAIN_CURL:-curl}" page=1 body count url
   while [ "$page" -le 10 ]; do
     url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/pipelines/${id}/jobs?per_page=100&page=${page}"
@@ -195,6 +199,8 @@ run_case() {
   local list="$1" timeout="$2" poll="$3" sha="$4"
   (
     export MAIN_PIPELINE_LIST="$list"
+    # Default the job list to the clean fixture so no case reaches the network.
+    export MAIN_JOBS_LIST="${MAIN_JOBS_LIST:-${SELFTEST_JOBS_CLEAN:-}}"
     export WAIT_FOR_MAIN_TIMEOUT_SECONDS="$timeout"
     export WAIT_FOR_MAIN_POLL_SECONDS="$poll"
     wait_for_main "$sha"
@@ -220,6 +226,11 @@ self_test() {
   local fixtures
   fixtures="$(mktemp -d)"
 
+  cat > "$fixtures/jobs-clean.sh" <<'EOF'
+#!/usr/bin/env bash
+echo '[{"id":1,"name":"api:test","status":"success","allow_failure":false}]'
+EOF
+  SELFTEST_JOBS_CLEAN="$fixtures/jobs-clean.sh"
   cat > "$fixtures/success.sh" <<'EOF'
 #!/usr/bin/env bash
 echo '[{"status":"success","id":9999}]'
@@ -300,10 +311,6 @@ EOF
 #!/usr/bin/env bash
 echo '[{"id":1,"name":"api:test","status":"success","allow_failure":false}]'
 echo '[{"id":2,"name":"api:fuzz","status":"failed","allow_failure":true}]'
-EOF
-  cat > "$fixtures/jobs-clean.sh" <<'EOF'
-#!/usr/bin/env bash
-echo '[{"id":1,"name":"api:test","status":"success","allow_failure":false}]'
 EOF
   cat > "$fixtures/jobs-broken.sh" <<'EOF'
 #!/usr/bin/env bash
