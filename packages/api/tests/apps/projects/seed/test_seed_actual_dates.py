@@ -410,3 +410,18 @@ def test_an_imported_status_date_becomes_the_cpm_data_date_and_an_old_seed_has_n
     older = import_seed(_doc(), owner=owner, create_users=True, replace=True).projects.get()
     assert older.status_date is None
     assert resolve_cpm_status_date(older) == project_today(older)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("key", ["status_date", "start_date"])
+@pytest.mark.parametrize("bad", ["2026-02-30", "2026-13-40"])
+def test_malformed_project_date_is_a_validation_error_not_a_crash(key: str, bad: str) -> None:
+    """v2's seedDate is a regex, so an impossible calendar date passes the schema and
+    would otherwise reach ``date.fromisoformat`` in the importer as a bare ValueError
+    (a 500 from the import view, which only catches SeedValidationError)."""
+    doc = _doc("2.0")
+    doc["projects"][0][key] = bad
+    assert any(f"projects[0].{key}" in e and "not a valid date" in e for e in _errors(doc))
+    owner = User.objects.create_user("act-bad-date")
+    with pytest.raises(SeedValidationError):
+        import_seed(doc, owner=owner, create_users=True)

@@ -860,7 +860,8 @@ def _failure_is_final(task: object, exc: BaseException) -> bool:
         return True
     retries = getattr(getattr(task, "request", None), "retries", 0) or 0
     max_retries = getattr(task, "max_retries", 0)
-    return max_retries is None or retries >= max_retries
+    # Celery reads ``max_retries = None`` as "retry forever": never final.
+    return max_retries is not None and retries >= max_retries
 
 
 def _mark_program_members_failed(program_id: str, run_started: Any) -> None:
@@ -879,9 +880,14 @@ def _mark_program_members_failed(program_id: str, run_started: Any) -> None:
     from trueppm_api.apps.projects.models import Project
 
     members = visible_projects(Project.objects.filter(program_id=program_id, is_deleted=False))
-    Project.objects.filter(pk__in=members.values("pk")).filter(
-        Q(recalculated_at__isnull=True) | Q(recalculated_at__lt=run_started)
-    ).update(schedule_failed_at=timezone.now())
+    _best_effort_mark(
+        lambda: (
+            Project.objects.filter(pk__in=members.values("pk"))
+            .filter(Q(recalculated_at__isnull=True) | Q(recalculated_at__lt=run_started))
+            .update(schedule_failed_at=timezone.now())
+        ),
+        f"program {program_id}",
+    )
 
 
 def _mark_schedule_failed(project_id: str) -> None:
@@ -898,7 +904,27 @@ def _mark_schedule_failed(project_id: str) -> None:
 
     from trueppm_api.apps.projects.models import Project
 
-    Project.objects.filter(pk=project_id).update(schedule_failed_at=timezone.now())
+    _best_effort_mark(
+        lambda: Project.objects.filter(pk=project_id).update(schedule_failed_at=timezone.now()),
+        f"project {project_id}",
+    )
+
+
+def _best_effort_mark(write: Any, what: str) -> None:
+    """Run a marker write without letting its failure replace the original error.
+
+    The marker is only written from an error handler. If the original failure was a
+    dead DB connection, this write raises too, and a second exception would mask the
+    first in both the traceback and the ``FailedTask`` record. A savepoint keeps a
+    failed statement from poisoning an enclosing atomic block.
+    """
+    from django.db import transaction
+
+    try:
+        with transaction.atomic():
+            write()
+    except Exception:
+        logger.warning("could not record schedule_failed_at for %s", what, exc_info=True)
 
 
 def _dead_letter_current(task: object, project_id: str, exc: BaseException) -> None:

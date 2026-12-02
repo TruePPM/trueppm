@@ -199,3 +199,34 @@ def test_a_failure_after_the_results_are_saved_does_not_mark_the_project(
     project.refresh_from_db()
     assert project.recalculated_at is not None
     assert project.schedule_failed_at is None
+
+
+def test_a_failing_marker_write_does_not_replace_the_original_error(
+    project: Project, runs: MagicMock
+) -> None:
+    """On a dead connection the marker write raises too; the original must surface."""
+    from django.db import OperationalError
+    from django.db.models import QuerySet
+
+    runs.side_effect = RuntimeError("original")
+    real_update = QuerySet.update
+
+    def _update(self: QuerySet, **kwargs: object) -> int:  # type: ignore[type-arg]
+        if "schedule_failed_at" in kwargs:
+            raise OperationalError("marker write died")
+        return real_update(self, **kwargs)
+
+    with (
+        patch.object(QuerySet, "update", _update),
+        pytest.raises(RuntimeError, match="original"),
+    ):
+        _execute(project)
+
+
+def test_unbounded_retries_are_never_final() -> None:
+    """Celery's ``max_retries = None`` means retry forever."""
+    retriable = sched_tasks._RETRIABLE
+    exc = (retriable if isinstance(retriable, tuple) else (retriable,))[0]()
+    task = MagicMock(max_retries=None)
+    task.request.retries = 10_000
+    assert sched_tasks._failure_is_final(task, exc) is False

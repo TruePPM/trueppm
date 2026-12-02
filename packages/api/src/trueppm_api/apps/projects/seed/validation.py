@@ -1104,6 +1104,13 @@ def _project_reference_errors(
     label_slugs = _collect_slugs(project.get("labels", []), f"{base}.labels", errors)
     _check_sprint_milestones(project, base, own_tasks, errors)
 
+    # Same v2 seedDate-is-a-regex hazard as the task actuals: an impossible
+    # calendar date would reach the importer's date parse as a bare ValueError.
+    for key in ("start_date", "status_date"):
+        raw = project.get(key)
+        if isinstance(raw, str) and _resolve_seed_date(raw, ctx.anchor or date.today()) is None:
+            errors.append(f"{base}.{key}: {raw!r} is not a valid date")
+
     seen_wbs: set[str] = set()
     for j, task in enumerate(project.get("tasks", [])):
         tpath = f"{base}.tasks[{j}]"
