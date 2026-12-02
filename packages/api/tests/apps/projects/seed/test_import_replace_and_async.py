@@ -1352,12 +1352,16 @@ def test_a_limit_in_a_post_commit_callback_still_queues_every_recalculation(
         outcome = run_program_import.apply(args=[str(job_id)])
 
     assert isinstance(outcome.result, SoftTimeLimitExceeded)
-    assert callback.call_count >= 1
     assert ProgramImportJob.objects.get(pk=job_id).status == ImportJobStatus.SUCCESS
     project_ids = set(
         Project.objects.filter(program_id=program_id, is_deleted=False).values_list("pk", flat=True)
     )
     assert len(project_ids) > 1
+    # Exact, and it pins both halves: the one dispatch that hit the limit (the later
+    # post-commit callbacks were skipped, else this would be 2N) plus one re-dispatch
+    # per project from the finalizer (without it, this would be 1). The pending rows
+    # below cannot show either: the import transaction already committed them.
+    assert callback.call_count == 1 + len(project_ids)
     pending = ScheduleRequest.objects.filter(
         project_id__in=project_ids, status=ScheduleRequestStatus.PENDING
     )
