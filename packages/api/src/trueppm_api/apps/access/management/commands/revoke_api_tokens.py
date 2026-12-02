@@ -51,11 +51,35 @@ from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import OperationalError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
 REASON = "operator_bulk_revoke"
+
+#: PostgreSQL's SQLSTATE for ``deadlock_detected``.
+DEADLOCK_SQLSTATE = "40P01"
+
+DEADLOCK_MESSAGE = (
+    "A concurrent credential change (such as a password reset) deadlocked with this "
+    "run and PostgreSQL rolled the run back: nothing was revoked. Re-run the command."
+)
+
+
+def _is_deadlock(exc: BaseException) -> bool:
+    """Whether ``exc`` (a Django ``OperationalError``) wraps a PostgreSQL deadlock.
+
+    Django re-raises the driver's error as its own ``OperationalError`` with the
+    driver's exception as ``__cause__``; psycopg 3 exposes the SQLSTATE as
+    ``sqlstate``, psycopg2 as ``pgcode``.
+    """
+    seen: BaseException | None = exc
+    while seen is not None:
+        code = getattr(seen, "sqlstate", None) or getattr(seen, "pgcode", None)
+        if code == DEADLOCK_SQLSTATE:
+            return True
+        seen = seen.__cause__
+    return False
 
 
 class Command(BaseCommand):
@@ -415,9 +439,14 @@ class Command(BaseCommand):
                     # Its cutoff is stamped here, after the ApiToken locks: the one
                     # place this command takes a UserProfile lock out of order, and
                     # only for an account that appeared in that sub-second window.
-                    # A deadlock against a concurrent reset of that same account is
-                    # detected by PostgreSQL and rolls the whole run back, which
-                    # revokes nothing and is safe to re-run.
+                    # A concurrent reset of that same account can deadlock with
+                    # this. PostgreSQL aborts whichever transaction's deadlock check
+                    # fires first, so either side can be the victim. If it is this
+                    # run, the whole run rolls back, revokes nothing, and handle()
+                    # exits non-zero telling the operator to re-run it. If it is the
+                    # reset, that password-reset confirm fails with a server error
+                    # (its stamp and sweep roll back; the user retries it) and this
+                    # run proceeds.
                     from trueppm_api.core.credential_cutoff import mark_credentials_revoked
 
                     User = get_user_model()
@@ -576,14 +605,22 @@ class Command(BaseCommand):
             + invites_matched
             + cutoffs_matched,
         )
-        (
-            revoked,
-            links_revoked,
-            secrets_cleared,
-            webhooks_deactivated,
-            refresh_revoked,
-            sockets_evicted,
-        ) = self._commit_revocation(doomed, affected_users, options)
+        try:
+            (
+                revoked,
+                links_revoked,
+                secrets_cleared,
+                webhooks_deactivated,
+                refresh_revoked,
+                sockets_evicted,
+            ) = self._commit_revocation(doomed, affected_users, options)
+        except OperationalError as exc:
+            # The commit is one transaction, so a deadlock (see the straggler
+            # stamp in _commit_revocation) rolled all of it back. Say so plainly
+            # rather than leaving the operator a driver traceback to interpret.
+            if not _is_deadlock(exc):
+                raise
+            raise CommandError(DEADLOCK_MESSAGE) from exc
 
         self.stdout.write(self.style.SUCCESS(f"Revoked {revoked} token(s)."))
         if self.accounts_added_since_dry_run:

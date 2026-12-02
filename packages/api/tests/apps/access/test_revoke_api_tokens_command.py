@@ -731,3 +731,104 @@ def test_first_token_minted_after_the_commit_re_resolve_is_still_swept(
     assert credentials_revoked_at(bob) is not None
     assert "Accounts added since the dry run: 1 (bob)" in output
     assert "Revoked 2 token(s)." in output
+
+
+@pytest.mark.django_db
+def test_all_personal_stamps_a_prompt_window_account_before_locking_tokens(
+    alice: Any, bob: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bob's first token, minted during the prompt, takes the in-order path (#4753).
+
+    The commit re-resolves the accounts before stamping, so bob's UserProfile lock
+    is taken before the ApiToken ``select_for_update``, the order a concurrent mint
+    or reset also takes. The straggler pass after the token lock would sweep him
+    too, so the outcome alone cannot tell the two paths apart; the order can.
+
+    Negative control: dropping the re-resolve leaves bob to the straggler pass and
+    stamps him after the token lock.
+    """
+    from django.db import connection
+
+    from trueppm_api.apps.access.management.commands.revoke_api_tokens import Command
+    from trueppm_api.core import credential_cutoff
+
+    _mint(owner=alice, created_by=alice, name="alice-token")
+    table = ApiToken._meta.db_table
+    events: list[Any] = []
+    real_mark = credential_cutoff.mark_credentials_revoked
+
+    def _mark(user: Any, **kwargs: Any) -> Any:
+        events.append(("stamp", user.pk))
+        return real_mark(user, **kwargs)
+
+    def _record_token_lock(execute: Any, sql: str, params: Any, many: bool, context: Any) -> Any:
+        if "FOR UPDATE" in sql and sql.split("WHERE")[0].endswith(f'FROM "{table}" '):
+            events.append("apitoken_lock")
+        return execute(sql, params, many, context)
+
+    def _bob_mints_during_prompt(self: Any, options: Any, total: int) -> None:
+        _mint(owner=bob, created_by=bob, name="bob-first")
+
+    monkeypatch.setattr(Command, "_confirm", _bob_mints_during_prompt)
+    monkeypatch.setattr(credential_cutoff, "mark_credentials_revoked", _mark)
+    with connection.execute_wrapper(_record_token_lock):
+        _run("--all-personal", "--commit")
+
+    assert "apitoken_lock" in events, events
+    assert ("stamp", bob.pk) in events, events
+    assert events.index(("stamp", bob.pk)) < events.index("apitoken_lock"), events
+
+
+def _deadlock() -> Exception:
+    from django.db import OperationalError
+    from psycopg.errors import DeadlockDetected
+
+    try:
+        raise OperationalError("deadlock detected") from DeadlockDetected("deadlock detected")
+    except OperationalError as exc:
+        return exc
+
+
+@pytest.mark.django_db
+def test_a_deadlocked_run_revokes_nothing_and_tells_the_operator_to_re_run(
+    alice: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PostgreSQL may pick the command as a deadlock victim; it must say so plainly."""
+    from trueppm_api.apps.access import signals
+    from trueppm_api.apps.access.management.commands.revoke_api_tokens import DEADLOCK_MESSAGE
+    from trueppm_api.core.credential_cutoff import credentials_revoked_at
+
+    token = _mint(owner=alice, created_by=alice, name="alice-token")
+
+    def _deadlocked(user_id: Any) -> None:
+        # The last step inside the commit's transaction: everything else was written.
+        raise _deadlock()
+
+    monkeypatch.setattr(signals, "evict_all_live_project_sockets", _deadlocked)
+    with pytest.raises(CommandError) as excinfo:
+        _run("--user", "alice", "--commit", "--yes")
+
+    assert str(excinfo.value) == DEADLOCK_MESSAGE
+    assert excinfo.value.returncode != 0
+    token.refresh_from_db()
+    alice.refresh_from_db()
+    assert token.revoked_at is None, "a rolled-back run must not report or leave a revocation"
+    assert credentials_revoked_at(alice) is None
+
+
+@pytest.mark.django_db
+def test_an_operational_error_that_is_not_a_deadlock_still_propagates(
+    alice: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from django.db import OperationalError
+
+    from trueppm_api.apps.access import signals
+
+    _mint(owner=alice, created_by=alice, name="alice-token")
+
+    def _broken(user_id: Any) -> None:
+        raise OperationalError("server closed the connection unexpectedly")
+
+    monkeypatch.setattr(signals, "evict_all_live_project_sockets", _broken)
+    with pytest.raises(OperationalError):
+        _run("--user", "alice", "--commit", "--yes")
