@@ -5857,8 +5857,8 @@ def _filter_task_scalars(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
 def _filter_tasks_mine(qs: QuerySet[Task], params: Any, user: Any) -> QuerySet[Task]:
     """``?mine=true`` — tasks the requesting user is assigned to via ``Resource.user``.
 
-    Falls back to an email match for legacy resources whose ``user`` FK has not been
-    backfilled, which keeps pre-#198 fixtures working without a data migration.
+    ``Resource.user`` is the only identity test: a resource with no linked user never
+    matches, even on an equal email, because email is mutable and not an identity.
     An ``Exists`` subquery (not a join + ``.distinct()``) keeps one row per task
     without de-duplicating the fully annotated Task row before LIMIT (#4608).
     """
@@ -5868,11 +5868,7 @@ def _filter_tasks_mine(qs: QuerySet[Task], params: Any, user: Any) -> QuerySet[T
     if not mine or not _is_truthy(mine):
         return qs
 
-    user_email = (getattr(user, "email", "") or "").strip().lower()
-    mine_q = Q(resource__user=user)
-    if user_email:
-        mine_q |= Q(resource__user__isnull=True, resource__email__iexact=user_email)
-    return qs.filter(Exists(TaskResource.objects.filter(mine_q, task=OuterRef("pk"))))
+    return qs.filter(Exists(TaskResource.objects.filter(resource__user=user, task=OuterRef("pk"))))
 
 
 def _filter_tasks_by_sprint(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
@@ -7044,7 +7040,7 @@ class _NumericWbsOrderingFilter(filters.OrderingFilter):
                 required=False,
                 description=(
                     "When true (true/1), return only tasks the requesting user is "
-                    "assigned to (via Resource.user, with a legacy email fallback)."
+                    "assigned to (via Resource.user; an unlinked resource never matches)."
                 ),
             ),
             OpenApiParameter(

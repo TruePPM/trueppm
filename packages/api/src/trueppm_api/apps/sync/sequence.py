@@ -55,13 +55,20 @@ rows whose output changed through :func:`stamp_rows_with_sync_seq`, one draw per
 project. The delta pull returns those columns, and no client recomputes them, so a
 recompute that moved a row must move its cursor too. A recompute that changed nothing
 draws nothing.
+
+``Calendar`` is delivered by the project pull but is *not* sequenced here. One
+calendar may be shared by many projects, and stamping it from their sequences
+meant locking every one of them for the editor's whole transaction and raising
+them all to the busiest one's count. The pull keys it on the calendar's own
+``server_version`` through a separate ``calendar_cursor`` instead (ADR-0686
+amendment).
 """
 
 from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable, Collection, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
@@ -282,12 +289,16 @@ def _raise_to(project_ids: Iterable[Any], seq: int) -> None:
 def allocate_for_projects(project_ids: list[Any]) -> int:
     """Return a cursor value valid for every project in ``project_ids``.
 
-    The single-owner case — every synced model except ``Calendar`` — is one
+    The single-owner case — every resolver in ``_resolvers`` today — is one
     ``UPDATE … RETURNING``.
 
-    A row owned by several projects (a ``Calendar`` shared by more than one) can
-    carry only one ``sync_seq``, so it draws from *every* owner and keeps the
-    maximum. The follow-up ``_raise_to`` is what preserves the invariant
+    A row owned by several projects can carry only one ``sync_seq``, so it draws
+    from *every* owner and keeps the maximum. No synced model is resolved that
+    way any longer: ``Calendar`` was, and that both locked every co-owner for the
+    writer's whole transaction and raised each to the busiest one's count, so it
+    moved to its own cursor. A new multi-owner model should do the same.
+
+    The follow-up ``_raise_to`` is what preserves the invariant
     ``sync_seq <= last_sync_version`` for the owners whose draw came in lower —
     without it the shared row would sit permanently above one project's
     checkpoint and be redelivered on every single pull.
@@ -378,11 +389,9 @@ def stamp_rows_with_sync_seq(
 def allocate(instance: Any) -> None:
     """Stamp ``instance.sync_seq`` with a fresh cursor value from its owner(s).
 
-    A no-op for models outside the sync union and for a synced row whose owning
-    project cannot be resolved yet (a ``Calendar`` no project points at). Such a
-    row keeps ``sync_seq = 0`` and is not delivered until an owner appears — see
-    :func:`register_sequence_receivers`, which allocates a calendar the moment a
-    project links to it.
+    A no-op for models outside the sync union, which includes ``Calendar``: the
+    project pull delivers it on its own ``calendar_cursor`` rather than on any
+    project's sequence (see ``_resolvers``).
     """
     # Program-scoped rows draw from the installation-wide sequence instead of a
     # project's (ADR-0747) — they have no owning project, and the per-user
@@ -420,11 +429,6 @@ def seed_project_sequence(project: Any) -> None:
     """
     project.last_sync_version = 1
     project.sync_seq = 1
-    # A row being INSERTed has no stored calendar FK to compare against, and the
-    # calendar-link receiver allocates on ``created`` regardless. Recording "no
-    # prior FK" here lets ``_on_project_pre_save`` skip its lookup: the pk has a
-    # uuid4 default, so ``pk is None`` never short-circuits an INSERT (#2513).
-    project._sync_loaded_calendar_id = None
 
 
 @contextmanager
@@ -460,7 +464,6 @@ def _resolvers() -> dict[type[models.Model], Resolver]:
     from trueppm_api.apps.access.models import ProjectMembership
     from trueppm_api.apps.integrations.models import TaskLink
     from trueppm_api.apps.projects.models import (
-        Calendar,
         Dependency,
         Label,
         Project,
@@ -485,10 +488,12 @@ def _resolvers() -> dict[type[models.Model], Resolver]:
         # is deliberately absent: it has no cursor of its own, and attach/detach
         # saves the Task, which allocates there instead.
         Label: lambda i: [i.project_id],
-        # A calendar may be shared by several projects — draw from all of them.
-        Calendar: lambda i: list(
-            Project.objects.filter(calendar_id=i.pk).values_list("pk", flat=True)
-        ),
+        # ``Calendar`` is deliberately absent. It is an org-wide library row many
+        # projects may share, so a value from their sequences would have to be
+        # drawn from — and lock — every one of them, and raise each to the
+        # busiest one's count (a cross-project write, and a side channel on
+        # activity volume). The project pull delivers it on its own
+        # ``calendar_cursor``, keyed on the calendar's ``server_version`` instead.
         SprintRetro: lambda i: Sprint.objects.filter(pk=i.sprint_id).values_list(
             "project_id", flat=True
         ),
@@ -532,20 +537,13 @@ OWNER_RESOLVERS: dict[type[models.Model], Resolver] = {}
 PROGRAM_SEQUENCE_MODELS: set[type[models.Model]] = set()
 
 
-def _writes_calendar(update_fields: Collection[str] | None) -> bool:
-    """Whether a save with these ``update_fields`` can change ``Project.calendar``."""
-    return update_fields is None or bool({"calendar", "calendar_id"} & set(update_fields))
-
-
 def register_sequence_receivers() -> None:
-    """Populate the resolver map and connect the calendar-link receiver.
+    """Populate the owner-resolver map and the program-sequence model set.
 
     Called from ``SyncConfig.ready``.
     """
-    from django.db.models.signals import post_save, pre_save
-
     from trueppm_api.apps.access.models import ProgramMembership
-    from trueppm_api.apps.projects.models import Calendar, Program, Project
+    from trueppm_api.apps.projects.models import Program
 
     OWNER_RESOLVERS.clear()
     OWNER_RESOLVERS.update(_resolvers())
@@ -555,71 +553,6 @@ def register_sequence_receivers() -> None:
     # make them silently unallocated rather than program-allocated.
     PROGRAM_SEQUENCE_MODELS.clear()
     PROGRAM_SEQUENCE_MODELS.update({Program, ProgramMembership})
-
-    def _on_project_pre_save(sender: type, instance: Any, **kwargs: Any) -> None:
-        """Read the stored calendar FK when the instance did not load it (#2513).
-
-        ``Project.from_db`` records ``_sync_loaded_calendar_id`` so the hot path
-        needs no query. An instance built in memory — ``Project(pk=…).save()``,
-        ``get_or_create``, fixtures — or loaded with ``calendar_id`` deferred has
-        no such attribute, and treating "unknown" as "changed" re-ran the whole
-        shared-calendar fan-out on a save that did not touch the FK. One SELECT
-        on exactly those saves replaces the guess with the stored value.
-        """
-        if kwargs.get("raw") or "_sync_loaded_calendar_id" in instance.__dict__:
-            return
-        # An INSERT records "no prior FK" in ``seed_project_sequence`` before this
-        # runs, so it returns above. ``_state.adding`` cannot stand in for that:
-        # ``Project(pk=existing.pk).save()`` is still "adding" but is an UPDATE.
-        if instance.pk is None or not _writes_calendar(kwargs.get("update_fields")):
-            return
-        instance._sync_loaded_calendar_id = (
-            Project._base_manager.filter(pk=instance.pk)
-            .values_list("calendar_id", flat=True)
-            .first()
-        )
-
-    def _on_project_saved(sender: type, instance: Any, created: bool, **kwargs: Any) -> None:
-        """Allocate the calendar when a project starts pointing at it.
-
-        A ``Calendar`` created before any project references it resolves to no
-        owner, so it keeps ``sync_seq = 0`` and would never be delivered. The
-        moment a project links to it — at creation, or when the FK is repointed —
-        it gains an owner and must be allocated, exactly once.
-
-        ``raw`` saves (loaddata) bypass app logic; the DB may be mid-fixture-load,
-        so skip — the backfill migration or a later real save establishes it.
-        """
-        if kwargs.get("raw") or instance.calendar_id is None:
-            return
-        if not created and not _writes_calendar(kwargs.get("update_fields")):
-            # A partial save that does not write the FK cannot repoint it.
-            return
-        previous = getattr(instance, "_sync_loaded_calendar_id", None)
-        if not created and previous == instance.calendar_id:
-            return
-        instance._sync_loaded_calendar_id = instance.calendar_id
-        calendar = Calendar.objects.filter(pk=instance.calendar_id).first()
-        if calendar is None:
-            return
-        allocate(calendar)
-        if calendar.sync_seq:
-            # A plain .update(): the calendar's own content did not change, so
-            # this must not bump server_version or write a history row.
-            Calendar.objects.filter(pk=calendar.pk).update(sync_seq=calendar.sync_seq)
-
-    pre_save.connect(
-        _on_project_pre_save,
-        sender=Project,
-        dispatch_uid="sync_sequence_project_calendar_prior",
-        weak=False,
-    )
-    post_save.connect(
-        _on_project_saved,
-        sender=Project,
-        dispatch_uid="sync_sequence_project_calendar_link",
-        weak=False,
-    )
 
 
 def allocate_board_event_seq(project_id: Any) -> int | None:

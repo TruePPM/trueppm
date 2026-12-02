@@ -172,6 +172,40 @@ describe('apiClient', () => {
       }
     });
 
+    it('propagates the retried request failure without signing out when the refresh succeeded', async () => {
+      useAuthStore.getState().setAccessToken('stale-access');
+      const client = await getApiClient();
+      const { rejected } = getResponseInterceptors(client);
+
+      vi.spyOn(axios, 'post').mockResolvedValueOnce({ data: { access: 'fresh-access' } });
+      const originalAdapter = client.defaults.adapter;
+      client.defaults.adapter = vi.fn().mockImplementation((config: InternalAxiosRequestConfig) => {
+        const err = new AxiosError('Server Error', 'ERR_BAD_RESPONSE', config);
+        err.response = {
+          status: 500,
+          data: {},
+          statusText: '',
+          headers: {},
+          config,
+        } as AxiosResponse;
+        return Promise.reject(err);
+      });
+
+      const axiosError = Object.assign(new Error('Unauthorized'), {
+        isAxiosError: true,
+        response: { status: 401 },
+        config: { headers: {} },
+      });
+
+      try {
+        await expect(rejected(axiosError)).rejects.toThrow('Server Error');
+        expect(useAuthStore.getState().accessToken).toBe('fresh-access');
+        expect(useAuthStore.getState().sessionExpired).toBe(false);
+      } finally {
+        client.defaults.adapter = originalAdapter;
+      }
+    });
+
     it('does not clear tokens for non-401 errors', async () => {
       useAuthStore.getState().setAccessToken('access');
       const client = await getApiClient();

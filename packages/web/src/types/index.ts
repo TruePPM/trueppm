@@ -1201,7 +1201,7 @@ export interface ResourceDetail {
   calendarId: string | null;
   skills: ResourceSkill[];
   /** True when this resource represents the requesting user — populated
-   * server-side from `Resource.user` FK with email fallback (issue #198). */
+   * server-side from the `Resource.user` FK (issue #198). */
   isMe?: boolean;
 }
 

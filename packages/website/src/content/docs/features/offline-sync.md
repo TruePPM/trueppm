@@ -21,6 +21,7 @@ Any project member (Viewer+) may call this endpoint.
 |-----------|------|---------|-------------|
 | `since` | integer | `0` | Opaque cursor from a previous response's `timestamp`. Returns rows changed strictly after it. Use `0` for a full sync. Keep constant for the whole paging session. Must be between `0` and `2^63 - 1`; a negative value is a `400`. From 0.5 a value past that range is also a `400`; in 0.4 it returns a `500`. |
 | `cursor` | string | — | Opaque continuation token for the next page. Omit on the first request; pass the previous response's `next_cursor` on each subsequent one. |
+| `calendar_cursor` | string | — | The previous drained response's `calendar_cursor`, echoed back unchanged. Keep it constant for the paging session, like `since`. Omit it and the project's calendar is sent on every pull. Ships in 0.5; a malformed value is a `400`. See [The calendar has its own cursor](#the-calendar-has-its-own-cursor). |
 | `page_size` | integer | `TRUEPPM_SYNC_PULL_PAGE_SIZE` (1000) | Maximum rows returned across all collections in one page. Clamped to `TRUEPPM_SYNC_PULL_MAX_PAGE_SIZE` (5000). |
 
 ## Response
@@ -43,6 +44,7 @@ Any project member (Viewer+) may call this endpoint.
     "time_entries":           { "created": [], "updated": [...], "deleted": [...] }
   },
   "timestamp": 42,
+  "calendar_cursor": "3f1c2a9e-6b0d-4e57-9a51-0c6f4c2d8b11:7",
   "next_cursor": "eyJpIjoxLCJ2IjoxLCJpZCI6Ii4uLiIsInciOjQyfQ==",
   "resync_required": false
 }
@@ -52,6 +54,7 @@ Any project member (Viewer+) may call this endpoint.
 - `updated` — full row objects for live (non-deleted) rows
 - `deleted` — string IDs of soft-deleted rows (tombstones)
 - `timestamp` — high-water mark to adopt as `since` **after** the delta is fully drained. Pinned when the session's first page is served, so it is identical on every page of that session
+- `calendar_cursor` — the project's calendar as `<calendar id>:<server_version>`, pinned for the session like `timestamp`, or `null` when the project has no calendar. Adopt it together with `timestamp`. The field ships in 0.5
 - `next_cursor` — opaque continuation token, or `null` when the delta is exhausted
 - `resync_required` — `false` on every normal page. `true` means your `since` is too old for any delta to be complete; see [Tombstone retention and `resync_required`](#tombstone-retention-and-resync_required). The field ships in 0.5
 
@@ -81,6 +84,20 @@ The cursor is a **compound keyset** on `(collection, sync_seq, id)`, not a scala
 That pinning is what makes step 4 sound. Collections are drained in a fixed order, so once the cursor has passed a collection the session can no longer deliver anything written into it. If each page recomputed the checkpoint, the last page would report a value **above** such a mid-drain write, and the client adopting it would filter that row out of every future pull — the edit would be lost silently, with no error and no retry path. Holding the checkpoint at the first page's value errs the safe way instead: the mid-drain row stays above the adopted `since` and arrives on the next pull, and any row the session *did* deliver above the pin is simply re-delivered under upsert.
 
 The practical rule for clients is unchanged — keep `since` constant, loop until `next_cursor` is `null`, then adopt `timestamp`. Because the pin lives in the cursor, a continuation token from an older server is rejected with a `400`; restart the drain at the same `since`, which loses nothing.
+
+### The calendar has its own cursor
+
+A calendar is a workspace-wide library row that several projects can share, so it is not ordered on any one project's `sync_seq` and `timestamp` does not cover it. The pull sends the project's calendar (with its exceptions inline) when:
+
+- `since` is `0`, or you sent no `calendar_cursor`;
+- your `calendar_cursor` names a different calendar (the project was repointed); or
+- the calendar's `server_version` is higher than the one your cursor names. Adding, editing or removing a calendar exception through the API counts.
+
+Adopt `calendar_cursor` alongside `timestamp` once the drain completes and send both back on the next pull. `calendar_cursor` is pinned for the session like `timestamp`, so an exception edited mid-drain is sent again on the next pull rather than lost.
+
+A project with no calendar of its own that inherits one from its program or workspace will not be sent that calendar by the pull; this is tracked in #5238.
+
+In the current release (0.4) a calendar draws its cursor from every project that shares it, so editing a shared calendar advances, and locks for the rest of the request, every one of those projects, including ones the editor is not a member of, and a quiet project's `timestamp` jumps to the busiest co-owner's count. From 0.5, a calendar edit will not touch any project's sequence.
 
 Retro rows are visibility-filtered (ADR-0071): a Viewer pulling a project whose retros are **team-only** does not receive the retro's raw notes or action-item text — those rows are excluded at the queryset level, and tombstones are delivered for visibility-removed rows so the local database drops them.
 
@@ -252,9 +269,13 @@ await synchronize({
     const merged: Record<string, { created: unknown[]; updated: unknown[]; deleted: string[] }> = {};
     let cursor: string | null = null;
     let timestamp = since;
+    // Stored next to lastPulledAt; WatermelonDB keeps only the scalar itself.
+    const calendarSince = since ? await loadCalendarCursor(projectId) : null;
+    let calendarCursor: string | null = null;
     do {
       const url = new URL(`/api/v1/projects/${projectId}/sync/`, location.origin);
       url.searchParams.set('since', String(since));
+      if (calendarSince) url.searchParams.set('calendar_cursor', calendarSince);
       if (cursor) url.searchParams.set('cursor', cursor);
       const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
       const page = await res.json();
@@ -264,8 +285,11 @@ await synchronize({
         dst.deleted.push(...bucket.deleted);
       }
       timestamp = page.timestamp;
+      calendarCursor = page.calendar_cursor;
       cursor = page.next_cursor;
     } while (cursor);
+    // Save it only once the drain completes, as WatermelonDB does with timestamp.
+    await saveCalendarCursor(projectId, calendarCursor);
     return { changes: merged, timestamp };
   },
   pushChanges: async ({ changes, lastPulledAt }) => {

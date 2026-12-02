@@ -141,6 +141,9 @@ endpoint-removed | POST /api/v1/workspace/groups/{group_id}/projects/{project_id
 # #4990 - the deprecated `has_more` flag leaves the sync pull envelope; it was exactly
 # `next_cursor is not null`.
 property-removed | response #/SyncPullResponse.has_more | sync-delta-hasmore-removed-4990 | deprecated duplicate of next_cursor is not null
+# #2513 - the project pull's envelope became ProjectSyncPullResponse (adds calendar_cursor),
+# so the same #4990 removal is now reported against the path, not the shared component.
+property-removed | response GET /api/v1/projects/{id}/sync/ 200 *ProjectSyncPullResponse*.has_more | sync-delta-hasmore-removed-4990 | deprecated duplicate of next_cursor is not null
 
 # #5093 - response properties the server already omits on some paths (a `required=False`
 # serializer field, a 403 whose role check refused before the ownership check). The schema

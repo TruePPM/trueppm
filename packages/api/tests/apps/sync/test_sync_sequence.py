@@ -136,9 +136,10 @@ def test_every_synced_write_is_deliverable_and_terminates(
     label = Label.objects.create(project=project, name="tech-debt", color="amber")
     mark = check(label, mark)
 
+    # The calendar is delivered on its own cursor, not this project's sequence.
     calendar.name = "Std (edited)"
     calendar.save()
-    mark = check(calendar, mark)
+    assert _watermark(project) == mark, "a calendar edit must not draw from the project"
 
     # Updates, not just inserts.
     task.name = "T1 renamed"
@@ -265,56 +266,42 @@ def test_batched_writes_share_one_value_that_the_watermark_covers(project: Proje
 
 
 @pytest.mark.django_db
-def test_shared_calendar_stays_at_or_below_every_owner_watermark(calendar: Calendar) -> None:
-    """A shared row carries one cursor, so every owner's checkpoint must cover it.
+def test_shared_calendar_edit_moves_no_owner_allocator(calendar: Calendar) -> None:
+    """A calendar edit draws from no project, so no co-owner's cursor moves.
 
-    If it did not, the calendar would sit permanently above the lagging project's
-    watermark and be handed back on every single pull.
+    It used to draw from every project sharing the calendar and raise them all to
+    the busiest one's count: a write into projects the editor may not belong to,
+    and a quiet project's ``timestamp`` revealing a busy one's activity volume.
     """
     a = Project.objects.create(name="A", start_date=date(2026, 1, 1), calendar=calendar)
     b = Project.objects.create(name="B", start_date=date(2026, 1, 1), calendar=calendar)
-    # Drive A's sequence well ahead of B's so the two draws differ.
     for i in range(10):
         Task.objects.create(project=a, name=f"T{i}", duration=1)
+    heads = (_watermark(a), _watermark(b))
+    version = calendar.server_version
 
     calendar.name = "Std (edited)"
     calendar.save()
 
-    seq = _seq(calendar)
-    assert seq <= _watermark(a)
-    assert seq <= _watermark(b)
+    assert (_watermark(a), _watermark(b)) == heads
+    assert _watermark(b) < _watermark(a), "B must not be raised toward A's count"
+    calendar.refresh_from_db()
+    assert calendar.server_version > version, "the calendar's own cursor must move"
 
 
 @pytest.mark.django_db
-def test_calendar_created_before_any_project_is_still_delivered(db: object) -> None:
-    """A calendar with no owner yet cannot draw a cursor — linking one must fix it.
-
-    Creation order is not under the client's control (a calendar is normally
-    created first and a project pointed at it), so without the link hook the
-    calendar would keep ``sync_seq = 0`` and never appear in any delta.
-    """
-    orphan = Calendar.objects.create(name="Orphan")
-    assert _seq(orphan) == 0
-
-    project = Project.objects.create(name="P", start_date=date(2026, 1, 1), calendar=orphan)
-
-    seq = _seq(orphan)
-    assert seq > 0
-    assert seq <= _watermark(project)
-
-
-@pytest.mark.django_db
-def test_repointing_a_project_calendar_delivers_the_new_one(project: Project) -> None:
-    """Switching the FK gives the newly-referenced calendar a cursor for this project."""
+def test_linking_and_repointing_a_project_touch_no_other_owner(calendar: Calendar) -> None:
+    """Creating or repointing a project writes only that project's own sequence."""
+    a = Project.objects.create(name="A", start_date=date(2026, 1, 1), calendar=calendar)
+    a_head = _watermark(a)
     replacement = Calendar.objects.create(name="Replacement")
-    since = _watermark(project)
 
-    reloaded = Project.objects.get(pk=project.pk)
-    reloaded.calendar = replacement
-    reloaded.save()
+    b = Project.objects.create(name="B", start_date=date(2026, 1, 1), calendar=calendar)
+    b.calendar = replacement
+    b.save()
 
-    assert _seq(replacement) > since
-    assert _seq(replacement) <= _watermark(project)
+    assert _watermark(a) == a_head
+    assert _seq(calendar) == 0 and _seq(replacement) == 0, "calendars draw no sync_seq"
 
 
 # ---------------------------------------------------------------------------
@@ -394,50 +381,12 @@ def test_empty_update_fields_moves_no_counter(project: Project) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Calendar-link guard when the instance did not load ``calendar_id`` (#2513)
+# Project saves that never loaded ``calendar_id``
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.django_db
-def test_save_without_loaded_calendar_does_not_refan_an_unchanged_calendar(
-    calendar: Calendar,
-) -> None:
-    """An instance loaded with ``calendar_id`` deferred has no recorded prior FK.
-
-    Treating that "unknown" as "changed" re-allocated the shared calendar — one
-    project-row UPDATE per co-owner, raising every co-owner's allocator — on a
-    save that never touched the FK. The stored FK is read instead.
-    """
-    a = Project.objects.create(name="A", start_date=date(2026, 1, 1), calendar=calendar)
-    b = Project.objects.create(name="B", start_date=date(2026, 1, 1), calendar=calendar)
-    cal_seq, b_head = _seq(calendar), _watermark(b)
-
-    partial = Project.objects.only("id", "name").get(pk=a.pk)
-    assert "_sync_loaded_calendar_id" not in partial.__dict__
-    partial.name = "A renamed"
-    partial.save()
-
-    assert _seq(calendar) == cal_seq, "an unchanged FK must not re-allocate the calendar"
-    assert _watermark(b) == b_head, "a co-owner's allocator must not move"
-
-
-@pytest.mark.django_db
-def test_save_without_loaded_calendar_still_delivers_a_repointed_calendar(
-    project: Project,
-) -> None:
-    """The DB read must still see a real FK change on such an instance."""
-    replacement = Calendar.objects.create(name="Replacement")
-    since = _watermark(project)
-    partial = Project.objects.only("id", "name").get(pk=project.pk)
-    partial.calendar_id = replacement.pk
-    partial.save()
-
-    assert _seq(replacement) > since
-    assert _seq(replacement) <= _watermark(project)
-
-
 def _in_memory_resave(existing: Project) -> None:
-    """``Project(pk=existing.pk, calendar_id=<same>).save()`` — the issue's case.
+    """``Project(pk=existing.pk, calendar_id=<same>).save()``.
 
     Django forces an INSERT for an instance still marked ``_state.adding`` whose
     pk field has a default, so the bare constructor would hit the pk constraint;
@@ -455,88 +404,35 @@ def _in_memory_resave(existing: Project) -> None:
 
 
 @pytest.mark.django_db
-def test_in_memory_save_does_not_refan_an_unchanged_calendar(calendar: Calendar) -> None:
-    """An instance built in memory with the stored FK must not re-run the fan-out.
+def test_in_memory_and_deferred_saves_move_no_co_owner(calendar: Calendar) -> None:
+    """No guard on a loaded-FK attribute stands between a save and a fan-out.
 
-    It never went through ``from_db``, so it carries no recorded prior FK; the
-    ``pre_save`` receiver reads the stored one instead of guessing "changed".
+    The fan-out a calendar-link receiver ran was gated on an instance attribute
+    that ``from_db`` set and an in-memory or ``.only()`` instance lacked. There is
+    no fan-out left to gate: a project save draws from that project alone.
     """
     a = Project.objects.create(name="A", start_date=date(2026, 1, 1), calendar=calendar)
     b = Project.objects.create(name="B", start_date=date(2026, 1, 1), calendar=calendar)
-    cal_seq, b_head = _seq(calendar), _watermark(b)
+    b_head = _watermark(b)
 
     _in_memory_resave(a)
+    partial = Project.objects.only("id", "name").get(pk=a.pk)
+    partial.name = "A renamed"
+    partial.save()
 
-    assert _seq(calendar) == cal_seq, "an unchanged FK must not re-allocate the calendar"
-    assert _watermark(b) == b_head, "a co-owner's allocator must not move"
-
-
-@pytest.mark.django_db
-def test_in_memory_resave_refans_without_the_pre_save_receiver(calendar: Calendar) -> None:
-    """Negative control: with the ``pre_save`` receiver gone, the guess comes back.
-
-    Proves the test above is sensitive to the receiver rather than passing for an
-    unrelated reason — the same save re-allocates the shared calendar.
-    """
-    from django.db.models.signals import pre_save
-
-    from trueppm_api.apps.sync.sequence import register_sequence_receivers
-
-    a = Project.objects.create(name="A", start_date=date(2026, 1, 1), calendar=calendar)
-    Project.objects.create(name="B", start_date=date(2026, 1, 1), calendar=calendar)
-    cal_seq = _seq(calendar)
-
-    assert pre_save.disconnect(sender=Project, dispatch_uid="sync_sequence_project_calendar_prior")
-    try:
-        _in_memory_resave(a)
-    finally:
-        register_sequence_receivers()
-
-    assert _seq(calendar) > cal_seq
+    assert _watermark(b) == b_head
+    assert _seq(calendar) == 0
 
 
 @pytest.mark.django_db
-def test_project_insert_does_not_read_the_stored_calendar(calendar: Calendar) -> None:
-    """An INSERT has no stored FK: the ``pre_save`` lookup must not run (#2513).
-
-    The pk has a uuid4 default, so ``pk is None`` never short-circuited it and
-    every ``Project.objects.create`` paid a SELECT whose result the ``created``
-    branch of the post-save receiver ignores.
-    """
+def test_project_save_issues_no_calendar_query(calendar: Calendar, project: Project) -> None:
+    """Neither an INSERT nor an UPDATE of a project reads or writes its calendar."""
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
     with CaptureQueriesContext(connection) as ctx:
         Project.objects.create(name="New", start_date=date(2026, 1, 1), calendar=calendar)
+        _in_memory_resave(project)
 
-    assert [q["sql"] for q in ctx.captured_queries if _is_calendar_lookup(q["sql"])] == []
-
-
-@pytest.mark.django_db
-def test_partial_save_not_naming_calendar_skips_the_lookup(project: Project) -> None:
-    """``update_fields`` that cannot write the FK neither reads nor re-fans it."""
-    from django.db import connection
-    from django.test.utils import CaptureQueriesContext
-
-    calendar_seq = _seq(project.calendar)
-    partial = Project.objects.only("id", "name").get(pk=project.pk)
-    partial.name = "Renamed"
-    with CaptureQueriesContext(connection) as ctx:
-        partial.save(update_fields=["name"])
-
-    # The history row's deferred-field refresh (``LIMIT 21``) reads calendar_id
-    # too; only the receiver's single-column lookup is under test.
-    assert not [q for q in ctx.captured_queries if _is_calendar_lookup(q["sql"])]
-    assert _seq(project.calendar) == calendar_seq
-
-
-def _is_calendar_lookup(sql: str) -> bool:
-    """The ``_on_project_pre_save`` stored-FK SELECT, and nothing else.
-
-    Pinned against the real compiled SQL (``values_list(...).first()``) with the
-    receiver's short-circuits removed, where both tests above fail.
-    """
-    return sql.startswith(
-        'SELECT "projects_project"."calendar_id" AS "calendar_id" FROM "projects_project" '
-        'WHERE "projects_project"."id" ='
-    )
+    touched = [q["sql"] for q in ctx.captured_queries if "projects_calendar" in q["sql"]]
+    assert touched == []

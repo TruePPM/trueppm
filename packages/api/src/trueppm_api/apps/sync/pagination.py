@@ -122,13 +122,23 @@ class SyncCursor:
     version: int
     row_id: str | None
     watermark: int
+    #: The project pull's pinned ``calendar_cursor``, carried for the same reason
+    #: as ``watermark``. ``None`` on the program pull, and on a token minted before
+    #: the key existed — the view then reports no calendar cursor, which costs the
+    #: client one redelivery of its calendar rather than a lost change.
+    calendar: str | None = None
 
     def encode(self) -> str:
         """Serialize to an opaque, URL-safe token for the response envelope."""
-        raw = json.dumps(
-            {"i": self.index, "v": self.version, "id": self.row_id, "w": self.watermark},
-            separators=(",", ":"),
-        )
+        payload: dict[str, Any] = {
+            "i": self.index,
+            "v": self.version,
+            "id": self.row_id,
+            "w": self.watermark,
+        }
+        if self.calendar is not None:
+            payload["c"] = self.calendar
+        raw = json.dumps(payload, separators=(",", ":"))
         return base64.urlsafe_b64encode(raw.encode()).decode()
 
     @classmethod
@@ -161,6 +171,7 @@ class SyncCursor:
             version = int(data["v"])
             row_id = data["id"]
             watermark = int(data["w"])
+            calendar = data.get("c")
         except (
             binascii.Error,
             ValueError,
@@ -177,6 +188,7 @@ class SyncCursor:
             or not 0 <= version <= MAX_SYNC_CURSOR_VALUE
             or not 0 <= watermark <= MAX_SYNC_CURSOR_VALUE
             or (row_id is not None and not isinstance(row_id, str))
+            or (calendar is not None and not isinstance(calendar, str))
         ):
             raise ValidationError({"cursor": "Malformed pagination cursor."})
         if row_id is not None:
@@ -186,7 +198,9 @@ class SyncCursor:
                 uuid.UUID(row_id)
             except ValueError as err:
                 raise ValidationError({"cursor": "Malformed pagination cursor."}) from err
-        return cls(index=index, version=version, row_id=row_id, watermark=watermark)
+        return cls(
+            index=index, version=version, row_id=row_id, watermark=watermark, calendar=calendar
+        )
 
 
 def paginate_changes(

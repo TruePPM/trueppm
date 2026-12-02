@@ -1066,10 +1066,6 @@ def _routed_mcp_views() -> list[tuple[str, Any, tuple[str, ...]]]:
 
 
 _PROGRAM_JOBS = "caller's own job status rows; the download is ALL_AREAS"
-_FORECAST_5202 = (
-    "deferred to #5202: serves commitment_date, commitment_source and "
-    "p80_delta_vs_commitment_* to a baselines=none agent until it lands after #5181"
-)
 
 #: Routed MCP-readable GET actions that resolve to ``("schedule",)`` without
 #: ``agent_strips`` — by default or by an explicit ``agent_area = "schedule"`` — each
@@ -1115,13 +1111,12 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "LabelViewSet.retrieve": "one label row",
     "MeSearchView": "task/project name search hits",
     "MeWorkView": "the caller's own task rows without baseline or assignment fields",
-    "MonteCarloLatestView": _FORECAST_5202,
-    "MonteCarloWhatIfView": _FORECAST_5202,
+    "MonteCarloWhatIfView": "percentiles, deltas and critical-path flag; no commitment field",
     "PhaseViewSet.list": "phase rows",
     "PhaseViewSet.retrieve": "one phase row",
     "ProjectCustomFieldViewSet.list": "custom field definitions",
     "ProjectCustomFieldViewSet.retrieve": "one custom field definition",
-    "ProjectForecastView": _FORECAST_5202,
+    "ProjectForecastView": "velocity range and milestone snapshots; no commitment field",
     "ProjectHistoryListView": "project-row history; Dependency history is on /changelog/",
     "ProjectSprintForecastView": "sprint forecast counts",
     "ProjectSprintHealthView": "sprint health counts",
@@ -1149,10 +1144,6 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "TaskViewSet.search": "id/name/status/short_id rows only",
     "TaskViewSet.trash": "restore-root rows without baseline or assignment fields",
 }
-
-#: The allowlist entries whose response the body scan does not inspect: the forecast
-#: reads that #5202 owns.
-_BODY_SCAN_DEFERRED = frozenset(k for k, v in _SCHEDULE_VIEW_ALLOWLIST.items() if "#5202" in v)
 
 
 def _view_key(cls_name: str, action: str | None) -> str:
@@ -1582,7 +1573,9 @@ def rich_world(world: dict[str, Any]) -> dict[str, Any]:
     Dependency.objects.create(predecessor=a, successor=ship)
     resource = Resource.objects.create(name="Alice", email="a@example.com", max_units=1)
     TaskResource.objects.create(task=a, resource=resource, units=Decimal("1.00"))
-    baseline = Baseline.objects.create(project=project, name="v1", is_active=True)
+    baseline = Baseline.objects.create(
+        project=project, name="v1", is_active=True, has_cpm_dates=True
+    )
     for task in Task.objects.filter(project=project):
         BaselineTask.objects.create(
             baseline=baseline,
@@ -1626,6 +1619,11 @@ def rich_world(world: dict[str, Any]) -> dict[str, Any]:
             "schedule_health",
         ],
     )
+    # A recorded forecast, so `/monte-carlo/latest/` has a result to serve and withhold.
+    recorded = _as(world["principal"]).post(
+        f"/api/v1/projects/{project.id}/monte-carlo/", {}, format="json"
+    )
+    assert recorded.status_code == 200, recorded.data
     return {
         **world,
         "task": a,
@@ -1648,6 +1646,7 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
         "TaskViewSet.list": f"/api/v1/tasks/?project={pid}",
         "TaskViewSet.retrieve": f"/api/v1/tasks/{w['task'].id}/",
         "ProjectOverviewView": f"/api/v1/projects/{pid}/overview/",
+        "MonteCarloLatestView": f"/api/v1/projects/{pid}/monte-carlo/latest/",
         "SprintViewSet.capacity": f"/api/v1/sprints/{w['sprint'].id}/capacity/",
         "SprintViewSet.commitment_status": (
             f"/api/v1/sprints/{w['commit_sprint'].id}/commitment-status/"
@@ -1725,6 +1724,7 @@ _BODY_SCAN_REVIEWED: dict[str, str] = {
     "effective_surface_visibility.baselines": "whether the Baselines tab is shown",
     "inherited_surface_visibility.baselines": "whether the Baselines tab is shown",
     "show_baselines": "whether the Baselines tab is shown; a UI flag",
+    "forecast_diagnostic.tasks_with_variance": "tasks with a three-point spread; not a baseline",
     "pending_commitment_slip": "a sprint-commitment scope change (ADR-1485), not a baseline",
     "outcome.commitment": "the sprint's committed points",
     "review.commitment": "the sprint's committed points",
@@ -1770,6 +1770,11 @@ _BODY_SCAN_SKIPPED_REASONS: dict[str, str] = {
     ),
     "ProjectViewSet.working_calendars_preview": (
         "not scanned (no fixture row or parameters); field review: {start, end, days}: per day working or not, with the calendar exception that blocks it; no plan, edge, cost or baseline fields"  # noqa: E501
+    ),
+    "MonteCarloWhatIfView": (
+        "not scanned (needs a task_id and a perturbation); field review: the unperturbed and "
+        "perturbed percentiles, their deltas, the CPM finish and a critical-path-changed flag; "
+        "it never calls forecast_commitment_facts, so no commitment, edge, cost or baseline fields"
     ),
     "RiskViewSet.export_csv": "CSV file response, no key-bearing body",
     "SprintViewSet.close_request": (
@@ -1880,8 +1885,8 @@ def test_body_scan_denylist_is_not_vacuous() -> None:
 def test_schedule_area_bodies_carry_no_other_area_keys(rich_world: dict[str, Any]) -> None:
     """GET every routed Schedule-area MCP view as an agent with only Schedule (#5118 G1).
 
-    Any response key naming another area's data fails, unless the view is a #5202
-    forecast read or the key is reviewed onto ``_BODY_SCAN_REVIEWED``.
+    Any response key naming another area's data fails, unless the key is reviewed onto
+    ``_BODY_SCAN_REVIEWED``.
 
     Blind spot: matching is on key names, so other-area data under a neutral name
     (``schedule_health``, ``program_health``, ``projects_on_track``,
@@ -1895,7 +1900,7 @@ def test_schedule_area_bodies_carry_no_other_area_keys(rich_world: dict[str, Any
     leaks: dict[str, list[str]] = {}
     for route, view, areas in _routed_mcp_views():
         key = _view_key(type(view).__name__, view.action)
-        if areas != ("schedule",) or key in _BODY_SCAN_DEFERRED:
+        if areas != ("schedule",):
             continue
         url = _fill_route(route.rsplit(" [", 1)[0], rich_world)
         if url is None:
@@ -1927,3 +1932,45 @@ def test_schedule_area_bodies_carry_no_other_area_keys(rich_world: dict[str, Any
     assert len(scanned) >= 60, sorted(scanned)
     # A view that answers non-200 is not scanned; every one must be reviewed here.
     assert skipped - scanned == _BODY_SCAN_SKIPPED, sorted(skipped - scanned)
+
+
+_COMMITMENT_KEYS = (
+    "commitment_date",
+    "commitment_source",
+    "p80_delta_vs_commitment_days",
+    "p80_delta_vs_commitment_reason",
+    "definitions.commitment_date",
+    "definitions.p80_delta_vs_commitment_days",
+)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("from_history", [False, True], ids=["cached", "persisted_run"])
+def test_monte_carlo_latest_withholds_the_baseline_commitment_without_baselines_read(
+    rich_world: dict[str, Any], from_history: bool
+) -> None:
+    """The commitment is the active baseline's finish: Baselines data on a Schedule read."""
+    from django.core.cache import cache
+
+    pid = rich_world["project"].id
+    person = _as(rich_world["principal"])
+    if from_history:
+        cache.clear()
+    url = f"/api/v1/projects/{pid}/monte-carlo/latest/"
+    agent = _bearer(rich_world["raw"])
+
+    # A person is never governed by the scope, and the baseline commitment is real here.
+    person_body = person.get(url).json()
+    assert person_body.get("from_history", False) is from_history
+    assert person_body["commitment_source"] == "baseline"
+    assert all(agent_scope.find_paths(person_body, path) for path in _COMMITMENT_KEYS)
+
+    _set_scope(rich_world, baselines="read")
+    read_body = agent.get(url).json()
+    assert all(agent_scope.find_paths(read_body, path) for path in _COMMITMENT_KEYS)
+
+    _set_scope(rich_world, baselines="none")
+    body = agent.get(url).json()
+    assert not [path for path in _COMMITMENT_KEYS if agent_scope.find_paths(body, path)]
+    assert "p80_delta_vs_commitment_days" not in body.get("definitions", {})
+    assert "p80" in body  # the schedule-area forecast itself is still served

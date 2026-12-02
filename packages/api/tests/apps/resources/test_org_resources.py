@@ -551,6 +551,18 @@ class TestResourceEmailGate:
         assert res.data["is_me"] is True
         assert res.data["email"] == "member_self@example.com"
 
+    def test_unlinked_resource_with_matching_email_is_not_me(
+        self, member_user: object, member_membership: ProjectMembership, calendar: Calendar
+    ) -> None:
+        """#3665: email is not identity — an unlinked row is never the caller's."""
+        unlinked = Resource.objects.create(name="Unlinked", email=member_user.email, max_units=1.0)
+        c = APIClient()
+        c.force_authenticate(user=member_user)
+        res = c.get(f"/api/v1/resources/{unlinked.pk}/")
+        assert res.status_code == 200
+        assert res.data["is_me"] is False
+        assert "email" not in res.data
+
     # --- #892: email search must be gated on org-admin -----------------------
 
     def test_member_search_by_email_finds_nothing(
