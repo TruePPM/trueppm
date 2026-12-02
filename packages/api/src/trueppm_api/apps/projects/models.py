@@ -1878,6 +1878,13 @@ class Project(VersionedModel):
     # engine's message stays in the Admin-only ``FailedTask.error_detail``. Bulk
     # ``.update()`` bookkeeping like ``recalculated_at``, excluded from history.
     schedule_failed_at = models.DateTimeField(null=True, blank=True)
+    # Why it failed, when the reason is one every reader of the project may see
+    # (ADR-1533, #4831): the engine's refusal of the stored data (a SchedulerError
+    # verdict, e.g. "an SS link from a summary task"), which names only this
+    # project's own tasks. Blank for a timeout or an internal error, whose raw text
+    # can carry worker internals and stays in the Admin-only dead-letter detail.
+    # Written and cleared together with ``schedule_failed_at``.
+    schedule_failure_reason = models.TextField(blank=True, default="")
 
     # The project's sync sequence (ADR-0686, #2491). Every synced row in this
     # project draws its `sync_seq` from here via
@@ -1959,6 +1966,7 @@ class Project(VersionedModel):
             *_HISTORY_EXCLUDED_BASE,
             "recalculated_at",
             "schedule_failed_at",
+            "schedule_failure_reason",
             "last_sync_version",
             "tombstone_floor",
             "deleted_at",

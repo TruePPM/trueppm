@@ -23,6 +23,7 @@ beforeEach(() => {
     isRecalculating: false,
     cpmError: null,
     recalculatedAt: null,
+    cpmSucceededAt: null,
   });
 });
 
@@ -215,5 +216,54 @@ describe('ScheduleSummaryChip', () => {
     expect(
       screen.getByLabelText('Project status: 0 items, 0 in sprints, 0 critical, CPM healthy'),
     ).toBeInTheDocument();
+  });
+
+  // ADR-1533 (#4831): the server fact survives a reload, which the live store
+  // does not, and carries the engine's reason instead of a generic error.
+  describe('server schedule failure', () => {
+    const REASON = "Task 'Design' links SS from a summary task; change or remove that link.";
+
+    it('shows the stale state and the engine reason with no live error', () => {
+      render(
+        <ScheduleSummaryChip visibleTasks={[makeTask('a')]} scheduleFailure={{ reason: REASON }} />,
+      );
+      const chip = screen.getByTestId('schedule-summary-chip');
+      expect(chip).toHaveAttribute('data-schedule-stale', 'true');
+      expect(chip).toHaveAttribute('tabindex', '0');
+      expect(chip.getAttribute('aria-label')).toBe(
+        'Project status: 1 item, 0 in sprints, 0 critical, CPM error. ' +
+          'Schedule not recalculated; the dates shown are from the last successful run. ' +
+          REASON,
+      );
+      expect(screen.queryByTestId('cpm-healthy-check')).toBeNull();
+    });
+
+    it('says the recalculation failed when the server gave no reason', () => {
+      render(<ScheduleSummaryChip visibleTasks={[]} scheduleFailure={{ reason: null }} />);
+      expect(screen.getByLabelText(/CPM error\. .*The recalculation failed\.$/)).toBeInTheDocument();
+    });
+
+    it('a live error without the server fact uses the generic sentence', () => {
+      useSchedulerStore.setState({ cpmError: { error: 'internal_error', cycle: [] } });
+      render(<ScheduleSummaryChip visibleTasks={[]} />);
+      expect(screen.getByLabelText(/The recalculation failed\.$/)).toBeInTheDocument();
+    });
+
+    it('clears back to healthy when the server fact is gone', () => {
+      const { rerender } = render(
+        <ScheduleSummaryChip visibleTasks={[]} scheduleFailure={{ reason: REASON }} />,
+      );
+      rerender(<ScheduleSummaryChip visibleTasks={[]} scheduleFailure={null} />);
+      const chip = screen.getByTestId('schedule-summary-chip');
+      expect(chip).not.toHaveAttribute('data-schedule-stale');
+      expect(chip).not.toHaveAttribute('tabindex');
+      expect(screen.getByTestId('cpm-healthy-check')).toBeInTheDocument();
+    });
+
+    it('still reads as recalculating while a pass runs', () => {
+      useSchedulerStore.setState({ isRecalculating: true });
+      render(<ScheduleSummaryChip visibleTasks={[]} scheduleFailure={{ reason: REASON }} />);
+      expect(screen.getByText('CPM …')).toBeInTheDocument();
+    });
   });
 });

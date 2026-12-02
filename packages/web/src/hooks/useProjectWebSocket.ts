@@ -333,10 +333,17 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
         // spins forever (#1976).
         setRecalculating(false);
       }
+      useSchedulerStore.getState().markCpmSucceeded();
       // Task-date freshness is owned by the task_dates_updated delta event
       // (ADR-0091) — we no longer invalidate the tasks query here. We still
-      // refresh the project-finish pill and the shell health stats.
+      // refresh the project-finish pill and the shell health stats, and the
+      // project detail, whose `schedule_failed_at` the server cleared before it
+      // sent this event (ADR-1533, #4831).
       void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
+      void queryClient.invalidateQueries({
+        queryKey: ['project', projectIdRef.current],
+        exact: true,
+      });
     }
   });
   on('task_run_failed', (payload) => {
@@ -348,6 +355,12 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // Scheduling integration: if this was the CPM task, set error state.
     if (taskName === 'scheduling.recalculate') {
       setCpmError({ error: 'internal_error', cycle: [] } as CpmError);
+      // The live event is generic on purpose (#1726); the engine's reason is on
+      // the project detail, written before this event was sent (ADR-1533, #4831).
+      void queryClient.invalidateQueries({
+        queryKey: ['project', projectIdRef.current],
+        exact: true,
+      });
     } else if (taskName?.startsWith('import.')) {
       // An async import (MS Project / Jira) that fails is otherwise invisible on
       // the Schedule that launched it: `task_run_failed` only updates the run

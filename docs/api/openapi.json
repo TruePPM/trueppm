@@ -83449,6 +83449,12 @@
                         "nullable": true,
                         "description": "When the latest schedule recalculation failed; null once one succeeds. While set, the task dates are the last ones that computed, not current."
                     },
+                    "schedule_failure_reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The scheduling engine's reason the latest recalculation was refused, e.g. which dependency to fix. Null when the schedule is current, and when the failure was a timeout or an internal error."
+                    },
                     "is_sample": {
                         "type": "boolean",
                         "readOnly": true
@@ -83552,6 +83558,7 @@
                     "recalculated_at",
                     "retired_key_count",
                     "schedule_failed_at",
+                    "schedule_failure_reason",
                     "scheduling_calendar",
                     "server_date",
                     "server_version",

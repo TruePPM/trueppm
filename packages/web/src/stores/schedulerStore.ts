@@ -12,17 +12,28 @@ interface SchedulerState {
   cpmError: CpmError | null;
   /** ISO timestamp of the most recent successful cpm_complete event. */
   recalculatedAt: string | null;
+  /**
+   * Client clock (ms) of the last recalculation this session saw succeed (#4831).
+   * Compared against the project query's `dataUpdatedAt` — also the client clock,
+   * so server/client skew cannot flip it — to let a live success override a
+   * `schedule_failed_at` the cached project detail still carries.
+   */
+  cpmSucceededAt: number | null;
   setRecalculating: (isRecalculating: boolean) => void;
   setCpmError: (error: CpmError) => void;
   setCpmComplete: (recalculatedAt: string) => void;
+  /** A scheduling run completed: clears the live error and stamps `cpmSucceededAt`. */
+  markCpmSucceeded: () => void;
 }
 
 export const useSchedulerStore = create<SchedulerState>()((set) => ({
   isRecalculating: false,
   cpmError: null,
   recalculatedAt: null,
+  cpmSucceededAt: null,
   setRecalculating: (isRecalculating) => set({ isRecalculating }),
   setCpmError: (error) => set({ isRecalculating: false, cpmError: error }),
   setCpmComplete: (recalculatedAt) =>
     set({ isRecalculating: false, cpmError: null, recalculatedAt }),
+  markCpmSucceeded: () => set({ cpmError: null, cpmSucceededAt: Date.now() }),
 }));

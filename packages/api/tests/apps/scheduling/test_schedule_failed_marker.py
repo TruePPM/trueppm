@@ -5,11 +5,13 @@ dates are written and ``recalculated_at`` does not move. The only signal used to
 transient ``task_run_failed`` / ``cpm_error`` broadcast, so anyone who was not
 connected at that moment saw the previous dates as current. ``schedule_failed_at`` is
 set on failure, cleared by the next successful pass, and readable by every role on
-the project detail without the engine's message.
+the project detail. ``schedule_failure_reason`` (#4831, ADR-1533) carries the engine's
+refusal text alongside it, and nothing for a timeout or an internal error.
 """
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Iterable, Iterator
 from datetime import date
 from unittest.mock import MagicMock, patch
@@ -51,6 +53,11 @@ def runs() -> Iterator[MagicMock]:
         patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"),
     ):
         yield mock
+
+
+def _succeeds(pid: str, tracker: object = None, claimed_ids: Iterable[UUID] = ()) -> bool:
+    retire_schedule_requests(claimed_ids)
+    return False
 
 
 def _execute(project: Project, retries: int = 0) -> None:
@@ -102,9 +109,11 @@ def test_a_later_failure_keeps_the_last_good_recalculated_at(
     assert project.schedule_failed_at is not None
 
 
-def test_every_role_reads_the_marker_but_not_the_engine_message(
+def test_every_role_reads_the_marker_and_the_engine_refusal(
     project: Project, runs: MagicMock
 ) -> None:
+    """#4831: the refusal names only this project's tasks, which a Viewer can read,
+    and it is the sentence that says which link to fix, so it is not withheld."""
     runs.side_effect = SchedulerError(ENGINE_MESSAGE)
     _execute(project)
 
@@ -116,7 +125,67 @@ def test_every_role_reads_the_marker_but_not_the_engine_message(
     res = client.get(f"/api/v1/projects/{project.pk}/")
     assert res.status_code == 200, res.data
     assert res.data["schedule_failed_at"] is not None
-    assert "Secret launch" not in res.content.decode()
+    assert res.data["schedule_failure_reason"] == ENGINE_MESSAGE
+
+    runs.side_effect = _succeeds
+    _execute(project)
+    res = client.get(f"/api/v1/projects/{project.pk}/")
+    assert res.data["schedule_failed_at"] is None
+    assert res.data["schedule_failure_reason"] is None
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [SoftTimeLimitExceeded(), RuntimeError("/srv/app/worker.py line 9: secret")],
+    ids=["timeout", "internal"],
+)
+def test_a_reasonless_failure_exposes_no_text_and_drops_an_earlier_reason(
+    project: Project, runs: MagicMock, failure: BaseException
+) -> None:
+    """Raw worker text can carry internals: only a SchedulerError verdict is exposed,
+    and a later reason-less failure must not keep showing the earlier refusal."""
+    runs.side_effect = SchedulerError(ENGINE_MESSAGE)
+    _execute(project)
+    project.refresh_from_db()
+    assert project.schedule_failure_reason == ENGINE_MESSAGE
+
+    runs.side_effect = failure
+    with contextlib.suppress(RuntimeError):
+        _execute(project)
+    project.refresh_from_db()
+    assert project.schedule_failed_at is not None
+    assert project.schedule_failure_reason == ""
+
+
+def test_the_refusal_is_recorded_before_the_run_reports_failure(
+    project: Project, runs: MagicMock
+) -> None:
+    """A client refetches the project on ``task_run_failed`` / ``task_run_completed``,
+    which the tracker broadcasts on exit: the marker must already be written then."""
+    from trueppm_api.apps.taskruns import tracker as tracker_mod
+
+    seen: list[tuple[object, str]] = []
+
+    def _on_exit(*_args: object) -> bool:
+        row = Project.objects.get(pk=project.pk)
+        seen.append((row.schedule_failed_at, row.schedule_failure_reason))
+        return False
+
+    tracker_mod.TaskRunTracker.return_value.__exit__.side_effect = _on_exit  # type: ignore[attr-defined]
+    runs.side_effect = SchedulerError(ENGINE_MESSAGE)
+    _execute(project)
+    assert seen[-1][0] is not None and seen[-1][1] == ENGINE_MESSAGE
+
+    runs.side_effect = _succeeds
+    _execute(project)
+    assert seen[-1] == (None, "")
+
+
+def test_a_long_refusal_is_capped(project: Project, runs: MagicMock) -> None:
+    runs.side_effect = SchedulerError("x" * 50_000)
+    _execute(project)
+    project.refresh_from_db()
+    assert len(project.schedule_failure_reason) == sched_tasks._FAILURE_REASON_MAX
 
 
 def test_a_time_limit_after_the_results_are_saved_is_not_a_failed_run(
@@ -165,9 +234,7 @@ def test_an_exhausted_retry_marks_the_project_but_leaves_the_outbox_row(
         project=project, status=ScheduleRequestStatus.DISPATCHED
     ).exists()
 
-    runs.side_effect = lambda pid, tracker=None, claimed_ids=(): (
-        retire_schedule_requests(claimed_ids) or False
-    )
+    runs.side_effect = _succeeds
     _execute(project)
     project.refresh_from_db()
     assert project.schedule_failed_at is None

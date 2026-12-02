@@ -2505,6 +2505,39 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
 
     expect(useSchedulerStore.getState().isRecalculating).toBe(true);
   });
+
+  // ADR-1533 (#4831): the project detail carries the persistent failure marker and
+  // its reason, written before the run's terminal event, so both terminal events
+  // refetch it; a success also stamps the live override for the stale cached value.
+  it('refetches the project detail and stamps the success on a scheduling completion', () => {
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    useSchedulerStore.setState({ cpmSucceededAt: null });
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    dispatch('task_run_started', {
+      task_run_id: 'run-1',
+      task_name: 'scheduling.recalculate',
+      project_id: 'proj-1',
+    });
+    dispatch('task_run_completed', { task_run_id: 'run-1', result_summary: null });
+
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'], exact: true });
+    expect(useSchedulerStore.getState().cpmSucceededAt).not.toBeNull();
+    expect(useSchedulerStore.getState().cpmError).toBeNull();
+  });
+
+  it('refetches the project detail for the engine reason on a scheduling failure', () => {
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    dispatch('task_run_started', {
+      task_run_id: 'run-2',
+      task_name: 'scheduling.recalculate',
+      project_id: 'proj-1',
+    });
+    dispatch('task_run_failed', { task_run_id: 'run-2', error_detail: 'generic' });
+
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'], exact: true });
+    expect(useSchedulerStore.getState().cpmError).not.toBeNull();
+  });
 });
 
 describe('useProjectWebSocket — membership events refresh self-role (#2039)', () => {

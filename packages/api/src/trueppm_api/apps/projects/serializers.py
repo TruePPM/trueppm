@@ -13241,14 +13241,25 @@ class ProjectDetailSerializer(ProjectSerializer):
     recalculated_at = serializers.DateTimeField(read_only=True, allow_null=True)
     # Set when the latest recalculation failed and cleared by the next success
     # (#5186): non-null means the dates on this project are the last ones that
-    # computed, not current. Exposed to every role that can read the project; the
-    # reason is not, it stays in the Admin-only dead-letter detail.
+    # computed, not current. Exposed to every role that can read the project.
     schedule_failed_at = serializers.DateTimeField(
         read_only=True,
         allow_null=True,
         help_text=(
             "When the latest schedule recalculation failed; null once one succeeds. "
             "While set, the task dates are the last ones that computed, not current."
+        ),
+    )
+    # Why (ADR-1533, #4831): the engine's refusal of this project's stored data,
+    # which names only tasks every reader of the project can already see and tells
+    # them which link to fix. Null when there is no failure, and for a timeout or an
+    # internal error, whose raw text stays in the Admin-only dead-letter detail. A
+    # plain column read, so no extra query per project.
+    schedule_failure_reason = serializers.SerializerMethodField(
+        help_text=(
+            "The scheduling engine's reason the latest recalculation was refused, "
+            "e.g. which dependency to fix. Null when the schedule is current, and "
+            "when the failure was a timeout or an internal error."
         ),
     )
     is_sample = serializers.BooleanField(read_only=True)
@@ -13264,12 +13275,20 @@ class ProjectDetailSerializer(ProjectSerializer):
             "start_floor",
             "recalculated_at",
             "schedule_failed_at",
+            "schedule_failure_reason",
             "is_sample",
             "program_detail",
             "my_facets",
             "retired_key_count",
             "scheduling_calendar",
         ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_schedule_failure_reason(self, obj: Project) -> str | None:
+        """The refusal text while the marker is up; never a reason for a current schedule."""
+        if obj.schedule_failed_at is None:
+            return None
+        return obj.schedule_failure_reason or None
 
     @extend_schema_field(SchedulingCalendarSerializer)
     def get_scheduling_calendar(self, obj: Project) -> dict[str, Any]:

@@ -380,6 +380,9 @@ _DELIBERATELY_UNSHIFTED: dict[str, str] = {
         "Failure bookkeeping, not a plan date: the re-anchor's own recalculation clears "
         "it on success, and a failure it hides would read the stale dates as current."
     ),
+    "projects.Project.schedule_failure_reason": (
+        "The reason paired with schedule_failed_at; failure bookkeeping, not plan."
+    ),
     "projects.Task.deleted_at": "Soft-delete tombstone; see Project.deleted_at.",
     "projects.Task.early_start": _CPM_OUTPUT_REASON,
     "projects.Task.early_finish": _CPM_OUTPUT_REASON,

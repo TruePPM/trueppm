@@ -236,6 +236,11 @@ def test_a_refused_program_pass_marks_every_member_failed_until_a_pass_succeeds(
     for project in (a, b):
         project.refresh_from_db()
         assert project.schedule_failed_at is not None
+    # #4831: every member carries a reason, and only the offender's is the raw
+    # engine text (ADR-0120 D5); the rest get the generic program sentence.
+    reasons = [a.schedule_failure_reason, b.schedule_failure_reason]
+    assert all(reasons)
+    assert sum(r.startswith("The program schedule could not be recalculated") for r in reasons) >= 1
 
     Dependency.objects.filter(dep_type="SS").update(is_deleted=True)
     recalculate_program_schedule.apply(args=[str(program.pk)])
@@ -243,6 +248,7 @@ def test_a_refused_program_pass_marks_every_member_failed_until_a_pass_succeeds(
     for project in (a, b):
         project.refresh_from_db()
         assert project.schedule_failed_at is None
+        assert project.schedule_failure_reason == ""
         assert project.recalculated_at is not None
 
 

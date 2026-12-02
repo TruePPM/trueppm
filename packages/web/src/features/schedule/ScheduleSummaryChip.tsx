@@ -19,6 +19,21 @@ export interface ScheduleSummaryChipProps {
    * concession the ladder made on their behalf.
    */
   density?: CountsDensity;
+  /**
+   * The server's record that the latest recalculation failed (ADR-1533, #4831):
+   * `schedule_failed_at` on the project detail, with the engine's reason when it
+   * gave one. Unlike the store's `cpmError`, which only the clients connected
+   * when `task_run_failed` arrived ever see, this survives a reload. `null` when
+   * the schedule is current — the caller drops a stale value once a live
+   * recalculation in this session succeeds.
+   */
+  scheduleFailure?: { reason: string | null } | null;
+}
+
+/** The sentence a stale schedule is described by, everywhere the chip says it. */
+export function scheduleFailureSentence(reason: string | null): string {
+  const lead = 'Schedule not recalculated; the dates shown are from the last successful run.';
+  return reason ? `${lead} ${reason}` : `${lead} The recalculation failed.`;
 }
 
 /**
@@ -66,6 +81,7 @@ export interface ScheduleSummaryChipProps {
 export function ScheduleSummaryChip({
   visibleTasks,
   density = 'full',
+  scheduleFailure = null,
 }: ScheduleSummaryChipProps) {
   const isRecalculating = useSchedulerStore((s) => s.isRecalculating);
   const cpmError = useSchedulerStore((s) => s.cpmError);
@@ -76,11 +92,17 @@ export function ScheduleSummaryChip({
   const criticalCount = visibleTasks.filter((t) => t.isCritical && !t.isSummary).length;
   const inSprintCount = visibleTasks.filter((t) => t.sprintId != null && !t.isSummary).length;
 
+  // The server fact wins over the live store: it outlives a reload and carries the
+  // engine's reason. The store's `cpmError` covers the moment between a live
+  // failure and the project refetch it triggers.
+  const failed = scheduleFailure != null || cpmError != null;
   const status: 'loading' | 'ok' | 'error' = isRecalculating
     ? 'loading'
-    : cpmError
+    : failed
       ? 'error'
       : 'ok';
+  const failureSentence =
+    status === 'error' ? scheduleFailureSentence(scheduleFailure?.reason ?? null) : null;
 
   // Spelled out in full at EVERY density (rule 161): the fit ladder shortens what
   // is painted, never what is announced, so a screen-reader user at `min` gets
@@ -88,7 +110,8 @@ export function ScheduleSummaryChip({
   const ariaLabel = (() => {
     if (status === 'loading') return 'Project status: recalculating';
     const facts = `${countRows(rowCount)}, ${inSprintCount} ${inIterations}, ${criticalCount} critical`;
-    return `Project status: ${facts}, CPM ${status === 'error' ? 'error' : 'healthy'}`;
+    if (failureSentence) return `Project status: ${facts}, CPM error. ${failureSentence}`;
+    return `Project status: ${facts}, CPM healthy`;
   })();
 
   if (density === 'hidden') return null;
@@ -115,6 +138,10 @@ export function ScheduleSummaryChip({
       aria-label={ariaLabel}
       data-testid="schedule-summary-chip"
       data-density={density}
+      data-schedule-stale={status === 'error' ? 'true' : undefined}
+      // Focusable only while stale, so a keyboard user can open the tooltip that
+      // carries the reason; a healthy readout stays out of the tab order.
+      tabIndex={status === 'error' ? 0 : undefined}
       className="hidden md:inline-flex shrink-0 h-7 items-center gap-1.5 rounded-chip
         border border-neutral-border bg-transparent px-3 text-xs text-neutral-text-secondary
         whitespace-nowrap"
@@ -175,9 +202,11 @@ export function ScheduleSummaryChip({
     </div>
   );
 
-  if (density !== 'min') return chip;
+  // A stale schedule always carries its reason in a tooltip, at every density: the
+  // visible chip only shows the warning mark, and the reason is the instruction.
+  if (density !== 'min' && !failureSentence) return chip;
   return (
-    <Tooltip content={ariaLabel} describe={false}>
+    <Tooltip content={failureSentence ?? ariaLabel} describe={false}>
       {chip}
     </Tooltip>
   );

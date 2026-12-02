@@ -333,6 +333,12 @@ export interface ApiProjectDetail {
    * set, task dates are the last ones that computed, not current.
    */
   schedule_failed_at?: string | null;
+  /**
+   * The engine's reason the latest recalculation was refused (which link to fix);
+   * null when the schedule is current and for a timeout or internal error
+   * (ADR-1533, #4831).
+   */
+  schedule_failure_reason?: string | null;
   /** True when this project is bundled demo data (#375 / #1053). */
   is_sample: boolean;
   /**

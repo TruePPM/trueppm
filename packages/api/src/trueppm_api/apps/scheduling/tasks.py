@@ -123,20 +123,34 @@ def recalculate_schedule(
             project_id=project_id,
             task_name="scheduling.recalculate",
         ) as tracker:
-            escalated = _run_schedule(project_id, tracker, claimed_ids)
+            try:
+                escalated = _run_schedule(project_id, tracker, claimed_ids)
+            except SchedulerError as exc:
+                # Written INSIDE the tracker, so the marker and its reason commit
+                # before the tracker broadcasts task_run_failed: a client that
+                # refetches the project on that event reads the reason, not the
+                # previous state (#4831).
+                _mark_schedule_failed(project_id, reason=str(exc))
+                raise
+            if not escalated:
+                # Stamp the successful CPM completion so the web Schedule view can
+                # show the "recalculating" badge until the first post-import pass
+                # lands (#1053), and clear the failure marker. Inside the tracker
+                # for the same ordering reason as above: task_run_completed must
+                # not reach a client before the marker it refetches is cleared
+                # (#4831). A bulk update avoids a save() + history row +
+                # server_version bump for a non-domain timestamp.
+                from django.utils import timezone
+
+                from trueppm_api.apps.projects.models import Project
+
+                Project.objects.filter(pk=project_id).update(
+                    recalculated_at=timezone.now(),
+                    schedule_failed_at=None,
+                    schedule_failure_reason="",
+                )
         if escalated:
             return
-        # Stamp the successful CPM completion so the web Schedule view can show
-        # the "recalculating" badge until the first post-import pass lands
-        # (#1053). A bulk update avoids a save() + history row + server_version
-        # bump for a non-domain timestamp.
-        from django.utils import timezone
-
-        from trueppm_api.apps.projects.models import Project
-
-        Project.objects.filter(pk=project_id).update(
-            recalculated_at=timezone.now(), schedule_failed_at=None
-        )
         results_saved = True
 
         from trueppm_api.apps.scheduling.forecast_recompute import notify_if_forecast_stale
@@ -179,7 +193,7 @@ def recalculate_schedule(
         )
         retire_schedule_requests(claimed_ids)
         _dead_letter_current(self, project_id, exc)
-        _mark_schedule_failed(project_id)
+        # The marker and its reason were written inside the tracker, above.
         return
     except SoftTimeLimitExceeded:
         if results_saved:
@@ -883,30 +897,45 @@ def _mark_program_members_failed(program_id: str, run_started: Any) -> None:
         lambda: (
             Project.objects.filter(pk__in=members.values("pk"))
             .filter(Q(recalculated_at__isnull=True) | Q(recalculated_at__lt=run_started))
-            .update(schedule_failed_at=timezone.now())
+            .update(schedule_failed_at=timezone.now(), schedule_failure_reason="")
         ),
         f"program {program_id}",
     )
 
 
-def _mark_schedule_failed(project_id: str) -> None:
+def _mark_schedule_failed(project_id: str, reason: str = "") -> None:
     """Record on the project that its stored dates were not recomputed (#5186).
 
     The transient ``task_run_failed`` / ``cpm_error`` broadcast reaches only the
     clients connected at that moment; this column is what every later reader, of any
     role, sees until a recalculation succeeds and clears it. A bulk ``.update()``
     like ``recalculated_at``: bookkeeping, not a domain write, so no history row and
-    no sync bump. Deliberately carries no reason — the engine's message names tasks
-    and stays in the Admin-only ``FailedTask.error_detail``.
+    no sync bump.
+
+    ``reason`` is set only for a ``SchedulerError`` — the engine's verdict on this
+    project's stored data, which names only tasks every reader of the project can
+    already see, and is the sentence telling them which link to fix (ADR-1533,
+    #4831). A timeout or an internal error passes nothing: its raw text can carry
+    worker internals and stays in the Admin-only ``FailedTask.error_detail``. The
+    reason is always written, so a reason-less failure never shows a stale reason
+    left by an earlier one.
     """
     from django.utils import timezone
 
     from trueppm_api.apps.projects.models import Project
 
     _best_effort_mark(
-        lambda: Project.objects.filter(pk=project_id).update(schedule_failed_at=timezone.now()),
+        lambda: Project.objects.filter(pk=project_id).update(
+            schedule_failed_at=timezone.now(),
+            schedule_failure_reason=reason[:_FAILURE_REASON_MAX],
+        ),
         f"project {project_id}",
     )
+
+
+_FAILURE_REASON_MAX = 2000
+"""Cap on the stored refusal text: an engine message naming a long cycle is bounded
+here so one bad project cannot bloat every project-detail response."""
 
 
 def _best_effort_mark(write: Any, what: str) -> None:
@@ -2870,10 +2899,6 @@ def _end_refused_program_run(
     ScheduleRequest.objects.filter(
         id__in=claimed_ids, status=ScheduleRequestStatus.DISPATCHED
     ).update(status=ScheduleRequestStatus.DONE)
-    # #5186: no member was recomputed, so every member's stored dates are stale, not
-    # only the offender's. Same bookkeeping write as ``_mark_schedule_failed``; the
-    # program success path clears it for every member.
-    Project.objects.filter(pk__in=member_ids).update(schedule_failed_at=timezone.now())
     # ADR-0120 D5: the raw message embeds the offending task's id and estimate values,
     # which the on-read path withholds from callers who cannot read that project. A run
     # is readable by every member of its own project, so only the project that owns
@@ -2885,6 +2910,19 @@ def _end_refused_program_run(
         "The program schedule could not be recalculated because of a problem in "
         "another project in this program. Ask a member of that project to resolve it."
     )
+    # #5186: no member was recomputed, so every member's stored dates are stale, not
+    # only the offender's. Same bookkeeping write as ``_mark_schedule_failed``; the
+    # program success path clears it for every member. The reason follows the same
+    # D5 split as the runs below (#4831): the raw text only on the offender.
+    now = timezone.now()
+    bystanders = Project.objects.filter(pk__in=member_ids)
+    if owner_id is not None:
+        bystanders = bystanders.exclude(pk=owner_id)
+    bystanders.update(schedule_failed_at=now, schedule_failure_reason=str(generic))
+    if owner_id is not None:
+        Project.objects.filter(pk=owner_id).update(
+            schedule_failed_at=now, schedule_failure_reason=str(exc)[:_FAILURE_REASON_MAX]
+        )
     for member_id in member_ids:
         try:
             with TaskRunTracker(
@@ -3134,7 +3172,7 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
         # Stamp recalculated_at on every member project so each project's Schedule
         # view clears its "recalculating" badge (#1053), bulk to skip history.
         Project.objects.filter(pk__in=member_ids).update(
-            recalculated_at=now, schedule_failed_at=None
+            recalculated_at=now, schedule_failed_at=None, schedule_failure_reason=""
         )
 
         # ADR-0752 §7: persist the one-shot arming flag with the dates it armed.

@@ -42,11 +42,12 @@ OpenAPI schema. The two that say how current the stored schedule is:
 | Field | Type | Meaning |
 |---|---|---|
 | `recalculated_at` | `date-time \| null` | When the last CPM pass completed; `null` before the first one |
-| `schedule_failed_at` | `date-time \| null` | When the latest CPM pass failed (the engine refused the stored data, a pass timed out, or a recompute failed in a way no retry will repair: a retriable error after its retries run out, or any other unexpected error); `null` once a pass succeeds. While it is set, task dates are the last ones that computed, not current. A refused or timed-out program pass sets it on every member project that the pass did not recompute. After exhausted retries and on a failed program pass the pending recalculation request is kept, so the periodic sweep retries it. A per-project pass that times out retires its request instead: the next edit, or a manual recalculation, schedules the next attempt. Readable by every role; the reason is not included (it stays in the Admin-only failed-task record) |
+| `schedule_failed_at` | `date-time \| null` | When the latest CPM pass failed (the engine refused the stored data, a pass timed out, or a recompute failed in a way no retry will repair: a retriable error after its retries run out, or any other unexpected error); `null` once a pass succeeds. While it is set, task dates are the last ones that computed, not current. A refused or timed-out program pass sets it on every member project that the pass did not recompute. After exhausted retries and on a failed program pass the pending recalculation request is kept, so the periodic sweep retries it. A per-project pass that times out retires its request instead: the next edit, or a manual recalculation, schedules the next attempt. Readable by every role; the reason is in `schedule_failure_reason` |
+| `schedule_failure_reason` | `string \| null` | Why the latest pass failed, when the reason is the engine's refusal of the stored data, for example which dependency link to fix. Set and cleared together with `schedule_failed_at`. `null` when the schedule is current and when the failure was a timeout or an internal error, whose raw text stays in the Admin-only failed-task record. On a refused program pass, only the project that holds the offending task gets the engine's text; the other members get a sentence saying the problem is in another project. Readable by every role, and capped at 2,000 characters |
 
 :::note[Ships in 0.5]
-`schedule_failed_at` ships in 0.5. In 0.4 nothing on the project records a failed
-pass, so a reader cannot tell the stored dates are stale.
+`schedule_failed_at` and `schedule_failure_reason` ship in 0.5. In 0.4 nothing on
+the project records a failed pass, so a reader cannot tell the stored dates are stale.
 :::
 
 ### Status summary

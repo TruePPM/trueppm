@@ -203,6 +203,7 @@ import { ScheduleCommitPopover } from './ScheduleCommitPopover';
 import { BeforeProjectStartDialog } from './BeforeProjectStartDialog';
 import { useScheduleCommit } from './useScheduleCommit';
 import { useProject } from '@/hooks/useProject';
+import { useSchedulerStore } from '@/stores/schedulerStore';
 import { useSprints } from '@/hooks/useSprints';
 import { computeCadenceSegments, computeSprintBands, emptySprintWindows } from './sprintBands';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -1632,7 +1633,19 @@ export function ScheduleView() {
   // visibility is handled by the `links` filter above, not here. The canvas no
   // longer draws a name column of its own (#2960) — the outline renders on both
   // surfaces, so the name is always two cells to the left of the track.
-  const { data: projectDetail } = useProject(projectIdUndef);
+  const { data: projectDetail, dataUpdatedAt: projectFetchedAt } = useProject(projectIdUndef);
+  // ADR-1533 (#4831): the persistent "schedule is stale" fact for the summary chip.
+  // A live success this session newer than the cached detail overrides it until the
+  // refetch that success triggers lands (both timestamps are the client clock).
+  const cpmSucceededAt = useSchedulerStore((s) => s.cpmSucceededAt);
+  const scheduleFailure = useMemo(
+    () =>
+      projectDetail?.schedule_failed_at &&
+      !(cpmSucceededAt != null && cpmSucceededAt > projectFetchedAt)
+        ? { reason: projectDetail.schedule_failure_reason ?? null }
+        : null,
+    [projectDetail, cpmSucceededAt, projectFetchedAt],
+  );
   // Shell v2 Schedule (#4796): a different toolbar, a persistent legend and no
   // docked forecast strip. Off, v1's Schedule is untouched.
   const [legendV2Placement, setLegendV2Placement] = useState<'bar' | 'timeline-header'>('bar');
@@ -5035,6 +5048,7 @@ export function ScheduleView() {
         />
       ) : (
         <ScheduleToolbar
+          scheduleFailure={scheduleFailure}
           bulkEditSelectionCount={bulkEdit.selectedTasks.length}
           onBulkEdit={hasEditRights && !readOnly ? bulkEdit.open : undefined}
           onUndoStructuralAct={undoStructuralAct}
@@ -6442,6 +6456,8 @@ function buildDemotedItems(ctx: {
 }
 
 interface ScheduleToolbarProps {
+  /** Server-recorded recalculation failure for the summary chip (ADR-1533, #4831). */
+  scheduleFailure: { reason: string | null } | null;
   /**
    * Reverses one structural act from the session trail (ADR-0880, #2974). Passed down
    * rather than hooked here so the mutation, its toast, and the trail's `markUndone`
@@ -6552,6 +6568,7 @@ interface ScheduleToolbarProps {
 
 function ScheduleToolbar(props: ScheduleToolbarProps) {
   const {
+    scheduleFailure,
     bulkEditSelectionCount,
     onBulkEdit,
     isMobile,
@@ -6855,7 +6872,11 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
       <div data-toolbar-spacer className="flex-1 min-w-[8px]" />
 
       {/* Project-health summary chip (#248) — standalone read-only status. */}
-      <ScheduleSummaryChip visibleTasks={visibleTasks} density={composition.counts} />
+      <ScheduleSummaryChip
+        visibleTasks={visibleTasks}
+        density={composition.counts}
+        scheduleFailure={scheduleFailure}
+      />
 
       <div aria-hidden="true" className="mx-0.5 h-5 w-px bg-neutral-border shrink-0" />
 

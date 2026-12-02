@@ -136,7 +136,12 @@ Rightmost in the toolbar (above the Today + Zoom controls). Format: `{N} items �
 - **`{S} in sprints`**: how many of those rows are committed to a sprint, excluding phase summaries. On a hybrid plan this is the one place on the Schedule that says how much of it is running iteratively. If your project renames its iteration container (**Settings → How this team works**), this token follows that name — `3 in iterations`, `3 in PIs`.
 - **`{C} critical`**: rows on the critical path, excluding phase summaries.
 - **`✓`** (green): CPM ran successfully against the current data.
-- **`⚠`** (amber): the scheduling engine reported an error — usually a cyclic dependency. Open the Schedule's status banner or check task dependencies.
+- **`⚠`** (amber): the latest recalculation failed, so the dates on screen are the last ones that computed, not current. Hover or focus the chip (it joins the tab order while it shows `⚠`) to read why. When the scheduling engine refused the plan, the reason names what to fix, for example a start-to-start link from a summary task; fix that link and the next recalculation clears the warning. After a timeout or an internal error the chip says only that the recalculation failed; ask an Admin, who can see the full error in **System Health**.
+
+:::note[Ships in 0.5]
+The persistent `⚠` state, with the engine's reason, ships in 0.5. In the current release the warning shows only to people who had the Schedule open when the recalculation failed, disappeared on reload, and never said why.
+:::
+
 - **`CPM …`** (italic): a recompute is in flight.
 
 The chip is a `role="status"` announcement for screen readers — every state change is read aloud. Its spoken form stays **complete at every width**: when the toolbar tightens and the chip sheds tokens on screen, the announcement still carries all four counts.
