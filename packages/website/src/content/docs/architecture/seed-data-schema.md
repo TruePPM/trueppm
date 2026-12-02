@@ -293,6 +293,16 @@ because the ADR-1153 future bound on actual dates is the later of today and the
 data date. Without it, an `actual_start` after today but on or before the source's
 data date exported cleanly and then failed validation on re-import.
 
+Two consequences to know about. First, a re-imported project that has a
+`status_date` now has a CPM data date, so the ADR-0752 status-date floor applies to
+its open work from the first pass; before this change an imported project had no
+data date and resolved to today. A seed without `status_date`, as every older
+exporter writes it, still imports with no data date. Second, the key is additive for
+new readers only: the project block in both `seed_v1.json` and `seed_v2.json` sets
+`additionalProperties: false`, so a reader built before this change rejects a seed
+that carries `status_date`. That is accepted pre-1.0. A seed without the key imports
+on every reader, old or new.
+
 **Task actuals round-trip.** A task's `actual_start` and `actual_finish` are
 optional task keys (ISO dates in v1, `seedDate` in v2). The exporter writes each
 only when it is set, so a task with neither is unchanged, and the importer reads

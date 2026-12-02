@@ -246,25 +246,48 @@ def test_a_refused_program_pass_marks_every_member_failed_until_a_pass_succeeds(
         assert project.recalculated_at is not None
 
 
+def _run_program_pass(program: Program, failure: BaseException | None, retries: int = 0) -> None:
+    """Run the program task body directly at a given retry count.
+
+    The lock client is stubbed so the assertion holds without a Valkey on localhost.
+    ``task.run`` with a pushed request pins ``retries`` instead of leaning on eager
+    ``.apply()`` to retry its way to exhaustion.
+    """
+    task = recalculate_program_schedule
+    task.push_request(id="p1", retries=retries)
+    try:
+        with (
+            patch("trueppm_api.core.idempotent.valkey.client"),
+            patch(
+                "trueppm_api.apps.projects.program_schedule.gather_program_schedule",
+                side_effect=failure,
+            ),
+        ):
+            task.run(str(program.pk))
+    finally:
+        task.pop_request()
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "failure",
-    [SoftTimeLimitExceeded(), OperationalError("canceling statement due to statement timeout")],
+    ("failure", "retries"),
+    [
+        (SoftTimeLimitExceeded(), 0),
+        (
+            OperationalError("canceling statement due to statement timeout"),
+            recalculate_program_schedule.max_retries,
+        ),
+    ],
     ids=["soft-time-limit", "retries-exhausted"],
 )
 def test_a_program_pass_that_times_out_or_exhausts_retries_marks_every_member(
-    failure: BaseException,
+    failure: BaseException, retries: int
 ) -> None:
     """#5214: neither path went through the refusal handler, so no member was marked."""
     program, a, b = _program("none")
 
-    # The lock client is stubbed so the assertion holds without a Valkey on localhost.
-    with (
-        patch("trueppm_api.core.idempotent.valkey.client"),
-        patch("trueppm_api.apps.projects.program_schedule.gather_program_schedule") as gather,
-    ):
-        gather.side_effect = failure
-        recalculate_program_schedule.apply(args=[str(program.pk)])
+    with pytest.raises(type(failure)):
+        _run_program_pass(program, failure, retries)
 
     for project in (a, b):
         project.refresh_from_db()
@@ -278,6 +301,50 @@ def test_a_program_pass_that_times_out_or_exhausts_retries_marks_every_member(
         project.refresh_from_db()
         assert project.schedule_failed_at is None
         assert project.recalculated_at is not None
+
+
+@pytest.mark.django_db
+def test_a_retriable_program_error_with_retries_left_marks_no_member() -> None:
+    """Celery re-runs it and a success clears the column, so nothing is marked yet."""
+    program, a, b = _program("none")
+
+    with pytest.raises(OperationalError):
+        _run_program_pass(program, OperationalError("statement timeout"), retries=0)
+
+    for project in (a, b):
+        project.refresh_from_db()
+        assert project.schedule_failed_at is None
+
+
+@pytest.mark.django_db
+def test_a_member_the_pass_already_recomputed_is_not_marked_by_a_later_time_limit() -> None:
+    """The limit may fire in a follow-up step after the results were saved; a member
+    stamped during this run holds good dates and must not read as failed."""
+    program, a, b = _program("none")
+
+    def _stamp_a_then_time_out(*args: Any, **kwargs: Any) -> None:
+        Project.objects.filter(pk=a.pk).update(recalculated_at=timezone.now())
+        raise SoftTimeLimitExceeded()
+
+    task = recalculate_program_schedule
+    task.push_request(id="p2", retries=0)
+    try:
+        with (
+            patch("trueppm_api.core.idempotent.valkey.client"),
+            patch(
+                "trueppm_api.apps.projects.program_schedule.gather_program_schedule",
+                side_effect=_stamp_a_then_time_out,
+            ),
+            pytest.raises(SoftTimeLimitExceeded),
+        ):
+            task.run(str(program.pk))
+    finally:
+        task.pop_request()
+
+    a.refresh_from_db()
+    b.refresh_from_db()
+    assert a.schedule_failed_at is None
+    assert b.schedule_failed_at is not None
 
 
 @pytest.mark.django_db

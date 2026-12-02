@@ -377,3 +377,36 @@ def test_an_older_seed_without_status_date_imports_with_no_data_date() -> None:
     program = import_seed(_doc(), owner=owner, create_users=True)
     assert program.projects.get().status_date is None
     assert "status_date" not in export_program(program)["projects"][0]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("version", ["1.0", "2.0"])
+def test_a_weekend_status_date_is_imported_unsnapped(version: str) -> None:
+    """The data date is a fact about the source project, not a plan date: a Saturday
+    stays a Saturday instead of moving forward to the next working day."""
+    saturday = date(2030, 1, 5)
+    assert saturday.weekday() == 5
+    doc = _doc(version)
+    doc["projects"][0]["status_date"] = saturday.isoformat()
+    owner = User.objects.create_user("act-owner")
+    program = import_seed(doc, owner=owner, create_users=True)
+    assert program.projects.get().status_date == saturday
+
+
+@pytest.mark.django_db
+def test_an_imported_status_date_becomes_the_cpm_data_date_and_an_old_seed_has_none() -> None:
+    """#4824: a re-imported project now carries its data date into CPM (ADR-0752's
+    status-date floor on open work), where an import before this change had none and
+    resolved to today. A seed from an older exporter, with no ``status_date``, still
+    imports with no data date and so still resolves to today."""
+    from trueppm_api.apps.scheduling.services import project_today, resolve_cpm_status_date
+
+    owner = User.objects.create_user("act-owner")
+    with_date = _doc()
+    with_date["projects"][0]["status_date"] = "2030-01-04"
+    dated = import_seed(with_date, owner=owner, create_users=True).projects.get()
+    assert resolve_cpm_status_date(dated) == date(2030, 1, 4)
+
+    older = import_seed(_doc(), owner=owner, create_users=True, replace=True).projects.get()
+    assert older.status_date is None
+    assert resolve_cpm_status_date(older) == project_today(older)

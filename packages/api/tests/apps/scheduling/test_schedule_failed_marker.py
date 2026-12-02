@@ -181,3 +181,21 @@ def test_a_non_retriable_unexpected_error_marks_the_project_at_once(
         _execute(project)
     project.refresh_from_db()
     assert project.schedule_failed_at is not None
+
+
+def test_a_failure_after_the_results_are_saved_does_not_mark_the_project(
+    project: Project, runs: MagicMock
+) -> None:
+    """A follow-up step failing leaves good dates; marking them failed would be a lie."""
+    with (
+        patch(
+            "trueppm_api.apps.scheduling.forecast_recompute.notify_if_forecast_stale",
+            side_effect=RuntimeError("follow-up broke"),
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        _execute(project)
+
+    project.refresh_from_db()
+    assert project.recalculated_at is not None
+    assert project.schedule_failed_at is None
