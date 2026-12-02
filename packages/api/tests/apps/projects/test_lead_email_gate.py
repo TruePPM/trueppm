@@ -190,7 +190,7 @@ def test_program_list_query_count_does_not_grow_with_rows(program: Program) -> N
 
 
 @pytest.mark.django_db
-def test_program_create_response_shows_lead_email_to_the_creating_admin() -> None:
+def test_program_create_response_shows_lead_email_when_creator_is_the_lead() -> None:
     """The write responses build the serializer by hand; without the request in its
     context the lead's address came back null to the very Admin who made the call."""
     creator = _user("creator")
@@ -199,3 +199,17 @@ def test_program_create_response_shows_lead_email_to_the_creating_admin() -> Non
     )
     assert resp.status_code == 201, resp.content
     assert resp.data["lead_detail"]["email"] == creator.email
+
+
+@pytest.mark.django_db
+def test_program_create_response_shows_lead_email_to_the_creating_admin_who_is_not_the_lead() -> (
+    None
+):
+    """The Admin branch, not the "self" rule: the creator is not the lead."""
+    creator = _user("creator2")
+    lead = _user("otherlead", LEAD_EMAIL)
+    resp = _client(creator).post(
+        "/api/v1/programs/", {"name": "New2", "lead": lead.pk}, format="json"
+    )
+    assert resp.status_code == 201, resp.content
+    assert resp.data["lead_detail"]["email"] == LEAD_EMAIL

@@ -174,7 +174,8 @@ Two gaps remain:
   exists ([#5202](https://gitlab.com/trueppm/trueppm/-/issues/5202)).
 - Two counts of dependency links are still served to an agent without Dependencies
   read: `predecessor_count` on a task and `dependency_count` on each row of a
-  program's project list. Neither names a link, a predecessor or a lag.
+  program's project list. Neither names a link, a predecessor or a lag
+  ([#5201](https://gitlab.com/trueppm/trueppm/-/issues/5201)).
 
 A person is never affected. The aggregated project changelog, which includes
 dependency history, is not on the agent read surface at all. The resource list

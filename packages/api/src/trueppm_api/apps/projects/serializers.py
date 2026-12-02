@@ -320,17 +320,12 @@ LEAD_EMAIL_HELP_TEXT = (
 
 
 class _UserSummarySerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
-    """Compact user payload nested inside Program/Project responses.
+    """Compact user summary: id, username and, where permitted, email."""
 
-    Kept module-private (leading underscore) by convention — mirrors the same
-    pattern in ``access.serializers``. Add a public wrapper if a different
-    field set is ever needed.
-
-    ``email`` is null unless the parent Project/Program serializer fills it through
-    :class:`EmailVisibilityMixin` (#5222): a nested serializer cannot know which
-    container it sits in, so it fails closed on its own and the parent opts in.
-    """
-
+    # Module-private (leading underscore) by convention, mirroring ``access.serializers``.
+    # ``email`` is null unless the parent Project/Program serializer fills it through
+    # ``EmailVisibilityMixin`` (#5222): a nested serializer cannot know which container
+    # it sits in, so it fails closed on its own and the parent opts in.
     email = serializers.SerializerMethodField(help_text=LEAD_EMAIL_HELP_TEXT)
 
     def get_email(self, obj: Any) -> str | None:
@@ -12550,20 +12545,18 @@ class FlowMetricsSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class RetroActionItemSerializer(serializers.ModelSerializer[RetroActionItem]):
-    """Read serializer for retro action items.
+    """Retro action item, including the task it was promoted to.
 
-    Includes ``promoted_task_id`` so the frontend can render a `T-XXX`
-    link back to the task created by promotion. The assignee FK is
-    surfaced as the username (``assignee_username``) for display.
-
-    ``assignee`` is read-only (#5165): every write goes through the retro PUT, which
-    validates membership in ``_validate_retro_assignees`` (#1725), so a writable
-    default-queryset FK here would only be a second, unchecked door onto any account.
-    A departed assignee still renders by username: the row is a historical record of
-    who the item was assigned to, and the write path already refuses a non-member, so
-    a stored non-member can only be someone who left after being assigned.
+    ``promoted_task_id`` links back to the task created by promotion, and the assignee
+    is shown by username (``assignee_username``). ``assignee`` itself is read-only.
     """
 
+    # ``assignee`` is read-only (#5165): every write goes through the retro PUT, which
+    # validates membership in ``_validate_retro_assignees`` (#1725), so a writable
+    # default-queryset FK here would only be a second, unchecked door onto any account.
+    # A departed assignee still renders by username: the row is a historical record of
+    # who the item was assigned to, and the write path already refuses a non-member, so
+    # a stored non-member can only be someone who left after being assigned.
     assignee_username = serializers.SerializerMethodField()
 
     def get_assignee_username(self, obj: RetroActionItem) -> str | None:
