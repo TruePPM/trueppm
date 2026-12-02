@@ -435,3 +435,61 @@ def test_project_restore_waits_for_an_uncommitted_program_delete(
     assert racer.is_deleted is False
     assert racer.program_id is None
     assert program.detached_project_ids == [racer.pk]
+
+
+def _pending_recalcs(project: Project) -> int:
+    from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
+
+    return ScheduleRequest.objects.filter(
+        project=project, status=ScheduleRequestStatus.PENDING
+    ).count()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("stranded", [False, True])
+def test_restore_after_program_delete_queues_a_recompute(
+    program: Program, owner: Any, stranded: bool
+) -> None:
+    """Coming back without its program changes the inherited calendar: recompute.
+
+    ``stranded`` covers both shapes: the delete detached the trashed project (today's
+    paths) or the restore detaches it (rows stored before every path did).
+    """
+    project = _project(program, owner, "Orphan", "ORP")
+    _trash_project(owner, project)
+    if stranded:
+        program.soft_delete()
+    else:
+        _delete(owner, program)
+    from trueppm_api.apps.scheduling.models import ScheduleRequest
+
+    ScheduleRequest.objects.filter(project=project).delete()
+
+    with patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay"):
+        _restore_project(owner, project)
+    project.refresh_from_db()
+    assert project.program_id is None
+    assert _pending_recalcs(project) == 1
+
+
+@pytest.mark.django_db
+def test_refused_restore_queues_no_recompute(program: Program, owner: Any) -> None:
+    """The outbox row rolls back with a restore refused after it was written."""
+    from trueppm_api.apps.projects.task_grouping import GroupingRejected
+    from trueppm_api.apps.scheduling.models import ScheduleRequest
+
+    project = _project(program, owner, "Refused", "REF")
+    _trash_project(owner, project)
+    ScheduleRequest.objects.filter(project=project).delete()
+    with (
+        patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay"),
+        patch(
+            "trueppm_api.apps.projects.views.cross_project_edge_rows",
+            side_effect=GroupingRejected("refused", "refused"),
+        ),
+    ):
+        resp = _client(owner).post(f"/api/v1/projects/{project.pk}/restore/")
+    assert resp.status_code >= 400, resp.content
+    project.refresh_from_db()
+    assert project.is_deleted is True
+    assert _pending_recalcs(project) == 0

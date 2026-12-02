@@ -10,6 +10,7 @@ that no longer exists, with no event.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -178,6 +179,79 @@ class TestDirectDependencyEndpoints:
             c.kwargs["reason"] == ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
             for c in recalc.call_args_list
         )
+
+
+@pytest.mark.django_db
+class TestTwoProjectEnqueueLockOrder:
+    """Both endpoint projects are enqueued in sorted-id order, never predecessor first.
+
+    Each enqueue holds its project's pending ``ScheduleRequest`` row lock until the
+    request commits, so a predecessor-first order lets an A-to-B write and a B-to-A
+    write take the two locks in opposite orders and deadlock. The predecessor's id
+    here sorts AFTER the successor's, so a predecessor-first order fails.
+    """
+
+    @pytest.fixture
+    def reversed_world(self, owner: Any) -> dict[str, Any]:
+        cal = Calendar.objects.create(name="Standard")
+        program = Program.objects.create(name="Lock order")
+        upstream = Project.objects.create(
+            id=uuid.UUID("ffffffff-0000-4000-8000-000000000000"),
+            name="Upstream",
+            start_date=START,
+            calendar=cal,
+            program=program,
+        )
+        downstream = Project.objects.create(
+            id=uuid.UUID("00000000-0000-4000-8000-000000000000"),
+            name="Downstream",
+            start_date=START,
+            calendar=cal,
+            program=program,
+        )
+        for p in (upstream, downstream):
+            ProjectMembership.objects.create(project=p, user=owner, role=Role.OWNER)
+        pred = Task.objects.create(project=upstream, name="Pred", duration=5)
+        succ = Task.objects.create(project=downstream, name="Succ", duration=2)
+        return {"pred": pred, "succ": succ, "sorted": [str(downstream.pk), str(upstream.pk)]}
+
+    def _edge(self, w: dict[str, Any], *, accepted: bool) -> Dependency:
+        return Dependency.objects.create(
+            predecessor=w["pred"],
+            successor=w["succ"],
+            dep_type="FS",
+            lag=0,
+            pending_acceptance=not accepted,
+            accepted_at=timezone.now() if accepted else None,
+        )
+
+    def _order(self, client: APIClient, method: str, url: str, body: Any = None) -> list[str]:
+        with (
+            patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"),
+            patch("trueppm_api.apps.projects.views._enqueue_recalculate") as recalc,
+        ):
+            r = (
+                getattr(client, method)(url, body)
+                if body is not None
+                else getattr(client, method)(url)
+            )
+        assert r.status_code < 300, getattr(r, "data", r)
+        return [c.args[0] for c in recalc.call_args_list]
+
+    def test_update_and_delete_enqueue_in_sorted_order(
+        self, client: APIClient, reversed_world: dict[str, Any]
+    ) -> None:
+        dep = self._edge(reversed_world, accepted=True)
+        url = f"/api/v1/dependencies/{dep.pk}/"
+        assert self._order(client, "patch", url, {"lag": 1}) == reversed_world["sorted"]
+        assert self._order(client, "delete", url) == reversed_world["sorted"]
+
+    def test_accept_enqueues_in_sorted_order(
+        self, client: APIClient, reversed_world: dict[str, Any]
+    ) -> None:
+        dep = self._edge(reversed_world, accepted=False)
+        url = f"/api/v1/dependencies/{dep.pk}/accept/"
+        assert self._order(client, "post", url) == reversed_world["sorted"]
 
 
 @pytest.mark.django_db

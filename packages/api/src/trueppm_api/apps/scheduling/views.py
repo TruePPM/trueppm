@@ -368,12 +368,10 @@ def trigger_schedule(request: Request, pk: str) -> Response:
     # happily against an archived plan, rewriting every task's dates.
     assert_project_not_archived(project.pk)
 
-    # Defer until any outer transaction commits so the ScheduleRequest row is
-    # never visible to the drain before its parent write lands.
+    # The ScheduleRequest row is written in this request's transaction; only the
+    # dispatch waits for commit, so the drain never sees the row before the write.
     project_id = str(project.pk)
-    transaction.on_commit(
-        lambda: enqueue_recalculate(project_id, reason=ScheduleRequestReason.MANUAL)
-    )
+    enqueue_recalculate(project_id, reason=ScheduleRequestReason.MANUAL)
     return Response({"queued": True}, status=status.HTTP_202_ACCEPTED)
 
 
@@ -2885,11 +2883,9 @@ class VelocitySuggestionViewSet(
             # CPM cascade: the new most_likely_duration shifts the Monte Carlo
             # forecast on the next run. Enqueue inside the transaction so the
             # request is visible to the drain only after the task save commits.
-            transaction.on_commit(
-                lambda: enqueue_recalculate(
-                    str(project_id),
-                    reason=ScheduleRequestReason.TASK_CHANGE,
-                )
+            enqueue_recalculate(
+                str(project_id),
+                reason=ScheduleRequestReason.TASK_CHANGE,
             )
             # #2845: the recalc above does NOT cover this write. most_likely_duration
             # is a Monte Carlo input and is absent from _CPM_DELTA_FIELDS, so the

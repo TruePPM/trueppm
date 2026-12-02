@@ -1,6 +1,7 @@
 ---
 title: Calendars
 description: Working-day calendars define which days count toward task durations, so the schedule reflects real availability — weekends and holidays included — and record the hours per day that drive resource capacity.
+documentedFor: "0.5"
 ---
 
 This page is for a PM or scheduler who wants finish dates that reflect real availability,
@@ -89,6 +90,15 @@ are **not** part of this release.
 | `GET /api/v1/projects/{id}/calendars/` | The calendars applied to a project (base + overlays) |
 | `PUT /api/v1/projects/{id}/calendars/` | Replace the applied set (base calendar + ordered overlays) |
 | `GET /api/v1/projects/{id}/calendars/preview/?start=&end=` | Per-day effective working time, with the source that blocked each non-working day |
+
+:::note[Ships in 0.5]
+The preview's use of an inherited or locked base calendar lands in 0.5. In the current
+release the preview reads only the calendar applied directly to the project, so a project
+that inherits its calendar shows inherited weekends and holidays as working days, and a
+project under a locked workspace calendar shows its own override's days instead.
+:::
+
+From 0.5 the preview will evaluate the same base calendar the schedule uses. A project with no calendar of its own will be previewed against the calendar it inherits from its program or the workspace, and a project under a locked workspace calendar against that calendar, so a day shown as non-working will be a day the schedule skips. A day blocked by an inherited base calendar will still report the `project` role as its source, whether the base comes from the program or the workspace; which roles the preview should name is decided in [#5236](https://gitlab.com/trueppm/trueppm/-/issues/5236). `GET /calendars/` will still list only the calendar applied directly to the project.
 
 ## Effect on the schedule
 

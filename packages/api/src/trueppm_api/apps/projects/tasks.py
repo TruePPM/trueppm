@@ -396,16 +396,14 @@ def close_sprint(self: object, request_id: str) -> None:
             # commit. Dispatching here would let a worker run against pre-close
             # state and exit, stranding a DISPATCHED row for RECALC_ORPHAN_AFTER.
             # If the dispatch never happens, drain_schedule_queue replays the row.
-            found = ensure_pending_schedule_request(
+            recalc_row, recalc_adopted = ensure_pending_schedule_request(
                 str(project_id), reason=ScheduleRequestReason.SPRINT_CLOSED
             )
-            if found is not None:
-                recalc_row, recalc_adopted = found
-                transaction.on_commit(
-                    lambda: dispatch_schedule_request(
-                        str(project_id), recalc_row, adopted=recalc_adopted
-                    )
+            transaction.on_commit(
+                lambda: dispatch_schedule_request(
+                    str(project_id), recalc_row, adopted=recalc_adopted
                 )
+            )
 
             _compute_velocity_suggestions_safe(sprint)
 
@@ -1972,8 +1970,9 @@ def _finalize_timed_out_import(job_id: str, program: Any, resource_report: dict[
     did. The limit can also fire in a post-commit callback, and calling that
     ``failed`` would invite a re-import on top of data that is already there.
 
-    The importer queues one recalculation per project as a separate post-commit
-    callback, so a limit raised inside one of them skips the rest. They are queued
+    The importer writes one recalculation request per project in its transaction and
+    dispatches each in a separate post-commit callback, so a limit raised inside one
+    of them skips the rest. They are queued
     again here: ``enqueue_recalculate`` adopts a project's PENDING row if it has
     one, and a project that was already recalculated only gets one more pass.
     A failure for one project is logged and the rest are still queued. The

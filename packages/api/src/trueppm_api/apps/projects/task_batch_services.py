@@ -107,7 +107,7 @@ def _broadcast_and_recalc(project_id: Any, task_ids: list[uuid.UUID]) -> None:
 
     ids = [str(t) for t in task_ids]
     project_id_str = str(project_id)
-    transaction.on_commit(lambda: enqueue_recalculate(project_id_str))
+    enqueue_recalculate(project_id_str)
     transaction.on_commit(
         lambda: broadcast_board_event(project_id_str, "tasks_bulk_mutated", {"task_ids": ids})
     )

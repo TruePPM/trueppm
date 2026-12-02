@@ -22,6 +22,7 @@ from django.db import InterfaceError, OperationalError
 from django.utils import timezone
 from trueppm_scheduler import SchedulerError, engine
 
+from tests.on_commit import capture_on_commit_callbacks
 from trueppm_api.apps.projects.models import Project, Task
 from trueppm_api.apps.scheduling import tasks as sched_tasks
 from trueppm_api.apps.scheduling.models import (
@@ -32,11 +33,22 @@ from trueppm_api.apps.scheduling.models import (
 from trueppm_api.apps.scheduling.services import (
     RECALC_ORPHAN_AFTER,
     claim_schedule_request,
-    enqueue_recalculate,
     retire_schedule_requests,
+)
+from trueppm_api.apps.scheduling.services import (
+    enqueue_recalculate as _enqueue_recalculate,
 )
 
 pytestmark = pytest.mark.django_db
+
+
+def enqueue_recalculate(project_id: str) -> None:
+    """Enqueue as a caller with no open transaction does: the dispatch runs at once.
+
+    The test's wrapping transaction would otherwise hold the on-commit dispatch.
+    """
+    with capture_on_commit_callbacks(execute=True):
+        _enqueue_recalculate(project_id)
 
 
 @pytest.fixture

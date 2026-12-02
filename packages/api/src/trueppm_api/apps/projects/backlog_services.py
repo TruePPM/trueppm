@@ -177,7 +177,7 @@ def pull_to_project_backlog(
     # CPM recalc via the existing scheduling outbox (ADR-0027). A BACKLOG task is
     # excluded from the CPM graph, so this coalesces to a no-op run today, but we
     # keep it on the standard Task-create path for consistency and forward-safety.
-    transaction.on_commit(lambda: enqueue_recalculate(project_id))
+    enqueue_recalculate(project_id)
     transaction.on_commit(
         lambda: broadcast_board_event(project_id, "task_created", {"id": task_id})
     )

@@ -5400,7 +5400,7 @@ def promote_sprint_to_milestone(
     # schedule so its early_finish materializes. Binding an existing milestone
     # needs no CPM run (the task already has its dates).
     if created:
-        transaction.on_commit(lambda: enqueue_recalculate(project_id_str))
+        enqueue_recalculate(project_id_str)
     # Reflect the new binding in the milestone rollup immediately (denominator).
     recompute_milestone_rollup(milestone.pk)
     return sprint, created
@@ -8296,6 +8296,8 @@ def restore_program(program: Any, *, actor: Any) -> list[str]:
 
     from trueppm_api.apps.access.models import ProgramMembership
     from trueppm_api.apps.projects.models import ObjectKeySource, Program, Project
+    from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate
     from trueppm_api.apps.sync.sequence import allocate_program_seq
 
     # Raises Program.DoesNotExist when a concurrent restore already won the lock;
@@ -8315,13 +8317,20 @@ def restore_program(program: Any, *, actor: Any) -> list[str]:
         )
 
     reattached_live: list[str] = []
-    for project in Project.objects.select_for_update().filter(
-        pk__in=detached, program__isnull=True
+    # pk order matches ``recalc_lock_order``: each enqueue below holds its project's
+    # pending-row lock to commit.
+    for project in (
+        Project.objects.select_for_update()
+        .filter(pk__in=detached, program__isnull=True)
+        .order_by("pk")
     ):
         project.program = locked
         project.save(update_fields=["program"])
         if not project.is_deleted:
             reattached_live.append(str(project.pk))
+            # Program calendar and escalation are recompute inputs (see
+            # access.services._enqueue_program_membership_recalc).
+            enqueue_recalculate(str(project.pk), reason=ScheduleRequestReason.TASK_CHANGE)
     program.refresh_from_db()
     return reattached_live
 
@@ -8867,19 +8876,20 @@ def fan_out_cross_project_edges(
     ``cross_project_edge_rows``) this broadcasts ``dependency_created`` /
     ``dependency_deleted`` to every endpoint project not in ``skip_project_ids`` and
     enqueues one recalc per such project for *accepted* edges (a pending edge is inert
-    to CPM). Everything is deferred with ``transaction.on_commit``; the payload is the
-    bare edge id, as for the direct dependency endpoints.
+    to CPM). The broadcasts are deferred with ``transaction.on_commit``; each recalc
+    writes its outbox row in the caller's transaction and defers only the dispatch.
+    A caller that also enqueues its own project wraps both in
+    ``collect_recalculates`` so the pending-row locks are taken in one sorted order.
+    The payload is the bare edge id, as for the direct dependency endpoints.
     """
     if not rows:
         return
     from trueppm_api.apps.scheduling.models import ScheduleRequestReason
-    from trueppm_api.apps.scheduling.services import enqueue_recalculate
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate, recalc_lock_order
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
     def _recalc(pid: str) -> None:
-        transaction.on_commit(
-            lambda: enqueue_recalculate(pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY)
-        )
+        enqueue_recalculate(pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY)
 
     # Literal event types, one direct call per helper, so the WS freeze-test AST
     # scanner registers them. The helpers bind per-iteration values (no late-binding
@@ -8900,7 +8910,7 @@ def fan_out_cross_project_edges(
             (_created if created else _deleted)(pid, row["id"])
             if not row["pending_acceptance"]:
                 recalc.add(pid)
-    for pid in sorted(recalc):
+    for pid in recalc_lock_order(recalc):
         _recalc(pid)
 
 

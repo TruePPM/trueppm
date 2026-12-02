@@ -71,6 +71,7 @@ from trueppm_api.apps.resources.services import (
     task_is_summary,
 )
 from trueppm_api.apps.scheduling.services import enqueue_recalculate as _enqueue_recalculate
+from trueppm_api.apps.scheduling.services import recalc_lock_order
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict, is_workspace_admin
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
@@ -537,11 +538,12 @@ class ProjectResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Project
         # (#1359). Broadcast roster_changed unconditionally so connected clients
         # refetch the roster; only enqueue a CPM recalc when assignments were
         # actually severed (no schedule input changed otherwise).
+        if affected_task_ids:
+            _enqueue_recalculate(project_id)
+
         def _on_commit() -> None:
             from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-            if affected_task_ids:
-                _enqueue_recalculate(project_id)
             broadcast_board_event(
                 project_id,
                 "roster_changed",
@@ -1243,8 +1245,8 @@ class ResourceViewSet(
                 .values_list("task__project_id", flat=True)
                 .distinct()
             )
-            for project_id in affected_project_ids:
-                _enqueue_recalculate(str(project_id))
+            for project_id in recalc_lock_order(affected_project_ids):
+                _enqueue_recalculate(project_id)
 
         # The roster cascade above reaches projects the assignment fan-out does not:
         # a resource can sit on a roster carrying no tasks at all, which is exactly
@@ -1704,10 +1706,11 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             units_to=obj.units,
         )
 
+        _enqueue_recalculate(project_id)
+
         def _on_commit() -> None:
             from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-            _enqueue_recalculate(project_id)
             broadcast_board_event(
                 project_id,
                 "assignment_created",
@@ -1760,10 +1763,11 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
                 units_to=obj.units,
             )
 
+        _enqueue_recalculate(project_id)
+
         def _on_commit() -> None:
             from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-            _enqueue_recalculate(project_id)
             broadcast_board_event(
                 project_id,
                 "assignment_updated",
@@ -1790,10 +1794,11 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
         )
         instance.delete()
 
+        _enqueue_recalculate(project_id)
+
         def _on_commit() -> None:
             from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-            _enqueue_recalculate(project_id)
             broadcast_board_event(
                 project_id,
                 "assignment_deleted",

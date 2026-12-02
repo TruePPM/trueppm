@@ -1308,6 +1308,27 @@ def test_a_time_limited_import_is_finalized_not_retried_and_raises(
         assert not Project.objects.filter(program_id=program_id).exists()
 
 
+def _limit_in_the_first_dispatch() -> Any:
+    """Patch the post-commit dispatch so its first call hits the soft time limit.
+
+    The importer writes every project's request row in its own transaction and defers
+    only the dispatch, so the limit lands in the first post-commit callback; later
+    calls go through to the real dispatch.
+    """
+    from trueppm_api.apps.scheduling import services
+
+    real = services.dispatch_schedule_request
+    calls = {"n": 0}
+
+    def _dispatch(*args: Any, **kwargs: Any) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise SoftTimeLimitExceeded()
+        real(*args, **kwargs)
+
+    return patch.object(services, "dispatch_schedule_request", side_effect=_dispatch)
+
+
 @pytest.mark.django_db(transaction=True)
 def test_a_limit_in_a_post_commit_callback_still_queues_every_recalculation(
     seed_owner: Any,
@@ -1320,14 +1341,9 @@ def test_a_limit_in_a_post_commit_callback_still_queues_every_recalculation(
     job_id = resp.data["import_request_id"]
     program_id = resp.data["program_id"]
 
-    # The importer binds the name at module import, so this patch reaches only its
-    # post-commit callbacks and the finalizer still calls the real function. The
-    # broker is down so the queued rows stay PENDING.
+    # The broker is down so the queued rows stay PENDING.
     with (
-        patch(
-            "trueppm_api.apps.projects.seed.importer.enqueue_recalculate",
-            side_effect=SoftTimeLimitExceeded(),
-        ) as callback,
+        _limit_in_the_first_dispatch() as callback,
         patch(
             "trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay",
             side_effect=ConnectionError("broker down"),
@@ -1336,12 +1352,16 @@ def test_a_limit_in_a_post_commit_callback_still_queues_every_recalculation(
         outcome = run_program_import.apply(args=[str(job_id)])
 
     assert isinstance(outcome.result, SoftTimeLimitExceeded)
-    assert callback.call_count == 1, "the later callbacks must have been skipped"
     assert ProgramImportJob.objects.get(pk=job_id).status == ImportJobStatus.SUCCESS
     project_ids = set(
         Project.objects.filter(program_id=program_id, is_deleted=False).values_list("pk", flat=True)
     )
     assert len(project_ids) > 1
+    # Exact, and it pins both halves: the one dispatch that hit the limit (the later
+    # post-commit callbacks were skipped, else this would be 2N) plus one re-dispatch
+    # per project from the finalizer (without it, this would be 1). The pending rows
+    # below cannot show either: the import transaction already committed them.
+    assert callback.call_count == 1 + len(project_ids)
     pending = ScheduleRequest.objects.filter(
         project_id__in=project_ids, status=ScheduleRequestStatus.PENDING
     )
@@ -1365,10 +1385,7 @@ def test_one_failed_requeue_does_not_drop_the_remaining_projects(seed_owner: Any
         real_enqueue(project_id)
 
     with (
-        patch(
-            "trueppm_api.apps.projects.seed.importer.enqueue_recalculate",
-            side_effect=SoftTimeLimitExceeded(),
-        ),
+        _limit_in_the_first_dispatch(),
         patch(
             "trueppm_api.apps.scheduling.services.enqueue_recalculate",
             side_effect=_first_fails,
@@ -1384,4 +1401,6 @@ def test_one_failed_requeue_does_not_drop_the_remaining_projects(seed_owner: Any
     assert ProgramImportJob.objects.get(pk=job_id).status == ImportJobStatus.SUCCESS
     assert len(attempted) > 1
     queued = {str(pk) for pk in ScheduleRequest.objects.values_list("project_id", flat=True)}
-    assert queued == set(attempted[1:])
+    # The project whose re-queue failed is still queued: the import transaction
+    # already committed its request row, so a failed re-queue drops nothing.
+    assert queued == set(attempted)

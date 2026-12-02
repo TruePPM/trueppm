@@ -159,3 +159,14 @@ committed-task query.
 8. Dead-letter / failure handling: unchanged — an exception in the pass propagates
    to `TaskRunTracker.__exit__`, which marks the run FAILED and broadcasts
    `task_run_failed` to connected clients (existing behavior).
+
+## Amendment 2026-12-02: a deleted or cancelled sprint floors nothing
+
+The floor applies only to a **live** sprint, meaning one that is not soft-deleted
+and not `CANCELLED`. `Sprint.soft_delete` keeps the row and leaves `Task.sprint_id`
+pointing at it, and cancelling a sprint keeps the same FK, so `build_sched_tasks`
+checks `sprint.is_deleted` and `sprint.state` itself. A cancelled sprint will
+never run, so its start date is not a commitment the schedule should honor.
+Deleting or cancelling a sprint enqueues a recompute so tasks leave the old floor
+at once. An explicit `planned_start` on the task is unaffected. `COMPLETED`
+sprints keep flooring: their window did happen.

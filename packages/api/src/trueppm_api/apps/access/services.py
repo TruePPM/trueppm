@@ -290,9 +290,12 @@ def delete_program_cascade(program_id: uuid.UUID | str, *, actor: Any = None) ->
     # references. We must go through ``Project.save()`` (not ``update()``) so
     # ``server_version`` increments and mobile sync clients pick up the change.
     detached: list[uuid.UUID] = []
-    for project in Project.objects.select_for_update().filter(program=program):
+    # pk order: each iteration enqueues a recompute whose pending-row lock is held to
+    # commit, so the loop must take those locks in ``recalc_lock_order``'s order.
+    for project in Project.objects.select_for_update().filter(program=program).order_by("pk"):
         project.program = None
         project.save(update_fields=["program"])
+        _enqueue_program_membership_recalc(project)
         # Live and already-trashed children alike: restore re-attaches whichever
         # are still unparented then, so a project trashed before the program comes
         # back under it too once both are restored.
@@ -301,6 +304,23 @@ def delete_program_cascade(program_id: uuid.UUID | str, *, actor: Any = None) ->
     program.detached_project_ids = detached
     program.deleted_by = actor if actor is not None and actor.is_authenticated else None
     program.soft_delete()
+
+
+def _enqueue_program_membership_recalc(project: Project) -> None:
+    """Queue a recompute for a project whose ``program`` just changed.
+
+    The recompute reads the program's calendar for a project with none of its own
+    and program escalation reads ``program_id``, so a membership change shifts
+    scheduled dates even though no task was touched. Call it inside the write's
+    transaction: ``enqueue_recalculate`` writes the outbox row there and defers only
+    the dispatch. A trashed project has no live schedule to refresh.
+    """
+    if project.is_deleted:
+        return
+    from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate
+
+    enqueue_recalculate(str(project.pk), reason=ScheduleRequestReason.TASK_CHANGE)
 
 
 @transaction.atomic
@@ -556,11 +576,15 @@ def split_program(
         )
         # Filter by program=program as well as pk so a project moved out by a
         # racing request (despite the lock) is never silently captured.
-        for project in Project.objects.select_for_update().filter(
-            program=program, pk__in=ids, is_deleted=False
+        # pk order matches ``recalc_lock_order`` (see ``delete_program_cascade``).
+        for project in (
+            Project.objects.select_for_update()
+            .filter(program=program, pk__in=ids, is_deleted=False)
+            .order_by("pk")
         ):
             project.program = sub
             project.save(update_fields=["program"])
+            _enqueue_program_membership_recalc(project)
         sub_programs.append(sub)
 
     if not program.is_closed:

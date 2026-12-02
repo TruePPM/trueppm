@@ -204,8 +204,9 @@ const UNNAMED_EXCEPTION = 'Holiday or shutdown';
  * read as a dated exception this client could not name. That reading is a best guess,
  * which is why the grid also states that its working time is incomplete: `working: false`
  * does not say whether a pattern or a date blocked the day, and an overlay's own mask
- * blocks weekdays too. A preview `working: true` never overrules the mask, because the
- * preview evaluates only the project's own calendar override, not an inherited base.
+ * blocks weekdays too. A preview `working: true` never overrules the mask: the preview
+ * evaluates the base the schedule uses (own, program, or workspace), but reports an
+ * inherited base under the `project` role, so the mask stays the client's own reading.
  */
 export function resolveDayAvailability(iso: string, inputs: WorkingTimeInputs): DayAvailability {
   // ISO dates are zero-padded, so lexical comparison is date order.

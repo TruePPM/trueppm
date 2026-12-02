@@ -30,6 +30,29 @@ the gate to fail on it, and proves the docs-drift check trips on a changed regis
   self-grant in the file it guards; the reviewer reading the diff is the control. The
   comparison is skipped with a note when no merge base exists (no `origin/main`, or on
   `main`); a named but unreachable base ref fails closed. Baselined sites are tracked in #5082.
+* An outbox helper is one whose row is already committed when the callback runs. A helper
+  that *writes* its row when called is not one: called from a callback, it writes the row
+  after commit, and a crash in between loses the request with no record (#5187).
+  `enqueue_recalculate` is that kind, so it is deliberately absent from the registry and
+  the gate flags any callback that calls it. Call it inside the write's transaction; it
+  writes the `ScheduleRequest` row there and defers only `dispatch_schedule_request` (which
+  is registered) to commit. Because it then holds that project's pending-row lock until
+  commit, a transaction that enqueues several projects takes those locks in
+  `recalc_lock_order(...)` (sorted, distinct ids): a single call iterates that list, and a
+  write whose enqueues come from several places (a task delete enqueues the far side of
+  each cascaded cross-project edge inside the cascade helper and its own project
+  afterwards) wraps them in `collect_recalculates()`, which holds every enqueue and
+  writes the rows once, sorted, when the block ends. That is what the guarantee rests
+  on: two writers that both enqueue through one sorted list cannot deadlock on the
+  pending-row locks, and a new path that enqueues twice in one transaction without the
+  collector reopens the hole. The accepted residual is the scheduler's own write-back,
+  which inserts a pending row while holding task row locks (`scheduling/tasks.py`,
+  `_schedule_backlog_flip_recompute`): a deadlock there raises
+  `OperationalError` in whichever side Postgres picks as the victim. When the worker is
+  chosen, the error is in the task's `_RETRIABLE` set, so the run is retried; a request
+  chosen as the victim fails (a 500) and is not retried, so the client retries.
+  No `lock_timeout` is set and the pending-row locks are held to the end of the request
+  (#5240).
 * `# on-commit-ok: <reason>` on the line or the comment line above opts one callsite out
   (reason required). A rubber stamp that removes the silence, like `# layering-ok:`.
 

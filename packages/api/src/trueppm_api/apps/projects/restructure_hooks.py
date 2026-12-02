@@ -13,18 +13,14 @@ StructuralOperation ledger rows — the same reason ``refusal_codes`` was split 
 ``task_bulk``. Reaching across for a ``_``-prefixed helper is how the two hooks drift
 apart again.
 
-The forward paths still each carry their own copy, and ``template_tasks.apply_template``
-has already drifted from this one: it calls ``enqueue_recalculate`` inline rather than on
-commit. That difference is deliberate on both sides and should not be "harmonized"
-without reading it. ``apply_template`` runs in a Celery task with no ambient transaction,
-where inline and on-commit are the same thing. The undos run under ``ATOMIC_REQUESTS``,
-where they are not: ``enqueue_recalculate`` writes its outbox row **and attempts an
-immediate dispatch**, so calling it inline there would hand a worker a project whose
-rows have not committed yet. Deferring trades that for a narrow window in which a crash
-between commit and callback loses the ``ScheduleRequest`` row — the lesser of the two,
-and the behavior the structural undo has shipped with since ADR-0880.
+The forward paths still each carry their own copy. Every one of them calls
+``enqueue_recalculate`` inside the write's transaction, never from an on-commit callback:
+it writes its ``ScheduleRequest`` outbox row there, so the row commits or rolls back with
+the write, and defers only the Celery send to commit, so no worker sees the project
+before its rows land. Deferring the whole call instead left a window in which a crash
+between commit and callback lost the request with no record.
 
-Both hooks are deferred to ``transaction.on_commit``. Announcing a restructure from
+The broadcast is deferred to ``transaction.on_commit``. Announcing a restructure from
 inside the transaction that performed it can tell every connected client about a state
 that then rolls back, and there is no correcting event afterwards — the client simply
 believes it. Under ``ATOMIC_REQUESTS`` that is not hypothetical: DRF's exception handler
@@ -40,7 +36,7 @@ from django.db import transaction
 
 
 def broadcast_tasks_restructured_and_recalc(project_id: Any) -> None:
-    """Queue the ``tasks_restructured`` broadcast and a CPM recalculation, both on commit.
+    """Write a CPM recalculation request now; queue the ``tasks_restructured`` broadcast on commit.
 
     Takes the project id rather than a ``Project`` so the closures capture a plain
     string: an ORM instance held across the atomic-block boundary can be stale, or
@@ -50,5 +46,5 @@ def broadcast_tasks_restructured_and_recalc(project_id: Any) -> None:
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
     project_id_str = str(project_id)
-    transaction.on_commit(lambda: enqueue_recalculate(project_id_str))
+    enqueue_recalculate(project_id_str)
     transaction.on_commit(lambda: broadcast_board_event(project_id_str, "tasks_restructured", {}))
