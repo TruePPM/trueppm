@@ -1215,6 +1215,28 @@ class TestRiskOwnerOracle:
         assert attempt(outsider_user.pk) == attempt(unused)
         assert attempt(unused)[0] == 400
 
+    def test_patch_answers_identically_too(
+        self,
+        client: APIClient,
+        project: Project,
+        owner_membership: ProjectMembership,
+        risk: Risk,
+        outsider_user: object,
+    ) -> None:
+        """PATCH resolves the project from the instance, a different branch of the rule."""
+        unused = max(User.objects.values_list("pk", flat=True)) + 1000
+
+        def attempt(pk: int) -> tuple[int, object]:
+            r = client.patch(
+                f"/api/v1/projects/{project.pk}/risks/{risk.pk}/",
+                {"owner": pk},
+                format="json",
+            )
+            return r.status_code, r.json()
+
+        assert attempt(outsider_user.pk) == attempt(unused)
+        assert attempt(unused)[0] == 400
+
     def test_owner_refusal_survives_another_field_error(
         self,
         client: APIClient,

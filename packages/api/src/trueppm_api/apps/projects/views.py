@@ -17389,8 +17389,11 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
         "capacity": {"resources": ("members",)},
         "commitment_status": {"dependencies": ("at_risk[].cause", "at_risk[].derivation_ref")},
-        # Ids of predecessors outside the sprint are Dependencies data on a Schedule read.
-        "reforecast_preview": {"dependencies": ("unmodeled_predecessor_ids",)},
+        # Ids of predecessors outside the sprint are Dependencies data on a Schedule read,
+        # and ``unmodeled_dependency`` is the same fact as a boolean (the ids are non-empty).
+        "reforecast_preview": {
+            "dependencies": ("unmodeled_predecessor_ids", "unmodeled_dependency")
+        },
     }
     serializer_class = SprintSerializer
     filter_backends = [filters.OrderingFilter]
