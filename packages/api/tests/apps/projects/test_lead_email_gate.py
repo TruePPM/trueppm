@@ -106,3 +106,84 @@ def test_program_admin_and_lead_see_email(program: Program) -> None:
     for who in (admin, program.lead):
         resp = _client(who).get(f"/api/v1/programs/{program.pk}/")
         assert resp.data["lead_detail"]["email"] == LEAD_EMAIL
+
+
+def _workspace_admin(name: str) -> object:
+    from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership, WorkspaceRole
+
+    u = _user(name)
+    ws = Workspace.objects.first() or Workspace.objects.create()
+    WorkspaceMembership.objects.create(workspace=ws, user=u, role=WorkspaceRole.ADMIN)
+    return u
+
+
+@pytest.mark.django_db
+def test_workspace_admin_by_stored_role_sees_project_and_program_lead_email(
+    project: Project, program: Program
+) -> None:
+    ws_admin = _workspace_admin("wsadm")
+    ProjectMembership.objects.create(project=project, user=ws_admin, role=Role.VIEWER)
+    ProgramMembership.objects.create(program=program, user=ws_admin, role=Role.VIEWER)
+    assert _project_lead(_client(ws_admin), project)["email"] == LEAD_EMAIL
+    resp = _client(ws_admin).get(f"/api/v1/programs/{program.pk}/")
+    assert resp.data["lead_detail"]["email"] == LEAD_EMAIL
+
+
+@pytest.mark.django_db
+def test_org_admin_self_grant_does_not_unlock_lead_email(project: Project) -> None:
+    """Owning an unrelated project satisfies the self-grantable IsOrgAdmin (#3569)."""
+    viewer = _user("selfgrant")
+    ProjectMembership.objects.create(project=project, user=viewer, role=Role.VIEWER)
+    other = Project.objects.create(
+        name="Mine", start_date=date(2026, 4, 1), calendar=project.calendar
+    )
+    ProjectMembership.objects.create(project=other, user=viewer, role=Role.OWNER)
+    assert _project_lead(_client(viewer), project)["email"] is None
+
+
+@pytest.mark.django_db
+def test_project_list_admin_sees_email_viewer_does_not(project: Project) -> None:
+    """Positive control: the list test above would pass vacuously if lead_detail vanished."""
+    admin = _user("ladm")
+    ProjectMembership.objects.create(project=project, user=admin, role=Role.ADMIN)
+    rows = _client(admin).get("/api/v1/projects/").data["results"]
+    assert [r["lead_detail"]["email"] for r in rows] == [LEAD_EMAIL]
+
+
+def _count_queries(client: APIClient, url: str) -> int:
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    with CaptureQueriesContext(connection) as ctx:
+        assert client.get(url).status_code == 200
+    return len(ctx)
+
+
+@pytest.mark.django_db
+def test_project_list_query_count_does_not_grow_with_rows(project: Project) -> None:
+    viewer = _user("nplus")
+    ProjectMembership.objects.create(project=project, user=viewer, role=Role.VIEWER)
+    client = _client(viewer)
+    client.get("/api/v1/projects/")  # warm one-time caches (content types, etc.)
+    one = _count_queries(client, "/api/v1/projects/")
+    for i in range(5):
+        p = Project.objects.create(
+            name=f"P{i}", start_date=date(2026, 4, 1), calendar=project.calendar
+        )
+        p.lead = project.lead
+        p.save()
+        ProjectMembership.objects.create(project=p, user=viewer, role=Role.VIEWER)
+    assert _count_queries(client, "/api/v1/projects/") == one
+
+
+@pytest.mark.django_db
+def test_program_list_query_count_does_not_grow_with_rows(program: Program) -> None:
+    viewer = _user("pnplus")
+    ProgramMembership.objects.create(program=program, user=viewer, role=Role.VIEWER)
+    client = _client(viewer)
+    client.get("/api/v1/programs/")
+    one = _count_queries(client, "/api/v1/programs/")
+    for i in range(5):
+        pr = Program.objects.create(name=f"Prog{i}", lead=program.lead)
+        ProgramMembership.objects.create(program=pr, user=viewer, role=Role.VIEWER)
+    assert _count_queries(client, "/api/v1/programs/") == one

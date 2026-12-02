@@ -1627,9 +1627,14 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         return f"project:{instance.pk}"
 
     def _is_roster_admin(self, request: Any, instance: Project) -> bool:
-        from trueppm_api.apps.access.permissions import _membership_role
+        # The viewset's `_my_role` annotation is final when present (NULL = no
+        # membership), so a list pays no per-row role query.
+        if hasattr(instance, "_my_role"):
+            role = instance._my_role
+        else:
+            from trueppm_api.apps.access.permissions import _membership_role
 
-        role = _membership_role(request, instance.pk)
+            role = _membership_role(request, instance.pk)
         return role is not None and role >= Role.ADMIN
 
     def to_representation(self, instance: Project) -> dict[str, Any]:
@@ -3525,9 +3530,12 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         return f"program:{instance.pk}"
 
     def _is_roster_admin(self, request: Any, instance: Program) -> bool:
-        from trueppm_api.apps.access.permissions import _program_membership_role
+        if hasattr(instance, "_my_role"):
+            role = instance._my_role
+        else:
+            from trueppm_api.apps.access.permissions import _program_membership_role
 
-        role = _program_membership_role(request, instance.pk)
+            role = _program_membership_role(request, instance.pk)
         return role is not None and role >= Role.ADMIN
 
     def to_representation(self, instance: Program) -> dict[str, Any]:

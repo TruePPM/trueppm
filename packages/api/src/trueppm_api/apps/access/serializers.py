@@ -207,7 +207,13 @@ class EmailVisibilityMixin:
         cache: dict[str, bool] = self.context.setdefault("_roster_email_visible", {})
         key = self._roster_scope(instance)
         if key not in cache:
-            cache[key] = is_workspace_admin(user) or self._is_roster_admin(request, instance)
+            # The workspace-Admin answer is per caller, not per container, so it is
+            # resolved once per response under its own key; keyed per container it
+            # would re-run `workspace_role_for_user` for every row of a list.
+            ws_key = "workspace-admin"
+            if ws_key not in cache:
+                cache[ws_key] = is_workspace_admin(user)
+            cache[key] = cache[ws_key] or self._is_roster_admin(request, instance)
         return cache[key]
 
 
