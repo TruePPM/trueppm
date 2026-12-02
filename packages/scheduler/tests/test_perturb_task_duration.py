@@ -32,6 +32,7 @@ from trueppm_scheduler import (
     Dependency,
     DependencyType,
     InvalidScheduleInput,
+    MonteCarloResult,
     Project,
     Task,
     monte_carlo,
@@ -962,8 +963,8 @@ def test_a_velocity_what_if_moves_the_remaining_points_by_delta_at_mean_pace() -
     """The velocity branch reads ``story_points * (1 - pct / 100)`` (#5012) and no
     elapsed days, so the whole delta moves that remainder at the mean pace (2 points
     per day here), whatever percentage the shift leaves the task on. 10d at 40% of 40
-    points has 24 points left; a pull-in of 12 days or more leaves none, which takes
-    the task off the velocity branch."""
+    points has 24 points left; a pull-in of 12 days or more leaves none, so no sprint
+    work is left to burn down."""
     baseline = _velocity_chain(10, 40.0, 40.0)
     for delta, left in ((-5, 14.0), (-11, 2.0), (3, 30.0)):
         task = _milestone_of(perturb_task_duration(baseline, "M", delta))
@@ -988,11 +989,11 @@ def test_velocity_bands_are_monotone_in_the_pull_in(
 
     A regression pin on one fixture, not a proof. It asserts the ordering over 30
     derandomized examples, with the default velocity samples, sprint length 10, and no
-    three-point estimates, so it says nothing about other velocity histories, sprint
-    lengths, or estimated tasks (#4909: a zero-point task with an estimate falls to
-    PERT). The ceiling in ``_exhausted_points_ceiling``
-    orders the sampled distribution; a fixed seed makes that exact for these examples,
-    while an unbounded search would eventually find percentile noise rather than a bug.
+    three-point estimates, so it says nothing about other velocity histories or sprint
+    lengths; estimated tasks are pinned separately below. The ceiling in
+    ``_exhausted_points_ceiling`` orders the sampled distribution; a fixed seed makes that
+    exact for these examples, while an unbounded search would eventually find percentile
+    noise rather than a bug.
     """
     baseline = _velocity_chain(duration_days, float(pct), float(points))
     remaining = duration_days - int(duration_days * pct / 100)
@@ -1004,6 +1005,84 @@ def test_velocity_bands_are_monotone_in_the_pull_in(
         assert bigger.p50 <= smaller.p50, f"p50 at -{n}"
         assert bigger.p80 <= smaller.p80, f"p80 at -{n}"
         assert bigger.p95 <= smaller.p95, f"p95 at -{n}"
+
+
+def _estimated_velocity_chain(duration_days: int, pct: float, points: float) -> Project:
+    """A velocity story that also carries a three-point estimate wider than its draw."""
+    baseline = _velocity_chain(duration_days, pct, points)
+    estimate = {
+        "optimistic_duration": timedelta(days=8),
+        "most_likely_duration": timedelta(days=10),
+        "pessimistic_duration": timedelta(days=20),
+    }
+    return replace(
+        baseline,
+        tasks=[replace(t, **estimate) if t.id == "M" else t for t in baseline.tasks],  # type: ignore[arg-type]
+    )
+
+
+def _assert_no_band_later(before: MonteCarloResult, after: MonteCarloResult, label: str) -> None:
+    assert after.p50 <= before.p50, f"p50 {label}"
+    assert after.p80 <= before.p80, f"p80 {label}"
+    assert after.p95 <= before.p95, f"p95 {label}"
+
+
+@pytest.mark.parametrize("pct", [40.0, 0.0], ids=["10d@40", "10d@0"])
+def test_a_velocity_task_whose_points_run_out_never_falls_to_its_estimate(pct: float) -> None:
+    """The reported shapes: 8 points with an 8/10/20 estimate, pulled in 4 days. At a
+    mean pace of 2 points a day that leaves no points, and the task used to be sampled
+    from the shifted estimate instead, landing P95 later than no pull-in at all. With no
+    sprint work left it stays a velocity task: no estimate is read, and the band is the
+    deterministic remaining work the velocity branch is floored at.
+
+    The property is pinned rather than the dates, so a change to the seeded draws does
+    not turn this into a test of the stream."""
+    baseline = _estimated_velocity_chain(10, pct, 8.0)
+    perturbed = perturb_task_duration(baseline, "M", -4)
+    task = _milestone_of(perturbed)
+
+    assert task.story_points == 0.0
+    assert task.optimistic_duration is None
+    assert task.most_likely_duration is None
+    assert task.pessimistic_duration is None
+    _assert_no_band_later(
+        monte_carlo(baseline, runs=RUNS, seed=SEED),
+        monte_carlo(perturbed, runs=RUNS, seed=SEED),
+        "at -4",
+    )
+
+
+def test_a_pull_in_that_leaves_points_keeps_the_shifted_estimate() -> None:
+    """Only running out of points clears the estimate; while points remain the task is
+    still sampled from velocity, and the triple shifts as on any other task."""
+    baseline = _estimated_velocity_chain(10, 40.0, 8.0)
+    task = _milestone_of(perturb_task_duration(baseline, "M", -1))
+
+    assert task.story_points is not None and task.story_points > 0
+    assert task.optimistic_duration == timedelta(days=7)
+    assert task.most_likely_duration == timedelta(days=9)
+    assert task.pessimistic_duration == timedelta(days=19)
+
+
+@pytest.mark.parametrize("seed", [SEED, 1, 42, 20_261_202])
+@pytest.mark.parametrize("points", [4.0, 8.0, 20.0])
+@pytest.mark.parametrize("pct", [0.0, 40.0])
+def test_estimated_velocity_bands_are_monotone_in_the_pull_in(
+    seed: int, points: float, pct: float
+) -> None:
+    """Each bigger pull-in leaves every band where it was or earlier, from no pull-in
+    through the points running out to all remaining work consumed, for a velocity task
+    that also carries a three-point estimate. Several seeds, so the ordering is not one
+    stream's accident."""
+    baseline = _estimated_velocity_chain(10, pct, points)
+    remaining = 10 - int(10 * pct / 100)
+    forecasts = [monte_carlo(baseline, runs=RUNS, seed=seed)] + [
+        monte_carlo(perturb_task_duration(baseline, "M", -n), runs=RUNS, seed=seed)
+        for n in range(1, remaining + 3)
+    ]
+    for n, (smaller, bigger) in enumerate(pairwise(forecasts), start=1):
+        _assert_no_band_later(smaller, bigger, f"at -{n}")
+        _assert_no_band_later(forecasts[0], bigger, f"at -{n} against no pull-in")
 
 
 def test_past_exhaustion_cpm_stops_moving_while_a_risky_tasks_bands_do_not_get_later() -> None:

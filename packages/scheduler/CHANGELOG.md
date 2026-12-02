@@ -436,8 +436,10 @@ change between releases. Pin an exact version (e.g.
   at 40% with 40 points) or land later than the current forecast. The what-if now moves
   the remaining story points by the pulled-in days at the team's mean pace (ADR-1412),
   so a bigger pull-in does not land a band later than the last pull-in that leaves work
-  open. It is not guaranteed for a task that also has a three-point estimate once its
-  points reach zero (#4909). At exhaustion the bands can move further than
+  open. A task whose points reach zero stays on velocity with no sprint work left: it
+  is sampled at its remaining duration, never from its three-point estimate, which
+  had landed P95 later than no pull-in at all
+  ([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)). At exhaustion the bands can move further than
   the days pulled in ([#4820](https://gitlab.com/trueppm/trueppm/-/issues/4820)).
 
 ## [0.4.0] - 2026-10-31

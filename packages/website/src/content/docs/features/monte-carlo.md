@@ -379,9 +379,10 @@ capacity rather than in sprint-sized steps
 When a pull-in uses up the remaining work of a task that has already started, its bands
 can still move further than the days you pulled in.
 
-Do not rely on a bigger pull-in never landing a band later in one case. A task that has
-a three-point estimate and whose story points the what-if reduces to zero falls back to
-the estimate, and a bigger pull-in can land a band later
+From 0.5, a sprint-delivered task whose story points a pull-in reduces to zero will
+stay on the velocity forecast with no sprint work left. It will be forecast at its
+remaining planned duration and will not fall back to its three-point estimate, so a
+pull-in that uses up its points will not land a band later than a smaller one
 ([#4909](https://gitlab.com/trueppm/trueppm/-/issues/4909)). From 0.5, a what-if that
 changes story points will no longer change the sampled sprint velocities: every run draws
 the same velocity for each sprint whatever the backlog size, so the current and

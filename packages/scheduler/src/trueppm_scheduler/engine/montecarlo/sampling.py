@@ -1181,7 +1181,14 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
     ``duration``, so the sampled inputs are lowered by those days as well: the sampled
     remaining work still moves by ``delta_days``. The velocity branch subtracts no
     elapsed days, so it needs no such correction: a pull-in that consumes the
-    remaining points sets them to zero and the task leaves the velocity branch. A
+    remaining points sets them to zero. A velocity task with no points left has no
+    sprint work to burn down, so it never switches estimator: its three-point triple
+    is cleared too, and it is sampled at its deterministic remaining work, which is
+    exactly what the velocity branch answers for zero points, since that branch is
+    floored at the deterministic remaining days. Falling to the shifted PERT triple
+    instead could report a band later than no pull-in at all, because the triple is
+    a different, often wider, estimate than the velocity draw it replaced, and its
+    draws also moved every later task's share of the seeded stream. A
     milestone has no work to consume, so a negative delta leaves its duration,
     percentage and actuals alone, and a positive delta turns it into an open task of
     ``delta_days`` days. A zero delta is an exact identity on every task.
@@ -1197,7 +1204,8 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
             it in. Durations floor at zero, which is where a pull-in of all remaining
             work lands whatever the elapsed days, and so do story points — a shift
             that would zero the remaining points drops the task to its deterministic
-            duration, the honest reading of "this work no longer takes a sprint".
+            remaining work, never to its three-point estimate, the honest reading of
+            "this work no longer takes a sprint".
             Zero returns a project equal to ``project``.
 
     Returns:
@@ -1263,6 +1271,8 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
     sampled_delta = delta_days
 
     story_points = target.story_points
+    # Set when a velocity task's points run out: see the clearing below.
+    points_exhausted = False
     # Gate the points conversion on the same predicate the sampler uses, so a task
     # that will NOT take the velocity branch keeps its points untouched.
     if target.id in _velocity_points(project):
@@ -1287,12 +1297,25 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
         remaining = max(0.0, _remaining_story_points(target) + delta_days * points_per_working_day)
         keep = 1.0 - min(shifted.percent_complete or 0.0, 100.0) / 100.0
         story_points = remaining / keep if keep > 0 else 0.0
+        points_exhausted = remaining <= 0.0
 
+    if points_exhausted:
+        # The task was sampled from velocity, and zero points leave that branch with
+        # nothing to draw: its answer is the deterministic remaining work it is floored
+        # at. Leaving the triple would hand the task to PERT instead, an estimate the
+        # forecast never used for it, which can sit later than the velocity draw the
+        # pull-in started from. Without a triple the sampler takes the deterministic
+        # path, which also draws nothing, so the seeded stream is the baseline's.
+        optimistic = most_likely = pessimistic = None
+    else:
+        optimistic = _shift_duration(target.optimistic_duration, sampled_delta)
+        most_likely = _shift_duration(target.most_likely_duration, sampled_delta)
+        pessimistic = _shift_duration(target.pessimistic_duration, sampled_delta)
     perturbed = replace(
         shifted,
-        optimistic_duration=_shift_duration(target.optimistic_duration, sampled_delta),
-        most_likely_duration=_shift_duration(target.most_likely_duration, sampled_delta),
-        pessimistic_duration=_shift_duration(target.pessimistic_duration, sampled_delta),
+        optimistic_duration=optimistic,
+        most_likely_duration=most_likely,
+        pessimistic_duration=pessimistic,
         story_points=story_points,
     )
     return replace(
