@@ -98,7 +98,7 @@ that inherits its calendar shows inherited weekends and holidays as working days
 project under a locked workspace calendar shows its own override's days instead.
 :::
 
-From 0.5 the preview will evaluate the same base calendar the schedule uses. A project with no calendar of its own will be previewed against the calendar it inherits from its program or the workspace, and a project under a locked workspace calendar against that calendar, so a day shown as non-working will be a day the schedule skips. A day blocked by a calendar inherited from the workspace will name the `workspace` role as its source. `GET /calendars/` will still list only the calendar applied directly to the project.
+From 0.5 the preview will evaluate the same base calendar the schedule uses. A project with no calendar of its own will be previewed against the calendar it inherits from its program or the workspace, and a project under a locked workspace calendar against that calendar, so a day shown as non-working will be a day the schedule skips. A day blocked by an inherited base calendar will still report the `project` role as its source, whether the base comes from the program or the workspace; which roles the preview should name is decided in [#5236](https://gitlab.com/trueppm/trueppm/-/issues/5236). `GET /calendars/` will still list only the calendar applied directly to the project.
 
 ## Effect on the schedule
 

@@ -504,7 +504,12 @@ def test_preview_workspace_locked_project_ignores_stale_override(
 def test_preview_attributes_an_inherited_base_to_its_scope(
     member_client: APIClient, project: Project
 ) -> None:
-    """A workspace-inherited holiday names the workspace, an own-base one the project."""
+    """An inherited base blocks the day the engine skips, and still reports ``project``.
+
+    The role names which overlay blocked a day; the web reads ``workspace`` as a
+    shutdown overlay, so an inherited base keeps the ``project`` label (the same
+    limitation a program-inherited base has).
+    """
     from trueppm_api.apps.workspace.models import Workspace
 
     ws_cal = Calendar.objects.create(name="Workspace cal")
@@ -527,5 +532,6 @@ def test_preview_attributes_an_inherited_base_to_its_scope(
     Project.objects.filter(pk=project.pk).update(calendar=None)
     resp = member_client.get(_preview_url(project), params)
     assert resp.status_code == 200
-    sources = resp.json()["days"][0]["sources"]
-    assert [(s["role"], s["calendar_id"]) for s in sources] == [("workspace", str(ws_cal.pk))]
+    day = resp.json()["days"][0]
+    assert day["working"] is False
+    assert [(s["role"], s["calendar_id"]) for s in day["sources"]] == [("project", str(ws_cal.pk))]
