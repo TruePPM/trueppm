@@ -104,6 +104,7 @@ services:
         K=$$(python -c 'import secrets; print(secrets.token_urlsafe(48))') &&
         [ -n \"$$K\" ] &&
         export JWT_SIGNING_KEY=\"$$K\" &&
+        (umask 077 && printf %s \"$$K\" > \"$$TRUEPPM_JWT_SIGNING_KEY_FILE\") &&
         until python manage.py migrate --noinput; do
           echo 'DB not ready yet (DNS or connection), retrying in 2s...';
           sleep 2;
@@ -126,6 +127,10 @@ services:
       TRUEPPM_ADMIN_PASSWORD_FILE: /tmp/trueppm_admin_password
       # Fail startup if an overridden `command` drops the key generation above.
       TRUEPPM_REQUIRE_JWT_SIGNING_KEY: "1"
+      # Where the command records that key so `docker compose exec api python
+      # manage.py ...` (which never sees the command's exports) loads the same
+      # one. Container-local: a recreate or a new start rewrites it.
+      TRUEPPM_JWT_SIGNING_KEY_FILE: /tmp/trueppm_jwt_signing_key
       STATIC_ROOT: /app/staticfiles
       # Prepend the bind-mounted source so uvicorn --reload picks up changes
       # to Python files without requiring a container rebuild.

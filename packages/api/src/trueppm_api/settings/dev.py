@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 from typing import Any
 
@@ -58,23 +58,38 @@ def _assert_dev_environment_safe(
 _assert_dev_environment_safe()
 
 
-def _assert_jwt_signing_key_set(env: Mapping[str, str] | None = None) -> None:
-    """Refuse to boot when the compose stack's generated JWT key went missing.
+def _assert_jwt_signing_key_set(env: MutableMapping[str, str] | None = None) -> None:
+    """Refuse to boot when the compose stack's generated JWT key is unavailable.
 
     ``docker-compose.yml`` generates a random ``JWT_SIGNING_KEY`` inside the api
-    ``command`` and sets ``TRUEPPM_REQUIRE_JWT_SIGNING_KEY=1``. Overriding that
-    ``command`` (docs tell operators to, for ``--workers``) silently drops the
-    generation, and base settings then fall back to the public dev
-    ``SECRET_KEY``, so tokens become forgeable with no error. The flag turns
-    that silent fallback into a startup failure. Unset outside compose.
+    ``command``, exports it to the server process, and records it in the file
+    named by ``TRUEPPM_JWT_SIGNING_KEY_FILE`` so a process started later with
+    ``docker compose exec api python manage.py ...`` (which never sees the
+    command's exports) loads the same key. ``TRUEPPM_REQUIRE_JWT_SIGNING_KEY=1``
+    turns a missing key into a startup failure: without it, base settings fall
+    back to the public dev ``SECRET_KEY`` and tokens become forgeable with no
+    error. Unset outside compose.
     """
     env = env if env is not None else os.environ
-    if env.get("TRUEPPM_REQUIRE_JWT_SIGNING_KEY") == "1" and not env.get("JWT_SIGNING_KEY"):
-        raise ImproperlyConfigured(
-            "TRUEPPM_REQUIRE_JWT_SIGNING_KEY=1 but JWT_SIGNING_KEY is unset: the api "
-            "command's key generation was overridden away. Keep the K=... / export "
-            "JWT_SIGNING_KEY lines from docker-compose.yml when overriding `command`."
-        )
+    if env.get("TRUEPPM_REQUIRE_JWT_SIGNING_KEY") != "1" or env.get("JWT_SIGNING_KEY"):
+        return
+    key_file = env.get("TRUEPPM_JWT_SIGNING_KEY_FILE")
+    if key_file:
+        try:
+            with open(key_file, encoding="utf-8") as fh:
+                key = fh.read().strip()
+        except OSError:
+            key = ""
+        if key:
+            env["JWT_SIGNING_KEY"] = key
+            return
+    raise ImproperlyConfigured(
+        "TRUEPPM_REQUIRE_JWT_SIGNING_KEY=1 but JWT_SIGNING_KEY is unset and no key was "
+        "found in TRUEPPM_JWT_SIGNING_KEY_FILE. The api container writes that file when "
+        "it starts: if the api container is not running or has not finished starting, "
+        "start it and retry. If you overrode the api `command`, keep the key generation "
+        "and the file write from docker-compose.yml."
+    )
 
 
 _assert_jwt_signing_key_set()
