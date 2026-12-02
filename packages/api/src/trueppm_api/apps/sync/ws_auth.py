@@ -10,7 +10,8 @@ log (#818); the fix is a short-lived, single-use **ticket** (RFC 6750 §2.3):
 * :func:`consume_ticket` is called from the async consumer at connect time. It
   uses ``GETDEL`` so a ticket is valid exactly once — a ticket that later turns
   up in a log is already spent.
-* :func:`authenticate_scope` is the single entry point both consumers use: it
+* :func:`authenticate_scope` is the single entry point ``ProjectConsumer`` uses
+  (the other consumer, ``asgi._CloseConsumer``, authenticates nothing): it
   prefers ``?ticket=``. The **deprecated** ``?token=<jwt>`` fallback is now gated
   behind ``TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED`` (default off, #1723) — a raw JWT
   in the URL leaks into every access log, so the fallback is opt-in for one last
@@ -185,7 +186,7 @@ async def authenticate_token(token: str) -> Any | None:
     """Validate a JWT access token and return the active user, or ``None``.
 
     The legacy ``?token=`` handshake path (deprecated by ADR-0141). Kept as a
-    module function so both consumers share one implementation.
+    module function so it can be called and tested on its own.
     """
     from channels.db import database_sync_to_async
 
@@ -273,6 +274,9 @@ async def recheck_after_join(result: WsAuthResult) -> bool:
     (``evict_all_live_project_sockets`` defers to ``on_commit``), so a handshake
     that joins its group after that eviction was sent is never evicted, and stays
     connected on a ticket minted before the reset.
+
+    The consumer re-reads the caller's project role at the same point, for the same
+    reason: a membership revocation and a project trash also evict on commit.
 
     Calling this after ``group_add`` closes that window with no lock on the
     handshake path. Either the reset committed before this read, and the read sees

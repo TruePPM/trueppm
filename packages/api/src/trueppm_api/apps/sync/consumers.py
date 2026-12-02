@@ -241,15 +241,24 @@ class ProjectConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
 
         group_name = group_name_for_project(project_pk)
         await self.channel_layer.group_add(group_name, self.channel_name)
-        # Re-check the credential cutoff now that the socket is in the group (#5167):
-        # a password reset that commits after this read sends its eviction after the
-        # group_add above, so it reaches this socket; one that committed before it is
-        # seen here. See recheck_after_join for why this is not a locked read.
-        # Refused before self.group_name/_user are set, so disconnect() neither
-        # discards twice nor broadcasts a presence leave for a join that never was.
+        # Re-check both gates now that the socket is in the group (#5167). Every
+        # revocation that can close this socket (a password reset, a membership
+        # soft-delete or demotion, a project trash) sends its eviction to the group
+        # on commit. One that commits after these reads sends it after the group_add
+        # above, so it reaches this socket; one that committed before them is seen
+        # here. The reads above ran before group_add, so an eviction sent between
+        # them and the join reached nobody. See recheck_after_join for why these are
+        # not locked reads. Refused before self.group_name/_user are set, so
+        # disconnect() neither discards twice nor broadcasts a presence leave for a
+        # join that never was.
+        refusal: int | None = None
         if not await recheck_after_join(auth):
+            refusal = WS_CLOSE_UNAUTHENTICATED
+        elif not role_can_subscribe_live(await self._get_role(user, project_pk)):
+            refusal = WS_CLOSE_FORBIDDEN
+        if refusal is not None:
             await self.channel_layer.group_discard(group_name, self.channel_name)
-            await self._refuse(WS_CLOSE_UNAUTHENTICATED)
+            await self._refuse(refusal)
             return
 
         self.project_pk = project_pk
