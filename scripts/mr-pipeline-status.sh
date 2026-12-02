@@ -59,19 +59,10 @@ echo "!${iid}: head pipeline ${pipeline_id} ${status} (${head_sha})"
 
 # --paginate concatenates one JSON array per page; jq reads them all.
 jobs=$(api --paginate "projects/:id/pipelines/${pipeline_id}/jobs?per_page=100")
-failed=$(jq -r '.[] | select(.status == "failed")
-  | [(if .allow_failure then "allowed" else "blocking" end), .name, (.id | tostring)]
-  | @tsv' <<<"$jobs") || {
+bash "$(dirname "${BASH_SOURCE[0]}")/lib/pipeline-job-warnings.sh" <<<"$jobs" || {
   echo "ERROR: unreadable job list for pipeline ${pipeline_id}" >&2
   exit 2
 }
-
-while IFS=$'\t' read -r kind name job_id; do
-  case "$kind" in
-    allowed) echo "WARNING: allow_failure job FAILED: ${name} (job ${job_id})" ;;
-    blocking) echo "FAILED: ${name} (job ${job_id})" ;;
-  esac
-done <<<"$failed"
 
 case "$status" in
   success) exit 0 ;;

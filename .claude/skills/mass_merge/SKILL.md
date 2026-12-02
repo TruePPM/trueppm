@@ -613,12 +613,20 @@ for i in $(seq 1 120); do                              # bounded: 120 × 30s = 6
   ST=$(glab api "projects/:id/pipelines?ref=main&per_page=20" \
         | python3 -c "import sys,json;m=[p for p in json.load(sys.stdin) if p['sha']=='$MAINSHA' and p.get('source')=='push'];print(m[0]['status'] if m else 'none')")
   case "$ST" in
-    success)                 echo "MAIN($MAINSHA) SUCCESS"; exit 0 ;;   # green → proceed
+    success)                 echo "MAIN($MAINSHA) SUCCESS"; exit 0 ;;   # green → proceed (then run the allow_failure walk below)
     failed|canceled)         echo "MAIN PIPELINE $ST for $MAINSHA → STOP THE RUN"; exit 1 ;;
     *)                       sleep 30 ;;               # incl. 'none' = not created yet
   esac
 done
 echo "MAIN($MAINSHA) TIMEOUT after 60m"; exit 1
+```
+
+A `success` can hide a failed `allow_failure` job (#3952). Once main is `success`, walk its jobs and report every WARNING line in the batch summary (report only, it does not stop the run):
+
+```bash
+PID=$(glab api "projects/:id/pipelines?ref=main&per_page=20" \
+      | python3 -c "import sys,json;m=[p for p in json.load(sys.stdin) if p['sha']=='$MAINSHA' and p.get('source')=='push'];print(m[0]['id'] if m else '')")
+glab api --paginate "projects/:id/pipelines/$PID/jobs?per_page=100" | bash scripts/lib/pipeline-job-warnings.sh
 ```
 
 > **Run both polls under `Monitor` (or `run_in_background`), never as foreground

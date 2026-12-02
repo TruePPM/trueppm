@@ -25,6 +25,17 @@
 # the GitLab API for a `main`-ref pipeline at $CI_COMMIT_SHA, failing closed
 # unless one reaches status "success" within the timeout.
 #
+# A `success` can still hide a failed `allow_failure: true` job (#3952). After
+# `success` this script walks the pipeline's jobs and prints a WARNING line for
+# each one (scripts/lib/pipeline-job-warnings.sh, shared with
+# mr-pipeline-status.sh). DECISION (#5231): the warning REPORTS and does NOT
+# block the publish. A job is `allow_failure` precisely because its failure is
+# not release-blocking (fuzz, k6, nightly-grade checks); blocking here would
+# turn allow_failure into a hard gate on the release path, one the MR pipeline
+# never applies. Anything that must stop a release has to drop `allow_failure`,
+# and then the pipeline is not `success`. Failing to LIST the jobs is also only
+# reported: the pipeline status already proved green.
+#
 # Usage:
 #   bash scripts/wait-for-main-pipeline.sh [sha]   # sha defaults to $CI_COMMIT_SHA
 #   bash scripts/wait-for-main-pipeline.sh --self-test
@@ -43,6 +54,8 @@
 #     GET .../pipelines?ref=main&sha=<sha> returns: at least `status`) to
 #     stdout. Overriding this is what makes the polling/decision logic unit-
 #     testable without a live GitLab API or a real wait.
+#   MAIN_JOBS_LIST (self-test / local use only) — like MAIN_PIPELINE_LIST, but
+#     given a pipeline id as $1 it prints that pipeline's job arrays.
 #   WAIT_FOR_MAIN_TIMEOUT_SECONDS (default 1800), WAIT_FOR_MAIN_POLL_SECONDS
 #     (default 20) — polling knobs, read fresh on every call so --self-test
 #     can drive them down per case.
@@ -83,14 +96,50 @@ list_pipelines() {
   fi
 }
 
-# latest_status SHA — the status of the newest ref=main pipeline at SHA, or
-# empty if none exists yet.
-latest_status() {
+# list_jobs PIPELINE_ID — print the pipeline's jobs as JSON arrays, one per
+# page. MAIN_JOBS_LIST overrides it for self-test.
+list_jobs() {
+  local id="$1"
+  if [ -n "${MAIN_JOBS_LIST:-}" ]; then
+    $MAIN_JOBS_LIST "$id"
+    return
+  fi
+  local curl_cmd="${WAIT_FOR_MAIN_CURL:-curl}" page=1 body count url
+  while [ "$page" -le 10 ]; do
+    url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/pipelines/${id}/jobs?per_page=100&page=${page}"
+    if [ -n "${WAIT_FOR_MAIN_TOKEN:-}" ]; then
+      body="$($curl_cmd -sSf --header "PRIVATE-TOKEN: ${WAIT_FOR_MAIN_TOKEN}" "$url")" || return 1
+    else
+      body="$($curl_cmd -sSf "$url")" || return 1
+    fi
+    echo "$body"
+    count="$(printf '%s' "$body" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" || return 1
+    # A short page is the last one.
+    [ "$count" -ge 100 ] || break
+    page=$((page + 1))
+  done
+}
+
+# warn_failed_allow_failure SHA ID — report only; never changes the verdict.
+warn_failed_allow_failure() {
+  local sha="$1" id="$2" jobs lines
+  if [ -z "$id" ]; then return 0; fi
+  if ! jobs="$(list_jobs "$id")" ||
+    ! lines="$(printf '%s' "$jobs" | bash "$(dirname "${BASH_SOURCE[0]}")/lib/pipeline-job-warnings.sh")"; then
+    echo "WARNING: could not read the job list of main pipeline ${id} at ${sha}; a failed allow_failure job would not show here." >&2
+    return 0
+  fi
+  if [ -n "$lines" ]; then echo "$lines"; fi
+}
+
+# latest_pipeline SHA — "<status> <id>" of the newest ref=main pipeline at SHA,
+# or empty if none exists yet.
+latest_pipeline() {
   local sha="$1"
   list_pipelines "$sha" | python3 -c '
 import json, sys
 pipelines = json.load(sys.stdin)
-print(pipelines[0]["status"] if pipelines else "")
+print("%s %s" % (pipelines[0]["status"], pipelines[0].get("id", "")) if pipelines else "")
 '
 }
 
@@ -102,9 +151,13 @@ wait_for_main() {
   local status=""
 
   while true; do
-    status="$(latest_status "$sha")"
+    local latest pipeline_id=""
+    latest="$(latest_pipeline "$sha")"
+    status="${latest%% *}"
+    case "$latest" in *" "*) pipeline_id="${latest#* }" ;; esac
 
     if [ "$status" = "success" ]; then
+      warn_failed_allow_failure "$sha" "$pipeline_id"
       echo "OK: main pipeline at ${sha} succeeded — publish may proceed."
       return 0
     fi
@@ -197,7 +250,7 @@ EOF
   # recording its argv one per line so the auth header can be asserted.
   cat > "$fixtures/fake-curl.sh" <<'EOF'
 #!/usr/bin/env bash
-printf '%s\n' "$@" > "$0.args"
+printf '%s\n' "$@" >> "$0.args"
 echo '[{"status":"success","id":9996}]'
 EOF
   chmod +x "$fixtures"/*.sh
@@ -241,6 +294,39 @@ EOF
 
   check "polling waits through 'not found yet' then 'running' to 'success'" 0 \
     run_case "$fixtures/eventual-success.sh" 10 1 abc123
+
+  # #5231: a success hiding a failed allow_failure job warns and still passes.
+  cat > "$fixtures/jobs-hidden-failure.sh" <<'EOF'
+#!/usr/bin/env bash
+echo '[{"id":1,"name":"api:test","status":"success","allow_failure":false}]'
+echo '[{"id":2,"name":"api:fuzz","status":"failed","allow_failure":true}]'
+EOF
+  cat > "$fixtures/jobs-clean.sh" <<'EOF'
+#!/usr/bin/env bash
+echo '[{"id":1,"name":"api:test","status":"success","allow_failure":false}]'
+EOF
+  cat > "$fixtures/jobs-broken.sh" <<'EOF'
+#!/usr/bin/env bash
+exit 22
+EOF
+  chmod +x "$fixtures"/*.sh
+
+  run_jobs_case() { # JOBS_SCRIPT; output lands in $fixtures/out
+    (
+      export MAIN_JOBS_LIST="$1"
+      run_case "$fixtures/success.sh" 5 1 abc123
+    ) >"$fixtures/out" 2>&1
+  }
+  warns() { run_jobs_case "$1" && grep -qF "WARNING: allow_failure job FAILED: api:fuzz (job 2)" "$fixtures/out"; }
+  silent() { run_jobs_case "$1" && ! grep -q "allow_failure" "$fixtures/out"; }
+  warns_unreadable() { run_jobs_case "$1" && grep -qF "could not read the job list" "$fixtures/out"; }
+
+  check "success with a failed allow_failure job warns and still publishes (#5231)" 0 \
+    warns "$fixtures/jobs-hidden-failure.sh"
+  check "success with no failed job prints no warning" 0 \
+    silent "$fixtures/jobs-clean.sh"
+  check "an unreadable job list is reported and does not block" 0 \
+    warns_unreadable "$fixtures/jobs-broken.sh"
 
   rm -rf "$fixtures"
 
