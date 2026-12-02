@@ -84,3 +84,53 @@ def object_body(request: Request) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise InvalidRequestBody
     return data
+
+
+def require_text(
+    value: Any,
+    field: str,
+    model: type[Any],
+    *,
+    column: str | None = None,
+    required: bool = True,
+) -> str | None:
+    """Return ``value`` as a bounded string, or raise a field-keyed 400.
+
+    For a write that reads a raw JSON value and hands it to a ``CharField`` with no
+    serializer in between. A non-string reaches the column as its ``str()`` (a list
+    persisted as ``"['a']"`` with a 201) or fails inside ``.strip()``, and a string
+    longer than the column is a PostgreSQL ``DataError`` — a 500 either way, on input
+    that has to be a 400.
+
+    The limit is read from the model field, not restated here, so a widened column
+    needs no second edit.
+
+    Args:
+        value: The raw body value.
+        field: The body key, used to key the error.
+        model: The model whose column stores the value.
+        column: The model field name when it differs from ``field``.
+        required: When true, ``None`` and a blank string are refused too.
+
+    Returns:
+        The stripped string, or ``None`` when absent and not ``required``.
+
+    Raises:
+        ValidationError: ``value`` is not a string, is blank where required, or is
+            longer than the column allows.
+    """
+    from rest_framework.exceptions import ValidationError
+
+    if value is None:
+        if required:
+            raise ValidationError({field: "This field is required."})
+        return None
+    if not isinstance(value, str):
+        raise ValidationError({field: "Must be a string."})
+    text = value.strip()
+    if required and not text:
+        raise ValidationError({field: "This field may not be blank."})
+    limit = model._meta.get_field(column or field).max_length
+    if limit and len(text) > limit:
+        raise ValidationError({field: f"Ensure this field has no more than {limit} characters."})
+    return text

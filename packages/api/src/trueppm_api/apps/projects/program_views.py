@@ -134,7 +134,7 @@ from trueppm_api.core.openapi import (
     suppress_list_pagination,
     validation_envelope_400,
 )
-from trueppm_api.core.request_body import object_body
+from trueppm_api.core.request_body import object_body, require_text
 
 # Upper bound on sub-programs created by a single split call (#967). Generous
 # enough for "one sub-program per project" on a large program, but caps the
@@ -2877,7 +2877,7 @@ class ProgramViewSet(
         User = get_user_model()
         try:
             new_owner = User.objects.get(pk=new_owner_id)
-        except (User.DoesNotExist, DjangoValidationError, ValueError):
+        except (User.DoesNotExist, DjangoValidationError, ValueError, TypeError):
             return Response(
                 {"detail": PROGRAM_OWNER_NOT_MEMBER_DETAIL},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -2887,7 +2887,7 @@ class ProgramViewSet(
         if new_lead_id:
             try:
                 new_lead = User.objects.get(pk=new_lead_id)
-            except (User.DoesNotExist, DjangoValidationError, ValueError):
+            except (User.DoesNotExist, DjangoValidationError, ValueError, TypeError):
                 return Response(
                     {"detail": PROGRAM_LEAD_NOT_MEMBER_DETAIL},
                     status=status.HTTP_400_BAD_REQUEST,
@@ -2989,6 +2989,9 @@ class ProgramViewSet(
                     {"detail": "Each split must include 'name' and 'project_ids' array."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            # ``name`` is stored as-is: a list would persist as its repr and an over-long
+            # string is a database error, so bound it by the column before any write.
+            split["name"] = require_text(split["name"], "name", Program)
 
         try:
             sub_programs = split_program(program=program, splits=splits, actor=request.user)
