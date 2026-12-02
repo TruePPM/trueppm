@@ -110,6 +110,10 @@ The second step is what keeps the invariant `sync_seq <= last_sync_version` for
 all owners — without it the shared row would sit permanently above one project's
 checkpoint and be redelivered on every single pull.
 
+> **Superseded 2026-12-02 (#2513)** — see the amendment of that date below. A
+> `Calendar` no longer draws from any project's sequence; the project pull keys it
+> on its own `calendar_cursor`.
+
 ### Every collection the delta serves must allocate — including graph edges
 
 `Dependency` and `TaskRelation` carry no project FK, and an earlier draft of this
@@ -396,3 +400,62 @@ roll the workers first.
 **Ordering with #2342.** #2342 widens the reap registry from 5 models to every
 collection the delta serves. The reap computes the floor from whatever it deletes,
 so #2342 needs no further pull-side change. It must not ship without this amendment.
+
+## Amendment 2026-12-02 — a shared calendar rides its own cursor (#2513)
+
+**What was wrong with the multi-owner draw.** Drawing a shared calendar's
+`sync_seq` from every owning project was correct for delivery and wrong in three
+other ways:
+
+1. **Cross-project write.** A user allowed to edit a calendar (or to add a project
+   on it) advanced `last_sync_version` on every project using it, including ones
+   they are not a member of.
+2. **Activity side channel.** `_raise_to` lifted every owner to the maximum draw,
+   so a quiet project's `timestamp` jumped to the busiest co-owner's sequence head:
+   a member of the quiet project could read the approximate lifetime write count of
+   a project they cannot see.
+3. **N-project lock.** Each draw is an `UPDATE projects_project` whose row lock
+   lasts until commit. One holiday added to a calendar shared by N projects blocked
+   every synced write in all N for the rest of the editor's request.
+
+**Decision.** `Calendar` leaves the owner-resolver map and draws no `sync_seq`.
+The project pull delivers the project's calendar on a second cursor,
+`calendar_cursor = "<calendar id>:<server_version>"`:
+
+- sent when `since = 0`, when the client sends no `calendar_cursor`, when the cursor
+  names another calendar (a repointed project), or when the calendar's
+  `server_version` is higher than the cursor's. Every exception write saves the
+  calendar (ADR-0193), so the version moves with the nested exception set;
+- read before the delta queries and pinned in the pagination token for the paging
+  session, for the same reason as `timestamp` (#2568): a mid-drain edit leaves the
+  adopted cursor below the edited version, so it is re-sent, never lost.
+
+The calendar-link receivers (`pre_save` / `post_save` on `Project`) and
+`Project.from_db`'s loaded-FK capture existed only to allocate a calendar when a
+project first pointed at it. With no allocation left to trigger they are removed,
+which also retires the guard that depended on an attribute unset on in-memory
+instances: a project save now draws from that project alone and reads nothing about
+its calendar.
+
+**Why not an installation-wide calendar sequence (the ADR-0747 shape).** It would
+need the same second cursor — a value from another sequence cannot be compared with
+the project's `since` — plus a singleton table, a seeding migration, and a lock that
+serializes every calendar write installation-wide. Keying on the row's own
+`server_version` needs none of those, because a project has exactly one calendar:
+the cursor names that row, so a per-row counter is a total order for it, and the id
+half handles a repoint.
+
+**The invariant this retires.** `sync_seq <= last_sync_version` "for every owner of
+a shared calendar" no longer applies: the calendar has no owners in the sequence
+sense, and its `sync_seq` is no longer read. The property that invariant protected —
+a delivered calendar is not handed back on every pull — is kept by the echoed
+`calendar_cursor`. A client that does not send one gets the calendar on every pull:
+correct, bounded at one row, and the cost of not adopting the new field. No shipped
+client consumes the pull yet (`packages/mobile` is a scaffold), so nothing regresses
+in practice.
+
+**What is left of the coupling.** A calendar is a workspace library row, so a member
+of any project using it sees its `server_version`, which counts edits to that
+calendar. That is the calendar's own payload, already delivered to them, not another
+project's activity.
+

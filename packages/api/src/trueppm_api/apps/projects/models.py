@@ -1999,40 +1999,6 @@ class Project(VersionedModel):
     def __str__(self) -> str:
         return self.name
 
-    @classmethod
-    def from_db(
-        cls,
-        db: str | None,
-        field_names: Collection[str],
-        values: Collection[Any],
-        **kwargs: Any,
-    ) -> Project:
-        """Remember the calendar this row was loaded with (ADR-0686).
-
-        A ``Calendar`` created before any project points at it resolves to no
-        owning project, so it draws no ``sync_seq`` and would never be delivered
-        by the delta pull. The sequence receiver allocates it the moment a project
-        links to it — which needs to know whether this save *repointed* the FK.
-        Capturing the loaded value here makes that a free comparison instead of a
-        refetch on every project save.
-
-        Only when the column was actually loaded. Reading a *deferred*
-        ``calendar_id`` here would trigger ``DeferredAttribute``'s refresh query
-        once per instance, turning any ``.only()``/``.defer()`` queryset into an
-        N+1 — e.g. the stale-task digest, which iterates every live project with
-        ``.only("id", "stale_task_threshold_days")``. When it is deferred the
-        attribute stays unset and the sync ``pre_save`` receiver reads the stored
-        FK with one SELECT at save time (#2513) — a query only on a save of such
-        an instance that writes ``calendar``, rather than one per loaded row.
-        """
-        # `**kwargs` forwarded blind rather than named: Django 6.0 adds a
-        # keyword-only `fetch_mode` to this hook and the stubs already describe it,
-        # but naming it here would be an unbound argument on the 5.2 LTS we run.
-        instance = super().from_db(db, field_names, values, **kwargs)
-        if "calendar_id" not in instance.get_deferred_fields():
-            instance._sync_loaded_calendar_id = instance.calendar_id  # type: ignore[attr-defined]
-        return instance
-
     def soft_delete(self) -> None:
         """Soft-delete the project row only — the child cascade runs separately.
 

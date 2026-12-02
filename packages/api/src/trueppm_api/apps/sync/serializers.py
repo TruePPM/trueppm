@@ -572,6 +572,28 @@ class SyncPullResponseSerializer(serializers.Serializer):  # type: ignore[type-a
     )
 
 
+class ProjectSyncPullResponseSerializer(SyncPullResponseSerializer):
+    """Project pull envelope: the shared fields plus the calendar's own cursor.
+
+    A calendar may be shared by many projects, so it is not ordered on any one
+    project's ``sync_seq`` and ``timestamp`` cannot cover it; ``calendar_cursor``
+    does instead (ADR-0686 amendment).
+    """
+
+    calendar_cursor = serializers.CharField(
+        allow_null=True,
+        required=False,
+        help_text=(
+            "The project's calendar as `<calendar id>:<server_version>`, pinned for "
+            "the paging session like `timestamp`. Adopt it with `timestamp` once the "
+            "delta is drained and send it back as the `calendar_cursor` query param, "
+            "so the calendar is sent again only when it changes or the project is "
+            "repointed at another one. `null` when the project has no calendar. "
+            "Absent on a `resync_required` response."
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Upload (push) serializer — mobile offline → server (ADR-0082, issue #667)
 #

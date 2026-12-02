@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+import uuid
 from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 
@@ -50,12 +52,14 @@ from trueppm_api.apps.projects.models import (
     TaskSuggestedAssignee,
 )
 from trueppm_api.apps.sync.pagination import (
+    MAX_SYNC_CURSOR_VALUE,
     SyncCursor,
     SyncSource,
     paginate_changes,
     parse_since,
 )
 from trueppm_api.apps.sync.serializers import (
+    ProjectSyncPullResponseSerializer,
     SyncCalendarSerializer,
     SyncDependencySerializer,
     SyncLabelSerializer,
@@ -166,6 +170,32 @@ def _live_only(qs: Any) -> Any:
     return qs
 
 
+#: Upper bound on a ``calendar_cursor`` string: a UUID, a colon and a bigint.
+_CALENDAR_CURSOR_MAX_LEN = 64
+
+
+def _parse_calendar_cursor(raw: str | None) -> tuple[uuid.UUID, int] | None:
+    """Parse ``"<calendar id>:<server_version>"``, or return ``None`` when absent.
+
+    The value is client-controlled (a query param, or echoed back inside the
+    unsigned pagination token), so anything malformed is a 400 rather than a 500
+    mid-query. A tampered value can only change what the tampering client itself
+    is sent: both halves are already in the calendar payload it receives.
+    """
+    if raw is None or raw == "":
+        return None
+    try:
+        if len(raw) > _CALENDAR_CURSOR_MAX_LEN:
+            raise ValueError(raw)
+        calendar_id, _, version = raw.partition(":")
+        parsed = (uuid.UUID(calendar_id), int(version))
+    except (ValueError, TypeError) as err:
+        raise ValidationError({"calendar_cursor": "Malformed calendar cursor."}) from err
+    if not 0 <= parsed[1] <= MAX_SYNC_CURSOR_VALUE:
+        raise ValidationError({"calendar_cursor": "Malformed calendar cursor."})
+    return parsed
+
+
 def _resync_required_response() -> Response:
     """The ``resync_required`` envelope (#2474), shaped to fail safe.
 
@@ -220,6 +250,17 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
     See the comment at the watermark read for why the ordering, and not a transaction
     isolation level, is what guarantees this.
 
+    **The calendar rides its own cursor.** A ``Calendar`` is an org-wide library
+    row that many projects may share, so it cannot carry a value from any one
+    project's sequence without drawing from — and row-locking — every project that
+    uses it, which also raised each of them to the busiest one's count and leaked
+    that activity volume across projects the editor could not see (ADR-0686
+    amendment). The project's calendar is therefore delivered when it is not the
+    one named by the client's ``calendar_cursor`` (``"<calendar id>:<server_version>"``)
+    or has a higher ``server_version`` than it — always on a cold start, and on
+    every pull for a client that does not send one. Adopt the response's
+    ``calendar_cursor`` alongside ``timestamp``.
+
     Usage:
         GET /api/v1/projects/{pk}/sync/?since=0
     """
@@ -261,6 +302,19 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 ),
             ),
             OpenApiParameter(
+                name="calendar_cursor",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "The previous drained response's `calendar_cursor`, echoed back "
+                    "unchanged (keep it constant for the paging session, like "
+                    "`since`). The project's calendar is sent only when it differs "
+                    "from the one this names or has changed since. Omit it and the "
+                    "calendar is sent on every pull."
+                ),
+            ),
+            OpenApiParameter(
                 name="page_size",
                 type=OpenApiTypes.INT,
                 location=OpenApiParameter.QUERY,
@@ -272,7 +326,7 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 ),
             ),
         ],
-        responses={200: SyncPullResponseSerializer},
+        responses={200: ProjectSyncPullResponseSerializer},
     )
     def get(self, request: Request, pk: str) -> Response:
         # Validate `since` parameter.
@@ -282,6 +336,7 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
         cursor_raw = request.query_params.get("cursor")
         cursor = SyncCursor.decode(cursor_raw) if cursor_raw else None
         page_size = self._resolve_page_size(request)
+        calendar_since = _parse_calendar_cursor(request.query_params.get("calendar_cursor"))
 
         # Resolve project — 404 if missing or soft-deleted.
         try:
@@ -365,8 +420,16 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             timestamp = cursor.watermark
             if timestamp > self._watermark(project):
                 raise ValidationError({"cursor": "Malformed pagination cursor."})
+            # Pinned for the same reason as `timestamp`, and validated because it is
+            # echoed back verbatim as a value the client persists.
+            calendar_cursor = cursor.calendar
+            _parse_calendar_cursor(calendar_cursor)
         else:
             timestamp = self._watermark(project)
+            # Read before the delta queries, for the same reason as the watermark:
+            # a calendar edit landing mid-drain then carries a higher
+            # server_version than the cursor the client adopts, and is re-sent.
+            calendar_cursor = self._calendar_cursor(project)
 
         # Retros are visibility-gated per ADR-0071 §3. A VIEWER on a TEAM_ONLY
         # retro does not receive the retro's raw notes — the sync filters them
@@ -456,11 +519,7 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 # exceptions array on SyncCalendarSerializer (ADR-0193) without a
                 # per-calendar lazy load — parity with CalendarViewSet and
                 # N+1-safe for the future program-sync multi-calendar slice.
-                Calendar.objects.filter(
-                    pk=project.calendar_id, sync_seq__gt=since
-                ).prefetch_related("exceptions")
-                if project.calendar_id
-                else Calendar.objects.none(),
+                self._calendar_delta(project, since, calendar_since),
                 SyncCalendarSerializer,
             ),
             (
@@ -552,6 +611,8 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             watermark=timestamp,
             version_field="sync_seq",
         )
+        if next_cursor is not None:
+            next_cursor = dataclasses.replace(next_cursor, calendar=calendar_cursor)
 
         # Re-read the floor AFTER the delta queries (#2474). This, not the check
         # above, is what makes the guard sound. The reap raises the floor in the
@@ -566,10 +627,42 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             {
                 "changes": changes,
                 "timestamp": timestamp,
+                "calendar_cursor": calendar_cursor,
                 "next_cursor": next_cursor.encode() if next_cursor is not None else None,
                 "resync_required": False,
             }
         )
+
+    @staticmethod
+    def _calendar_cursor(project: Project) -> str | None:
+        """The project's calendar as ``"<id>:<server_version>"``, or ``None``."""
+        if project.calendar_id is None:
+            return None
+        version = (
+            Calendar.objects.filter(pk=project.calendar_id)
+            .values_list("server_version", flat=True)
+            .first()
+        )
+        return None if version is None else f"{project.calendar_id}:{version}"
+
+    @staticmethod
+    def _calendar_delta(
+        project: Project, since: int, calendar_since: tuple[uuid.UUID, int] | None
+    ) -> Any:
+        """The project's calendar, unless the client's calendar cursor already covers it.
+
+        Filtered on the calendar's own ``server_version``, not ``sync_seq``: a
+        shared calendar draws from no project's sequence (see the class
+        docstring). Every exception write saves the calendar, so the version
+        moves whenever the nested exception set does. A repointed project names a
+        different calendar than the cursor and is sent the new one in full.
+        """
+        if project.calendar_id is None:
+            return Calendar.objects.none()
+        qs = Calendar.objects.filter(pk=project.calendar_id)
+        if since and calendar_since is not None and calendar_since[0] == project.calendar_id:
+            qs = qs.filter(server_version__gt=calendar_since[1])
+        return qs.prefetch_related("exceptions")
 
     @staticmethod
     def _tombstone_floor(project_pk: Any) -> int:
