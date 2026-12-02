@@ -3081,6 +3081,13 @@ class ProjectViewSet(
                 # adoption and is not refused; only a defect the hierarchy adds on
                 # top of an otherwise schedulable graph is.
                 assert_graph_feasible(project.pk, capture_graph_state(project.pk).flattened())
+                # Every restore recomputes, not only one whose restore() changed
+                # program_id. A program delete detaches its trashed projects at delete
+                # time, and membership fan-outs skip a trashed project, so the
+                # inherited calendar it comes back to can differ from the one its
+                # stored dates were computed on with nothing in this request showing
+                # it. Written here so it commits or rolls back with the restore.
+                _enqueue_recalculate(str(project.pk), reason=ScheduleRequestReason.TASK_CHANGE)
                 cross_edges = cross_project_edge_rows(project_id=project.pk)
                 _record_project_audit_event(
                     event_type="project_restored",
