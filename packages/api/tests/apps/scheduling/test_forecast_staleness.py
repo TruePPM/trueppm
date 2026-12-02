@@ -205,9 +205,9 @@ class TestClassifier:
         )
 
     def test_recalc_after_the_run_beats_a_matching_version(self) -> None:
-        """The false-fresh path the counter cannot see: CPM output is written with
-        `bulk_update`, which allocates no sync sequence, so the version matches while
-        the run's `cpm_finish` describes a schedule that no longer exists."""
+        """The `recalculated_at` term on its own: the version matches while the run's
+        `cpm_finish` describes a schedule that no longer exists. A recalc that moves a row
+        now also moves the version; this pins the term that does not depend on it."""
         assert (
             classify_forecast_staleness(
                 plan_version=7,
@@ -440,7 +440,7 @@ class TestTransitionsToStale:
         self, admin_client: APIClient, project: Project, pert_task: Task
     ) -> None:
         """The false-fresh path the version counter alone cannot close. CPM writes
-        its output with `bulk_update` (ADR-0091), which allocates no sync sequence,
+        its output with `bulk_update` (ADR-0091) and draws no sync sequence when it moved no row,
         so a recalc landing after the run leaves the version equal while the run's
         `cpm_finish` — and its whole risk-premium family — describe a superseded
         schedule. Remove the `recalculated_at` term and this reads `current`."""

@@ -50,8 +50,11 @@ Deliberately *not* allocated: every ``VersionedModel`` outside the sync union
 (``PulseResponse``, ``RetroBoardItem``, ``BacklogItem``, ``ApiToken``, resources,
 teams, …). They keep ``sync_seq = 0``; nothing reads it for them.
 
-CPM output writes use ``bulk_update`` (ADR-0091) — no ``save()``, no allocation —
-so recompute leaves the cursor untouched, matching the delta.
+CPM output writes use ``bulk_update`` (ADR-0091) — no ``save()`` — and then stamp the
+rows whose output changed through :func:`stamp_rows_with_sync_seq`, one draw per
+project. The delta pull returns those columns, and no client recomputes them, so a
+recompute that moved a row must move its cursor too. A recompute that changed nothing
+draws nothing.
 """
 
 from __future__ import annotations
@@ -314,6 +317,56 @@ def allocate_for_projects(project_ids: list[Any]) -> int:
             for pid in project_ids:
                 batch[pid] = seq
     return seq
+
+
+#: Rows per ``UPDATE … SET sync_seq`` in :func:`stamp_rows_with_sync_seq`; sized like
+#: the CPM write-back's own batches so the ``pk IN (…)`` parameter list stays bounded.
+STAMP_BATCH_SIZE = 500
+
+
+def stamp_rows_with_sync_seq(
+    model: Any, rows: Iterable[tuple[Any, Any]], batch_size: int = STAMP_BATCH_SIZE
+) -> dict[Any, int]:
+    """Give already-written rows a fresh cursor value, one draw per owning project.
+
+    For bulk writers that change delivered columns without ``save()`` — the CPM
+    write-back, whose dates, float and criticality are returned by the delta pull. A
+    write that leaves ``sync_seq`` alone is invisible to every client already past it:
+    the pull is ``sync_seq > since``, so a reconnecting or offline client would keep
+    the old dates for as long as nobody edits the row by hand.
+
+    ``rows`` is ``(pk, project_id)`` pairs. Every row of one project shares one value,
+    as in :func:`coalesce_sync_seq`: the checkpoint is a maximum and the filter is
+    strict, so a batch is wholly before or wholly after any client's cursor. That is
+    one allocator ``UPDATE`` per project plus one ``UPDATE`` per ``batch_size`` rows,
+    however large the cascade.
+
+    **Call after the rows' own write, in the same transaction.** ``save()`` locks the
+    task row before the project row (its ``server_version`` bump precedes the draw).
+    Drawing first here would take the two in the opposite order, and a concurrent
+    ``save()`` holding one of these rows while waiting on the project lock would
+    deadlock with us. Projects are visited in a total order for the same reason.
+
+    ``server_version`` is deliberately left alone: it counts saves 1:1 with history
+    rows, and the field-level merge (ADR-0217) reads a version gap with no history
+    row behind it as ambiguous and refuses the next edit with a 409.
+
+    Returns the value drawn for each project; a project that no longer exists draws 0
+    and its rows are left untouched.
+    """
+    by_project: dict[Any, list[Any]] = {}
+    for pk, project_id in rows:
+        by_project.setdefault(project_id, []).append(pk)
+    seqs: dict[Any, int] = {}
+    for project_id in sorted(by_project, key=str):
+        seq = allocate_for_projects([project_id])
+        seqs[project_id] = seq
+        if not seq:
+            continue
+        pks = by_project[project_id]
+        for start in range(0, len(pks), batch_size):
+            model._base_manager.filter(pk__in=pks[start : start + batch_size]).update(sync_seq=seq)
+    return seqs
 
 
 def allocate(instance: Any) -> None:

@@ -60,6 +60,10 @@ Three properties make it the right counter:
   the action entirely.
 * **A CPM recompute does not bump it** (`bulk_update`, ADR-0091, allocates nothing), so a
   recalc cannot manufacture staleness on a plan nobody touched.
+  *Superseded in part, 2026-12-02 (#5188):* the recompute now draws one value per project
+  for the rows whose computed output changed, so the sync pull delivers them. A recompute
+  that moves nothing still draws nothing, and one that moves dates was already
+  `project_changed` through the second term below.
 * **A Monte Carlo run does not bump it** (`MonteCarloRun` is outside the sync union), so a
   run cannot make itself stale.
 
