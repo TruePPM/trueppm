@@ -156,7 +156,8 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
     for utilization calculations. skills is read-only nested; writes use
     /api/v1/resource-skills/ directly (ADR-0033, mirrors the assignments pattern).
     is_me is a request-scoped boolean — true when the resource is linked to the
-    current user (Resource.user FK or, for legacy rows, an exact email match).
+    current user (``Resource.user``; an unlinked resource is never "me", email is
+    not identity).
     Drives the "My tasks" Board filter (#198) without leaking other users' IDs.
 
     Email exposure is gated on the workspace ADMIN role (#891, mirrors #815's
@@ -244,14 +245,9 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return False
-        if obj.user_id is not None and obj.user_id == request.user.pk:
-            return True
-        # Email fallback for legacy resources whose user FK has not been set.
-        # iexact-style comparison via casefold to match the queryset filter.
-        if obj.user_id is None and obj.email:
-            user_email = (getattr(request.user, "email", "") or "").strip().lower()
-            return bool(user_email) and obj.email.strip().lower() == user_email
-        return False
+        # ``user_id`` is the sole identity test. Email is a mutable string, so an
+        # unlinked resource (``user`` null) is never "me" even when its email matches.
+        return obj.user_id is not None and obj.user_id == request.user.pk
 
     def _caller_is_workspace_admin(self) -> bool:
         """Return True if the requesting user holds workspace ADMIN or above.
@@ -323,16 +319,13 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         create/update, and the org-admin derivation is self-grantable: project
         creation is ungated and ``perform_create`` makes the caller Owner. That let
         a fresh account overwrite any catalog row's email in two requests while
-        being unable to read the value it replaced — silent corruption, self-view
-        spoofing via ``get_is_me``'s legacy email fallback, and "My Work"
-        attribution transfer via ``_filter_tasks_mine``
-        (``trueppm_api.apps.projects.views``).
+        being unable to read the value it replaced — silent corruption of a value
+        that HR data and cost pricing still read.
 
         Reuses ``_caller_is_workspace_admin`` — the same check ``to_representation``
         gates on — so the read and write floors for this field cannot drift apart
         again. Deliberately no ``is_me`` carve-out here (unlike the read side):
-        that fallback is exactly the mechanism this gate closes for a writer below
-        ADMIN, so exempting a caller's own address would reopen it.
+        exempting a caller's own address would let a writer below ADMIN set it.
         """
         # A read-only field is silently ignored by DRF; for a rate that would read as
         # a saved change. Refuse it and name the endpoint that does write it.

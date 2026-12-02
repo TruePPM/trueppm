@@ -1,8 +1,8 @@
 """Tests for the ?mine=true filter on TaskViewSet (issue #198).
 
 Drives the "My tasks" Board filter for contributors. Returns tasks whose
-TaskResource.resource is linked to the requesting user — either via
-Resource.user (preferred) or Resource.email (fallback for legacy rows).
+TaskResource.resource is linked to the requesting user via Resource.user.
+An unlinked resource never matches, even on an equal email (#3665).
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def tasks_with_assignments(
     alice_resource = Resource.objects.create(
         name="Alice Person", email="alice@example.com", user=user_alice
     )
-    # Bob is assigned via email match only (Resource.user is null)
+    # Bob's resource is unlinked (Resource.user is null) but shares his email
     bob_resource = Resource.objects.create(name="Bob Person", email="BOB@example.com")
     other_resource = Resource.objects.create(name="Charlie Person", email="charlie@example.com")
 
@@ -102,19 +102,18 @@ class TestMineFilter:
         assert resp.status_code == 200
         assert _names(resp) == {"Alice's task"}
 
-    def test_mine_falls_back_to_email_when_user_fk_null(
+    def test_mine_ignores_email_match_when_user_fk_null(
         self,
         user_bob: object,
         project: Project,
         tasks_with_assignments: dict[str, Task],
         memberships: tuple[ProjectMembership, ProjectMembership],
     ) -> None:
-        # Bob's Resource has user=NULL but email matches (case-insensitive).
         client = APIClient()
         client.force_authenticate(user=user_bob)
         resp = client.get("/api/v1/tasks/", {"project": str(project.pk), "mine": "true"})
         assert resp.status_code == 200
-        assert _names(resp) == {"Bob's task"}
+        assert _names(resp) == set()
 
     def test_mine_false_returns_all_tasks(
         self,

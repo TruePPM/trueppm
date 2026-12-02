@@ -473,11 +473,10 @@ def _link_by_email(inputs: _CostInputs, unlinked: set[Any]) -> None:
     ``Resource.user`` has no write path in the API, so a person who logs time
     without a linked resource would otherwise be permanently unpriceable. The
     remedy a workspace admin has is to create a resource with that person's email
-    (``POST /resources/``, email is workspace-Admin-writable) and rate it — the same
-    legacy email fallback ``ResourceSerializer.get_is_me`` already applies to a
-    resource whose user FK was never set. Only resources with NO user link match, so
-    a resource already bound to someone else is never borrowed. A logger still
-    unmatched keeps unpriced hours and their account name on the missing list.
+    (``POST /resources/``, email is workspace-Admin-writable) and rate it.
+    Only resources with NO user link match, so a resource already bound to someone else
+    is never borrowed. A logger still unmatched keeps unpriced hours and their account
+    name on the missing list.
     """
     from django.contrib.auth import get_user_model
     from django.db.models.functions import Lower
