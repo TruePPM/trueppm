@@ -1,6 +1,7 @@
 ---
 title: RBAC and permission architecture
 description: How TruePPM enforces its 5-role model in code — the permission-class layering, the object-level predicate that also drives client capability flags, WebSocket-connection authorization, and the defense-in-depth pattern behind it.
+documentedFor: "0.5"
 ---
 
 [Roles and Permissions](/administration/rbac/) documents the 5-role model a workspace
@@ -371,7 +372,17 @@ snapshot they can always refresh, and admitting Viewers to the realtime channel
 per-event read-gating parity and connection-count cost — the ADR explicitly
 defers rather than folds in as a side effect.
 
-Membership is checked once, at connect. To keep a role change effective
+:::note[Ships in 0.5]
+The second check described in the next paragraph ships in 0.5. In the current
+release membership is checked once, at connect.
+:::
+
+Membership is checked at connect, and once more as the handshake finishes. The
+handshake re-reads the credential cutoff, the account's `is_active` flag and its
+project role after the socket has joined its group, and closes the socket with code
+`4001` for a credential cutoff or `4003` for revoked access or a trashed project.
+That second read is what closes the race with a membership change that commits
+while the socket is still opening. To keep a role change effective
 immediately rather than "whenever this socket happens to reconnect,"
 `ProjectConsumer` also listens for a `connection.evict` channel-layer message
 and force-closes (code 4003) any live socket belonging to a user whose
