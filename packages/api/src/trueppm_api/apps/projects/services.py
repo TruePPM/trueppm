@@ -8566,6 +8566,9 @@ def clear_uncommitted_cpm_output(
         for start in range(0, len(rows), STAMP_BATCH_SIZE):
             chunk = [pk for pk, _ in rows[start : start + STAMP_BATCH_SIZE]]
             count += int(qs.filter(pk__in=chunk).update(**cleared))
+    # May include a row that rejoined the committed set between the SELECT and the
+    # UPDATE: it is stamped without this transaction having locked it (narrow race,
+    # accepted; the cost is a redelivered row).
     cleared_rows.extend(rows)
     return count
 

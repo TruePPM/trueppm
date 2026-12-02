@@ -1799,7 +1799,9 @@ def _stamp_recomputed_rows(
     statements): the draw locks the project row until commit, and ``save()`` takes the
     task row first and the project row second. Drawing earlier would hold the project
     lock across later task-row writes, which can deadlock with a concurrent ``save()``
-    and makes every edit in the project wait out the rest of the write-back.
+    and makes every edit in the project wait out the rest of the write-back. The stamp
+    runs after this transaction's last task-row write; a phase-status rollup that runs
+    earlier still draws before writing phase rows (tracked in #5235).
     """
     from trueppm_api.apps.sync.sequence import stamp_rows_with_sync_seq
 

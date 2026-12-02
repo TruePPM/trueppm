@@ -347,9 +347,11 @@ def stamp_rows_with_sync_seq(
     caller that draws and then writes more task rows takes the two in the opposite
     order: a concurrent ``save()`` holding one of those later rows while it waits on
     the project lock deadlocks with the caller, and every ``save()`` in the project
-    queues behind the rest of the caller's transaction. Drawing last takes the project
-    lock last and holds it only until commit. Projects are visited in a total order so
-    two stampers cannot cycle on project rows either.
+    queues behind the rest of the caller's transaction. The stamp therefore runs after
+    this transaction's last task-row write and holds the project lock only until
+    commit. A phase-status rollup that runs earlier in the same transaction still draws
+    before it writes phase rows (tracked in #5235). Projects are visited in a total
+    order so two stampers cannot cycle on project rows either.
 
     ``server_version`` is deliberately left alone: it counts saves 1:1 with history
     rows, and the field-level merge (ADR-0217) reads a version gap with no history
