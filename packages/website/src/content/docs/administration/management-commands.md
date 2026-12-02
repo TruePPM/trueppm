@@ -13,7 +13,7 @@ run from a shell inside the API container, for tasks that don't belong behind a
 button in the UI: bootstrapping the first admin account, loading a demo program,
 importing or exporting data in bulk, and the breach-recovery and audit-log
 maintenance commands under [Maintenance commands](#maintenance-commands) below. Run
-one with `python manage.py <command>` inside the API container, for example:
+one with `python manage.py <command>` inside the API container. On a production install (`docker-compose.prod.yml`), add `-f docker-compose.prod.yml` after `docker compose` in every example on this page; a bare `docker compose` reads the development file and finds no running stack. For example:
 
 ```bash
 docker compose exec api python manage.py load_sample_project --with-personas
@@ -99,7 +99,8 @@ Those are listed back to you by name, with the reason, under a `left untouched`
 heading — the command reports only the accounts the printed password verifiably
 opens, so the list you see is the list that works. To take one of them over
 deliberately, set its password yourself with the
-[administrator fallback](/administration/admin-password/#administrator-fallback):
+[administrator fallback](/administration/admin-password/#administrator-fallback)
+(on a production install, add `-f docker-compose.prod.yml` after `docker compose`):
 
 ```bash
 docker compose exec api python manage.py changepassword atlas-mei
@@ -425,7 +426,7 @@ The API exposes templates read-only, and there is no UI to delete one, so remova
 database operation. Delete only starters that no project was created from. A template
 that seeded a project is the target of a `TemplateApplication` adoption record, and
 deleting it would leave that record with a null template pointer (the record keeps the
-template name).
+template name). On a production install, add `-f docker-compose.prod.yml` after `docker compose`.
 
 ```bash
 docker compose exec -T api python manage.py shell <<'EOF'
