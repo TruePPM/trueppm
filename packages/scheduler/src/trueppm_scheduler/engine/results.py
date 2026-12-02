@@ -444,8 +444,10 @@ class MonteCarloResult:
             level.
         velocity_saturated_runs: How many runs had an open scrum task whose
             velocity draw reached the sprint horizon without burning down (#2469).
-            Those runs' durations are clamped to the horizon, so when this is
-            non-zero the slow percentiles are lower bounds, not estimates; see
+            The horizon is sized so that only a hard cap (``MAX_VELOCITY_SPRINTS``
+            or the project span) leaves this non-zero in practice. Those runs'
+            durations are clamped to the horizon, so when this is non-zero the
+            slow percentiles are lower bounds, not estimates; see
             :attr:`velocity_tail_truncated`. ``0`` for a project with no velocity
             path.
         velocity_fallback_reasons: Why a supplied velocity history was **not** used

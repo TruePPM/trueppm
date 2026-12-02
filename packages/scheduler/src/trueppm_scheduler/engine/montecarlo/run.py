@@ -781,15 +781,18 @@ def monte_carlo(
        from it in topological order, ties by task id, finishing at the fractional
        point in a sprint where its last point is delivered. Elapsed days read off
        ``duration`` are not subtracted on this path; ``duration`` less its elapsed
-       days stays a floor. The drawn capacity spans
-       ``ceil(remaining backlog / mean_velocity) * 4 + 10`` sprints plus the sprints
-       before the last story can be ready, capped at ``MAX_VELOCITY_SPRINTS``; a
-       run that has not burned a story down when it ends clamps that story's finish
-       there and reports a lower bound, not an estimate. Such runs are **counted, not
-       hidden** (#2469): :attr:`MonteCarloResult.velocity_saturated_runs` is the
-       number of runs in which some open task's velocity draw hit the horizon, and
-       :attr:`MonteCarloResult.velocity_tail_truncated` is true when any did —
-       read the slow percentiles (P80/P95) as lower bounds then.
+       days stays a floor. The drawn capacity is long enough for the remaining
+       backlog to burn down in all but about one run in a million — the larger of
+       ``ceil(remaining backlog / mean_velocity) * 4 + 10`` sprints and a bound sized
+       from the history's spread — plus the sprints before the last story can be
+       ready, so a lumpy team's slow runs are sampled, not clamped, and the slow
+       percentiles are estimates. Only the hard caps (``MAX_VELOCITY_SPRINTS``, and
+       the project span) can still end a run's capacity before a story burns down;
+       that story's finish then clamps there, a lower bound. Such runs are
+       **counted, not hidden** (#2469): :attr:`MonteCarloResult.velocity_saturated_runs`
+       is the number of runs in which some open task's velocity draw hit the
+       horizon, and :attr:`MonteCarloResult.velocity_tail_truncated` is true when
+       any did — read the slow percentiles (P80/P95) as lower bounds then.
 
     The CPM network is evaluated `runs` times with sampled durations.
     All 4 dependency types are handled, ``planned_start`` is honored as the

@@ -281,23 +281,67 @@ def _velocity_fallback_reasons(project: Project) -> tuple[str, ...]:
     return tuple(reasons)
 
 
+#: Per-run probability, at most, that a run's drawn team capacity ends before its
+#: backlog is burned down, before any hard cap applies (#2469). Small enough that
+#: no run count the engine accepts expects even one saturated run.
+_VELOCITY_TAIL_EPSILON = 1e-6
+
+
+def _velocity_tail_sprints(backlog: float, observations: np.ndarray) -> int:
+    """Sprints after which a bootstrap burn-down of ``backlog`` is all but certain (#2469).
+
+    The fixed ``ceil(backlog / mean) * 4 + 10`` horizon is generous for a steady team
+    but cuts off a lumpy one: with ``[100] + [0] * 99`` a 100-point story fails to
+    finish within its 410 sprints in ~1.6% of runs, enough to pin P95 to the horizon.
+    This sizes the horizon from the history's spread instead, with Bernstein's
+    inequality for the lower tail of a sum of ``n`` independent draws with mean
+    ``mu``, variance ``var`` and largest shortfall below the mean ``d = mu - min``:
+    ``P(sum <= n * mu - t) <= exp(-t**2 / (2 * (n * var + d * t / 3)))``. Setting the
+    bound to :data:`_VELOCITY_TAIL_EPSILON` with ``n * mu = backlog + t`` gives a
+    quadratic in ``t``; its positive root is the slack the horizon needs. The bound
+    is distribution-free, so it is loose (about twice the exact count for the
+    example above), which costs draws but never accuracy.
+    """
+    # Finite inputs can still overflow here (a history spanning 1e300 has an infinite
+    # variance); the horizon is then past every cap anyway, so report it as the cap.
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        mu = float(observations.mean())
+        var = float(observations.var())
+        shortfall = mu - float(observations.min())
+        log_inv = float(np.log(1.0 / _VELOCITY_TAIL_EPSILON))
+        a = 2.0 * log_inv * (var / mu + shortfall / 3.0)
+        slack = a / 2.0 + float(np.sqrt(a * a / 4.0 + 2.0 * log_inv * var * backlog / mu))
+        sprints = (backlog + slack) / mu
+    if not np.isfinite(sprints):
+        return MAX_VELOCITY_SPRINTS
+    return int(np.ceil(sprints))
+
+
 def _velocity_capacity_horizon(
     project: Project, points: Mapping[str, float], ready_days: int
 ) -> int:
     """Sprints of team capacity each run draws for the shared-capacity model.
 
-    The old per-task horizon, ``ceil(points / mean) * 4 + 10``, applied to the whole
-    remaining backlog, plus the sprints that can pass before the last story is ready
-    (``ready_days`` project-calendar working days from the sprint origin to where the
-    walk with no velocity term ends). Clamped at :data:`MAX_VELOCITY_SPRINTS` and so
-    that the capacity span stays inside :data:`MAX_PROJECT_SPAN_DAYS`. A run that runs
-    out of drawn capacity clamps and is counted as saturated (#2469).
+    Enough sprints for the whole remaining backlog to burn down in all but a
+    vanishing share of runs — the larger of ``ceil(backlog / mean) * 4 + 10`` and
+    :func:`_velocity_tail_sprints` — plus the sprints that can pass before the last
+    story is ready (``ready_days`` project-calendar working days from the sprint
+    origin to where the walk with no velocity term ends). Clamped at
+    :data:`MAX_VELOCITY_SPRINTS` and so that the capacity span stays inside
+    :data:`MAX_PROJECT_SPAN_DAYS`; only those hard caps leave a run out of drawn
+    capacity in practice, and such a run clamps and is counted as saturated (#2469).
+
+    Raising the horizon moves no run that burned down under a smaller one: each
+    run's capacity is drawn sprint-major, so extra sprints are appended after the
+    ones it already had (:meth:`_VelocityCapacity.rows`).
     """
     mean = _velocity_mean(project)
     sprint_days = project.sprint_length_days
     assert mean is not None and sprint_days is not None and sprint_days > 0
     backlog = float(sum(points.values()))
-    sprints = int(np.ceil(backlog / mean)) * 4 + 10 + -(-ready_days // sprint_days)
+    observations = np.asarray(_velocity_observations(project.velocity_samples or []), dtype=float)
+    burn = max(int(np.ceil(backlog / mean)) * 4 + 10, _velocity_tail_sprints(backlog, observations))
+    sprints = burn + -(-ready_days // sprint_days)
     return max(1, min(sprints, MAX_VELOCITY_SPRINTS, MAX_PROJECT_SPAN_DAYS // sprint_days))
 
 

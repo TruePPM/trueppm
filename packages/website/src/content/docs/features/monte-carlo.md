@@ -939,10 +939,21 @@ run hit the horizon. The project Monte Carlo forecast, and the scheduler library
 `MonteCarloResult`, carry `velocity_saturated_runs`, the number of runs in which an
 open scrum task's velocity draw hit it. A forecast read back from history after its
 cache entry expires does not carry it. When either is false or zero, nothing was truncated and the upper
-percentiles are ordinary estimates. The horizon is
+percentiles are ordinary estimates. The backlog and throughput forecasts' horizon is
 `min(ceil(remaining / mean pace) × 4 + 10, 10,000)` sprints or weeks, and the API and
 the library share that one cap
 ([#2645](https://gitlab.com/trueppm/trueppm/-/issues/2645)).
+
+:::note[Ships in 0.5]
+From 0.5 the project Monte Carlo forecast will not stop at that horizon for a lumpy
+team. Its drawn team capacity will be the larger of that formula and a bound sized
+from the spread of the velocity history, long enough for the backlog to burn down in
+all but about one run in a million, so its slow runs will be sampled rather than
+clamped. Only the 10,000-sprint cap, or the longest span the engine can represent,
+will still cut a run off, and `velocity_saturated_runs` will be non-zero only then
+([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469)). The backlog and
+throughput forecasts will keep the fixed horizon above.
+:::
 
 **Read the distribution, not just the percentiles.** The `distribution` field
 contains every simulated finish date. A bimodal distribution — two clusters of
