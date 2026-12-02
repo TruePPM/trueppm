@@ -739,7 +739,10 @@ only once it holds the lock, so a WebSocket ticket requested just before it,
 whose write to the ticket store is slow, is still issued before the reset's
 cutoff. A WebSocket connection that is opening while the reset commits checks
 the cutoff again once it has joined its project, and is closed with code `4001`
-if the reset landed in between.
+if the reset landed in between. At the same point it checks the account's
+project role again, so a connection that is opening while the account is removed
+from the project or demoted to Viewer, or while the project is moved to the
+trash, is closed with code `4003` rather than staying connected.
 
 Signing in with a password and refreshing a session take the same lock, so a
 sign-in or refresh that is running when a reset commits cannot hand back a
