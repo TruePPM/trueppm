@@ -264,6 +264,16 @@ floor itself.
 **Rollback notes:** the migration's reverse is a no-op. Rolling back leaves the
 raised floors in place, which 0.4 never reads.
 
+### Seeded Monte Carlo forecasts shift once
+
+0.5 will give each task in a Monte Carlo run its own random stream, so changing one
+task's estimate no longer changes the draws of unrelated tasks under the same seed.
+The first forecast you run after the upgrade can therefore differ from the one before
+it without any change to the plan. In a measurement over 200 seeded random networks,
+about half had at least one of P50, P80 and P95 move, by at most 2 working days and
+by 0 at the median, in either direction. Forecast history shows one step at the
+upgrade. It is a change of sampling, not of risk.
+
 ### Sync index rebuilds lock tables (`access.0021`, `projects.0167`, `integrations.0016`, `timetracking.0005`)
 
 0.5 will rebuild 14 delta-pull indexes so the keyset resume can seek on
