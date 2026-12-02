@@ -33,7 +33,7 @@ The `api` service has **no source mount**, so every measured number comes from t
 packaged code as shipped. Only the on-demand `seeder` service mounts the working
 tree, and seeding is not a measured path.
 
-`CAPACITY_FULL_LOAD_PAGINATION` selects how `full_project_load` walks the task list: `keyset` (default) or `offset` for the old page-number walk. The figures published in `administration/sizing.md` were taken with `offset`.
+`CAPACITY_FULL_LOAD_PAGINATION` selects how `full_project_load` walks the task list: `keyset` (default) or `offset` for the old page-number walk. The whole-project figures published in `administration/sizing.md` were taken with `keyset` on 2026-11-30 (`results/2026-11-30-keyset/`, which also carries a same-build `offset` control); the 2026-09-16 figures under `results/2026-09-16-same-host/` were taken with `offset`.
 
 `seed_capacity` now sets `planned_start` to the project start on every task and skips a repeated predecessor/successor pair. Capacity results recorded before this change used the earlier fixture, which set no start on any task and could contain repeated pairs.
 

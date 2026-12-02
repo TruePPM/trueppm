@@ -1,0 +1,24 @@
+40c40
+<       - "127.0.0.1:25432:5432"
+---
+>       - "127.0.0.1:35432:5432"
+56c56
+<     image: trueppm-api:local
+---
+>     image: cap-3381
+105c105
+<     image: trueppm-api:local
+---
+>     image: cap-3381
+135c135
+<     image: trueppm-api:local
+---
+>     image: cap-3381
+141c141
+<       - ../../src:/app/src:ro
+---
+>       - <worktree>/packages/api/src:/app/src:ro
+147c147
+<     image: trueppm-api:local
+---
+>     image: cap-3381

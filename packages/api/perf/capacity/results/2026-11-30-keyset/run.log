@@ -1,0 +1,34 @@
+== Mon Nov 30 18:55:10 EST 2026 host load: { 3.11 5.66 4.22 }
+docker NCPU=18 MemTotal=8317202432 Server=29.9.3
+image sha256:1a97f77fb3221fdcc8bebf138e20fba7404e2b2fe819b96ce4b7f1671fb8029c
+pg jit (server default; the app turns it off per connection, #3829): on
+== full_load sweep (keyset) Mon Nov 30 18:56:03 EST 2026
+
+=== full_load ===
+  seeding 100 tasks…
+    p50=111.0ms p95=180.8ms err=0.0 status={'200': 21} control=32.5ms load=5.14 breached=False
+  seeding 250 tasks…
+    p50=204.3ms p95=276.2ms err=0.0 status={'200': 21} control=28.2ms load=5.45 breached=False
+  seeding 500 tasks…
+    p50=236.9ms p95=261.3ms err=0.0 status={'200': 21} control=30.0ms load=5.3 breached=False
+  seeding 1000 tasks…
+    p50=529.0ms p95=644.0ms err=0.0 status={'200': 21} control=26.3ms load=5.44 breached=False
+  seeding 2000 tasks…
+    p50=1115.8ms p95=1412.0ms err=0.0 status={'200': 21} control=27.0ms load=6.37 breached=False
+  seeding 4000 tasks…
+    p50=1935.0ms p95=2010.1ms err=0.0 status={'200': 21} control=28.5ms load=4.65 breached=True
+
+wrote capacity-full_load.json
+== fresh database, n=8000 Mon Nov 30 18:58:22 EST 2026 load: { 4.65 5.56 4.48 }
+KEYSET n=8000 seed=9s pages=16 bytes=22027120 first=364ms middle=324ms last=347ms full_median=5.39s full_all=[5.46, 5.39, 4.91]
+OFFSET n=8000 pages=40 first=149ms middle=414ms last=634ms full_all=[27.7]
+== fresh database, n=16000 Mon Nov 30 19:00:21 EST 2026 load: { 14.39 7.91 5.48 }
+KEYSET n=16000 seed=14s pages=32 bytes=44078848 first=446ms middle=473ms last=468ms full_median=14.26s full_all=[13.85, 15.86, 14.26]
+OFFSET n=16000 pages=80 first=225ms middle=1141ms last=2086ms full_all=[115.04]
+== fresh database, n=32000 Mon Nov 30 19:05:02 EST 2026 load: { 10.57 8.51 6.36 }
+KEYSET n=32000 seed=100s pages=64 bytes=88207041 first=609ms middle=345ms last=363ms full_median=29.96s full_all=[53.21, 29.96, 22.86]
+OFFSET n=32000 pages=160 first=186ms middle=1837ms last=4691ms full_all=[559.84]
+== fresh database, n=100000 Mon Nov 30 19:21:53 EST 2026 load: { 19.55 22.05 17.83 }
+KEYSET n=100000 seed=141s pages=200 bytes=275751549 first=983ms middle=835ms last=911ms full_median=179.16s full_all=[179.16, 237.98, 138.82]
+OFFSET n=100000 pages=500 first=408ms middle=8005ms last=30520ms
+== done Mon Nov 30 19:41:21 EST 2026

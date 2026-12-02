@@ -1,0 +1,152 @@
+{
+  "gates": {
+    "p95_ms": 2000.0,
+    "error_rate": 0.01,
+    "control_p95_ms": 150.0
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu_count": 18,
+    "chip_model": "Apple M5 Pro",
+    "performance_cores": 6,
+    "efficiency_cores": 12,
+    "load_avg_at_finish": [
+      4.65,
+      5.56,
+      4.48
+    ],
+    "docker": {
+      "cpus": 18,
+      "mem_total_mib": 7931,
+      "swap_total_mib": 1023
+    },
+    "note": "Shared developer workstation, not an idle host. Every step carries its own control measurement and load average; steps flagged `contaminated` were measured while the host was busy and must not be published as capacity numbers."
+  },
+  "git_sha": "unknown",
+  "base_url": "http://127.0.0.1:28000",
+  "dimensions": [
+    {
+      "dimension": "full_project_load",
+      "description": "Every page of the task list for one project, fetched serially \u2014 the total the Schedule view pays before it can draw a single bar. Walks the keyset read (CAPACITY_FULL_LOAD_PAGINATION).",
+      "steps": [
+        {
+          "step": 100,
+          "label": "100 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 111.0,
+          "p95_ms": 180.8,
+          "p99_ms": 182.4,
+          "max_ms": 182.4,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 32.5,
+          "load_avg": 5.14,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 250,
+          "label": "250 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 204.3,
+          "p95_ms": 276.2,
+          "p99_ms": 281.7,
+          "max_ms": 281.7,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 28.2,
+          "load_avg": 5.45,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 500,
+          "label": "500 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 236.9,
+          "p95_ms": 261.3,
+          "p99_ms": 263.5,
+          "max_ms": 263.5,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 30.0,
+          "load_avg": 5.3,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 1000,
+          "label": "1000 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 529.0,
+          "p95_ms": 644.0,
+          "p99_ms": 697.9,
+          "max_ms": 697.9,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 26.3,
+          "load_avg": 5.44,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 2000,
+          "label": "2000 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 1115.8,
+          "p95_ms": 1412.0,
+          "p99_ms": 1470.5,
+          "max_ms": 1470.5,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 27.0,
+          "load_avg": 6.37,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 4000,
+          "label": "4000 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 1935.0,
+          "p95_ms": 2010.1,
+          "p99_ms": 2060.7,
+          "max_ms": 2060.7,
+          "error_rate": 0.0,
+          "breached": true,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 28.5,
+          "load_avg": 4.65,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        }
+      ],
+      "ceiling": 4000,
+      "constraint": "#2277 \u2014 no windowing; the client holds the entire task set"
+    }
+  ]
+}
