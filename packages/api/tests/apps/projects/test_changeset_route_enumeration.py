@@ -99,6 +99,11 @@ UNRELATED: dict[str, str] = {
     "views.SsoProviderCollectionView.post": "SSO config",
     "views.ProjectViewSet.export": "read-only export",
     "program_views.ProgramViewSet.export": "read-only export",
+    # Matched only on the word "duplicate" in the handler's refusal text. An edge is not a
+    # task row and ADR-1477 section 2 lists no dependency write as structural.
+    "views.DependencyViewSet.create": "writes a dependency edge, no Task row",
+    # Same match. A rule is a row attached to a task; it does not add, move or delete one.
+    "views.TaskRecurrenceRuleViewSet.create": "writes a recurrence rule row, no Task row",
 }
 
 _HTTP_WRITES = ("post", "put", "patch", "delete")
