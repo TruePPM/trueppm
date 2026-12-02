@@ -328,24 +328,28 @@ apiClient.interceptors.response.use(
 
     originalRequest._retried = true;
 
+    let newAccessToken: string;
     try {
       // Coalesce concurrent 401s onto a single refresh attempt
       refreshPromise ??= refreshAccessToken().finally(() => {
         refreshPromise = null;
       });
 
-      const newAccessToken = await refreshPromise;
-
-      // Inject the new token into the retried request
-      originalRequest.headers ??= {};
-      (originalRequest.headers as Record<string, string>)['Authorization'] =
-        `Bearer ${newAccessToken}`;
-
-      return await apiClient(originalRequest);
-    } catch (retryError: unknown) {
-      expireSession(isConfirmedRefusal(retryError));
+      newAccessToken = await refreshPromise;
+    } catch (refreshError: unknown) {
+      expireSession(isConfirmedRefusal(refreshError));
       throw new Error('Signed out');
     }
+
+    // Outside the try on purpose: the session is proven valid once the refresh
+    // succeeds, so a failure of the replayed request (500, network, 403) is that
+    // request's own error and must not sign the user out. A second 401 is
+    // handled by the `_retried` guard above.
+    originalRequest.headers ??= {};
+    (originalRequest.headers as Record<string, string>)['Authorization'] =
+      `Bearer ${newAccessToken}`;
+
+    return apiClient(originalRequest);
   },
 );
 
