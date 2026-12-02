@@ -130,6 +130,9 @@ RUN printf '%s\n' 'pip @ https://files.pythonhosted.org/packages/3f/06/3e4420302
 # site-packages/bin, but also packages that drop data files under etc/ or share/.
 # Chowning only lib+bin left those unwritable and failed installs with EACCES
 # (#2236 — surfaced on scheduler:notebooks' jupyter install, same image pattern).
+# setuptools >= 77 declares its license as a PEP 639 `License-Expression`; the
+# 79.0.1 the base image bundles has no License field, so pip-licenses reports
+# UNKNOWN and license:check:py fails the allow-list (#5241).
 RUN mkdir -p scheduler/src/trueppm_scheduler api/src/trueppm_api mcp/src/trueppm_mcp \
  && touch scheduler/src/trueppm_scheduler/__init__.py \
           api/src/trueppm_api/__init__.py \
@@ -137,6 +140,7 @@ RUN mkdir -p scheduler/src/trueppm_scheduler api/src/trueppm_api mcp/src/trueppm
  && pip install --no-cache-dir -e "./scheduler[dev]" -e "./api[dev]" -e "./mcp[dev]" \
  && pip uninstall --yes trueppm-scheduler trueppm-api trueppm-mcp \
  && pip install --no-cache-dir "drf-spectacular[sidecar]==0.30.0" \
+ && pip install --no-cache-dir "setuptools==84.2.1" \
  && git config --system --add safe.directory '*' \
  && useradd --uid 1000 --create-home --shell /bin/bash ci \
  && chown -R ci /usr/local \

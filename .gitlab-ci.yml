@@ -95,7 +95,7 @@ variables:
   #
   # Bump by running `bash scripts/check-ci-api-tag.sh`, which prints the value
   # the current inputs require. Enforced by api:ci-api-tag.
-  CI_API_TAG: "py3.11-b7c688be3884"
+  CI_API_TAG: "py3.11-3d2b804a36b1"
 
   # Same mechanism for the ci-scheduler image (#4791): `py3.11-<digest>` over
   # scheduler.Dockerfile plus packages/scheduler/pyproject.toml. A fixed tag let
@@ -6650,7 +6650,8 @@ license:check:mcp:
     # the hash-checked wheel, replacing the old `pip install --upgrade pip`
     # which fetched whatever PyPI served using the unfixed pip (#4643).
     - bash scripts/ci/pip-floor.sh /tmp/mcp-venv/bin/python
-    - /tmp/mcp-venv/bin/pip install --quiet pip-licenses
+    # The venv seeds the base image's setuptools 79.0.1, which pip-licenses reports as UNKNOWN (#5241).
+    - /tmp/mcp-venv/bin/pip install --quiet "setuptools==84.2.1" pip-licenses
     - /tmp/mcp-venv/bin/pip install --quiet ./packages/mcp
   script:
     - /tmp/mcp-venv/bin/pip-licenses --order=license --format=plain-vertical
