@@ -42,7 +42,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING, Any, cast
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -526,7 +526,18 @@ def _restore_dependencies(
         if not endpoints_live or collides:
             skipped += 1
             continue
-        dep.restore()
+        # The collision check above reads a snapshot: a create committing between it
+        # and this UPDATE is refused by the partial unique index. A savepoint keeps the
+        # undo's transaction usable, and the loser is counted as skipped like any
+        # other collision rather than surfacing as a 500 (#5172).
+        try:
+            with transaction.atomic():
+                dep.restore()
+        except IntegrityError as exc:
+            if "unique_dependency" not in str(exc):
+                raise
+            skipped += 1
+            continue
         restored.append(dep)
     return restored, skipped
 

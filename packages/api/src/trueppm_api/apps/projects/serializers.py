@@ -9204,7 +9204,72 @@ class TaskRecurrenceRuleSerializer(serializers.ModelSerializer[TaskRecurrenceRul
         # The rule is anchored to one template task for life — reject repointing.
         if self.instance is not None and value != self.instance.task:
             raise serializers.ValidationError("task cannot be changed after creation.")
+        if (
+            self.instance is None
+            and TaskRecurrenceRule.objects.filter(task=value, is_deleted=False).exists()
+        ):
+            # ``task`` is a OneToOneField, so a second INSERT would hit the unique
+            # index and surface as a 500; refuse it as a handled 400 instead.
+            raise serializers.ValidationError("This task already has a recurrence rule.")
         return value
+
+    def create(self, validated_data: dict[str, Any]) -> TaskRecurrenceRule:
+        """Create the rule, reviving the task's tombstoned rule if one exists.
+
+        ``task`` is a OneToOneField, so its unique index is unconditional and a
+        soft-deleted rule still occupies the key: a plain INSERT after a delete
+        raised ``IntegrityError`` (a 500, #5174). The field stays one-to-one rather
+        than becoming a live-only partial constraint (as #4901 did for
+        ``Dependency``) because that would turn ``task.recurrence`` into a
+        multi-valued manager and change every reverse-accessor consumer. Reviving
+        keeps one row per template for life, and ``restore()`` re-publishes it to the
+        sync pull as a live row (clearing the tombstone), so offline clients see the
+        new rule rather than a tombstone plus an unrelated insert.
+
+        The revived row is a new series. The deleted series' occurrences, live or
+        tombstoned, are detached first and stay as ordinary tasks: they still point at
+        this pk, and every series computation keys on that link (the AFTER_N budget,
+        the per-date skip, ``occurrence_count``), so left linked the new rule would
+        count the old series as its own and could generate nothing.
+        """
+        tombstone = (
+            TaskRecurrenceRule.objects.select_for_update()
+            .filter(task=validated_data["task"], is_deleted=True)
+            .first()
+        )
+        if tombstone is None:
+            return super().create(validated_data)
+        # Every request-settable column the body omitted goes back to its default, or
+        # None for a nullable column with no default (``day_of_month``, ``end_date``,
+        # ``end_count``, ``generated_through``): filtering on ``has_default()`` alone
+        # left those carrying the deleted rule's values, which a later PATCH would then
+        # validate against instead of rejecting as missing.
+        defaults = {
+            f.name: f.get_default()
+            for f in TaskRecurrenceRule._meta.concrete_fields
+            if f.name
+            not in {
+                "id",
+                "task",
+                "is_deleted",
+                "server_version",
+                "sync_seq",
+                "deleted_version",
+                "deleted_at",
+            }
+        }
+        for name, value in {**defaults, **validated_data}.items():
+            setattr(tombstone, name, value)
+        # A revived rule starts a new series: the old generation cursor would skip
+        # the horizon the new schedule needs to materialize, and the old occurrences
+        # would be counted as the new series'. The detach runs in the caller's
+        # transaction, under the tombstone's row lock, so it commits with the revive.
+        from trueppm_api.apps.sync.tasks import detach_recurrence_occurrences
+
+        detach_recurrence_occurrences(validated_data["task"].project_id, [tombstone.pk])
+        tombstone.generated_through = None
+        tombstone.restore()
+        return tombstone
 
     def validate_timezone(self, value: str) -> str:
         # Reject unknown IANA zones at write time so a bad value can't silently break

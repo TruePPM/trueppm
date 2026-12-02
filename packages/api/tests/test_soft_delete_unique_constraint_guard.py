@@ -62,7 +62,10 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("projects.ProjectGuardrailPolicy", "field:project"): _ONE_TO_ONE,
     ("projects.ProjectSignalPrivacyPolicy", "field:project"): _ONE_TO_ONE,
     ("projects.SprintRetro", "field:sprint"): _ONE_TO_ONE,
-    ("projects.TaskRecurrenceRule", "field:task"): _ONE_TO_ONE,
+    ("projects.TaskRecurrenceRule", "field:task"): (
+        "TaskRecurrenceRuleSerializer.create revives the task's tombstoned rule (#5174), so "
+        "delete-then-recreate reuses the one row; a live duplicate is a 400"
+    ),
     ("resources.Skill", "field:normalized_name"): _UNREVIEWED,
     ("projects.Program", "constraint:program_code_upper_uniq"): (
         "deliberate never-reuse rule: is_key_taken counts tombstones, so a deleted program's "

@@ -3014,7 +3014,10 @@ class ProjectViewSet(
         longer resolves it. The action therefore fails closed on a double-submit rather
         than re-applying — clients must not rely on a 200 for an already-restored id.
         """
-        from trueppm_api.apps.projects.models import cascade_project_children_restore
+        from trueppm_api.apps.projects.models import (
+            _lock_project_sprints,
+            cascade_project_children_restore,
+        )
         from trueppm_api.apps.projects.task_grouping import (
             GroupingRejected,
             assert_graph_feasible,
@@ -3030,6 +3033,11 @@ class ProjectViewSet(
 
         try:
             with transaction.atomic():
+                # Sprints before the project row, as the delete cascade does (#4959):
+                # restore() below draws the project's cursor, and a carryover holds its
+                # target sprint and then the project row, so the project-first order
+                # would close a cycle with it.
+                _lock_project_sprints(project.pk, deleted=True)
                 project.restore()
                 if not project.code:
                     # A seed re-import handed this project's key to its rebuilt
@@ -9601,7 +9609,19 @@ class DependencyViewSet(
         # the serializer's validate(); same-project edges fall back to the model
         # default (accepted, not pending).
         consent = getattr(serializer, "_consent", None)
-        instance = serializer.save(**consent) if consent else serializer.save()
+        # The serializer refuses a live duplicate, but a restore or a concurrent create
+        # can commit the same (predecessor, successor, dep_type) between that check and
+        # this INSERT. The partial unique index then raises; a savepoint keeps the
+        # request's transaction usable so the loser gets a handled 400, not a 500 (#5172).
+        try:
+            with transaction.atomic():
+                instance = serializer.save(**consent) if consent else serializer.save()
+        except IntegrityError as exc:
+            if "unique_dependency" not in str(exc):
+                raise
+            raise DRFValidationError(
+                {"non_field_errors": ["A dependency already links these two tasks."]}
+            ) from exc
         predecessor_pid = str(instance.predecessor.project_id)
         successor_pid = str(instance.successor.project_id)
         project_id = predecessor_pid
@@ -10355,7 +10375,19 @@ class TaskRecurrenceRuleViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Task
                 )
                 if block is not None:
                     raise UnschedulableChange(block)
-        instance = serializer.save()
+        # ``task`` is one-to-one with an unconditional unique index, so two creates that
+        # both pass the serializer's duplicate check (neither sees the other's row, or
+        # both find nothing to revive) collide on INSERT. A savepoint keeps the
+        # request's transaction usable so the loser gets the handled 400 (#5174).
+        try:
+            with transaction.atomic():
+                instance = serializer.save()
+        except IntegrityError as exc:
+            if "projects_taskrecurrencerule_task_id_key" not in str(exc):
+                raise
+            raise DRFValidationError(
+                {"task": ["This task already has a recurrence rule."]}
+            ) from exc
         template = instance.task
         project_id = str(template.project_id)
         # The template just left the CPM graph — flag it and recompute the schedule

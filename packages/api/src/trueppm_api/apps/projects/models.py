@@ -14,7 +14,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models, router, transaction
+from django.db import IntegrityError, models, router, transaction
 from django.db.models import Exists, F, OuterRef, Q, QuerySet, Value
 from django.db.models.functions import Lower, Upper
 from django.utils import timezone
@@ -2253,7 +2253,7 @@ def _task_child_filter(fields: tuple[str, ...], task_ids: Any) -> Q:
 
 
 def cascade_task_synced_children_soft_delete(
-    task_ids: list[Any], project_id: uuid.UUID | str, *, now: Any = None
+    task_ids: Any, project_id: uuid.UUID | str, *, now: Any = None, seq: int | None = None
 ) -> None:
     """Tombstone the synced children of ``task_ids`` in the caller's transaction (#4948).
 
@@ -2262,8 +2262,11 @@ def cascade_task_synced_children_soft_delete(
     drawn explicitly (once, lazily — only when some child actually exists) and
     stamped on every row, exactly as the parent's own tombstone is. Rows already
     tombstoned are skipped so a child is never bumped twice.
+
+    ``task_ids`` may be a list or a subquery of task pks (the project cascade passes the
+    project's tasks, #4951). A caller that already drew the cascade's cursor passes it as
+    ``seq`` so the children share the parent rows' value.
     """
-    seq: int | None = None
     for model, fields, has_deleted_at in _task_synced_children():
         pks = list(
             model.objects.filter(_task_child_filter(fields, task_ids), is_deleted=False)
@@ -2285,16 +2288,18 @@ def cascade_task_synced_children_soft_delete(
         model.objects.filter(pk__in=pks).update(**values)
 
 
-def cascade_task_synced_children_restore(task_ids: list[Any], project_id: uuid.UUID | str) -> None:
+def cascade_task_synced_children_restore(
+    task_ids: Any, project_id: uuid.UUID | str, *, seq: int | None = None
+) -> None:
     """Un-tombstone the synced children of now-live ``task_ids`` — inverse of the above.
 
     Same restore-all tradeoff as :func:`cascade_task_children_restore`: no marker
     separates "tombstoned by the task's delete" from "deleted individually
     earlier", so an earlier individually-deleted child may return with its parent.
     A ``TaskRelation`` returns only when BOTH endpoints are live, and the live
-    ``(source, target, relation_type)`` unique constraint is respected.
+    ``(source, target, relation_type)`` unique constraint is respected. ``task_ids`` and
+    ``seq`` behave as in :func:`cascade_task_synced_children_soft_delete`.
     """
-    seq: int | None = None
     for model, fields, has_deleted_at in _task_synced_children():
         qs = model.objects.filter(_task_child_filter(fields, task_ids), is_deleted=True)
         if model is TaskRelation:
@@ -2538,13 +2543,25 @@ def revive_dependency_tombstones(candidates: QuerySet[Dependency], seq: int) -> 
         .distinct("predecessor_id", "successor_id", "dep_type")
         .values("pk")
     )
-    Dependency.objects.filter(pk__in=winners).update(
-        is_deleted=False,
-        server_version=F("server_version") + 1,
-        sync_seq=seq,
-        deleted_version=None,
-        deleted_at=None,
-    )
+    # The ``NOT EXISTS`` above reads a snapshot, so a request creating the same edge can
+    # commit between that read and this UPDATE's index write, and the partial unique
+    # index then refuses the revival (#5172). The savepoint keeps the surrounding
+    # restore alive, and the retry re-reads: the committed live row now excludes that
+    # key, so the restore skips the edge that already exists live instead of failing.
+    for attempt in (1, 2):
+        try:
+            with transaction.atomic():
+                Dependency.objects.filter(pk__in=winners).update(
+                    is_deleted=False,
+                    server_version=F("server_version") + 1,
+                    sync_seq=seq,
+                    deleted_version=None,
+                    deleted_at=None,
+                )
+            return
+        except IntegrityError:
+            if attempt == 2:
+                raise
 
 
 def cascade_project_children_restore(project: Project | uuid.UUID | str) -> None:
@@ -2585,6 +2602,16 @@ def cascade_project_children_restore(project: Project | uuid.UUID | str) -> None
       trap the delete cascade avoids by tombstoning risks per-row.
     """
     project_id = project.pk if isinstance(project, Project) else project
+    with transaction.atomic():
+        _cascade_project_children_restore(project_id)
+
+
+def _cascade_project_children_restore(project_id: uuid.UUID | str) -> None:
+    # Re-take the sprint locks (a no-op when the caller already holds them, as
+    # ``ProjectViewSet.restore`` does before ``project.restore()`` so the sprint-then-
+    # project order holds there, #4959). A caller that has not touched the project row
+    # yet gets the same order from this call.
+    _lock_project_sprints(project_id, deleted=True)
 
     # These bulk .update()s bypass save(), so they draw no delta cursor on their own
     # and the restored rows would stay below every client checkpoint — an offline
@@ -2618,6 +2645,13 @@ def cascade_project_children_restore(project: Project | uuid.UUID | str) -> None
     from trueppm_api.apps.projects.summary_link_guard import retire_revived_summary_start_links
 
     retire_revived_summary_start_links(Task.objects.filter(project_id=project_id, is_deleted=False))
+    # Synced children of the now-live tasks (#4951), after the tasks and edges so a
+    # relation's endpoint check sees both ends live.
+    cascade_task_synced_children_restore(
+        Task.objects.filter(project_id=project_id, is_deleted=False).values("pk"),
+        project_id,
+        seq=seq,
+    )
     Sprint.objects.filter(project_id=project_id, is_deleted=True).update(
         is_deleted=False,
         server_version=F("server_version") + 1,
@@ -2905,8 +2939,33 @@ def _repath_occupied_descendants(task: Task, seq: int) -> None:
         )
 
 
+def _lock_project_sprints(project_id: uuid.UUID | str, *, deleted: bool) -> None:
+    """Lock the project's sprints, in pk order, before the cascade draws its cursor (#4959).
+
+    Retro carryover locks its target sprint and then the project row
+    (``lock_project_before_items``), as do activate, cancel and ``close_sprint``. The
+    cascade used to take the project row first (its cursor draw) and update the
+    sprints last, which closes a cycle with any of them. Taking the sprints first puts
+    the cascade in the same sprint-then-project order, so there is no cycle to detect.
+    ``FOR NO KEY UPDATE`` for the reason ``_lock_carryover_target_sprint`` gives: it
+    still conflicts with the ``FOR UPDATE`` the state changers take, and does not block
+    the key-share a task moving into a sprint takes. Pk order keeps two cascades (and a
+    cascade against a multi-sprint locker) from forming a cycle among sprints. Caller
+    must be inside ``atomic()``.
+    """
+    list(
+        Sprint.objects.select_for_update(no_key=True)
+        .filter(project_id=project_id, is_deleted=deleted)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
 def cascade_project_children_soft_delete(project: Project | uuid.UUID | str) -> None:
     """Tombstone every board-scoped child of a (soft-deleted) project.
+
+    Runs in one transaction (opened here when the caller has none) because it takes row
+    locks that must be held until its writes commit.
 
     Split out of ``Project.soft_delete`` in #1112 so the expensive cascade can run
     in a background Celery task instead of the request transaction. Callable
@@ -2945,13 +3004,20 @@ def cascade_project_children_soft_delete(project: Project | uuid.UUID | str) -> 
     ``deleted_version`` (both set here), not history, so this is intended.
     """
     project_id = project.pk if isinstance(project, Project) else project
+    with transaction.atomic():
+        _cascade_project_children_soft_delete(project_id)
+
+
+def _cascade_project_children_soft_delete(project_id: uuid.UUID | str) -> None:
     now = timezone.now()
+    # Sprints before the cursor draw below: sprint-then-project is the order every
+    # sprint locker uses, so this cannot deadlock with a retro carryover (#4959).
+    _lock_project_sprints(project_id, deleted=False)
 
     # These tombstones are the *only* way an offline client learns the children are
     # gone, and bulk .update() bypasses save() — without an explicit cursor they sit
     # below every checkpoint and the client keeps showing deleted rows forever
     # (ADR-0686). One value for the whole cascade: it is one logical operation.
-    # TODO(#4959): project-then-sprint order can cycle with an in-flight retro carryover.
     seq = _allocate_cascade_seq(project_id)
 
     # Edges before tasks is not required for correctness — soft-delete leaves each
@@ -2974,6 +3040,12 @@ def cascade_project_children_soft_delete(project: Project | uuid.UUID | str) -> 
         sync_seq=seq,
         deleted_version=F("server_version") + 1,
         deleted_at=now,
+    )
+    # Synced children of the project's tasks (#4951): the task update above bypasses
+    # Task.soft_delete, so without this the reap hard-deletes them and no client is
+    # ever told. Same cursor as the tasks, so the delta is wholly one side of a checkpoint.
+    cascade_task_synced_children_soft_delete(
+        Task.objects.filter(project_id=project_id).values("pk"), project_id, now=now, seq=seq
     )
     Sprint.objects.filter(project_id=project_id, is_deleted=False).update(
         is_deleted=True,

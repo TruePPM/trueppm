@@ -220,9 +220,11 @@ tell which clients missed one; the backfill therefore asks **every offline or
 sync client to re-sync once** after the upgrade. Expect one full pull per client
 and project at the upgrade, and a short spike in sync traffic. From 0.5, deleting a
 task tombstones its links, relations, recurrence rule and suggested assignees
-with it, so reaping it later no longer forces a re-sync. Two cases still do until
-#4951 is fixed: reaping a task deleted *before* the upgrade that still had live
-child rows, and reaping a deleted project's tasks.
+with it, and deleting a project does the same for its tasks' children, so reaping
+them later no longer forces a re-sync. There is no backfill for rows deleted
+earlier, so two cases still force one: reaping a task deleted *before* the upgrade
+that still had live child rows, and reaping the tasks of a project deleted before
+the upgrade.
 
 The same migration moves every Monte Carlo run recorded at the old cursor
 along with it. The cursor doubles as the forecast's plan version, so without

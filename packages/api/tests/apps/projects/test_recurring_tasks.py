@@ -849,3 +849,202 @@ def test_first_rule_interrupted_leaves_cursor_unchanged(project: Project) -> Non
     cache.set(key, str(rules[0].pk))
     run_interrupted()
     assert cache.get(key) == str(rules[0].pk)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recreate_rule_after_delete_revives_tombstone(project: Project, template: Task) -> None:
+    """#5174: create, delete, create must not 500 on the OneToOne ``task`` index."""
+    sched = User.objects.create_user(username="sched5174", password="pw")
+    ProjectMembership.objects.create(project=project, user=sched, role=Role.SCHEDULER)
+    client = _client_for(sched)
+    body = {"task": str(template.pk), "frequency": "DAILY", "end_type": "NEVER"}
+
+    with patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule") as mock_task:
+        mock_task.delay = MagicMock(return_value=MagicMock(id="celery-id"))
+        first = client.post("/api/v1/recurrence-rules/", body, format="json")
+        assert first.status_code == 201, first.content
+        assert client.delete(f"/api/v1/recurrence-rules/{first.data['id']}/").status_code == 204
+        tomb = TaskRecurrenceRule.objects.get(pk=first.data["id"])
+        assert tomb.is_deleted
+        tomb_seq = tomb.sync_seq
+        again = client.post(
+            "/api/v1/recurrence-rules/",
+            {**body, "frequency": "WEEKLY", "weekdays": 1},
+            format="json",
+        )
+    assert again.status_code == 201, again.content
+    # One row per template for life: the tombstone is revived, not duplicated.
+    assert again.data["id"] == first.data["id"]
+    assert TaskRecurrenceRule.objects.filter(task=template).count() == 1
+    rule = TaskRecurrenceRule.objects.get(task=template)
+    assert rule.is_deleted is False
+    assert rule.deleted_version is None
+    assert rule.frequency == "WEEKLY"
+    assert rule.generated_through is None
+    assert rule.sync_seq > tomb_seq  # the revival is visible to the delta pull
+    template.refresh_from_db()
+    assert template.is_recurring is True
+
+
+@pytest.mark.django_db(transaction=True)
+def test_revived_rule_does_not_inherit_the_deleted_rules_nullable_fields(
+    project: Project, template: Task
+) -> None:
+    """#5174: nullable columns with no default (``day_of_month``/``end_date``/
+    ``end_count``) are reset, in the response, the row and the sync payload."""
+    sched = User.objects.create_user(username="sched5174c", password="pw")
+    ProjectMembership.objects.create(project=project, user=sched, role=Role.SCHEDULER)
+    client = _client_for(sched)
+    with patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule") as mock_task:
+        mock_task.delay = MagicMock(return_value=MagicMock(id="celery-id"))
+        first = client.post(
+            "/api/v1/recurrence-rules/",
+            {
+                "task": str(template.pk),
+                "frequency": "MONTHLY",
+                "day_of_month": 15,
+                "end_type": "ON_DATE",
+                "end_date": "2099-01-01",
+            },
+            format="json",
+        )
+        assert first.status_code == 201, first.content
+        assert client.delete(f"/api/v1/recurrence-rules/{first.data['id']}/").status_code == 204
+        again = client.post(
+            "/api/v1/recurrence-rules/",
+            {"task": str(template.pk), "frequency": "WEEKLY", "weekdays": 1, "end_type": "NEVER"},
+            format="json",
+        )
+    assert again.status_code == 201, again.content
+    for field in ("day_of_month", "end_date", "end_count"):
+        assert again.data[field] is None, field
+    row = TaskRecurrenceRule.objects.get(task=template)
+    assert (row.day_of_month, row.end_date, row.end_count) == (None, None, None)
+    from trueppm_api.apps.sync.serializers import SyncTaskRecurrenceRuleSerializer
+
+    payload = SyncTaskRecurrenceRuleSerializer(row).data
+    for field in ("day_of_month", "end_date", "end_count"):
+        assert payload[field] is None, field
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_losing_the_unique_index_is_a_400_not_a_500(
+    project: Project, template: Task
+) -> None:
+    """#5174: two creates that both pass the duplicate check collide on the unique index.
+
+    Not forced through a second thread: the request holds row locks a test thread would
+    only deadlock with (as for dependencies, #5172). The rule is committed and the
+    serializer's duplicate check is blinded, so the violation is raised by Postgres.
+    """
+    from trueppm_api.apps.projects.serializers import TaskRecurrenceRuleSerializer
+
+    sched = User.objects.create_user(username="sched5174d", password="pw")
+    ProjectMembership.objects.create(project=project, user=sched, role=Role.SCHEDULER)
+    _make_rule(template, frequency=TaskRecurrenceFrequency.DAILY)
+    with (
+        patch.object(TaskRecurrenceRuleSerializer, "validate_task", lambda self, value: value),
+        patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule") as mock_task,
+    ):
+        mock_task.delay = MagicMock(return_value=MagicMock(id="celery-id"))
+        resp = _client_for(sched).post(
+            "/api/v1/recurrence-rules/",
+            {"task": str(template.pk), "frequency": "DAILY", "end_type": "NEVER"},
+            format="json",
+        )
+    assert resp.status_code == 400, resp.content
+    assert "already has a recurrence rule" in str(resp.json())
+    assert TaskRecurrenceRule.objects.filter(task=template).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_second_live_rule_is_a_400_not_a_500(project: Project, template: Task) -> None:
+    """Negative control for #5174: a *live* duplicate is refused, not revived."""
+    sched = User.objects.create_user(username="sched5174b", password="pw")
+    ProjectMembership.objects.create(project=project, user=sched, role=Role.SCHEDULER)
+    _make_rule(template, frequency=TaskRecurrenceFrequency.DAILY)
+    resp = _client_for(sched).post(
+        "/api/v1/recurrence-rules/",
+        {"task": str(template.pk), "frequency": "DAILY", "end_type": "NEVER"},
+        format="json",
+    )
+    assert resp.status_code == 400, resp.content
+    assert TaskRecurrenceRule.objects.filter(task=template).count() == 1
+
+
+def _after_n_series_then_recreate(project: Project, template: Task) -> tuple[dict, list[Task], int]:
+    """Generate a DAILY AFTER_N=3 series, tombstone one occurrence, delete the rule
+    and re-create it identically over the API (#5174).
+
+    Returns the re-create response body, the old occurrences, and the sync
+    watermark taken just before the re-create.
+    """
+    sched = User.objects.create_user(username="sched5174s", password="pw")
+    ProjectMembership.objects.create(project=project, user=sched, role=Role.SCHEDULER)
+    client = _client_for(sched)
+    body = {"task": str(template.pk), "frequency": "DAILY", "end_type": "AFTER_N", "end_count": 3}
+    with patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule") as mock_task:
+        mock_task.delay = MagicMock(return_value=MagicMock(id="celery-id"))
+        first = client.post("/api/v1/recurrence-rules/", body, format="json")
+        assert first.status_code == 201, first.content
+        rule = TaskRecurrenceRule.objects.get(pk=first.data["id"])
+        old = _generate_due_occurrences(rule, horizon_days=30, now=NOON)
+        assert len(old) == 3
+        # A tombstoned occurrence still blocks its date in the per-date skip.
+        old[0].soft_delete()
+        assert client.delete(f"/api/v1/recurrence-rules/{rule.pk}/").status_code == 204
+        pulled = client.get(f"/api/v1/projects/{project.pk}/sync/", {"since": "0"})
+        assert pulled.status_code == 200, pulled.content
+        watermark = int(pulled.data["timestamp"])
+        again = client.post("/api/v1/recurrence-rules/", body, format="json")
+    assert again.status_code == 201, again.content
+    assert again.data["id"] == first.data["id"]  # still a revive
+    return again.data, old, watermark
+
+
+@pytest.mark.django_db
+def test_revived_after_n_rule_generates_a_full_new_series(project: Project, template: Task) -> None:
+    """#5174: the revived rule is a new series, not the deleted one's continuation.
+
+    Before the detach the old occurrences stayed linked to the revived pk, so the
+    AFTER_N budget was already spent and the new rule generated nothing.
+    """
+    data, old, _ = _after_n_series_then_recreate(project, template)
+    assert data["occurrence_count"] == 0
+    rule = TaskRecurrenceRule.objects.get(pk=data["id"])
+    assert rule.occurrences.count() == 0
+
+    new = _generate_due_occurrences(rule, horizon_days=30, now=NOON)
+    assert len(new) == 3
+    assert {o.recurrence_occurrence_date for o in new} == {
+        o.recurrence_occurrence_date for o in old
+    }
+    # The previous series stays, as ordinary tasks with no rule.
+    for occ in old:
+        row = Task._base_manager.get(pk=occ.pk)
+        assert row.recurrence_rule_id is None
+        assert row.is_recurring is True
+        assert row.recurrence_occurrence_date == occ.recurrence_occurrence_date
+    assert Task._base_manager.filter(pk=old[0].pk, is_deleted=True).exists()
+    assert Task.objects.filter(pk__in=[o.pk for o in old[1:]], is_deleted=False).count() == 2
+
+
+@pytest.mark.django_db
+def test_revive_republishes_the_detached_occurrences_to_the_sync_pull(
+    project: Project, template: Task
+) -> None:
+    """#5174: the detach draws a fresh ``sync_seq``, so a client that already holds
+    the old occurrences receives them again with the link cleared."""
+    _data, old, watermark = _after_n_series_then_recreate(project, template)
+    admin = User.objects.create_user(username="admin5174s", password="pw")
+    ProjectMembership.objects.create(project=project, user=admin, role=Role.ADMIN)
+    resp = _client_for(admin).get(f"/api/v1/projects/{project.pk}/sync/", {"since": watermark})
+    assert resp.status_code == 200, resp.content
+    tasks = resp.data["changes"]["tasks"]
+    updated = {str(r["id"]) for r in tasks["created"] + tasks["updated"]}
+    assert {str(o.pk) for o in old[1:]} <= updated
+    assert str(old[0].pk) in {str(pk) for pk in tasks["deleted"]}
+    for occ in old:
+        row = Task._base_manager.get(pk=occ.pk)
+        assert row.sync_seq > watermark
+        assert row.server_version > occ.server_version

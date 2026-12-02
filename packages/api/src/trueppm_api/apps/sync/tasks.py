@@ -456,10 +456,11 @@ def _delete_tracking_sync_seq(qs: Any, project_id: Any) -> tuple[int, int, bool]
     or queued it as a fast delete.
 
     A task's synced children are tombstoned with it, so they normally arrive here
-    as tombstones. Two live-child cases remain and take the ``live`` path: time
-    entries, which deliberately outlive their task's soft delete (ADR-1324 §2), and
-    the children of a task tombstoned by the project-level cascade, which does not
-    sweep them (#4951).
+    as tombstones; the project-level cascade tombstones them the same way. Two
+    live-child cases remain and take the ``live`` path: time entries, which
+    deliberately outlive their task's soft delete (ADR-1324 §2), and the children of
+    a task tombstoned by a project delete that ran before the cascade swept them,
+    which were left live.
     """
     from django.db.models import Count, Max, Q
     from django.db.models.deletion import Collector
@@ -523,10 +524,7 @@ def _detach_reaped_rule_occurrences(project_id: Any, eligible: list[tuple[Any, s
     the detach and the delete commit or roll back together. Returns the number of
     occurrences detached.
     """
-    from django.db.models import F
-
     from trueppm_api.apps.projects.models import Task, TaskRecurrenceRule
-    from trueppm_api.apps.sync.sequence import allocate_for_projects
 
     rule_ids: set[Any] = set()
     reaped_tasks = None
@@ -543,9 +541,37 @@ def _detach_reaped_rule_occurrences(project_id: Any, eligible: list[tuple[Any, s
             )
     if not rule_ids:
         return 0
+    return detach_recurrence_occurrences(project_id, rule_ids, exclude_tasks=reaped_tasks)
+
+
+def detach_recurrence_occurrences(
+    project_id: Any, rule_ids: Any, *, exclude_tasks: Any = None
+) -> int:
+    """Unlink every occurrence, live or tombstoned, of the given recurrence rules.
+
+    The one mechanism for ending a series' claim on the tasks it generated, shared
+    by the reap (:func:`_detach_reaped_rule_occurrences`) and the revive of a
+    tombstoned rule (``TaskRecurrenceRuleSerializer.create``). A revived rule reuses
+    the deleted rule's pk, and every series computation keys on that link: the
+    AFTER_N budget, the per-date skip (which reads tombstoned occurrences too) and
+    ``occurrence_count``. Left linked, the old series would be counted as the new
+    one's.
+
+    ``recurrence_rule`` is cleared with a fresh ``sync_seq`` and a ``server_version``
+    bump so a client that already holds the row receives the change. Nothing the
+    scheduler reads changes: the occurrence keeps ``is_recurring`` and its
+    ``recurrence_occurrence_date``. Runs in the caller's transaction and locks the
+    occurrence rows first. ``exclude_tasks`` leaves out tasks the caller is about to
+    delete. Returns the number of occurrences detached.
+    """
+    from django.db.models import F
+
+    from trueppm_api.apps.projects.models import Task
+    from trueppm_api.apps.sync.sequence import allocate_for_projects
+
     occurrences = Task._base_manager.filter(recurrence_rule_id__in=rule_ids)
-    if reaped_tasks is not None:
-        occurrences = occurrences.exclude(pk__in=reaped_tasks)
+    if exclude_tasks is not None:
+        occurrences = occurrences.exclude(pk__in=exclude_tasks)
     pks = list(occurrences.select_for_update().values_list("pk", flat=True))
     if not pks:
         return 0

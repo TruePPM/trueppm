@@ -69,10 +69,9 @@ def lock_project_before_items(project_id: Any) -> None:
     against a cancel or activate of its target sprint. See
     ``_lock_carryover_target_sprint``.
 
-    The project soft-delete cascade (``cascade_project_children_soft_delete``) is
-    not one of those: it takes the project row first (``_allocate_cascade_seq``) and
-    updates live sprints afterwards, so it can still cycle with an in-flight
-    carryover. That cycle is known and tolerated (#4959).
+    The project soft-delete cascade (``cascade_project_children_soft_delete``) runs in
+    the same order: it locks the project's sprints before drawing its cursor
+    (``_lock_project_sprints``, #4959).
     """
     from trueppm_api.apps.projects.models import Project
 
@@ -271,8 +270,11 @@ def pull_carryover_item_to_sprint(
         # Sprint, then project, then item (#4628 global lock order).
         target_locked = _lock_carryover_target_sprint(target_sprint.pk)
         lock_project_before_items(_project_id_of_item(action_item.pk))
+        # of=("self",): a bare FOR UPDATE would also lock the joined retro, source sprint
+        # and project rows, taking the source sprint after the project, which is the
+        # order the project soft-delete cascade (sprints first) would cycle against (#4959).
         locked = (
-            RetroActionItem.objects.select_for_update()
+            RetroActionItem.objects.select_for_update(of=("self",))
             .select_related("retro__sprint__project")
             .get(pk=action_item.pk)
         )
