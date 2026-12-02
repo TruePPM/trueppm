@@ -463,6 +463,29 @@ describe('buildSchedulePrintData — KPIs', () => {
       expect(data.kpis.float.sub).toBe('tightest of 1 off the critical path');
     });
 
+    it('ignores a row with an actual finish below 100%, as the server does (#5205)', () => {
+      // An imported or pre-gate task can carry an actual finish without 100%; the
+      // engine pins it as complete (`_is_complete`) and the API's float rollup
+      // skips it, so the export must too.
+      const data = build({
+        tasks: [
+          task('done', { wbs: '1', totalFloat: 0, progress: 60, actualFinish: '2026-01-09' }),
+          task('open', { wbs: '2', totalFloat: 5 }),
+        ],
+      });
+      expect(data.kpis.float.value).toBe('5d');
+      expect(data.kpis.float.sub).toBe('tightest of 1 off the critical path');
+    });
+
+    it('says "all work is complete" when every leaf has an actual finish', () => {
+      const data = build({
+        tasks: [
+          task('done', { wbs: '1', totalFloat: 0, progress: 60, actualFinish: '2026-01-09' }),
+        ],
+      });
+      expect(data.kpis.float.sub).toBe('all work is complete');
+    });
+
     it('says "all work is complete" when every leaf is finished', () => {
       const data = build({ tasks: [task('done', { wbs: '1', totalFloat: 0, progress: 100 })] });
       expect(data.kpis.float.value).toBe('—');
