@@ -4,13 +4,17 @@
 
 Proposed (2026-11-29)
 
-> **Implementation status (2026-11-29, #3404):** the topology, the values, the client
-> wiring and the NetworkPolicy ship on the #3404 branch. The kind-based failover drill
-> that #3404's acceptance criteria require (WebSocket replay, a Celery task enqueued
-> during failover, `/readyz` within the window), and the same drill against the
-> external-Sentinel path, are not built yet. Until they are, the replicated mode carries
-> the same "not verified against a live failover in CI" warning as external Sentinel.
-> Move this ADR to Accepted when the drill runs green.
+> **Implementation status (2026-12-02, #3404):** the topology, the values, the client
+> wiring, the NetworkPolicy and the kind failover drill for both the in-cluster
+> replication path and the external-Sentinel path ship on the #3404 branch
+> (`scripts/helm-valkey-failover-drill.sh`, CI job `helm:valkey-failover`). The drill has
+> **not run**: it was written where no kind cluster was available, and it is advisory
+> (`allow_failure: true`) until it runs green. It covers channel-layer delivery, a Celery
+> task submitted during the failover and `/readyz` within the window; it does not
+> reconnect a browser WebSocket or exercise event replay, which #3404's acceptance
+> criteria also name. Until it runs green, the replicated mode carries the same "not
+> verified against a live failover in CI" warning as external Sentinel. Move this ADR to
+> Accepted when the drill runs green.
 
 ## Context
 

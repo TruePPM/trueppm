@@ -346,10 +346,12 @@ exists for both this topology and the external Sentinel path: it force-deletes
 the primary and asserts that Sentinel promotes a different node, `/readyz`
 returns 200 again within the failover window, a Celery task submitted during the
 failover is executed, a fresh channel-layer client exchanges a group message
-through the new primary, and the old primary rejoins as a replica. It is
+through the new primary, and the old primary, once recreated, reports `role:slave` while the new primary
+reports `role:master`. It is
 advisory until its first green CI run, so this page keeps the experimental label
-until then. It does not drive a browser WebSocket; replay of missed WebSocket
-events is read from the database, not Valkey, and is not part of the drill.
+until then. It does not drive a browser WebSocket and does not reconnect one: it checks
+channel-layer delivery only. Replay of missed WebSocket events is read from the
+database, not Valkey, and the drill does not exercise it.
 Validate a failover in staging before you depend on it, and record it in the
 table under the manual runbook below.
 :::

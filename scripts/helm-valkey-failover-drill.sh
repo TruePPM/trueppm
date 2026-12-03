@@ -34,8 +34,9 @@
 #      lost. The number of attempts is logged.
 #   6. A Channels group message round-trips through the NEW primary using a
 #      freshly connected channel (the broadcast path every WebSocket consumer
-#      uses). NOT covered: a real browser WebSocket and the ADR-0236 replay of
-#      missed events. Replay is read from the database by sequence number and
+#      uses). NOT covered: a real browser WebSocket reconnect and the ADR-0236
+#      replay of missed events (#3404 asks for these; this drill does NOT meet
+#      that criterion). Replay is read from the database by sequence number and
 #      does not depend on Valkey, so a Valkey failover cannot lose it; the
 #      drill does not claim to have exercised it.
 #
@@ -103,6 +104,22 @@ parse_primary_pod() {
     *[!0-9-]*) printf '%s\n' "$first" ;;
     *) return 0 ;; # all digits and dashes: an IP octet, not a pod
   esac
+}
+
+# parse_replication_role <INFO replication output> -> master | slave.
+# Prints nothing for anything else, so an empty or garbled answer is "unknown",
+# never a verdict. Tolerates the CR line endings valkey-cli emits.
+parse_replication_role() {
+  local line role=""
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    case "$line" in
+      role:master) role=master ;;
+      role:slave) role=slave ;;
+    esac
+  done <<<"${1:-}"
+  [ -n "$role" ] && printf '%s\n' "$role"
+  return 0
 }
 
 # failover_promoted_different <old pod> <new pod>: 0 only when both are known
@@ -177,6 +194,15 @@ current_primary_pod() {
     fi
   done
   return 0
+}
+
+# pod_role <pod>: the role the data container itself reports, via the same
+# kubectl exec path as current_primary_pod. Prints nothing when unreachable.
+pod_role() {
+  local out
+  out="$(kubectl exec -n "$VALKEY_NS" "$1" -c valkey -- sh -c \
+    'REDISCLI_AUTH="$VALKEY_PASSWORD" timeout 5 valkey-cli --raw INFO replication' 2>/dev/null || true)"
+  parse_replication_role "$out"
 }
 
 readyz_ok() {
@@ -431,5 +457,16 @@ rejoined() { [ "$(current_primary_pod)" = "$new_primary" ]; }
 poll_until 60 "$POLL_INTERVAL" rejoined \
   || fail "primary changed again after the old primary rejoined (expected ${new_primary})"
 log "old primary ${old_primary} rejoined without displacing ${new_primary}"
+
+# Sentinel still naming new_primary is not enough: a recreated pod that came up
+# as a second master would pass that. Assert the roles on the data nodes
+# themselves, retrying until the deadline (the replica link takes a moment).
+old_is_replica() { [ "$(pod_role "$old_primary")" = "slave" ]; }
+new_is_master() { [ "$(pod_role "$new_primary")" = "master" ]; }
+poll_until 90 "$POLL_INTERVAL" old_is_replica \
+  || fail "recreated ${old_primary} does not report role:slave (split brain or no replica link)"
+poll_until 30 "$POLL_INTERVAL" new_is_master \
+  || fail "promoted ${new_primary} does not report role:master"
+log "${old_primary} reports role:slave and ${new_primary} role:master"
 
 log "PASS: ${DRILL_LEG} leg survived loss of the Valkey primary"

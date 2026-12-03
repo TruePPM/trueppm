@@ -25,7 +25,7 @@ export DRILL_SOURCE_ONLY=1
 . "$DRILL"
 set +e
 
-for fn in parse_primary_pod failover_promoted_different within_window poll_until; do
+for fn in parse_replication_role parse_primary_pod failover_promoted_different within_window poll_until; do
   declare -F "$fn" >/dev/null || { echo "FAIL: $fn not defined by the drill"; exit 1; }
 done
 
@@ -51,6 +51,12 @@ within_window 100 190 90; check "exactly 90s is inside" 0 $?
 within_window 100 191 90; check "91s is outside" 1 $?
 
 # transient: fails twice, then succeeds -> absorbed
+check "role master" "master" "$(parse_replication_role $'# Replication\r\nrole:master\r\nconnected_slaves:2')"
+check "role slave" "slave" "$(parse_replication_role $'# Replication\nrole:slave\nmaster_host:x')"
+check "empty is unknown" "" "$(parse_replication_role '')"
+check "garbled is unknown" "" "$(parse_replication_role 'Error: connection refused')"
+check "sentinel role is not a data role" "" "$(parse_replication_role 'role:sentinel')"
+
 n=0; flaky() { n=$((n + 1)); [ "$n" -ge 3 ]; }
 poll_until 10 0 flaky; check "poll_until absorbs a transient failure" 0 $?
 # persistent: never succeeds -> must fail at the deadline
