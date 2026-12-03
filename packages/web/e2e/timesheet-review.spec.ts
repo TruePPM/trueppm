@@ -150,8 +150,27 @@ test.describe('Timesheet review states (#4812)', () => {
     await expect(page.getByRole('grid', { name: 'Weekly timesheet' })).toBeVisible();
     await context.setOffline(true);
     await expect(page.getByTestId('timesheet-offline-pill')).toHaveText(/Offline/);
+    // Key an hour into an empty Wednesday cell while offline: the optimistic value stays in
+    // the cell and the pill is still the only offline signal.
+    const grid = page.getByRole('grid', { name: 'Weekly timesheet' });
+    const input = grid.getByRole('row').filter({ hasText: 'Foundation pour' }).getByRole('gridcell').nth(2).locator('input');
+    await input.click();
+    await input.fill('3');
+    await input.press('Enter');
+    await expect(input).toHaveValue(/^3(:00)?$/);
+    await expect(page.getByTestId('timesheet-offline-pill')).toHaveText(/Offline/);
     // Still one toolbar row.
     await expect(page.getByTestId('page-frame-toolbar')).toHaveCount(1);
+  });
+
+  test('phone: the banner action is a 52px touch target', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setupTimesheet(page, { status: 'returned', reason: 'Tuesday looks short.' });
+    await page.goto('/me/timesheet');
+    const resubmit = page.getByTestId('timesheet-banner-returned').getByRole('button', { name: 'Resubmit' });
+    await expect(resubmit).toBeVisible();
+    const box = await resubmit.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(52);
   });
 
   test('an empty week offers Fill from assignments and Copy last week', async ({ page }) => {

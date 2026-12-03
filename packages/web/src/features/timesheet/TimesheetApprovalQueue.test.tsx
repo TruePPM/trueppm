@@ -137,7 +137,42 @@ describe('TimesheetApprovalQueue', () => {
     renderQueue();
     fireEvent.click(await screen.findByTestId('queue-row-2'));
     fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Entries changed after submit.');
+    // The week is still reviewable: Approve stays offered and is no longer pending.
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Return with reason' })).toBeEnabled();
+  });
+
+  it('closes the Return dialog and shows the message when Return gets a 409', async () => {
+    api.post.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 409, data: { detail: 'Entries changed after submit.', code: 'timesheet_changed_since_submit' } },
+    });
+    renderQueue();
+    fireEvent.click(await screen.findByTestId('queue-row-2'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Return with reason' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'Check Monday.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Return week' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Entries changed after submit.');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  // jsdom computes no layout, so the phone parity is asserted on the classes that carry it
+  // (the cards' phone summary line, the 52px phone touch target); the rendered size at a
+  // phone viewport is checked in e2e/timesheet-review.spec.ts.
+  it('gives each queue row a phone summary line with the check flag, and 52px review controls', async () => {
+    renderQueue();
+    const ada = await screen.findByTestId('queue-row-1');
+    await waitFor(() => expect(ada).toHaveTextContent('Check'));
+    const summary = within(ada).getByText(/^Logged 12:00/);
+    expect(summary).toHaveClass('md:hidden');
+    expect(summary).toHaveTextContent('Non-project 1:00');
+    expect(summary).toHaveTextContent('◆ Check');
+    fireEvent.click(ada);
+    for (const name of ['Approve', 'Return with reason']) {
+      expect(await screen.findByRole('button', { name })).toHaveClass('max-md:min-h-[52px]');
+    }
   });
 
   it('shows an empty state for someone nobody reports to, and an error with Retry', async () => {

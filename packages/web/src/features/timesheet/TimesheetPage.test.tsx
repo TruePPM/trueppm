@@ -149,11 +149,13 @@ describe('TimesheetPage', () => {
     expect(screen.getByRole('button', { name: /submit week/i })).toBeDisabled();
   });
 
-  it('offers Reopen once the week is submitted', () => {
+  it('offers Withdraw once the week is submitted', () => {
     setWeek({ data: weekData(true, [weekEntry(120)]) });
     render(<TimesheetPage />);
     expect(screen.getAllByText('Submitted').length).toBeGreaterThan(0);
     const withdraw = screen.getByRole('button', { name: 'Withdraw' });
+    // Phone touch target (jsdom has no layout; the class is what carries it).
+    expect(withdraw).toHaveClass('max-md:min-h-[52px]');
     fireEvent.click(withdraw);
     expect(submitMutate).toHaveBeenCalledWith(false);
   });
@@ -184,6 +186,7 @@ describe('TimesheetPage', () => {
     expect(screen.getByTestId('timesheet-status-chip')).toHaveAttribute('data-tone', 'neutral');
     // A returned week is editable: the grid inputs are live.
     expect(screen.getByLabelText(/ENG-1 Build the grid, Mon/)).not.toHaveAttribute('aria-readonly');
+    expect(screen.getByRole('button', { name: 'Resubmit' })).toHaveClass('max-md:min-h-[52px]');
     fireEvent.click(screen.getByRole('button', { name: 'Resubmit' }));
     expect(submitMutate).toHaveBeenCalledWith(true);
   });
