@@ -9,6 +9,7 @@ documentedFor: "0.5"
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/v1/tasks/` | List (filter: `?project=`, `?is_critical=true`, `?is_phase=true/false`) |
+| GET | `/api/v1/schedule-tasks/` | Slim Schedule bootstrap (required: `?project=<uuid>`; ships in 0.5): every live task of the project in one response, 47 fields per row, no pagination. Refuses with `400` `schedule_too_large` above 20,000 tasks. See [the API reference overview](/api/reference/) |
 | GET | `/api/v1/tasks/search/` | Board card search (required: `?project=`, `?q=`); returns slim `{id, name, status, short_id}` matches |
 | POST | `/api/v1/tasks/` | Create |
 | GET | `/api/v1/tasks/{id}/` | Retrieve |
