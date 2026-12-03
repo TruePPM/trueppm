@@ -1371,6 +1371,55 @@ grep -q "^/api trueppm-api\$" <<<"$prod_paths" \
 grep -q "^/ws trueppm-api\$" <<<"$prod_paths" \
   || fail "values-prod.yaml's rendered Ingress does not route /ws to the api Service (#4349). Rendered paths: $(echo "$prod_paths" | tr '\n' ';')"
 
+# 5170. Ingress-level edge rate limit (#5170). web.rateLimit's nginx zones never
+#       see /api or /ws on the default topology (the Ingress sends both straight
+#       to the API Service), so ingress.rateLimit puts ingress-nginx's limit-rps
+#       on the auth paths and the /ws/ handshake instead. limit-rps keys on the
+#       CONTROLLER's view of the client, so a controller behind SNAT would put
+#       every user in one bucket (the #3852 lockout class): the feature is off by
+#       default and refuses to render until the operator states how the
+#       controller sees clients. Pin all of that, plus that the auth path is the
+#       compose template's trueppm_auth regex verbatim, so the two cannot drift.
+rl_render() { helm template trueppm "$CHART" --set image.tag=latest --set ingress.enabled=true "$@" --show-only templates/ingress.yaml; }
+rl_names="$(rl_render | yq '.metadata.name' | tr '\n' ' ')"
+case "$rl_names" in
+  *-limit*) fail "ingress.rateLimit is off by default, but a default ingress.enabled render emitted a rate-limit Ingress: $rl_names (#5170)" ;;
+esac
+rl_render | grep -q 'limit-rps' \
+  && fail "a default ingress.enabled render carries a limit-rps annotation; the edge limit must be opt-in (#5170)"
+rl_err="$(rl_render --set ingress.rateLimit.enabled=true 2>&1)" \
+  && fail "ingress.rateLimit.enabled=true rendered without ingress.rateLimit.clientAddress; it must refuse, because limit-rps keyed on a shared controller address locks everyone out (#5170)"
+grep -q 'ingress.rateLimit.clientAddress is ""' <<<"$rl_err" \
+  || fail "ingress.rateLimit without clientAddress failed, but not with the clientAddress message (#5170): $rl_err"
+rl_on="$(rl_render --set ingress.rateLimit.enabled=true --set ingress.rateLimit.clientAddress=local \
+  --set 'ingress.annotations.nginx\.ingress\.kubernetes\.io/limit-rps=999')" \
+  || fail "ingress.rateLimit with clientAddress=local failed to render (#5170)"
+rl_doc() { yq "select(.metadata.name == \"trueppm-$1\") | $2" <<<"$rl_on"; }
+compose_auth_re="$(sed -n 's/^ *location ~ \^\(\/api\/v1\/(auth[^ ]*\) {$/\1/p' nginx/app.conf.template)"
+[ -n "$compose_auth_re" ] || fail "could not read the trueppm_auth location regex from nginx/app.conf.template (#5170)"
+[ "$(rl_doc auth-limit '.spec.rules[0].http.paths[0].path')" = "$compose_auth_re" ] \
+  || fail "trueppm-auth-limit's path is not the compose trueppm_auth regex '$compose_auth_re' (#5170)"
+[ "$(rl_doc ws-limit '.spec.rules[0].http.paths[0].path')" = "/ws/" ] \
+  || fail "trueppm-ws-limit does not cover /ws/ (#5170)"
+for rl_n in auth-limit ws-limit; do
+  [ "$(rl_doc "$rl_n" '.spec.rules[0].http.paths[0].backend.service.name')" = "trueppm-api" ] \
+    || fail "trueppm-$rl_n does not route to the API Service on the default hosts; routing must not change (#5170)"
+  [ "$(rl_doc "$rl_n" '.metadata.annotations["nginx.ingress.kubernetes.io/limit-rps"]')" = "20" ] \
+    || fail "trueppm-$rl_n limit-rps is not the chart's 20 (an ingress.annotations limit-rps must not override or duplicate it) (#5170)"
+  [ "$(rl_doc "$rl_n" '.metadata.annotations["nginx.ingress.kubernetes.io/use-regex"]')" = "true" ] \
+    || fail "trueppm-$rl_n does not set use-regex; its path is a regex (#5170)"
+done
+[ "$(rl_doc auth-limit '.metadata.annotations["nginx.ingress.kubernetes.io/limit-burst-multiplier"]')" = "5" ] \
+  || fail "trueppm-auth-limit burst multiplier is not 5 (burst 100, matching web.rateLimit.auth) (#5170)"
+[ "$(rl_doc ws-limit '.metadata.annotations["nginx.ingress.kubernetes.io/proxy-read-timeout"]')" = "3600" ] \
+  || fail "trueppm-ws-limit dropped ingress.annotations' proxy-read-timeout; ingress-nginx would cut idle WebSockets at 60s (#5170)"
+rl_web="$(rl_render --set ingress.rateLimit.enabled=true --set ingress.rateLimit.clientAddress=proxy-protocol \
+  --set 'ingress.hosts[0].host=t.example.com' --set 'ingress.hosts[0].paths[0].path=/' \
+  --set 'ingress.hosts[0].paths[0].service=web')" \
+  || fail "ingress.rateLimit failed to render for a host routed wholly to the web tier (#5170)"
+[ "$(yq 'select(.metadata.name == "trueppm-auth-limit") | .spec.rules[0].http.paths[0].backend.service.name' <<<"$rl_web")" = "trueppm-web" ] \
+  || fail "on a host routed wholly to the web tier, trueppm-auth-limit must send the auth paths to the web Service too (#5170)"
+
 # N+1. collectstatic (#3183). The image does not bake collectstatic output
 #      (packages/api/Dockerfile:103 — it "writes here at startup"), the api
 #      container serves /static/ through WhiteNoise from STATIC_ROOT, and the
@@ -3086,3 +3135,4 @@ echo "  - web readinessProbe.httpGet.path is not '/' (the SPA fallback answers i
 echo "  - celery queues (#2276): the default worker consumes --queues=celery,heavy until heavyWorker.enabled splits it (then celery vs heavy, no overlap); the heavy Deployment and the KEDA ScaledObject are absent by default, KEDA needs a redisAddress, and KEDA leaves replicas unset"
 echo "  - pgbouncer (#2275): absent by default; refuses the bundled database and a missing upstream; digest-pinned image, transaction pool_mode, per-connection jit=off; TRUEPPM_DB_TRANSACTION_POOLING set on api/worker/beat only when enabled; no client TLS by default, client_tls_sslmode=require plus the mounted cert/key with pgbouncer.tls.existingSecret; a NetworkPolicy admits only the datastore clients (heavy worker included when enabled) on 6432"
 echo "  - secret contract (#3405, #4043): fresh install renders the admin bootstrap Secret and the bootstrap init container (only) reads it, optional; an upgrade never mints one; admin.existingSecret is a required ref; the generated password renders nowhere else; externalSecrets defaults to external-secrets.io/v1, refuses without the CRD (naming externalSecrets.apiVersion and the v1beta1 fallback), honors a v1beta1 override, and otherwise targets the app Secret, which leads envFrom on every settings-importing container; checksum/secret is stable, moves with the connection Secret, and podAnnotations reach the pods; a fully externalized release (admin.existingSecret set) renders no credential, and without admin.existingSecret the bootstrap password does render; NOTES keys the admin notice on the RENDERED Secret (install: kubectl get secret + reinstall warning; --is-upgrade: no Secret, both causes named, changepassword), names the existingSecret dependency, and the boot guard teaches appSecret.existingSecret"
+echo "  - ingress edge rate limit (#5170): off by default (no limit Ingress, no limit-rps); enabled without ingress.rateLimit.clientAddress refuses to render; with it, <release>-auth-limit carries the compose trueppm_auth regex verbatim and <release>-ws-limit covers /ws/, both on the API Service for the default hosts and on the web Service for an all-web host, with the chart's limit-rps winning over an ingress.annotations one, use-regex, and ingress.annotations' proxy-read-timeout carried"

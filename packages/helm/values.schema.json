@@ -268,6 +268,48 @@
             }
           }
         },
+        "rateLimit": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "clientAddress": {
+              "description": "How the ingress controller sees the real client address. Required when enabled: limit-rps keys on it.",
+              "type": "string",
+              "enum": ["", "local", "proxy-protocol", "forwarded-headers"]
+            },
+            "auth": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "rps": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "burstMultiplier": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "websocket": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "rps": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "burstMultiplier": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
         "webhookBodyLimit": {
           "type": "object",
           "additionalProperties": false,

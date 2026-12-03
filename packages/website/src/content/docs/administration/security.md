@@ -182,6 +182,13 @@ Every shipped path also sends
 TruePPM uses none of those browser features, so the page and anything it loads are
 denied them. Clipboard and fullscreen are not restricted.
 
+To check the header in a browser against your own install, run
+`node scripts/smoke-permissions-policy.cjs` from a checkout with
+`TRUEPPM_SMOKE_BASE_URL` set to your web URL. Set `TRUEPPM_SMOKE_USER` and
+`TRUEPPM_SMOKE_PASSWORD` to cover the schedule and board too. It fails if the
+header differs from the value above, if Chromium logs a permissions-policy
+message, or if clipboard copy or fullscreen is blocked.
+
 If you replace the web tier with your own nginx, CDN, or object-store hosting,
 those headers become yours to set — nothing in the application can add them.
 `scripts/check-nginx-security-headers.sh` (CI job `nginx:headers`) asserts the

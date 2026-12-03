@@ -196,7 +196,8 @@ web:
   # With realIpFrom empty, `enabled: true` renders no edge limit and the
   # application's DRF throttles are the limit. Even then it binds ONLY for traffic
   # that crosses the web tier: the default ingress.hosts send /api and /ws
-  # straight to the API Service. Rates are `<n>r/s` or `<n>r/m`, n > 0.
+  # straight to the API Service; ingress.rateLimit covers sign-in and /ws/ there.
+  # Rates are `<n>r/s` or `<n>r/m`, n > 0.
   rateLimit:
     enabled: true
     auth:
@@ -309,6 +310,37 @@ ingress:
     # and task-sync is reached before its token is checked, so they do not get
     # the upload ceiling. Keep it equal to the application's bulk tier.
     bulkSize: "10m"
+  # Edge rate limit at the ingress controller for sign-in, token refresh,
+  # sign-out, password reset, SSO, invite accept and the /ws/ handshake (#5170).
+  # web.rateLimit cannot do this on the default topology: `hosts` below sends
+  # /api and /ws straight to the API Service, so the web tier's nginx never sees
+  # that traffic. Rendered as two extra Ingresses, <release>-auth-limit and
+  # <release>-ws-limit, with ingress-nginx's limit-rps (ingress-nginx only;
+  # use-regex). Without it the application's DRF throttles, which need Valkey,
+  # are the only limit.
+  #
+  # OFF by default because limit-rps keys on the address the CONTROLLER sees.
+  # That is the client only if the controller's Service has
+  # externalTrafficPolicy: Local, or it speaks PROXY protocol with the load
+  # balancer, or it trusts X-Forwarded-For from your load balancer's CIDR.
+  # Otherwise every request shares a node or load-balancer address, and one
+  # client could lock everyone out of sign-in. The chart cannot see the
+  # controller's configuration, so enabling this REQUIRES clientAddress, set to
+  # the one of those that is true of your controller: "local",
+  # "proxy-protocol" or "forwarded-headers". Rendering fails without it.
+  #
+  # Burst is rps x burstMultiplier, matching web.rateLimit (20r/s burst 100 for
+  # auth, burst 200 for /ws/). ingress-nginx answers a refused request with 503
+  # unless its ConfigMap sets limit-req-status-code: "429".
+  rateLimit:
+    enabled: false
+    clientAddress: ""
+    auth:
+      rps: 20
+      burstMultiplier: 5
+    websocket:
+      rps: 20
+      burstMultiplier: 10
   # Controller / cert-manager annotations. Example for cert-manager:
   #   cert-manager.io/cluster-issuer: letsencrypt-prod
   #
