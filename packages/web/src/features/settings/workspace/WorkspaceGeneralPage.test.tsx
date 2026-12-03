@@ -104,6 +104,8 @@ vi.mock('../hooks/useWorkspaceLogo', async () => {
     useDeleteWorkspaceLogo: () => ({ mutateAsync: vi.fn(), isPending: false }),
   };
 });
+// The resume-setup card reads the onboarding API; it has its own test.
+vi.mock('@/features/onboarding/ResumeSetupCard', () => ({ ResumeSetupCard: () => null }));
 // EnterpriseBadge reads the edition — community so the upsell badge renders.
 vi.mock('@/hooks/useEdition', () => ({
   useEdition: vi.fn(() => ({ edition: 'community', isLoading: false })),
@@ -586,12 +588,16 @@ describe('Guest access toggle state with a count (#5102)', () => {
     unmount();
     mockState.ws = { ...WS, allowGuests: true, guestCount: undefined };
     renderPage();
-    expect(screen.getByRole('switch', { name: 'Allow guest access' })).toHaveTextContent(/^Enabled$/);
+    expect(screen.getByRole('switch', { name: 'Allow guest access' })).toHaveTextContent(
+      /^Enabled$/,
+    );
   });
 
   it('flag off keeps the v1 label', () => {
     mockState.ws = { ...WS, allowGuests: true, guestCount: 3 };
     renderPage();
-    expect(screen.getByRole('switch', { name: 'Allow guest access' })).toHaveTextContent(/^Enabled$/);
+    expect(screen.getByRole('switch', { name: 'Allow guest access' })).toHaveTextContent(
+      /^Enabled$/,
+    );
   });
 });

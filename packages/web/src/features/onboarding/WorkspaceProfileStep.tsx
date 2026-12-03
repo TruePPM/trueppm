@@ -63,7 +63,25 @@ export function WorkspaceProfileStep({ draft, onChange }: Props) {
                   onChange={() => onChange({ ...draft, methodology: o.value })}
                   className="sr-only"
                 />
-                <span className="text-sm font-semibold text-neutral-text-primary">{o.label}</span>
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-neutral-text-primary">
+                  {/* A non-color cue for the selection (web rule 12: never color alone). */}
+                  {selected && (
+                    <svg
+                      aria-hidden="true"
+                      data-testid="methodology-selected-check"
+                      viewBox="0 0 16 16"
+                      className="h-4 w-4 shrink-0 text-brand-primary"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3 8.5l3 3 7-7" />
+                    </svg>
+                  )}
+                  {o.label}
+                </span>
                 <span className="text-xs text-neutral-text-secondary">{o.caption}</span>
               </label>
             );

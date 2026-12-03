@@ -12,6 +12,7 @@ import { FiscalYearStartField } from '../components/FiscalYearStartField';
 import { docsUrl } from '@/lib/docsUrl';
 import { IterationLabelField } from '../project/IterationLabelField';
 import { WorkspaceLogoField } from './WorkspaceLogoField';
+import { ResumeSetupCard } from '@/features/onboarding/ResumeSetupCard';
 import { Toggle } from '../components/Toggle';
 import { MC_ATTRIBUTION_OPTIONS, MC_ATTRIBUTION_HINT, MC_HISTORY_HINT } from '../forecastHistory';
 import {
@@ -424,6 +425,7 @@ export function WorkspaceGeneralPage() {
       />
 
       <div className="px-6 pb-8 max-w-[920px]">
+        <ResumeSetupCard />
         <FieldRow label="Workspace name" hint="Shown in the top bar and on every export.">
           <input
             type="text"
@@ -919,7 +921,9 @@ export function WorkspaceGeneralPage() {
               <input
                 type="radio"
                 name="duration-change-policy"
-                checked={enforceReadsAsSuggest || taskDurationChangePercentOverridePolicy !== 'enforce'}
+                checked={
+                  enforceReadsAsSuggest || taskDurationChangePercentOverridePolicy !== 'enforce'
+                }
                 onChange={() => setTaskDurationChangePercentOverridePolicy('suggest')}
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               />
