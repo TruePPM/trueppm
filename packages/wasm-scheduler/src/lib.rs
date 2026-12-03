@@ -592,6 +592,8 @@ mod tests {
             scheduled_start: None,
             milestone_at_day_end: false,
             live_day_end_on: None,
+            live_link_on: None,
+            milestone_link_on: None,
             zero_remaining: false,
             total_float: 0.0,
             free_float: 0.0,
@@ -1583,6 +1585,66 @@ mod tests {
         assert_eq!(fs1.critical_path, vec!["A".to_string(), "M".to_string()]);
         let fs1_slipped = schedule_impl(&build(1.0, Some(d(2026, 1, 6)))).unwrap();
         assert_eq!(fs1_slipped.project_finish, d(2026, 1, 12));
+    }
+
+    /// #5089: `A (1d) -FS+lag-> M (closed Mon 03-09) -FS+2d-> B (1d)`. Without a
+    /// hand-back the closed milestone's link midnight is re-read from A (#4690), so
+    /// editing A's lag moves B (Mon -> Tue). With `live_link_on` it is not: Sat
+    /// 00:00 + 2 days is B on Mon 03-09 whatever A's lag or finish, Sun 00:00 is
+    /// Tue 03-10, and a hand-back after the recorded day is clamped to Mon (Wed).
+    /// Hand-computed; mirrors `test_closed_milestone_link_hand_back.py`.
+    #[test]
+    fn test_closed_milestone_links_from_its_handed_back_midnight() {
+        let d = |m, dd| NaiveDate::from_ymd_opt(2026, m, dd).unwrap();
+        let run = |lag: f64, a_finish: NaiveDate, hand_back: Option<NaiveDate>| {
+            let mut a = make_task("A", 1);
+            a.percent_complete = 100.0;
+            a.actual_start = Some(a_finish);
+            a.actual_finish = Some(a_finish);
+            let mut m = make_task("M", 0);
+            m.percent_complete = 100.0;
+            m.actual_finish = Some(d(3, 9));
+            m.live_link_on = hand_back;
+            let project = Project {
+                id: "p".to_string(),
+                name: "p".to_string(),
+                start_date: d(3, 2),
+                tasks: vec![a, m, make_task("B", 1)],
+                dependencies: vec![
+                    Dependency {
+                        lag: lag * 86400.0,
+                        ..dep("A", "M")
+                    },
+                    Dependency {
+                        lag: 2.0 * 86400.0,
+                        ..dep("M", "B")
+                    },
+                ],
+                calendar: Calendar::default(),
+                status_date: None,
+                calendars: None,
+                velocity_samples: None,
+                sprint_length_days: None,
+            };
+            let r = schedule_impl(&project).unwrap();
+            r.tasks.iter().find(|t| t.id == "B").unwrap().early_start
+        };
+        // The issue's repro: no hand-back, the lag edit moves B.
+        assert_eq!(run(0.0, d(3, 6), None), d(3, 9));
+        assert_eq!(run(1.0, d(3, 6), None), d(3, 10));
+        // With a hand-back, completed-predecessor edits are inert.
+        for (lag, a_finish) in [
+            (0.0, d(3, 6)),
+            (1.0, d(3, 6)),
+            (-1.0, d(3, 5)),
+            (2.0, d(3, 4)),
+        ] {
+            assert_eq!(run(lag, a_finish, Some(d(3, 7))), d(3, 9));
+            assert_eq!(run(lag, a_finish, Some(d(3, 8))), d(3, 10));
+        }
+        // Clamped into Sat..Mon 00:00.
+        assert_eq!(run(0.0, d(3, 6), Some(d(3, 5))), d(3, 9));
+        assert_eq!(run(0.0, d(3, 6), Some(d(3, 10))), d(3, 11));
     }
 
     /// #4183: `W(5d)` ends the project at Saturday midnight, shown Friday.

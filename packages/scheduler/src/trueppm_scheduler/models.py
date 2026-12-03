@@ -316,6 +316,21 @@ class Task:
             they measure from the instant (#5182). It does not complete the task.
             Ignored on a completed task and on a zero-duration milestone, which
             already has no remaining work.
+        live_link_on: Input only, read on a **completed milestone** with
+            recorded actuals that sits at the start of its recorded day (#5089).
+            The ``milestone_link_on`` the caller's previous run returned for this
+            milestone, or ``None``. It is the midnight a calendar-day lag out of
+            the closed milestone counts from: kept as given when it is one of the
+            midnights that are the same working-time point as the start of the
+            recorded day (that day and the non-working run before it), and
+            otherwise clamped into that run, so no predecessor is read and an edit
+            to a completed predecessor's lag or recorded finish moves none of the
+            milestone's successors. On the project-start day it is not clamped
+            below, since the project start only bounds where a milestone is shown
+            (#4225). With ``None`` (the default) the midnight is re-read from the
+            milestone's completed predecessors (#4690), so such an edit can still
+            move a lagged successor, in the direction of the edit. Ignored on any
+            other task.
         scheduled_start: Computed. Start of the task's whole span (ADR-0752): for
             an in-progress task this is where the work began, whereas
             ``early_start`` is where the remaining work begins. An input value is
@@ -326,6 +341,14 @@ class Task:
             ``False`` on a task that is not a milestone. An input value is
             overwritten. Never diff two shown days as a slip; see
             :class:`~trueppm_scheduler.engine.ScheduleResult`.
+        milestone_link_on: Computed. For a zero-duration milestone, the date
+            whose midnight its successors' links measure from (the end of a day
+            reads as the next day's midnight); ``None`` on any other task. It
+            differs from ``early_start`` when a lag lands the milestone in
+            non-working time (``A -FS+1d-> M`` with ``A`` done on Friday links
+            from Sunday and is shown on Monday) or a floor holds it. A caller that
+            persists schedule output hands it back as ``live_link_on`` (#5089). An
+            input value is overwritten.
     """
 
     id: str
@@ -434,6 +457,12 @@ class Task:
     # Input only; see ``zero_remaining`` under Attributes (ADR-1474, #4819). Appended
     # last for the same positional-order reason.
     zero_remaining: bool = False
+    # Input only; see ``live_link_on`` under Attributes (#5089). Appended last for
+    # the same positional-order reason.
+    live_link_on: date | None = None
+    # Computed; see ``milestone_link_on`` under Attributes (#5089). Appended last
+    # for the same positional-order reason.
+    milestone_link_on: date | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the task to a JSON-safe dict.
@@ -458,6 +487,10 @@ class Task:
         # move on upgrade, and an older engine still reads it (ADR-1474).
         if not self.zero_remaining:
             del result["zero_remaining"]
+        # The #5089 link-instant pair is emitted only when set, for the same reason.
+        for name in ("live_link_on", "milestone_link_on"):
+            if result[name] is None:
+                del result[name]
         return result
 
     @classmethod

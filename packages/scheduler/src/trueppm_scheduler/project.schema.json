@@ -309,6 +309,28 @@
             }
           ]
         },
+        "live_link_on": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(?!0000-)\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "milestone_link_on": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(?!0000-)\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "zero_remaining": {
           "type": "boolean"
         }

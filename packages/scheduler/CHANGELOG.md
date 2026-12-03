@@ -197,6 +197,15 @@ change between releases. Pin an exact version (e.g.
 
 ### Fixed
 
+- A signed-off milestone's lagged successors no longer move when a completed
+  predecessor's lag or recorded finish changes, for a caller that hands back the
+  link instant (#5089). New `Task.milestone_link_on` (computed: the midnight a
+  milestone's successors measure from) and `Task.live_link_on` (input: the
+  previous run's `milestone_link_on`). On a milestone closed at the start of its
+  recorded day the hand-back is used, clamped into that day and the non-working
+  run before it, and no predecessor is read. Both fields are omitted from
+  `Task.to_dict()` when unset, so an existing document's hash is unchanged.
+  Without a hand-back the #4690 reading is unchanged. Rust/WASM engine in step.
 - **A data date after the project start floors work even on the start's own day
   ([#5184](https://gitlab.com/trueppm/trueppm/-/issues/5184)).** The data date is now
   compared with `Project.start_date` as a calendar date, before snapping. One after the

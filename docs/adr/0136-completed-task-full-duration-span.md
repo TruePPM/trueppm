@@ -34,6 +34,19 @@ Accepted — refines ADR-0132 (Data-Date-Aware Forecasting) and amends ADR-0023
 > its day can count from an earlier equivalent midnight read from completed predecessors
 > (#4690), so successors can move in the same direction as the change; a pin-only link instant is #5089.
 > *Note, 2026-11-28: this originally read "later, never earlier", which was wrong. A shorter lag or an earlier finish moves them earlier. The #5089 decision is unchanged.*
+> *Amendment, 2026-12-03 (#5089): the exception is closed for a caller that hands back
+> the link instant. A new engine output, `Task.milestone_link_on` (the midnight a
+> milestone's successors measure from), is handed back on the next run as the input
+> `Task.live_link_on`, the way `milestone_at_day_end` is handed back as
+> `live_day_end_on`. On a milestone closed at the start of its recorded day the engine
+> then links from that midnight, clamped into the recorded day and the non-working run
+> before it (not clamped below on the project-start day), and reads no predecessor: a
+> lag or recorded-finish edit on completed work moves no successor, and signing off on
+> the shown day keeps the live midnight (#4690). With no hand-back the #4690 reading
+> stays, so library callers that do not persist output see no change. Chosen over an
+> engine-only rule (always the earliest equivalent midnight, or always the recorded
+> day) because each of those moves a lagged successor at sign-off on the shown day,
+> which is #4690 itself.*
 > See the dated bullet under Decision → Rules.
 
 > **The conformance-fixture constraint below is superseded by shipped practice** (verified

@@ -215,6 +215,30 @@ pub struct Task {
         deserialize_with = "date_serde::opt"
     )]
     pub live_day_end_on: Option<NaiveDate>,
+    /// Input only, read on a completed milestone with recorded actuals at the start
+    /// of its recorded day (#5089): the `milestone_link_on` the caller's previous
+    /// run returned, or `None`. The midnight a calendar-day lag out of the closed
+    /// milestone counts from, clamped into the midnights that are the same
+    /// working-time point as the recorded day's start (not below it on the
+    /// project-start day); no predecessor is read. With `None` the midnight is
+    /// re-read from the completed predecessors (#4690). Mirrors the Python
+    /// `Task.live_link_on`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "date_serde::opt"
+    )]
+    pub live_link_on: Option<NaiveDate>,
+    /// Computed (#5089): for a zero-duration milestone, the date whose midnight its
+    /// successors' links measure from; `None` otherwise. Mirrors the Python
+    /// `Task.milestone_link_on`; declared so a scheduled Python document parses
+    /// under `deny_unknown_fields`. An input value is overwritten.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "date_serde::opt"
+    )]
+    pub milestone_link_on: Option<NaiveDate>,
     /// Input: open work with **no remaining work** (ADR-1474, #4819), while
     /// `duration` and `percent_complete` still describe the work done. Placed as an
     /// instant like a milestone; FS/FF links measure from it, SS/SF links from the
@@ -665,6 +689,8 @@ mod tests {
             scheduled_start: None,
             milestone_at_day_end: false,
             live_day_end_on: None,
+            live_link_on: None,
+            milestone_link_on: None,
             zero_remaining: false,
             total_float: 0.0,
             free_float: 0.0,

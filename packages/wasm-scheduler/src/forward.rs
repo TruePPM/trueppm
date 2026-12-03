@@ -581,6 +581,7 @@ pub fn forward_pass(
                         &links,
                         day,
                         start_floor,
+                        tasks[i].live_link_on,
                     )?)
                 }
                 _ => None,
@@ -710,6 +711,17 @@ pub fn forward_pass(
         task.early_start = Some(final_es);
         task.early_finish = Some(ef);
         task.scheduled_start = Some(compute_scheduled_start(task, node_cal)?);
+    }
+    // The midnight each milestone's successors measure from, for a caller to hand
+    // back as `live_link_on` once it is signed off (#5089): a link instant's date
+    // is that midnight, its flag only the edge it is shown on. Mirrors the Python
+    // `forward_pass`.
+    for (t, link) in tasks.iter_mut().zip(links.iter()) {
+        t.milestone_link_on = if t.duration_days() == 0 {
+            link.map(|l| l.0)
+        } else {
+            None
+        };
     }
     Ok(MilestoneInstants {
         shown: instants,
@@ -908,6 +920,13 @@ fn live_milestone_edge(task: &Task, recorded: NaiveDate) -> bool {
 /// after the recorded day can only lose the earlier-midnight test, so a later
 /// actual finish never moves a successor earlier. Mirrors the Python
 /// `_closed_milestone_link`.
+///
+/// With a hand-back (`handed_back`, the task's `live_link_on`, #5089) no
+/// predecessor is read: the milestone links from that midnight, clamped into the
+/// recorded day and the non-working run before it (not below it on the
+/// project-start day, #4225), so a lag or recorded-finish edit on a completed
+/// predecessor moves none of its successors, and signing off on the shown day
+/// keeps the live midnight (#4690).
 #[allow(clippy::too_many_arguments)]
 fn closed_milestone_link(
     idx: NodeIndex,
@@ -918,7 +937,16 @@ fn closed_milestone_link(
     links: &[Option<Instant>],
     recorded: NaiveDate,
     start_floor: Option<NaiveDate>,
+    handed_back: Option<NaiveDate>,
 ) -> Result<Instant, String> {
+    if let Some(hb) = handed_back {
+        let lowest = if start_floor == Some(recorded) {
+            hb
+        } else {
+            earliest_equivalent_midnight(recorded, cals.for_node(idx.index()))?
+        };
+        return Ok((hb.max(lowest).min(recorded), true));
+    }
     let open_work = pg
         .graph
         .edges_directed(idx, Direction::Incoming)

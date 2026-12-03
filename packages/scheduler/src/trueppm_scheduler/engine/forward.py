@@ -144,6 +144,7 @@ def _forward_pass(
                         cal_for,
                         recorded,
                         None if _sf_linked(node_id, g) else start_base,
+                        task.live_link_on,
                     )
                 task.milestone_at_day_end = not instants[node_id][1]
             task.scheduled_start = _compute_scheduled_start(task, cal)
@@ -229,6 +230,16 @@ def _forward_pass(
                 )
 
         task.scheduled_start = _compute_scheduled_start(task, cal)
+
+    # The midnight each milestone's successors measure from, for a caller to hand
+    # back as ``live_link_on`` once the milestone is signed off (#5089). A link
+    # instant's date is that midnight; its flag is only the edge it is shown on.
+    # Written after the loop so an input value never leaks, and only on a
+    # zero-duration milestone.
+    for node_id in topo_order:
+        task = task_map[node_id]
+        link = links.get(node_id) if task.duration.days == 0 else None
+        task.milestone_link_on = None if link is None else link[0]
 
     return instants
 

@@ -1007,12 +1007,13 @@ by the fuzz, mutation, and MS-Project-parity suites described in
 an open issue; nothing in this list is fixed yet, regardless of which future
 release it is scheduled for:
 
-- **CPM correctness** — a calendar-day
+- **CPM correctness** — without the `live_link_on` hand-back, a calendar-day
   lag out of a milestone closed at the start of its day, or an SF link out of it
   even with no lag, can count from an
   earlier equivalent midnight read from its completed predecessors, so a change
   to completed work can move those successors, in the same direction as
-  the change (a later finish or a longer lag never moves them earlier)
+  the change (a later finish or a longer lag never moves them earlier); pass the
+  previous run's `milestone_link_on` back as `live_link_on` and it cannot
   ([#5089](https://gitlab.com/trueppm/trueppm/-/issues/5089)); closing a milestone ahead of an open predecessor still moves
   its lagged successors
   ([#4740](https://gitlab.com/trueppm/trueppm/-/issues/4740)), and which calendar anchors and snaps an FF/SF link across
