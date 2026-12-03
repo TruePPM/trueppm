@@ -180,6 +180,7 @@ the envelope uses; every other field key is unambiguous.
 |------|---------|-----------|
 | `idempotency_key_too_long` | The `Idempotency-Key` header is longer than 255 characters. Raised by the idempotency layer before the endpoint runs, on any `POST`, `PUT`, `PATCH` or `DELETE`. See [Idempotency](/api/idempotency/) | — |
 | `invalid_body` | The request body parsed as valid JSON but is not an **object** — a top-level array, string, or number. No field is at fault; the envelope is the wrong shape. See [Non-object request bodies](#non-object-request-bodies) | — |
+| `confirm_required` | `PATCH /workspace/` tried to turn Agile off while a sprint is active, without `confirm_text` set to the workspace's exact name. See [Workspace areas](/administration/workspace-areas/) (ships in 0.5) | `active_sprint_count` |
 | `invalid_project` | `GET /schedule-tasks/` was called without a valid `project` UUID (ships in 0.5) | — |
 | `schedule_too_large` | `GET /schedule-tasks/` refused: the project has more tasks than a single Schedule read serves. Read them through the paginated task list instead (ships in 0.5) | `task_count`, `limit` |
 | `progress_requires_anchor` | Progress was set on a task with no date to anchor it to | `suggested_action` |
