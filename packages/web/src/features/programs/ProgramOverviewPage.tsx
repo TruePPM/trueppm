@@ -149,6 +149,8 @@ export interface ProgramRollupRow {
   commitment_date: string | null;
   p80_delta_vs_commitment_days: number | null;
   p80_delta_vs_commitment_reason: 'no_commitment' | 'no_forecast' | null;
+  /** Incomplete leaf tasks with 5 or fewer working days of float; null when not a member. */
+  at_risk_count: number | null;
   lead_name: string | null;
   latest_update: ProgramRollupLatestUpdate | null;
 }

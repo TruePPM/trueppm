@@ -82242,6 +82242,12 @@
                             }
                         ]
                     },
+                    "at_risk_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late (negative float). Null when the caller is not a member of the project."
+                    },
                     "lead_name": {
                         "type": "string",
                         "readOnly": true,
@@ -82259,6 +82265,7 @@
                 },
                 "required": [
                     "accessible",
+                    "at_risk_count",
                     "commitment_date",
                     "forecast_as_of",
                     "id",

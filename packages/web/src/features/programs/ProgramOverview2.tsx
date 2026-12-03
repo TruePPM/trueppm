@@ -318,7 +318,7 @@ function ProjectRow({
     <li
       className={
         wide
-          ? 'grid min-h-[64px] grid-cols-[minmax(0,2fr)_minmax(120px,2fr)_auto_auto_auto] items-center gap-4 px-3 py-2'
+          ? 'grid min-h-[64px] grid-cols-[minmax(0,2fr)_minmax(120px,2fr)_auto_auto_auto_auto] items-center gap-4 px-3 py-2'
           : 'flex flex-col gap-2 p-3'
       }
       data-testid="program-row"
@@ -348,6 +348,13 @@ function ProjectRow({
       ) : (
         <span className="text-xs text-p1-text-3">No commitment</span>
       )}
+      <span
+        className="text-xs tabular-nums text-p1-text-2"
+        data-testid="program-row-at-risk"
+        title="Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late."
+      >
+        {row.at_risk_count ?? 0} at risk
+      </span>
       {row.lead_name ? (
         <Avatar name={row.lead_name} />
       ) : (

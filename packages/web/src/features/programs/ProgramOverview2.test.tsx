@@ -22,6 +22,7 @@ const row = (id: string, name: string): ProgramRollupRow => ({
   commitment_date: null,
   p80_delta_vs_commitment_days: null,
   p80_delta_vs_commitment_reason: null,
+  at_risk_count: 0,
   lead_name: null,
   latest_update: null,
 });

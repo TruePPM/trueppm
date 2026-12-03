@@ -236,6 +236,9 @@ commitment first):
 
 If a project has no forecast, the overview names it: "1 of 3 projects didn't
 report (Identity Consolidation); the program P80 excludes it until it reports."
+Each row also states how many tasks are at risk: incomplete leaf tasks with 5 or fewer
+working days of total float, including tasks already late. It is the server's `at_risk_count`
+on the row, the same count the program's project list sorts by.
 A project you are not a member of shows only its name: program roles do not
 grant access to a project's figures or its status updates.
 

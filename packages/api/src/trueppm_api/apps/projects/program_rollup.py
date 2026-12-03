@@ -579,6 +579,9 @@ def program_project_rows(
         if schedule_bands is not None and readable_set <= schedule_bands.keys()
         else _schedule_health_by_project(readable_ids, timezone.localdate())
     )
+    # Same grouped read the program's project list uses, so the row's count and that
+    # list's at-risk sort agree. Absent from the dict means no qualifying task: zero.
+    at_risk_counts = drift_counts_by_project(readable_ids, timezone.localdate())
     latest_updates = {
         u.project_id: u
         for u in StatusUpdate.objects.filter(project_id__in=readable_ids)
@@ -600,6 +603,7 @@ def program_project_rows(
             "commitment_date": None,
             "p80_delta_vs_commitment_days": None,
             "p80_delta_vs_commitment_reason": None,
+            "at_risk_count": None,
             "lead_name": None,
             "latest_update": None,
         }
@@ -624,6 +628,7 @@ def program_project_rows(
                     "commitment_date": facts["commitment_date"],
                     "p80_delta_vs_commitment_days": facts["p80_delta_vs_commitment_days"],
                     "p80_delta_vs_commitment_reason": facts["p80_delta_vs_commitment_reason"],
+                    "at_risk_count": at_risk_counts.get(project.id, (0, 0))[1],
                     "lead_name": (
                         display_name_for(lead.first_name, lead.last_name, lead.username)
                         if lead is not None

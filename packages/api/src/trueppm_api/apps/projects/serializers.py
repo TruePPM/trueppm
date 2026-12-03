@@ -3882,6 +3882,12 @@ class ProgramRollupProjectRowSerializer(serializers.Serializer[dict[str, Any]]):
     p80_delta_vs_commitment_reason = serializers.ChoiceField(
         choices=["no_commitment", "no_forecast"], read_only=True, allow_null=True
     )
+    at_risk_count = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text=METRIC_DEFINITIONS["at_risk_count"]
+        + " Null when the caller is not a member of the project.",
+    )
     lead_name = serializers.CharField(read_only=True, allow_null=True)
     latest_update = ProgramRollupLatestUpdateSerializer(read_only=True, allow_null=True)
 
