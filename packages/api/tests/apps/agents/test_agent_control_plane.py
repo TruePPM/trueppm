@@ -941,6 +941,37 @@ def test_schedule_bootstrap_honors_the_team_mcp_opt_out(world: dict[str, Any]) -
 
 
 @pytest.mark.django_db
+def test_schedule_bootstrap_ceiling_refusal_never_tells_an_agent_the_hidden_count(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The 400 ``schedule_too_large`` path measures the ceiling on the NARROWED rows.
+
+    Its body carries ``task_count``; counted before ``filter_queryset`` it would hand
+    an opted-out agent the project's true size, the number the 200 path's ``count``
+    (rows served) deliberately withholds. With the opt-out hiding every row the agent
+    is under any ceiling and gets the empty 200; a member still gets the refusal.
+    """
+    from trueppm_api.apps.projects import views as project_views
+    from trueppm_api.apps.projects.models import Task
+
+    Task.objects.create(project=world["project"], name="Wire", duration=1, wbs_path="1")
+    world["project"].mcp_enabled = False
+    world["project"].save(update_fields=["mcp_enabled"])
+    monkeypatch.setattr(project_views, "SCHEDULE_BOOTSTRAP_MAX_TASKS", 0)
+    path = f"/api/v1/schedule-tasks/?project={world['project'].id}"
+
+    slim = _bearer(world["raw"]).get(path)
+    assert slim.status_code == 200, slim.data
+    assert slim.data["results"] == [] and slim.data["count"] == 0
+    assert "task_count" not in slim.data
+
+    member = _as(world["principal"]).get(path)
+    assert member.status_code == 400
+    assert member.data["code"] == "schedule_too_large"
+    assert member.data["task_count"] == 1
+
+
+@pytest.mark.django_db
 def test_two_same_name_agents_get_separate_inbox_items(world: dict[str, Any]) -> None:
     from django.utils import timezone
 

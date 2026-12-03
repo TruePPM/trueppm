@@ -140,7 +140,10 @@ the per-task annotations the list computes, such as baselines, blockers, linked 
 external links, custom fields and edit capabilities. Access is the task list's:
 project members only, and a non-member gets `404`. A project holding more than
 20,000 live tasks gets `400` with `code: schedule_too_large`, `task_count` and
-`limit`; read it through the paged task list instead.
+`limit`; read it through the paged task list instead. Both the ceiling and that
+`task_count` are measured on the rows the caller may read, after the same agent-scope
+narrowing the task list applies, so the refusal never reports a total the `200`
+response would have withheld.
 
 Cursor endpoints cover unbounded, append-only logs. A cursor envelope has no
 `count` (computing one would defeat the point of a cursor), so it is

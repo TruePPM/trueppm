@@ -13,6 +13,7 @@ import {
   keysetCursorFromNext,
   scheduleRowToApiTask,
   HYDRATION_RETRY_DELAYS_MS,
+  isSlimScheduleCache,
   useScheduleTasks,
   type ApiDependency,
   type ApiTask,
@@ -1576,6 +1577,41 @@ describe('useScheduleTasks bootstrap projection (#3382)', () => {
         previous: null,
       },
     });
+
+  it('drops a bootstrap answer that lands after a full read completed, even into an empty cache', async () => {
+    // The empty-cache guard alone would admit this write: the Schedule unmounts and
+    // the query is collected while the bootstrap is still in flight, so the cache IS
+    // empty when the slim rows arrive. The `fullReads` counter is what drops them —
+    // a full read finished meanwhile, and slim rows must never follow full ones.
+    let releaseSlim: () => void = () => undefined;
+    const slimGate = new Promise<void>((resolve) => {
+      releaseSlim = resolve;
+    });
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/schedule-tasks/') {
+        await slimGate;
+        return { data: { count: 1, results: [slimRow('a', '1')] } };
+      }
+      if (url === '/tasks/') return fullPage();
+      return paginatedResponse([]);
+    });
+    const { result, unmount } = renderHook(
+      () => useScheduleTasks('proj-1', { bootstrap: true }),
+      { wrapper: makeWrapper(qc) },
+    );
+    await waitFor(() => expect(result.current.tasks?.[0]?.notes).toBe('real'));
+    expect(result.current.isSlim).toBe(false);
+    expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(1);
+
+    unmount();
+    qc.removeQueries({ queryKey: ['tasks', 'proj-1'], exact: true });
+    expect(qc.getQueryData(['tasks', 'proj-1'])).toBeUndefined();
+    releaseSlim();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(qc.getQueryData(['tasks', 'proj-1'])).toBeUndefined();
+    expect(isSlimScheduleCache('proj-1')).toBe(false);
+  });
 
   it('is never requested by a caller that did not opt in (Board, Sprints, task pages)', async () => {
     getMock.mockImplementation(keysetGet({ '': { rows: [makeApiTask('t-1')], next: null } }));

@@ -7665,7 +7665,13 @@ class TaskViewSet(
         if not is_member:
             raise NotFound()
 
-        total = scoped.count()
+        # Narrow BEFORE counting: the refusal below reports `task_count`, and a count
+        # taken ahead of `filter_queryset` would hand an MCP-opted-out or scope-narrowed
+        # agent the project's true size — the one number the 200 path withholds (its
+        # `count` is the rows served). So the ceiling, like the rows, is measured on
+        # what this caller may read.
+        narrowed = self.filter_queryset(scoped)
+        total = narrowed.count()
         if total > SCHEDULE_BOOTSTRAP_MAX_TASKS:
             return Response(
                 {
@@ -7680,8 +7686,8 @@ class TaskViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        rows_qs = self.filter_queryset(
-            scoped.select_related(None)
+        rows_qs = (
+            narrowed.select_related(None)
             .prefetch_related(None)
             .only(*_SCHEDULE_ROW_LOAD_FIELDS)
             .prefetch_related(
