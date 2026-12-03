@@ -1032,7 +1032,7 @@ release it is scheduled for:
 - **Engine/reference agreement** — the engine and the independent reference
   oracle are known to disagree on some milestone floats and late dates in chains
   and networks outside the seeded test corpus, and which side is wrong is not yet
-  settled ([#5221](https://gitlab.com/trueppm/trueppm/-/issues/5221), [#5229](https://gitlab.com/trueppm/trueppm/-/issues/5229)).
+  settled ([#5221](https://gitlab.com/trueppm/trueppm/-/issues/5221)).
 - **Scale / performance** — from 0.5 the engine will bound the longest dependency chain, not
   the task count, so a 100,000-task project of ordinary parallel work will schedule;
   only the total work ceiling (`MAX_PROJECT_WORK_DAYS`, see Project work above)

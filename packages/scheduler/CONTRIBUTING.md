@@ -61,13 +61,13 @@ What is compared:
 | `early_start`, `early_finish` (task with work) | Exactly, always |
 | `late_start`, `late_finish`, `total_float`, `free_float`, `is_critical` (task with work) | Exactly on every planning network, including work upstream of a milestone and networks a milestone finishes (#4275). On a network with progress inputs (data date, `planned_start`, recorded progress, per-task calendars) too, everywhere (#5221) |
 | Milestone early date | By working-time position: the shown day folded with `milestone_at_day_end`, never by shown day alone (#4178, #4207) |
-| Milestone `late_start`, `late_finish`, `total_float`, `free_float`, `is_critical` | Exactly on every planning network (#4275). The reference models where a milestone is *shown*: float stops where a slip would move the shown finish or the milestone's shown day and edge, a zero-lag milestone chain shares one reading, a milestone floored at the project start reads as a day start there and keeps zero float, and its late start keeps the edge of its early one. On a network with progress inputs too (#5221), where the reference also shows a milestone its recorded `actual_start` holds on that day verbatim (a non-working day included) and lets a slip into a floored milestone's earliest equivalent midnight move its successors (#4883); a completed milestone's late side is its pinned early one (zero float, not critical). Live work with no remaining work (`zero_remaining`, ADR-1474) is compared the same way, as an instant (#5115) |
+| Milestone `late_start`, `late_finish`, `total_float`, `free_float`, `is_critical` | Exactly on every planning network (#4275). The reference models where a milestone is *shown*: float stops where a slip would move the shown finish or the milestone's shown day and edge, a zero-lag milestone chain shares one reading (the one a slip gives the milestone it pushes to a later midnight, not that milestone's early one, #5229), a milestone floored at the project start reads as a day start there and keeps zero float, and its late start keeps the edge of its early one. On a network with progress inputs too (#5221), where the reference also shows a milestone its recorded `actual_start` holds on that day verbatim (a non-working day included) and lets a slip into a floored milestone's earliest equivalent midnight move its successors (#4883); a completed milestone's late side is its pinned early one (zero float, not critical). Live work with no remaining work (`zero_remaining`, ADR-1474) is compared the same way, as an instant (#5115) |
 | `scheduled_start`, `critical_path`, `driving_edges` | Not compared |
 | Monte Carlo | Not compared. Only the Python engine runs it; the Rust engine is deterministic CPM only |
 
 "Compared" is not "agrees on every network": the seeded corpus agrees, and known
 engine/reference disagreements on milestone late dates and floats, found outside
-it, are open in #5221 and #5229.
+it, are open in #5221.
 
 The reference also models progress (ADR-0132, ADR-0136; #4633): remaining
 duration, the data-date and SNET floors, a verbatim `actual_start` as a floor,

@@ -185,7 +185,7 @@ its late dates are its early ones whatever the finish.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 
@@ -1044,8 +1044,15 @@ def _link_ok(
         )
     if holds:
         return True
+    # Pushed to ``need``, the milestone has the edge of the day this link gives it,
+    # and a zero-lag link out of it passes that edge on, not the one its early
+    # instant had (Scheduler Conventions, the float row: "passes on its edge of the
+    # day"). A lag that lands it after a working day reads as that day's end, so
+    # its zero-lag chain is shown on that day too, not on the next (#5229).
+    reads = _proposal_reads_start(project, link, need, shown.reads_start)
+    pushed = replace(shown, reads_start={**shown.reads_start, link.succ: reads})
     return _all_hold(
-        project, link.succ, (need, need), placed, _binding_links(project, link.succ), shown
+        project, link.succ, (need, need), placed, _binding_links(project, link.succ), pushed
     )
 
 
