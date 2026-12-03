@@ -60,6 +60,73 @@ export interface KeysetPaginatedResponse<T> {
   results: T[];
 }
 
+/**
+ * One row of `GET /schedule-tasks/` (#3382): the bar-drawing subset of a
+ * `GET /tasks/` row. Every key carries the value the full list row carries for
+ * the same task; the list's per-row annotations (notes, risks, links, blockers,
+ * baselines, custom fields, edit capabilities) are absent, not defaulted.
+ */
+export interface TaskScheduleRow {
+  id: string;
+  short_id: string;
+  short_id_display: string;
+  name: string;
+  wbs_path: string | null;
+  status: string;
+  status_source: string;
+  board_lane: string;
+  structure_role: string;
+  own_status: string | null;
+  own_estimate: number | null;
+  auto_container: boolean;
+  is_milestone: boolean;
+  milestone_at_day_end: boolean;
+  is_subtask: boolean;
+  is_summary: boolean;
+  is_phase: boolean;
+  parent_id: string | null;
+  duration: number;
+  remaining_duration: number;
+  percent_complete: number;
+  planned_start: string | null;
+  deadline: string | null;
+  early_start: string | null;
+  early_finish: string | null;
+  scheduled_start: string | null;
+  late_finish: string | null;
+  total_float: number | null;
+  free_float: number | null;
+  is_critical: boolean | null;
+  actual_start: string | null;
+  actual_finish: string | null;
+  optimistic_duration: number | null;
+  most_likely_duration: number | null;
+  pessimistic_duration: number | null;
+  estimate_status: string | null;
+  sprint: string | null;
+  story_points: number | null;
+  remaining_points: number | null;
+  type: string;
+  governance_class: string;
+  delivery_mode: string;
+  executor_kind: string;
+  agent_state: string;
+  server_version: number;
+  /** `units` is a decimal string on the wire, e.g. `"0.50"`. */
+  assignments: Array<{ resource_id: string; resource_name: string; units: string }>;
+  labels: Array<{ id: string; name: string; color: string; position?: number }>;
+}
+
+/** `GET /schedule-tasks/?project=` — every live task of a project as one page (#3382). */
+export interface TaskScheduleBootstrap {
+  count: number;
+  /** Always null: the whole project is one page. */
+  next: string | null;
+  /** Always null. */
+  previous: string | null;
+  results: TaskScheduleRow[];
+}
+
 // ---------------------------------------------------------------------------
 // Access / membership types (ADR-0061)
 // ---------------------------------------------------------------------------

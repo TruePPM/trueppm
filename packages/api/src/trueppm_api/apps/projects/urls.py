@@ -765,6 +765,14 @@ urlpatterns = [
         ProjectViewSet.as_view({"get": "retro_carryover"}),
         name="project-retro-carryover",
     ),
+    # Schedule bootstrap projection (#3382). A flat route outside ``tasks/`` on
+    # purpose: it is not a task sub-resource, and the router's ``tasks/<pk>/`` detail
+    # pattern would otherwise read ``schedule`` as a task id.
+    path(
+        "schedule-tasks/",
+        TaskViewSet.as_view({"get": "schedule_bootstrap"}),
+        name="schedule-tasks-bootstrap",
+    ),
     # TaskSuggestedAssignee endpoints (ADR-0071 §5)
     path(
         "tasks/<pk>/suggestions/<uuid:suggestion_pk>/accept/",

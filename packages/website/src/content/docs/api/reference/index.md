@@ -129,6 +129,19 @@ move (such as indent, outdent, reparent, group, ungroup) or a rename during a wa
 rows already served, so it can repeat or skip a row; restart the walk if that matters. The response schema marks `count` required for both modes; keyset responses omit it (tracked in #5053). Without
 `pagination=keyset` the endpoint keeps its page-number envelope.
 
+A client that needs every task of a project to draw a schedule will be able to skip
+the walk from 0.5: `GET /schedule-tasks/?project=<uuid>` returns the page-number
+envelope `{count, next, previous, results}` with `next` and `previous` always `null`,
+holding every live task in one response, in the same order as the task list. Each row
+carries a subset of the task list's fields with the same values (the scheduling
+dates and durations, criticality and float, `parent_id`, `is_summary`, `is_phase`,
+the rolled-up `percent_complete`, and the assignment and label pills) and leaves out
+the per-task annotations the list computes, such as baselines, blockers, linked risks,
+external links, custom fields and edit capabilities. Access is the task list's:
+project members only, and a non-member gets `404`. A project holding more than
+20,000 live tasks gets `400` with `code: schedule_too_large`, `task_count` and
+`limit`; read it through the paged task list instead.
+
 Cursor endpoints cover unbounded, append-only logs. A cursor envelope has no
 `count` (computing one would defeat the point of a cursor), so it is
 `{next, previous, results}` only. Follow `next` until it is `null`; do not

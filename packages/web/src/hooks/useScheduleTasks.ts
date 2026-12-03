@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProjectId } from '@/hooks/useProjectId';
 import { apiClient } from '@/api/client';
 import type {
@@ -17,7 +17,12 @@ import type {
   DeliveryMode,
   DorState,
 } from '@/types';
-import type { KeysetPaginatedResponse, PaginatedResponse } from '@/api/types';
+import type {
+  KeysetPaginatedResponse,
+  PaginatedResponse,
+  TaskScheduleBootstrap,
+  TaskScheduleRow,
+} from '@/api/types';
 import type { ExternalLinkStatus } from '@/lib/linkStatus';
 import { computeWbsCodes } from '@/utils/computeWbsCodes';
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency';
@@ -818,6 +823,73 @@ async function fetchAllTasksKeyset(projectId: string, signal?: AbortSignal): Pro
   }
 }
 
+/**
+ * Widen a Schedule bootstrap row (#3382) to the {@link ApiTask} shape {@link mapTask}
+ * reads. Every key the row carries keeps the server's value; the three keys
+ * `ApiTask` requires and the projection omits (the baseline pair and its variance)
+ * read as "none yet" until the full rows land a moment later. Every optional
+ * annotation is simply absent, which `mapTask` already reads as not-yet-known.
+ */
+export function scheduleRowToApiTask(row: TaskScheduleRow): ApiTask {
+  return {
+    ...row,
+    status: row.status as TaskStatus,
+    structure_role: row.structure_role as ApiTask['structure_role'],
+    status_source: row.status_source as ApiTask['status_source'],
+    estimate_status: row.estimate_status as ApiTask['estimate_status'],
+    type: row.type as TaskType,
+    governance_class: row.governance_class as GovernanceClass,
+    delivery_mode: row.delivery_mode as DeliveryMode,
+    executor_kind: row.executor_kind as ApiTask['executor_kind'],
+    agent_state: row.agent_state as ApiTask['agent_state'],
+    // The wire carries `units` as a decimal string; the web Task reads a number.
+    assignments: row.assignments.map((a) => ({
+      resource_id: a.resource_id,
+      resource_name: a.resource_name,
+      units: Number(a.units),
+    })),
+    schedule_variance_days: null,
+    baseline_start: null,
+    baseline_finish: null,
+  };
+}
+
+/**
+ * Read the whole project in ONE request from the Schedule bootstrap projection
+ * (#3382), or `null` when the caller should walk the full task list instead.
+ *
+ * `null` covers every refusal: a server that predates the route (rolling update:
+ * web rolls before the API) answers 404, as does a project the caller cannot see;
+ * a project past the server's ceiling answers 400 `schedule_too_large`; and any
+ * other failure of an optimization must not fail the Schedule, since the full
+ * walk is the authoritative read. Only a cancelled run is rethrown.
+ */
+export async function fetchScheduleBootstrap(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<ApiTask[] | null> {
+  try {
+    const { data } = await apiClient.get<TaskScheduleBootstrap>('/schedule-tasks/', {
+      params: { project: projectId },
+      signal,
+    });
+    // An envelope that does not account for its own rows is not the whole set, and
+    // a partial set renders a WRONG schedule (see fetchAllPagesParallel).
+    if (!Array.isArray(data?.results) || data.count !== data.results.length) return null;
+    return data.results.map(scheduleRowToApiTask);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return null;
+  }
+}
+
+/**
+ * Task arrays that came from the slim bootstrap rather than the full list. The hook
+ * re-reads the full rows once such an array is on screen; identity (not a flag on
+ * the rows) marks it, so nothing about the projection leaks into the cached `Task`s.
+ */
+const slimBootstraps = new WeakSet<Task[]>();
+
 // Large first-page size requested from the ScheduleFetchPagination override
 // (issue 1519) by the page-number walk, which the dependencies read still uses.
 // The server caps this at max_page_size=500; 200 keeps the first page cheap
@@ -939,13 +1011,21 @@ export function useScheduleTasks(
   const wsState = useWsConnectionStore((s) => s.state);
   const fallbackInterval = fallbackPollInterval(wsState);
 
+  const queryClient = useQueryClient();
   const tasksQuery = useQuery({
     queryKey: ['tasks', resolvedId],
     queryFn: async ({ signal }) => {
+      // First paint (#3382): with nothing cached yet, draw from the slim bootstrap
+      // projection — one request, none of the per-row annotations. The full rows
+      // follow at once (the effect below), and every later read is the full walk,
+      // so the server-computed shape is what the cache settles on: a WebSocket
+      // delta or a drawer read never meets a slim row for longer than that gap.
+      // `enabled: !!resolvedId` guarantees resolvedId is defined here.
+      const firstPaint = queryClient.getQueryData(['tasks', resolvedId]) === undefined;
+      const slim = firstPaint ? await fetchScheduleBootstrap(resolvedId!, signal) : null;
       // Fetch every task — a single default page would silently cap the Gantt
       // at 50. Walk the keyset cursor (#3381) so no page pays an OFFSET.
-      // `enabled: !!resolvedId` guarantees resolvedId is defined here.
-      const allApiTasks = await fetchAllTasksKeyset(resolvedId!, signal);
+      const allApiTasks = slim ?? (await fetchAllTasksKeyset(resolvedId!, signal));
       // Pass all tasks to the engine — _paintTaskAt skips bars for unscheduled
       // tasks (empty start/finish), and _updateProjectRange defaults to today
       // ±30 days when no task has dates yet.
@@ -955,7 +1035,9 @@ export function useScheduleTasks(
       // always sequential and correct — including for tasks created in the UI
       // before wbs_path is assigned, or after indent/outdent operations.
       const wbsCodes = computeWbsCodes(rawTasks);
-      return rawTasks.map((t) => ({ ...t, wbs: wbsCodes.get(t.id) ?? t.wbs }));
+      const mapped = rawTasks.map((t) => ({ ...t, wbs: wbsCodes.get(t.id) ?? t.wbs }));
+      if (slim) slimBootstraps.add(mapped);
+      return mapped;
     },
     enabled,
     // WebSocket invalidations (useProjectWebSocket) handle live updates while
@@ -963,6 +1045,17 @@ export function useScheduleTasks(
     // and at a slow 120 s while live, so a silently degraded socket self-heals.
     refetchInterval: fallbackInterval,
   });
+
+  // Hydrate the slim first paint with the full rows (#3382). The array is taken out
+  // of the set before invalidating so that, with several components reading this
+  // hook, only the first one re-reads — a second invalidate would cancel the first
+  // walk mid-flight and start it over.
+  useEffect(() => {
+    const data = tasksQuery.data;
+    if (!data || !slimBootstraps.has(data)) return;
+    slimBootstraps.delete(data);
+    void queryClient.invalidateQueries({ queryKey: ['tasks', resolvedId], exact: true });
+  }, [tasksQuery.data, queryClient, resolvedId]);
 
   const linksQuery = useQuery({
     queryKey: ['dependencies', resolvedId],

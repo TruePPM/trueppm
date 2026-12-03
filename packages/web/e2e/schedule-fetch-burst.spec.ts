@@ -12,6 +12,11 @@
  *    following the cursor in each `next` link one request at a time, and the
  *    schedule renders only once the last page has landed.
  *
+ * 3. Bootstrap projection (#3382). The first paint is ONE `/schedule-tasks/`
+ *    request carrying every task; the full `/tasks/` rows follow and replace it.
+ *    Every other spec in this tree leaves that route to the catch-all's 404, so
+ *    they exercise the fallback to the full walk — this is the spec that serves it.
+ *
  * The unit guards in `useScheduleTasks.test.ts` assert the same shapes against a
  * mocked `apiClient`, which proves the helpers pace their calls but cannot see
  * what the browser does with them. This spec watches real requests leave a real
@@ -221,5 +226,127 @@ test.describe('Schedule keyset task walk (#3381)', () => {
     expect(requests.every((r) => r.pagination === 'keyset' && r.page === null)).toBe(true);
     // Serial by construction: each request needs the previous page's cursor.
     expect(peak).toBe(1);
+  });
+});
+
+/** A `TaskScheduleRow` (#3382) — the slim bootstrap shape, not the full list row. */
+function makeSlimRow(id: string, wbs: string, name: string) {
+  return {
+    id,
+    short_id: '00000001',
+    short_id_display: 'T-1',
+    name,
+    wbs_path: wbs,
+    status: 'NOT_STARTED',
+    status_source: 'committed',
+    board_lane: '',
+    structure_role: 'work',
+    own_status: null,
+    own_estimate: null,
+    auto_container: false,
+    is_milestone: false,
+    milestone_at_day_end: false,
+    is_subtask: false,
+    is_summary: false,
+    is_phase: false,
+    parent_id: null,
+    duration: 5,
+    remaining_duration: 5,
+    percent_complete: 0,
+    planned_start: '2026-04-01',
+    deadline: null,
+    early_start: '2026-04-01',
+    early_finish: '2026-04-05',
+    scheduled_start: '2026-04-01',
+    late_finish: '2026-04-05',
+    total_float: 0,
+    free_float: 0,
+    is_critical: false,
+    actual_start: null,
+    actual_finish: null,
+    optimistic_duration: null,
+    most_likely_duration: null,
+    pessimistic_duration: null,
+    estimate_status: null,
+    sprint: null,
+    story_points: null,
+    remaining_points: null,
+    type: 'task',
+    governance_class: 'gated',
+    delivery_mode: 'waterfall',
+    executor_kind: 'human',
+    server_version: 1,
+    assignments: [],
+    labels: [],
+  };
+}
+
+test.describe('Schedule bootstrap projection (#3382)', () => {
+  test('paints from one bootstrap request, then reads the full rows', async ({ page }) => {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: FIXTURE_PROJECTS,
+      projectId: FIXTURE_PROJECT_ID,
+      tasks: [],
+    });
+
+    const bootstrapRequests: string[] = [];
+    await page.route('**/api/v1/schedule-tasks/**', async (route) => {
+      bootstrapRequests.push(new URL(route.request().url()).searchParams.get('project') ?? '');
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: 2,
+          next: null,
+          previous: null,
+          results: [
+            makeSlimRow('slim-1', '1', 'Bootstrapped one'),
+            makeSlimRow('slim-2', '2', 'Bootstrapped two'),
+          ],
+        }),
+      });
+    });
+
+    // The full walk is held until the first paint has been asserted, so the rows on
+    // screen at that point can only have come from the bootstrap.
+    let releaseWalk: () => void = () => undefined;
+    const walkGate = new Promise<void>((resolve) => {
+      releaseWalk = resolve;
+    });
+    let walkRequests = 0;
+    await page.route('**/api/v1/tasks/**', async (route) => {
+      const url = new URL(route.request().url());
+      if (!url.pathname.endsWith('/tasks/')) {
+        await route.fallback();
+        return;
+      }
+      walkRequests++;
+      await walkGate;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          next: null,
+          previous: null,
+          results: [
+            { ...makeTask(1, 1), id: 'slim-1', wbs_path: '1', name: 'Bootstrapped one' },
+            { ...makeTask(1, 2), id: 'slim-2', wbs_path: '2', name: 'Hydrated two' },
+          ],
+        }),
+      });
+    });
+
+    await page.goto(BASE_URL);
+
+    await expect(page.getByText('Bootstrapped two')).toBeVisible();
+    expect(bootstrapRequests).toEqual([FIXTURE_PROJECT_ID]);
+
+    // Hydration: the full rows replace the slim ones, and the bootstrap is not re-read.
+    releaseWalk();
+    await expect(page.getByText('Hydrated two')).toBeVisible();
+    expect(walkRequests).toBeGreaterThanOrEqual(1);
+    expect(bootstrapRequests).toHaveLength(1);
   });
 });

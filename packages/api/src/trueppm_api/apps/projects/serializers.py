@@ -15303,3 +15303,154 @@ class ProjectIntegrationsSummarySerializer(serializers.Serializer[dict[str, Any]
 
     webhooks = ProjectIntegrationsWebhooksSectionSerializer(read_only=True)
     api_tokens = ProjectIntegrationsApiTokensSectionSerializer(read_only=True)
+
+
+#: Stored ``Task`` columns the Schedule's first paint reads (#3382). Every one is a
+#: plain column — no annotation, subquery or join — so the projection costs one
+#: indexed scan of the project's rows. The field names and their wire types are the
+#: ones ``TaskSerializer`` already emits, so a row from this projection and a row from
+#: the full list agree on every key they share.
+TASK_SCHEDULE_ROW_COLUMNS: tuple[str, ...] = (
+    "id",
+    "short_id",
+    "name",
+    "wbs_path",
+    "status",
+    "board_lane",
+    "structure_role",
+    "own_status",
+    "own_estimate",
+    "auto_container",
+    "is_milestone",
+    "milestone_at_day_end",
+    "is_subtask",
+    "duration",
+    "percent_complete",
+    "planned_start",
+    "deadline",
+    "early_start",
+    "early_finish",
+    "scheduled_start",
+    "late_finish",
+    "total_float",
+    "free_float",
+    "is_critical",
+    "actual_start",
+    "actual_finish",
+    "optimistic_duration",
+    "most_likely_duration",
+    "pessimistic_duration",
+    "estimate_status",
+    "sprint",
+    "story_points",
+    "remaining_points",
+    "type",
+    "governance_class",
+    "delivery_mode",
+    "executor_kind",
+    "agent_state",
+    "server_version",
+)
+
+
+class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
+    """One task in the Schedule bootstrap projection (#3382).
+
+    The bar-drawing subset of :class:`TaskSerializer`: the stored scheduling
+    columns, the hierarchy facts (``parent_id``, ``is_summary``, ``is_phase``),
+    the rolled-up ``percent_complete`` a summary or milestone shows, and the
+    assignment and label pills the Schedule grid draws beside the bar.
+
+    What it leaves out is the point: every per-row correlated subquery the full
+    list annotates (notes, risks, external links, overallocation, readiness,
+    blockers, baselines, custom fields, sprint scope changes, edit capabilities).
+    A client that needs those reads the full task list or the task detail.
+
+    The hierarchy fields are NOT annotations here. The bootstrap view derives them
+    in one Python pass over the project's ``wbs_path`` set and sets them on each
+    instance (see ``TaskViewSet.schedule_bootstrap``), because the full list's
+    per-row ltree subqueries are the dominant cost of a whole-project read. The
+    values are the same ones those subqueries return: the derivation is a set
+    lookup over the same rows, not a second copy of a rule.
+    """
+
+    is_summary = serializers.BooleanField(read_only=True, default=False)
+    is_phase = serializers.BooleanField(read_only=True, default=False)
+    parent_id = serializers.UUIDField(read_only=True, allow_null=True, default=None)
+    status_source = serializers.SerializerMethodField()
+    remaining_duration = serializers.SerializerMethodField()
+    short_id_display = serializers.SerializerMethodField()
+    assignments = TaskAssignmentSerializer(many=True, read_only=True)
+    labels = TaskLabelChipSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Task
+        fields = [
+            *TASK_SCHEDULE_ROW_COLUMNS,
+            "is_summary",
+            "is_phase",
+            "parent_id",
+            "status_source",
+            "remaining_duration",
+            "short_id_display",
+            "assignments",
+            "labels",
+        ]
+        read_only_fields = fields
+
+    def _full(self) -> TaskSerializer:
+        # The per-field rules below are delegated to TaskSerializer, not restated, so
+        # the two projections cannot drift on a value they share. Built once per
+        # serializer; DRF binds a serializer's fields lazily, so this costs nothing
+        # until a getter runs.
+        full = getattr(self, "_full_serializer", None)
+        if full is None:
+            full = TaskSerializer(context=self.context)
+            self._full_serializer = full
+        return full
+
+    def get_status_source(self, obj: Task) -> str:
+        """'derived' | 'none' | 'committed' — the same rule as the full list (#3531)."""
+        return self._full().get_status_source(obj)
+
+    def get_remaining_duration(self, obj: Task) -> int:
+        """Working days of remaining work (ADR-0752 §2), via the full serializer."""
+        return self._full().get_remaining_duration(obj)
+
+    def get_short_id_display(self, obj: Task) -> str:
+        """Compact in-project reference, e.g. ``T-8`` (#2430), via the full serializer."""
+        return self._full().get_short_id_display(obj)
+
+    def to_representation(self, instance: Task) -> dict[str, Any]:
+        """Apply the full list's rolled-up percent and its agent capability strip.
+
+        ``percent_complete`` on a summary is the leaf rollup and on a milestone the
+        sprint rollup (ADR-0074); the view stashes both as ``_schedule_percent``
+        so this row draws the same progress fill the full list would. The resource
+        strip (#4814) drops ``assignments`` for an agent without Resources read,
+        exactly as ``TaskSerializer.to_representation`` does.
+        """
+        data = super().to_representation(instance)
+        percent = getattr(instance, "_schedule_percent", None)
+        if percent is not None:
+            data["percent_complete"] = percent
+        from trueppm_api.apps.projects.agent_scope import strip_resource_task_fields
+
+        return strip_resource_task_fields(data, self.context.get("request"))
+
+
+class TaskScheduleBootstrapSerializer(serializers.Serializer[Any]):
+    """Envelope of ``GET /api/v1/schedule-tasks/`` (#3382).
+
+    ``results`` is every live task in the project, unpaginated, in the same
+    order the full task list returns (numeric WBS order, then name). It is the
+    standard page-number envelope with ``next`` and ``previous`` always null — the
+    whole project is one page — so a client's one pagination helper reads it
+    unchanged. ``count`` is ``len(results)``, which lets a client check it holds the
+    whole set.
+    """
+
+    count = serializers.IntegerField()
+    next = serializers.CharField(allow_null=True)
+    previous = serializers.CharField(allow_null=True)
+    results = TaskScheduleRowSerializer(many=True)
