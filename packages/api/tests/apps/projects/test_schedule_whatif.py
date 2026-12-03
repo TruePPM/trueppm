@@ -425,7 +425,7 @@ def test_p95_latency(client: APIClient, viewer: Any, cal: Calendar, mode: str) -
     """Measured, not asserted tightly: prints p95 for a chain with 50 moves.
 
     ``WHATIF_PERF_TASKS`` sizes the chain (default 300, to keep the suite quick); the
-    MR records the figure at the 1,000-task recompute ceiling.
+    MR records the figure at the 800-task recompute ceiling.
     """
     size = int(os.environ.get("WHATIF_PERF_TASKS", "300"))
     project = _project(cal, viewer)

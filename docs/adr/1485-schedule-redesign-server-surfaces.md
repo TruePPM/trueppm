@@ -5,6 +5,8 @@ Accepted (2026-11-24)
 
 > **Amendment (2026-11-24, #2563):** D1's accept authority is the existing ADR-0102 gate, `assert_scope_gate_for_project`: project role Admin or above **or** the Scrum Master / Product Owner facet on the project's default team (#1140). "Admin+" elsewhere in this ADR means that gate. Tokens hold no authority under either arm.
 
+> **Amendment (2026-12-02, #5128):** D2's `recompute` runs CPM on the whole committed network rather than the downstream subgraph of the moves, and its ceiling ships at 800 tasks rather than 1,000. See the dated note under D2 for why and for the measured p95 figures.
+
 > **Implementation status (2026-11-24, #5125):** design only. **No endpoint, model, field, or webhook event described here exists yet**: verified 2026-11-24 against `packages/api/src/trueppm_api/apps/scheduling/views.py` (only the Monte Carlo what-if exists), `apps/projects/models.py` (`SprintScopeChange` covers injection only, and `Sprint` has no owner field), and `apps/projects/people_load_views.py`. One D1 decision **reverses current behavior**: today an `api:full` token *can* accept and reject scope changes. `scope-changes/<pk>/accept|reject/` and `sprints/<pk>/scope-changes/accept|reject/` are on the pinned token write surface (`packages/api/tests/apps/access/token_write_surface.txt` lines 276–277, 294–295), and `SprintScopeChangeViewSet` has no token refusal.
 
 ## Context
@@ -66,6 +68,11 @@ Common rules:
 - **Cache:** results are cached in Valkey for 60 s under (project schedule version, caller visibility class, sorted moves hash).
 - **Scopes:** allowed for `mcp:read` (it is a safe read despite the POST verb) and `api:full`. An MCP tool `get_schedule_whatif` wraps it. Published as `x-experimental` (D7).
 - **Provenance:** every response carries the `_provenance` envelope (engine version, inputs, `as_of`).
+
+*Amended 2026-12-02 (#5128 implementation):* two departures from the text above, recorded rather than rewritten.
+
+- **Recompute runs CPM on the whole committed network, not the downstream subgraph of the moves.** Which tasks join or leave the critical path depends on the project finish, and any branch of the network can set it, so a pass over the moves' downstream subgraph cannot answer `critical_path.joins/leaves`. Both passes (current and moved) run over every committed task; the ceiling bounds the cost instead.
+- **The ceiling ships at 800 tasks, not 1,000.** Measured against the 300 ms p95 budget (50 moves, 20 runs, a dependency chain): recompute p95 was 333 ms at 1,000 tasks and 266 ms at 800; evaluate p95 was 173 ms at 800. The default for `TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS` is 800.
 
 ### D3. New reads
 
