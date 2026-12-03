@@ -221,7 +221,8 @@ class ScheduleWhatIfView(McpReadableViewMixin, APIView):
             whatif.Move(str(m["task_id"]), m["start"], m["finish"])
             for m in body.validated_data["moves"]
         ]
-        key = whatif.cache_key(request, project, mode, moves)
+        access = whatif.caller_access(request, project)
+        key = whatif.cache_key(request, project, mode, moves, access)
         cached = cache.get(key)
         if cached is not None:
             return Response(cached, status=status.HTTP_200_OK)
@@ -230,7 +231,7 @@ class ScheduleWhatIfView(McpReadableViewMixin, APIView):
         from trueppm_api.apps.scheduling.answer_stamp import stamp_answer
 
         try:
-            verdict, engine_inputs = whatif.compute_verdict(request, project, mode, moves)
+            verdict, engine_inputs = whatif.compute_verdict(project, mode, moves, access)
         except (whatif.WhatIfInputError, CyclicDependencyError) as exc:
             # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)

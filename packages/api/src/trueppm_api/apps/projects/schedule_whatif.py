@@ -29,7 +29,7 @@ from datetime import date
 from typing import Any, cast
 
 from django.conf import settings
-from django.db.models import Count, Max
+from django.db import connection
 
 #: Most proposed task dates one call may carry (ADR-1485 D2).
 MAX_MOVES = 500
@@ -136,8 +136,50 @@ def _load_scope(request: Any, project: Any) -> tuple[str, list[str]]:
     return "count_only", [str(project.pk)]
 
 
+def _accept_authority(request: Any, project: Any) -> bool:
+    """Whether a slip this caller commits applies directly (with a reason).
+
+    The guard's own gate (:func:`services.assert_scope_gate_for_project`): Admin and
+    above, or the Scrum Master or Product Owner facet on the project's default team.
+    Never for an API token, which only ever files a pending request.
+    """
+    from .services import ScopeAcceptForbidden, _is_token_request, assert_scope_gate_for_project
+
+    if _is_token_request(request):
+        return False
+    try:
+        assert_scope_gate_for_project(project.pk, request.user)
+    except ScopeAcceptForbidden:
+        return False
+    return True
+
+
+@dataclasses.dataclass(frozen=True)
+class CallerAccess:
+    """What the verdict reveals to, and decides for, this caller.
+
+    Resolved once per request: the view keys the cache on it and the verdict is
+    computed from the same value, so a hit costs no second resolution and a key can
+    never describe access the computed verdict did not use.
+    """
+
+    visibility: str
+    scope: tuple[str, ...]
+    accept_authority: bool
+
+    def digest(self) -> str:
+        raw = f"{self.visibility}:{','.join(self.scope)}:{int(self.accept_authority)}"
+        return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def caller_access(request: Any, project: Any) -> CallerAccess:
+    """The caller's people-load visibility and scope, and their accept authority."""
+    visibility, scope = _load_scope(request, project)
+    return CallerAccess(visibility, tuple(scope), _accept_authority(request, project))
+
+
 def people_load(
-    request: Any, project: Any, tasks: dict[str, Any], moves: Sequence[Move]
+    project: Any, tasks: dict[str, Any], moves: Sequence[Move], access: CallerAccess
 ) -> dict[str, Any]:
     """Weekly load of the moved tasks' resources with the moves applied.
 
@@ -150,7 +192,7 @@ def people_load(
 
     from .utilization import compute_people_load
 
-    visibility, scope = _load_scope(request, project)
+    visibility, scope = access.visibility, list(access.scope)
     resource_ids = {
         str(r)
         for r in TaskResource.objects.active()
@@ -207,12 +249,11 @@ def people_load(
 
 
 def sprint_commitment(
-    request: Any,
-    project: Any,
     tasks: dict[str, Any],
     moves: Sequence[Move],
     calendar: Any,
     durations: dict[str, int | None],
+    access: CallerAccess,
 ) -> dict[str, Any]:
     """Committed tasks the moves would finish past their active sprint's end (D1's test).
 
@@ -221,12 +262,7 @@ def sprint_commitment(
     ``accept_authority`` says whether the commit would apply directly (with a reason)
     or become a pending request: never for an API token, as the guard decides.
     """
-    from .services import (
-        ScopeAcceptForbidden,
-        _is_token_request,
-        assert_scope_gate_for_project,
-        detect_commitment_slip,
-    )
+    from .services import detect_commitment_slip
 
     slips = []
     for move in moves:
@@ -248,14 +284,7 @@ def sprint_commitment(
                 "proposed_finish": proposal["proposed_finish"],
             }
         )
-    authority = False
-    if slips and not _is_token_request(request):
-        try:
-            assert_scope_gate_for_project(project.pk, request.user)
-            authority = True
-        except ScopeAcceptForbidden:
-            authority = False
-    return {"slips": slips, "accept_authority": authority}
+    return {"slips": slips, "accept_authority": bool(slips) and access.accept_authority}
 
 
 def constraints_added(tasks: dict[str, Any], moves: Sequence[Move]) -> list[dict[str, Any]]:
@@ -430,76 +459,119 @@ def classify(
 
 
 def cache_version(project: Any) -> str:
-    """The project inputs a verdict reads, as one comparable string.
+    """Every stored input a verdict reads, as one comparable string, in ONE query.
 
-    Task and dependency write high-water marks (the CPM network and the moved tasks'
-    spans), sprint high-water mark (the slip test reads sprint dates and state), and a
-    digest of this project's bookings: ``TaskResource`` carries no version column, and
-    a units change keeps the row count, so the rows themselves are hashed. Bookings on
-    the caller's other projects are not covered; the 60 s lifetime bounds those.
+    Covered: the project row itself (``server_version`` plus the scheduling fields
+    read directly, so a queryset ``update()`` that skips the version bump still
+    counts: start date, status date, estimation mode, base calendar, program); task,
+    dependency and sprint high-water marks with row counts (a sprint date edit bumps
+    its ``server_version``, a new or hard-deleted row moves the count); the program's
+    version and calendar and the workspace calendar and override policy (the base
+    calendar's inheritance chain, ADR-0441); this project's calendar layers; and every
+    calendar and calendar exception in the install. Calendar rows are few and shared,
+    so the whole table is marked: an edit to any calendar, including one an extension
+    resolver applies, expires the key, at the cost of also expiring unrelated keys.
+    ``TaskResource`` and ``CalendarException`` carry no version column, and a units
+    or date change keeps the row count, so their rows are digested in SQL
+    (``md5(string_agg(... ORDER BY id))``) rather than fetched.
+
+    Not covered: bookings on the caller's other projects, which the people-load
+    scope reads; the 60 s lifetime bounds those.
     """
     from trueppm_api.apps.resources.models import TaskResource
+    from trueppm_api.apps.workspace.models import Workspace
 
-    from .models import Dependency, Sprint, Task
-
-    task_mark = Task.objects.filter(project=project).aggregate(
-        m=Max("server_version"), n=Count("id")
-    )
-    dep_mark = Dependency.objects.filter(predecessor__project=project).aggregate(
-        m=Max("server_version"), n=Count("id")
-    )
-    sprint_mark = Sprint.objects.filter(project=project).aggregate(
-        m=Max("server_version"), n=Count("id")
-    )
-    bookings = TaskResource.objects.filter(task__project=project).order_by("id")
-    booking_digest = hashlib.sha256(
-        json.dumps(
-            [
-                [str(i), str(r), str(u)]
-                for i, r, u in bookings.values_list("id", "resource_id", "units")
-            ]
-        ).encode()
-    ).hexdigest()[:16]
-    return (
-        f"{task_mark['m']}.{task_mark['n']}.{dep_mark['m']}.{dep_mark['n']}"
-        f".{sprint_mark['m']}.{sprint_mark['n']}.{booking_digest}"
+    from .models import (
+        Calendar,
+        CalendarException,
+        Dependency,
+        Program,
+        Project,
+        ProjectCalendarLayer,
+        Sprint,
+        Task,
     )
 
+    t = {
+        "project": Project._meta.db_table,
+        "task": Task._meta.db_table,
+        "dep": Dependency._meta.db_table,
+        "sprint": Sprint._meta.db_table,
+        "booking": TaskResource._meta.db_table,
+        "layer": ProjectCalendarLayer._meta.db_table,
+        "calendar": Calendar._meta.db_table,
+        "exception": CalendarException._meta.db_table,
+        "program": Program._meta.db_table,
+        "workspace": Workspace._meta.db_table,
+    }
+    mark = "concat_ws('.', coalesce(max({a}server_version), 0), count(*))"
+    digest = "concat_ws('.', count(*), md5(coalesce(string_agg({row}, ',' ORDER BY {a}id), '')))"
+    # Table names come from model metadata, never from the request; every value is
+    # a bound parameter.
+    sql = (
+        "SELECT "  # nosec B608 - table names from model metadata, values bound
+        f"(SELECT concat_ws('.', server_version, start_date, status_date, estimation_mode, "
+        f"calendar_id, program_id) FROM {t['project']} WHERE id = %(p)s), "
+        f"(SELECT {mark.format(a='')} FROM {t['task']} WHERE project_id = %(p)s), "
+        f"(SELECT {mark.format(a='d.')} FROM {t['dep']} d JOIN {t['task']} x "
+        "ON x.id = d.predecessor_id WHERE x.project_id = %(p)s), "
+        f"(SELECT {mark.format(a='')} FROM {t['sprint']} WHERE project_id = %(p)s), "
+        f"(SELECT {digest.format(row=_BOOKING_ROW, a='b.')} FROM {t['booking']} b "
+        f"JOIN {t['task']} x ON x.id = b.task_id WHERE x.project_id = %(p)s), "
+        f"(SELECT {mark.format(a='')} FROM {t['layer']} WHERE project_id = %(p)s), "
+        f"(SELECT concat_ws('.', pr.server_version, pr.calendar_id) FROM {t['program']} pr "
+        f"JOIN {t['project']} pj ON pj.program_id = pr.id WHERE pj.id = %(p)s), "
+        f"(SELECT string_agg(concat_ws('.', calendar_id, calendar_override_policy), ',') "
+        f"FROM {t['workspace']}), "
+        f"(SELECT {mark.format(a='')} FROM {t['calendar']}), "
+        f"(SELECT {digest.format(row=_EXCEPTION_ROW, a='')} FROM {t['exception']})"
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(sql, {"p": project.pk})  # nosemgrep
+        row = cursor.fetchone()
+    return hashlib.sha256("|".join(str(v) for v in row).encode()).hexdigest()[:24]
 
-def cache_key(request: Any, project: Any, mode: str, moves: Sequence[Move]) -> str:
+
+_BOOKING_ROW = "b.id::text || ':' || b.resource_id::text || ':' || b.units::text"
+_EXCEPTION_ROW = (
+    "id::text || ':' || calendar_id::text || ':' || exc_start::text || ':' || exc_end::text"
+)
+
+
+def cache_key(
+    request: Any,
+    project: Any,
+    mode: str,
+    moves: Sequence[Move],
+    access: CallerAccess,
+) -> str:
     """``(project inputs version, caller, caller's access, mode, sorted moves hash)``.
 
     Keyed per caller rather than per visibility class: the people-load scope is the
     caller's own project set and the accept authority is theirs, so two callers in
-    one class can still differ. The caller's role here and their resolved people-load
-    visibility and scope are in the key too, so a demotion or a revoked ``capacity``
-    signal takes effect on the next call rather than after the 60 s lifetime: a
-    caller who lost access is never served a cached ``full`` verdict.
+    one class can still differ. ``access`` (the resolved people-load visibility and
+    scope, and the accept authority) is in the key too, so a demotion, a lost Scrum
+    Master or Product Owner facet, or a revoked ``capacity`` signal takes effect on
+    the next call rather than after the 60 s lifetime: a caller who lost access is
+    never served a cached ``full`` verdict. The role ordinal itself is not keyed: it
+    reaches the verdict only through those three values.
     """
-    from trueppm_api.apps.access.models import ProjectMembership
-
     from .services import _is_token_request
 
     body = json.dumps(sorted((m.task_id, m.start.isoformat(), m.finish.isoformat()) for m in moves))
     digest = hashlib.sha256(body.encode()).hexdigest()
     who = f"{request.user.pk}:{'t' if _is_token_request(request) else 's'}"
-    role = (
-        ProjectMembership.objects.filter(
-            project=project, user_id=cast("int", request.user.pk), is_deleted=False
-        )
-        .values_list("role", flat=True)
-        .first()
-    )
-    visibility, scope = _load_scope(request, project)
-    access = hashlib.sha256(f"{role}:{visibility}:{','.join(scope)}".encode()).hexdigest()[:16]
     version = cache_version(project)
-    return f"schedule-whatif:v2:{project.pk}:{version}:{who}:{access}:{mode}:{digest}"
+    return f"schedule-whatif:v3:{project.pk}:{version}:{who}:{access.digest()}:{mode}:{digest}"
 
 
 def compute_verdict(
-    request: Any, project: Any, mode: str, moves: Sequence[Move]
+    project: Any, mode: str, moves: Sequence[Move], access: CallerAccess
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """``(verdict, engine_inputs)``; the verdict is ``None`` above the recompute ceiling."""
+    """``(verdict, engine_inputs)``; the verdict is ``None`` above the recompute ceiling.
+
+    ``access`` is the value the cache key was built from (:func:`caller_access`).
+    """
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
 
     from .baseline_variance import _memoized_count
@@ -524,8 +596,8 @@ def compute_verdict(
         )
     else:
         cp_change = _evaluate_critical_path_change(tasks, moves, count)
-    load = people_load(request, project, tasks, moves)
-    commitment = sprint_commitment(request, project, tasks, moves, calendar, durations)
+    load = people_load(project, tasks, moves, access)
+    commitment = sprint_commitment(tasks, moves, calendar, durations, access)
     commit_mode, reasons = classify(
         critical_path_change=cp_change, load=load, commitment=commitment
     )

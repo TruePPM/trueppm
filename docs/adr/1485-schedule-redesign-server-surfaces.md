@@ -69,10 +69,11 @@ Common rules:
 - **Scopes:** allowed for `mcp:read` (it is a safe read despite the POST verb) and `api:full`. An MCP tool `get_schedule_whatif` wraps it. Published as `x-experimental` (D7).
 - **Provenance:** every response carries the `_provenance` envelope (engine version, inputs, `as_of`).
 
-*Amended 2026-12-02 (#5128 implementation):* two departures from the text above, recorded rather than rewritten.
+*Amended 2026-12-02 (#5128 implementation):* three departures from the text above, recorded rather than rewritten.
 
 - **Recompute runs CPM on the whole committed network, not the downstream subgraph of the moves.** Which tasks join or leave the critical path depends on the project finish, and any branch of the network can set it, so a pass over the moves' downstream subgraph cannot answer `critical_path.joins/leaves`. Both passes (current and moved) run over every committed task; the ceiling bounds the cost instead.
 - **The ceiling ships at 800 tasks, not 1,000.** Measured against the 300 ms p95 budget (50 moves, 20 runs, a dependency chain): recompute p95 was 333 ms at 1,000 tasks and 266 ms at 800; evaluate p95 was 173 ms at 800. The default for `TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS` is 800.
+- **The cache is keyed per caller and per resolved access, not per visibility class.** The people-load scope is the caller's own project set and the accept authority is theirs, so two callers in one class can still differ. The key carries the caller, a digest of their people-load visibility and scope and their accept authority (role or Scrum Master / Product Owner facet), the mode, the sorted moves hash, and a project inputs version read in one query: the project row's scheduling fields and version, task, dependency and sprint high-water marks and counts, an in-SQL digest of the project's bookings, the program's and the workspace's calendar choice, the project's calendar layers, and every calendar and calendar exception. Bookings on the caller's other projects are not in it; the 60 s lifetime bounds those.
 
 ### D3. New reads
 

@@ -37,6 +37,7 @@ from trueppm_api.apps.projects.models import (
     SCOPE_MCP_READ,
     ApiToken,
     Calendar,
+    CalendarException,
     Dependency,
     Project,
     Sprint,
@@ -46,11 +47,40 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.projects.schedule_whatif import cache_version as whatif_cache_version
 from trueppm_api.apps.projects.utilization import aggregate_utilization_weekly
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
+from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
+from trueppm_api.apps.workspace.models import Workspace
 
 User = get_user_model()
 
 MONDAY = date(2026, 3, 2)
 NEXT_MONDAY = MONDAY + timedelta(days=7)
+
+
+#: Most queries a what-if cache hit may cost (see the hit query-count test).
+HIT_QUERY_BOUND = 12
+
+
+def _active_sprint(project: Project) -> Sprint:
+    return Sprint.objects.create(
+        project=project,
+        name="S1",
+        start_date=MONDAY,
+        finish_date=MONDAY + timedelta(days=4),
+        state=SprintState.ACTIVE,
+    )
+
+
+def _sprint_task(project: Project, sprint: Sprint) -> Task:
+    return Task.objects.create(
+        project=project,
+        name="Committed",
+        duration=3,
+        early_start=MONDAY,
+        early_finish=MONDAY + timedelta(days=2),
+        sprint=sprint,
+        planned_start=MONDAY,
+        total_float=10,
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -395,6 +425,27 @@ class TestCachePerCaller:
         assert "over_allocation" in after["review_reasons"]
 
     def test_a_sprint_date_change_is_seen_inside_the_cache_lifetime(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        # Same sprint, same count: only its ``server_version`` moves, so this pins the
+        # high-water mark half of the version, not the row count.
+        project = _project(cal, viewer, role=Role.OWNER)
+        owner = APIClient()
+        owner.force_authenticate(user=viewer)
+        sprint = _active_sprint(project)
+        task = _sprint_task(project, sprint)
+        moves = [_move(task, MONDAY + timedelta(days=3), NEXT_MONDAY)]
+        before = _post(owner, project, moves).json()["verdict"]
+
+        sprint.finish_date = NEXT_MONDAY + timedelta(days=4)
+        sprint.save()
+        after = _post(owner, project, moves).json()["verdict"]
+
+        assert before["review_reasons"] == ["commitment_slip"]
+        assert after["review_reasons"] == []
+        assert after["sprint_commitment"]["slips"] == []
+
+    def test_a_new_sprint_is_seen_inside_the_cache_lifetime(
         self, client: APIClient, viewer: Any, cal: Calendar
     ) -> None:
         project = _project(cal, viewer)
@@ -408,6 +459,92 @@ class TestCachePerCaller:
         )
 
         assert whatif_cache_version(project) != version_before
+
+    def test_project_scheduling_fields_are_in_the_version(self, viewer: Any, cal: Calendar) -> None:
+        # ``update()`` skips the ``server_version`` bump, so the fields themselves count.
+        project = _project(cal, viewer)
+        version = whatif_cache_version(project)
+        for change in (
+            {"status_date": MONDAY},
+            {"start_date": NEXT_MONDAY},
+            {"estimation_mode": "suggest_approve"},
+            {"calendar": Calendar.objects.create(name="Alt", working_days=63)},
+        ):
+            Project.objects.filter(pk=project.pk).update(**change)
+            changed = whatif_cache_version(project)
+            assert changed != version, change
+            version = changed
+
+    def test_calendar_and_exception_edits_are_in_the_version(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        project = _project(cal, viewer)
+        version = whatif_cache_version(project)
+
+        holiday = CalendarException.objects.create(
+            calendar=cal, exc_start=NEXT_MONDAY, exc_end=NEXT_MONDAY
+        )
+        added = whatif_cache_version(project)
+        # Same row count, different dates: the digest, not the count, must move.
+        CalendarException.objects.filter(pk=holiday.pk).update(
+            exc_start=NEXT_MONDAY + timedelta(days=1), exc_end=NEXT_MONDAY + timedelta(days=1)
+        )
+        moved = whatif_cache_version(project)
+        cal.working_days = 63
+        cal.save()
+        mask = whatif_cache_version(project)
+
+        assert len({version, added, moved, mask}) == 4
+
+    def test_a_lost_product_owner_facet_is_seen_inside_the_cache_lifetime(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        project = _project(cal, viewer, role=Role.MEMBER)
+        team = Team.objects.create(
+            project=project, is_default=True, name="Default", short_id="T01", server_version=1
+        )
+        facet = TeamMembership.objects.create(
+            team=team, user=viewer, role=TeamRole.MEMBER, is_product_owner=True
+        )
+        member = APIClient()
+        member.force_authenticate(user=viewer)
+        sprint = _active_sprint(project)
+        task = _sprint_task(project, sprint)
+        moves = [_move(task, MONDAY + timedelta(days=3), NEXT_MONDAY)]
+        before = _post(member, project, moves).json()["verdict"]["sprint_commitment"]
+
+        facet.is_product_owner = False
+        facet.save()
+        after = _post(member, project, moves).json()["verdict"]["sprint_commitment"]
+
+        assert before["accept_authority"] is True
+        assert after["accept_authority"] is False
+
+    def test_a_cache_hit_costs_a_bounded_number_of_queries(
+        self, client: APIClient, viewer: Any, cal: Calendar, django_assert_max_num_queries: Any
+    ) -> None:
+        # Bound, as measured: the request's SAVEPOINT/RELEASE pair, four reads the
+        # permission classes and the project fetch make, the people-load scope
+        # (memberships, then the ``capacity`` signal policy), the accept-authority gate
+        # (role, then the facet because a Scheduler is below Admin) and ONE version
+        # query: 12. Bookings are digested in SQL, so it does not grow with them; a
+        # miss adds the verdict's own reads on top and repeats none of these.
+        project = _project(cal, viewer)
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+        moved = _task(project, MONDAY, MONDAY + timedelta(days=4))
+        for i in range(30):
+            other = _task(project, MONDAY, MONDAY + timedelta(days=4), name=f"O{i}")
+            TaskResource.objects.create(task=other, resource=alice, units="0.1")
+        moves = [_move(moved, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))]
+        # The first verdict creates the workspace singleton (``Workspace.load``), which
+        # the version reads; a live install already has it, so warm up past that.
+        Workspace.load()
+        _post(client, project, moves)
+
+        with django_assert_max_num_queries(HIT_QUERY_BOUND):
+            hit = _post(client, project, moves)
+
+        assert hit.status_code == 200
 
 
 @pytest.mark.django_db

@@ -1455,7 +1455,7 @@ MC_SIMULATION_CAP: int | None = _optional_cap("TRUEPPM_MC_SIMULATION_CAP", 1_000
 # instead of running CPM twice inside a live-preview request. ``evaluate`` runs no CPM
 # and has no ceiling. The ADR's initial 1,000 was measured against its 300 ms p95
 # budget before shipping (#5128): a 50-move recompute read p95 333 ms at 1,000 tasks
-# and 280 ms at 800, so the default is 800. Raise it on faster hardware.
+# and 266 ms at 800, so the default is 800. Raise it on faster hardware.
 WHATIF_RECOMPUTE_MAX_TASKS: int = env.int("TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS", default=800)
 # Raised 500 -> 5000 (#823): the OSS scaling story is "10k tasks", but the MC
 # endpoint refused any project over 500 tasks, so Monte Carlo was
