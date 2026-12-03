@@ -89,7 +89,9 @@ The Sentinel wiring is unit-tested — the right topology, database, and credent
 reach every one of TruePPM's Valkey consumers — but it has **not been verified
 against a live Sentinel quorum with a real failover**. TruePPM's bundled
 development stack is a single-node Valkey, so there is no continuous end-to-end
-test of promotion behavior.
+test of promotion behavior. An advisory `helm:valkey-failover` drill (#3404) kills
+the primary on a kind cluster and checks recovery, but it has not yet run green, so
+it does not change this status.
 
 Treat it as experimental: **validate a full failover in a staging environment that
 mirrors your production topology before you depend on it**, and prefer a

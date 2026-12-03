@@ -733,8 +733,11 @@ Remove `env.DATABASE_URL` from your values: in this mode the chart refuses it.
   (`postgresql.operator.networkPolicy.operatorNamespace`, default `cnpg-system`) on
   8000. Egress is not restricted.
 - **Connection pooling.** The chart's own PgBouncer (`pgbouncer.enabled`) is refused in
-  this mode: it takes a fixed upstream host and would not follow a failover. Use
-  CloudNativePG's `Pooler` resource if you need pooling.
+  this mode: it takes a fixed upstream host and would not follow a failover. Pooling is
+  not supported in this mode in 0.5: the chart builds `DATABASE_URL` from the operator's
+  app Secret, refuses an `env.DATABASE_URL` override, and its NetworkPolicy admits only the
+  operator's pods and the chart's own clients, so a CloudNativePG `Pooler` cannot be wired
+  in. Tracked in #5245.
 - **Backups.** See [Backup & Restore](/administration/backup-restore/#point-in-time-recovery-in-the-operator-mode).
 
 Other operators (Crunchy PGO, Zalando, StackGres) are supported the same way as a
