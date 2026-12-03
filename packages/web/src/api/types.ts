@@ -1532,3 +1532,37 @@ export interface WorkspaceOnboarding {
   /** Set once on the first completion and never overwritten. */
   completed_at: string | null;
 }
+
+/** One PENDING commitment change waiting on the caller (`GET /me/commitment-requests/`, ADR-1485 D8). */
+export interface MyCommitmentRequest {
+  id: string;
+  kind: 'injection' | 'slip';
+  batch_id: string | null;
+  task_id: string | null;
+  task_name: string;
+  requested_by: number | null;
+  requested_by_name: string | null;
+  requested_at: string;
+  age_seconds: number;
+  proposed_start: string | null;
+  proposed_finish: string | null;
+  reason: string;
+  project_id: string;
+  project_name: string;
+  sprint_id: string;
+  sprint_name: string;
+  sprint_finish_date: string | null;
+}
+
+/** `GET /me/commitment-requests/`: exact counts, the oldest age, and a bounded list. */
+export interface MyCommitmentRequests {
+  pending_count: number;
+  slip_count: number;
+  injection_count: number;
+  oldest_requested_at: string | null;
+  oldest_age_seconds: number | null;
+  /** Oldest first, at most 50; `truncated` when the counts exceed it. */
+  requests: MyCommitmentRequest[];
+  truncated: boolean;
+  as_of: string;
+}

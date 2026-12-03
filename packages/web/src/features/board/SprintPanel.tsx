@@ -14,6 +14,7 @@ import { VelocityForecastLine } from '@/features/sprints/VelocityForecastLine';
 import { SprintForecastChips } from '@/features/sprints/SprintForecastChips';
 import { PromoteMilestoneDialog } from '@/features/sprints/PromoteMilestoneDialog';
 import { SprintScopeBadge } from '@/features/sprints/SprintScopeBadge';
+import { SprintSlipRequests } from '@/features/sprints/SprintSlipRequests';
 import { wipState } from '@/features/board/wip';
 import { useActiveSprint, useProjectVelocity, useSprintMutations } from '@/hooks/useSprints';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
@@ -380,6 +381,13 @@ function Header({
             {oldestRequestCaption(sprint.oldest_pending_request_at)}
           </p>
         )}
+        {/* ADR-1485 D8 (#5250): pending date slips, which pending_count never
+            counts, with in-place Accept / Decline for whoever may decide them. */}
+        <SprintSlipRequests
+          projectId={projectId}
+          sprintId={sprint.id}
+          slipCount={sprint.pending_slip_count ?? 0}
+        />
         {/* #543: visible audit badge when tasks were injected after activation —
             opens the team-readable scope-change drawer (who/when/what/points). */}
         <SprintScopeBadge sprintId={sprint.id} projectId={projectId} />

@@ -50,6 +50,7 @@ import { MyWorkEmptyState } from './MyWorkEmptyState';
 import { MyWorkRetroSection } from './MyWorkRetroSection';
 import { MyWorkFocusCards } from './MyWorkFocusCards';
 import { MyWorkSideColumn } from './MyWorkSideColumn';
+import { MyCommitmentRequestsPanel } from './MyCommitmentRequestsPanel';
 import { MyProjectsHealthSummary } from './MyProjectsHealthSummary';
 import { LandingPrimaryUsePrompt } from './LandingPrimaryUsePrompt';
 import { LandingContextHint } from './LandingContextHint';
@@ -299,6 +300,10 @@ export function MyWorkPage() {
           fire?" above the fold. Self-hides with <2 projects, so it sits above the
           task-state branch — a PM with no assigned tasks still gets the signal. */}
       <MyProjectsHealthSummary />
+
+      {/* ADR-1485 D8 (#5250): commitment changes waiting on this person's decision,
+          with the oldest one's age. Self-hides when nothing waits. */}
+      <MyCommitmentRequestsPanel />
 
       {snapshotSavedAt !== null && (
         <p
