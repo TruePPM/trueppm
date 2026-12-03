@@ -49,6 +49,7 @@ import {
   localTodayIso,
   mondayOf,
   rowsToCopy,
+  rowKeyOf,
   submissionStatus,
   weekDays,
   weekTotalMinutes,
@@ -130,8 +131,8 @@ export function TimesheetPage() {
       myWorkTaskMeta,
     );
     const base = buildWeekRows(data?.results ?? [], open);
-    const present = new Set(base.filter((r) => !isNonProjectRow(r)).map((r) => r.taskId));
-    const extras = extraTasks.filter((t) => !present.has(t.taskId)).map(emptyRow);
+    const present = new Set(base.map(rowKeyOf));
+    const extras = extraTasks.filter((t) => !present.has(rowKeyOf(t))).map(emptyRow);
     return [...base, ...extras];
   }, [data, assignments.data, extraTasks, monday, today]);
 
@@ -224,7 +225,7 @@ export function TimesheetPage() {
     setCopyNote('');
     try {
       const prev = await fetchWeek(addDaysIso(monday, -7));
-      const toAdd = rowsToCopy(prev.results, existingTaskIds);
+      const toAdd = rowsToCopy(prev.results, new Set(rows.map(rowKeyOf)));
       if (toAdd.length === 0) {
         setCopyNote(
           prev.results.length === 0
@@ -233,7 +234,7 @@ export function TimesheetPage() {
         );
         return;
       }
-      setExtraTasks((cur) => [...cur, ...toAdd.filter((t) => !cur.some((c) => c.taskId === t.taskId))]);
+      setExtraTasks((cur) => [...cur, ...toAdd.filter((t) => !cur.some((c) => rowKeyOf(c) === rowKeyOf(t)))]);
       setCopyNote(`Added ${toAdd.length} ${toAdd.length === 1 ? 'row' : 'rows'} from last week, with no hours.`);
     } catch {
       toast.error('Could not load last week. Please try again.');
@@ -290,7 +291,7 @@ export function TimesheetPage() {
         ? 'Nothing is assigned to you to fill from.'
         : `Added ${toAdd.length} ${toAdd.length === 1 ? 'row' : 'rows'} from your assignments, with no hours.`,
     );
-    setExtraTasks((cur) => [...cur, ...toAdd.filter((t) => !cur.some((c) => c.taskId === t.taskId))]);
+    setExtraTasks((cur) => [...cur, ...toAdd.filter((t) => !cur.some((c) => rowKeyOf(c) === rowKeyOf(t)))]);
   }
 
   function handleAddTask(meta: CellTaskMeta) {

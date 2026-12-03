@@ -43,7 +43,7 @@ interface TimesheetGridProps {
   submitted: boolean;
   /** The week is approved: read-only with no withdraw (ADR-1495 §3). */
   approved?: boolean;
-  /** Server validation reason per `${taskId}|${date}` cell whose last save was rejected (#1945). */
+  /** Server validation reason per cell, keyed by `cellKeyOf`, whose last save was rejected (#1945). */
   cellErrors: Record<string, string>;
   onCellSave: (row: TimesheetRow, date: string, minutes: number) => void;
   onAddTask: (meta: CellTaskMeta) => void;

@@ -328,15 +328,15 @@ export function computeTotals(results: WeeklyEntry[], todayIso: string): WeeklyT
 
 /**
  * Row structure to seed from a previous week (#1950): one {@link RowTaskMeta} per task in
- * `prevEntries` that is not already a row (`presentTaskIds`), in first-appearance order.
+ * `prevEntries` whose {@link rowKeyOf} is not already a row (`presentRowKeys`), in first-appearance order.
  *
  * Deliberately returns labels only — never minutes. Copying last week's hours would
  * manufacture plausible-looking actuals nobody logged; a seeded row is a row of zeros the
  * contributor then fills, so the numbers stay their own.
  */
-export function rowsToCopy(prevEntries: WeeklyEntry[], presentTaskIds: Set<string>): RowTaskMeta[] {
+export function rowsToCopy(prevEntries: WeeklyEntry[], presentRowKeys: Set<string>): RowTaskMeta[] {
   return buildRows(prevEntries)
-    .filter((r) => !presentTaskIds.has(r.taskId))
+    .filter((r) => !presentRowKeys.has(rowKeyOf(r)))
     .map(({ cells: _cells, ...meta }) => meta);
 }
 

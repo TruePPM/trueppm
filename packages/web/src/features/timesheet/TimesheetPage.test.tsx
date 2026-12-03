@@ -476,6 +476,35 @@ describe('TimesheetPage copy last week (#1950)', () => {
     expect(submitMutate).not.toHaveBeenCalled();
   });
 
+  it('does not duplicate a PTO row already present this week', async () => {
+    const ptoNow: WeeklyEntry = { ...weekEntry(60), id: 'e2', category: 'pto' };
+    const ptoPrev: WeeklyEntry = { ...ptoNow, id: 'p2', entry_date: '2026-06-08' };
+    setWeek({ data: weekData(false, [ptoNow]) });
+    mockUseFetchWeek.mockReturnValue(vi.fn().mockResolvedValue(weekData(false, [ptoPrev])));
+    render(<TimesheetPage />);
+    const before = screen.getAllByText('Build the grid').length;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Copy last week.s rows/ }));
+      await Promise.resolve();
+    });
+    expect(screen.getAllByText('Build the grid')).toHaveLength(before);
+    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent('already has all');
+  });
+
+  it('copies a PTO row when this week has only the project row of that task', async () => {
+    const ptoPrev: WeeklyEntry = { ...weekEntry(60), id: 'p2', category: 'pto', entry_date: '2026-06-08' };
+    setWeek({ data: weekData(false, [weekEntry(120)]) });
+    mockUseFetchWeek.mockReturnValue(vi.fn().mockResolvedValue(weekData(false, [ptoPrev])));
+    render(<TimesheetPage />);
+    const before = screen.getAllByText('Build the grid').length;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Copy last week.s rows/ }));
+      await Promise.resolve();
+    });
+    expect(screen.getAllByText('Build the grid').length).toBeGreaterThan(before);
+    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent('Added 1 row');
+  });
+
   it('says so when last week had no rows', async () => {
     render(<TimesheetPage />);
     await act(async () => {
