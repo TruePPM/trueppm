@@ -25,7 +25,7 @@ export DRILL_SOURCE_ONLY=1
 . "$DRILL"
 set +e
 
-for fn in parse_replication_role parse_primary_pod failover_promoted_different within_window poll_until; do
+for fn in parse_replication_role parse_primary_pod failover_promoted_different within_window submitted_after poll_until; do
   declare -F "$fn" >/dev/null || { echo "FAIL: $fn not defined by the drill"; exit 1; }
 done
 
@@ -45,6 +45,11 @@ failover_promoted_different a b; check "a -> b is a promotion" 0 $?
 failover_promoted_different a a; check "a -> a is not" 1 $?
 failover_promoted_different "" b; check "unknown old is not" 1 $?
 failover_promoted_different a ""; check "no new primary yet is not" 1 $?
+
+submitted_after 100 101.5; check "submit after the kill counts" 0 $?
+submitted_after 100 100; check "submit at the kill instant counts" 0 $?
+submitted_after 100 99.9; check "submit before the kill does not count" 1 $?
+submitted_after 100 0; check "missing submit time does not count" 1 $?
 
 within_window 100 150 90; check "50s is inside a 90s window" 0 $?
 within_window 100 190 90; check "exactly 90s is inside" 0 $?

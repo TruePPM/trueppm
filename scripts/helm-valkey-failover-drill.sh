@@ -26,8 +26,9 @@
 #   3. The primary Sentinel names is killed (pod force-deleted); Sentinel names a
 #      DIFFERENT primary within FAILOVER_WINDOW.
 #   4. /api/v1/readyz returns 200 again within FAILOVER_WINDOW of the kill.
-#   5. A Celery task submitted at the moment of the kill is EXECUTED. The submit
-#      loop retries: replication is asynchronous, so a task the old primary
+#   5. A Celery task submitted AFTER the kill (its submit timestamp is checked
+#      against the kill epoch; an earlier completion is discarded and
+#      resubmitted) is EXECUTED. The submit loop retries: replication is asynchronous, so a task the old primary
 #      acknowledged but had not replicated is lost (documented in
 #      administration/valkey-ha.md), and the assertion is that the system
 #      accepts and runs work once a primary exists, not that no write is ever
@@ -129,6 +130,13 @@ failover_promoted_different() {
 }
 
 # within_window <start epoch> <now epoch> <window s>: 0 while elapsed <= window.
+# submitted_after <kill epoch> <submit epoch>: a task counts as "enqueued during
+# the failover" only if it was submitted at or after the kill. Epochs may be
+# fractional, so compare with awk.
+submitted_after() {
+  awk -v k="$1" -v s="$2" 'BEGIN { exit !(s + 0 >= k + 0) }'
+}
+
 within_window() {
   [ $(( $2 - $1 )) -le "$3" ]
 }
@@ -228,9 +236,15 @@ attempts = 0
 while time.time() < deadline:
     attempts += 1
     try:
+        submitted = time.time()
         res = current_app.send_task("scheduling.drain_schedule_queue")
         res.get(timeout=20)
-        print("celery-ok attempts=%d" % attempts)
+        if submitted < float(os.environ.get("DRILL_AFTER_EPOCH", "0")):
+            # Submitted before the kill took effect: it proves nothing about
+            # the failover, so submit again rather than count it.
+            print("celery-early attempt=%d submitted=%.3f" % (attempts, submitted), file=sys.stderr)
+            continue
+        print("celery-ok attempts=%d submitted=%.3f" % (attempts, submitted))
         sys.exit(0)
     except Exception as exc:  # broker or backend mid-failover: retry until the deadline
         print("celery-retry attempt=%d %s" % (attempts, type(exc).__name__), file=sys.stderr)
@@ -268,7 +282,7 @@ sys.exit(1)
 '
 
 run_in_api() { # <deadline seconds> <python source>
-  printf '%s' "$2" | kubectl exec -i "$(api_pod)" -c api -- env DRILL_DEADLINE="$1" python -
+  printf '%s' "$2" | kubectl exec -i "$(api_pod)" -c api -- env DRILL_DEADLINE="$1" DRILL_AFTER_EPOCH="${DRILL_AFTER_EPOCH:-0}" python -
 }
 
 dump_diagnostics() {
@@ -411,15 +425,16 @@ old_primary="$(current_primary_pod)"
 [ -n "$old_primary" ] || fail "Sentinel did not name a primary before the failure"
 log "primary before failure: ${old_primary}"
 
-# The Celery submit starts BEFORE the kill and keeps retrying across the
-# failover, so the task is "enqueued during failover" by construction.
-celery_out="$(mktemp)"
-run_in_api "$FAILOVER_WINDOW" "$CELERY_ROUNDTRIP_PY" >"$celery_out" 2>&1 &
-celery_pid=$!
-
 kill_epoch="$(date +%s)"
 log "force-deleting ${VALKEY_NS}/${old_primary}"
 kubectl delete pod -n "$VALKEY_NS" "$old_primary" --grace-period=0 --force >&2
+
+# The Celery submit starts only AFTER the kill and keeps retrying across the
+# failover. The in-pod script refuses to count a task submitted before
+# DRILL_AFTER_EPOCH, and the submit timestamp it prints is re-checked below.
+celery_out="$(mktemp)"
+DRILL_AFTER_EPOCH="$kill_epoch" run_in_api "$FAILOVER_WINDOW" "$CELERY_ROUNDTRIP_PY" >"$celery_out" 2>&1 &
+celery_pid=$!
 
 promoted() {
   local p
@@ -444,7 +459,10 @@ if ! wait "$celery_pid"; then
   cat "$celery_out" >&2
   fail "the Celery task submitted during the failover was not executed within ${FAILOVER_WINDOW}s"
 fi
-log "Celery task submitted during failover executed: $(tail -n 1 "$celery_out")"
+celery_submitted="$(tail -n 1 "$celery_out" | sed -n 's/.*submitted=\([0-9.]*\).*/\1/p')"
+submitted_after "$kill_epoch" "${celery_submitted:-0}" \
+  || fail "the Celery task counted as post-kill was submitted at '${celery_submitted}', before the kill at ${kill_epoch}"
+log "Celery task submitted after the kill executed: $(tail -n 1 "$celery_out")"
 
 run_in_api 30 "$CHANNEL_ROUNDTRIP_PY" >&2 \
   || fail "a freshly connected channel-layer client could not exchange a group message through the new primary"
