@@ -3488,7 +3488,8 @@ def accept_scope_change(
     and ``task.sprint_pending=False`` in one transaction, writes
     ``history_change_reason``, and — inside ``transaction.on_commit`` — rides the
     existing scope-change recompute path (``upsert_burndown_for_sprint``) plus a
-    board broadcast. Idempotent: re-accepting an already-ACCEPTED row is a no-op
+    board broadcast. The ``sprint.scope_changed`` delivery rows are written inside
+    the transaction itself (#5251). Idempotent: re-accepting an already-ACCEPTED row is a no-op
     (the status field is the idempotency key; the row is locked for update).
 
     The ONLY writer of ACCEPTED besides the bulk variant — no auto-accept path.
@@ -3539,6 +3540,12 @@ def accept_scope_change(
         # silent injection. Carries no velocity signal, so no privacy gate applies.
         scope_payload = _sprint_scope_change_webhook_payload(locked, source="api")
         scope_payload["closed_by"] = _scope_closed_by(locked)
+        # #5251: the delivery rows are inserted here, inside the accept transaction,
+        # so they commit atomically with the decision; only the broker enqueue waits
+        # for commit, and the drain replays a row whose enqueue never happened.
+        _dispatch_webhooks(
+            project_id_str, "sprint.scope_changed", scope_payload, enqueue_on_commit=True
+        )
 
         # #1009: capture only plain values (the sprint pk, not the ORM instance) and
         # re-fetch the Sprint inside the closure. A Sprint instance captured across
@@ -3549,14 +3556,13 @@ def accept_scope_change(
             pid: str = project_id_str,
             sid: str = sprint_id_str,
             tid: str = task_id_str,
-            payload: dict[str, Any] = scope_payload,
         ) -> None:
             upsert_burndown_for_sprint(Sprint.objects.get(pk=spk))
             broadcast_board_event(
                 pid, "sprint_scope_changed", {"id": sid, "sprint_id": sid, "task_id": tid}
             )
-            _dispatch_webhooks(pid, "sprint.scope_changed", payload)
 
+        # on-commit-ok: burndown upsert + broadcast only, no Celery; webhook rows are in-txn
         transaction.on_commit(_on_commit)
     return locked
 
@@ -3631,6 +3637,7 @@ def reject_scope_change(
                 pid, "sprint_scope_changed", {"id": sid, "sprint_id": sid, "task_id": tid}
             )
 
+        # on-commit-ok: burndown upsert + broadcast only, no Celery; webhook rows are in-txn
         transaction.on_commit(_on_commit)
     return locked
 
