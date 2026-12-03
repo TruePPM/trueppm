@@ -382,13 +382,18 @@ pub fn compute_floats(
             // A tie that flips the milestone's reading moves it (#4183), layered on
             // top of that free instant. The two adjustments never both act on the
             // same instant: #4180 only advances one that reads as start of day, and
-            // #4183's tie bound only adjusts one that reads as end of day.
+            // #4183's tie bound only adjusts one that reads as end of day. The tie
+            // is read with this milestone's *shown* reading, the edge it keeps as it
+            // slips from its shown instant, not its link instant's: one floored at
+            // the start of the project's first day but linking from an earlier
+            // end-of-day instant slips to the start of the next day (#5227).
+            // Mirrors the Python `_free_float_days`.
             let refs = match instants[s] {
                 Some((_, start_display)) => (
                     free_start_ref(
                         (free_instants[s].unwrap(), start_display),
                         link,
-                        own_link,
+                        own_instant,
                         cals.for_node(s),
                     )?,
                     raw_refs.1,

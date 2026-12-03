@@ -1498,10 +1498,6 @@ def _milestone_context(
         )
 
     own = instants.get(task.id)
-    # A link out of this milestone, or out of a milestone predecessor, is measured
-    # from its link instant: shown at the project-start floor, measured from below
-    # it (engine._place_milestone, #4225).
-    own_link = link_instants.get(task.id, own)
 
     def late_refs(succ: Task, dep_type: DependencyType, lag: timedelta) -> tuple[date, date]:
         late = late_instants.get(succ.id)
@@ -1538,7 +1534,9 @@ def _milestone_context(
         # top of the free-float instant a lagged milestone successor is measured
         # at (#4180). The two never both act on the same instant: #4180 only
         # advances one that reads as start of day, and #4183's tie bound only
-        # adjusts one that reads as end of day.
+        # adjusts one that reads as end of day. The tie is read with this
+        # milestone's shown reading, the edge it keeps as it slips from its shown
+        # instant, not its link instant's (engine._free_float_days, #5227).
         succ_cal = cal_of(succ.id)
         _, finish_ref = _milestone_refs(early)
         raw = instants.get(succ.id)
@@ -1547,7 +1545,7 @@ def _milestone_context(
             (early, raw[1]),
             dep_type,
             lag,
-            own_link if _reads_instant(task, dep_type) else None,
+            own if _reads_instant(task, dep_type) else None,
             succ_cal,
         )
         return start_ref, finish_ref

@@ -703,8 +703,9 @@ def _free_float_days(
     A task with no live successor falls back to its total float.
 
     ``instant_maps`` is ``(instants, link_instants)``: this task's own slip runs from
-    its shown instant, and a zero-lag link carries its link instant's reading into a
-    milestone successor (:func:`_place_milestone`, #4225).
+    its shown instant, keeping its shown reading, which is the reading a zero-lag link
+    carries into a milestone successor's tie once it has slipped (#5227); its link
+    instant only decides whether the link binds (:func:`_place_milestone`, #4225).
     """
     instants, links = instant_maps
     ff_days = tf_days
@@ -736,7 +737,6 @@ def _free_float_days(
         # a link out of work (ADR-1474, _reads_instant).
         own = instants.get(node_id) if reads else None
         own_instant = None if own is None else own[0]
-        own_link = links.get(node_id, own) if reads else None
         if succ_free is None:
             # A work successor is measured from the working day its start sits at,
             # not the raw date (#4332). The only early start that can fall on a
@@ -762,9 +762,20 @@ def _free_float_days(
             # top of that free instant. The two adjustments never both act on the
             # same instant: #4180 only advances one that reads as start of day, and
             # #4183's tie bound only adjusts one that reads as end of day.
+            #
+            # The tie is read with this milestone's *shown* reading, not the reading
+            # of the instant its successors measure from (#5227). The slip is counted
+            # from the shown instant, and a milestone slipped a working day keeps the
+            # edge of the day it is shown at: one held at the start of the project's
+            # first day by the project-start floor, though it links from an earlier
+            # end-of-day instant, lands at the *start* of the next day, the reading an
+            # SNET on that day gives it in the forward pass. Read with its link
+            # reading, the tie looked like end of day against end of day, and a
+            # successor that the slip flips to the start of the next day kept a day
+            # of free float the forward pass does not give it.
             assert succ_instant is not None  # free_instants mirrors instants' domain
             start_ref = _free_start_ref(
-                (succ_free, succ_instant[1]), dep.dep_type, dep.lag, own_link, succ_cal
+                (succ_free, succ_instant[1]), dep.dep_type, dep.lag, own, succ_cal
             )
             refs = (start_ref, raw_refs[1])
         slack = _link_slack(dep, task, refs, own_instant, node_cal, wd_counter, calendar)

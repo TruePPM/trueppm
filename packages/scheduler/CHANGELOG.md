@@ -197,6 +197,17 @@ change between releases. Pin an exact version (e.g.
 
 ### Fixed
 
+- **A milestone shown at the project start no longer reads a day of free float that
+  slipping it does not have ([#5227](https://gitlab.com/trueppm/trueppm/-/issues/5227)).**
+  A milestone a lead links from before the project start is shown at the start of the
+  first working day, and slipped a working day it is at the start of the next one. When
+  a successor milestone already sat at that midnight as the end of the day before, held
+  there by another link, the slip flips the successor to the start of the next day, so
+  it moves; free float read the tie with the edge of the instant the milestone links
+  from (the end of a day) instead of the edge it is shown at, and reported one more day
+  than the forward pass gives. Both engines now read it with the shown edge, which is
+  what the reference oracle already did.
+
 - **Each task draws from its own random stream, so unrelated tasks no longer move
   each other's draws ([#5020](https://gitlab.com/trueppm/trueppm/-/issues/5020)).**
   `monte_carlo()` drew every task's durations from one seeded stream in turn, so a

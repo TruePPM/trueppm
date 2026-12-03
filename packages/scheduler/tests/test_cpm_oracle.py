@@ -804,10 +804,12 @@ def test_milestone_late_shapes_match_the_reference(name: str) -> None:
 
 
 #: ``T3``'s raw instant is Saturday 01-03, floored to the start of Monday 01-05;
-#: ``T4`` sits at the end of that Monday, held there by ``T1``. The engine gives
-#: ``T3`` a day of free float, the reference none; which side is wrong is not
-#: settled (the free_float row's same-midnight edge clause against ``T1`` holding
-#: ``T4``'s instant).
+#: ``T4`` sits at the end of that Monday, held there by ``T1``. ``T3`` has no free
+#: float (#5227): slipped a working day it is at the start of Tuesday, the instant
+#: ``T4`` already occupies, and that start-of-day reading flips ``T4`` from the end of
+#: Monday to the start of Tuesday (the free_float row's same-midnight edge clause).
+#: The engines used to read the tie with ``T3``'s link reading (the end of Friday,
+#: for the Saturday instant it links from) and gave it a day.
 FLOORED_MILESTONE_BESIDE_AN_END_OF_DAY_SUCCESSOR = RefProject(
     start=date(2026, 1, 5),
     durations={"T0": 0, "T1": 0, "T2": 0, "T3": 0, "T4": 0, "T5": 2},
@@ -822,15 +824,98 @@ FLOORED_MILESTONE_BESIDE_AN_END_OF_DAY_SUCCESSOR = RefProject(
     planned_start={"T0": date(2026, 1, 5), "T1": date(2026, 1, 5)},
 )
 
+_MON_TO_THU = RefCalendar(working_mask=0b0001111)
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="TODO(#5227): the engine gives T3 free_float 1, the reference 0; settle the "
-    "free_float rule, fix the wrong side, and make this a plain test",
-)
-def test_free_float_of_a_floored_milestone_tied_beside_an_end_of_day_successor() -> None:
+#: The same cause reached from a negative-lag FS link instead (#5227, found by the
+#: #5229 search): ``T1`` links from below the project start at the end of a day, is
+#: shown floored at the start of the first one, and its zero-lag successor ``T2`` sits
+#: at the end of a day another link holds it at. Each is ``(project, task, (total
+#: float, free float))``; the engines gave ``T1`` one more day of free float.
+FLOORED_MILESTONE_TIE_SHAPES: dict[str, tuple[RefProject, str, tuple[int, int]]] = {
+    "beside_an_end_of_day_successor": (
+        FLOORED_MILESTONE_BESIDE_AN_END_OF_DAY_SUCCESSOR,
+        "T3",
+        (1, 0),
+    ),
+    "negative_lag_fs_into_an_ss_chain": (
+        RefProject(
+            start=date(2026, 1, 5),
+            durations={"T0": 0, "T1": 0, "T2": 0, "T3": 3},
+            links=(
+                RefLink("T0", "T1", "FS", -2),
+                RefLink("T1", "T2", "FS", 0),
+                RefLink("T2", "T3", "SS", 3),
+                RefLink("T0", "T2", "FS", 1),
+            ),
+            calendars={"four": _MON_TO_THU},
+            task_calendar={"T0": "four"},
+        ),
+        "T1",
+        (1, 0),
+    ),
+    "negative_lag_fs_into_a_four_day_milestone": (
+        RefProject(
+            start=date(2026, 1, 7),
+            durations={"T0": 0, "T1": 0, "T2": 0, "T3": 0},
+            links=(
+                RefLink("T0", "T1", "FS", -1),
+                RefLink("T1", "T2", "FS", 0),
+                RefLink("T2", "T3", "SS", 3),
+                RefLink("T0", "T2", "FF", 2),
+            ),
+            calendar=RefCalendar(working_mask=0b1111111),
+            calendars={"four": _MON_TO_THU},
+            task_calendar={"T3": "four"},
+        ),
+        "T1",
+        (2, 1),
+    ),
+    "negative_lag_fs_into_an_ff_chain": (
+        RefProject(
+            start=date(2026, 1, 8),
+            durations={"T0": 0, "T1": 0, "T2": 0, "T3": 1},
+            links=(
+                RefLink("T0", "T1", "FS", -2),
+                RefLink("T1", "T2", "FF", 0),
+                RefLink("T2", "T3", "FF", 3),
+                RefLink("T0", "T2", "FS", 1),
+            ),
+            calendars={"four": _MON_TO_THU},
+            task_calendar={"T0": "four"},
+        ),
+        "T1",
+        (2, 0),
+    ),
+}
+
+
+def _assert_floored_milestone_tie(got: dict[str, EngineTask], name: str) -> None:
+    project, tid, floats = FLOORED_MILESTONE_TIE_SHAPES[name]
+    assert (got[tid].total_float, got[tid].free_float) == floats
+    assert_matches_reference(got, project)
+
+
+@pytest.mark.parametrize("name", sorted(FLOORED_MILESTONE_TIE_SHAPES))
+def test_free_float_of_a_floored_milestone_tied_beside_an_end_of_day_successor(name: str) -> None:
+    _assert_floored_milestone_tie(python_engine(FLOORED_MILESTONE_TIE_SHAPES[name][0]), name)
+
+
+@pytest.mark.parametrize("name", sorted(FLOORED_MILESTONE_TIE_SHAPES))
+def test_rust_free_float_of_a_floored_milestone_tied_beside_an_end_of_day_successor(
+    rust_engine: RustRunner, name: str
+) -> None:
+    project = FLOORED_MILESTONE_TIE_SHAPES[name][0]
+    _assert_floored_milestone_tie(rust_engine.schedule(project), name)
+
+
+def test_a_one_day_slip_of_the_floored_milestone_moves_its_successor() -> None:
+    """The forward pass is the witness for #5227's zero: hold ``T3`` one working day
+    later and ``T4`` leaves the end of Monday for the start of Tuesday."""
     project = FLOORED_MILESTONE_BESIDE_AN_END_OF_DAY_SUCCESSOR
-    assert_matches_reference(python_engine(project), project)
+    before = python_run(project).tasks["T4"]
+    after = python_run(_with_snet(project, "T3", date(2026, 1, 6))).tasks["T4"]
+    assert (before.early_start, before.milestone_at_day_end) == (date(2026, 1, 5), True)
+    assert (after.early_start, after.milestone_at_day_end) == (date(2026, 1, 6), False)
 
 
 @pytest.mark.fuzz
@@ -3675,6 +3760,11 @@ NAMED_CORPUS_CASES: tuple[tuple[str, RefProject], ...] = (
         MILESTONE_STARTED_ON_ITS_SHOWN_DAY_BELOW_THE_START,
     ),
     ("milestone_started_on_its_shown_monday", MILESTONE_STARTED_ON_ITS_SHOWN_MONDAY),
+    # #5227: a floored milestone's free float in a reading tie.
+    *(
+        (f"floored_milestone_{name}", project)
+        for name, (project, _tid, _floats) in sorted(FLOORED_MILESTONE_TIE_SHAPES.items())
+    ),
     (
         "snet_held_milestone_completed_without_actuals",
         SNET_HELD_MILESTONE_COMPLETED_WITHOUT_ACTUALS,
