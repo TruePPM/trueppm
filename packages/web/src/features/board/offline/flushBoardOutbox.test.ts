@@ -4,15 +4,22 @@ import type { Task } from '@/types';
 
 // Standalone hoisted mocks so assertions reference plain vi.fn()s, not object
 // methods (which trip @typescript-eslint/unbound-method).
-const { patchMock, authMock, toastMock } = vi.hoisted(() => ({
+const { patchMock, authMock, unauthorizedMock, ownerMock, toastMock } = vi.hoisted(() => ({
   patchMock: vi.fn(),
   authMock: vi.fn(),
+  unauthorizedMock: vi.fn(),
+  ownerMock: vi.fn(),
   toastMock: { info: vi.fn(), error: vi.fn(), success: vi.fn(), warm: vi.fn() },
 }));
 
 vi.mock('@/lib/pwa/outboxReplay', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/pwa/outboxReplay')>()),
   authForSend: authMock,
+  noteSendUnauthorized: unauthorizedMock,
+}));
+vi.mock('@/lib/pwa/outbox', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/pwa/outbox')>()),
+  resolveOutboxUserId: ownerMock,
 }));
 vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock } }));
 vi.mock('@/components/Toast/toast', () => ({ toast: toastMock }));
@@ -24,7 +31,7 @@ vi.mock('./cardStatusQueue', async (importOriginal) => ({
 }));
 
 import { OutboxIdentityError } from '@/lib/pwa/outboxReplay';
-import { flushBoardOutbox } from './useBoardOffline';
+import { flushBoardOutbox, queueOfflineCardStatus } from './useBoardOffline';
 import { useBoardOutboxStore } from './boardOutboxStore';
 
 const PID = 'p1';
@@ -236,6 +243,7 @@ describe('flushBoardOutbox', () => {
     const { qc } = makeClient([serverTask('t1', 1)]);
     await flushBoardOutbox(qc, PID);
     expect(patchMock).toHaveBeenCalledOnce();
+    expect(unauthorizedMock).toHaveBeenCalledOnce();
     expect(toastMock.error).not.toHaveBeenCalled();
     expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeDefined();
   });
@@ -331,5 +339,39 @@ describe('flushBoardOutbox', () => {
     const { qc } = makeClient([serverTask('c', 1)]);
     await flushBoardOutbox(qc, PID);
     expect(toastMock.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('queueOfflineCardStatus owner stamping', () => {
+  const vars = { projectId: PID, taskId: 't1', status: 'REVIEW' as const };
+
+  beforeEach(() => {
+    useBoardOutboxStore.setState({ opsByTask: {}, hydrated: true });
+    vi.clearAllMocks();
+  });
+
+  it('stamps the snapshot owner on a cold offline start with no current user', async () => {
+    ownerMock.mockResolvedValue('7');
+    const qc = new QueryClient();
+    queueOfflineCardStatus(qc, vars);
+    await vi.waitFor(() => expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeDefined());
+    expect(ownerMock).toHaveBeenCalledWith(null);
+    expect(useBoardOutboxStore.getState().opsByTask['t1']?.userId).toBe('7');
+  });
+
+  it('stamps nothing when there is no current user and no snapshot', async () => {
+    ownerMock.mockResolvedValue(null);
+    const qc = new QueryClient();
+    queueOfflineCardStatus(qc, vars);
+    await vi.waitFor(() => expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeDefined());
+    expect(useBoardOutboxStore.getState().opsByTask['t1']?.userId).toBeUndefined();
+  });
+
+  it('stamps the confirmed user synchronously without consulting the snapshot', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['current-user'], { id: 1 });
+    queueOfflineCardStatus(qc, vars);
+    expect(ownerMock).not.toHaveBeenCalled();
+    expect(useBoardOutboxStore.getState().opsByTask['t1']?.userId).toBe('1');
   });
 });

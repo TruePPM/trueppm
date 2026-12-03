@@ -4,16 +4,24 @@ import type { QueuedBlockerOp } from './blockerQueue';
 
 // Standalone hoisted mocks so assertions reference plain vi.fn()s, not object
 // methods (which trip @typescript-eslint/unbound-method).
-const { patchMock, authMock, handleSyncConflictMock, toastMock } = vi.hoisted(() => ({
-  toastMock: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warm: vi.fn() },
-  patchMock: vi.fn(),
-  authMock: vi.fn(),
-  handleSyncConflictMock: vi.fn(),
-}));
+const { patchMock, authMock, unauthorizedMock, ownerMock, handleSyncConflictMock, toastMock } =
+  vi.hoisted(() => ({
+    toastMock: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warm: vi.fn() },
+    patchMock: vi.fn(),
+    authMock: vi.fn(),
+    unauthorizedMock: vi.fn(),
+    ownerMock: vi.fn(),
+    handleSyncConflictMock: vi.fn(),
+  }));
 
 vi.mock('@/lib/pwa/outboxReplay', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/pwa/outboxReplay')>()),
   authForSend: authMock,
+  noteSendUnauthorized: unauthorizedMock,
+}));
+vi.mock('@/lib/pwa/outbox', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/pwa/outbox')>()),
+  resolveOutboxUserId: ownerMock,
 }));
 vi.mock('@/components/Toast/toast', () => ({ toast: toastMock }));
 vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock } }));
@@ -26,7 +34,7 @@ vi.mock('./blockerQueue', async (importOriginal) => ({
 }));
 
 import { OutboxIdentityError } from '@/lib/pwa/outboxReplay';
-import { flushBlockerOutbox } from './useBlockerOffline';
+import { flushBlockerOutbox, queueOfflineBlocker } from './useBlockerOffline';
 import { useBlockerOutboxStore } from './blockerOutboxStore';
 
 const AUTH = { pinnedAccessToken: 'tok-u1', skipAuthRefresh: true };
@@ -148,23 +156,68 @@ describe('flushBlockerOutbox', () => {
     seed(op());
     await flushBlockerOutbox(client);
     expect(patchMock).toHaveBeenCalledOnce();
+    expect(unauthorizedMock).toHaveBeenCalledOnce();
     expect(handleSyncConflictMock).not.toHaveBeenCalled();
     expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined();
   });
-  it('tells the user once when ownerless writes are dropped, silent for a foreign user', async () => {
-    seed(
-      op({ taskId: 'a', userId: undefined }),
-      op({ taskId: 'b', userId: undefined }),
-      op({ taskId: 'c', userId: '2' }),
-    );
-    await flushBlockerOutbox(client);
-    expect(toastMock.error).toHaveBeenCalledOnce();
-    expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining('2 offline blocker changes'),
-    );
-    seed(op({ taskId: 'c', userId: '2' }));
-    toastMock.error.mockClear();
-    await flushBlockerOutbox(client);
-    expect(toastMock.error).not.toHaveBeenCalled();
+
+  it.each([
+    ['a network error', undefined],
+    ['a 5xx', 503],
+  ])(
+    'keeps the write and sends nothing, with no error toast, when confirming identity fails with %s',
+    async (_label, status) => {
+      authMock.mockRejectedValue(
+        Object.assign(new Error('auth'), {
+          isAxiosError: true,
+          ...(status ? { response: { status } } : {}),
+        }),
+      );
+      handleSyncConflictMock.mockReturnValue(false);
+      seed(op());
+      await flushBlockerOutbox(client);
+      expect(patchMock).not.toHaveBeenCalled();
+      expect(toastMock.error).not.toHaveBeenCalled();
+      expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined();
+    },
+  );
+});
+
+describe('queueOfflineBlocker owner stamping', () => {
+  const vars = {
+    projectId: 'p1',
+    taskId: 't1',
+    kind: 'flag' as const,
+    reason: 'r',
+    blockerType: 'vendor',
+    blockingTask: null,
+  };
+
+  beforeEach(() => {
+    useBlockerOutboxStore.setState({ opsByTask: {}, hydrated: true, lastSynced: null });
+    vi.clearAllMocks();
+  });
+
+  it('stamps the snapshot owner on a cold offline start with no current user', async () => {
+    ownerMock.mockResolvedValue('7');
+    queueOfflineBlocker(new QueryClient(), vars);
+    await vi.waitFor(() => expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined());
+    expect(ownerMock).toHaveBeenCalledWith(null);
+    expect(useBlockerOutboxStore.getState().opsByTask['t1']?.userId).toBe('7');
+  });
+
+  it('stamps nothing when there is no current user and no snapshot', async () => {
+    ownerMock.mockResolvedValue(null);
+    queueOfflineBlocker(new QueryClient(), vars);
+    await vi.waitFor(() => expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined());
+    expect(useBlockerOutboxStore.getState().opsByTask['t1']?.userId).toBeUndefined();
+  });
+
+  it('stamps the confirmed user synchronously without consulting the snapshot', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['current-user'], { id: 1 });
+    queueOfflineBlocker(qc, vars);
+    expect(ownerMock).not.toHaveBeenCalled();
+    expect(useBlockerOutboxStore.getState().opsByTask['t1']?.userId).toBe('1');
   });
 });
