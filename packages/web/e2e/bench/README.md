@@ -37,10 +37,32 @@ that block is not publishable (the lesson of #3829).
 
 ## Payload modes
 
-`BENCH_PAYLOAD=current` (default) is the payload the Schedule requests today.
-`BENCH_PAYLOAD=slim` appends `BENCH_SLIM_PARAM` (a `key=value` pair) to every
-`GET /tasks/` request. The slim projection (#3382) has not shipped, so there is no
-such parameter yet and the harness refuses `slim` without one instead of inventing it.
+`BENCH_PAYLOAD=slim` (default) is the app as shipped: one `GET /schedule-tasks/`
+paints the first bars (#3382), then the full rows are re-read. `BENCH_PAYLOAD=full`
+answers `/schedule-tasks/` with 404 (what a server that predates #3382 does), so the
+Schedule takes the full keyset walk only. Run both for every size: that pair is the
+numbers #3119 asks for.
+
+The slim route refuses a project over **20,000 tasks** (400 `schedule_too_large`) and
+the app then walks the full list. At 50,000 and 100,000 tasks a `slim` run therefore
+measures the full walk; `bootstrap.outcome` is `refused_too_large` and `bootstrap.bytes`
+is the refusal body, so such a run cannot be mistaken for a slim number. Only the 10,000
+size has a real slim-versus-full comparison.
+
+Bootstrap and full-walk traffic are recorded separately (`bootstrap`, `fullWalk`).
+
+## Dry run
+
+`BENCH_DRY_RUN=1 npx playwright test -c playwright.bench.config.ts` needs no stack: it
+starts `vite preview` on the worktree's preview port (after `npm run build`), mocks the
+API with `BENCH_DRY_TASKS` (default 500) generated tasks and writes
+`schedule-Bench-dry-run-<payload>-dryrun.json` and a `.md` table. It proves the
+measurement code runs end to end. Its numbers are labeled `dryRun: true`, come from a mock
+with no server cost, and are **not** measurements; never publish them.
+
+Every run also writes a one-row markdown table next to the JSON, and fails if the result
+lacks a machine stamp or a positive first-bar time (`validateResult`). The pure helpers
+live in `bench-lib.ts` and are unit-tested in `src/lib/benchHarness.test.ts`.
 
 ## What each signal means
 

@@ -339,6 +339,7 @@
 -------  GET api/v1/reporting-lines/::get
 -------  GET api/v1/reporting-lines/<int:user_id>/::get
 -++++++  GET api/v1/resolve/::get
+-++++++  GET api/v1/schedule-tasks/::schedule_bootstrap
 +++++++  GET api/v1/share/board/<token>/::get
 +++++++  GET api/v1/share/schedule/<token>/::get
 +++++++  GET api/v1/share/status-update/<token>/::get

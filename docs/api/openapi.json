@@ -48157,6 +48157,76 @@
                 }
             }
         },
+        "/api/v1/schedule-tasks/": {
+            "get": {
+                "operationId": "schedule_tasks_bootstrap",
+                "description": "Every live task in one project, in one unpaginated response, carrying only the fields the Schedule needs to draw its bars (#3382). The envelope is the standard page-number one with `next` and `previous` always null: the whole project is one page.\n\nEach row is a subset of the task list's row with the same keys and types: the stored scheduling columns, the hierarchy (`parent_id`, `is_summary`, `is_phase`), the rolled-up `percent_complete`, and the assignment and label pills. The list's per-row annotations (notes, risks, external links, overallocation, blockers, baselines, custom fields, edit capabilities) are omitted rather than computed; read them from `GET /api/v1/tasks/` or the task detail.\n\nAccess matches the task list: project members only. Rows are in the list's default order (numeric WBS order, then name).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The project whose tasks to return.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "tasks"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TaskScheduleBootstrap"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "`project` is missing or not a UUID, or the project holds more than `limit` live tasks (`code: schedule_too_large`, with `task_count` and `limit`); read those through the paginated task list instead."
+                    },
+                    "404": {
+                        "description": "No such project, or the caller is not a member."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve schedule task"
+            }
+        },
         "/api/v1/scope-changes/{id}/accept/": {
             "post": {
                 "operationId": "v1_scope_changes_accept_create",
@@ -100234,6 +100304,386 @@
                     "started_at",
                     "status",
                     "task_name"
+                ]
+            },
+            "TaskScheduleBootstrap": {
+                "type": "object",
+                "description": "Envelope of ``GET /api/v1/schedule-tasks/`` (#3382).\n\n``results`` is every live task in the project, unpaginated, in the same\norder the full task list returns (numeric WBS order, then name). It is the\nstandard page-number envelope with ``next`` and ``previous`` always null — the\nwhole project is one page — so a client's one pagination helper reads it\nunchanged. ``count`` is the number of rows in ``results`` (after any agent\nnarrowing), not a total from a separate read, so comparing it with\n``results`` proves nothing; completeness comes from the route itself, which\nanswers the whole project or refuses (``400 schedule_too_large``, ``404``).",
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskScheduleRow"
+                        }
+                    }
+                },
+                "required": [
+                    "count",
+                    "next",
+                    "previous",
+                    "results"
+                ]
+            },
+            "TaskScheduleRow": {
+                "type": "object",
+                "description": "One task in the Schedule bootstrap projection (#3382).\n\nThe bar-drawing subset of :class:`TaskSerializer`: the stored scheduling\ncolumns, the hierarchy facts (``parent_id``, ``is_summary``, ``is_phase``),\nthe rolled-up ``percent_complete`` a summary or milestone shows, and the\nassignment and label pills the Schedule grid draws beside the bar.\n\nWhat it leaves out is the point: every per-row correlated subquery the full\nlist annotates (notes, risks, external links, overallocation, readiness,\nblockers, baselines, custom fields, sprint scope changes, edit capabilities).\nA client that needs those reads the full task list or the task detail.\n\nThe hierarchy fields are NOT annotations here. The bootstrap view derives them\nin one Python pass over the project's ``wbs_path`` set and sets them on each\ninstance (see ``TaskViewSet.schedule_bootstrap``), because the full list's\nper-row ltree subqueries are the dominant cost of a whole-project read. The\nvalues are the same ones those subqueries return: the derivation is a set\nlookup over the same rows, not a second copy of a rule.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "short_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "wbs_path": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "WBS hierarchy path in ltree format, e.g. '1.2.3'"
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "board_lane": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "Named lane within this task's status column. Empty = the column's first lane. Presentation only — never affects scheduling or rollup."
+                    },
+                    "structure_role": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StructureRoleEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "What this row is, as declared by its author: work, container or milestone. Presentation and grouping only — rollup still derives from structural child count.\n\n* `work` - Work\n* `container` - Container\n* `milestone` - Milestone"
+                    },
+                    "own_status": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Status this task had before it became a container. Parked, not used, while it has children; restored when it loses the last one.\n\n* `BACKLOG` - Backlog\n* `NOT_STARTED` - Not started\n* `IN_PROGRESS` - In progress\n* `REVIEW` - Review\n* `ON_HOLD` - On hold\n* `COMPLETE` - Complete",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskStatusEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "own_estimate": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Working-day duration this task had before it became a container. Parked, not used, while it has children."
+                    },
+                    "auto_container": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Set when this row became a container by gaining a child rather than by declaration. Governs whether losing the last child reverts it."
+                    },
+                    "is_milestone": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "milestone_at_day_end": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "CPM output: True when a zero-duration milestone sits at the END of its early_start day (it follows work), False when it sits at the start of that day or the task is not a milestone. Read-only engine output."
+                    },
+                    "is_subtask": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True for tasks created via the drawer subtask action (ADR-0060)."
+                    },
+                    "duration": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "Duration in working days"
+                    },
+                    "percent_complete": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true
+                    },
+                    "planned_start": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Start no earlier than (SNET). CPM floor applied during forward pass."
+                    },
+                    "deadline": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Soft deadline (committed finish date). Annotation only: the scheduler does not read it, so it never moves dates or float. Null means no deadline."
+                    },
+                    "early_start": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "CPM early start. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                    },
+                    "early_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "CPM early finish. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                    },
+                    "scheduled_start": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "CPM span start. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                    },
+                    "late_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "CPM late finish. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                    },
+                    "total_float": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Total float in working days. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                    },
+                    "free_float": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Free float in working days. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                    },
+                    "is_critical": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Critical-path membership. Read-only engine output. Null when the task is outside the schedulable set (BACKLOG status, EPIC type, a recurring template or occurrence, or soft-deleted) or has not been scheduled yet."
+                    },
+                    "actual_start": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "actual_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "optimistic_duration": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "most_likely_duration": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "pessimistic_duration": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "estimate_status": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Approval state for three-point estimates (suggest_approve mode only).\n\n* `pending` - Pending Approval\n* `accepted` - Accepted",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/EstimateStatusEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "sprint": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "story_points": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "remaining_points": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "type": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskTypeEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "governance_class": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "delivery_mode": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DeliveryModeEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "executor_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExecutorKindEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Whether a person or an agent performs this task.\n\n* `human` - Human\n* `agent` - Agent"
+                    },
+                    "agent_state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AgentStateEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Agent lifecycle state; empty unless executor_kind is 'agent'.\n\n* `queued` - Queued\n* `running` - Running\n* `done` - Done\n* `needs_review` - Needs review\n* `refused` - Refused"
+                    },
+                    "server_version": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "is_summary": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "default": false
+                    },
+                    "is_phase": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "default": false
+                    },
+                    "parent_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "status_source": {
+                        "type": "string",
+                        "description": "'derived' | 'none' | 'committed' — the same rule as the full list (#3531).",
+                        "readOnly": true
+                    },
+                    "remaining_duration": {
+                        "type": "integer",
+                        "description": "Working days of remaining work (ADR-0752 §2), via the full serializer.",
+                        "readOnly": true
+                    },
+                    "short_id_display": {
+                        "type": "string",
+                        "description": "Compact in-project reference, e.g. ``T-8`` (#2430), via the full serializer.",
+                        "readOnly": true
+                    },
+                    "assignments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskAssignment"
+                        },
+                        "readOnly": true
+                    },
+                    "labels": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskLabelChip"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "actual_finish",
+                    "actual_start",
+                    "agent_state",
+                    "assignments",
+                    "auto_container",
+                    "board_lane",
+                    "deadline",
+                    "delivery_mode",
+                    "duration",
+                    "early_finish",
+                    "early_start",
+                    "estimate_status",
+                    "executor_kind",
+                    "free_float",
+                    "governance_class",
+                    "id",
+                    "is_critical",
+                    "is_milestone",
+                    "is_phase",
+                    "is_subtask",
+                    "is_summary",
+                    "labels",
+                    "late_finish",
+                    "milestone_at_day_end",
+                    "most_likely_duration",
+                    "name",
+                    "optimistic_duration",
+                    "own_estimate",
+                    "own_status",
+                    "parent_id",
+                    "percent_complete",
+                    "pessimistic_duration",
+                    "planned_start",
+                    "remaining_duration",
+                    "remaining_points",
+                    "scheduled_start",
+                    "server_version",
+                    "short_id",
+                    "short_id_display",
+                    "sprint",
+                    "status",
+                    "status_source",
+                    "story_points",
+                    "structure_role",
+                    "total_float",
+                    "type",
+                    "wbs_path"
                 ]
             },
             "TaskSkillRequirement": {

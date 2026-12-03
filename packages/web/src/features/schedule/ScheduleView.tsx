@@ -1108,7 +1108,20 @@ export function ScheduleView() {
   // optional (rather than nullable) project id — computed once so each call site
   // isn't its own `?? undefined` expression.
   const projectIdUndef = projectId ?? undefined;
-  const { tasks: rawTasks, links: rawLinks, isLoading, error } = useScheduleTasks();
+  // First paint from the slim bootstrap (#3382). Every write the Schedule issues names
+  // only projected fields (name, duration, dates, parent_id, sprint, is_milestone), so
+  // its editing stays enabled across the moment the full rows land.
+  // `isSlim` is true while those rows are still the projection: the drawer, which
+  // seeds a draft from the whole row (notes, estimates, custom fields), and the
+  // per-row edit verdicts (`can_edit`, which the projection omits) wait for the full
+  // rows; the bars and the outline do not.
+  const {
+    tasks: rawTasks,
+    links: rawLinks,
+    isLoading,
+    error,
+    isSlim,
+  } = useScheduleTasks(undefined, { bootstrap: true });
   const { data: mcResult } = useMonteCarloResult(projectIdUndef);
   const allTasks = useMemo(() => rawTasks ?? [], [rawTasks]);
 
@@ -2364,8 +2377,13 @@ export function ScheduleView() {
    * rather than re-derived at the call site.
    */
   const canEditRow = useCallback(
-    (task: Task) => canEditTaskRow(task.canEdit, currentRole, roleLoading || roleError === true),
-    [currentRole, roleLoading, roleError],
+    (task: Task) =>
+      // A slim bootstrap row (#3382) carries no `can_edit`, so the resolver would fall
+      // through to the ROLE and show a Member an affordance the server refuses on an
+      // owner-restricted row. Read-only until the full rows settle the verdict; the
+      // outline's layout does not depend on this, only its row menus and handlers.
+      !isSlim && canEditTaskRow(task.canEdit, currentRole, roleLoading || roleError === true),
+    [isSlim, currentRole, roleLoading, roleError],
   );
 
   /**
@@ -5493,6 +5511,7 @@ export function ScheduleView() {
         programId={projectDetail?.program ?? null}
         nearCriticalThresholdDays={projectDetail?.effective_near_critical_threshold_days ?? null}
         allTasks={allTasks}
+        tasksSlim={isSlim}
         depPickerExcludedIds={depPickerExcludedIds}
         selectedTaskId={selectedTaskId}
         setSelectedTaskId={setSelectedTaskId}
@@ -5643,6 +5662,8 @@ interface ScheduleOverlayLayerProps {
   /** Project's effective near-critical float threshold, working days (#4892). */
   nearCriticalThresholdDays: number | null;
   allTasks: Task[];
+  /** `allTasks` are still the slim bootstrap projection (#3382): the drawer waits. */
+  tasksSlim: boolean;
   depPickerExcludedIds: Readonly<Record<DependencyDirection, ReadonlySet<string>>>;
   selectedTaskId: string | null;
   setSelectedTaskId: (id: string | null) => void;
@@ -5714,6 +5735,7 @@ function ScheduleOverlayLayer({
   programId,
   nearCriticalThresholdDays,
   allTasks,
+  tasksSlim,
   depPickerExcludedIds,
   selectedTaskId,
   setSelectedTaskId,
@@ -5751,9 +5773,16 @@ function ScheduleOverlayLayer({
         : null,
     [commitPending, dragCascade],
   );
-  const selectedTask = selectedTaskId
-    ? (allTasks.find((t) => t.id === selectedTaskId) ?? null)
-    : null;
+  // The drawer never opens on a slim bootstrap row (#3382). It seeds its draft from
+  // the row once per task identity and `toDraft` reads `notes ?? ''`, so a slim seed
+  // (no `notes`, no estimates, no custom fields) would show an empty Description for
+  // the session, raise a false "changed elsewhere" once any field was dirty, and let
+  // a save write '' over the stored notes with a current baseVersion. The selection
+  // is kept — a `?task=` deep link or a click lands as soon as the full rows do — and
+  // the drawer's place shows the task page's loading status meanwhile.
+  const selectedTask =
+    selectedTaskId && !tasksSlim ? (allTasks.find((t) => t.id === selectedTaskId) ?? null) : null;
+  const selectedTaskPending = selectedTaskId !== null && tasksSlim;
   const timelineTop = timelineEl ? timelineEl.getBoundingClientRect().top : 0;
   return (
     <>
@@ -5996,6 +6025,19 @@ function ScheduleOverlayLayer({
         />
       )}
 
+      {/* A selection made while the rows are still the slim bootstrap (#3382): the
+          drawer stays closed and its slot shows the task page's loading status until
+          the full row lands, when `selectedTask` resolves and the drawer opens. */}
+      {selectedTaskPending && (
+        <aside
+          aria-label="Task detail"
+          className="fixed inset-y-0 right-0 z-40 hidden w-[540px] flex-col items-center justify-center border-l border-neutral-border bg-neutral-surface md:flex"
+        >
+          <p role="status" className="text-sm text-neutral-text-secondary">
+            Loading task…
+          </p>
+        </aside>
+      )}
       {/* Task detail drawer — sections fetch their own data via the registry (ADR-0050). */}
       {projectId && (
         <TaskDetailDrawer

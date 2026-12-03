@@ -66,7 +66,7 @@ export function OutlineMode({
   filters, onClearFilters, expandAllCounter, collapseAllCounter, filteredEmptyState,
 }: OutlineModeProps) {
   const projectId = useProjectId() ?? null;
-  const { tasks, links } = useScheduleTasks();
+  const { tasks, links } = useScheduleTasks(undefined, { bootstrap: true });
 
   const predecessorTextById = useMemo(() => {
     if (!tasks || !links) return new Map<string, string>();

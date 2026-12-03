@@ -260,8 +260,13 @@ export function GridView() {
   // flash for a reader who turns out to lack the permission — a false affordance
   // that 403s on submit is worse than a brief absence. The server is
   // authoritative; this is the UX gate.
-  const canEdit = canAuthorPlan(project.data?.can_author);
-  const { tasks, isLoading, error } = useScheduleTasks();
+  // The Grid paints from the slim bootstrap (#3382), whose rows omit the custom-field
+  // and annotation values a cell editor would seed from; editing waits for the full
+  // rows so an editor can never commit an omitted default back over a stored value.
+  const { tasks, isLoading, error, isSlim } = useScheduleTasks(undefined, {
+    bootstrap: true,
+  });
+  const canEdit = canAuthorPlan(project.data?.can_author) && !isSlim;
   const { selectedIds, selectAll, clearSelection } = useTaskSelectionStore();
   const { setSelectedTaskId: setOutlineSelectedTaskId, selectedTaskId: outlineSelectedTaskId } =
     useWbsStore();

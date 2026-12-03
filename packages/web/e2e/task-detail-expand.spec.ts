@@ -143,3 +143,139 @@ test.describe('Task detail expand-to-full-page', () => {
     expect(req.postDataJSON()).toMatchObject({ name: 'Foundation A' });
   });
 });
+
+/**
+ * The slim Schedule bootstrap (#3382) must never seed the page's Description draft.
+ * A slim row carries no `notes`; a draft seeded from it and blurred untouched once
+ * PATCHed `notes: ''` over the stored description. The bootstrap route is served
+ * here (every other spec leaves it to the catch-all 404), and every PATCH is
+ * recorded, so an untouched blur that writes anything fails the spec.
+ */
+test.describe('Task page over the slim Schedule bootstrap (#3382)', () => {
+  const NOTES = 'Pour footings before the frost';
+
+  function slimRow() {
+    return {
+      id: TASK_ID,
+      short_id: '00000001',
+      short_id_display: 'T-1',
+      name: 'Foundation',
+      wbs_path: '1',
+      status: 'NOT_STARTED',
+      status_source: 'committed',
+      board_lane: '',
+      structure_role: 'work',
+      own_status: null,
+      own_estimate: null,
+      auto_container: false,
+      is_milestone: false,
+      milestone_at_day_end: false,
+      is_subtask: false,
+      is_summary: false,
+      is_phase: false,
+      parent_id: null,
+      duration: 5,
+      remaining_duration: 5,
+      percent_complete: 0,
+      planned_start: '2026-04-05',
+      deadline: null,
+      early_start: '2026-04-05',
+      early_finish: '2026-04-09',
+      scheduled_start: '2026-04-05',
+      late_finish: '2026-04-09',
+      total_float: 0,
+      free_float: 0,
+      is_critical: false,
+      actual_start: null,
+      actual_finish: null,
+      optimistic_duration: null,
+      most_likely_duration: null,
+      pessimistic_duration: null,
+      estimate_status: null,
+      sprint: null,
+      story_points: null,
+      remaining_points: null,
+      type: 'task',
+      governance_class: 'gated',
+      delivery_mode: 'waterfall',
+      executor_kind: 'human',
+      server_version: 1,
+      assignments: [],
+      labels: [],
+    };
+  }
+
+  let patches: unknown[];
+  let bootstrapReads: number;
+
+  test.beforeEach(async ({ page }) => {
+    patches = [];
+    bootstrapReads = 0;
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: FIXTURE_PROJECTS,
+      projectId: PROJECT_ID,
+      tasks: [{ ...FIXTURE_TASKS[0], notes: NOTES }],
+    });
+    await page.route('**/api/v1/schedule-tasks/**', async (route) => {
+      bootstrapReads += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: 1, next: null, previous: null, results: [slimRow()] }),
+      });
+    });
+    await page.route(`**/api/v1/tasks/${TASK_ID}/`, async (route) => {
+      if (route.request().method() === 'PATCH') {
+        patches.push(route.request().postDataJSON());
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ...FIXTURE_TASKS[0], notes: NOTES }),
+        });
+      }
+      return route.fallback();
+    });
+  });
+
+  async function blurDescriptionUntouched(page: Page) {
+    await page.getByRole('button', { name: 'Description' }).click();
+    const textarea = page.getByRole('textbox', { name: 'Description' });
+    await expect(textarea).toHaveValue(NOTES);
+    await textarea.blur();
+    await expect(page.getByRole('button', { name: 'Description' })).toContainText(NOTES);
+  }
+
+  test('a cold deep link shows the stored notes and an untouched blur writes nothing', async ({
+    page,
+  }) => {
+    await page.goto(`/projects/${PROJECT_ID}/tasks/${TASK_ID}`);
+    await expect(page.getByRole('button', { name: 'Description' })).toContainText(NOTES);
+    await blurDescriptionUntouched(page);
+    expect(patches).toEqual([]);
+    // The task page is not a bootstrap surface: it reads the full rows directly.
+    expect(bootstrapReads).toBe(0);
+  });
+
+  test('expanding from a Schedule that painted slim shows the stored notes, writes nothing', async ({
+    page,
+  }) => {
+    // Hold the full list back so the Schedule really paints from the slim rows first
+    // (an instant mock would land before the bootstrap and it would be skipped).
+    await page.route('**/api/v1/tasks/**', async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === 'GET' && url.pathname.endsWith('/api/v1/tasks/')) {
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+      }
+      await route.fallback();
+    });
+    const drawer = await openDrawer(page);
+    expect(bootstrapReads).toBe(1);
+    await drawer.getByRole('button', { name: 'Expand to full page' }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/tasks/${TASK_ID}`));
+    await expect(page.getByRole('button', { name: 'Description' })).toContainText(NOTES);
+    await blurDescriptionUntouched(page);
+    expect(patches).toEqual([]);
+  });
+});

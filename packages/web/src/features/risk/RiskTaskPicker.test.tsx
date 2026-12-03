@@ -45,7 +45,7 @@ function makeTask(id: string, name: string, over: Partial<Task> = {}): Task {
 
 /** Drive the hook to a loaded state with the given task list. */
 function loaded(tasks: Task[]): UseScheduleTasksResult {
-  return { tasks, links: [], isLoading: false, error: null };
+  return { tasks, links: [], isLoading: false, error: null, isSlim: false };
 }
 
 const TASKS: Task[] = [
@@ -80,6 +80,7 @@ describe('RiskTaskPicker states', () => {
       links: undefined,
       isLoading: true,
       error: null,
+      isSlim: false,
     });
     renderWithProviders(
       <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
@@ -100,6 +101,7 @@ describe('RiskTaskPicker states', () => {
       links: undefined,
       isLoading: true,
       error: null,
+      isSlim: false,
     });
     renderWithProviders(
       <RiskTaskPicker projectId="p1" selectedIds={['t1']} onChange={vi.fn()} />,
@@ -116,6 +118,7 @@ describe('RiskTaskPicker states', () => {
       links: undefined,
       isLoading: false,
       error: new Error('boom'),
+      isSlim: false,
     });
     renderWithProviders(
       <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,

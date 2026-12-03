@@ -47,7 +47,7 @@ A team of about 250 running a large program should look at [Profile B](#profile-
 
 - **Monte Carlo forecasts** (P50/P80/P95) run on projects of up to **5,000 tasks**.
 - **CSV and Excel import** takes up to **5,000 rows** per file.
-- The web app has **not yet been measured** in a browser on very large projects. A benchmark now exists to do it, and one 10,000-task run is published under [Browser-side measurement](#browser-side-measurement); 50,000 and 100,000 tasks are not yet measured. See [#3832](https://gitlab.com/trueppm/trueppm/-/issues/3832).
+- The web app has **not yet been measured** in a browser on very large projects. A benchmark now exists to do it, and one 10,000-task run on the full-walk payload is published under [Browser-side measurement](#browser-side-measurement); the slim payload, 50,000 and 100,000 tasks are not yet measured. See [#3832](https://gitlab.com/trueppm/trueppm/-/issues/3832).
 
 ## What to tell your IT team
 
@@ -480,7 +480,7 @@ From 2,000 to 32,000 tasks — 16 times the data — the load takes about 100 ti
 | | What ships in 0.5 | Effect on the curve |
 |---|---|---|
 | [#3381](https://gitlab.com/trueppm/trueppm/-/issues/3381) | Keyset pagination on the task read | Will remove the `OFFSET` term. Measured below as serial whole-project walks: 5× faster than the serial page-number walk at 8,000 tasks, 8× at 16,000, 19× at 32,000 in the same run, and an estimated 30–75× at 100,000 (the page-number walk was not run there). The 0.4 Schedule fetches four pages at once, so the Schedule's own gain from 0.5 is expected to be smaller than these ratios |
-| [#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382) | A slim bootstrap projection, so the Schedule stops fetching 99 fields per task to draw a bar | Cuts the per-page cost and the JSON per task (~2.3 KB on 2026-09-16, ~2.8 KB on 2026-11-30) |
+| [#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382) | A slim bootstrap projection, so the Schedule stops fetching 99 fields per task to draw a bar | Will paint the Schedule from one request carrying only the bar-drawing fields: about 1.0 KB of JSON per task against 2.8 KB for a full task row (a 200-task fixture, 2026-12-03), with none of the per-task subqueries evaluated. Projects above 20,000 tasks are refused that read and fall back to the paged walk. The full rows are still read alongside that first paint, so a cold Schedule load will cost the server more, not less: the bootstrap read plus the full keyset walk, where before it was the walk alone. First paint gets faster; total transfer, server work per cold load and the cost of every later refresh do not fall yet. Only the Schedule and the Grid will request it. The capacity harness has not been re-run against it |
 | [#2341](https://gitlab.com/trueppm/trueppm/-/issues/2341) | Splice a remote `task_updated` into the cache instead of re-fetching | Stops a plain field edit (name, notes, labels, custom fields) from costing every open Schedule a whole-project load; status, progress, duration, dates, parent, order, sprint, dependency, owner and assignee edits still re-fetch ([#4950](https://gitlab.com/trueppm/trueppm/-/issues/4950)) |
 | [#2815](https://gitlab.com/trueppm/trueppm/-/issues/2815) | Count on the unannotated queryset | Now small — the first page, count included, is 127 ms at 100,000 tasks |
 
@@ -658,11 +658,26 @@ The pointer figure is the time from the event to the next frame callback in a he
 
 | Tasks | Payload | Result |
 |---|---|---|
-| 10,000 | current | measured, above |
-| 50,000 | current | not yet measured |
-| 100,000 | current | not yet measured |
-| any | slim | not yet measured: the slim projection ([#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382)) has not shipped, so there is no payload to compare against |
+| 10,000 | full walk (the path before the slim bootstrap) | measured, above |
+| 10,000 | slim bootstrap, then full re-read | not yet measured |
+| 50,000 | slim bootstrap | not yet measured; the slim route refuses a project over 20,000 tasks (400 `schedule_too_large`), so this run is the full walk and the harness records it as such |
+| 50,000 | full walk | not yet measured |
+| 100,000 | slim bootstrap | not yet measured; same ceiling, so this is the full walk too |
+| 100,000 | full walk | not yet measured |
 
-To produce them, follow `packages/web/e2e/bench/README.md`: seed with `seed_capacity --tasks N`, serve a production build, and run `BENCH_PROJECT_NAME=<name> npx playwright test -c playwright.bench.config.ts`. Once #3382 ships, add its query parameter as `BENCH_SLIM_PARAM` and rerun with `BENCH_PAYLOAD=slim`.
+The slim bootstrap ([#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382)) is a one-request projection of about 1 KB per task against about 2.8 KB for the full row, but the Schedule still reads the full rows alongside it, so it lowers time to first bar and not total transfer, and a cold Schedule load costs the server the bootstrap read on top of the full walk. Whether it lowers time to interactive or heap is exactly what the empty cells above are for.
+
+### How to run the browser benchmark
+
+Follow `packages/web/e2e/bench/README.md`. In short: seed with `seed_capacity --tasks N --edge-ratio 1.2`, serve a production build with `vite preview`, then run the harness twice per size:
+
+```bash
+BENCH_PROJECT_NAME="Capacity project 1" BENCH_PASSWORD=<password> \
+  npx playwright test -c playwright.bench.config.ts                      # slim bootstrap, then full re-read
+BENCH_PAYLOAD=full BENCH_PROJECT_NAME="Capacity project 1" BENCH_PASSWORD=<password> \
+  npx playwright test -c playwright.bench.config.ts                      # full walk only
+```
+
+Each run writes a JSON result and a one-row markdown table to `test-results/bench/`, with the machine and browser stamp inside. `BENCH_DRY_RUN=1` runs the harness against a mocked 500-task project to check it works; those results are labeled and are not measurements. Publish a figure here only from a real run, with its stamp.
 
 Three fixture findings from setting this up: `seed_capacity` used to write no committed start, so the Schedule listed every seeded task as unscheduled and drew no bars; it now writes one. It used to emit a repeated predecessor/successor pair now and then (44 of about 190,000 edges at 160,000 tasks), which the scheduling engine rejects, so those fixtures could not be scheduled at all; the seeder now skips a repeated pair. And deleting a large capacity program with `seed_capacity --reset` runs through the ORM cascade and took more than seven minutes at 160,000 tasks.

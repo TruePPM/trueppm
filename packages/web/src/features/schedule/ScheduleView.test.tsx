@@ -43,6 +43,7 @@ vi.stubGlobal('matchMedia', vi.fn().mockImplementation(makeMq));
 let mockTasks: Task[] | null = FIXTURE_TASKS;
 let mockLinks: TaskLink[] = FIXTURE_LINKS;
 let mockIsLoading = false;
+let mockIsSlim = false;
 let mockError: Error | null = null;
 let mockRole: number | null = ROLE_MEMBER;
 let mockRoleError = false;
@@ -271,6 +272,7 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
     links: mockLinks,
     isLoading: mockIsLoading,
     error: mockError,
+    isSlim: mockIsSlim,
   }),
 }));
 vi.mock('@/hooks/useMonteCarloResult', () => ({
@@ -488,11 +490,13 @@ vi.mock('./CanvasScheduleTimeline', () => ({
     links,
     onEngineReady,
     chartOptions,
+    canEditRow,
   }: {
     tasks: Task[];
     links: TaskLink[];
     onEngineReady?: (e: unknown) => void;
     chartOptions?: { showBaselineBars?: boolean };
+    canEditRow?: (task: Task) => boolean;
   }) => {
     useEffect(() => {
       onEngineReady?.(fakeEngine);
@@ -501,6 +505,12 @@ vi.mock('./CanvasScheduleTimeline', () => ({
       <div
         data-testid="canvas-timeline"
         data-baseline-bars={chartOptions?.showBaselineBars === true ? 'on' : 'off'}
+        // The per-row authoring verdict the real timeline hands its context menu
+        // and the outline's row menus (#3382): surfaced so the slim gate is observable.
+        data-editable-rows={tasks
+          .filter((t) => canEditRow?.(t) === true)
+          .map((t) => t.id)
+          .join(',')}
       >
         canvas:{tasks.length}:{links.length}
       </div>
@@ -879,6 +889,7 @@ beforeEach(() => {
   mockTasks = FIXTURE_TASKS;
   mockLinks = FIXTURE_LINKS;
   mockIsLoading = false;
+  mockIsSlim = false;
   mockError = null;
   mockRole = ROLE_MEMBER;
   mockCanAuthorOverride = undefined;
@@ -1502,6 +1513,61 @@ describe('ScheduleView — ?task deep-link', () => {
     expect(
       screen.getByRole('dialog', { name: 'Task drawer Discovery & Design' }),
     ).toBeInTheDocument();
+  });
+
+  it('keeps the drawer closed on a slim bootstrap row and opens it once the full row lands (#3382)', async () => {
+    // A cold deep link: the slim bootstrap paints first (`allTasks` is non-empty, so
+    // the consume effect selects t2), but the drawer must not seed its draft from a
+    // row without `notes`. Its slot shows the loading status; the selection is kept.
+    mockIsSlim = true;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/?task=t2']}>
+          <ScheduleView />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    await waitFor(() => {
+      expect(useScheduleStore.getState().selectedTaskId).toBe('t2');
+    });
+    expect(screen.queryByRole('dialog', { name: 'Task drawer Discovery & Design' })).toBeNull();
+    expect(screen.getByRole('complementary', { name: 'Task detail' })).toHaveTextContent(
+      'Loading task…',
+    );
+
+    // The full rows land: same selection, the drawer opens on the full row.
+    mockIsSlim = false;
+    view.rerender(tree());
+    await waitFor(() => {
+      expect(
+        screen.getByRole('dialog', { name: 'Task drawer Discovery & Design' }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('complementary', { name: 'Task detail' })).toBeNull();
+    expect(useScheduleStore.getState().selectedTaskId).toBe('t2');
+  });
+
+  it('offers no row edit affordance while the rows are slim, and restores it on full rows (#3382)', () => {
+    // A slim row carries no `canEdit`, so without the `!isSlim` gate the resolver
+    // falls through to the ROLE and a Member is shown a menu the server may refuse.
+    mockRole = ROLE_MEMBER;
+    mockIsSlim = true;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ScheduleView />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    expect(screen.getByTestId('canvas-timeline')).toHaveAttribute('data-editable-rows', '');
+
+    mockIsSlim = false;
+    view.rerender(tree());
+    expect(screen.getByTestId('canvas-timeline').getAttribute('data-editable-rows')).not.toBe('');
   });
 
   it('ignores a ?task id that does not exist', async () => {

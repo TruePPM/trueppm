@@ -4,17 +4,39 @@ import path from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { setupApiMocks, setupCatchAll } from '../fixtures/api-mocks';
+import { setupAuth } from '../fixtures/auth';
+import {
+  SLIM_CEILING,
+  classifyBootstrap,
+  machineStamp,
+  renderMarkdownTable,
+  summarizeLongTasks,
+  summarizeMoves,
+  validateResult,
+  type BenchPayload,
+  type BenchResult,
+} from './bench-lib';
+
 /**
  * Schedule scale benchmark (#3832): what the BROWSER pays to open a project of
  * N tasks. Every other published figure is server-side.
  *
  * Environment:
  *   BENCH_PROJECT_NAME  exact name of the seeded project (required)
- *   BENCH_PAYLOAD       `current` (default) | `slim`
- *   BENCH_SLIM_PARAM    required for `slim`: a `key=value` query pair appended to
- *                       every GET /tasks/ request. There is no slim projection in
- *                       the tree yet (#3382), so nothing here invents one: the run
- *                       refuses `slim` until the server defines the parameter.
+ *   BENCH_PAYLOAD       `slim` (default) | `full`
+ *                       slim: the app as shipped (#3382): ONE GET /schedule-tasks/
+ *                       paints the first bars, then the full rows are re-read.
+ *                       full: GET /schedule-tasks/ is answered 404, which is what a
+ *                       server that predates #3382 does, so the Schedule takes the
+ *                       full keyset walk only. `current` is accepted as `full`.
+ *                       The slim route refuses a project over 20,000 tasks (400
+ *                       `schedule_too_large`), and the app then falls back to the
+ *                       full walk: a `slim` run at 50k or 100k therefore measures the
+ *                       full walk, and `bootstrap.outcome` says so.
+ *   BENCH_DRY_RUN       `1`: no stack. Mocks the API with BENCH_DRY_TASKS (default
+ *                       500) generated tasks to prove the harness runs end to end.
+ *                       Its results are labeled dryRun and are NOT measurements.
  *   BENCH_EMAIL / BENCH_PASSWORD   login (defaults to the CI integration user)
  *   BENCH_OUT           result directory (default test-results/bench)
  *
@@ -29,9 +51,12 @@ const EMAIL =
   process.env['BENCH_EMAIL'] ?? process.env['INTEGRATION_USER_EMAIL'] ?? 'ci@trueppm.test';
 const PASSWORD =
   process.env['BENCH_PASSWORD'] ?? process.env['INTEGRATION_USER_PASSWORD'] ?? 'ci-integration-pw';
-const PROJECT_NAME = process.env['BENCH_PROJECT_NAME'] ?? '';
-const PAYLOAD = process.env['BENCH_PAYLOAD'] ?? 'current';
-const SLIM_PARAM = process.env['BENCH_SLIM_PARAM'] ?? '';
+const RAW_PAYLOAD = process.env['BENCH_PAYLOAD'] ?? 'slim';
+const PAYLOAD: BenchPayload = RAW_PAYLOAD === 'slim' ? 'slim' : 'full';
+const DRY_RUN = process.env['BENCH_DRY_RUN'] === '1';
+const PROJECT_NAME = DRY_RUN ? 'Bench dry run' : (process.env['BENCH_PROJECT_NAME'] ?? '');
+const DRY_TASKS = Number(process.env['BENCH_DRY_TASKS'] ?? 500);
+const DRY_PROJECT_ID = 'bench-dry-00000000-0000-0000-0000-000000000001';
 const OUT_DIR = process.env['BENCH_OUT'] ?? 'test-results/bench';
 const MOVES = 300;
 
@@ -48,11 +73,6 @@ declare global {
   }
 }
 
-function percentile(sorted: number[], p: number): number | null {
-  if (sorted.length === 0) return null;
-  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))] ?? null;
-}
-
 async function login(page: Page): Promise<string> {
   await page.goto('/login');
   await page.getByLabel('Email').fill(EMAIL);
@@ -66,64 +86,152 @@ async function login(page: Page): Promise<string> {
   return ((await res.json()) as { access?: string }).access ?? '';
 }
 
+/** A full-shape-enough task row for the mocked dry run (a flat project, no links). */
+function dryTask(i: number) {
+  // Dates near today: the Gantt opens on the current window, and a bar outside it
+  // would never paint, so the first-bar probe would wait forever.
+  const iso = (offsetDays: number): string =>
+    new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+  const startOffset = i % 20;
+  return {
+    id: `bench-dry-task-${i}`,
+    wbs_path: String(i + 1),
+    name: `Dry run task ${i + 1}`,
+    early_start: iso(startOffset),
+    early_finish: iso(startOffset + 3),
+    planned_start: iso(startOffset),
+    duration: 4,
+    percent_complete: 0,
+    is_critical: i % 7 === 0,
+    is_milestone: false,
+    is_summary: false,
+    parent_id: null,
+    status: 'NOT_STARTED',
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
+  };
+}
+
 test.describe('Schedule scale benchmark', () => {
   test.skip(PROJECT_NAME === '', 'BENCH_PROJECT_NAME is not set');
 
   test(`open the Schedule (${PROJECT_NAME}, ${PAYLOAD} payload)`, async ({ browser }) => {
-    if (PAYLOAD !== 'current' && PAYLOAD !== 'slim') {
-      throw new Error(`BENCH_PAYLOAD must be current or slim, got ${PAYLOAD}`);
-    }
-    if (PAYLOAD === 'slim' && !SLIM_PARAM.includes('=')) {
-      throw new Error(
-        'BENCH_PAYLOAD=slim needs BENCH_SLIM_PARAM=key=value. The slim projection (#3382) ' +
-          'has not shipped; this harness will not fake one.',
-      );
+    if (!['slim', 'full', 'current'].includes(RAW_PAYLOAD)) {
+      throw new Error(`BENCH_PAYLOAD must be slim or full, got ${RAW_PAYLOAD}`);
     }
 
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
-    const token = await login(page);
-    const found = await page.evaluate(
-      async ([tk, name]) => {
-        const res = await fetch(
-          `/api/v1/projects/?page_size=100&search=${encodeURIComponent(name)}`,
-          { headers: { Authorization: `Bearer ${tk}` } },
-        );
-        const data = (await res.json()) as { results: Array<{ id: string; name: string }> };
-        const hit = data.results.find((p) => p.name === name);
-        if (!hit) return null;
-        const t = await fetch(`/api/v1/tasks/?project=${hit.id}&page_size=1`, {
-          headers: { Authorization: `Bearer ${tk}` },
+    let projectId: string;
+    let taskCount: number | null;
+    if (DRY_RUN) {
+      projectId = DRY_PROJECT_ID;
+      taskCount = DRY_TASKS;
+      await setupAuth(page);
+      await setupCatchAll(page);
+      await setupApiMocks(page, {
+        projects: [
+          {
+            id: DRY_PROJECT_ID,
+            name: PROJECT_NAME,
+            description: '',
+            start_date: new Date().toISOString().slice(0, 10),
+            calendar: 'default',
+          },
+        ],
+        projectId: DRY_PROJECT_ID,
+        tasks: [],
+      });
+      // The default mock serves the whole array for every page, so a walk over
+      // `count` rows would see each task several times. Slice by page instead.
+      const rows = Array.from({ length: DRY_TASKS }, (_, i) => dryTask(i));
+      await page.route('**/api/v1/tasks/**', async (route) => {
+        const url = new URL(route.request().url());
+        if (route.request().method() !== 'GET' || !url.pathname.endsWith('/tasks/')) {
+          await route.fallback();
+          return;
+        }
+        const size = Number(url.searchParams.get('page_size') ?? rows.length) || rows.length;
+        const pageNo = Number(url.searchParams.get('page') ?? 1) || 1;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            count: rows.length,
+            next: null,
+            previous: null,
+            results: rows.slice((pageNo - 1) * size, pageNo * size),
+          }),
         });
-        const body = (await t.json()) as { count?: number };
-        return { id: hit.id, count: body.count ?? null };
-      },
-      [token, PROJECT_NAME] as [string, string],
-    );
-    expect(found, `project "${PROJECT_NAME}" not visible to ${EMAIL}`).not.toBeNull();
-    const projectId = found?.id ?? '';
+      });
+    } else {
+      const token = await login(page);
+      const found = await page.evaluate(
+        async ([tk, name]) => {
+          const res = await fetch(
+            `/api/v1/projects/?page_size=100&search=${encodeURIComponent(name)}`,
+            { headers: { Authorization: `Bearer ${tk}` } },
+          );
+          const data = (await res.json()) as { results: Array<{ id: string; name: string }> };
+          const hit = data.results.find((p) => p.name === name);
+          if (!hit) return null;
+          const t = await fetch(`/api/v1/tasks/?project=${hit.id}&page_size=1`, {
+            headers: { Authorization: `Bearer ${tk}` },
+          });
+          const body = (await t.json()) as { count?: number };
+          return { id: hit.id, count: body.count ?? null };
+        },
+        [token, PROJECT_NAME] as [string, string],
+      );
+      expect(found, `project "${PROJECT_NAME}" not visible to ${EMAIL}`).not.toBeNull();
+      projectId = found?.id ?? '';
+      taskCount = found?.count ?? null;
+    }
 
     // Fresh page in the same (already authenticated) context, so the login
     // page's own work and the lookup above are not in the numbers.
-    await page.close();
-    const run = await ctx.newPage();
+    // The dry run keeps its page: the auth seed and API mocks are page-scoped.
+    let run = page;
+    if (!DRY_RUN) {
+      await page.close();
+      run = await ctx.newPage();
+    }
 
-    let taskBytes = 0;
-    let taskRequests = 0;
+    // Bootstrap and full-walk traffic are counted apart: the slim route's bytes
+    // and the full walk's bytes are the two halves of the #3119 decision.
+    const traffic = {
+      bootstrap: { requests: 0, bytes: 0, status: null as number | null },
+      full: { requests: 0, bytes: 0 },
+    };
+    const pending: Array<Promise<void>> = [];
     run.on('response', (res) => {
-      if (res.request().method() !== 'GET' || !/\/api\/v1\/tasks\/\?/.test(res.url())) return;
-      taskRequests += 1;
-      void res.body().then((b) => {
-        taskBytes += b.length;
-      });
+      if (res.request().method() !== 'GET') return;
+      const url = res.url();
+      const isBootstrap = /\/api\/v1\/schedule-tasks\/\?/.test(url);
+      const isFull = /\/api\/v1\/tasks\/\?/.test(url);
+      if (!isBootstrap && !isFull) return;
+      if (isBootstrap) {
+        traffic.bootstrap.requests += 1;
+        traffic.bootstrap.status = res.status();
+      } else {
+        traffic.full.requests += 1;
+      }
+      pending.push(
+        res
+          .body()
+          .then((b) => {
+            traffic[isBootstrap ? 'bootstrap' : 'full'].bytes += b.length;
+          })
+          .catch(() => undefined),
+      );
     });
-    if (PAYLOAD === 'slim') {
-      await run.route(/\/api\/v1\/tasks\/\?/, async (route) => {
-        const url = new URL(route.request().url());
-        const [k, v] = SLIM_PARAM.split('=');
-        url.searchParams.set(k ?? '', v ?? '');
-        await route.continue({ url: url.toString() });
-      });
+    if (PAYLOAD === 'full') {
+      await run.route('**/api/v1/schedule-tasks/**', (route) =>
+        route.fulfill({ status: 404, contentType: 'application/json', body: '{}' }),
+      );
     }
 
     await run.addInitScript(() => {
@@ -143,6 +251,9 @@ test.describe('Schedule scale benchmark', () => {
       scratch.width = 32;
       scratch.height = 16;
       const sg = scratch.getContext('2d', { willReadFrequently: true });
+      // Bilinear downscaling by 10x or more samples sparse texels and can skip thin
+      // bars entirely; high quality averages (mipmapped), so a few bars still register.
+      if (sg) sg.imageSmoothingQuality = 'high';
       const hasPixel = (c: HTMLCanvasElement): boolean => {
         if (!sg || c.width === 0 || c.height === 0) return false;
         sg.clearRect(0, 0, 32, 16);
@@ -220,51 +331,54 @@ test.describe('Schedule scale benchmark', () => {
       if (i % 5 === 0) await run.mouse.wheel(0, 120);
     }
     await run.waitForTimeout(500);
-    const moves = (await run.evaluate(() => window.__bench.moves.slice())).sort((a, b) => a - b);
+    const moves = await run.evaluate(() => window.__bench.moves.slice());
 
-    const result = {
+    await Promise.all(pending);
+    const result: BenchResult = {
       issue: 3832,
       recordedAt: new Date().toISOString(),
-      machine: {
-        os: `${os.type()} ${os.release()} (${os.platform()} ${os.arch()})`,
-        cpu: os.cpus()[0]?.model ?? 'unknown',
-        cores: os.cpus().length,
-        memGiB: Math.round(os.totalmem() / 2 ** 30),
-        browser: `${browser.browserType().name()} ${browser.version()}`,
-        baseURL: process.env['BENCH_BASE_URL'] ?? 'http://127.0.0.1:4173',
-      },
+      dryRun: DRY_RUN,
+      machine: machineStamp(
+        {
+          type: os.type(),
+          release: os.release(),
+          platform: os.platform(),
+          arch: os.arch(),
+          cpuModel: os.cpus()[0]?.model,
+          cores: os.cpus().length,
+          totalMemBytes: os.totalmem(),
+        },
+        `${browser.browserType().name()} ${browser.version()}`,
+        process.env['BENCH_BASE_URL'] ?? 'http://127.0.0.1:4173',
+      ),
       project: PROJECT_NAME,
-      taskCount: found?.count ?? null,
+      taskCount,
       payload: PAYLOAD,
-      slimParam: PAYLOAD === 'slim' ? SLIM_PARAM : null,
-      taskRequests,
-      taskPayloadBytes: taskBytes,
+      slimCeiling: SLIM_CEILING,
+      bootstrap: {
+        outcome: classifyBootstrap(traffic.bootstrap.status, PAYLOAD === 'full'),
+        requests: traffic.bootstrap.requests,
+        bytes: traffic.bootstrap.bytes,
+      },
+      fullWalk: { requests: traffic.full.requests, bytes: traffic.full.bytes },
       firstBarMs: Math.round(firstBarMs ?? -1),
       interactiveMs: Math.round(interactiveMs),
       wallToFirstBarMs,
       jsHeapUsedMiB: heapUsed === null ? null : +(heapUsed / 2 ** 20).toFixed(1),
       jsHeapTotalMiB: heapTotal === null ? null : +(heapTotal / 2 ** 20).toFixed(1),
-      longTasksDuringLoad: {
-        count: loadLongTasks.length,
-        totalMs: Math.round(loadLongTasks.reduce((s, t) => s + t.duration, 0)),
-        maxMs: Math.round(loadLongTasks.reduce((m, t) => Math.max(m, t.duration), 0)),
-      },
-      pointerMoveToFrameMs: {
-        samples: moves.length,
-        p50: percentile(moves, 50),
-        p95: percentile(moves, 95),
-        max: moves.at(-1) ?? null,
-      },
+      longTasksDuringLoad: summarizeLongTasks(loadLongTasks),
+      pointerMoveToFrameMs: summarizeMoves(moves),
     };
 
     mkdirSync(OUT_DIR, { recursive: true });
     const file = path.join(
       OUT_DIR,
-      `schedule-${PROJECT_NAME.replace(/\W+/g, '-')}-${PAYLOAD}.json`,
+      `schedule-${PROJECT_NAME.replace(/\W+/g, '-')}-${PAYLOAD}${DRY_RUN ? '-dryrun' : ''}.json`,
     );
     writeFileSync(file, JSON.stringify(result, null, 2));
+    writeFileSync(file.replace(/\.json$/, '.md'), `${renderMarkdownTable([result])}\n`);
     console.log(JSON.stringify(result, null, 2));
     await ctx.close();
-    expect(result.firstBarMs).toBeGreaterThan(0);
+    expect(validateResult(result), 'result is missing publishable fields').toEqual([]);
   });
 });

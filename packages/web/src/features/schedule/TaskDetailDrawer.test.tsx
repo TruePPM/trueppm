@@ -407,6 +407,39 @@ describe('TaskDetailDrawer save concurrency (#2038)', () => {
 });
 
 describe('TaskDetailDrawer changed-elsewhere signal across all staged fields (#2172)', () => {
+  it('reseeds an UNTOUCHED draft when the stored value arrives after the first seed (#3382)', async () => {
+    // The host should never hand the drawer a slim bootstrap row, but if a row gains
+    // its `notes` after the seed and nothing was typed, the draft and its baseline
+    // follow it: the old code kept '' for the session, raised a false "Description
+    // changed elsewhere" once any field was dirty, and saved '' over the stored notes.
+    const user = userEvent.setup({ delay: null });
+    const first = makeTask({ notes: '' });
+    TASKS = [first];
+    const { rerender } = renderDrawer(first);
+    const dialog = within(screen.getAllByRole('dialog')[0]);
+    expect(dialog.getByLabelText('Description')).toHaveValue('');
+
+    const full = makeTask({ notes: 'Pour footings before the frost' });
+    TASKS = [full];
+    rerender(
+      <MemoryRouter>
+        <TaskDetailDrawer task={full} projectId="p1" onClose={() => {}} />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(dialog.getByLabelText('Description')).toHaveValue('Pour footings before the frost'),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Dirty another field: the baseline moved with the reseed, so no false conflict.
+    await user.type(dialog.getByLabelText('Task name'), ' reworked');
+    await waitFor(() =>
+      expect(dialog.getByLabelText('Task name')).toHaveValue('Foundation reworked'),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(dialog.getByLabelText('Description')).toHaveValue('Pour footings before the frost');
+  });
+
   it('warns and names Estimates when the server estimate changes under a dirty draft', async () => {
     const user = userEvent.setup({ delay: null });
     const task = makeTask({

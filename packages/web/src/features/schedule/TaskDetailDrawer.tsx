@@ -503,11 +503,20 @@ export function TaskDetailDrawer({
 
   // Keep the rendered task object fresh while its identity is unchanged, so a
   // server/WebSocket update to the same task (e.g. the concurrent-edit banner's
-  // live notes) flows through without reseeding the draft.
+  // live notes) flows through without reseeding a DIRTY draft. An untouched draft
+  // (nothing typed since the seed) is reseeded along with it: there is no edit to
+  // protect, and a stale seed would otherwise be shown — and written back by the
+  // next save with a current baseVersion — over a value that arrived later (#3382:
+  // a row that gained its `notes` after the first seed). The same rule the task
+  // page applies; the host is expected not to hand this drawer a slim row at all,
+  // so this is the second line.
   useEffect(() => {
     if (taskProp && renderedTask && taskProp.id === renderedTask.id && taskProp !== renderedTask) {
       setRenderedTask(taskProp);
+      if (!guardDirtyRef.current && !dirty) commit(toDraft(taskProp));
     }
+    // `dirty` is read, not watched: a draft edit must not re-run the freshness pass.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskProp, renderedTask]);
 
   // Concurrent-edit signal across ALL five staged fields (#2172). For a given

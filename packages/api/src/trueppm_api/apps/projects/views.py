@@ -222,6 +222,7 @@ from trueppm_api.apps.projects.seed.openapi import SEED_DOCUMENT_REF
 from trueppm_api.apps.projects.serializers import (
     _DEFAULT_COLUMNS,
     TASK_BULK_ORIGIN_SOURCE_KINDS,
+    TASK_SCHEDULE_ROW_COLUMNS,
     AcceptanceCriterionSerializer,
     AcceptanceResultIngestSerializer,
     ApiTokenAuditEntrySerializer,
@@ -334,6 +335,7 @@ from trueppm_api.apps.projects.serializers import (
     TaskRecurrenceRuleSerializer,
     TaskRelationSerializer,
     TaskReorderSerializer,
+    TaskScheduleBootstrapSerializer,
     TaskSerializer,
     TaskWriteRefusal,
     TaskWriteResponseSerializer,
@@ -6835,6 +6837,83 @@ def _attach_milestone_rollups(tasks: list[Task]) -> None:
         task._milestone_rollup = rollups.get(task.pk)  # type: ignore[attr-defined]
 
 
+#: Largest project the Schedule bootstrap serves in one response (#3382). Past it the
+#: read answers 400 ``schedule_too_large`` at once — a clear refusal, not a
+#: multi-minute response — and the client falls back to the paginated task list.
+#: Sized from the measured slim row (~1.0 KB of JSON, against ~2.8 KB for a full list
+#: row, 2026-12-03): 20,000 tasks is ~21 MB, about what the full list returned for
+#: 8,000 tasks when the 2026-09-16 capacity run measured it (18 MB).
+SCHEDULE_BOOTSTRAP_MAX_TASKS = 20_000
+
+#: Columns the bootstrap loads. ``sprint`` loads the FK id only (the serializer emits
+#: the pk without fetching the row). Everything else ``Task`` holds stays deferred.
+_SCHEDULE_ROW_LOAD_FIELDS: tuple[str, ...] = (*TASK_SCHEDULE_ROW_COLUMNS, "project")
+
+
+def _attach_schedule_hierarchy(tasks: list[Task], project_id: uuid.UUID) -> None:
+    """Derive the list's hierarchy annotations in one pass, and stash them (#3382).
+
+    ``annotate_tasks_queryset`` computes ``parent_id``, ``is_summary`` and
+    ``is_phase`` as correlated ltree subqueries, one evaluation per row per read.
+    Over a whole project they are set lookups over one ``(id, wbs_path,
+    is_subtask)`` read, with the same predicates:
+
+    - ``parent_id``: the live row whose path is this path minus its last label;
+    - ``is_summary``: some live row's path is this path plus exactly one label;
+    - ``is_phase``: the same, counting non-subtask children only (ADR-0293).
+
+    The read covers every live task in the project, not just ``tasks`` — an agent
+    whose scope narrows the returned rows must still see the parentage the list
+    would show it. The rolled-up ``percent_complete`` is NOT re-derived: summaries
+    run the list's own SQL expression (only they can have a non-null rollup) and
+    milestones the batched sprint rollup (ADR-0074), and the winner is stashed as
+    ``_schedule_percent`` for ``TaskScheduleRowSerializer.to_representation``.
+    """
+    id_by_path: dict[str, Any] = {}
+    child_parent_paths: set[str] = set()
+    structural_parent_paths: set[str] = set()
+    for pk, raw_path, is_subtask in Task.objects.filter(
+        project_id=project_id, is_deleted=False
+    ).values_list("id", "wbs_path", "is_subtask"):
+        if raw_path is None:
+            continue
+        path = str(raw_path)
+        id_by_path.setdefault(path, pk)
+        head, sep, _ = path.rpartition(".")
+        if sep:
+            child_parent_paths.add(head)
+            if not is_subtask:
+                structural_parent_paths.add(head)
+
+    summary_ids = []
+    for task in tasks:
+        task_path = None if task.wbs_path is None else str(task.wbs_path)
+        head, sep, _ = (task_path or "").rpartition(".")
+        task.parent_id = id_by_path.get(head) if sep else None  # type: ignore[attr-defined]
+        task.is_summary = task_path is not None and task_path in child_parent_paths  # type: ignore[attr-defined]
+        task.is_phase = task_path is not None and task_path in structural_parent_paths  # type: ignore[attr-defined]
+        if task.is_summary:  # type: ignore[attr-defined]
+            summary_ids.append(task.pk)
+
+    rollups: dict[Any, Any] = {}
+    if summary_ids:
+        rollups = dict(
+            Task.objects.filter(pk__in=summary_ids)
+            .annotate(rollup=task_percent_complete_rollup_expr())
+            .values_list("pk", "rollup")
+        )
+    _attach_milestone_rollups(tasks)
+    for task in tasks:
+        percent = None
+        rollup = rollups.get(task.pk)
+        if rollup is not None:
+            percent = round(float(rollup), 2)
+        milestone = getattr(task, "_milestone_rollup", None)
+        if milestone and milestone.get("percent_complete") is not None:
+            percent = milestone["percent_complete"]
+        task._schedule_percent = percent  # type: ignore[attr-defined]
+
+
 def _attach_target_milestone_rollups(sprints: list[Sprint]) -> None:
     """Pre-compute and attach target-milestone rollups for a page of sprints (#999).
 
@@ -7279,8 +7358,14 @@ class TaskViewSet(
     # Task fields withheld from an agent without the area (#5118). The strip lives in
     # ``TaskSerializer.to_representation`` and reads the same two constants.
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
-        action: {"baselines": BASELINE_TASK_FIELDS, "resources": RESOURCE_TASK_FIELDS}
-        for action in ("list", "retrieve")
+        **{
+            action: {"baselines": BASELINE_TASK_FIELDS, "resources": RESOURCE_TASK_FIELDS}
+            for action in ("list", "retrieve")
+        },
+        # The slim Schedule read (#3382) carries no baseline field and, of the resource
+        # fields, only the assignment pills, which TaskScheduleRowSerializer withholds
+        # per row through strip_resource_task_fields.
+        "schedule_bootstrap": {"resources": ("assignments",)},
     }
     mcp_scope = McpScope.QUERYSET
 
@@ -7499,6 +7584,123 @@ class TaskViewSet(
         instance = self.get_object()
         _attach_milestone_rollups([instance])
         serializer = self.get_serializer(instance)
+        return Response(serializer.data)
+
+    @extend_schema(
+        operation_id="schedule_tasks_bootstrap",
+        tags=["tasks"],
+        parameters=[
+            OpenApiParameter(
+                "project",
+                OpenApiTypes.UUID,
+                OpenApiParameter.QUERY,
+                required=True,
+                description="The project whose tasks to return.",
+            ),
+        ],
+        responses={
+            200: TaskScheduleBootstrapSerializer,
+            400: OpenApiResponse(
+                description=(
+                    "`project` is missing or not a UUID, or the project holds more than "
+                    "`limit` live tasks (`code: schedule_too_large`, with `task_count` and "
+                    "`limit`); read those through the paginated task list instead."
+                )
+            ),
+            404: OpenApiResponse(description="No such project, or the caller is not a member."),
+        },
+        description=(
+            "Every live task in one project, in one unpaginated response, carrying only "
+            "the fields the Schedule needs to draw its bars (#3382). The envelope is the "
+            "standard page-number one with `next` and `previous` always null: the whole "
+            "project is one page.\n\n"
+            "Each row is a subset of the task list's row with the same keys and types: "
+            "the stored scheduling columns, the hierarchy (`parent_id`, `is_summary`, "
+            "`is_phase`), the rolled-up `percent_complete`, and the assignment and label "
+            "pills. The list's per-row annotations (notes, risks, external links, "
+            "overallocation, blockers, baselines, custom fields, edit capabilities) are "
+            "omitted rather than computed; read them from `GET /api/v1/tasks/` or the "
+            "task detail.\n\n"
+            "Access matches the task list: project members only. Rows are in the list's "
+            "default order (numeric WBS order, then name)."
+        ),
+    )
+    def schedule_bootstrap(self, request: Request) -> Response:
+        """Serve the Schedule's whole-project slim projection (#3382).
+
+        The Schedule always reads every task of a project — a partial set renders a
+        wrong schedule, since WBS codes number siblings by array index — so paging it
+        bought only per-page overhead. This reads the set once, without the per-row
+        annotations of ``annotate_tasks_queryset``.
+
+        The four hierarchy values the list computes as per-row ltree subqueries are
+        derived here in one pass over the project's ``(id, wbs_path, is_subtask)``
+        set: ``parent_id`` is the row whose path is this path minus its last label,
+        ``is_summary`` is "some live row has me as its parent path", ``is_phase`` the
+        same over non-subtask children. That set is read from the whole project, not
+        the returned rows, so an agent whose scope narrows the rows still gets the
+        hierarchy the list would show it. The duration-weighted rollup is not
+        re-derived: the same SQL expression the list uses runs, over summary rows only.
+
+        RBAC is the list's: ``ProjectScopedViewSet`` scopes the queryset to the
+        caller's live memberships, and ``filter_queryset`` applies the MCP agent
+        narrowing. A project the caller cannot see answers 404 rather than an empty
+        200, so a client never draws a non-member's view as an empty schedule.
+        """
+        raw_project = request.query_params.get("project")
+        try:
+            project_id = uuid.UUID(str(raw_project))
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "`project` (a project UUID) is required.", "code": "invalid_project"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        scoped = super().get_queryset().filter(project_id=project_id)
+        is_member = ProjectMembership.objects.filter(
+            user_id=cast(int, request.user.pk),
+            project_id=project_id,
+            is_deleted=False,
+            project__is_deleted=False,
+        ).exists()
+        if not is_member:
+            raise NotFound()
+
+        # Narrow BEFORE counting: the refusal below reports `task_count`, and a count
+        # taken ahead of `filter_queryset` would hand an MCP-opted-out or scope-narrowed
+        # agent the project's true size — the one number the 200 path withholds (its
+        # `count` is the rows served). So the ceiling, like the rows, is measured on
+        # what this caller may read.
+        narrowed = self.filter_queryset(scoped)
+        total = narrowed.count()
+        if total > SCHEDULE_BOOTSTRAP_MAX_TASKS:
+            return Response(
+                {
+                    "detail": (
+                        "This project has too many tasks for a single Schedule read; "
+                        "read them through the paginated task list."
+                    ),
+                    "code": "schedule_too_large",
+                    "task_count": total,
+                    "limit": SCHEDULE_BOOTSTRAP_MAX_TASKS,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        rows_qs = (
+            narrowed.select_related(None)
+            .prefetch_related(None)
+            .only(*_SCHEDULE_ROW_LOAD_FIELDS)
+            .prefetch_related(
+                "assignments__resource",
+                db_models.Prefetch("labels", queryset=Label.objects.filter(is_deleted=False)),
+            )
+        )
+        tasks = list(rows_qs)
+        _attach_schedule_hierarchy(tasks, project_id)
+        serializer = TaskScheduleBootstrapSerializer(
+            {"count": len(tasks), "next": None, "previous": None, "results": tasks},
+            context=self.get_serializer_context(),
+        )
         return Response(serializer.data)
 
     @extend_schema(

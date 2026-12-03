@@ -16,6 +16,7 @@ import { resolveOutboxUserId } from '@/lib/pwa/outbox';
 import { toast } from '@/components/Toast/toast';
 import type { Task, TaskLink } from '@/types';
 import type { BoardColumnDef } from '@/hooks/useBoardConfig';
+import { isSlimScheduleCache } from '@/hooks/useScheduleTasks';
 import { useBoardOutboxStore } from './boardOutboxStore';
 import {
   buildStatusPatchBody,
@@ -201,6 +202,13 @@ export function useBoardOffline(projectId: string | null | undefined): void {
     const persist = () => {
       const tasks = queryClient.getQueryData<Task[]>(tasksKey(projectId));
       if (!tasks || tasks.length === 0) return;
+      // The slim Schedule bootstrap (#3382) shares this cache key. Its rows omit 66
+      // of the list's fields and are marked slim only in `useScheduleTasks`' module
+      // state — a snapshot of them would be seeded back above as FULL rows on the
+      // next offline open (no flag survives IndexedDB), and every board reader
+      // would treat the omitted defaults as the stored values. Wait for the full
+      // rows; if the hydration read fails there is no good snapshot to take.
+      if (isSlimScheduleCache(projectId)) return;
       // An unanswered query is not an empty answer (#3214, the #3213 shape).
       // These three queries settle independently — `['tasks']`, `['dependencies']`
       // and `['boardConfig']` are separate fetches — and this callback fires on the

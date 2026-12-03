@@ -11,6 +11,9 @@ import {
   deriveBarGeometry,
   applyTaskDatesDelta,
   keysetCursorFromNext,
+  scheduleRowToApiTask,
+  HYDRATION_RETRY_DELAYS_MS,
+  isSlimScheduleCache,
   useScheduleTasks,
   type ApiDependency,
   type ApiTask,
@@ -22,6 +25,7 @@ import {
   useWsConnectionStore,
 } from '@/stores/wsConnectionStore';
 import { useDemoOverlayStore } from '@/stores/demoOverlayStore';
+import type { TaskScheduleRow } from '@/api/types';
 
 // ---------------------------------------------------------------------------
 // Mocks for hook tests
@@ -468,6 +472,14 @@ function makeApiTask(id: string): ApiTask {
   return { ...base, id, wbs_path: null };
 }
 
+// A server without the Schedule bootstrap route (#3382) — the walk tests below
+// exercise the full-list read the hook falls back to.
+function notFound(): Error {
+  return Object.assign(new Error('Request failed with status code 404'), {
+    response: { status: 404 },
+  });
+}
+
 function paginatedResponse(results: ApiTask[], next: string | null = null) {
   return { data: { results, next, previous: null, count: results.length } };
 }
@@ -489,6 +501,7 @@ function countDrivenGet<T>(
   pages: Record<number, T[]>,
 ): (url: string, config?: GetConfig) => Promise<{ data: unknown }> {
   return (url: string, config?: GetConfig) => {
+    if (url === '/schedule-tasks/') return Promise.reject(notFound());
     if (url !== path) {
       return Promise.resolve({ data: { results: [], next: null, previous: null, count: 0 } });
     }
@@ -510,6 +523,7 @@ function keysetGet(
   onRequest?: (cursor: string) => Promise<void>,
 ): (url: string, config?: GetConfig) => Promise<{ data: unknown }> {
   return async (url: string, config?: GetConfig) => {
+    if (url === '/schedule-tasks/') throw notFound();
     if (url !== '/tasks/') return paginatedResponse([]);
     const raw = config?.params?.cursor;
     const cursor = typeof raw === 'string' ? raw : '';
@@ -920,7 +934,16 @@ describe('useScheduleTasks fallback polling gate (#773)', () => {
     vi.useFakeTimers();
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     getMock.mockReset();
-    getMock.mockImplementation(() => Promise.resolve(paginatedResponse([])));
+    // No bootstrap route, and a keyset envelope (no `count`) for /tasks/, so one
+    // tasks read is exactly one /tasks/ request: a page-number envelope would make
+    // the walk re-read through its page-number fallback, two requests per poll.
+    getMock.mockImplementation((url: string) => {
+      if (url === '/schedule-tasks/') return Promise.reject(notFound());
+      if (url === '/tasks/') {
+        return Promise.resolve({ data: { results: [], next: null, previous: null } });
+      }
+      return Promise.resolve(paginatedResponse([]));
+    });
     // Reset the connection store to a known state between tests.
     useWsConnectionStore.getState().markConnecting();
   });
@@ -1362,5 +1385,328 @@ describe('milestone_at_day_end (#4079)', () => {
     expect(
       applyTaskDatesDelta(existing, { ...delta, milestone_at_day_end: false }).milestoneAtDayEnd,
     ).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Schedule bootstrap projection (#3382)
+// ---------------------------------------------------------------------------
+
+function slimRow(id: string, wbs: string, extra: Partial<TaskScheduleRow> = {}): TaskScheduleRow {
+  return {
+    id,
+    short_id: '00000001',
+    short_id_display: 'T-1',
+    name: id,
+    wbs_path: wbs,
+    status: 'NOT_STARTED',
+    status_source: 'committed',
+    board_lane: '',
+    structure_role: 'work',
+    own_status: null,
+    own_estimate: null,
+    auto_container: false,
+    is_milestone: false,
+    milestone_at_day_end: false,
+    is_subtask: false,
+    is_summary: false,
+    is_phase: false,
+    parent_id: null,
+    duration: 3,
+    remaining_duration: 3,
+    percent_complete: 0,
+    planned_start: null,
+    deadline: null,
+    early_start: '2026-01-05',
+    early_finish: '2026-01-07',
+    scheduled_start: '2026-01-05',
+    late_finish: '2026-01-07',
+    total_float: 0,
+    free_float: 0,
+    is_critical: true,
+    actual_start: null,
+    actual_finish: null,
+    optimistic_duration: null,
+    most_likely_duration: null,
+    pessimistic_duration: null,
+    estimate_status: null,
+    sprint: null,
+    story_points: null,
+    remaining_points: null,
+    type: 'task',
+    governance_class: 'standard',
+    delivery_mode: 'waterfall',
+    executor_kind: 'human',
+    agent_state: '',
+    server_version: 1,
+    assignments: [],
+    labels: [],
+    ...extra,
+  };
+}
+
+describe('scheduleRowToApiTask', () => {
+  it('draws the same bar as the full row it projects', () => {
+    const row = slimRow('t-1', '1', { planned_start: '2026-01-06', percent_complete: 40 });
+    const full: ApiTask = { ...base, ...scheduleRowToApiTask(row), latest_note_at: '2026-01-01' };
+    const fromSlim = mapTask(scheduleRowToApiTask(row));
+    const fromFull = mapTask(full);
+    for (const key of [
+      'start',
+      'finish',
+      'duration',
+      'progress',
+      'isCritical',
+      'parentId',
+    ] as const) {
+      expect(fromSlim[key]).toEqual(fromFull[key]);
+    }
+  });
+
+  it('reads the omitted annotations as not-yet-known, not as asserted values', () => {
+    const task = mapTask(scheduleRowToApiTask(slimRow('t-1', '1')));
+    expect(task.baselineStart).toBeUndefined();
+    expect(task.canEdit).toBeUndefined();
+    expect(task.blockedReason).toBeUndefined();
+    expect(task.externalLinkSummary).toBeUndefined();
+  });
+});
+
+describe('useScheduleTasks bootstrap projection (#3382)', () => {
+  let qc: QueryClient;
+
+  beforeEach(() => {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    getMock.mockReset();
+  });
+
+  it('paints from one bootstrap request, then settles on the full rows', async () => {
+    let releaseWalk: () => void = () => undefined;
+    const walkGate = new Promise<void>((resolve) => {
+      releaseWalk = resolve;
+    });
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/schedule-tasks/') {
+        return {
+          data: { count: 2, results: [slimRow('a', '1'), slimRow('b', '1.1', { parent_id: 'a' })] },
+        };
+      }
+      if (url === '/tasks/') {
+        await walkGate;
+        return {
+          data: {
+            results: [
+              { ...makeApiTask('a'), wbs_path: '1', latest_note_at: '2026-02-01' },
+              { ...makeApiTask('b'), wbs_path: '1.1', parent_id: 'a' },
+            ],
+            next: null,
+            previous: null,
+          },
+        };
+      }
+      return paginatedResponse([]);
+    });
+
+    const { result } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
+
+    // First paint: the whole set, from the bootstrap alone, before the walk answers.
+    await waitFor(() => expect(result.current.tasks?.map((t) => t.id)).toEqual(['a', 'b']));
+    expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(1);
+    expect(result.current.tasks![1].parentId).toBe('a');
+    expect(result.current.tasks![0].latestNoteAt).toBeNull();
+    expect(result.current.isSlim).toBe(true);
+
+    // Then the full rows replace it, so every reader of the cache gets the rich shape.
+    releaseWalk();
+    await waitFor(() => expect(result.current.tasks![0].latestNoteAt).toBe('2026-02-01'));
+    expect(result.current.isSlim).toBe(false);
+    expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(1);
+  });
+
+  it('walks the full list when the server has no bootstrap route', async () => {
+    getMock.mockImplementation(keysetGet({ '': { rows: [makeApiTask('t-1')], next: null } }));
+    const { result } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(result.current.tasks?.map((t) => t.id)).toEqual(['t-1']));
+  });
+
+  it('refuses a malformed envelope and walks the full list', async () => {
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/schedule-tasks/') {
+        return { data: { count: 1, results: null } };
+      }
+      return keysetGet({ '': { rows: [makeApiTask('t-1')], next: null } })(url);
+    });
+    const { result } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(result.current.tasks?.map((t) => t.id)).toEqual(['t-1']));
+  });
+
+  it('reads the full list, not the bootstrap, once the cache holds tasks', async () => {
+    qc.setQueryData(['tasks', 'proj-1'], []);
+    getMock.mockImplementation(keysetGet({ '': { rows: [makeApiTask('t-1')], next: null } }));
+    const { result } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['tasks', 'proj-1'] });
+    });
+    await waitFor(() => expect(result.current.tasks?.map((t) => t.id)).toEqual(['t-1']));
+    expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(0);
+  });
+
+  /** A get mock: the bootstrap answers slim rows; `/tasks/` runs `walk`. */
+  function slimThen(walk: () => Promise<unknown>) {
+    return async (url: string) => {
+      if (url === '/schedule-tasks/') {
+        return { data: { count: 1, results: [slimRow('a', '1')] } };
+      }
+      if (url === '/tasks/') return walk();
+      return paginatedResponse([]);
+    };
+  }
+  const fullPage = () =>
+    Promise.resolve({
+      data: {
+        results: [{ ...makeApiTask('a'), wbs_path: '1', notes: 'real' }],
+        next: null,
+        previous: null,
+      },
+    });
+
+  it('drops a bootstrap answer that lands after a full read completed, even into an empty cache', async () => {
+    // The empty-cache guard alone would admit this write: the Schedule unmounts and
+    // the query is collected while the bootstrap is still in flight, so the cache IS
+    // empty when the slim rows arrive. The `fullReads` counter is what drops them —
+    // a full read finished meanwhile, and slim rows must never follow full ones.
+    let releaseSlim: () => void = () => undefined;
+    const slimGate = new Promise<void>((resolve) => {
+      releaseSlim = resolve;
+    });
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/schedule-tasks/') {
+        await slimGate;
+        return { data: { count: 1, results: [slimRow('a', '1')] } };
+      }
+      if (url === '/tasks/') return fullPage();
+      return paginatedResponse([]);
+    });
+    const { result, unmount } = renderHook(
+      () => useScheduleTasks('proj-1', { bootstrap: true }),
+      { wrapper: makeWrapper(qc) },
+    );
+    await waitFor(() => expect(result.current.tasks?.[0]?.notes).toBe('real'));
+    expect(result.current.isSlim).toBe(false);
+    expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(1);
+
+    unmount();
+    qc.removeQueries({ queryKey: ['tasks', 'proj-1'], exact: true });
+    expect(qc.getQueryData(['tasks', 'proj-1'])).toBeUndefined();
+    releaseSlim();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(qc.getQueryData(['tasks', 'proj-1'])).toBeUndefined();
+    expect(isSlimScheduleCache('proj-1')).toBe(false);
+  });
+
+  it('is never requested by a caller that did not opt in (Board, Sprints, task pages)', async () => {
+    getMock.mockImplementation(keysetGet({ '': { rows: [makeApiTask('t-1')], next: null } }));
+    const { result } = renderHook(() => useScheduleTasks('proj-1'), { wrapper: makeWrapper(qc) });
+    await waitFor(() => expect(result.current.tasks?.map((t) => t.id)).toEqual(['t-1']));
+    expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(0);
+    expect(result.current.isSlim).toBe(false);
+  });
+
+  it('hides slim rows from a caller that did not opt in, until the full rows land', async () => {
+    let releaseWalk: () => void = () => undefined;
+    const walkGate = new Promise<void>((resolve) => {
+      releaseWalk = resolve;
+    });
+    getMock.mockImplementation(slimThen(() => walkGate.then(fullPage)));
+    const wrapper = makeWrapper(qc);
+    const schedule = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), { wrapper });
+    await waitFor(() => expect(schedule.result.current.isSlim).toBe(true));
+
+    // A drawer / task page sharing the cache sees "loading", never the slim row.
+    const drawer = renderHook(() => useScheduleTasks('proj-1'), { wrapper });
+    expect(drawer.result.current.isSlim).toBe(true);
+    expect(drawer.result.current.tasks).toBeUndefined();
+    expect(drawer.result.current.isLoading).toBe(true);
+
+    releaseWalk();
+    await waitFor(() => expect(drawer.result.current.tasks?.[0]?.notes).toBe('real'));
+    expect(drawer.result.current.isSlim).toBe(false);
+    expect(drawer.result.current.isLoading).toBe(false);
+  });
+
+  describe('when the hydration read fails', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('retries with backoff and settles on the full rows', async () => {
+      // The cold full read and the first hydration attempt both fail; a retry lands.
+      let calls = 0;
+      getMock.mockImplementation(
+        slimThen(() => {
+          calls += 1;
+          return calls < 3 ? Promise.reject(new Error('502')) : fullPage();
+        }),
+      );
+      const { result } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+        wrapper: makeWrapper(qc),
+      });
+      await waitFor(() => expect(result.current.isSlim).toBe(true));
+      await waitFor(() => expect(calls).toBe(2));
+      // Nothing more until the backoff elapses.
+      expect(result.current.tasks?.[0]?.notes).toBe('');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(HYDRATION_RETRY_DELAYS_MS[0]);
+      });
+      await waitFor(() => expect(result.current.tasks?.[0]?.notes).toBe('real'));
+      expect(result.current.isSlim).toBe(false);
+      expect(calls).toBe(3);
+    });
+
+    it('gives up after the bounded retries and surfaces the error', async () => {
+      let calls = 0;
+      getMock.mockImplementation(
+        slimThen(() => {
+          calls += 1;
+          return Promise.reject(new Error('502'));
+        }),
+      );
+      const wrapper = makeWrapper(qc);
+      const { result } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+        wrapper,
+      });
+      const drawer = renderHook(() => useScheduleTasks('proj-1'), { wrapper });
+      await waitFor(() => expect(result.current.isSlim).toBe(true));
+      await waitFor(() => expect(calls).toBe(2));
+      for (const delay of HYDRATION_RETRY_DELAYS_MS) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(delay);
+        });
+      }
+      // The cold full read, the first hydration attempt, then one per backoff delay.
+      await waitFor(() => expect(calls).toBe(HYDRATION_RETRY_DELAYS_MS.length + 2));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(calls).toBe(HYDRATION_RETRY_DELAYS_MS.length + 2);
+      expect(result.current.isSlim).toBe(true);
+      expect(result.current.error).toBeInstanceOf(Error);
+      // A caller that cannot use slim rows reads the failure, not an endless spinner.
+      await waitFor(() => expect(drawer.result.current.isLoading).toBe(false));
+      expect(drawer.result.current.error).toBeInstanceOf(Error);
+      expect(drawer.result.current.tasks).toBeUndefined();
+    });
   });
 });

@@ -86,7 +86,7 @@ interface UseGridTaskRowsOptions {
 export function useGridTaskRows({ filters, sort }: UseGridTaskRowsOptions) {
   const { sortCol, sortDir, setSortCol, setSortDir } = sort;
   const projectId = useProjectId() ?? null;
-  const { tasks } = useScheduleTasks();
+  const { tasks } = useScheduleTasks(undefined, { bootstrap: true });
   const { selectedIds, toggle } = useTaskSelectionStore();
   const updateTask = useUpdateTask();
 
