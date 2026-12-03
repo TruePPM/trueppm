@@ -2,14 +2,20 @@
  * PWA outbox on My Work (ADR-1523 §6, #1427/#1428).
  *
  * Golden path: the user is on My Work, connectivity drops, they log time through
- * "Log time · saves offline", the row shows Pending, and on reconnect the banner
- * reads "Back online — syncing 1 change…" and the row flips to Synced. Error
- * state: the replay is refused (403) and the change lands in "Offline changes that
- * weren't saved" with Discard. Empty state: nothing queued, so no badge, no panel.
+ * "Log time · saves offline", the row shows Pending, the page is RELOADED while
+ * still offline (surviving a reload is the point of the outbox) and the entry is
+ * still Pending; on reconnect the banner reads "Back online — syncing 1 change…",
+ * the replay carries the Idempotency-Key minted when the entry was queued, and the
+ * row flips to Synced. The same for an offline check-off, whose replay carries
+ * X-Base-Version. Error state: the replay is refused (403) and the change lands in
+ * "Offline changes that weren't saved", where Discard drops it and "Try again"
+ * sends it at once while online, under a new key. Empty state: nothing queued, so
+ * no badge, no panel.
  *
  * Connectivity is simulated in the page (`navigator.onLine` is a flag the spec
- * flips, plus the `online`/`offline` events) so the app stays loaded and the
- * mocked API keeps answering: what is under test is the outbox, not the worker.
+ * flips, kept in sessionStorage so it survives a reload, plus the
+ * `online`/`offline` events) so the app stays loaded and the mocked API keeps
+ * answering: what is under test is the outbox, not the worker.
  */
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
@@ -52,14 +58,35 @@ async function json(page: Page, glob: string, body: unknown): Promise<void> {
 interface Setup {
   /** Bodies the server received on POST /tasks/:id/time-entries/. */
   posts: Record<string, unknown>[];
+  /** The Idempotency-Key header of each of those POSTs, in order. */
+  keys: (string | undefined)[];
+  /** Headers of each PATCH /tasks/:id/ (the status replay). */
+  patches: { body: Record<string, unknown>; headers: Record<string, string> }[];
+  /** Resolve to let a held time-entry POST answer (see `holdPosts`). */
+  release: () => void;
 }
 
-async function setup(page: Page, opts: { refuse?: boolean; tasks?: unknown[] } = {}): Promise<Setup> {
-  const state: Setup = { posts: [] };
+interface SetupOptions {
+  /** Refuse every time-entry POST with a 403. */
+  refuse?: boolean;
+  /** Refuse only the first time-entry POST with a 403. */
+  refuseFirst?: boolean;
+  /** Hold each time-entry POST until `release()`, so a transient state can be seen. */
+  holdPosts?: boolean;
+  tasks?: unknown[];
+}
+
+async function setup(page: Page, opts: SetupOptions = {}): Promise<Setup> {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const state: Setup = { posts: [], keys: [], patches: [], release: () => release() };
   await page.addInitScript(() => {
-    (window as unknown as { __online: boolean }).__online = true;
+    const w = window as unknown as { __online: boolean };
+    w.__online = sessionStorage.getItem('e2e-online') !== '0';
     Object.defineProperty(navigator, 'onLine', {
-      get: () => (window as unknown as { __online: boolean }).__online,
+      get: () => w.__online,
       configurable: true,
     });
     localStorage.setItem(
@@ -83,6 +110,44 @@ async function setup(page: Page, opts: { refuse?: boolean; tasks?: unknown[] } =
   await json(page, '**/api/v1/edition/', { edition: 'community' });
   await json(page, '**/api/v1/projects/', { count: 0, next: null, previous: null, results: [] });
   await json(page, '**/api/v1/me/active-sprints/', []);
+  // Every endpoint the shell and My Work read, in its real shape (the catch-all's
+  // list envelope is wrong for the object-shaped ones).
+  await json(page, '**/api/v1/programs/', { count: 0, next: null, previous: null, results: [] });
+  await json(page, '**/api/v1/me/notifications/**', {
+    count: 0,
+    next: null,
+    previous: null,
+    results: [],
+  });
+  await json(page, '**/api/v1/workspace/', {
+    name: 'Harbor Clinic',
+    subdomain: 'harbor',
+    timezone: '',
+    fiscal_year_start_month: 1,
+    fiscal_year_start_day: 1,
+    fiscal_year_start_display: 'January 1',
+    work_week: [true, true, true, true, true, false, false],
+  });
+  await json(page, '**/api/v1/me/time-entries/**', {
+    results: [],
+    totals: { by_day: {}, by_cell: {}, today_minutes: 0, week_minutes: 0 },
+    submission: { week_start: '2026-11-30', submitted: false, submitted_at: null },
+  });
+  await page.route(`**/api/v1/tasks/${TASK_ID}/`, async (route) => {
+    if (route.request().method() !== 'PATCH') {
+      await route.fallback();
+      return;
+    }
+    state.patches.push({
+      body: route.request().postDataJSON() as Record<string, unknown>,
+      headers: route.request().headers(),
+    });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: TASK_ID, name: TASK.name, status: 'COMPLETE', server_version: 5 }),
+    });
+  });
   const tasks = opts.tasks ?? [TASK];
   await json(page, '**/api/v1/me/work/**', {
     results: tasks,
@@ -100,7 +165,9 @@ async function setup(page: Page, opts: { refuse?: boolean; tasks?: unknown[] } =
   );
   await page.route(`**/api/v1/tasks/${TASK_ID}/time-entries/`, async (route) => {
     state.posts.push(route.request().postDataJSON() as Record<string, unknown>);
-    if (opts.refuse) {
+    state.keys.push(route.request().headers()['idempotency-key']);
+    if (opts.holdPosts) await gate;
+    if (opts.refuse || (opts.refuseFirst && state.posts.length === 1)) {
       await route.fulfill({
         status: 403,
         contentType: 'application/json',
@@ -130,6 +197,7 @@ async function setup(page: Page, opts: { refuse?: boolean; tasks?: unknown[] } =
 async function setConnectivity(page: Page, online: boolean): Promise<void> {
   await page.evaluate((on) => {
     (window as unknown as { __online: boolean }).__online = on;
+    sessionStorage.setItem('e2e-online', on ? '1' : '0');
     window.dispatchEvent(new Event(on ? 'online' : 'offline'));
   }, online);
 }
@@ -145,10 +213,10 @@ async function logHalfHourOffline(page: Page): Promise<void> {
 }
 
 test.describe('PWA outbox on My Work (ADR-1523 §6)', () => {
-  test('a time entry queued offline syncs on reconnect and its row flips Pending to Synced', async ({
+  test('a time entry queued offline survives a reload and syncs on reconnect, Pending to Synced', async ({
     page,
   }) => {
-    const server = await setup(page);
+    const server = await setup(page, { holdPosts: true });
     await page.goto('/me/work');
     await expect(page.getByText(TASK.name).first()).toBeVisible();
     // Empty state first: nothing queued means no badge and no dead-letter panel.
@@ -160,14 +228,73 @@ test.describe('PWA outbox on My Work (ADR-1523 §6)', () => {
     await expect(page.getByTestId('offline-log-time-cta')).toBeVisible();
     await logHalfHourOffline(page);
     await expect(page.getByTestId('outbox-badge-pending')).toBeVisible();
+
+    // A reload while still offline: an in-memory queue would be gone here.
+    await page.reload();
+    await expect(page.getByText(TASK.name).first()).toBeVisible();
+    await expect(page.getByTestId('outbox-badge-pending')).toBeVisible();
     expect(server.posts).toHaveLength(0);
 
     await setConnectivity(page, true);
     await expect.poll(() => server.posts.length).toBe(1);
+    // The POST is held, so the reconnect state is observable before it settles.
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Back online — syncing 1 change made offline' }),
+    ).toBeVisible();
+    server.release();
     expect(server.posts[0]).toMatchObject({ minutes: 30 });
+    // The key minted when the entry was queued rides on the replay.
+    expect(server.keys[0]).toMatch(/^[0-9a-z-]{8,}$/);
     await expect(page.getByTestId('outbox-badge-synced')).toBeVisible();
     await expect(page.getByTestId('outbox-badge-pending')).toHaveCount(0);
     await expect(page.getByTestId('offline-changes-panel')).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Back online' })).toHaveCount(0);
+  });
+
+  test('an offline check-off is queued, survives a reload, and replays with X-Base-Version', async ({
+    page,
+  }) => {
+    const server = await setup(page);
+    await page.goto('/me/work');
+    await expect(page.getByText(TASK.name).first()).toBeVisible();
+
+    await setConnectivity(page, false);
+    await page.getByRole('button', { name: `Mark ${TASK.name} complete` }).click();
+    await expect(page.getByTestId('outbox-badge-pending')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('outbox-badge-pending')).toBeVisible();
+    expect(server.patches).toHaveLength(0);
+
+    await setConnectivity(page, true);
+    await expect.poll(() => server.patches.length).toBe(1);
+    expect(server.patches[0].body).toEqual({ status: 'COMPLETE' });
+    expect(server.patches[0].headers['x-base-version']).toBe(String(TASK.server_version));
+    await expect(page.getByTestId('outbox-badge-synced')).toBeVisible();
+    await expect(page.getByTestId('outbox-badge-pending')).toHaveCount(0);
+  });
+
+  test('"Try again" while online sends a refused entry at once, under a new key', async ({
+    page,
+  }) => {
+    const server = await setup(page, { refuseFirst: true });
+    await page.goto('/me/work');
+    await expect(page.getByText(TASK.name).first()).toBeVisible();
+
+    await setConnectivity(page, false);
+    await logHalfHourOffline(page);
+    await setConnectivity(page, true);
+    const panel = page.getByTestId('offline-changes-panel');
+    await expect(panel).toContainText('You no longer have access to this project.');
+
+    // No connectivity change and no reload: the click alone must send it.
+    await panel.getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => server.posts.length).toBe(2);
+    // The server replays its cached 403 for a key it still holds, so a retry of a
+    // refused entry must not reuse it.
+    expect(server.keys[1]).toBeTruthy();
+    expect(server.keys[1]).not.toBe(server.keys[0]);
+    await expect(page.getByTestId('outbox-badge-synced')).toBeVisible();
+    await expect(panel).toHaveCount(0);
   });
 
   test('a replay the server refuses is listed under offline changes that were not saved', async ({

@@ -78,6 +78,25 @@ async function setupSignedInMyWork(page: Page): Promise<void> {
   await json(page, '**/api/v1/edition/', { edition: 'community' });
   await json(page, '**/api/v1/projects/', { count: 0, next: null, previous: null, results: [] });
   await json(page, '**/api/v1/me/active-sprints/', []);
+  // The shell's own reads, in their real shapes (the catch-all's list envelope is
+  // wrong for the object-shaped ones).
+  await json(page, '**/api/v1/programs/', { count: 0, next: null, previous: null, results: [] });
+  await json(page, '**/api/v1/me/notifications/**', {
+    count: 0,
+    next: null,
+    previous: null,
+    results: [],
+  });
+  await json(page, '**/api/v1/workspace/', {
+    name: 'Harbor Clinic',
+    subdomain: 'harbor',
+    timezone: '',
+    fiscal_year_start_month: 1,
+    fiscal_year_start_day: 1,
+    fiscal_year_start_display: 'January 1',
+    work_week: [true, true, true, true, true, false, false],
+  });
+  await json(page, '**/api/v1/me/timer/', { active: false });
   await json(page, '**/api/v1/me/work/**', {
     results: [TASK],
     next: null,
@@ -157,5 +176,35 @@ test.describe('PWA offline shell (ADR-1523)', () => {
     await expect(page.getByText(TASK.name).first()).toBeVisible();
 
     await page.context().setOffline(false);
+  });
+
+  test('"Retry connection" on an uncached view loads it once the network is back', async ({
+    page,
+  }) => {
+    await setupSignedInMyWork(page);
+    await page.goto('/me/work');
+    await expect(page.getByText(TASK.name).first()).toBeVisible();
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await page.reload();
+    await expect
+      .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
+      .toBe(true);
+
+    await goOffline(page);
+    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+    const fallback = page.getByRole('heading', { name: 'This view isn’t cached' });
+    await expect(fallback).toBeVisible();
+
+    // The network comes back: the aborting route goes, the browser is online again.
+    await page.unroute('**/api/**');
+    await setupSignedInMyWork(page);
+    await page.context().setOffline(false);
+    await page.evaluate(() => sessionStorage.removeItem('e2e-offline'));
+
+    await page.getByRole('button', { name: 'Retry connection' }).click();
+    await expect(fallback).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/schedule`));
   });
 });
