@@ -23,7 +23,9 @@ Every figure and every definition on this page comes from the server. The page f
 
 ## When something cannot be computed
 
-A figure that cannot be computed is stated in one line that names the missing input and links the fix, never as an empty tile. For example, **Cost variance** reads "can't be computed: no cost rates are set for 9 of 12 people". The line names the first missing input the server reports: no budget, missing rates (with how many of the people in cost scope have none), or no task with a planned duration. See [Cost model](/features/cost-model/).
+A figure that cannot be computed is stated in one line that names the missing input, and links the fix where there is a page for it, never as an empty tile. For example, **Cost variance** reads "can't be computed: no cost rates are set for 9 of 12 people". The line names the first missing input the server reports: no budget, missing rates (with how many of the people in cost scope have none), or no task with a planned duration. See [Cost model](/features/cost-model/).
+
+A missing budget has no link yet: a Project Manager or Owner sets it [through the API](/features/cost-model/#when-a-figure-cannot-be-computed). When no task has a planned duration, **Add durations in Schedule** opens the schedule.
 
 The **Set rates in People** link opens the project's People page. That page has no rate editor yet; a workspace admin sets rates [through the API](/features/cost-model/#changing-a-rate).
 
