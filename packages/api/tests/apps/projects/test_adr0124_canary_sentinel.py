@@ -254,7 +254,7 @@ def test_sync_conflict_body_does_not_echo_the_canary_to_a_non_reader(
     (their own input, not the stored text); the stored canary must never appear.
     """
     # The checkpoint a client that pulled before the other writer would send: a
-    # project sync_seq, resolved per row by the guard (ADR-1543).
+    # project sync_seq, resolved per row by the guard (ADR-1549).
     blocked_task.refresh_from_db()
     base = blocked_task.sync_seq
     blocked_task.blocked_reason = "another writer's text"

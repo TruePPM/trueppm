@@ -144,7 +144,7 @@ def resolve_checkpoint_base(instance: Any, checkpoint: int) -> tuple[int | None,
     checkpoint on the *project's* number line (ADR-0686), not this row's save
     counter. Comparing it to ``server_version`` directly made the guard inert for
     every row whose counter sat below the project watermark (#2499), so it is
-    translated instead (ADR-1543):
+    translated instead (ADR-1549):
 
     - ``instance.sync_seq <= checkpoint`` → the row has not been written since the
       client's checkpoint, so the client is current: returns the row's own
@@ -153,7 +153,7 @@ def resolve_checkpoint_base(instance: Any, checkpoint: int) -> tuple[int | None,
       state the client last pulled, and its ``history_server_version`` is the
       per-row base the existing gap arithmetic in :func:`_concurrent_changed_fields`
       was built for — including its fail-closed check for a history-less bulk write.
-    - No such anchor (history older than ADR-1543, a row created after the
+    - No such anchor (history older than ADR-1549, a row created after the
       checkpoint, or a model whose history does not carry the columns) → ``(None,
       True)``: ambiguous, and the caller fails closed rather than guess.
 
@@ -255,7 +255,7 @@ def evaluate_row_conflict(
       ``base_version`` key — this row's ``server_version``, the REST scale.
       ``checkpoint`` is the batch's ``last_pulled_at`` — a project ``sync_seq``
       value, used only when the row sends no ``base_version`` and translated to a
-      per-row base by :func:`resolve_checkpoint_base` (ADR-1543, #2499). It is never
+      per-row base by :func:`resolve_checkpoint_base` (ADR-1549, #2499). It is never
       compared to ``server_version`` directly: that made the guard inert.
     - It **returns** a structured conflict entry (same shape as the REST 409 body)
       instead of raising, so a single conflicting row is reported and skipped without

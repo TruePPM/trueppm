@@ -1,4 +1,4 @@
-# ADR-1543: The sync upload resolves its checkpoint conflict base through history, not by comparing it to `server_version`
+# ADR-1549: The sync upload resolves its checkpoint conflict base through history, not by comparing it to `server_version`
 
 ## Status
 

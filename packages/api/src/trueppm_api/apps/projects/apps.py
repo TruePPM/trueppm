@@ -19,7 +19,7 @@ class ProjectsConfig(AppConfig):
         connection_created.connect(disable_jit, dispatch_uid="trueppm_disable_pg_jit")
 
         # Stamp the sync checkpoint columns on each new task history row, which
-        # the sync upload's conflict guard resolves its base from (ADR-1543).
+        # the sync upload's conflict guard resolves its base from (ADR-1549).
         from simple_history.signals import pre_create_historical_record
 
         from trueppm_api.apps.projects.models import stamp_sync_checkpoint_history

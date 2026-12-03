@@ -662,7 +662,7 @@ class SyncUploadRequestSerializer(serializers.Serializer):  # type: ignore[type-
     silently dropped. ``last_pulled_at`` is the client's last-pull checkpoint (the
     ``timestamp`` it adopted, a project ``sync_seq`` value) and is the default
     conflict base for the field-level guard (#1718): the server resolves it to
-    each row's own version through that row's history (ADR-1543), so a stale edit
+    each row's own version through that row's history (ADR-1549), so a stale edit
     that overlaps a concurrent writer is reported in the response ``conflicts``
     collection instead of silently clobbering, and a disjoint one applies with
     ``concurrent_fields`` on its applied entry. A row's own ``base_version`` (its
@@ -692,7 +692,7 @@ class SyncUploadAppliedTasksSerializer(serializers.Serializer):  # type: ignore[
         help_text=(
             "Rows written, each with `id` and `server_version`. A row that merged "
             "with a concurrent writer's disjoint edit also carries "
-            "`concurrent_fields`, the fields that writer changed (ADR-1543)."
+            "`concurrent_fields`, the fields that writer changed (ADR-1549)."
         ),
     )
     deleted = serializers.ListField(child=serializers.DictField(), read_only=True)

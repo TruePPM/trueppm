@@ -202,14 +202,14 @@ class SyncCheckpointHistory(models.Model):
 
     The sync upload resolves its conflict base from the client's project-scoped
     checkpoint (``last_pulled_at``, a ``sync_seq`` value) rather than a per-row save
-    counter (ADR-1543, #2499). Doing that needs to know which history row was the
+    counter (ADR-1549, #2499). Doing that needs to know which history row was the
     current state at the checkpoint, so each history row records the ``sync_seq``
     and ``server_version`` its source row had when it was written. They are *extra*
     columns rather than tracked fields, so ``diff_against`` never reports them as a
     changed field — tracking ``sync_seq`` itself would name it in every
     ``X-Merged-Concurrent-Fields`` header (see ``_HISTORY_EXCLUDED_BASE``).
 
-    Both are nullable: history written before ADR-1543 carries ``NULL`` and the
+    Both are nullable: history written before ADR-1549 carries ``NULL`` and the
     resolver treats an anchor it cannot find as ambiguous (fail closed).
     """
 
@@ -4568,7 +4568,7 @@ class Task(VersionedModel):
         help_text="The person an agent task is performed for.",
     )
 
-    # The sync upload's checkpoint conflict base reads the extra columns (ADR-1543).
+    # The sync upload's checkpoint conflict base reads the extra columns (ADR-1549).
     history = HistoricalRecords(
         excluded_fields=_HISTORY_EXCLUDED_TASK, bases=[SyncCheckpointHistory]
     )

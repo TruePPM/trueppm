@@ -10,7 +10,7 @@ Conflict resolution mirrors the REST ``perform_update`` field-level guard
 concurrent writer changed. The base is the row's own ``base_version`` key (its
 ``server_version``) when it sends one, else the batch's ``last_pulled_at``
 checkpoint, which is a project ``sync_seq`` value and is translated to this row's
-``server_version`` through the history row current at that checkpoint (ADR-1543,
+``server_version`` through the history row current at that checkpoint (ADR-1549,
 #2499) — never compared to ``server_version`` directly. A disjoint edit still
 applies (field-level merge); an overlapping one is reported as a per-row conflict
 entry and **skipped** — it does not bump ``server_version`` and does not
@@ -158,7 +158,7 @@ def _row_base_version(row: dict[str, Any]) -> int | None:
     ``None`` (absent or unparseable) means the row did not name its own base, and
     the caller falls back to the batch checkpoint — which is a project ``sync_seq``
     value, never a ``server_version``, so it is passed separately rather than
-    returned from here (ADR-1543, #2499: returning it here as if it were this row's
+    returned from here (ADR-1549, #2499: returning it here as if it were this row's
     counter is what made the guard inert).
 
     Note the row's own ``server_version`` field is deliberately NOT used as the base:
@@ -188,7 +188,7 @@ class _ApplyContext:
     ``project``) every ``TaskSerializer`` in the batch shares. ``existing_by_id``
     is the project-scoped bulk fetch keyed by ``str(pk)``. ``last_pulled_at`` is
     the batch's checkpoint (a project ``sync_seq`` value), the conflict base for a
-    row that sends no ``base_version`` of its own (ADR-1543).
+    row that sends no ``base_version`` of its own (ADR-1549).
     """
 
     request: Request
@@ -564,7 +564,7 @@ def apply_task_changes(
     collected in ``result.conflicts`` and skipped (mirroring the REST 409 rather
     than aborting the batch), so the client reconciles just that row while the rest
     commit. ``last_pulled_at`` is the batch's ``sync_seq`` checkpoint from its last pull and
-    is the default conflict base, resolved per row through history (ADR-1543); a row
+    is the default conflict base, resolved per row through history (ADR-1549); a row
     may override it with its own ``base_version`` (a ``server_version``).
 
     Raises:

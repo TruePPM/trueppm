@@ -96751,7 +96751,7 @@
                             "additionalProperties": {}
                         },
                         "readOnly": true,
-                        "description": "Rows written, each with `id` and `server_version`. A row that merged with a concurrent writer's disjoint edit also carries `concurrent_fields`, the fields that writer changed (ADR-1543)."
+                        "description": "Rows written, each with `id` and `server_version`. A row that merged with a concurrent writer's disjoint edit also carries `concurrent_fields`, the fields that writer changed (ADR-1549)."
                     },
                     "deleted": {
                         "type": "array",
@@ -96824,7 +96824,7 @@
             },
             "SyncUploadRequestRequest": {
                 "type": "object",
-                "description": "Validate the envelope of a mobile upload batch (ADR-0082 §A).\n\n``changes`` is a typed nested map (per-collection created/updated/deleted\nlists) so the WatermelonDB upload shape is explicit in the OpenAPI schema and\nthe generated web types, instead of the opaque object it was before (#786).\nPer-collection row validation still happens in ``sync.upload`` so an\nunsupported collection can be rejected with an explicit 400 rather than\nsilently dropped. ``last_pulled_at`` is the client's last-pull checkpoint (the\n``timestamp`` it adopted, a project ``sync_seq`` value) and is the default\nconflict base for the field-level guard (#1718): the server resolves it to\neach row's own version through that row's history (ADR-1543), so a stale edit\nthat overlaps a concurrent writer is reported in the response ``conflicts``\ncollection instead of silently clobbering, and a disjoint one applies with\n``concurrent_fields`` on its applied entry. A row's own ``base_version`` (its\n``server_version``) overrides it. Omit both to keep plain last-writer-wins.",
+                "description": "Validate the envelope of a mobile upload batch (ADR-0082 §A).\n\n``changes`` is a typed nested map (per-collection created/updated/deleted\nlists) so the WatermelonDB upload shape is explicit in the OpenAPI schema and\nthe generated web types, instead of the opaque object it was before (#786).\nPer-collection row validation still happens in ``sync.upload`` so an\nunsupported collection can be rejected with an explicit 400 rather than\nsilently dropped. ``last_pulled_at`` is the client's last-pull checkpoint (the\n``timestamp`` it adopted, a project ``sync_seq`` value) and is the default\nconflict base for the field-level guard (#1718): the server resolves it to\neach row's own version through that row's history (ADR-1549), so a stale edit\nthat overlaps a concurrent writer is reported in the response ``conflicts``\ncollection instead of silently clobbering, and a disjoint one applies with\n``concurrent_fields`` on its applied entry. A row's own ``base_version`` (its\n``server_version``) overrides it. Omit both to keep plain last-writer-wins.",
                 "properties": {
                     "client_batch_id": {
                         "type": "string",

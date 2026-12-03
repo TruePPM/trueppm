@@ -1399,7 +1399,7 @@ def test_stale_sync_update_conflicts_and_does_not_clobber(
     admin_client: APIClient, project: Project
 ) -> None:
     task = Task.objects.create(project=project, name="Design", notes="orig")
-    # The checkpoint a client pulling right after creation adopts (ADR-1543).
+    # The checkpoint a client pulling right after creation adopts (ADR-1549).
     base = task.sync_seq
 
     # A concurrent writer (e.g. a REST PATCH) changes the SAME field the offline
@@ -1443,7 +1443,7 @@ def test_push_gap_over_history_cap_is_ambiguous_conflict_and_not_saved(
     from trueppm_api.apps.sync import conflict as sync_conflict
 
     task = Task.objects.create(project=project, name="Design", notes="orig")
-    # The checkpoint a client pulling right after creation adopts (ADR-1543).
+    # The checkpoint a client pulling right after creation adopts (ADR-1549).
     base = task.sync_seq
     for n in range(2):
         task.notes = f"concurrent {n}"
@@ -1515,7 +1515,7 @@ def test_disjoint_sync_edit_still_merges(admin_client: APIClient, project: Proje
     upload applies rather than blocking on a bare version regression.
     """
     task = Task.objects.create(project=project, name="Design", notes="orig")
-    # The checkpoint a client pulling right after creation adopts (ADR-1543).
+    # The checkpoint a client pulling right after creation adopts (ADR-1549).
     base = task.sync_seq
 
     # Concurrent writer changes `status`; the offline batch edits `notes`.
@@ -1538,7 +1538,7 @@ def test_disjoint_sync_edit_still_merges(admin_client: APIClient, project: Proje
 
 
 # ---------------------------------------------------------------------------
-# The batch checkpoint is a project sync_seq, not a row counter (#2499, ADR-1543)
+# The batch checkpoint is a project sync_seq, not a row counter (#2499, ADR-1549)
 #
 # `last_pulled_at` is the `timestamp` the client adopted from its last pull — a
 # value on the project's `sync_seq` number line. It used to be compared to the
@@ -1648,7 +1648,7 @@ def test_checkpoint_unmoved_row_applies_without_concurrent_fields(
 def test_checkpoint_without_an_anchor_fails_closed(
     admin_client: APIClient, project: Project
 ) -> None:
-    """History written before ADR-1543 has no checkpoint stamp: ambiguous, never merged."""
+    """History written before ADR-1549 has no checkpoint stamp: ambiguous, never merged."""
     task, checkpoint = _task_below_watermark(project)
     task.history.update(history_sync_seq=None, history_server_version=None)
     task.status = TaskStatus.IN_PROGRESS
