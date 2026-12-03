@@ -4,14 +4,14 @@
 
 Proposed (2026-12-02)
 
-> **Implementation status (2026-12-02, #1407):** design only. Verified on `main`
+> **Implementation status (2026-12-02, #1407):** design, plus the server half (state columns, API) on this branch. Verified on `main`
 > (724d68872): there is no onboarding state, no `onboarding_completed_at`, no
 > `/onboarding` route and no onboarding ADR. Two things the issue asked this ADR to
 > design **already exist** and are reused rather than rebuilt: the workspace methodology
 > default (`Workspace.methodology`, ADR-0107) and the sample seed
 > (`POST /programs/load-sample/`; the `seed_demo_project` command that #732 named was
-> retired by #3098). The data model below is held until the 🔴 questions are answered,
-> because two of them decide which columns exist.
+> retired by #3098). The user answered the three 🔴 questions on 2026-12-02 (see
+> "Resolved" below); the ADR itself is still **Proposed**, not accepted.
 
 ## Context
 
@@ -129,7 +129,7 @@ back to `pending` on the stage it was left on. `completed` is terminal.
   `load-sample` (or the program overview when it is `null`), the project a template
   apply or blank create returned, or `/` as the fallback.
 
-### 4. Data model and API (held for 🔴 Q1 and Q2)
+### 4. Data model and API
 
 Columns on the `Workspace` singleton, not a new model: the row is already the one place a
 factory reset clears, and `HistoricalRecords` already records who changed what and when,
@@ -162,7 +162,7 @@ so no `*_by` column is added.
 
 Profile fields (#1409): `name` and `methodology` already exist and are written through
 `PATCH /workspace/`. **No new endpoint and no new serializer is needed for step 1.**
-Team size and industry are 🔴 Q1.
+Team size and industry are not collected and not stored (Q1, resolved 2026-12-02).
 
 ### 5. Methodology and default vocabulary
 
@@ -215,9 +215,23 @@ is online-only: every stage is a server write, and ADR-1523's offline surface (s
 precache, My Work snapshot, outbox) deliberately does not cover it. Offline, the route
 shows the shell's offline state instead of queuing setup writes.
 
-## 🔴 Open questions for the user
+## 🔴 Questions for the user: resolved 2026-12-02
 
-These need a decision before the data model is implemented. Each has a recommendation.
+The user answered all three on 2026-12-02, each as recommended. The ADR status stays
+**Proposed**: the answers resolve the questions, they do not accept the ADR.
+
+- **Q1: drop both.** Step 1 collects only workspace name and methodology, which
+  `PATCH /workspace/` already writes. Team size and industry are neither asked nor stored,
+  and no column exists for them. #1409 builds one step with two controls, not four.
+- **Q2: one flow, three stages.** `workspace`, `first_project`, `invite`: one state
+  machine and one `/onboarding` route, owned by this ADR. #4816's choose-a-start, template
+  picker and preview are sub-steps inside `first_project`, with template the recommended
+  start ahead of sample data. #4816 builds stage 2's body and the preview endpoint, not a
+  second rail.
+- **Q3: typed names over an empty board, then server data only.** No hard-coded client
+  fixture. This narrows #1411.
+
+The original questions and recommendations are kept below for the record.
 
 1. **Team size and industry: store them, or drop them from step 1?** Nothing in the
    product reads either value. There is no telemetry (a self-hosted install never phones
@@ -269,7 +283,7 @@ These need a decision before the data model is implemented. Each has a recommend
 
 ## Consequences
 
-- #1409 shrinks to a web step over an existing endpoint, plus whatever Q1 decides.
+- #1409 shrinks to a web step over an existing endpoint with two controls (name and methodology); Q1 dropped team size and industry.
 - #4816 and #1408 must not each build a rail. Q2's answer is the contract both read.
 - #1411's scope changes (Q3), and its issue body needs a dated correction.
 - #1410's shareable invite link is a new unauthenticated entry point, a trust boundary
