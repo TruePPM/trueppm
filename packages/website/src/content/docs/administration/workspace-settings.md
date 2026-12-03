@@ -518,6 +518,16 @@ Workspace Admins send email invitations to bring new users into the workspace.
 5. Error responses are **generic** ("invalid or expired token") to prevent
    token enumeration.
 
+A member who will sign in via [Single sign-on](/administration/single-sign-on/)
+still has to complete step 4 — accepting the invite is what provisions the
+`User` row SSO matches against **by email**, so it cannot be skipped even
+though the username/password it sets will typically never be used again once
+SSO takes over. This does not hold for an invitee at the **Owner** or **Admin** role:
+SSO refuses to link those accounts by email, so they keep the invite password until an
+operator adds their link. Another exception is **auto-create members**, which provisions the
+account directly on first SSO sign-in with no invite at all — see [How users
+sign in](/administration/single-sign-on/#how-users-sign-in).
+
 ### Inviting several people, and the shareable invite link
 
 :::note[Ships in 0.5]
@@ -527,7 +537,8 @@ setup ship in 0.5. The current release invites one address at a time.
 
 First-run setup's last step, **Invite your team**, takes several email and role
 rows at once and sends them when you open your workspace. You can skip it; setup
-finishes with no invites. The rows offer the two workspace roles, Member and Admin.
+finishes with no invites. The rows offer the workspace roles: Member, and Admin
+for the Owner only, because an Admin cannot invite someone at their own role.
 Project roles are set per project.
 
 The same step can create a **shareable invite link** to paste into a chat. The
@@ -541,7 +552,8 @@ link is deliberately limited:
 - It stops working when the Admin who created it is deactivated or demoted, and
   a credential security sweep revokes it along with that Admin's invites.
 - The token sits after `#` in the URL, so it is never sent to your server or
-  written to its access logs.
+  written to its access logs. The join page removes it from the address bar and
+  the browser history as soon as it has read it.
 
 ### Resuming first-run setup
 
@@ -552,15 +564,27 @@ Ships in 0.5 with first-run setup.
 If an Admin chose **Set up later**, **Settings → General** shows a **Resume
 setup** card that reopens setup where it stopped. Finished setup cannot be reopened.
 
-A member who will sign in via [Single sign-on](/administration/single-sign-on/)
-still has to complete step 4 — accepting the invite is what provisions the
-`User` row SSO matches against **by email**, so it cannot be skipped even
-though the username/password it sets will typically never be used again once
-SSO takes over. This does not hold for an invitee at the **Owner** or **Admin** role:
-SSO refuses to link those accounts by email, so they keep the invite password until an
-operator adds their link. Another exception is **auto-create members**, which provisions the
-account directly on first SSO sign-in with no invite at all — see [How users
-sign in](/administration/single-sign-on/#how-users-sign-in).
+The steps themselves are described in
+[First-run setup](/getting-started/first-run-setup/).
+
+### First-run setup on an upgraded install
+
+:::note[Ships in 0.5]
+Ships in 0.5 with first-run setup.
+:::
+
+The 0.5 upgrade will decide once, while it migrates, whether an existing install
+is already set up:
+
+- An install that holds **any project or program** (trashed ones do not count)
+  will be marked as having completed setup, so no Admin is routed into setup on
+  an install that is already in use.
+- An **empty** install will be left pending, so its first Admin to sign in after
+  the upgrade will see setup, as on a fresh install.
+
+A **factory reset** will re-arm setup: the next Admin to sign in will see it
+again from step 1. Loading a sample project with `load_sample_project` will mark
+setup completed, which is what the demo stack relies on.
 
 ### Reading the invite history
 
