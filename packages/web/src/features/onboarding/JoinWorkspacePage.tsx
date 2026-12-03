@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import axios, { isAxiosError } from 'axios';
 import { Button } from '@/components/Button';
 
-type Outcome = 'idle' | 'sent' | 'invalid' | 'rate_limited' | 'error';
+type Outcome = 'idle' | 'sent' | 'invalid' | 'bad_email' | 'rate_limited' | 'error';
 
 /** Token from `#<token>`; the fragment never reaches a server or its logs. */
 export function tokenFromHash(hash: string): string {
@@ -43,7 +43,20 @@ export function JoinWorkspacePage() {
       setOutcome('sent');
     } catch (err: unknown) {
       const status = isAxiosError(err) ? err.response?.status : undefined;
-      setOutcome(status === 429 ? 'rate_limited' : status === 400 ? 'invalid' : 'error');
+      // A 400 naming `email` is a typo the person can fix; the token is kept in
+      // memory (the hash is already gone), so the form stays and resubmits.
+      const data: unknown = isAxiosError(err) ? err.response?.data : undefined;
+      const emailError =
+        status === 400 && typeof data === 'object' && data !== null && 'email' in data;
+      setOutcome(
+        status === 429
+          ? 'rate_limited'
+          : emailError
+            ? 'bad_email'
+            : status === 400
+              ? 'invalid'
+              : 'error',
+      );
     } finally {
       setBusy(false);
     }
@@ -86,6 +99,11 @@ export function JoinWorkspacePage() {
                 className="mt-2 h-11 w-full rounded-md border border-neutral-border bg-neutral-surface px-3 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
               />
             </div>
+            {outcome === 'bad_email' && (
+              <p role="alert" className="text-sm font-medium text-semantic-critical">
+                That email address doesn’t look right. Check it and try again.
+              </p>
+            )}
             {(outcome === 'rate_limited' || outcome === 'error') && (
               <p role="alert" className="text-sm font-medium text-semantic-critical">
                 {outcome === 'rate_limited'

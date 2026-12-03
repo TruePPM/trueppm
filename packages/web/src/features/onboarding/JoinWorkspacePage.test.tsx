@@ -81,4 +81,28 @@ describe('JoinWorkspacePage', () => {
     expect(tokenFromHash('#abc')).toBe('abc');
     expect(tokenFromHash('')).toBe('');
   });
+
+  it('keeps the form and the token when the server rejects only the email', async () => {
+    const user = userEvent.setup();
+    post.mockRejectedValueOnce(
+      Object.assign(new Error('x'), {
+        isAxiosError: true,
+        response: { status: 400, data: { email: ['Enter a valid email address.'] } },
+      }),
+    );
+    post.mockResolvedValueOnce({ data: { queued: true, detail: 'ok' } });
+    render(<JoinWorkspacePage />);
+    await user.type(screen.getByLabelText('Email'), 'a@b');
+    await user.click(screen.getByRole('button', { name: 'Send me an invite' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('doesn’t look right');
+    expect(screen.queryByText(/invalid or has expired/)).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Email'));
+    await user.type(screen.getByLabelText('Email'), 'ana@x.io');
+    await user.click(screen.getByRole('button', { name: 'Send me an invite' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Check your email');
+    expect(post).toHaveBeenLastCalledWith('/api/v1/workspace/invites/accept/link/', {
+      token: 'tok_123',
+      email: 'ana@x.io',
+    });
+  });
 });

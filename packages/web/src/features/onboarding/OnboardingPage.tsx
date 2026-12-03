@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { Button } from '@/components/Button';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
@@ -18,6 +19,24 @@ import {
 import { useBulkInvite } from './useInviteTeam';
 import { useUpdateOnboarding, useWorkspaceOnboarding } from './useWorkspaceOnboarding';
 import { ONBOARDING_STAGES, nextStage, previousStage, stageIndex } from './onboardingStages';
+
+/**
+ * Leave setup for `/` without a redirect loop. `/auth/me/` is cached for five
+ * minutes, so when setup was finished or dismissed elsewhere (or the admin lost
+ * the role) the cached `onboarding_required: true` would bounce `/` straight
+ * back here. Clear the flag in the cache first, then navigate.
+ */
+function LeaveSetup() {
+  const queryClient = useQueryClient();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    queryClient.setQueryData<Record<string, unknown> | undefined>(['current-user'], (old) =>
+      old ? { ...old, onboarding_required: false } : old,
+    );
+    setReady(true);
+  }, [queryClient]);
+  return ready ? <Navigate to="/" replace /> : null;
+}
 
 const FOOTER_BUTTON = 'min-h-[44px] min-w-[44px] px-5 text-sm';
 
@@ -47,7 +66,7 @@ export function OnboardingPage() {
   if (onboarding.isError) {
     // 403 = not a workspace admin; the page is not theirs, so send them home.
     if (isAxiosError(onboarding.error) && onboarding.error.response?.status === 403) {
-      return <Navigate to="/" replace />;
+      return <LeaveSetup />;
     }
     return (
       <QueryErrorState message="Couldn't load setup." onRetry={() => void onboarding.refetch()} />
@@ -56,7 +75,7 @@ export function OnboardingPage() {
   if (onboarding.isPending)
     return <LoadingSkeleton label="Loading setup…" variant="shell" rows={4} />;
   // Only a `pending` workspace is in setup; dismissed/completed go to the app.
-  if (onboarding.data.state !== 'pending') return <Navigate to="/" replace />;
+  if (onboarding.data.state !== 'pending') return <LeaveSetup />;
 
   const stage = onboarding.data.stage;
   const index = stageIndex(stage);
