@@ -39,7 +39,18 @@ T = TypeVar("T")
 # a user change; the drawer never sees them because it iterates the live model's
 # fields, but the generic pipeline iterates the historical model's and must drop them.
 HISTORY_DIFF_META_COLUMNS: frozenset[str] = frozenset(
-    {"history_id", "history_date", "history_change_reason", "history_user", "history_type"}
+    {
+        "history_id",
+        "history_date",
+        "history_change_reason",
+        "history_user",
+        "history_type",
+        # SyncCheckpointHistory's conflict-base stamps (ADR-1549): columns on the
+        # history row only. They move on every write, so comparing them would turn
+        # every noise-only save into a visible row.
+        "history_sync_seq",
+        "history_server_version",
+    }
 )
 
 # Engine outputs and sync counters. ``HistoricalTask`` no longer carries any of these
