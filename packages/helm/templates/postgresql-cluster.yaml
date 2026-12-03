@@ -1,0 +1,94 @@
+{{- /*
+In-cluster HA PostgreSQL through CloudNativePG (#3403, ADR-1542). Rendered only in
+postgresql.mode=operator. The chart does not install the operator: it is
+cluster-scoped, owns CRDs, and one install serves every namespace, so a namespaced
+application chart must not carry it.
+
+The CRD gate fails the render rather than emitting a Cluster the API server would
+reject with "no matches for kind": that error names neither the operator nor the
+fix. An offline render (helm template, Argo CD) has no cluster to ask, so it must
+pass --api-versions postgresql.cnpg.io/v1/Cluster.
+
+helm.sh/resource-policy: keep — CNPG owns the instance PVCs through owner
+references, so deleting the Cluster deletes the database. An accidental
+`helm uninstall` must not do that; removing the Cluster is a deliberate
+`kubectl delete cluster` after the data is safe.
+*/ -}}
+{{- if eq (include "trueppm.postgresqlMode" .) "operator" }}
+{{- if not (.Capabilities.APIVersions.Has "postgresql.cnpg.io/v1/Cluster") }}
+{{- fail "postgresql.mode is operator, but this cluster does not serve postgresql.cnpg.io/v1 Cluster: install the CloudNativePG operator first (https://cloudnative-pg.io/documentation/current/installation_upgrade/). For an offline render (helm template, Argo CD) pass --api-versions postgresql.cnpg.io/v1/Cluster." }}
+{{- end }}
+{{- $op := .Values.postgresql.operator }}
+{{- if ne ($op.kind | default "cloudnativepg") "cloudnativepg" }}
+{{- fail (printf "postgresql.operator.kind %q is not supported: cloudnativepg is the one operator the chart renders. For another operator, run its cluster yourself and use postgresql.mode=external with env.DATABASE_URL." $op.kind) }}
+{{- end }}
+{{- $instances := int $op.instances }}
+{{- $sync := int $op.synchronousReplicas }}
+{{- if ge $sync $instances }}
+{{- fail (printf "postgresql.operator.synchronousReplicas (%d) must be lower than postgresql.operator.instances (%d): a synchronous standby has to be another instance than the primary, and with none left a commit would wait forever." $sync $instances) }}
+{{- end }}
+{{- $cluster := include "trueppm.postgresqlClusterName" . }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $cluster }}
+  labels:
+    {{- include "trueppm.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  instances: {{ $instances }}
+  imageName: {{ required "postgresql.operator.imageName is required (a CloudNativePG operand image, e.g. ghcr.io/cloudnative-pg/postgresql:16)" $op.imageName | quote }}
+  {{- if gt $sync 0 }}
+  # A commit is acknowledged only once this many standbys have it, so a
+  # failover loses no acknowledged write (ADR-1542 decision 5).
+  minSyncReplicas: {{ $sync }}
+  maxSyncReplicas: {{ $sync }}
+  {{- end }}
+  primaryUpdateStrategy: unsupervised
+  storage:
+    size: {{ $op.storage.size | quote }}
+    {{- with $op.storage.storageClass }}
+    storageClass: {{ . | quote }}
+    {{- end }}
+  {{- with $op.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  bootstrap:
+    initdb:
+      database: {{ .Values.postgresql.auth.database | quote }}
+      owner: {{ .Values.postgresql.auth.username | quote }}
+      # The migrations need these three (ltree for the WBS path, pg_trgm for
+      # search, btree_gist for the WBS exclusion constraint). Created here as
+      # superuser so the install does not depend on the owner's privileges; the
+      # migrations' own CREATE EXTENSION IF NOT EXISTS then finds them present.
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS ltree
+        - CREATE EXTENSION IF NOT EXISTS pg_trgm
+        - CREATE EXTENSION IF NOT EXISTS btree_gist
+  {{- if $op.backup.enabled }}
+  {{- if empty $op.backup.barmanObjectStore }}
+  {{- fail "postgresql.operator.backup.enabled is true: set postgresql.operator.backup.barmanObjectStore (destinationPath plus credentials, in CloudNativePG's own schema)" }}
+  {{- end }}
+  backup:
+    retentionPolicy: {{ $op.backup.retentionPolicy | quote }}
+    # Passed through verbatim so the operator's own CRD schema validates it.
+    barmanObjectStore:
+      {{- toYaml $op.backup.barmanObjectStore | nindent 6 }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ $cluster }}
+  labels:
+    {{- include "trueppm.labels" . | nindent 4 }}
+spec:
+  # CloudNativePG schedules take six fields, seconds first.
+  schedule: {{ $op.backup.schedule | quote }}
+  backupOwnerReference: self
+  cluster:
+    name: {{ $cluster }}
+  {{- end }}
+{{- end }}

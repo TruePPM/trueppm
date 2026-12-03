@@ -2400,6 +2400,75 @@ grep -q trueppm-valkey-primary <<<"$(yq eval 'select(.kind == "Service" and .met
 ! grep -q TRUEPPM_VALKEY_SENTINELS <<<"$default_render" \
   || fail "the default render carries TRUEPPM_VALKEY_SENTINELS — replication is opt-in (#3404)"
 
+# 12c-2. In-cluster HA PostgreSQL through CloudNativePG (#3403, ADR-1542).
+#        Asserts the shape, not a failover (scripts/helm-cnpg-failover-drill.sh
+#        owes that): the Cluster renders only with the CRD and mode=operator, the
+#        three extensions are in its bootstrap, DATABASE_URL is assembled from the
+#        operator's app Secret with sslmode=require and no literal credential, the
+#        chart's connection Secret carries no database key, the bundled subchart
+#        and its policy are gone, and every refusal names its own guard.
+cnpg_args=(--set image.tag=latest --set networkPolicy.ingressControllerConfirmed=true
+  --set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster)
+cnpg_render="$(helm template trueppm "$CHART" "${cnpg_args[@]}")"
+cnpg_cluster="$(yq eval 'select(.kind == "Cluster" and .apiVersion == "postgresql.cnpg.io/v1") | .metadata.name + ":" + (.spec.instances | tostring) + ":" + (.spec.minSyncReplicas | tostring) + ":" + .metadata.annotations["helm.sh/resource-policy"]' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+[ "$cnpg_cluster" = "trueppm-pg:3:1:keep" ] \
+  || fail "operator mode Cluster is '$cnpg_cluster', want trueppm-pg:3:1:keep — 3 instances, one synchronous standby, kept on uninstall (#3403)"
+cnpg_ext="$(yq eval 'select(.kind == "Cluster") | .spec.bootstrap.initdb.postInitApplicationSQL | join(";")' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+for ext in ltree pg_trgm btree_gist; do
+  grep -q "CREATE EXTENSION IF NOT EXISTS ${ext}" <<<"$cnpg_ext" \
+    || fail "operator mode Cluster bootstrap does not create ${ext} — the migrations need it (#3403)"
+done
+for tier in api celery-worker celery-beat; do
+  got="$(yq eval "select(.kind == \"Deployment\" and .metadata.name == \"trueppm-${tier}\") | .spec.template.spec.containers[0].env | map(select(.name == \"TRUEPPM_PG_OPERATOR_URI\" or .name == \"DATABASE_URL\")) | map(.name + \"=\" + (.valueFrom.secretKeyRef.name // \"\") + \"/\" + (.valueFrom.secretKeyRef.key // \"\") + \"/\" + (.value // \"\")) | join(\";\")" - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+  [ "$got" = 'TRUEPPM_PG_OPERATOR_URI=trueppm-pg-app/uri/;DATABASE_URL=//$(TRUEPPM_PG_OPERATOR_URI)?sslmode=require' ] \
+    || fail "operator mode: ${tier} database env is '$got' — want the CNPG app Secret's uri by reference, then DATABASE_URL expanded from it with sslmode=require, in that order (#3403)"
+done
+cnpg_conn_keys="$(yq eval 'select(.kind == "Secret" and .metadata.name == "trueppm-trueppm-connection") | .stringData | keys | join(",")' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+! grep -qE 'DATABASE_URL|POSTGRES_PASSWORD' <<<"$cnpg_conn_keys" \
+  || fail "operator mode: the chart's connection Secret carries a database key ($cnpg_conn_keys) — the credential belongs to the operator's Secret only (#3403)"
+! grep -q 'TRUEPPM_ALLOW_UNENCRYPTED_DB' <<<"$cnpg_render" \
+  || fail "operator mode auto-set TRUEPPM_ALLOW_UNENCRYPTED_DB — the #1550 guard must stay armed on the production path (#3403)"
+[ -z "$(yq eval 'select(.kind == "StatefulSet" and .metadata.name == "trueppm-postgresql") | .metadata.name' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')" ] \
+  || fail "operator mode still renders the bundled trueppm-postgresql StatefulSet (#3403)"
+cnpg_np="$(yq eval 'select(.kind == "NetworkPolicy" and .metadata.name == "trueppm-pg") | .spec.podSelector.matchLabels["cnpg.io/cluster"] + ":" + ([.spec.ingress[].ports[].port] | join(",")) + ":" + (.spec.ingress[2].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"])' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+[ "$cnpg_np" = "trueppm-pg:5432,5432,8000,8000:cnpg-system" ] \
+  || fail "operator mode NetworkPolicy is '$cnpg_np', want trueppm-pg:5432,5432,8000,8000:cnpg-system — clients on 5432, peers on 5432/8000, the operator on 8000 (#3403)"
+[ -z "$(yq eval 'select(.kind == "ScheduledBackup") | .metadata.name' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')" ] \
+  || fail "operator mode rendered a ScheduledBackup with backup.enabled left false (#3403)"
+cnpg_bk="$(helm template trueppm "$CHART" "${cnpg_args[@]}" --set postgresql.operator.backup.enabled=true \
+  --set postgresql.operator.backup.barmanObjectStore.destinationPath=s3://bucket/trueppm \
+  | yq eval 'select(.kind == "ScheduledBackup") | .spec.cluster.name + ":" + .spec.schedule' - | grep -v '^---$' | grep -v '^$')"
+[ "$cnpg_bk" = "trueppm-pg:0 0 2 * * *" ] \
+  || fail "operator mode backup.enabled ScheduledBackup is '$cnpg_bk', want trueppm-pg on the six-field daily schedule (#3403)"
+while IFS='~' read -r want_msg bad; do
+  [ -n "$want_msg" ] || continue
+  # shellcheck disable=SC2086
+  bad_out="$(helm template trueppm "$CHART" --set image.tag=latest $bad 2>&1 >/dev/null)" \
+    && fail "postgresql.mode rendered with '$bad' — it must refuse (#3403)"
+  grep -qE -- "$want_msg" <<<"$bad_out" \
+    || fail "postgresql.mode '$bad' was refused, but not with '$want_msg' — wrong guard fired (#3403): $bad_out"
+done <<'BADEOF'
+install the CloudNativePG operator first~--set postgresql.mode=operator --set postgresql.enabled=false
+postgresql.mode is operator but postgresql.enabled is true~--set postgresql.mode=operator --api-versions postgresql.cnpg.io/v1/Cluster
+postgresql.mode is external but postgresql.enabled is true~--set postgresql.mode=external --set env.DATABASE_URL=postgres://h/d
+postgresql.mode is bundled but postgresql.enabled is false~--set postgresql.mode=bundled --set postgresql.enabled=false --set env.DATABASE_URL=postgres://h/d
+postgresql\.mode: .*must be one of|'/postgresql/mode': value must be one of~--set postgresql.mode=replicated
+must be lower than postgresql.operator.instances~--set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster --set postgresql.operator.instances=2 --set postgresql.operator.synchronousReplicas=2
+not supported with postgresql.mode=operator~--set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster --set pgbouncer.enabled=true --set pgbouncer.upstream.host=h --set pgbouncer.upstream.database=d
+env.DATABASE_URL would be silently ignored~--set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster --set env.DATABASE_URL=postgres://h/d
+set postgresql.operator.backup.barmanObjectStore~--set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster --set postgresql.operator.backup.enabled=true
+BADEOF
+# The explicit spellings of the two existing paths render exactly what the
+# derived (unset) mode does, so mode is purely additive.
+for pair in "bundled~--set postgresql.auth.password=p" "external~--set postgresql.enabled=false --set env.DATABASE_URL=postgres://u:p@h/d?sslmode=require"; do
+  m="${pair%%~*}"; rest="${pair#*~}"
+  # shellcheck disable=SC2086
+  a="$(helm template trueppm "$CHART" --set image.tag=latest --set valkey.auth.password=v $rest | grep -vE 'checksum/|^  password: ')"
+  # shellcheck disable=SC2086
+  b="$(helm template trueppm "$CHART" --set image.tag=latest --set valkey.auth.password=v $rest --set postgresql.mode="$m" | grep -vE 'checksum/|^  password: ')"
+  [ "$a" = "$b" ] || fail "postgresql.mode=$m renders differently from the derived default — the explicit spelling must be a no-op (#3403)"
+done
+
 # 12d. Subchart pod ids are values (#3731): 999 by default, an empty string omits
 #      each one so OpenShift restricted-v2 can assign an id; runAsNonRoot always
 #      stays. null is deliberately not asserted: Helm before 3.17 (CI pins 3.14)
@@ -3136,3 +3205,4 @@ echo "  - celery queues (#2276): the default worker consumes --queues=celery,hea
 echo "  - pgbouncer (#2275): absent by default; refuses the bundled database and a missing upstream; digest-pinned image, transaction pool_mode, per-connection jit=off; TRUEPPM_DB_TRANSACTION_POOLING set on api/worker/beat only when enabled; no client TLS by default, client_tls_sslmode=require plus the mounted cert/key with pgbouncer.tls.existingSecret; a NetworkPolicy admits only the datastore clients (heavy worker included when enabled) on 6432"
 echo "  - secret contract (#3405, #4043): fresh install renders the admin bootstrap Secret and the bootstrap init container (only) reads it, optional; an upgrade never mints one; admin.existingSecret is a required ref; the generated password renders nowhere else; externalSecrets defaults to external-secrets.io/v1, refuses without the CRD (naming externalSecrets.apiVersion and the v1beta1 fallback), honors a v1beta1 override, and otherwise targets the app Secret, which leads envFrom on every settings-importing container; checksum/secret is stable, moves with the connection Secret, and podAnnotations reach the pods; a fully externalized release (admin.existingSecret set) renders no credential, and without admin.existingSecret the bootstrap password does render; NOTES keys the admin notice on the RENDERED Secret (install: kubectl get secret + reinstall warning; --is-upgrade: no Secret, both causes named, changepassword), names the existingSecret dependency, and the boot guard teaches appSecret.existingSecret"
 echo "  - ingress edge rate limit (#5170): off by default (no limit Ingress, no limit-rps); enabled without ingress.rateLimit.clientAddress refuses to render; with it, <release>-auth-limit carries the compose trueppm_auth regex verbatim and <release>-ws-limit covers /ws/, both on the API Service for the default hosts and on the web Service for an all-web host, with the chart's limit-rps winning over an ingress.annotations one, use-regex, and ingress.annotations' proxy-read-timeout carried"
+echo "  - postgresql.mode (#3403, ADR-1542): unset follows postgresql.enabled and the explicit bundled/external spellings render identically; operator renders a CNPG Cluster (3 instances, 1 synchronous standby, resource-policy keep, ltree/pg_trgm/btree_gist in bootstrap) only with the CRD, wires DATABASE_URL from the operator's app Secret uri by reference with sslmode=require on api/worker/beat, keeps every database key out of the chart's connection Secret, never auto-sets TRUEPPM_ALLOW_UNENCRYPTED_DB, drops the bundled StatefulSet, renders an ingress NetworkPolicy (clients 5432, peers 5432/8000, operator namespace 8000) and a ScheduledBackup only with backup.enabled; nine refusals each name their own guard"

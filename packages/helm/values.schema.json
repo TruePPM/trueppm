@@ -386,12 +386,58 @@
       }
     },
     "postgresql": {
-      "description": "Bundled PostgreSQL subchart (packages/helm/charts/postgresql). `enabled` is the parent's condition key; the rest is the subchart's own surface.",
+      "description": "Bundled PostgreSQL subchart (packages/helm/charts/postgresql). `enabled` is the parent's condition key; `mode` and `operator` are parent-owned (ADR-1542); the rest is the subchart's own surface.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean"
+        },
+        "mode": {
+          "description": "Database path (ADR-1542). Empty follows `enabled` (true = bundled, false = external). external and operator also need enabled=false; the render fails when the two disagree.",
+          "type": "string",
+          "enum": ["", "bundled", "external", "operator"]
+        },
+        "operator": {
+          "description": "CloudNativePG Cluster rendered when mode=operator. The chart does not install the operator itself.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "type": "string", "enum": ["cloudnativepg"] },
+            "instances": { "type": "integer", "minimum": 1 },
+            "synchronousReplicas": {
+              "description": "Standbys that must hold a commit before it is acknowledged; 0 = asynchronous. Must be lower than instances (render-time guard).",
+              "type": "integer",
+              "minimum": 0
+            },
+            "imageName": { "type": "string", "minLength": 1 },
+            "storage": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "size": { "type": "string", "minLength": 1 },
+                "storageClass": { "type": "string" }
+              }
+            },
+            "resources": { "type": "object" },
+            "networkPolicy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "operatorNamespace": { "type": "string", "minLength": 1 }
+              }
+            },
+            "backup": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "schedule": { "description": "CloudNativePG six-field cron, seconds first.", "type": "string", "minLength": 1 },
+                "retentionPolicy": { "type": "string", "pattern": "^[1-9][0-9]*[dwm]$" },
+                "barmanObjectStore": { "description": "CloudNativePG's barmanObjectStore, passed through verbatim.", "type": "object" }
+              }
+            }
+          }
         },
         "global": {
           "description": "Injected by Helm into every subchart's values section before validation runs \u2014 declared so the closed block above does not reject Helm's own plumbing.",

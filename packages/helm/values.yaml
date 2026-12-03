@@ -409,7 +409,48 @@ ingress:
 
 # https://docs.trueppm.com/administration/helm-values/#bundled-datastores
 postgresql:
+  # Three database paths (ADR-1542, /administration/deployment/):
+  #   bundled  — this single-node subchart; dev and demo only.
+  #   external — a database you run (managed service, your own operator):
+  #              enabled: false plus env.DATABASE_URL.
+  #   operator — an HA CloudNativePG Cluster the chart renders (operator
+  #              block below); needs the CloudNativePG operator installed.
+  # `enabled` stays the subchart's on/off switch, so external and operator also
+  # need `enabled: false`; the render fails if the two disagree.
   enabled: true
+  # Empty follows `enabled` (true = bundled, false = external), which keeps
+  # values files written before this key unchanged.
+  mode: ""
+  # Used only when mode is operator. `auth.username`/`auth.database` below name
+  # the Cluster's owner and database; `auth.password` is ignored (CloudNativePG
+  # generates the credential into its own <fullname>-pg-app Secret).
+  operator:
+    kind: cloudnativepg
+    instances: 3
+    # Standbys that must hold a commit before it is acknowledged. 0 = async.
+    # Must be lower than instances.
+    synchronousReplicas: 1
+    # A CloudNativePG operand image. The major is pinned; minors roll.
+    imageName: ghcr.io/cloudnative-pg/postgresql:16
+    storage:
+      size: 20Gi
+      storageClass: ""
+    resources: {}
+    networkPolicy:
+      # Namespace the CloudNativePG operator runs in; its manager reaches each
+      # instance's status port (8000).
+      operatorNamespace: cnpg-system
+    # Continuous WAL archiving plus scheduled base backups to object storage:
+    # point-in-time recovery. The logical backup CronJob (backup.*) keeps
+    # working alongside it. See /administration/backup-restore/.
+    backup:
+      enabled: false
+      # Six fields, seconds first (CloudNativePG's format): 02:00 daily.
+      schedule: "0 0 2 * * *"
+      retentionPolicy: 30d
+      # CloudNativePG's barmanObjectStore, verbatim: destinationPath plus
+      # s3Credentials / azureCredentials / googleCredentials from a Secret.
+      barmanObjectStore: {}
   auth:
     username: trueppm
     # Leave password empty to have the chart generate a strong random password
