@@ -320,3 +320,47 @@ test.describe('PWA outbox on My Work (ADR-1523 §6)', () => {
     await expect(page.getByTestId('outbox-badge-attention')).toHaveCount(0);
   });
 });
+
+test.describe('Shell v2 status slot carries the offline states (#5244)', () => {
+  const slot = (page: Page) => page.getByTestId('shell2-status-slot');
+  const useShellV2 = (page: Page) =>
+    page.addInitScript(() => {
+      localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
+    });
+
+  test('offline, syncing and synced, with the outbox count, in the one pill', async ({ page }) => {
+    await useShellV2(page);
+    const server = await setup(page, { holdPosts: true });
+    await page.goto('/me/work');
+    await expect(page.getByText(TASK.name).first()).toBeVisible();
+    await expect(slot(page)).toHaveAttribute('data-kind', 'synced');
+
+    await setConnectivity(page, false);
+    await logHalfHourOffline(page);
+    await expect(slot(page)).toHaveAttribute('data-kind', 'offline');
+    await expect(slot(page)).toContainText('Offline · 1 change pending');
+    // The live region announces the discrete state, not the counter.
+    await expect(
+      page.getByRole('status').filter({ hasText: 'You are offline. Changes will sync' }),
+    ).toBeAttached();
+
+    await setConnectivity(page, true);
+    await expect.poll(() => server.posts.length).toBe(1);
+    await expect(slot(page)).toHaveAttribute('data-kind', 'syncing');
+    server.release();
+    await expect(slot(page)).toHaveAttribute('data-kind', 'synced');
+  });
+
+  test('a refused offline change is named in the pill once back online', async ({ page }) => {
+    await useShellV2(page);
+    await setup(page, { refuse: true });
+    await page.goto('/me/work');
+    await expect(page.getByText(TASK.name).first()).toBeVisible();
+
+    await setConnectivity(page, false);
+    await logHalfHourOffline(page);
+    await setConnectivity(page, true);
+    await expect(slot(page)).toHaveAttribute('data-kind', 'offline-unsaved');
+    await expect(slot(page)).toContainText('1 offline change not saved');
+  });
+});

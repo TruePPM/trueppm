@@ -60,7 +60,9 @@ again, and does not show the saved My Work copy. Switching on airplane mode lets
 offline as described above.
 
 A banner says when you are offline. When you reconnect with changes still waiting to be
-sent, it shows **Back online — syncing** with their count until they are sent.
+sent, it shows **Back online — syncing** with their count until they are sent. In the
+redesigned shell the same states appear in the status pill at the top right instead of a
+banner: **Offline · 2 changes pending**, then **Syncing 2…**, then **Synced**.
 
 Two changes on **My Work** are saved on the device and sent when you reconnect, even if you
 close the app first: **logging time** and **checking off or changing the status of a task**.
