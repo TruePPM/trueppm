@@ -3394,11 +3394,19 @@ class McpReadableViewMixin(_McpViewBase):
         # neither allowed nor refused — it waits on a person. Recorded for every
         # token (not only agent tokens), on a 409 and on a 207 bulk/sync alike.
         from trueppm_api.apps.projects.services import SLIP_PENDING_ATTR
+        from trueppm_api.apps.projects.task_placement import PLACEMENT_AUDIT_ATTR
 
         slip_pending = bool(
             getattr(getattr(request, "_request", request), SLIP_PENDING_ATTR, False)
         )
-        if allowed and not slip_pending and not is_agent_token(token):
+        # ADR-1485 D10.3: a token placement is one audited entry per batch, with
+        # per-task outcomes, for every token (not only agent tokens), like a slip.
+        placement_audit: dict[str, Any] | None = getattr(
+            getattr(request, "_request", request), PLACEMENT_AUDIT_ATTR, None
+        )
+        if placement_audit is not None and allowed:
+            slip_pending = slip_pending or bool(placement_audit.get("pending"))
+        if allowed and not slip_pending and placement_audit is None and not is_agent_token(token):
             return
 
         from trueppm_api.apps.agents.deferred import queue_agent_action
@@ -3432,7 +3440,20 @@ class McpReadableViewMixin(_McpViewBase):
 
         action, object_type, object_id, project_id = self._mcp_audit_target(request)
         summary = f"MCP {request.method} {action}"
-        if slip_pending:
+        capability_used = SCOPE_MCP_READ
+        if placement_audit is not None and allowed:
+            from trueppm_api.apps.projects.models import SCOPE_API_FULL
+
+            # A placement is a write: it needed api:full (or its legacy alias), so the
+            # row must not claim the read capability. The bulk route's `pk` is the
+            # project, so the target is the project.
+            capability_used = SCOPE_API_FULL
+            object_type, object_id = "Project", str(getattr(self, "kwargs", {}).get("pk") or "")
+            project_id = project_id or object_id or None
+            summary += " — " + str(placement_audit.get("summary", ""))
+            if slip_pending:
+                summary += " — commitment slip awaiting acceptance"
+        elif slip_pending:
             summary += " — commitment slip awaiting acceptance"
         elif not allowed:  # NOSONAR
             summary += f" — refused ({status})"
@@ -3451,7 +3472,7 @@ class McpReadableViewMixin(_McpViewBase):
             "principal": token.owner,
             "action": action,
             "method": request.method or "",
-            "capability_used": SCOPE_MCP_READ,
+            "capability_used": capability_used,
             "verdict": verdict,
             "refusal_reason": refusal_reason,
             "refusal_constraint": refusal_constraint,
@@ -3589,9 +3610,13 @@ class CommitmentSlipAuditMixin(APIView):
 
     def finalize_response(self, request: Request, response: Any, *args: Any, **kwargs: Any) -> Any:
         from trueppm_api.apps.projects.services import SLIP_PENDING_ATTR
+        from trueppm_api.apps.projects.task_placement import PLACEMENT_AUDIT_ATTR
 
         response = super().finalize_response(request, response, *args, **kwargs)
-        if getattr(getattr(request, "_request", request), SLIP_PENDING_ATTR, False):
+        host = getattr(request, "_request", request)
+        # A placement (ADR-1485 D10.3) records one entry per batch whether or not it
+        # produced a slip; finalize_response runs once per request, so once per batch.
+        if getattr(host, SLIP_PENDING_ATTR, False) or getattr(host, PLACEMENT_AUDIT_ATTR, None):
             McpReadableViewMixin._record_mcp_agent_action(
                 cast("McpReadableViewMixin", self), request, response
             )

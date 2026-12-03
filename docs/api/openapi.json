@@ -28805,8 +28805,7 @@
                                 "$ref": "#/components/schemas/TaskBulkRequest"
                             }
                         }
-                    },
-                    "required": true
+                    }
                 },
                 "security": [
                     {
@@ -97014,6 +97013,145 @@
                     "op"
                 ]
             },
+            "TaskBulkLeftUndated": {
+                "type": "object",
+                "description": "One unlinked task the `leave` choice did not write.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "planned_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Unchanged; null for a task that had no start."
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "planned_start"
+                ]
+            },
+            "TaskBulkPlaced": {
+                "type": "object",
+                "description": "One task a placement wrote (ADR-1485 D5).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "planned_start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The floor written. The scheduled start follows the next recalculation."
+                    },
+                    "linked": {
+                        "type": "boolean",
+                        "description": "True when the task has a dependency edge, so the engine places it after its predecessors."
+                    },
+                    "chained": {
+                        "type": "boolean",
+                        "description": "True when `chain_in_list_order` linked this task to its neighbor in the list."
+                    }
+                },
+                "required": [
+                    "chained",
+                    "id",
+                    "linked",
+                    "name",
+                    "planned_start"
+                ]
+            },
+            "TaskBulkPlacementRequest": {
+                "type": "object",
+                "description": "The ``place_by_dependencies`` action (ADR-1485 D5, #5132), see ``task_placement``.",
+                "properties": {
+                    "task_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The selected tasks, in list order. `chain_in_list_order` follows it.",
+                        "maxItems": 500,
+                        "minItems": 1
+                    },
+                    "floor_date": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Start-no-earlier-than floor written to every placed task. The engine places each one after its predecessors, and never before this date."
+                    },
+                    "unlinked": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/UnlinkedEnum"
+                            }
+                        ],
+                        "description": "What happens to selected tasks with no dependency edge: `leave` them unwritten, `chain_in_list_order` (finish-to-start, in `task_ids` order; creates dependencies, so it needs the dependency permission), or `start_on_floor`.\n\n* `leave` - leave\n* `chain_in_list_order` - chain_in_list_order\n* `start_on_floor` - start_on_floor"
+                    },
+                    "slip_reason": {
+                        "type": "string",
+                        "description": "Reason recorded when a caller holding the sprint accept authority places committed work past its sprint's end (ADR-1485 D1). Without it such a task is reported unplaceable rather than moved.",
+                        "maxLength": 2000
+                    }
+                },
+                "required": [
+                    "floor_date",
+                    "task_ids",
+                    "unlinked"
+                ]
+            },
+            "TaskBulkPlacementResult": {
+                "type": "object",
+                "description": "Outcome of a `place_by_dependencies` action (ADR-1485 D5, #5132).",
+                "properties": {
+                    "floor_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "unlinked": {
+                        "$ref": "#/components/schemas/UnlinkedEnum"
+                    },
+                    "placed": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskBulkPlaced"
+                        }
+                    },
+                    "left_undated": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskBulkLeftUndated"
+                        }
+                    },
+                    "unplaceable": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskBulkUnplaceable"
+                        }
+                    },
+                    "recalculation_enqueued": {
+                        "type": "boolean",
+                        "description": "True when at least one task was written, so one recalculation was queued."
+                    }
+                },
+                "required": [
+                    "floor_date",
+                    "left_undated",
+                    "placed",
+                    "recalculation_enqueued",
+                    "unlinked",
+                    "unplaceable"
+                ]
+            },
             "TaskBulkProblemEntry": {
                 "type": "object",
                 "description": "One row the batch refused (`rejected`) or deliberately did not apply (`skipped`).",
@@ -97087,7 +97225,7 @@
             },
             "TaskBulkRequest": {
                 "type": "object",
-                "description": "Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.\n\nAccepts a list of create/update/delete operations plus an optional\n``dependencies`` bucket, and applies them per row inside a single transaction.\nReturns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).",
+                "description": "Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.\n\nAccepts a list of create/update/delete operations plus an optional\n``dependencies`` bucket, and applies them per row inside a single transaction.\nReturns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).\nOr, instead of ``operations``, one ``place_by_dependencies`` action (ADR-1485 D5),\nreported under ``placement``.",
                 "properties": {
                     "operations": {
                         "type": "array",
@@ -97110,11 +97248,11 @@
                                 "$ref": "#/components/schemas/NullEnum"
                             }
                         ]
+                    },
+                    "place_by_dependencies": {
+                        "$ref": "#/components/schemas/TaskBulkPlacementRequest"
                     }
-                },
-                "required": [
-                    "operations"
-                ]
+                }
             },
             "TaskBulkResponse": {
                 "type": "object",
@@ -97155,6 +97293,15 @@
                         "nullable": true,
                         "description": "ADR-0810 (#2756): the ⌘Z undo ledger row for this batch's creates. Null when the batch created no rows — POST /paste-many-operations/{operation_id}/undo/."
                     },
+                    "placement": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskBulkPlacementResult"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Set only when the request was a `place_by_dependencies` action, whose results are reported here rather than in `applied`/`rejected`/`skipped`. Dependencies a chain created appear in `dependencies.applied`."
+                    },
                     "can_undo": {
                         "type": "boolean",
                         "description": "May THIS caller reverse this batch? (#3353) This endpoint is Member+ minus the resource band, while POST /paste-many-operations/{operation_id}/undo/ is Admin+ — so a `207` here says the caller cleared the write's gate and nothing about the undo's. Independent of `operation_id`, which answers whether there is anything to undo rather than whether you may; a client offering an Undo needs both. **Authority only** — a `true` is not a promise the undo will succeed: it additionally requires the project to be unarchived and the ledger row to still be inside the batch-operation retention window (`TRUEPPM_BATCH_OPERATION_RETENTION_DAYS`, a deployment setting), after which the undo is a `404`. This endpoint also carries the idempotency mixin, whose request hash does not cover the caller's role — so a repeated `Idempotency-Key` replays the stored body, and a caller demoted since can be served a stale `true`. Harmless: the undo endpoint re-derives the role and still refuses. Treat this field as advisory, never as the gate."
@@ -97166,9 +97313,74 @@
                     "capabilities_denied",
                     "dependencies",
                     "operation_id",
+                    "placement",
                     "rejected",
                     "skipped"
                 ]
+            },
+            "TaskBulkUnplaceable": {
+                "type": "object",
+                "description": "One selected task a placement did not write, with the reason.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null when the id is not a task here."
+                    },
+                    "code": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskBulkUnplaceableCodeEnum"
+                            }
+                        ],
+                        "description": "`phase`: its dates roll up from its children. `started`: it has an actual start or progress. `chain_forbidden`: `chain_in_list_order` needs the dependency permission. `commitment_slip_requires_acceptance`: recorded as a PENDING commitment slip (ADR-1485 D1), carrying the four slip fields; every slip of one placement shares one `batch_id`. The rest mean what they mean on a bulk row.\n\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `phase` - Phase\n* `started` - Started\n* `forbidden` - Forbidden\n* `chain_forbidden` - Chain forbidden\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance\n* `invalid` - Invalid\n* `conflict` - Conflict"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "scope_change_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "batch_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "sprint_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sprint_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "id",
+                    "message",
+                    "name"
+                ]
+            },
+            "TaskBulkUnplaceableCodeEnum": {
+                "enum": [
+                    "id_unavailable",
+                    "not_found",
+                    "phase",
+                    "started",
+                    "forbidden",
+                    "chain_forbidden",
+                    "commitment_slip_requires_acceptance",
+                    "invalid",
+                    "conflict"
+                ],
+                "type": "string",
+                "description": "* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `phase` - Phase\n* `started` - Started\n* `forbidden` - Forbidden\n* `chain_forbidden` - Chain forbidden\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance\n* `invalid` - Invalid\n* `conflict` - Conflict",
+                "x-trueppm-enum": "open"
             },
             "TaskClassificationAxis": {
                 "type": "object",
@@ -101488,6 +101700,16 @@
                 ],
                 "type": "string",
                 "description": "* `days` - days\n* `hours` - hours",
+                "x-trueppm-enum": "open"
+            },
+            "UnlinkedEnum": {
+                "enum": [
+                    "leave",
+                    "chain_in_list_order",
+                    "start_on_floor"
+                ],
+                "type": "string",
+                "description": "* `leave` - leave\n* `chain_in_list_order` - chain_in_list_order\n* `start_on_floor` - start_on_floor",
                 "x-trueppm-enum": "open"
             },
             "UserDefinedMentionGroupRead": {
