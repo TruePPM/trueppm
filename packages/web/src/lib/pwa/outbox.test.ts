@@ -1,8 +1,15 @@
 import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { postMock, patchMock } = vi.hoisted(() => ({ postMock: vi.fn(), patchMock: vi.fn() }));
-vi.mock('@/api/client', () => ({ apiClient: { post: postMock, patch: patchMock } }));
+const { postMock, patchMock, getMock, deleteMock } = vi.hoisted(() => ({
+  postMock: vi.fn(),
+  patchMock: vi.fn(),
+  getMock: vi.fn(),
+  deleteMock: vi.fn(),
+}));
+vi.mock('@/api/client', () => ({
+  apiClient: { post: postMock, patch: patchMock, get: getMock, delete: deleteMock },
+}));
 
 import {
   discardForeignEntries,
@@ -22,8 +29,16 @@ import {
   useOutboxStore,
   type LogTimePayload,
 } from './outbox';
-import { drainOutbox, retryDelayMs, sendOutboxEntry } from './outboxReplay';
+import {
+  drainOutbox,
+  OutboxIdentityError,
+  OutboxUndoUnavailableError,
+  retryDelayMs,
+  sendOutboxEntry,
+  undoQueuedTimeEntry,
+} from './outboxReplay';
 import { PWA_PURGED_EVENT } from './pwaStore';
+import { useAuthStore } from '@/stores/authStore';
 
 const T0 = 1_800_000_000_000;
 
@@ -54,11 +69,21 @@ let store: ReturnType<typeof memoryOutboxStorage>;
 beforeEach(() => {
   store = memoryOutboxStorage();
   setOutboxStorage(store);
+  // Forget any identity a previous test confirmed (a purge also hides the mirror,
+  // so the owner filter is lifted after it).
+  window.dispatchEvent(new Event(PWA_PURGED_EVENT));
   setOutboxOwner(undefined);
   useOutboxStore.setState({ entries: [] });
   postMock.mockReset();
   patchMock.mockReset();
+  getMock.mockReset();
+  deleteMock.mockReset();
 });
+
+/** `/auth/me/` answers `id` for a request that carried `token`. */
+function meAnswers(id: number, token: string) {
+  return { data: { id }, config: { headers: { Authorization: `Bearer ${token}` } } };
+}
 
 afterEach(() => setOutboxStorage(null));
 
@@ -317,14 +342,21 @@ describe('drainOutbox', () => {
 });
 
 describe('sendOutboxEntry', () => {
+  const AUTH = { pinnedAccessToken: 'tok-a', skipAuthRefresh: true };
+
+  beforeEach(() => {
+    useAuthStore.getState().setAccessToken('tok-a');
+    getMock.mockResolvedValue(meAnswers(7, 'tok-a'));
+  });
+
   it('sends a time entry with the Idempotency-Key minted when it was queued', async () => {
-    postMock.mockResolvedValue({ data: {} });
+    postMock.mockResolvedValue({ data: { id: 'srv-1' } });
     const e = await queueLogTime('7', logPayload({ note: 'n' }), T0);
-    await sendOutboxEntry(e);
+    await expect(sendOutboxEntry(e)).resolves.toBe('srv-1');
     expect(postMock).toHaveBeenCalledWith(
       '/tasks/t1/time-entries/',
       { minutes: 60, entry_date: '2026-12-02', note: 'n' },
-      { headers: { 'Idempotency-Key': 'key-1' } },
+      { headers: { 'Idempotency-Key': 'key-1' }, ...AUTH },
     );
   });
 
@@ -339,7 +371,127 @@ describe('sendOutboxEntry', () => {
     expect(patchMock).toHaveBeenCalledWith(
       '/tasks/t1/',
       { status: 'COMPLETE' },
-      { headers: { 'X-Source': 'my_work', 'X-Base-Version': '3' } },
+      { headers: { 'X-Source': 'my_work', 'X-Base-Version': '3' }, ...AUTH },
     );
+  });
+
+  it('sends nothing when /auth/me/ says the token now belongs to someone else', async () => {
+    // A sibling tab signed in as user 8; this tab's token was refreshed to theirs.
+    useAuthStore.getState().setAccessToken('tok-b');
+    getMock.mockResolvedValue(meAnswers(8, 'tok-b'));
+    const e = await queueLogTime('7', logPayload(), T0);
+    await expect(sendOutboxEntry(e)).rejects.toBeInstanceOf(OutboxIdentityError);
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it('pins the token /auth/me/ answered for, not one the store picked up since', async () => {
+    getMock.mockResolvedValue(meAnswers(7, 'tok-confirmed'));
+    postMock.mockResolvedValue({ data: {} });
+    const e = await queueLogTime('7', logPayload(), T0);
+    await sendOutboxEntry(e);
+    expect(postMock.mock.calls[0][2]).toMatchObject({
+      pinnedAccessToken: 'tok-confirmed',
+      skipAuthRefresh: true,
+    });
+  });
+
+  // The API client's refresh-and-replay would store whatever token the shared
+  // cookie mints (after a sibling's sign-in, another user's) and resend the write
+  // under it. The send opts out, the drain backs off, and the next send confirms
+  // identity again first.
+  it('a 401 on a send is not replayed: the entry waits and identity is confirmed again first', async () => {
+    const e = await queueLogTime('7', logPayload(), T0);
+    postMock.mockRejectedValueOnce(httpError(401));
+    const first = await drainOutbox('7', sendOutboxEntry, () => T0 + 1);
+    expect(first).toMatchObject({ synced: 0, retry: true, attempts: 1 });
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(postMock.mock.calls[0][2]).toMatchObject({ skipAuthRefresh: true });
+    expect(store.rows.get(e.id)?.state).toBe('pending');
+    expect(getMock).toHaveBeenCalledTimes(1);
+
+    // Meanwhile the session became user 8's: the next drain asks again and stops.
+    getMock.mockResolvedValue(meAnswers(8, 'tok-b'));
+    await drainOutbox('7', sendOutboxEntry, () => T0 + 2);
+    expect(getMock).toHaveBeenCalledTimes(2);
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(store.rows.get(e.id)?.state).toBe('pending');
+  });
+
+  it('reuses a confirmation while the token is unchanged', async () => {
+    postMock.mockResolvedValue({ data: {} });
+    await queueLogTime('7', logPayload({ idempotencyKey: 'a' }), T0);
+    await queueLogTime('7', logPayload({ idempotencyKey: 'b' }), T0 + 1);
+    await drainOutbox('7', sendOutboxEntry, () => T0 + 2);
+    expect(postMock).toHaveBeenCalledTimes(2);
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('undoQueuedTimeEntry', () => {
+  it('discards an entry that has not been sent', async () => {
+    const e = await queueLogTime('7', logPayload(), T0);
+    await expect(undoQueuedTimeEntry(`${OUTBOX_ENTRY_ID_PREFIX}${e.id}`)).resolves.toBe(
+      'discarded',
+    );
+    expect(store.rows.size).toBe(0);
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+
+  it('deletes a synced entry on the server, even after its row was pruned', async () => {
+    const e = await queueLogTime('7', logPayload(), T0);
+    await drainOutbox('7', () => Promise.resolve('srv-5'), () => T0 + 1);
+    expect(store.rows.get(e.id)).toMatchObject({ state: 'synced', serverId: 'srv-5' });
+    await pruneSynced(T0 + 1 + SYNCED_DISPLAY_MS);
+    expect(store.rows.size).toBe(0);
+
+    deleteMock.mockResolvedValue({});
+    await expect(undoQueuedTimeEntry(`${OUTBOX_ENTRY_ID_PREFIX}${e.id}`)).resolves.toBe('deleted');
+    expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/srv-5/');
+  });
+
+  it('refuses, rather than claim a removal, when the entry may be on the server', async () => {
+    const e = await queueLogTime('7', logPayload(), T0);
+    store.rows.set(e.id, { ...store.rows.get(e.id)!, state: 'syncing' });
+    await expect(undoQueuedTimeEntry(e.id)).rejects.toBeInstanceOf(OutboxUndoUnavailableError);
+    expect(store.rows.size).toBe(1);
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('the mirror before an owner is known', () => {
+  it('shows nothing from page load until the replayer resolves whose entries these are', async () => {
+    vi.resetModules();
+    const fresh = await import('./outbox');
+    const rows = fresh.memoryOutboxStorage();
+    fresh.setOutboxStorage(rows);
+    await fresh.queueLogTime('8', logPayload(), T0);
+    expect(rows.rows.size).toBe(1);
+    expect(fresh.useOutboxStore.getState().entries).toEqual([]);
+    fresh.setOutboxOwner('8');
+    await fresh.refreshOutbox();
+    expect(fresh.useOutboxStore.getState().entries).toHaveLength(1);
+    fresh.setOutboxStorage(null);
+  });
+});
+
+describe('drainOutbox — storage failures', () => {
+  it('backs off with an increasing count while storage keeps failing, and resets once it works', async () => {
+    const broken = memoryOutboxStorage();
+    broken.getAll = () => Promise.reject(new Error('blocked'));
+    setOutboxStorage(broken);
+    const a = await drainOutbox('7', () => Promise.resolve());
+    const b = await drainOutbox('7', () => Promise.resolve());
+    expect(a).toMatchObject({ retry: true, attempts: 1 });
+    expect(b).toMatchObject({ retry: true, attempts: 2 });
+    expect(retryDelayMs(b.attempts)).toBeGreaterThan(retryDelayMs(a.attempts));
+
+    setOutboxStorage(store);
+    await expect(drainOutbox('7', () => Promise.resolve())).resolves.toMatchObject({
+      retry: false,
+    });
+    setOutboxStorage(broken);
+    await expect(drainOutbox('7', () => Promise.resolve())).resolves.toMatchObject({
+      attempts: 1,
+    });
   });
 });

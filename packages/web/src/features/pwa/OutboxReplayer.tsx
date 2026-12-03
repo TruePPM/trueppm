@@ -39,7 +39,9 @@ export function OutboxReplayer() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const owner = await resolveOutboxUserId(userId);
+      // Storage may be unavailable or blocked: then the snapshot owner is unknown
+      // and the mirror shows only the confirmed user's entries (or none).
+      const owner = await resolveOutboxUserId(userId).catch(() => userId);
       if (cancelled) return;
       setOutboxOwner(owner);
       await refreshOutbox();
@@ -83,7 +85,9 @@ export function OutboxReplayer() {
       if (result.synced > 0) {
         invalidateMyWork(queryClient);
         void queryClient.invalidateQueries({ queryKey: ['timesheet'] });
-        pruneTimers.push(setTimeout(() => void pruneSynced(), SYNCED_DISPLAY_MS));
+        pruneTimers.push(
+          setTimeout(() => void pruneSynced().catch(() => undefined), SYNCED_DISPLAY_MS),
+        );
       }
       if (again) {
         again = false;
@@ -93,8 +97,12 @@ export function OutboxReplayer() {
       }
     }
 
+    // A storage failure here must not skip the first drain or go unhandled. The
+    // drain removes foreign entries itself before sending anything, so running it
+    // without this cleanup is safe, and it backs off on storage errors.
     void discardForeignEntries(confirmedUserId)
       .then(() => pruneSynced())
+      .catch(() => undefined)
       .then(run);
     const onRequest = () => void run();
     window.addEventListener('online', onRequest);

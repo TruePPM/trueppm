@@ -19,12 +19,12 @@ import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast';
 import { formatLoggedMinutes } from '@/lib/formatElapsed';
 import {
-  discardOutboxEntry,
   isOutboxPlaceholderId,
   mintIdempotencyKey,
   OUTBOX_ENTRY_ID_PREFIX,
 } from '@/lib/pwa/outbox';
 import { browserOffline, queueLogTimeOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
+import { OutboxUndoUnavailableError, undoQueuedTimeEntry } from '@/lib/pwa/outboxReplay';
 
 /** A finalized `TimeEntry` as returned by `POST /tasks/{id}/time-entries/`. */
 export interface LoggedTimeEntry {
@@ -83,9 +83,10 @@ export function useCreateTimeEntry({ toastErrors = true }: { toastErrors?: boole
 
   const undo = useMutation({
     mutationFn: async (entryId: string) => {
-      // A queued offline entry never reached the server: discarding it is the undo.
+      // A queued offline entry: discarded if it has not been sent, deleted on the
+      // server if it already synced, and an error (never "removed") otherwise.
       if (isOutboxPlaceholderId(entryId)) {
-        await discardOutboxEntry(entryId);
+        await undoQueuedTimeEntry(entryId);
         return;
       }
       await apiClient.delete(`/me/time-entries/${entryId}/`);
@@ -94,7 +95,12 @@ export function useCreateTimeEntry({ toastErrors = true }: { toastErrors?: boole
       invalidateReads();
       toast.info('Time entry removed.');
     },
-    onError: () => toast.error('Could not remove the entry. Please try again.'),
+    onError: (error) =>
+      toast.error(
+        error instanceof OutboxUndoUnavailableError
+          ? error.message
+          : 'Could not remove the entry. Please try again.',
+      ),
   });
 
   return useMutation<LoggedTimeEntry, unknown, LogTimeVars>({

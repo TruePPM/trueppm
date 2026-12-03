@@ -80,6 +80,15 @@ describe('apiClient', () => {
       );
     });
 
+    it('sends a pinned access token instead of the one the store holds now', async () => {
+      useAuthStore.getState().setAccessToken('someone-elses-token');
+      const client = await getApiClient();
+      const interceptor = getRequestInterceptor(client);
+      const config = { headers: {}, pinnedAccessToken: 'confirmed' } as InternalAxiosRequestConfig;
+      const result = interceptor(config);
+      expect((result.headers as Record<string, string>).Authorization).toBe('Bearer confirmed');
+    });
+
     it('does not attach Authorization header when the store has no token', async () => {
       const client = await getApiClient();
       const interceptor = getRequestInterceptor(client);
@@ -167,6 +176,32 @@ describe('apiClient', () => {
         // The retried request carries the fresh bearer token.
         const retryConfig = adapterSpy.mock.calls[0][0] as { headers?: Record<string, string> };
         expect(retryConfig.headers?.Authorization).toBe('Bearer fresh-access');
+      } finally {
+        client.defaults.adapter = originalAdapter;
+      }
+    });
+
+    // The PWA outbox's write must never be replayed under whatever token the shared
+    // cookie mints next: after a sibling tab's sign-in that is another user's.
+    it('rejects a skipAuthRefresh request on 401 with the original error: no refresh, no replay, no sign-out', async () => {
+      useAuthStore.getState().setAccessToken('stale-access');
+      const client = await getApiClient();
+      const { rejected } = getResponseInterceptors(client);
+      const postSpy = vi.spyOn(axios, 'post');
+      const originalAdapter = client.defaults.adapter;
+      const adapterSpy = vi.fn();
+      client.defaults.adapter = adapterSpy;
+      const axiosError = Object.assign(new Error('Unauthorized'), {
+        isAxiosError: true,
+        response: { status: 401 },
+        config: { headers: {}, skipAuthRefresh: true },
+      });
+      try {
+        await expect(rejected(axiosError)).rejects.toBe(axiosError);
+        expect(postSpy).not.toHaveBeenCalled();
+        expect(adapterSpy).not.toHaveBeenCalled();
+        expect(useAuthStore.getState().accessToken).toBe('stale-access');
+        expect(useAuthStore.getState().sessionExpired).toBe(false);
       } finally {
         client.defaults.adapter = originalAdapter;
       }

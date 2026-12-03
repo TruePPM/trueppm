@@ -146,8 +146,12 @@ export function useSyncStatus(): SyncStatusView {
     if (!isQueued(entry)) continue;
     const id = `outbox:${entry.id}`;
     if (online) {
+      // Still outstanding work, so the summary never reads "Synced" over it. But an
+      // entry backing off after a transient failure (`attempts` > 0, not `syncing`)
+      // is not on the wire: list it as queued, not as sending.
       inFlightCount += 1;
-      pendingWrites.push({ id, label: outboxLabel(entry), state: 'sending' });
+      const backingOff = entry.state === 'pending' && entry.attempts > 0;
+      pendingWrites.push({ id, label: outboxLabel(entry), state: backingOff ? 'queued' : 'sending' });
     } else {
       pausedCount += 1;
       pendingWrites.push({ id, label: outboxLabel(entry), state: 'queued' });

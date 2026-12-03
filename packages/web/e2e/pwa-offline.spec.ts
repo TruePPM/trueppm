@@ -97,6 +97,11 @@ async function setupSignedInMyWork(page: Page): Promise<void> {
     work_week: [true, true, true, true, true, false, false],
   });
   await json(page, '**/api/v1/me/timer/', { active: false });
+  await json(page, '**/api/v1/me/time-entries/**', {
+    results: [],
+    totals: { by_day: {}, by_cell: {}, today_minutes: 0, week_minutes: 0 },
+    submission: { week_start: '2026-11-30', submitted: false, submitted_at: null },
+  });
   await json(page, '**/api/v1/me/work/**', {
     results: [TASK],
     next: null,
@@ -192,19 +197,28 @@ test.describe('PWA offline shell (ADR-1523)', () => {
       .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
       .toBe(true);
 
+    // The notification inbox: uncached offline, and its reads are few enough to
+    // mock every one in its real shape once the network is back.
     await goOffline(page);
-    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+    await page.goto('/me/notifications');
     const fallback = page.getByRole('heading', { name: 'This view isn’t cached' });
     await expect(fallback).toBeVisible();
 
     // The network comes back: the aborting route goes, the browser is online again.
     await page.unroute('**/api/**');
     await setupSignedInMyWork(page);
+    await json(page, '**/api/v1/me/notification-settings/**', { dnd_enabled: false });
     await page.context().setOffline(false);
     await page.evaluate(() => sessionStorage.removeItem('e2e-offline'));
 
     await page.getByRole('button', { name: 'Retry connection' }).click();
     await expect(fallback).toHaveCount(0);
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/schedule`));
+    await expect(page).toHaveURL(/\/me\/notifications$/);
+    // The page rendered from its reads: heading up, loading done, no load error.
+    await expect(page.getByRole('heading', { name: 'Notifications', level: 1 })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Loading notifications' })).toHaveCount(0);
+    await expect(page.getByRole('tablist', { name: 'Filter notifications' })).toBeVisible();
+    // The empty inbox the mocked read returned, not a load error.
+    await expect(page.getByText("You're all caught up")).toBeVisible();
   });
 });

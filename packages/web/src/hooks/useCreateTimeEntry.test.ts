@@ -232,6 +232,42 @@ describe('useCreateTimeEntry offline (ADR-1523 §6 outbox)', () => {
     expect(entry.kind === 'log_time' && entry.payload.idempotencyKey).toBe(sentKey);
   });
 
+  // The online "no response" path drains at once, so the entry can sync inside the
+  // Undo window. Undo must then remove what the server holds, not just the local row.
+  it('Undo on a queued entry that already synced deletes it on the server by its synced id', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    deleteMock.mockResolvedValue({});
+    const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });
+    act(() => result.current.mutate(VARS));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const [entry] = [...store.rows.values()];
+    store.rows.set(entry.id, { ...entry, state: 'synced', syncedAt: 1, serverId: 'srv-9' });
+
+    const undo = toastAction.mock.calls[0][1] as { onClick: () => void };
+    act(() => undo.onClick());
+    await waitFor(() => expect(toastInfo).toHaveBeenCalledWith('Time entry removed.'));
+    expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/srv-9/');
+    expect(store.rows.size).toBe(0);
+  });
+
+  it('Undo on an entry that may already be on the server never claims it was removed', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });
+    act(() => result.current.mutate(VARS));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const [entry] = [...store.rows.values()];
+    // Left `syncing` by a tab that closed mid-send: the server may hold it, id unknown.
+    store.rows.set(entry.id, { ...entry, state: 'syncing' });
+
+    const undo = toastAction.mock.calls[0][1] as { onClick: () => void };
+    act(() => undo.onClick());
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(toastError.mock.calls[0][0]).toMatch(/^Couldn't undo: this entry may already have been sent/);
+    expect(toastInfo).not.toHaveBeenCalledWith('Time entry removed.');
+    expect(deleteMock).not.toHaveBeenCalled();
+    expect(store.rows.size).toBe(1);
+  });
+
   it('does not queue a write the server answered (a 400 is a real refusal)', async () => {
     postMock.mockRejectedValue(withStatus(400, { minutes: ['Too many'] }));
     const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });

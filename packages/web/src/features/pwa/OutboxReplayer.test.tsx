@@ -7,7 +7,19 @@ const { postMock, currentUser } = vi.hoisted(() => ({
   postMock: vi.fn(),
   currentUser: { value: { id: 7 } as { id: number } | null },
 }));
-vi.mock('@/api/client', () => ({ apiClient: { post: postMock, patch: vi.fn() } }));
+// `/auth/me/` names the signed-in user; the outbox send confirms it before sending.
+vi.mock('@/api/client', () => ({
+  apiClient: {
+    post: postMock,
+    patch: vi.fn(),
+    get: vi.fn(() =>
+      Promise.resolve({
+        data: currentUser.value,
+        config: { headers: { Authorization: 'Bearer tok' } },
+      }),
+    ),
+  },
+}));
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: currentUser.value }),
 }));
@@ -77,6 +89,24 @@ afterEach(() => {
 });
 
 describe('OutboxReplayer', () => {
+  it('still drains on start when the startup cleanup hits a storage failure', async () => {
+    postMock.mockResolvedValue({ data: {} });
+    const e = await queueLogTime('7', payload());
+    // The first read (the startup cleanup of other users' entries) fails once.
+    const realGetAll = store.getAll.bind(store);
+    let failed = false;
+    store.getAll = () => {
+      if (!failed) {
+        failed = true;
+        return Promise.reject(new Error('IndexedDB blocked'));
+      }
+      return realGetAll();
+    };
+    mount();
+    await waitFor(() => expect(store.rows.get(e.id)?.state).toBe('synced'));
+    expect(failed).toBe(true);
+  });
+
   it('drains a write queued while the browser still reports a connection, with no online event', async () => {
     postMock.mockResolvedValue({ data: {} });
     mount();
@@ -86,7 +116,8 @@ describe('OutboxReplayer', () => {
     expect(postMock).toHaveBeenCalledWith(
       '/tasks/t1/time-entries/',
       expect.anything(),
-      { headers: { 'Idempotency-Key': 'key-1' } },
+      // Sent under the token `/auth/me/` confirmed, with no refresh-and-replay.
+      { headers: { 'Idempotency-Key': 'key-1' }, pinnedAccessToken: 'tok', skipAuthRefresh: true },
     );
   });
 

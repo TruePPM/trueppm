@@ -23,6 +23,21 @@ declare module 'axios' {
      * visitor is not told the same thing twice in two places.
      */
     demoRefusalHandled?: boolean;
+    /**
+     * Send with exactly this access token instead of the one the store holds now.
+     * The PWA outbox replay pins the token `/auth/me/` confirmed belongs to the user
+     * who queued the write, so a refresh elsewhere in the tab cannot change whose
+     * session the write goes out under between the check and the send.
+     */
+    pinnedAccessToken?: string;
+    /**
+     * On a 401, reject with the original error instead of refreshing and replaying
+     * the request. The refresh stores whatever token the shared cookie mints, which
+     * after a sign-in in a sibling tab can be ANOTHER user's, and the replay would
+     * then send this write as them. The outbox replay sets it, treats the 401 as
+     * transient, and confirms identity again through `/auth/me/` before its next send.
+     */
+    skipAuthRefresh?: boolean;
   }
 }
 
@@ -94,8 +109,9 @@ apiClient.interceptors.request.use((config) => {
     // "expired" any more than the banner copy does (#4256).
     return Promise.reject(new Error('Signed out'));
   }
-  if (accessToken) {
-    config.headers.Authorization = `Bearer ${accessToken}`;
+  const token = config.pinnedAccessToken ?? accessToken;
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
   // Changeset grouping hints on structural writes (ADR-1477 §3).
   return withChangesetHints(config);
@@ -318,6 +334,11 @@ apiClient.interceptors.response.use(
     }
 
     const originalRequest = error.config as AxiosRequestConfig & { _retried?: boolean };
+
+    // The caller handles its own 401 (see `skipAuthRefresh`): no refresh, no replay,
+    // and no sign-out — a 401 on a pinned token says that token is stale, not that
+    // the session is gone.
+    if (originalRequest.skipAuthRefresh) throw error;
 
     // Prevent infinite retry loops
     if (originalRequest._retried) {

@@ -27,12 +27,12 @@ import {
 } from '@/features/timesheet/weekModel';
 import { useWeekTimesheet, weekTimesheetKey } from './useWeekTimesheet';
 import {
-  discardOutboxEntry,
   isOutboxPlaceholderId,
   mintIdempotencyKey,
   OUTBOX_ENTRY_ID_PREFIX,
 } from '@/lib/pwa/outbox';
 import { browserOffline, queueLogTimeOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
+import { undoQueuedTimeEntry } from '@/lib/pwa/outboxReplay';
 
 /**
  * Browser-local today as an ISO `YYYY-MM-DD` (the grid's optimistic-total boundary and the
@@ -221,10 +221,11 @@ export function useDeleteTimeEntry() {
 
   return useMutation<void, unknown, DeleteTimeEntryVars, DeleteCtx>({
     mutationFn: async ({ entryId }) => {
-      // Undo of a time entry still queued offline: it never reached the server,
-      // so discarding the outbox entry is the whole undo.
+      // Undo of a time entry queued offline: discarded if it has not been sent,
+      // deleted on the server if it already synced; otherwise it throws rather
+      // than report a removal that did not happen.
       if (isOutboxPlaceholderId(entryId)) {
-        await discardOutboxEntry(entryId);
+        await undoQueuedTimeEntry(entryId);
         return;
       }
       await apiClient.delete(`/me/time-entries/${entryId}/`);

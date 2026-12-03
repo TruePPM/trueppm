@@ -56,6 +56,11 @@ interface OutboxBase {
   attempts: number;
   /** Set when the entry reached `synced`; drives the prune. */
   syncedAt?: number;
+  /**
+   * The id the server gave a synced `log_time` entry, so Undo can delete what was
+   * actually created rather than only the local row.
+   */
+  serverId?: string;
   /** The server's reason for a `failed` entry. */
   error?: string;
   /** The user chose "Send anyway" on an expired entry. */
@@ -182,12 +187,13 @@ function byAge(a: OutboxEntry, b: OutboxEntry): number {
 }
 
 /**
- * Whose entries the mirror shows. `undefined` until the replayer resolves an owner
- * (no filter, as in unit tests); `null` shows nothing — set by every purge, so after
- * a sign-in the previous session's entries are not rendered to whoever signed in
- * before the live session confirms who that is.
+ * Whose entries the mirror shows. `null` — nothing — from page load until the
+ * replayer resolves an owner, and again after every purge, so the entries of a
+ * previous session are never rendered before the live session (or, offline, the
+ * My Work snapshot) says whose they may be. `undefined` removes the filter (unit
+ * tests only).
  */
-let mirrorOwner: string | null | undefined;
+let mirrorOwner: string | null | undefined = null;
 
 /**
  * Set whose entries the mirror shows (the replayer, once it knows the owner);

@@ -61,23 +61,78 @@ export const PWA_PURGED_EVENT = 'trueppm:pwa-purged';
 
 let dbPromise: Promise<IDBPDatabase<PwaDb>> | null = null;
 
+/** The open was refused because another tab holds an older version open. */
+export class PwaDbBlockedError extends Error {
+  constructor() {
+    super('Offline storage is busy in another tab of this app');
+    this.name = 'PwaDbBlockedError';
+  }
+}
+
+function openPwaDb(): Promise<IDBPDatabase<PwaDb>> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    openDB<PwaDb>(PWA_DB_NAME, 2, {
+      upgrade(database) {
+        if (!database.objectStoreNames.contains('myWorkSnapshot')) {
+          database.createObjectStore('myWorkSnapshot', { keyPath: 'key' });
+        }
+        if (!database.objectStoreNames.contains('outbox')) {
+          database.createObjectStore('outbox', { keyPath: 'id' });
+        }
+      },
+      // An older tab still holds the previous version open and has not let go. The
+      // open stays pending until it does, which could be never, and every caller
+      // would hang with it: fail now as a storage failure, and close the connection
+      // if it opens later (the next call opens afresh).
+      blocked() {
+        if (settled) return;
+        settled = true;
+        reject(new PwaDbBlockedError());
+      },
+      // A newer version wants this database (another tab took a later deploy):
+      // let go at once so its upgrade is not blocked by us, and reopen on next use.
+      blocking(_current, _next, event) {
+        (event.target as IDBDatabase | null)?.close();
+        dbPromise = null;
+      },
+      // The browser closed the connection (storage cleared, quota): reopen on next use.
+      terminated() {
+        dbPromise = null;
+      },
+    }).then(
+      (database) => {
+        if (settled) {
+          database.close();
+          return;
+        }
+        settled = true;
+        resolve(database);
+      },
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
+}
+
 /**
  * The `trueppm-pwa` database. Version 2 adds the `outbox` store (ADR-1523 §6);
  * the upgrade only creates what is missing, so a version-1 database keeps its
- * snapshot.
+ * snapshot. Rejects (and the next call retries) when the open fails or is blocked
+ * by an older tab, so no caller waits on it forever.
  */
 export function pwaDb(): Promise<IDBPDatabase<PwaDb>> {
-  dbPromise ??= openDB<PwaDb>(PWA_DB_NAME, 2, {
-    upgrade(database) {
-      if (!database.objectStoreNames.contains('myWorkSnapshot')) {
-        database.createObjectStore('myWorkSnapshot', { keyPath: 'key' });
-      }
-      if (!database.objectStoreNames.contains('outbox')) {
-        database.createObjectStore('outbox', { keyPath: 'id' });
-      }
-    },
+  if (dbPromise) return dbPromise;
+  const opening = openPwaDb();
+  dbPromise = opening;
+  // A failed open is not kept: the next call tries again.
+  opening.catch(() => {
+    if (dbPromise === opening) dbPromise = null;
   });
-  return dbPromise;
+  return opening;
 }
 
 const db = pwaDb;

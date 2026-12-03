@@ -236,6 +236,19 @@ describe('useSyncStatus — the persistent PWA outbox (ADR-1523 §6)', () => {
     expect(result.current.outboxAttention).toBe(0);
   });
 
+  it('lists an entry backing off after a transient failure as queued, not sending', () => {
+    useOutboxStore.setState({
+      entries: [{ ...outboxEntry('a', 'pending'), attempts: 2 }, outboxEntry('b', 'syncing')],
+    });
+    const { result } = renderHook(() => useSyncStatus(), { wrapper: wrapper(makeQC()) });
+    // Still outstanding: never "Synced" while it waits.
+    expect(result.current.status).toMatchObject({ kind: 'syncing', count: 2 });
+    expect(result.current.pendingWrites).toEqual([
+      { id: 'outbox:a', label: 'Log time · Pour slab', state: 'queued' },
+      { id: 'outbox:b', label: 'Log time · Pour slab', state: 'sending' },
+    ]);
+  });
+
   it('reports dead letters separately, outside the status the badge Retry acts on', () => {
     useOutboxStore.setState({
       entries: [outboxEntry('a', 'failed'), outboxEntry('b', 'expired'), outboxEntry('c', 'synced')],
