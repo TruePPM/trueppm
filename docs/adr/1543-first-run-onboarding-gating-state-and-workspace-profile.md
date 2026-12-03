@@ -339,6 +339,30 @@ The original questions and recommendations are kept below for the record.
 **OSS**, 0 findings. Setting up one self-hosted workspace is what a single team needs
 before it can run anything. Nothing here coordinates programs or enforces org policy.
 
+### Threat model: the shareable invite link (#1410, 2026-12-02)
+
+STRIDE over the one new unauthenticated entry point, `POST /workspace/invites/accept/link/`.
+The design choice that removes most rows: redeeming a link **creates no account and no
+membership**. It queues an ordinary email-bound `WorkspaceInvite` at Member, issued in the
+link creator's name, so the existing accept path (email fixed by the invite, proven by
+delivery) stays the only way an account is made.
+
+| Threat | Mitigation |
+|---|---|
+| Spoofing: link-holder claims someone else's address (pre-registering it ahead of their SSO login) | No account is created from the link; the address is proven by the emailed accept link |
+| Elevation: link grants a role | No `role` column; always Member (`WorkspaceRole.MEMBER`), whoever issued it; a role in the body is ignored |
+| Tampering / guessing the token | `secrets.token_urlsafe(32)` (256 bits), SHA-256 at rest, shown once at issue |
+| Repudiation | `invite_link_created` / `invite_link_revoked` audit verbs; each redemption is `invite_sent` with `source: link` and the link id |
+| Information disclosure: which addresses have accounts | One `202` body whether or not a mail went out; one `400` for every dead link |
+| Information disclosure: token in logs | Token travels in the POST body, never a path or query; the web reads it from the URL fragment, which no server receives |
+| Denial of service / email bombing | 7-day expiry, 50-redemption cap, 10/min per-client throttle, the edge auth rate limit (route sits under `invites/accept/`), and an address with a pending invite or account costs no mail and no redemption |
+| Lingering authority | One live link; reissue revokes; the link dies when its issuer is deactivated or demoted below Admin, and the credential security sweep revokes it with the issuer's invites |
+
+Residual: anyone holding a live link can make the server mail an invite to an address they
+choose, up to the cap. That is the feature; the cap, the throttle and revocation bound it.
+Recorded as `threat-model — 0 findings` against the implementation (the design table above
+is the output, not a defect list).
+
 ### On Acceptance
 
 - [ ] `python3 scripts/adr-accepted-issue-sweep.py --adr 1543`, and record the count

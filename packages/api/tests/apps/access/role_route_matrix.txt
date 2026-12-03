@@ -87,6 +87,7 @@
 -------  DELETE api/v1/workspace/groups/<uuid:group_id>/::delete
 -------  DELETE api/v1/workspace/groups/<uuid:group_id>/members/<int:user_id>/::delete
 -------  DELETE api/v1/workspace/groups/<uuid:group_id>/projects/<uuid:project_id>/::delete
+-------  DELETE api/v1/workspace/invite-link/::delete
 -------  DELETE api/v1/workspace/invites/<uuid:invite_id>/::delete
 -------  DELETE api/v1/workspace/logo/::delete
 -------  DELETE api/v1/workspace/members/<int:user_id>/::delete
@@ -372,6 +373,7 @@
 -------  GET api/v1/workspace/export/<uuid:job_id>/download/::get
 -------  GET api/v1/workspace/groups/::get
 -------  GET api/v1/workspace/groups/<uuid:group_id>/::get
+-------  GET api/v1/workspace/invite-link/::get
 -------  GET api/v1/workspace/invites/::get
 +++++++  GET api/v1/workspace/logo/::get
 -++++++  GET api/v1/workspace/members/::get
@@ -637,9 +639,12 @@
 -------  POST api/v1/workspace/groups/::post
 -------  POST api/v1/workspace/groups/<uuid:group_id>/members/::post
 -------  POST api/v1/workspace/groups/<uuid:group_id>/projects/::post
+-------  POST api/v1/workspace/invite-link/::post
 -------  POST api/v1/workspace/invites/::post
 -------  POST api/v1/workspace/invites/<uuid:invite_id>/resend/::post
 +++++++  POST api/v1/workspace/invites/accept/::post
++++++++  POST api/v1/workspace/invites/accept/link/::post
+-------  POST api/v1/workspace/invites/bulk/::post
 -------  POST api/v1/workspace/invites/resend-all/::post
 -------  POST api/v1/workspace/logo/::post
 -------  POST api/v1/workspace/members/<int:user_id>/send-set-password-link/::post

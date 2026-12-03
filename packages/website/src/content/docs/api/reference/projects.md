@@ -558,6 +558,16 @@ can never be allowed.
 | POST | `/api/v1/workspace/invites/` | Admin+ | Create an invite (email queued asynchronously). |
 | DELETE | `/api/v1/workspace/invites/{id}/` | Admin+ | Revoke a pending invite. |
 | POST | `/api/v1/workspace/invites/accept/` | **Public** | Accept an invite with a one-time token. Rate-limited: 20 req/min. |
+| POST | `/api/v1/workspace/invites/bulk/` | Admin+, session or JWT only (API tokens refused) | Invite up to 20 addresses: `{"invites": [{"email", "role"}]}`. Idempotent per address: each row of `results` is `invited` (with the new `invite`), `already_pending` or `already_member` (no mail sent, `invite` null). Repeated addresses in one request collapse to the first row. A row asking for a role at or above your own refuses the whole request with `403`. Ships in 0.5. |
+| GET | `/api/v1/workspace/invite-link/` | Admin+ | The shareable join link's metadata: `{active, role, created_at, expires_at, redemption_count, max_redemptions}`. Never returns the token. Ships in 0.5. |
+| POST | `/api/v1/workspace/invite-link/` | Admin+, session or JWT only | Issue a new link and revoke the previous one. Returns the metadata plus `token`, shown once: the server keeps only its hash. Ships in 0.5. |
+| DELETE | `/api/v1/workspace/invite-link/` | Admin+, session or JWT only | Revoke the link. `204`. Ships in 0.5. |
+| POST | `/api/v1/workspace/invites/accept/link/` | **Public** | Redeem a link: `{"token", "email"}`. Sends an ordinary emailed invite at **Member** to that address; it creates no account. Always `202 {"queued": true, ...}`, whether or not a mail went out, so the response never says which addresses have accounts. A revoked, expired, used-up or unknown link, or one whose issuer is no longer an active Admin, is one `400`. Rate-limited: 10 req/min per client. Ships in 0.5. |
+
+:::note[Ships in 0.5]
+Bulk invites and the shareable invite link are not in the latest release. A link lasts
+7 days and yields at most 50 invites; issuing a new one revokes the old one.
+:::
 
 See [Workspace Settings](/administration/workspace-settings/) for invite token security and the group-access cascade.
 

@@ -1340,7 +1340,10 @@ class InviteLinkRedeemView(IdempotencyMixin, APIView):
             # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
-            {"detail": "If that address can join, an invitation is on its way to it."},
+            {
+                "queued": True,
+                "detail": "If that address can join, an invitation is on its way to it.",
+            },
             status=status.HTTP_202_ACCEPTED,
         )
 

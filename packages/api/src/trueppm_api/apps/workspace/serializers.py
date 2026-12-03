@@ -562,6 +562,9 @@ class InviteLinkRedeemSerializer(serializers.Serializer[Any]):
 
 
 class InviteLinkRedeemResponseSerializer(serializers.Serializer[Any]):
+    """202 body of a link redemption: identical whether or not a mail was queued."""
+
+    queued = serializers.BooleanField()
     detail = serializers.CharField()
 
 

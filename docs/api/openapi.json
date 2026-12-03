@@ -67093,6 +67093,16 @@
                     "ids"
                 ]
             },
+            "BulkInviteOutcomeEnum": {
+                "enum": [
+                    "invited",
+                    "already_pending",
+                    "already_member"
+                ],
+                "type": "string",
+                "description": "* `invited` - invited\n* `already_pending` - already_pending\n* `already_member` - already_member",
+                "x-trueppm-enum": "open"
+            },
             "BurnStatusReasonEnum": {
                 "enum": [
                     "no_commitment",
@@ -71698,13 +71708,18 @@
             },
             "InviteLinkRedeemResponse": {
                 "type": "object",
+                "description": "202 body of a link redemption: identical whether or not a mail was queued.",
                 "properties": {
+                    "queued": {
+                        "type": "boolean"
+                    },
                     "detail": {
                         "type": "string"
                     }
                 },
                 "required": [
-                    "detail"
+                    "detail",
+                    "queued"
                 ]
             },
             "ItemTypeEnum": {
@@ -104057,7 +104072,7 @@
                         "format": "email"
                     },
                     "outcome": {
-                        "$ref": "#/components/schemas/WorkspaceInviteBulkResultOutcomeEnum"
+                        "$ref": "#/components/schemas/BulkInviteOutcomeEnum"
                     },
                     "invite": {
                         "allOf": [
@@ -104073,16 +104088,6 @@
                     "invite",
                     "outcome"
                 ]
-            },
-            "WorkspaceInviteBulkResultOutcomeEnum": {
-                "enum": [
-                    "invited",
-                    "already_pending",
-                    "already_member"
-                ],
-                "type": "string",
-                "description": "* `invited` - invited\n* `already_pending` - already_pending\n* `already_member` - already_member",
-                "x-trueppm-enum": "open"
             },
             "WorkspaceInviteCreateRequest": {
                 "type": "object",
