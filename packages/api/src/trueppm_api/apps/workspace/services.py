@@ -44,6 +44,8 @@ from trueppm_api.apps.workspace.models import (
     GroupProject,
     InviteStatus,
     MemberStatus,
+    OnboardingStage,
+    OnboardingState,
     Workspace,
     WorkspaceExportJob,
     WorkspaceInvite,
@@ -317,6 +319,95 @@ def enqueue_workspace_export(*, requested_by: Any) -> WorkspaceExportJob:
 
     transaction.on_commit(_dispatch)
     return job
+
+
+class OnboardingTransitionError(Exception):
+    """A refused onboarding move; ``code`` is the stable wire code."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+
+
+# The server owns this table: the client asks for a target and
+# never decides what is reachable. Nothing leaves ``completed``.
+_ONBOARDING_TRANSITIONS: dict[str, frozenset[str]] = {
+    OnboardingState.PENDING: frozenset({OnboardingState.DISMISSED, OnboardingState.COMPLETED}),
+    OnboardingState.DISMISSED: frozenset({OnboardingState.PENDING}),
+    OnboardingState.COMPLETED: frozenset(),
+}
+
+
+def set_onboarding_state(*, target: str, actor: Any) -> Workspace:
+    """Move first-run setup to ``target``, idempotently.
+
+    The row is locked for the read-check-write so two admins finishing at once record
+    one ``onboarding_completed_at`` and one audit event. Repeating a transition
+    returns the stored row untouched; the completion timestamp is set on the first
+    move to ``completed`` and never overwritten. Raises ``OnboardingTransitionError``
+    for a move the table does not allow.
+    """
+    Workspace.load()
+    with transaction.atomic():
+        workspace = Workspace.objects.select_for_update().get(singleton_key=1)
+        current = workspace.onboarding_state
+        if target == current:
+            return workspace
+        if current == OnboardingState.COMPLETED:
+            raise OnboardingTransitionError(
+                "onboarding_completed", "Setup is already completed and cannot be changed."
+            )
+        if target not in _ONBOARDING_TRANSITIONS[current]:
+            raise OnboardingTransitionError(
+                "onboarding_invalid_transition",
+                f"Setup cannot move from {current} to {target}.",
+            )
+        workspace.onboarding_state = target
+        fields = ["onboarding_state", "updated_at"]
+        if target == OnboardingState.COMPLETED and workspace.onboarding_completed_at is None:
+            workspace.onboarding_completed_at = timezone.now()
+            fields.append("onboarding_completed_at")
+        workspace.save(update_fields=fields)
+        # Only the two outcomes are audited; stage moves are not.
+        if target in (OnboardingState.DISMISSED, OnboardingState.COMPLETED):
+            record_audit_event(
+                event_type=AuditEventType.SETTINGS_CHANGED,
+                actor=actor,
+                target_type="workspace",
+                target_label="Workspace onboarding",
+                metadata={"fields": ["onboarding_state"], "onboarding_state": target},
+            )
+    return workspace
+
+
+def set_onboarding_stage(*, stage: str) -> Workspace:
+    """Record which stage the admin is on; only while setup is ``pending``."""
+    Workspace.load()
+    with transaction.atomic():
+        workspace = Workspace.objects.select_for_update().get(singleton_key=1)
+        if workspace.onboarding_state == OnboardingState.COMPLETED:
+            raise OnboardingTransitionError(
+                "onboarding_completed", "Setup is already completed and cannot be changed."
+            )
+        if workspace.onboarding_state != OnboardingState.PENDING:
+            raise OnboardingTransitionError(
+                "onboarding_invalid_transition", "Resume setup before changing its stage."
+            )
+        if workspace.onboarding_stage != stage:
+            workspace.onboarding_stage = OnboardingStage(stage)
+            workspace.save(update_fields=["onboarding_stage", "updated_at"])
+    return workspace
+
+
+def mark_onboarding_completed() -> None:
+    """Mark setup completed without an actor (the demo seed path)."""
+    workspace = Workspace.load()
+    if workspace.onboarding_state != OnboardingState.COMPLETED:
+        workspace.onboarding_state = OnboardingState.COMPLETED
+        if workspace.onboarding_completed_at is None:
+            workspace.onboarding_completed_at = timezone.now()
+        workspace.save(update_fields=["onboarding_state", "onboarding_completed_at", "updated_at"])
 
 
 def purge_workspace() -> None:

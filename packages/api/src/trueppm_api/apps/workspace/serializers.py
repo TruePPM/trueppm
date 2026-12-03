@@ -21,6 +21,8 @@ from trueppm_api.apps.workspace.models import (
     ExportJobStatus,
     Group,
     MemberStatus,
+    OnboardingStage,
+    OnboardingState,
     Workspace,
     WorkspaceExportJob,
     WorkspaceRole,
@@ -653,3 +655,25 @@ class AuditEventSerializer(serializers.ModelSerializer[AuditEvent]):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class OnboardingSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    """GET/PATCH /api/v1/workspace/onboarding/ response."""
+
+    state = serializers.ChoiceField(choices=OnboardingState.choices, source="onboarding_state")
+    stage = serializers.ChoiceField(choices=OnboardingStage.choices, source="onboarding_stage")
+    completed_at = serializers.DateTimeField(
+        source="onboarding_completed_at", read_only=True, allow_null=True
+    )
+
+
+class OnboardingPatchSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    """Request body for PATCH /workspace/onboarding/; at least one key is required."""
+
+    state = serializers.ChoiceField(choices=OnboardingState.choices, required=False)
+    stage = serializers.ChoiceField(choices=OnboardingStage.choices, required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if not attrs:
+            raise serializers.ValidationError("Provide state, stage, or both.")
+        return attrs

@@ -158,6 +158,22 @@ class TermOverridePolicy(models.TextChoices):
     ENFORCE = "enforce", "Enforce"
 
 
+class OnboardingState(models.TextChoices):
+    """Lifecycle of first-run setup for the workspace."""
+
+    PENDING = "pending", "Pending"
+    DISMISSED = "dismissed", "Dismissed"
+    COMPLETED = "completed", "Completed"
+
+
+class OnboardingStage(models.TextChoices):
+    """The stage of first-run setup an admin is on."""
+
+    WORKSPACE = "workspace", "Workspace"
+    FIRST_PROJECT = "first_project", "First project"
+    INVITE = "invite", "Invite"
+
+
 class Workspace(models.Model):
     """Singleton installation-wide configuration (#517).
 
@@ -434,6 +450,26 @@ class Workspace(models.Model):
     # endpoint sets Content-Type from a trusted source rather than sniffing on read.
     logo = models.FileField(upload_to=_workspace_logo_upload_to, blank=True, default="")
     logo_mime = models.CharField(max_length=64, blank=True, default="")
+
+    # First-run onboarding: a workspace fact, not a per-user one, so a second
+    # admin resumes the same stage and a factory reset (``purge_workspace`` deletes this
+    # row) re-arms it. ``db_default`` so an old pod writing ``HistoricalWorkspace``
+    # during a rolling update does not hit NOT NULL. Transitions go through
+    # ``services.set_onboarding_state`` which owns the table; never assign directly.
+    onboarding_state = models.CharField(
+        max_length=16,
+        choices=OnboardingState.choices,
+        default=OnboardingState.PENDING,
+        db_default=OnboardingState.PENDING,
+    )
+    onboarding_stage = models.CharField(
+        max_length=16,
+        choices=OnboardingStage.choices,
+        default=OnboardingStage.WORKSPACE,
+        db_default=OnboardingStage.WORKSPACE,
+    )
+    # Set once, on the first transition to ``completed``; never overwritten.
+    onboarding_completed_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

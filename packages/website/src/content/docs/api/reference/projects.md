@@ -512,6 +512,8 @@ A write that would hide the last visible Plan layout is refused with `400` on
 |--------|------|------|-------------|
 | GET | `/api/v1/workspace/` | Any active member | Retrieve workspace config. |
 | PATCH | `/api/v1/workspace/` | Workspace Admin+ | Update workspace config (partial). |
+| GET | `/api/v1/workspace/onboarding/` | Workspace Admin+ (reads included) | First-run setup state: `{state, stage, completed_at}`. `state` is `pending`, `dismissed` or `completed`; `stage` is `workspace`, `first_project` or `invite`. Ships in 0.5. |
+| PATCH | `/api/v1/workspace/onboarding/` | Workspace Admin+, session or JWT only (API tokens refused) | Move the stage (`{"stage": ...}`, only while `pending`) or the state (`{"state": ...}`). The server owns the transitions: `pending` to `dismissed` or `completed`, `dismissed` back to `pending`, nothing out of `completed` (`400` with `code` `onboarding_completed`; any other refused move is `onboarding_invalid_transition`). Repeating a transition returns `200` and keeps the first `completed_at`. An install that already has a project or program is upgraded as `completed`. `/auth/me/` carries a derived `onboarding_required` flag. Ships in 0.5. |
 
 `timezone` is an IANA identifier (there is no `auto` sentinel — unlike the per-user
 profile timezone, this one is resolved server-side). From 0.4 a non-IANA value is

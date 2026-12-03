@@ -62,6 +62,7 @@ OPENAPI = Path(os.environ.get("OPENAPI_OVERRIDE", REPO_ROOT / "docs/api/openapi.
 # An interface whose name IS a component name maps implicitly.
 ALIASES: dict[str, str] = {
     "UserSummary": "_UserSummary",
+    "WorkspaceOnboarding": "Onboarding",
     "ProjectMembership": "ProjectMembershipRead",
     "ProgramMembership": "ProgramMembershipRead",
     "PeopleLoadCell": "_PeopleLoadCell",

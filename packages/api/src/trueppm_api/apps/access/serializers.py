@@ -960,6 +960,7 @@ class MeSerializer(serializers.Serializer[Any]):
     max_project_role = serializers.SerializerMethodField()
     workspace_role = serializers.SerializerMethodField()
     can_access_admin_settings = serializers.SerializerMethodField()
+    onboarding_required = serializers.SerializerMethodField()
     is_workspace_operator = serializers.SerializerMethodField()
     # Role-based app front door (ADR-0129). The web router reads these and
     # navigates — it holds no role→surface policy itself. API-first: the
@@ -1035,6 +1036,19 @@ class MeSerializer(serializers.Serializer[Any]):
         return (proj is not None and proj >= Role.ADMIN) or (
             ws is not None and ws >= WorkspaceRole.ADMIN
         )
+
+    def get_onboarding_required(self, obj: Any) -> bool:
+        """True only for a workspace ADMIN+ while first-run setup is ``pending``.
+
+        Derived server-side so the web client never re-derives it; a member or viewer
+        is never told setup exists.
+        """
+        from trueppm_api.apps.workspace.models import OnboardingState, Workspace, WorkspaceRole
+
+        ws = self.get_workspace_role(obj)
+        if ws is None or ws < WorkspaceRole.ADMIN:
+            return False
+        return Workspace.load().onboarding_state == OnboardingState.PENDING
 
     def get_is_workspace_operator(self, obj: Any) -> bool:
         return _is_workspace_operator(obj)

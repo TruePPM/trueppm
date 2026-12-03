@@ -75,6 +75,8 @@ from trueppm_api.apps.workspace.serializers import (
     GroupWriteSerializer,
     InviteAcceptResponseSerializer,
     InviteAcceptSerializer,
+    OnboardingPatchSerializer,
+    OnboardingSerializer,
     TransferOwnershipSerializer,
     WorkspaceExportJobSerializer,
     WorkspaceInviteCreateSerializer,
@@ -399,6 +401,51 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
 # ---------------------------------------------------------------------------
 # #518 — Members
 # ---------------------------------------------------------------------------
+
+
+class WorkspaceOnboardingView(SessionOnlyWritesMixin, IdempotencyMixin, APIView):
+    """GET/PATCH /api/v1/workspace/onboarding/ — first-run setup state.
+
+    ADMIN+ on every method, reads included; writes refuse API tokens so no token
+    completes or reopens setup. The server owns the transition table.
+    """
+
+    permission_classes = [IsAuthenticated, IsWorkspaceAdminStrict]
+
+    @extend_schema(responses={200: OnboardingSerializer})
+    def get(self, request: Request) -> Response:
+        return Response(OnboardingSerializer(Workspace.load()).data)
+
+    @extend_schema(
+        request=OnboardingPatchSerializer,
+        responses={
+            200: OnboardingSerializer,
+            400: state_refusal_400(
+                "The requested state or stage move is not allowed from the stored state "
+                "(``onboarding_completed`` once setup is completed, "
+                "``onboarding_invalid_transition`` otherwise).",
+                codes=("onboarding_completed", "onboarding_invalid_transition"),
+            ),
+        },
+    )
+    def patch(self, request: Request) -> Response:
+        body = OnboardingPatchSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        try:
+            with transaction.atomic():
+                workspace = Workspace.load()
+                if "stage" in data:
+                    workspace = services.set_onboarding_stage(stage=data["stage"])
+                if "state" in data:
+                    workspace = services.set_onboarding_state(
+                        target=data["state"], actor=request.user
+                    )
+        except services.OnboardingTransitionError as exc:
+            return Response(
+                {"code": exc.code, "detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return Response(OnboardingSerializer(workspace).data)
 
 
 class WorkspaceMemberCursorPagination(CursorPagination):

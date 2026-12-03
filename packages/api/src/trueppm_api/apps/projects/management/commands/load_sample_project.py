@@ -58,6 +58,7 @@ from trueppm_api.apps.projects.seed.samples import (
 )
 from trueppm_api.apps.workspace.models import WorkspaceRole
 from trueppm_api.apps.workspace.permissions import workspace_role_for_user
+from trueppm_api.apps.workspace.services import mark_onboarding_completed
 
 User = get_user_model()
 
@@ -151,6 +152,9 @@ class Command(BaseCommand):
 
         self._enable_demo_login(program, demo_login)
         self._apply_demo_landing_overlay(program, sample_key)
+        # A workspace seeded with a sample is past first run: the demo reset must never
+        # route a visitor into setup.
+        mark_onboarding_completed()
 
     def _apply_demo_landing_overlay(self, program: Any, sample_key: str) -> None:
         """Make the landing project readable on a first visit (#4050 Part B).

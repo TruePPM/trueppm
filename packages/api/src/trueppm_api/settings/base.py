@@ -2714,6 +2714,7 @@ SPECTACULAR_SETTINGS = {
     # stable `FrequencyEnum` component (a regression). Pin the retention enum back
     # to `FrequencyEnum` and the recurrence enum to `RecurrenceFrequencyEnum`.
     "ENUM_NAME_OVERRIDES": {
+<<<<<<< HEAD
         # ADR-1485 D2: the what-if's people-load `visibility` is a second `visibility`;
         # pinned so the existing VisibilityEnum keeps its name.
         "PeopleLoadVisibilityEnum": (
@@ -2721,6 +2722,12 @@ SPECTACULAR_SETTINGS = {
         ),
         "VisibilityEnum": "trueppm_api.apps.projects.models.Visibility.choices",
         "ScheduleWhatIfModeEnum": "trueppm_api.apps.projects.schedule_whatif.MODES",
+=======
+        # First-run onboarding: `state` and `stage` are generic field names; pinned so a
+        # later enum with the same choices cannot rename these for every client.
+        "OnboardingStateEnum": "trueppm_api.apps.workspace.models.OnboardingState.choices",
+        "OnboardingStageEnum": "trueppm_api.apps.workspace.models.OnboardingStage.choices",
+>>>>>>> 464512ab7 (feat(api): first-run onboarding state and GET/PATCH /workspace/onboarding/)
         # ADR-1478: the views endpoints reuse the lens choices; keep one RoleContextEnum
         # rather than letting the first field to claim it rename the component.
         "RoleContextEnum": "trueppm_api.apps.profiles.models.RoleContext.choices",

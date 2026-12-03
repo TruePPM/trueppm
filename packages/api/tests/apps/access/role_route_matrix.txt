@@ -375,6 +375,7 @@
 -------  GET api/v1/workspace/invites/::get
 +++++++  GET api/v1/workspace/logo/::get
 -++++++  GET api/v1/workspace/members/::get
+-------  GET api/v1/workspace/onboarding/::get
 -------  GET api/v1/workspace/sso/providers/::get
 -------  GET api/v1/workspace/sso/providers/<slug:slug>/::get
 -------  GET api/v1/workspace/sso/redirect-uri/::get
@@ -438,6 +439,7 @@
 -------  PATCH api/v1/workspace/email-settings/::patch
 -------  PATCH api/v1/workspace/groups/<uuid:group_id>/::patch
 -------  PATCH api/v1/workspace/members/<int:user_id>/::patch
+-------  PATCH api/v1/workspace/onboarding/::patch
 -++++++  POST api/v1/^acceptance-criteria/$::create
 -------  POST api/v1/^admin/failed-tasks/(?P<pk>[^/.]+)/drop/$::drop
 -------  POST api/v1/^admin/failed-tasks/(?P<pk>[^/.]+)/requeue/$::requeue

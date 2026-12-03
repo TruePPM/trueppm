@@ -62588,6 +62588,206 @@
                 }
             }
         },
+        "/api/v1/workspace/onboarding/": {
+            "get": {
+                "operationId": "v1_workspace_onboarding_retrieve",
+                "description": "GET/PATCH /api/v1/workspace/onboarding/ — first-run setup state.\n\nADMIN+ on every method, reads included; writes refuse API tokens so no token\ncompletes or reopens setup. The server owns the transition table.",
+                "tags": [
+                    "workspace"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Onboarding"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve onboarding"
+            },
+            "patch": {
+                "operationId": "v1_workspace_onboarding_partial_update",
+                "description": "GET/PATCH /api/v1/workspace/onboarding/ — first-run setup state.\n\nADMIN+ on every method, reads included; writes refuse API tokens so no token\ncompletes or reopens setup. The server owns the transition table.",
+                "tags": [
+                    "workspace"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedOnboardingPatchRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedOnboardingPatchRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedOnboardingPatchRequest"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Onboarding"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "detail": {
+                                                    "type": "string"
+                                                },
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "onboarding_completed",
+                                                        "onboarding_invalid_transition"
+                                                    ],
+                                                    "description": "Stable refusal code — branch on this, not on ``detail``.",
+                                                    "x-trueppm-enum": "open"
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The requested state or stage move is not allowed from the stored state (``onboarding_completed`` once setup is completed, ``onboarding_invalid_transition`` otherwise)."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "summary": "Partially update onboarding"
+            }
+        },
         "/api/v1/workspace/sso/providers/": {
             "get": {
                 "operationId": "v1_workspace_sso_providers_list",
@@ -71404,6 +71604,11 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "onboarding_required": {
+                        "type": "boolean",
+                        "description": "True only for a workspace ADMIN+ while first-run setup is ``pending``.\n\nDerived server-side so the web client never re-derives it; a member or viewer\nis never told setup exists.",
+                        "readOnly": true
+                    },
                     "is_workspace_operator": {
                         "type": "boolean",
                         "readOnly": true
@@ -71478,6 +71683,7 @@
                     "is_workspace_operator",
                     "landing",
                     "max_project_role",
+                    "onboarding_required",
                     "role_context",
                     "timezone",
                     "token",
@@ -73999,6 +74205,49 @@
                 "description": "* `continue` - Continue and flag the failed table\n* `stop` - Stop the run on first error",
                 "x-trueppm-enum": "open"
             },
+            "Onboarding": {
+                "type": "object",
+                "description": "GET/PATCH /api/v1/workspace/onboarding/ response.",
+                "properties": {
+                    "state": {
+                        "$ref": "#/components/schemas/OnboardingStateEnum"
+                    },
+                    "stage": {
+                        "$ref": "#/components/schemas/OnboardingStageEnum"
+                    },
+                    "completed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "completed_at",
+                    "stage",
+                    "state"
+                ]
+            },
+            "OnboardingStageEnum": {
+                "enum": [
+                    "workspace",
+                    "first_project",
+                    "invite"
+                ],
+                "type": "string",
+                "description": "* `workspace` - Workspace\n* `first_project` - First project\n* `invite` - Invite",
+                "x-trueppm-enum": "open"
+            },
+            "OnboardingStateEnum": {
+                "enum": [
+                    "pending",
+                    "dismissed",
+                    "completed"
+                ],
+                "type": "string",
+                "description": "* `pending` - Pending\n* `dismissed` - Dismissed\n* `completed` - Completed",
+                "x-trueppm-enum": "open"
+            },
             "OpEnum": {
                 "enum": [
                     "create",
@@ -76395,6 +76644,18 @@
                     },
                     "is_archived": {
                         "type": "boolean"
+                    }
+                }
+            },
+            "PatchedOnboardingPatchRequest": {
+                "type": "object",
+                "description": "Request body for PATCH /workspace/onboarding/; at least one key is required.",
+                "properties": {
+                    "state": {
+                        "$ref": "#/components/schemas/OnboardingStateEnum"
+                    },
+                    "stage": {
+                        "$ref": "#/components/schemas/OnboardingStageEnum"
                     }
                 }
             },

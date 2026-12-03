@@ -1407,3 +1407,13 @@ export interface TimesheetReportWeek {
   week_minutes: number;
   entries: TimesheetReportEntry[];
 }
+
+/** `GET/PATCH /workspace/onboarding/`. The server owns the transition table. */
+export type OnboardingState = 'pending' | 'dismissed' | 'completed';
+export type OnboardingStage = 'workspace' | 'first_project' | 'invite';
+export interface WorkspaceOnboarding {
+  state: OnboardingState;
+  stage: OnboardingStage;
+  /** Set once on the first completion and never overwritten. */
+  completed_at: string | null;
+}

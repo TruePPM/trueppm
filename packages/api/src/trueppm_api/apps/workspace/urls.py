@@ -25,12 +25,19 @@ from trueppm_api.apps.workspace.views import (
     WorkspaceMemberDetailView,
     WorkspaceMemberListView,
     WorkspaceMemberSetPasswordLinkView,
+    WorkspaceOnboardingView,
     WorkspaceSettingsView,
 )
 
 urlpatterns = [
     # #517 — General settings (singleton); DELETE = hard delete (#641, ADR-0174)
     path("workspace/", WorkspaceSettingsView.as_view(), name="workspace-settings"),
+    # First-run onboarding state; ADMIN+ on every method
+    path(
+        "workspace/onboarding/",
+        WorkspaceOnboardingView.as_view(),
+        name="workspace-onboarding",
+    ),
     # #969 — Workspace logo (ADR-0149); GET public, POST/DELETE admin
     path("workspace/logo/", WorkspaceLogoView.as_view(), name="workspace-logo"),
     # #641 — Lifecycle (ADR-0174)
