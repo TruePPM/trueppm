@@ -619,3 +619,45 @@ class ExternalStakeholder(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} <{self.email}> ({self.program_id})"
+
+
+class RateEditorGrant(models.Model):
+    """Lets one user preview and set resource rates without workspace Admin (ADR-1462).
+
+    A grant, not a sixth role: the five-role matrix is unchanged, and the grant widens
+    exactly one gate, ``POST /resources/{id}/rate/`` and the ``cost_rate`` field on the
+    resource catalog. It gives no budget, expense or project-admin visibility. One
+    grant per user. OSS ships only this one fixed grant (user-defined grants are
+    Enterprise).
+
+    Scope: ADR-1462 scopes a grant to ``scope_all`` or to capacity pools (ADR-1461).
+    Capacity pools do not exist yet, so every grant is ``scope_all`` until they do.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="rate_editor_grant"
+    )
+    scope_all = models.BooleanField(default=True)
+    granted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    granted_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"RateEditorGrant({self.user_id})"
+
+
+def holds_rate_editor_grant(user: object) -> bool:
+    """True when ``user`` holds a :class:`RateEditorGrant` (ADR-1462).
+
+    Memoized on the user object for the request, since the resource catalog asks
+    once per row.
+    """
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    cached = getattr(user, "_rate_editor_grant_cache", None)
+    if cached is None:
+        cached = RateEditorGrant.objects.filter(user_id=user.pk).exists()  # type: ignore[attr-defined]
+        user._rate_editor_grant_cache = cached  # type: ignore[attr-defined]
+    return bool(cached)

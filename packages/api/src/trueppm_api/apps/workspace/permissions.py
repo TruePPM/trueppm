@@ -154,6 +154,20 @@ class IsWorkspaceAuditViewer(BasePermission):
         return self.has_permission(request, view)
 
 
+def is_rate_editor(request: Request) -> bool:
+    """True when the caller holds the Rate editor grant in a signed-in session (ADR-1462).
+
+    An API or agent token never counts, even its owner's: grants are human-only, so a
+    token sees and sets no rate through a grant (rates stay omitted for MCP).
+    """
+    from trueppm_api.apps.access.models import holds_rate_editor_grant
+    from trueppm_api.apps.projects.models import ApiToken
+
+    if isinstance(getattr(request, "auth", None), ApiToken):
+        return False
+    return holds_rate_editor_grant(getattr(request, "user", None))
+
+
 class IsWorkspaceAdminStrict(BasePermission):
     """ADMIN+ required for **every** method, reads included (#1724).
 
@@ -185,3 +199,19 @@ def request_is_workspace_owner(request: Request) -> bool:
     """
     role = _workspace_membership_role(request)
     return role is not None and role >= WorkspaceRole.OWNER
+
+
+class IsWorkspaceAdminOrRateEditor(IsWorkspaceAdminStrict):
+    """Workspace ADMIN+, or a holder of the Rate editor grant (ADR-1462 §5).
+
+    Used only on ``POST /resources/{id}/rate/``. The grant widens this one gate and
+    nothing else: a grantee gets no budget, expense or project-admin access.
+    """
+
+    message = "You need workspace Admin access or the Rate editor grant to set rates."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) or is_rate_editor(request)
+
+    def has_object_permission(self, request: Request, view: APIView, obj: Any) -> bool:
+        return self.has_permission(request, view)

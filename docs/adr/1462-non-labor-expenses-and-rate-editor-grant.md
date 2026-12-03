@@ -2,13 +2,23 @@
 
 ## Status
 
-Proposed (2026-11-22)
+Accepted (2026-12-03)
 
-> **Implementation status (2026-11-22):** design only. Verified on `main`: there is no
-> expense, budget-ledger or grant model. `Resource.cost_rate` is read only by workspace
-> admins (`resources/serializers.py`, popped for non-admins) and written only through
-> `POST /resources/{id}/rate/`. That endpoint uses `IsNotTokenAuthenticated` and writes an
-> `AuditEvent` of type `RESOURCE_RATE_CHANGED` (ADR-1324 §4).
+> **Implementation status (2026-12-03):** implemented for the API in #4905 and #4849.
+> - `Expense` (`projects.0195`), with `projects/expenses.py` computing occurrences and
+>   `projects/expense_views.py` serving `/projects/{id}/expenses/`. Writes live in the
+>   viewset (`perform_create` / soft-delete `perform_destroy`), not a separate
+>   `cost_services.py`. The cost summary gains `expenses_to_date`,
+>   `expenses_at_completion`, `actual_cost` (labor `actual` + expenses to date, the AC
+>   every EVM figure uses) and, with `?explain=1`, `expense_occurrences`. `actual` stays
+>   labor only, so the rate re-cost preview a Rate editor sees carries no expense amount.
+> - `RateEditorGrant` (`access.0023`) at `/grants/rate-editor/`, audited as
+>   `rate_editor_granted` / `rate_editor_revoked` (`workspace.0036`). Capacity pools
+>   (ADR-1461) do not exist yet, so every grant is `scope_all`; the `pools` M2M lands
+>   with ADR-1461.
+> - Not yet built: `expense.*` and grant webhook events, refused-token `AgentAction`
+>   rows beyond the existing `IsNotTokenAuthenticated` refusal marker, and the web UI
+>   for expenses and the grant.
 
 ## Context
 
@@ -100,5 +110,5 @@ Pass 4 (canvas section 3) shows expenses beside labor, and a grant in Roles & gr
 - Cited: `overview/the-oss-enterprise-line.md`.
 
 ### On Acceptance
-- [ ] Sweep `--adr 1462` (#4905, #4849, #2557) and record the count. #2557's deferral is now answered here, so correct its body.
+- [ ] Sweep `--adr 1462` (#4905, #4849, #2557) and record the count. #2557's slice A is answered here; its slice B (burn rate, usage-priced agents, cost-axis Monte Carlo) stays open at 1.0.
 - [x] `enterprise-check`, 2026-11-22. Verdict above.

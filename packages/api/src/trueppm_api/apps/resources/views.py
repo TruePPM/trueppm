@@ -1124,7 +1124,10 @@ class ResourceViewSet(
         if getattr(self, "action", None) in self.token_refused_actions:
             # ai-review check 3 (ADR-1324): a rate change silently re-costs history,
             # so it is a human-session act — an API/agent token may not make it.
-            return [IsAuthenticated(), IsNotTokenAuthenticated(), IsWorkspaceAdminStrict()]
+            # ADR-1462: a Rate editor grant holder may also preview and set rates.
+            from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminOrRateEditor
+
+            return [IsAuthenticated(), IsNotTokenAuthenticated(), IsWorkspaceAdminOrRateEditor()]
         if getattr(self, "action", None) in self._WORKSPACE_ADMIN_ACTIONS:
             return [IsAuthenticated(), IsWorkspaceAdminStrict()]
         if self.request.method in ("GET", "HEAD", "OPTIONS"):

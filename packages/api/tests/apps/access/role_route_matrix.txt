@@ -52,6 +52,7 @@
 -++++++  DELETE api/v1/^task-skill-requirements/(?P<pk>[^/.]+)/$::destroy
 -++++++  DELETE api/v1/^tasks/(?P<pk>[^/.]+)/$::destroy
 -------  DELETE api/v1/calendars/<calendar_pk>/exceptions/<pk>/::destroy
+-------  DELETE api/v1/grants/rate-editor/<uuid:pk>/::destroy
 -++++++  DELETE api/v1/me/api-tokens/<pk>/::destroy
 -++++++  DELETE api/v1/me/connections/<slug:source>/::delete
 -++++++  DELETE api/v1/me/credentials/<slug:provider>/::destroy
@@ -78,6 +79,7 @@
 -++++++  DELETE api/v1/projects/<project_pk>/tasks/<task_pk>/labels/<label_id>/::delete
 ---++++  DELETE api/v1/projects/<project_pk>/tasks/<task_pk>/links/<pk>/::destroy
 ---++++  DELETE api/v1/projects/<project_pk>/tasks/<task_pk>/notes/<pk>/::destroy
+-----++  DELETE api/v1/projects/<uuid:project_pk>/expenses/<uuid:pk>/::destroy
 --+++++  DELETE api/v1/projects/<uuid:project_pk>/members/<uuid:pk>/::destroy
 -----++  DELETE api/v1/projects/<uuid:project_pk>/mention-groups/<uuid:pk>/::destroy
 -------  DELETE api/v1/reporting-lines/<int:user_id>/::delete
@@ -204,6 +206,8 @@
 -++++++  GET api/v1/calendars/<calendar_pk>/exceptions/::list
 -++++++  GET api/v1/calendars/<calendar_pk>/exceptions/<pk>/::retrieve
 +++++++  GET api/v1/edition/::get
+-------  GET api/v1/grants/rate-editor/::list
+-------  GET api/v1/grants/rate-editor/<uuid:pk>/::retrieve
 +++++++  GET api/v1/health/::get
 -------  GET api/v1/health/beat/::get
 -------  GET api/v1/health/dead-letter/::get
@@ -216,9 +220,9 @@
 -++++++  GET api/v1/keys/::get
 -++++++  GET api/v1/me/active-sprints/::get
 -++++++  GET api/v1/me/api-token-audit/::get
--++++++  GET api/v1/me/commitment-requests/::get
 -++++++  GET api/v1/me/api-tokens/::list
 -++++++  GET api/v1/me/api-tokens/<pk>/::retrieve
+-++++++  GET api/v1/me/commitment-requests/::get
 -++++++  GET api/v1/me/connections/<slug:source>/::get
 -++++++  GET api/v1/me/credentials/::list
 -++++++  GET api/v1/me/credentials/<slug:provider>/::retrieve
@@ -331,6 +335,8 @@
 --+++++  GET api/v1/projects/<str:pk>/schedule/feasibility/::get
 --+++++  GET api/v1/projects/<uuid:pk>/notification-preferences/::get
 -++++++  GET api/v1/projects/<uuid:pk>/sync/::get
+--+++++  GET api/v1/projects/<uuid:project_pk>/expenses/::list
+--+++++  GET api/v1/projects/<uuid:project_pk>/expenses/<uuid:pk>/::retrieve
 --+++++  GET api/v1/projects/<uuid:project_pk>/members/::list
 --+++++  GET api/v1/projects/<uuid:project_pk>/members/<uuid:pk>/::retrieve
 --+++++  GET api/v1/projects/<uuid:project_pk>/mention-groups/::list
@@ -433,6 +439,7 @@
 ---++++  PATCH api/v1/projects/<project_pk>/tasks/<task_pk>/links/<pk>/::partial_update
 ---++++  PATCH api/v1/projects/<project_pk>/tasks/<task_pk>/notes/<pk>/::partial_update
 --+++++  PATCH api/v1/projects/<uuid:pk>/notification-preferences/::patch
+-----++  PATCH api/v1/projects/<uuid:project_pk>/expenses/<uuid:pk>/::partial_update
 ------+  PATCH api/v1/projects/<uuid:project_pk>/members/<uuid:pk>/::partial_update
 -----++  PATCH api/v1/projects/<uuid:project_pk>/mention-groups/<uuid:pk>/::partial_update
 -++++++  PATCH api/v1/retro-items/<pk>/::partial_update
@@ -523,6 +530,7 @@
 +++++++  POST api/v1/auth/token/::post
 +++++++  POST api/v1/auth/token/refresh/::post
 -------  POST api/v1/calendars/<calendar_pk>/exceptions/::create
+-------  POST api/v1/grants/rate-editor/::create
 -------  POST api/v1/health/retention/runs/::post
 -------  POST api/v1/health/telemetry/test/::post
 -----++  POST api/v1/integrations/projects/<uuid:project_pk>/git-automation/rotate-secret/::post
@@ -604,6 +612,7 @@
 -++++++  POST api/v1/projects/<str:pk>/schedule/::post
 --+++++  POST api/v1/projects/<str:pk>/schedule/whatif/::post
 -++++++  POST api/v1/projects/<uuid:pk>/sync/::post
+-----++  POST api/v1/projects/<uuid:project_pk>/expenses/::create
 ------+  POST api/v1/projects/<uuid:project_pk>/members/::create
 -----++  POST api/v1/projects/<uuid:project_pk>/mention-groups/::create
 ----+++  POST api/v1/projects/<uuid:project_pk>/mention-groups/<uuid:pk>/add-member/::add_member

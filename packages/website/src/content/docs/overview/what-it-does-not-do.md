@@ -113,8 +113,9 @@ earned value.
   earned-value actuals feed — and a first cost model
   ([#754](https://gitlab.com/trueppm/trueppm/-/issues/754)): a budget on the
   project, a current rate on the resource, actual cost as time entries × rate, and
-  a P80 cost beside the P80 date. Labor cost only — non-labor direct costs
-  (equipment, cloud, agent spend) follow later, unscheduled
+  a P80 cost beside the P80 date. Recorded expenses (equipment, cloud, agent token
+  bills) are added to actual cost but the P80 cost does not simulate them; burn-rate
+  and usage-priced costs follow later, unscheduled
   ([#2557](https://gitlab.com/trueppm/trueppm/-/issues/2557)).
 - **0.8:** EV-lite ([#2139](https://gitlab.com/trueppm/trueppm/-/issues/2139)) —
   PV/EV/AC with SPI/CPI — computed from the 0.5 baselines and timesheet actuals.

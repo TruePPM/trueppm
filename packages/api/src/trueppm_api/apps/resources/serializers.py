@@ -249,6 +249,13 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         # unlinked resource (``user`` null) is never "me" even when its email matches.
         return obj.user_id is not None and obj.user_id == request.user.pk
 
+    def _caller_is_rate_editor(self) -> bool:
+        """True when the caller holds the Rate editor grant in a session (ADR-1462)."""
+        from trueppm_api.apps.workspace.permissions import is_rate_editor
+
+        request = self.context.get("request")
+        return request is not None and is_rate_editor(request)
+
     def _caller_is_workspace_admin(self) -> bool:
         """Return True if the requesting user holds workspace ADMIN or above.
 
@@ -299,7 +306,10 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         # the person's own data, and a stored workspace role is the only principal
         # that is not self-grantable (#3569). Nested ``resource_detail`` on the roster
         # serializer inherits this because it reuses this class with the same context.
-        if "cost_rate" in data and not self._caller_is_workspace_admin():
+        # ADR-1462: a Rate editor grant holder also reads it, in a signed-in session.
+        if "cost_rate" in data and not (
+            self._caller_is_workspace_admin() or self._caller_is_rate_editor()
+        ):
             data.pop("cost_rate")
         # ``employee_id`` is HR data like ``email``: same read floor, same self-view carve-out.
         if "email" not in data and "employee_id" not in data:
