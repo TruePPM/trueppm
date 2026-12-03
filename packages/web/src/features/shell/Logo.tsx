@@ -10,6 +10,11 @@ export interface LogoProps {
    * "TruePPM", and the full wordmark stays in the left rail / rail drawer.
    */
   showWordmark?: boolean;
+  /**
+   * The reversed lockup (pale ink, sage) in BOTH themes, for chrome that is dark
+   * regardless of theme, such as the onboarding setup rail (#5248).
+   */
+  reversed?: boolean;
 }
 
 /**
@@ -23,14 +28,16 @@ export interface LogoProps {
  * The accessible name lives on the lockup's `aria-label` (rule 142), so it holds
  * even when the visible wordmark is suppressed.
  */
-export function Logo({ showWordmark = true }: LogoProps = {}) {
+export function Logo({ showWordmark = true, reversed = false }: LogoProps = {}) {
   return (
     <span className="flex items-center gap-2 select-none" role="img" aria-label="TruePPM">
-      <LogoMark size={22} className="flex-shrink-0" />
+      <LogoMark size={22} reversed={reversed} className="flex-shrink-0" />
       {showWordmark && (
         <span className="font-display text-base font-bold tracking-[-0.02em] leading-none">
-          <span className="text-navy-700 dark:text-reversed">True</span>
-          <span className="text-brand-primary">PPM</span>
+          <span className={reversed ? 'text-reversed' : 'text-navy-700 dark:text-reversed'}>
+            True
+          </span>
+          <span className={reversed ? 'text-sage-400' : 'text-brand-primary'}>PPM</span>
         </span>
       )}
     </span>

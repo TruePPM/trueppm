@@ -185,6 +185,11 @@ test.describe('first-run onboarding rail', () => {
     const name = page.getByLabel('Workspace name');
     await expect(name).toHaveValue('TrueScope Aerospace');
     await expect(name).toBeFocused();
+    // The rail carries the brand lockup over the grid texture (#5248). The
+    // texture is CSS only, so a real browser is the one place it can be checked.
+    const setupRail = page.getByRole('complementary', { name: 'Setup progress' });
+    await expect(setupRail.getByRole('img', { name: 'TruePPM' })).toBeVisible();
+    await expect(setupRail).toHaveCSS('background-image', /linear-gradient/);
     // Footer and header controls clear the 44px touch floor (rule 5).
     for (const label of ['Continue', 'Set up later']) {
       const box = await page.getByRole('button', { name: label }).boundingBox();
