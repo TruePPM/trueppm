@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { isAxiosError } from 'axios';
 import { Button } from '@/components/Button';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
+import { useUpdateWorkspaceSettings } from '@/features/settings/hooks/useUpdateWorkspaceSettings';
 import type { OnboardingStage } from '@/api/types';
 import { CompactProgress, SetupRail } from './SetupRail';
+import { WorkspaceProfileStep, type WorkspaceProfileDraft } from './WorkspaceProfileStep';
 import { useUpdateOnboarding, useWorkspaceOnboarding } from './useWorkspaceOnboarding';
 import { ONBOARDING_STAGES, nextStage, previousStage, stageIndex } from './onboardingStages';
 
@@ -19,8 +22,18 @@ const FOOTER_BUTTON = 'min-h-[44px] min-w-[44px] px-5 text-sm';
 export function OnboardingPage() {
   const navigate = useNavigate();
   const onboarding = useWorkspaceOnboarding();
+  const settings = useWorkspaceSettings();
+  const saveSettings = useUpdateWorkspaceSettings();
   const update = useUpdateOnboarding();
+  const [draft, setDraft] = useState<WorkspaceProfileDraft | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+
+  // Seed the draft ONCE from the saved values; a refetch must not clobber typing.
+  useEffect(() => {
+    if (draft === null && settings.data) {
+      setDraft({ name: settings.data.name, methodology: settings.data.methodology });
+    }
+  }, [draft, settings.data]);
 
   if (onboarding.isError) {
     // 403 = not a workspace admin; the page is not theirs, so send them home.
@@ -38,7 +51,9 @@ export function OnboardingPage() {
   const meta = ONBOARDING_STAGES[index];
   const isLast = nextStage(stage) === null;
   const back = previousStage(stage);
-  const busy = update.isPending;
+  const busy = update.isPending || saveSettings.isPending;
+
+  const profileReady = stage !== 'workspace' || (draft !== null && draft.name.trim() !== '');
 
   async function moveTo(target: OnboardingStage) {
     await update.mutateAsync({ stage: target });
@@ -47,6 +62,9 @@ export function OnboardingPage() {
   async function onContinue() {
     setFailed(null);
     try {
+      if (stage === 'workspace' && draft) {
+        await saveSettings.mutateAsync({ name: draft.name.trim(), methodology: draft.methodology });
+      }
       const next = nextStage(stage);
       if (next) {
         await moveTo(next);
@@ -98,7 +116,19 @@ export function OnboardingPage() {
           <h1 className="font-display text-2xl font-bold text-neutral-text-primary">{meta?.title}</h1>
           <p className="mt-1 text-sm text-neutral-text-secondary">{meta?.sub}</p>
           <div className="mt-8">
-            {(
+            {stage === 'workspace' &&
+              (draft ? (
+                <WorkspaceProfileStep draft={draft} onChange={setDraft} />
+              ) : settings.isError ? (
+                <QueryErrorState
+                  variant="inline"
+                  message="Couldn't load your workspace."
+                  onRetry={() => void settings.refetch()}
+                />
+              ) : (
+                <LoadingSkeleton label="Loading workspace…" variant="shell" rows={2} />
+              ))}
+            {stage !== 'workspace' && (
               <div
                 data-testid="onboarding-stage-slot"
                 className="rounded-md border border-dashed border-neutral-border p-6 text-sm text-neutral-text-secondary"
@@ -139,7 +169,7 @@ export function OnboardingPage() {
             <Button
               className={FOOTER_BUTTON}
               onClick={() => void onContinue()}
-              disabled={busy}
+              disabled={busy || !profileReady}
             >
               {isLast ? 'Open my workspace' : 'Continue'}
             </Button>
