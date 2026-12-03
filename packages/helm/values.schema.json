@@ -386,7 +386,7 @@
       }
     },
     "postgresql": {
-      "description": "Bundled PostgreSQL subchart (packages/helm/charts/postgresql). `enabled` is the parent's condition key; `mode` and `operator` are parent-owned (ADR-1542); the rest is the subchart's own surface.",
+      "description": "Bundled PostgreSQL subchart (packages/helm/charts/postgresql). `enabled` is the parent's condition key; `mode` and `operator` are parent-owned; the rest is the subchart's own surface.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -394,7 +394,7 @@
           "type": "boolean"
         },
         "mode": {
-          "description": "Database path (ADR-1542). Empty follows `enabled` (true = bundled, false = external). external and operator also need enabled=false; the render fails when the two disagree.",
+          "description": "Database path. Empty follows `enabled` (true = bundled, false = external). external and operator also need enabled=false; the render fails when the two disagree.",
           "type": "string",
           "enum": ["", "bundled", "external", "operator"]
         },

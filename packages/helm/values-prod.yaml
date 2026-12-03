@@ -81,7 +81,7 @@ processes:
 # The bundled subcharts are dev/demo only: single replica, small PVCs, and a
 # Valkey with no maxmemory policy. Production points at managed services.
 postgresql:
-  # Three database paths (ADR-1542, /administration/deployment/):
+  # Three database paths (see /administration/deployment/):
   #   external (this file's default) — a managed database you run; set
   #     env.DATABASE_URL below with sslmode=require.
   #   operator — no managed database? Install the CloudNativePG operator and let

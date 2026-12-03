@@ -68,7 +68,7 @@ spec:
   egress: []
 {{- end }}
 {{- if eq (include "trueppm.postgresqlMode" .) "operator" }}
-{{- /* CloudNativePG instances (ADR-1542 decision 6). Ingress only: the instances
+{{- /* CloudNativePG instances (see the administration docs, deployment page). Ingress only: the instances
      reach the Kubernetes API and, with barman archiving on, object storage, and
      both endpoints are deployment-specific. Three peers are admitted:
        - the chart's datastore clients on 5432, the same list as the bundled policy;

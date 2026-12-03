@@ -409,7 +409,7 @@ ingress:
 
 # https://docs.trueppm.com/administration/helm-values/#bundled-datastores
 postgresql:
-  # Three database paths (ADR-1542, /administration/deployment/):
+  # Three database paths (see /administration/deployment/):
   #   bundled  — this single-node subchart; dev and demo only.
   #   external — a database you run (managed service, your own operator):
   #              enabled: false plus env.DATABASE_URL.

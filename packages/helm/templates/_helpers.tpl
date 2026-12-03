@@ -769,7 +769,7 @@ backups only, silently, on the one workload nobody watches until a restore.
 {{- if hasKey (.Values.env | default dict) "DATABASE_URL" -}}
 {{- fail "postgresql.mode is operator, so DATABASE_URL comes from the CloudNativePG Cluster's own app Secret — env.DATABASE_URL would be silently ignored. Remove it, or use postgresql.mode=external to point at a database you run yourself." -}}
 {{- end -}}
-{{/* ADR-1542 decision 3. The operator's `uri` key holds the credential, so it is
+{{/* The operator's `uri` key holds the credential, so it is
      read by reference and DATABASE_URL is assembled in the container by
      Kubernetes dependent-variable expansion: the password never appears in a
      manifest or in the chart's connection Secret. sslmode=require keeps the
@@ -791,7 +791,7 @@ backups only, silently, on the one workload nobody watches until a restore.
 {{- end -}}
 
 {{/*
-Which PostgreSQL path this release uses (ADR-1542): bundled, external or operator.
+Which PostgreSQL path this release uses: bundled, external or operator.
 
 `postgresql.enabled` cannot be retired for the enum: it is the Chart.yaml
 dependency condition, which Helm evaluates before any template runs, so no

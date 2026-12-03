@@ -1,5 +1,5 @@
 {{- /*
-In-cluster HA PostgreSQL through CloudNativePG (#3403, ADR-1542). Rendered only in
+In-cluster HA PostgreSQL through CloudNativePG (#3403). Rendered only in
 postgresql.mode=operator. The chart does not install the operator: it is
 cluster-scoped, owns CRDs, and one install serves every namespace, so a namespaced
 application chart must not carry it.
@@ -42,7 +42,7 @@ spec:
   imageName: {{ required "postgresql.operator.imageName is required (a CloudNativePG operand image, e.g. ghcr.io/cloudnative-pg/postgresql:16)" $op.imageName | quote }}
   {{- if gt $sync 0 }}
   # A commit is acknowledged only once this many standbys have it, so a
-  # failover loses no acknowledged write (ADR-1542 decision 5).
+  # failover loses no acknowledged write (see the administration docs, deployment page).
   minSyncReplicas: {{ $sync }}
   maxSyncReplicas: {{ $sync }}
   {{- end }}
