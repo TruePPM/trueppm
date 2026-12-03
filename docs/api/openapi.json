@@ -92571,6 +92571,12 @@
                         "description": "Number of tasks pending acceptance in this sprint (ADR-0102 §5).\n\nDrives the \"Forecast reflects accepted scope only — N items pending\"\ncopy. Prefers the ``pending_count`` annotation set on the list/detail\nqueryset (SprintViewSet.get_queryset) to avoid an N+1; falls back to a\nsingle COUNT for callers that build the sprint outside that queryset\n(the activate/close/cancel actions construct the instance directly).",
                         "readOnly": true
                     },
+                    "oldest_pending_request_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the longest-waiting commitment change in this sprint was requested.\n\nADR-1485 D8: the sprint band shows the pending count with the age of the\noldest request, so a change nobody has decided cannot age out of sight.\nPrefers the ``oldest_pending_request_at`` annotation from\n``SprintViewSet.get_queryset`` (a correlated subquery, so it cannot fan out the\ntask counts); falls back to one query for instances built outside it.",
+                        "readOnly": true
+                    },
                     "wip_count": {
                         "type": "integer",
                         "description": "Number of in-flight tasks in this sprint (#546).\n\nDrives the SprintPanel WIP chip \"WIP {wip_count}/{wip_limit}\".\n\"In flight\" is the IN_PROGRESS + REVIEW pair — the two columns that\ncarry per-column WIP limits by default — not BACKLOG/NOT_STARTED/COMPLETE.\nPrefers the ``wip_count`` annotation set on the list/detail queryset to\navoid an N+1; falls back to a single COUNT for the activate/close/cancel\nactions that build the instance outside that queryset.",
@@ -92622,6 +92628,7 @@
                     "milestone_bound_by",
                     "milestone_bound_by_name",
                     "name",
+                    "oldest_pending_request_at",
                     "pending_count",
                     "project",
                     "qualified_id",

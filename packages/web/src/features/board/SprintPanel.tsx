@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode, type SVGPr
 import {
   daysUntil,
   forecastScopeCaption,
+  oldestRequestCaption,
   formatShortDate,
   sprintDayOf,
 } from '@/features/sprints/sprintMath';
@@ -372,6 +373,11 @@ function Header({
               className="mr-1 inline-block h-3 w-3 align-[-0.125em]"
             />
             {forecastScopeCaption(sprint.pending_count ?? 0)}
+          </p>
+        )}
+        {oldestRequestCaption(sprint.oldest_pending_request_at) && (
+          <p className="mt-0.5 text-xs text-neutral-text-secondary">
+            {oldestRequestCaption(sprint.oldest_pending_request_at)}
           </p>
         )}
         {/* #543: visible audit badge when tasks were injected after activation —

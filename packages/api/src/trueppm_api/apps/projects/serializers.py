@@ -191,6 +191,9 @@ _UNKNOWN_TIMEZONE_MSG = "Unknown IANA timezone."
 _CREATE_ONLY_FIELD_MSG = "This field is only accepted when creating a project."
 
 
+_UNSET: Any = object()
+
+
 class CommitProjectResultSerializer(serializers.Serializer[dict[str, Any]]):
     """What committing a plan returns (#2963)."""
 
@@ -10976,6 +10979,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
     # "who did this" question elsewhere in this module (#2641).
     milestone_bound_by_name = serializers.SerializerMethodField()
     pending_count = serializers.SerializerMethodField()
+    oldest_pending_request_at = serializers.SerializerMethodField()
     wip_count = serializers.SerializerMethodField()
 
     def get_short_id_display(self, obj: Sprint) -> str:
@@ -11022,6 +11026,26 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
         from trueppm_api.apps.projects.models import Task
 
         return Task.objects.filter(sprint_id=obj.pk, sprint_pending=True, is_deleted=False).count()
+
+    def get_oldest_pending_request_at(self, obj: Sprint) -> str | None:
+        """When the longest-waiting commitment change in this sprint was requested.
+
+        ADR-1485 D8: the sprint band shows the pending count with the age of the
+        oldest request, so a change nobody has decided cannot age out of sight.
+        Prefers the ``oldest_pending_request_at`` annotation from
+        ``SprintViewSet.get_queryset`` (a correlated subquery, so it cannot fan out the
+        task counts); falls back to one query for instances built outside it.
+        """
+        annotated = getattr(obj, "oldest_pending_request_at", _UNSET)
+        if annotated is _UNSET:
+            from django.db.models import Min
+
+            from trueppm_api.apps.projects.models import ScopeChangeStatus
+
+            annotated = obj.scope_changes.filter(status=ScopeChangeStatus.PENDING).aggregate(
+                oldest=Min("added_at")
+            )["oldest"]
+        return annotated.isoformat() if annotated else None
 
     def get_wip_count(self, obj: Sprint) -> int:
         """Number of in-flight tasks in this sprint (#546).
@@ -11295,6 +11319,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "completion_ratio_points",
             "completion_ratio_tasks",
             "pending_count",
+            "oldest_pending_request_at",
             "wip_count",
             "activated_at",
             "closed_at",
@@ -11324,6 +11349,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "completion_ratio_points",
             "completion_ratio_tasks",
             "pending_count",
+            "oldest_pending_request_at",
             "wip_count",
             "activated_at",
             "closed_at",

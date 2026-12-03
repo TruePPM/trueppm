@@ -175,6 +175,7 @@ from trueppm_api.apps.projects.models import (
     Risk,
     RiskComment,
     RiskStatus,
+    ScopeChangeStatus,
     Sprint,
     SprintCloseRequest,
     SprintScopeChange,
@@ -17739,6 +17740,15 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         # without an N+1 COUNT per row (the serializer falls back to a single
         # COUNT only for actions that build a sprint outside this queryset).
         qs = qs.annotate(
+            # ADR-1485 D8: a correlated subquery, not a second joined aggregate, so
+            # it cannot fan out the task Counts below.
+            oldest_pending_request_at=db_models.Subquery(
+                SprintScopeChange.objects.filter(
+                    sprint=db_models.OuterRef("pk"), status=ScopeChangeStatus.PENDING
+                )
+                .order_by("added_at")
+                .values("added_at")[:1]
+            ),
             pending_count=db_models.Count(
                 "tasks",
                 filter=db_models.Q(tasks__sprint_pending=True, tasks__is_deleted=False),

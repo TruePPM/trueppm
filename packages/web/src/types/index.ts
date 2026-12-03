@@ -917,6 +917,8 @@ export interface ApiSprint {
    * the type (so legacy fixtures need not set it); the API always sends it and
    * consumers read it with `?? 0`. */
   pending_count?: number;
+  /** When the longest-waiting commitment change in this sprint was requested (ADR-1485 D8); null when none is pending. Sent on every sprint payload. */
+  oldest_pending_request_at?: string | null;
   /**
    * Count of in-flight tasks in this sprint (#546) — status IN_PROGRESS or
    * REVIEW. Annotated on every sprint payload. Drives the SprintPanel WIP chip
