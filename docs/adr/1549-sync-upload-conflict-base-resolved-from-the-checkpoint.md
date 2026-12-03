@@ -91,7 +91,7 @@ on the per-row scale.
   enforces what the old one advertised. Against an old server, a new client that relies on
   `concurrent_fields` sees none and cannot tell a merge from an uncontended write. It is no
   worse off than before.
-- **Transition.** History written before migration `projects.0193` has `NULL` columns. A
+- **Transition.** History written before migration `projects.0194` has `NULL` columns. A
   row edited concurrently after the upgrade, whose only history at or below the client's
   checkpoint predates the migration, resolves to "no anchor" and fails closed (409-style
   conflict, `ambiguous: true`) until the client re-pulls. That is a reload prompt where the
@@ -99,6 +99,20 @@ on the per-row scale.
   `sync_seq` comparison short-circuits before any history read. There is no backfill: a
   pre-migration history row's counters cannot be reconstructed exactly, and an
   approximation is not needed to fail safe.
+- **Bulk-written history is stamped too.** simple-history sends
+  `pre_create_historical_record`, which the stamping receiver listens on, only from its
+  per-row `post_save` path; `bulk_history_create` (behind `bulk_create_with_history` and
+  `bulk_update_with_history`) sends nothing. Left alone, the phase reorder, the sprint-close
+  rank clear, the inbound task sync and the seed importer would write `NULL` stamps after
+  the migration as well, and a seeded task never saved since would have no anchor at all,
+  so every concurrent edit to it would be ambiguous for good, not transitionally. `Task`'s
+  history therefore uses `SyncCheckpointHistoryManager`, whose `bulk_history_create` reads
+  the counters the caller's write just produced back from the task table (one `SELECT`)
+  and stamps the inserted history rows (one bulk `UPDATE`), in the caller's transaction.
+  Reading back rather than copying the in-memory instance matters: the rank clear sets
+  `server_version` to an `F()` expression. The columns stay untracked, so `diff_against`
+  and `X-Merged-Concurrent-Fields` are unchanged. After the upgrade, `NULL` stamps exist
+  only on history written before it.
 - **Cost.** One indexed history read (the anchor) plus the existing bounded slice, only for
   rows that moved past the checkpoint. Unmoved rows cost no query, as before.
 - **Residual.** A write that bumps neither `server_version` nor history but changes a user
