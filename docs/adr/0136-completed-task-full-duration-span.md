@@ -47,6 +47,32 @@ Accepted — refines ADR-0132 (Data-Date-Aware Forecasting) and amends ADR-0023
 > engine-only rule (always the earliest equivalent midnight, or always the recorded
 > day) because each of those moves a lagged successor at sign-off on the shown day,
 > which is #4690 itself.*
+>
+> *Amendment, 2026-12-03 (#5089, review round): three refinements.* (1) **The
+> hand-back is returned unchanged.** The clamp is applied where the hand-back is read,
+> and the engine's `milestone_link_on` for a closed milestone that read one is the
+> hand-back as given. Writing the clamped value back made a clamp outlive the input
+> that forced it: on the project-start day the hand-back is not clamped below (#4225),
+> so `P0 (0d) -FF-3-> M (closed Mon 03-02, the project start) -SF+0-> B` keeps B on
+> Thu 02-26; moving the project start to Mon 02-23 clamps it up to Sat 02-28 (B Fri
+> 02-27), and with the clamped value persisted, moving the start back left B on Fri
+> 02-27 for good. Returned unchanged, the round trip restores B. Chosen over bounding
+> the project-start day below by its earliest equivalent midnight, which would move B
+> at an on-time sign-off (the #4690 regression), and over a project-start-specific
+> exception, since the pass-through covers every clamp with one rule. (2) **The API
+> passes `live_link_on` only for a closed milestone** (complete, with a recorded day),
+> the only place either engine reads it, and persists `milestone_link_on` on every
+> milestone so the value exists on the run that signs it off. The engine document
+> feeds the answer stamp's `input_hash` and the Monte Carlo seed: a project with no
+> closed milestone keeps both across the upgrade; one with a closed milestone gets
+> new ones once. A row whose only change is `milestone_link_on` is written but takes
+> no `sync_seq` and ships in no real-time delta (no client reads it), so the first
+> recalculation's fill of the column is silent. (3) **Preview and offline differ.**
+> The Rust engine reads the hand-back but does not return `milestone_link_on`, and
+> the web client's drag preview and offline recompute never pass `live_link_on`, so
+> they use the reading without a hand-back and can place a lagged successor of a
+> signed-off milestone up to two working days from the server's date until the
+> server reconciles — the preview/offline stand-in ADR-0599 permits.*
 > See the dated bullet under Decision → Rules.
 
 > **The conformance-fixture constraint below is superseded by shipped practice** (verified

@@ -10,10 +10,21 @@ finish is edited (the engine half is pinned in the scheduler's
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 import pytest
 
-from trueppm_api.apps.projects.models import DeliveryMode, Project, Task
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    DeliveryMode,
+    Dependency,
+    Project,
+    Task,
+    TaskStatus,
+)
+from trueppm_api.apps.projects.services import clear_uncommitted_cpm_output
+from trueppm_api.apps.scheduling import tasks as sched_tasks
+from trueppm_api.apps.scheduling.answer_stamp import canonical_input_hash
 from trueppm_api.apps.scheduling.services import build_sched_tasks
 from trueppm_api.apps.scheduling.tasks import _CPM_WRITE_FIELDS
 
@@ -33,6 +44,9 @@ def test_a_milestone_hands_back_its_persisted_link_instant(project: Project) -> 
         is_milestone=True,
         delivery_mode=DeliveryMode.MILESTONE,
         milestone_link_on=date(2026, 3, 8),
+        percent_complete=100,
+        actual_start=date(2026, 3, 9),
+        actual_finish=date(2026, 3, 9),
     )
     work = Task.objects.create(project=project, name="W", duration=2)
     # A stray value on work is never handed back: the engine reads it only on a
@@ -42,6 +56,25 @@ def test_a_milestone_hands_back_its_persisted_link_instant(project: Project) -> 
     by_name = {t.name: t for t in build_sched_tasks([milestone, work], suggest_approve=False)}
     assert by_name["M"].live_link_on == date(2026, 3, 8)
     assert by_name["W"].live_link_on is None
+
+
+def test_an_open_milestone_hands_back_nothing(project: Project) -> None:
+    """The engine reads the hand-back only on a closed milestone, so it is not passed.
+
+    Passing it on an open one would change the engine document, and with it the
+    input_hash and the Monte Carlo seed, of every project with a milestone.
+    """
+    milestone = Task.objects.create(
+        project=project,
+        name="M",
+        duration=0,
+        is_milestone=True,
+        delivery_mode=DeliveryMode.MILESTONE,
+        milestone_link_on=date(2026, 3, 8),
+    )
+    [sched] = build_sched_tasks([milestone], suggest_approve=False)
+    assert sched.live_link_on is None
+    assert "live_link_on" not in sched.to_dict()
 
 
 def test_an_unscheduled_milestone_hands_back_nothing(project: Project) -> None:
@@ -58,3 +91,168 @@ def test_an_unscheduled_milestone_hands_back_nothing(project: Project) -> None:
 
 def test_the_write_back_persists_the_link_instant() -> None:
     assert "milestone_link_on" in _CPM_WRITE_FIELDS
+
+
+# ``A (1d) -FS+lag-> M (0d) -FS+2d-> B (1d)`` on Mon-Fri, project start Mon 03-02,
+# data date Mon 03-09 (so "today" does not floor B). Live, lag 0: A ends Fri 03-06,
+# M links from Sat 03-07 00:00, B = Sat + 2 calendar days = Mon 03-09. Lag 1: M links
+# from Sun 03-08, B Tue 03-10. Worked in the scheduler's
+# ``test_closed_milestone_link_hand_back.py``.
+MON = date(2026, 3, 9)
+TUE = date(2026, 3, 10)
+
+
+def _network(lag: int) -> tuple[Project, dict[str, Task], Dependency]:
+    calendar = Calendar.objects.create(name="Standard")
+    project = Project.objects.create(
+        name="Repro",
+        start_date=date(2026, 3, 2),
+        status_date=MON,
+        calendar=calendar,
+    )
+    a = Task.objects.create(
+        project=project,
+        name="A",
+        duration=1,
+        wbs_path="1",
+        percent_complete=100,
+        actual_start=date(2026, 3, 6),
+        actual_finish=date(2026, 3, 6),
+    )
+    m = Task.objects.create(
+        project=project,
+        name="M",
+        duration=0,
+        wbs_path="2",
+        is_milestone=True,
+        delivery_mode=DeliveryMode.MILESTONE,
+    )
+    b = Task.objects.create(project=project, name="B", duration=1, wbs_path="3")
+    edge = Dependency.objects.create(predecessor=a, successor=m, lag=lag)
+    Dependency.objects.create(predecessor=m, successor=b, lag=2)
+    return project, {"A": a, "M": m, "B": b}, edge
+
+
+def _reload(tasks: dict[str, Task]) -> dict[str, Task]:
+    return {k: Task.objects.get(pk=t.pk) for k, t in tasks.items()}
+
+
+def _sign_off(m: Task) -> None:
+    Task.objects.filter(pk=m.pk).update(percent_complete=100, actual_start=MON, actual_finish=MON)
+
+
+@pytest.mark.parametrize(
+    ("live_lag", "handed", "b_live"), [(0, date(2026, 3, 7), MON), (1, date(2026, 3, 8), TUE)]
+)
+def test_signed_off_successor_survives_a_completed_predecessor_edit(
+    live_lag: int, handed: date, b_live: date
+) -> None:
+    """The issue's repro through the API: persisted, handed back, and inert to edits.
+
+    (i) the first recalc persists M's link instant; (ii) once M is signed off on its
+    shown day, editing the completed predecessor's lag and then its recorded finish
+    leaves B where it was on the second and third recalc. Without the hand-back the
+    lag edit moved B by a working day (lag 0 -> 1: Mon -> Tue).
+    """
+    project, tasks, edge = _network(live_lag)
+    sched_tasks._run_schedule(str(project.pk))
+    got = _reload(tasks)
+    assert got["M"].milestone_link_on == handed
+    assert got["B"].early_start == b_live
+
+    _sign_off(tasks["M"])
+    sched_tasks._run_schedule(str(project.pk))
+    assert _reload(tasks)["B"].early_start == b_live
+
+    Dependency.objects.filter(pk=edge.pk).update(lag=1 - live_lag)
+    sched_tasks._run_schedule(str(project.pk))
+    got = _reload(tasks)
+    assert got["B"].early_start == b_live
+    assert got["M"].milestone_link_on == handed
+
+    Task.objects.filter(pk=tasks["A"].pk).update(
+        actual_start=date(2026, 3, 5), actual_finish=date(2026, 3, 5)
+    )
+    sched_tasks._run_schedule(str(project.pk))
+    assert _reload(tasks)["B"].early_start == b_live
+
+
+def test_without_the_persisted_hand_back_the_lag_edit_moves_the_successor() -> None:
+    """Negative control: null the column before the edit and B moves (#4690 reading)."""
+    project, tasks, edge = _network(0)
+    sched_tasks._run_schedule(str(project.pk))
+    _sign_off(tasks["M"])
+    Task.objects.filter(pk=tasks["M"].pk).update(milestone_link_on=None)
+    Dependency.objects.filter(pk=edge.pk).update(lag=1)
+    sched_tasks._run_schedule(str(project.pk))
+    assert _reload(tasks)["B"].early_start == TUE
+
+
+def test_a_link_only_change_is_written_but_not_shipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A row whose only change is the hand-back is written, takes no sync_seq, ships no delta.
+
+    The column is on no serializer and in no sync payload. This is also the shape of
+    the first recalc after the upgrade, which fills the column on every milestone.
+    """
+    project, tasks, _ = _network(0)
+    sched_tasks._run_schedule(str(project.pk))
+    Task.objects.filter(pk=tasks["M"].pk).update(milestone_link_on=None)
+    before = _reload(tasks)
+
+    shipped: list[list[Any]] = []
+    real = sched_tasks._member_cpm_delta
+
+    def _spy(moved: list[Any], float_only: set[str] | None = None) -> Any:
+        shipped.append(list(moved))
+        return real(moved, float_only)
+
+    monkeypatch.setattr(sched_tasks, "_member_cpm_delta", _spy)
+    sched_tasks._run_schedule(str(project.pk))
+
+    after = _reload(tasks)
+    assert after["M"].milestone_link_on == date(2026, 3, 7)
+    assert [t.pk for rows in shipped for t in rows] == []
+    assert {k: t.sync_seq for k, t in after.items()} == {k: t.sync_seq for k, t in before.items()}
+    assert after["B"].early_start == before["B"].early_start
+
+
+def test_open_milestones_keep_the_engine_document_across_the_first_recalc() -> None:
+    """A project with only open milestones keeps its input_hash (and Monte Carlo seed).
+
+    The first recalc after the upgrade fills ``milestone_link_on``; the engine
+    document built afterwards is the one built before, because the hand-back is
+    passed only on a closed milestone.
+    """
+    project, tasks, _ = _network(0)
+    Task.objects.filter(pk=tasks["A"].pk).update(
+        percent_complete=0, actual_start=None, actual_finish=None
+    )
+
+    def _doc() -> str:
+        rows = list(Task.objects.filter(project=project).order_by("wbs_path"))
+        return canonical_input_hash(
+            {"tasks": [t.to_dict() for t in build_sched_tasks(rows, suggest_approve=False)]}
+        )
+
+    # A project scheduled before the upgrade: every output set, the new column null.
+    sched_tasks._run_schedule(str(project.pk))
+    Task.objects.filter(project=project).update(milestone_link_on=None)
+    first = _doc()
+    sched_tasks._run_schedule(str(project.pk))
+    assert Task.objects.get(pk=tasks["M"].pk).milestone_link_on is not None
+    assert _doc() == first
+    # Negative control: once M is signed off, the hand-back is in the document.
+    _sign_off(tasks["M"])
+    signed = _doc()
+    Task.objects.filter(pk=tasks["M"].pk).update(milestone_link_on=None)
+    assert _doc() != signed
+
+
+def test_clearing_uncommitted_output_clears_the_hand_back() -> None:
+    project, tasks, _ = _network(0)
+    sched_tasks._run_schedule(str(project.pk))
+    assert Task.objects.get(pk=tasks["M"].pk).milestone_link_on is not None
+    # Groomed out of the committed set, the row must not hand back a stale midnight.
+    Task.objects.filter(pk=tasks["M"].pk).update(status=TaskStatus.BACKLOG)
+    clear_uncommitted_cpm_output(Task, project_ids=[project.pk])
+    assert Task.objects.get(pk=tasks["M"].pk).milestone_link_on is None
