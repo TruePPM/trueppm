@@ -309,6 +309,9 @@
             }
           ]
         },
+        "zero_remaining": {
+          "type": "boolean"
+        },
         "live_link_on": {
           "anyOf": [
             {
@@ -330,9 +333,6 @@
               "type": "null"
             }
           ]
-        },
-        "zero_remaining": {
-          "type": "boolean"
         }
       },
       "required": [

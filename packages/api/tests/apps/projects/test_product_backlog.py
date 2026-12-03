@@ -608,6 +608,7 @@ _SPLIT_DOES_NOT_CARRY = {
     "is_critical": _CPM_OUTPUT,
     "scheduled_start": _CPM_OUTPUT,
     "milestone_at_day_end": _CPM_OUTPUT,
+    "milestone_link_on": _CPM_OUTPUT,
     "planned_start": "a scheduling constraint on the parent, not a property of the work",
     "deadline": "the parent's committed finish date; the split re-enters the backlog uncommitted",
     # Structure and kind flags that a backlog split must not inherit.
