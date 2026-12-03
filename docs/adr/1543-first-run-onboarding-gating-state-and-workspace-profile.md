@@ -79,8 +79,9 @@ and the recreated row starts `pending`.
 
 **Upgrades.** The migration that adds the state backfills an existing `Workspace` row to
 `completed` when any live Project or Program exists, and leaves it `pending` otherwise.
-On a fresh database there is no row at migration time, so nothing is backfilled and the
-lazily created row starts `pending`. Creating projects outside the rail does **not**
+(As built, an install that has projects but no `Workspace` row also gets the row created,
+as `completed`; see the As-built amendment.) On a fresh database with no projects there is
+no row at migration time, so nothing is created and the lazily created row starts `pending`. Creating projects outside the rail does **not**
 resolve the state; an admin of such an install dismisses it in one click (section 3).
 The hosted-demo seed path (the `load_sample_project` management command that replaced
 `seed_demo_project` in #3098, run by the Helm `demo-reset` CronJob, ADR-0658) marks the state `completed`
@@ -97,7 +98,7 @@ resumed stage shows saved values read back from the API, not a client draft:
 |---|---|---|
 | `workspace` | `name`, `methodology` | existing `PATCH /workspace/` |
 | `first_project` | a project, by one of: template apply (#4816), sample load, blank create, MSP import | existing endpoints (section 5) |
-| `invite` | zero or more invites | existing `/workspace/invites/` (#1410) |
+| `invite` | zero or more invites | `POST /workspace/invites/bulk/` and the shareable link (#1410); see the As-built amendment |
 
 Sub-steps inside a stage (#4816's template picker, then start date and preview) are
 client state and are not persisted. Resuming lands at the start of that stage; #4816
@@ -362,6 +363,25 @@ Residual: anyone holding a live link can make the server mail an invite to an ad
 choose, up to the cap. That is the feature; the cap, the throttle and revocation bound it.
 Recorded as `threat-model — 0 findings` against the implementation (the design table above
 is the output, not a defect list).
+
+### As built (amendment, 2026-12-02)
+
+The decision above stands; the implementation differs from the text in these places.
+
+- **Invite stage.** Section 2 says the stage uses the existing `/workspace/invites/`. It
+  does not only: it adds `POST /workspace/invites/bulk/` (idempotent per address,
+  serialized on the `Workspace` row so concurrent identical requests cannot double-invite),
+  a `WorkspaceInviteLink` model, `GET/POST/DELETE /workspace/invite-link/`, and the public
+  unauthenticated `POST /workspace/invites/accept/link/` analyzed in the threat model
+  above. The web reads the link token from the URL fragment on `/join`.
+- **Audit.** Two new `AuditEventType` values, `invite_link_created` and
+  `invite_link_revoked`; redemptions and bulk invites reuse `invite_sent` with a `source`.
+- **Backfill (sections 1 and 4).** Migration 0034 also creates the `Workspace` row, as
+  `completed`, when an install has projects or programs but no row, so such an upgrade
+  never sees setup.
+- **Leaving setup.** The web clears `onboarding_required` in the cached `/auth/me/` before
+  leaving `/onboarding` on a non-pending state or a 403, so a stale cache cannot bounce the
+  user back (a redirect loop with `/`).
 
 ### On Acceptance
 
