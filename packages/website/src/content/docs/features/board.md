@@ -222,6 +222,10 @@ The board keeps working with no signal. If you change a card's status while offl
 
 When you reconnect, the queued moves are sent automatically and the **Pending** badges clear. Moves apply last-write-wins per card: only the most recent status you set for a card is sent. If a card changed on the server while you were offline, your queued move is reverted to the server's latest state and a toast explains what happened, rather than silently overwriting someone else's change.
 
+:::note[Ships in 0.5]
+In 0.5, a queued card move will be sent only for the person who queued it, and only once the app has confirmed your session is still yours. A move queued by someone else who was signed in in another tab will be discarded, never sent as you. A move with no recorded owner will be discarded with a "couldn't be saved — please make it again" message; that includes anything still queued from before 0.5 and anything made on a cold offline start, before the app knew who you were. While your session can't be confirmed as the same user, the move will stay queued and be retried. The same identity rules will apply to [offline changes in My Work](/features/my-work/#working-offline). In 0.4, queued moves are sent automatically for whoever is signed in when you reconnect.
+:::
+
 The board also renders from its last successful fetch when you reopen it offline, so you can review the current state without a connection. Offline support currently covers card status changes and [flagging a task blocked](/features/my-work/#working-offline) — creating tasks, editing card details, and reordering phases still require a connection.
 
 ## The redesigned board

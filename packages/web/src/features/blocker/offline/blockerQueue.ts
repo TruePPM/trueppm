@@ -17,7 +17,8 @@
  * module load), so importing the pure helpers below in a non-browser test env is
  * safe — they degrade to in-memory-only (durability lost, reactive mirror intact).
  */
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { DBSchema } from 'idb';
+import { createOfflineDbGetter } from '@/lib/offlineDb';
 import type { Task } from '@/types';
 
 /** A queued blocker write is either flagging/editing a blocker or clearing it. */
@@ -55,6 +56,12 @@ export interface QueuedBlockerOp extends BlockerVars {
    * duration; an edit to an already-flagged task keeps the real age.
    */
   wasFlagged: boolean;
+  /**
+   * Who queued it. The flush sends it only as this user (a sibling tab's sign-in
+   * can swap the session under a queued write); a row without one, queued before
+   * this field existed, cannot be proven theirs and is dropped.
+   */
+  userId?: string;
   /** Epoch ms the write was queued — flush order and LWW tie-break. */
   queuedAt: number;
 }
@@ -67,26 +74,19 @@ const DB_NAME = 'trueppm-blocker-offline';
 const DB_VERSION = 1;
 const QUEUE_STORE = 'blockerQueue';
 
-let dbPromise: Promise<IDBPDatabase<BlockerOfflineSchema>> | null = null;
-
 /**
  * Open (once) the blocker-offline IndexedDB database.
  *
- * Returns `null` when IndexedDB is unavailable (SSR, jsdom without a polyfill) so
+ * Resolves `null` when IndexedDB is unavailable (SSR, jsdom without a polyfill), blocked by
+ * an older tab, or failing to open so
  * every call site degrades to an in-memory-only no-op rather than throwing — the
  * reactive Zustand mirror still works; only cross-reload durability is lost.
  */
-function getDb(): Promise<IDBPDatabase<BlockerOfflineSchema>> | null {
-  if (typeof indexedDB === 'undefined') return null;
-  dbPromise ??= openDB<BlockerOfflineSchema>(DB_NAME, DB_VERSION, {
-    upgrade(db) {
-      if (!db.objectStoreNames.contains(QUEUE_STORE)) {
-        db.createObjectStore(QUEUE_STORE, { keyPath: 'taskId' });
-      }
-    },
-  });
-  return dbPromise;
-}
+const getDb = createOfflineDbGetter<BlockerOfflineSchema>(DB_NAME, DB_VERSION, (db) => {
+  if (!db.objectStoreNames.contains(QUEUE_STORE)) {
+    db.createObjectStore(QUEUE_STORE, { keyPath: 'taskId' });
+  }
+});
 
 /** Persist (upsert by taskId → last-write-wins per task) a queued blocker write. */
 export async function putQueuedBlockerOp(op: QueuedBlockerOp): Promise<void> {
