@@ -748,6 +748,19 @@ export type TaskDurationChangePercentOverridePolicy = 'inherit' | 'suggest' | 'e
  * Workspace-level settings returned by GET /workspace/ and accepted by PATCH
  * /workspace/. `subdomain` is read-only on the wire and never sent in PATCH.
  */
+/** A workspace area a workspace Admin can turn off for everyone (ADR-1460). */
+export type WorkspaceCapabilityKey = 'agile' | 'resources' | 'time_cost' | 'agents';
+
+/** One entry of ``GET /workspace/``'s ``capabilities[]`` (ADR-1460). */
+export interface WorkspaceCapability {
+  key: WorkspaceCapabilityKey;
+  enabled: boolean;
+  /** True only for ``agents``: the server refuses MCP tokens while it is off. */
+  enforced: boolean;
+  changed_by: string | null;
+  changed_at: string | null;
+}
+
 export interface WorkspaceSettings {
   name: string;
   /** Read-only — set at workspace creation; never sent in PATCH. */
@@ -798,6 +811,8 @@ export interface WorkspaceSettings {
    *  allow-list seeded from the system default (the security denylist is always
    *  subtracted server-side). */
   attachmentsEnabled: boolean;
+  /** Workspace area switches (ADR-1460); empty when the server sends none. */
+  capabilities: WorkspaceCapability[];
   /**
    * In-product feedback / report-a-bug control (#2392). `feedbackEnabled` false
    * hides it entirely for locked-down installs; `feedbackUrl` repoints it at the

@@ -60059,7 +60059,7 @@
             },
             "patch": {
                 "operationId": "v1_workspace_partial_update",
-                "description": "GET/PATCH /api/v1/workspace/ — singleton workspace config (#517).\n\nRead for any active member; PATCH requires workspace ADMIN+.",
+                "description": "Update workspace settings (workspace Admin). The area switches (``agile_enabled``, ``resources_enabled``, ``time_cost_enabled``, ``mcp_enabled``) also need a signed-in session: an API token that sends one is refused with 403. Turning ``agile_enabled`` off while a sprint is active needs ``confirm_text`` set to the workspace's exact name, or the answer is 400 ``code: confirm_required`` with ``active_sprint_count`` (ADR-1460).",
                 "tags": [
                     "workspace"
                 ],
@@ -60320,6 +60320,7 @@
                                 "sso_provider_updated",
                                 "sso_secret_rotated",
                                 "template_published",
+                                "workspace_capability_changed",
                                 "workspace_export_triggered",
                                 "workspace_settings_changed"
                             ],
@@ -80859,6 +80860,24 @@
                     },
                     "mcp_enabled": {
                         "type": "boolean"
+                    },
+                    "agile_enabled": {
+                        "type": "boolean"
+                    },
+                    "resources_enabled": {
+                        "type": "boolean"
+                    },
+                    "time_cost_enabled": {
+                        "type": "boolean"
+                    },
+                    "capability_reason": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "maxLength": 500
+                    },
+                    "confirm_text": {
+                        "type": "string",
+                        "writeOnly": true
                     },
                     "calendar": {
                         "type": "string",
@@ -105964,6 +105983,49 @@
                 "description": "* `pending` - Pending\n* `running` - Running\n* `sleeping` - Sleeping\n* `completed` - Completed\n* `failed` - Failed\n* `canceled` - Canceled",
                 "x-trueppm-enum": "open"
             },
+            "WorkspaceCapability": {
+                "type": "object",
+                "description": "One workspace area switch in ``capabilities[]`` (ADR-1460).",
+                "properties": {
+                    "key": {
+                        "$ref": "#/components/schemas/WorkspaceCapabilityKeyEnum"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "enforced": {
+                        "type": "boolean",
+                        "description": "True only for agents: the server refuses MCP tokens while it is off. The other areas are hidden, not refused."
+                    },
+                    "changed_by": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "changed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "changed_at",
+                    "changed_by",
+                    "enabled",
+                    "enforced",
+                    "key"
+                ]
+            },
+            "WorkspaceCapabilityKeyEnum": {
+                "enum": [
+                    "agile",
+                    "resources",
+                    "time_cost",
+                    "agents"
+                ],
+                "type": "string",
+                "description": "* `agile` - agile\n* `resources` - resources\n* `time_cost` - time_cost\n* `agents` - agents",
+                "x-trueppm-enum": "open"
+            },
             "WorkspaceEmailHealth": {
                 "type": "object",
                 "description": "Response of ``GET .../workspace/email-settings/health/`` (``HealthResult``, #3448).",
@@ -106671,6 +106733,22 @@
                     "mcp_enabled": {
                         "type": "boolean"
                     },
+                    "agile_enabled": {
+                        "type": "boolean"
+                    },
+                    "resources_enabled": {
+                        "type": "boolean"
+                    },
+                    "time_cost_enabled": {
+                        "type": "boolean"
+                    },
+                    "capabilities": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WorkspaceCapability"
+                        },
+                        "readOnly": true
+                    },
                     "calendar": {
                         "type": "string",
                         "format": "uuid",
@@ -106712,6 +106790,7 @@
                     }
                 },
                 "required": [
+                    "capabilities",
                     "fiscal_year_start_display",
                     "logo_url",
                     "subdomain"

@@ -36,13 +36,18 @@ from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
 from trueppm_api.apps.access.models import project_role_label
-from trueppm_api.apps.access.permissions import IsNotTokenAuthenticated, SessionOnlyWritesMixin
+from trueppm_api.apps.access.permissions import (
+    IsNotTokenAuthenticated,
+    SessionOnlyWritesMixin,
+    refuse_token_capability_change,
+)
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.config_notice import (
     capture_workspace_surfaces,
     notify_workspace_surface_changes,
 )
 from trueppm_api.apps.workspace import services
+from trueppm_api.apps.workspace.capabilities import CAPABILITY_FIELDS, CAPABILITY_WRITE_FIELDS
 from trueppm_api.apps.workspace.models import (
     AuditEvent,
     AuditEventType,
@@ -296,6 +301,67 @@ def _broadcast_projects_updated(project_ids: list[str]) -> None:
         broadcast_board_event(project_id, "project_updated", {"id": project_id})
 
 
+class _ConfirmRequired(Exception):
+    """Agile is being turned off while sprints are active, without ``confirm_text``."""
+
+    def __init__(self, active: int) -> None:
+        super().__init__(active)
+        self.active = active
+
+    def response(self) -> Response:
+        return Response(
+            {
+                "code": "confirm_required",
+                "detail": (
+                    f"{self.active} sprint(s) are active. To turn Agile off, set "
+                    "confirm_text to the workspace's exact name."
+                ),
+                "active_sprint_count": self.active,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+
+class _SwitchChanges(dict[str, bool]):
+    """Area key -> new value for each switch a PATCH actually flips, plus its reason."""
+
+    reason: str = ""
+
+
+def _capability_changes(
+    request: Request, view: APIView, workspace: Workspace, data: dict[str, Any]
+) -> _SwitchChanges:
+    """Check a settings PATCH's area-switch writes and return what will change (ADR-1460).
+
+    Pops the write-only ``capability_reason`` and ``confirm_text`` so the model save
+    never sees them. Refuses any API token that touches a switch, including
+    ``mcp_enabled``: a token that could turn Agents back on would unlock itself. Turning
+    Agile off while a sprint is active needs ``confirm_text`` set to the workspace's
+    exact name, so a stray click cannot hide a running sprint from its team.
+    """
+
+    reason = (data.pop("capability_reason", "") or "").strip()
+    confirm = data.pop("confirm_text", "") or ""
+    changes = _SwitchChanges()
+    changes.reason = reason
+    if not CAPABILITY_WRITE_FIELDS & set(data):
+        return changes
+    if refuse_token_capability_change(request, view):
+        raise PermissionDenied(
+            "API tokens cannot turn workspace areas on or off. Sign in to change them."
+        )
+    for key, field in CAPABILITY_FIELDS.items():
+        if field in data and bool(data[field]) != bool(getattr(workspace, field)):
+            changes[key] = bool(data[field])
+    if changes.get("agile") is False:
+        from trueppm_api.apps.projects.models import Sprint, SprintState
+
+        active = Sprint.objects.filter(state=SprintState.ACTIVE).count()
+        if active and confirm != workspace.name:
+            raise _ConfirmRequired(active)
+    return changes
+
+
 class WorkspaceSettingsView(IdempotencyMixin, APIView):
     """GET/PATCH /api/v1/workspace/ — singleton workspace config (#517).
 
@@ -310,7 +376,17 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
         return Response(WorkspaceSettingsSerializer(workspace, context={"request": request}).data)
 
     @extend_schema(
-        request=WorkspaceSettingsSerializer, responses={200: WorkspaceSettingsSerializer}
+        request=WorkspaceSettingsSerializer,
+        responses={200: WorkspaceSettingsSerializer},
+        description=(
+            "Update workspace settings (workspace Admin). The area switches "
+            "(``agile_enabled``, ``resources_enabled``, ``time_cost_enabled``, "
+            "``mcp_enabled``) also need a signed-in session: an API token that sends one "
+            "is refused with 403. Turning ``agile_enabled`` off while a sprint is "
+            "active needs ``confirm_text`` set to the workspace's exact name, or the "
+            "answer is 400 ``code: confirm_required`` with ``active_sprint_count`` "
+            "(ADR-1460)."
+        ),
     )
     def patch(self, request: Request) -> Response:
         workspace = Workspace.load()
@@ -324,6 +400,10 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
             workspace, data=request.data, partial=True, context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
+        try:
+            switches = _capability_changes(request, self, workspace, serializer.validated_data)
+        except _ConfirmRequired as refusal:
+            return refusal.response()
         # The methodology default and its override policy are the root of the
         # methodology chain (ADR-0107): under INHERIT the workspace value wins for
         # EVERY project, resolved on read, so no project row changes and nothing
@@ -337,6 +417,14 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
         )
         with transaction.atomic():
             serializer.save()
+            for key, enabled in switches.items():
+                services.record_audit_event(
+                    event_type=AuditEventType.CAPABILITY_CHANGED,
+                    actor=request.user,
+                    target_type="workspace",
+                    target_label=f"Area: {key}",
+                    metadata={"key": key, "enabled": enabled, "reason": switches.reason},
+                )
             if surface_before is not None:
                 moved = notify_workspace_surface_changes(
                     workspace, before=surface_before, actor=request.user

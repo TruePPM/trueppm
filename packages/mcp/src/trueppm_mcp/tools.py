@@ -799,6 +799,21 @@ async def _get_project_views(client: TruePPMClient, project_id: str) -> dict[str
     return data
 
 
+async def _get_workspace_capabilities(client: TruePPMClient) -> dict[str, Any]:
+    """The workspace's area switches (ADR-1460), plus ``off``: the keys turned off.
+
+    Reads ``capabilities[]`` from ``GET /workspace/`` and drops the rest of the
+    settings payload, which this tool has no reason to return.
+    """
+    payload = await client.get("workspace/")
+    caps = payload.get("capabilities") if isinstance(payload, Mapping) else None
+    rows = [dict(c) for c in caps or [] if isinstance(c, Mapping)]
+    return {
+        "capabilities": rows,
+        "off": [c.get("key") for c in rows if not c.get("enabled", True)],
+    }
+
+
 async def _list_dependencies(client: TruePPMClient, project_id: str) -> dict[str, Any]:
     """Outgoing dependency edges: those whose predecessor is in this project.
 
@@ -1386,6 +1401,19 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         _require_uuid("project_id", project_id)
         return await _get_project_views(client, project_id)
+
+    @server.tool()
+    async def get_workspace_capabilities() -> dict[str, Any]:
+        """Which workspace areas are on or off: Agile, Resources, Time & cost, Agents.
+
+        Use it to answer "why is there no Sprints tab here?". Each area carries
+        ``enabled``, ``enforced``, ``changed_by`` and ``changed_at``; ``off`` lists the
+        areas turned off. Agile, Resources and Time & cost are hidden, not refused:
+        their data stays readable through the other tools. Agents is the enforced one,
+        and while it is off the server refuses every MCP call, this one included, so
+        you only ever see it on here.
+        """
+        return await _get_workspace_capabilities(client)
 
     @server.tool()
     async def list_dependencies(project_id: str) -> dict[str, Any]:

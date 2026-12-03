@@ -1,0 +1,218 @@
+"""Workspace area switches on ``/workspace/`` (ADR-1460, #4888).
+
+Covers the server fact (``capabilities[]``, default on), who may flip a switch
+(workspace Admin with a person's session, never a token), the audit row, the
+active-sprint confirmation, and the one place a hide-only switch reaches the API:
+resolved project views, where an off area is ``binding: enforced``.
+"""
+
+from __future__ import annotations
+
+import secrets
+from datetime import date, timedelta
+from typing import Any
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
+from trueppm_api.apps.profiles.models import UserProfile
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.models import (
+    SCOPE_LEGACY_FULL,
+    ApiToken,
+    Calendar,
+    Project,
+    Sprint,
+    SprintState,
+)
+from trueppm_api.apps.workspace.models import (
+    AuditEvent,
+    AuditEventType,
+    Workspace,
+    WorkspaceMembership,
+    WorkspaceRole,
+)
+
+User = get_user_model()
+URL = "/api/v1/workspace/"
+
+
+def _user(name: str, role: str) -> Any:
+    user = User.objects.create_user(username=name, password="pw")
+    WorkspaceMembership.objects.create(workspace=Workspace.load(), user=user, role=role)
+    return user
+
+
+@pytest.fixture
+def admin(db: object) -> Any:
+    return _user("cap_admin", WorkspaceRole.ADMIN)
+
+
+@pytest.fixture
+def member(db: object) -> Any:
+    return _user("cap_member", WorkspaceRole.MEMBER)
+
+
+def _session(user: Any) -> APIClient:
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+def _bearer(owner: Any) -> APIClient:
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ApiToken.objects.create(
+        owner=owner,
+        name="pat",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        created_by=owner,
+        scopes=[SCOPE_LEGACY_FULL],
+        expires_at=timezone.now() + timedelta(days=30),
+    )
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    return client
+
+
+def _caps(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {c["key"]: c for c in data["capabilities"]}
+
+
+def test_every_area_is_on_by_default_and_only_agents_is_enforced(member: Any) -> None:
+    resp = _session(member).get(URL)
+    assert resp.status_code == 200
+    caps = resp.data["capabilities"]
+    assert [c["key"] for c in caps] == ["agile", "resources", "time_cost", "agents"]
+    assert all(c["enabled"] for c in caps)
+    assert {c["key"] for c in caps if c["enforced"]} == {"agents"}
+    assert all(c["changed_by"] is None and c["changed_at"] is None for c in caps)
+    ws = Workspace.load()
+    assert (ws.agile_enabled, ws.resources_enabled, ws.time_cost_enabled) == (True, True, True)
+
+
+def test_agents_switch_is_mcp_enabled(admin: Any) -> None:
+    Workspace.objects.filter(singleton_key=1).update(mcp_enabled=False)
+    assert _caps(_session(admin).get(URL).data)["agents"]["enabled"] is False
+
+
+def test_member_cannot_turn_an_area_off(member: Any) -> None:
+    resp = _session(member).patch(URL, {"agile_enabled": False}, format="json")
+    assert resp.status_code == 403
+    assert Workspace.load().agile_enabled is True
+
+
+def test_admin_turns_an_area_off_with_an_audited_reason(admin: Any) -> None:
+    resp = _session(admin).patch(
+        URL,
+        {"resources_enabled": False, "capability_reason": "We do not level here"},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.data
+    assert "capability_reason" not in resp.data
+    assert Workspace.load().resources_enabled is False
+    event = AuditEvent.objects.get(event_type=AuditEventType.CAPABILITY_CHANGED)
+    assert event.metadata == {
+        "key": "resources",
+        "enabled": False,
+        "reason": "We do not level here",
+    }
+    cap = _caps(_session(admin).get(URL).data)["resources"]
+    assert cap["enabled"] is False
+    assert cap["changed_by"] == event.actor_label
+    assert cap["changed_at"] is not None
+
+
+def test_a_no_op_write_records_no_switch_change(admin: Any) -> None:
+    resp = _session(admin).patch(URL, {"agile_enabled": True}, format="json")
+    assert resp.status_code == 200
+    assert not AuditEvent.objects.filter(event_type=AuditEventType.CAPABILITY_CHANGED).exists()
+
+
+@pytest.mark.parametrize("field", ["agile_enabled", "mcp_enabled"])
+def test_a_token_cannot_flip_a_switch(admin: Any, field: str) -> None:
+    """Agents included: a token that could turn MCP back on would unlock itself."""
+    resp = _bearer(admin).patch(URL, {field: False}, format="json")
+    assert resp.status_code == 403, resp.data
+    assert "API tokens cannot turn workspace areas" in str(resp.data)
+    ws = Workspace.load()
+    assert getattr(ws, field) is True
+    row = AgentAction.objects.get()
+    assert row.verdict == AgentActionVerdict.REFUSED
+    assert row.refusal_reason == "policy"
+    assert row.object_type == "WorkspaceCapability"
+
+
+def test_a_token_can_still_change_other_settings(admin: Any) -> None:
+    """The refusal is scoped to the switches, not the whole settings route."""
+    resp = _bearer(admin).patch(URL, {"timezone": "Europe/Berlin"}, format="json")
+    assert "API tokens cannot turn workspace areas" not in str(resp.data)
+
+
+def _active_sprint() -> None:
+    cal = Calendar.objects.create(name="Std")
+    project = Project.objects.create(name="P", start_date=date(2026, 9, 1), calendar=cal)
+    Sprint.objects.create(
+        project=project,
+        name="S1",
+        start_date=date(2026, 9, 1),
+        finish_date=date(2026, 9, 14),
+        state=SprintState.ACTIVE,
+    )
+
+
+def test_agile_off_with_an_active_sprint_needs_the_workspace_name(admin: Any) -> None:
+    _active_sprint()
+    client = _session(admin)
+    resp = client.patch(URL, {"agile_enabled": False}, format="json")
+    assert resp.status_code == 400
+    assert resp.data["code"] == "confirm_required"
+    assert resp.data["active_sprint_count"] == 1
+    assert Workspace.load().agile_enabled is True
+    wrong = client.patch(URL, {"agile_enabled": False, "confirm_text": "nope"}, format="json")
+    assert wrong.status_code == 400
+    name = Workspace.load().name
+    ok = client.patch(URL, {"agile_enabled": False, "confirm_text": name}, format="json")
+    assert ok.status_code == 200, ok.data
+    assert Workspace.load().agile_enabled is False
+
+
+def test_agile_off_without_a_sprint_needs_no_confirmation(admin: Any) -> None:
+    resp = _session(admin).patch(URL, {"agile_enabled": False}, format="json")
+    assert resp.status_code == 200, resp.data
+
+
+def test_an_off_area_is_enforced_in_resolved_views_and_its_api_keeps_working(
+    db: object,
+) -> None:
+    cal = Calendar.objects.create(name="Std")
+    project = Project.objects.create(
+        name="P", start_date=date(2026, 9, 1), calendar=cal, methodology="HYBRID"
+    )
+    user = User.objects.create_user(username="viewer-u", password="pw")
+    UserProfile.objects.create(user=user, role_context="unified")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+    ws = Workspace.load()
+    ws.agile_enabled = False
+    ws.save()
+    client = _session(user)
+
+    views = {v["key"]: v for v in client.get(f"/api/v1/projects/{project.pk}/views/").data["views"]}
+    for key in ("product-backlog", "sprints", "board"):
+        assert views[key]["visible"] is False
+        assert (views[key]["source"], views[key]["binding"]) == ("capability", "enforced")
+    assert views["resources"]["binding"] == "advisory"
+
+    # A user's own "show" cannot override the workspace switch.
+    client.patch(
+        f"/api/v1/projects/{project.pk}/views/", {"view": "sprints", "hidden": False}, format="json"
+    )
+    views = {v["key"]: v for v in client.get(f"/api/v1/projects/{project.pk}/views/").data["views"]}
+    assert views["sprints"]["binding"] == "enforced"
+
+    # Hide-only (ADR-0162): the area's own API still answers.
+    assert client.get(f"/api/v1/projects/{project.pk}/sprints/").status_code == 200

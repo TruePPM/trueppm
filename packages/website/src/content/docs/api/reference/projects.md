@@ -516,9 +516,17 @@ A write that would hide the last visible Plan layout is refused with `400` on
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/api/v1/workspace/` | Any active member | Retrieve workspace config. |
-| PATCH | `/api/v1/workspace/` | Workspace Admin+ | Update workspace config (partial). |
+| PATCH | `/api/v1/workspace/` | Workspace Admin+ | Update workspace config (partial). The area switches (`agile_enabled`, `resources_enabled`, `time_cost_enabled`, `mcp_enabled`) also need a session or JWT: an API token that sends one gets `403`. Ships in 0.5. |
 | GET | `/api/v1/workspace/onboarding/` | Workspace Admin+ (reads included) | First-run setup state: `{state, stage, completed_at}`. `state` is `pending`, `dismissed` or `completed`; `stage` is `workspace`, `first_project` or `invite`. Ships in 0.5. |
 | PATCH | `/api/v1/workspace/onboarding/` | Workspace Admin+, session or JWT only (API tokens refused) | Move the stage (`{"stage": ...}`, only while `pending`) or the state (`{"state": ...}`). The server owns the transitions: `pending` to `dismissed` or `completed`, `dismissed` back to `pending`, nothing out of `completed` (`400` with `code` `onboarding_completed`; any other refused move is `onboarding_invalid_transition`). Repeating a transition returns `200` and keeps the first `completed_at`. An install that already has a project or program is upgraded as `completed`. `/auth/me/` carries a derived `onboarding_required` flag. Ships in 0.5. |
+
+From 0.5 the workspace response carries `capabilities`, one entry per area a workspace
+Admin can turn off: `{key, enabled, enforced, changed_by, changed_at}` for `agile`,
+`resources`, `time_cost` and `agents`. Only `agents` is `enforced`; the other three hide
+the area and leave its API working. Turning Agile off while a sprint is active needs
+`confirm_text` set to the workspace's exact name, or the answer is `400` with
+`code: "confirm_required"` and `active_sprint_count`. An optional `capability_reason` is
+stored in the audit log. See [Workspace areas](/administration/workspace-areas/).
 
 `timezone` is an IANA identifier (there is no `auto` sentinel — unlike the per-user
 profile timezone, this one is resolved server-side). From 0.4 a non-IANA value is

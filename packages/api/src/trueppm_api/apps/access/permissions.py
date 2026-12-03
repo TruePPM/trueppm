@@ -2581,8 +2581,50 @@ class IsNotTokenForTimesheetReview(IsNotTokenForScopeDecision):
     message = "Approving or returning a timesheet requires a person, not an API token."
 
 
-def _queue_scope_decision_refusal(request: Request, view: APIView, token: Any) -> None:
-    """Queue the ``refused``/``identity`` agent-action row for a token decision attempt."""
+def refuse_token_capability_change(request: Request, view: APIView) -> bool:
+    """Whether a token is trying to change a workspace capability switch (ADR-1460).
+
+    Called by ``WorkspaceSettingsView.patch`` only when the body touches a capability
+    field, so a token can still change the workspace's other settings. Returns
+    ``True`` when the caller must be refused: any ``ApiToken``, of any scope. A token
+    that could turn Agents back on would unlock itself, so the switch needs a person.
+    The refusal is marked ``policy``/``capability_scope`` and queues a ``refused``
+    agent-action row, like the other human-only decisions.
+    """
+    # layering-ok: token-refusal audit (ADR-1485 D10), same edge as the MCP mixin
+    from trueppm_api.apps.agents.models import RefusalConstraint
+    from trueppm_api.apps.projects.models import ApiToken
+
+    token = getattr(request, "auth", None)
+    if not isinstance(token, ApiToken):
+        return False
+    _mark_policy_refusal(request, RefusalConstraint.CAPABILITY_SCOPE)
+    _queue_scope_decision_refusal(
+        request,
+        view,
+        token,
+        object_type="WorkspaceCapability",
+        refusal="policy",
+        why="a token cannot change a workspace area switch",
+    )
+    return True
+
+
+def _queue_scope_decision_refusal(
+    request: Request,
+    view: APIView,
+    token: Any,
+    *,
+    object_type: str = "SprintScopeChange",
+    refusal: str = "identity",
+    why: str = "token cannot decide scope",
+) -> None:
+    """Queue the ``refused`` agent-action row for a human-only decision a token attempted.
+
+    ``refusal`` picks the taxonomy: ``identity`` (the credential is the problem, the
+    ADR-1485 default) or ``policy`` (a workspace policy refuses every token, as the
+    capability switch does, ADR-1460).
+    """
     # layering-ok: token-refusal audit (ADR-1485 D10), same edge as the MCP mixin
     from trueppm_api.apps.agents.deferred import queue_agent_action
 
@@ -2608,13 +2650,21 @@ def _queue_scope_decision_refusal(request: Request, view: APIView, token: Any) -
         method=request.method or "",
         capability_used="",
         verdict=AgentActionVerdict.REFUSED,
-        refusal_reason=AgentActionRefusalReason.IDENTITY,
-        refusal_constraint=RefusalConstraint.TOKEN_IDENTITY,
-        object_type="SprintScopeChange",
+        refusal_reason=(
+            AgentActionRefusalReason.POLICY
+            if refusal == "policy"
+            else AgentActionRefusalReason.IDENTITY
+        ),
+        refusal_constraint=(
+            RefusalConstraint.CAPABILITY_SCOPE
+            if refusal == "policy"
+            else RefusalConstraint.TOKEN_IDENTITY
+        ),
+        object_type=object_type,
         object_id=str((getattr(view, "kwargs", {}) or {}).get("pk") or ""),
         project_id=None,
         payload_hash=hash_request_payload(request),
-        summary=f"{request.method} {action} — refused (token cannot decide scope)",
+        summary=f"{request.method} {action} — refused ({why})",
         source_ip=_mcp_client_ip(request),
     )
 

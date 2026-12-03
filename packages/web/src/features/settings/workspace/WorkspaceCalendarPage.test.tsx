@@ -24,7 +24,8 @@ vi.mock('../hooks/useUpdateWorkspaceSettings', () => ({
 }));
 
 vi.mock('@/hooks/useCalendars', () => ({
-  useCalendars: () => useCalendars() as ReturnType<typeof import('@/hooks/useCalendars').useCalendars>,
+  useCalendars: () =>
+    useCalendars() as ReturnType<typeof import('@/hooks/useCalendars').useCalendars>,
 }));
 
 const WS: WorkspaceSettings = {
@@ -61,6 +62,7 @@ const WS: WorkspaceSettings = {
   calendar: null,
   calendarOverridePolicy: 'suggest',
   logoUrl: null,
+  capabilities: [],
 };
 
 const CALENDARS = [
@@ -153,7 +155,9 @@ describe('WorkspaceCalendarPage — failed GET (#3542)', () => {
     useWorkspaceSettings.mockReturnValue({ data: undefined, isError: true, refetch: refetchWs });
     const { container } = renderPage();
 
-    expect(screen.getByText("Couldn't load this workspace's working calendar.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Couldn't load this workspace's working calendar."),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(container.querySelector('[class*="animate-pulse"]')).toBeNull();
     expect(screen.queryByRole('combobox', { name: /Default working calendar/i })).toBeNull();

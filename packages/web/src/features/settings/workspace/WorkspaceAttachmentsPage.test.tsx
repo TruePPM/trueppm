@@ -45,6 +45,7 @@ const WS: WorkspaceSettings = {
   calendar: null,
   calendarOverridePolicy: 'suggest',
   logoUrl: null,
+  capabilities: [],
 };
 
 vi.mock('../hooks/useWorkspaceSettings', () => ({
@@ -77,9 +78,7 @@ describe('WorkspaceAttachmentsPage — override policy (#2014)', () => {
   it('checks "May narrow or widen these types" when the stored policy is suggest', () => {
     mockState.ws = { ...WS, attachmentsOverridePolicy: 'suggest' };
     render(<WorkspaceAttachmentsPage />);
-    expect(
-      screen.getByRole('radio', { name: /May narrow or widen these types/i }),
-    ).toBeChecked();
+    expect(screen.getByRole('radio', { name: /May narrow or widen these types/i })).toBeChecked();
   });
 
   it('omits the Enterprise Enforce radio in the community edition (rule 231 / #4398)', () => {

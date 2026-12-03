@@ -2,11 +2,22 @@
 
 ## Status
 
-Proposed (2026-11-22)
+Accepted (2026-12-03)
 
-> **Implementation status (2026-11-22):** design only. Verified on `main`: there is no
-> capability model or field. `Workspace` (`apps/workspace/models.py`) carries
-> `mcp_enabled` (ADR-0678), which this ADR reuses. Nothing else here exists.
+> **Implementation status (2026-12-03):** the server half is built (#4888).
+> `Workspace` carries `agile_enabled`, `resources_enabled` and `time_cost_enabled`
+> (`db_default=True`, migration `workspace.0037`); `apps/workspace/capabilities.py`
+> maps each area to its column and its project views. `GET /workspace/` returns
+> `capabilities[]`; a switch write needs workspace Admin and a person's session (a
+> token is refused and recorded as a `refused`/`policy` `AgentAction`, `mcp_enabled`
+> included); each change writes a `workspace_capability_changed` `AuditEvent` with
+> the optional `reason`; turning Agile off with an active sprint needs `confirm_text`
+> (the workspace name). Resolved project views (ADR-1478) report an off area's views
+> as `binding: enforced`. MCP has `get_workspace_capabilities`.
+> **Not built yet:** the server counts-timestamp echo on turning off an area with
+> data, notifying the sprint's POs and SMs, the `capabilities.changed` webhook and
+> WS event, the Agents refusal count and metric, and the web half (settings rows,
+> navigation, ⌘K, AreaOff, More › "Off in {workspace}").
 
 ## Context
 
