@@ -21,6 +21,7 @@ from trueppm_api.apps.access.permissions import (
     McpReadableViewMixin,
     McpScope,
 )
+from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.scheduling.serializers import AnswerProvenanceSerializer
 
 from . import schedule_whatif as whatif
@@ -165,7 +166,7 @@ class ScheduleWhatIfResponseSerializer(serializers.Serializer[dict[str, Any]]):
 ScheduleWhatIfResponseSerializer._declared_fields["_provenance"] = AnswerProvenanceSerializer()
 
 
-class ScheduleWhatIfView(McpReadableViewMixin, APIView):
+class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
     """What a proposed schedule move would cause, without applying it.
 
     Read-only despite the POST verb (the move list does not fit a query string), so
@@ -179,6 +180,9 @@ class ScheduleWhatIfView(McpReadableViewMixin, APIView):
     agent_area = ("schedule", "resources")
     mcp_compute_heavy = True
     token_read_only_post = True
+    # A read-only verdict: nothing is written, so replaying a cached response by
+    # Idempotency-Key would only serve a stale answer after the plan moves.
+    idempotency_exempt = True
     project_url_kwarg = "pk"
     permission_classes = [IsAuthenticated, IsProjectMember, IsProjectNotArchived]  # noqa: RUF012
     throttle_classes = [ScopedRateThrottle]  # noqa: RUF012
