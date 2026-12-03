@@ -210,7 +210,7 @@ async function setupQueue(page: Page) {
   });
   await setupCatchAll(page);
   await page.route('**/api/v1/edition/', (r) => r.fulfill(json({ edition: 'community' })));
-  await page.route('**/api/v1/me/reports/', (r) =>
+  await page.route('**/api/v1/me/reports/?*', (r) =>
     r.fulfill(
       json({
         next: null,
