@@ -16,6 +16,7 @@ import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import { getPendingWriteCount, useSyncStatus } from './useSyncStatus';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
+import { useOutboxStore, type OutboxEntry } from '@/lib/pwa/outbox';
 
 function axiosError(status: number): AxiosError {
   const err = new AxiosError('Request failed with status code ' + status);
@@ -197,5 +198,64 @@ describe('getPendingWriteCount — the real count behind the chunk-reload guard 
     pendingMutation(qc);
     await waitFor(() => expect(result.current.pendingWrites.length).toBe(1));
     expect(getPendingWriteCount(qc)).toBe(1);
+  });
+});
+
+describe('useSyncStatus — the persistent PWA outbox (ADR-1523 §6)', () => {
+  afterEach(() => useOutboxStore.setState({ entries: [] }));
+
+  function outboxEntry(id: string, state: OutboxEntry['state']): OutboxEntry {
+    return {
+      id,
+      userId: '7',
+      createdAt: 1,
+      attempts: 0,
+      state,
+      kind: 'log_time',
+      payload: {
+        taskId: 't1',
+        taskName: 'Pour slab',
+        minutes: 60,
+        entryDate: '2026-12-02',
+        note: '',
+        idempotencyKey: id,
+      },
+    };
+  }
+
+  it('never reads "Synced" while outbox entries wait: online they count as syncing', () => {
+    useOutboxStore.setState({
+      entries: [outboxEntry('a', 'pending'), outboxEntry('b', 'syncing')],
+    });
+    const { result } = renderHook(() => useSyncStatus(), { wrapper: wrapper(makeQC()) });
+    expect(result.current.status).toMatchObject({ kind: 'syncing', count: 2 });
+    expect(result.current.pendingWrites).toEqual([
+      { id: 'outbox:a', label: 'Log time · Pour slab', state: 'sending' },
+      { id: 'outbox:b', label: 'Log time · Pour slab', state: 'sending' },
+    ]);
+    expect(result.current.outboxAttention).toBe(0);
+  });
+
+  it('lists an entry backing off after a transient failure as queued, not sending', () => {
+    useOutboxStore.setState({
+      entries: [{ ...outboxEntry('a', 'pending'), attempts: 2 }, outboxEntry('b', 'syncing')],
+    });
+    const { result } = renderHook(() => useSyncStatus(), { wrapper: wrapper(makeQC()) });
+    // Still outstanding: never "Synced" while it waits.
+    expect(result.current.status).toMatchObject({ kind: 'syncing', count: 2 });
+    expect(result.current.pendingWrites).toEqual([
+      { id: 'outbox:a', label: 'Log time · Pour slab', state: 'queued' },
+      { id: 'outbox:b', label: 'Log time · Pour slab', state: 'sending' },
+    ]);
+  });
+
+  it('reports dead letters separately, outside the status the badge Retry acts on', () => {
+    useOutboxStore.setState({
+      entries: [outboxEntry('a', 'failed'), outboxEntry('b', 'expired'), outboxEntry('c', 'synced')],
+    });
+    const { result } = renderHook(() => useSyncStatus(), { wrapper: wrapper(makeQC()) });
+    expect(result.current.status.kind).toBe('synced');
+    expect(result.current.outboxAttention).toBe(2);
+    expect(result.current.pendingWrites).toEqual([]);
   });
 });

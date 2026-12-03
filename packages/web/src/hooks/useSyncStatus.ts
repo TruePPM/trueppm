@@ -8,12 +8,14 @@ import { useDemoMode } from '@/hooks/useDemoMode';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import { deriveSyncStatus, type SyncStatus } from '@/features/shell/syncStatus';
 import { isClientRejection } from '@/lib/apiError';
+import { isQueued, needsAttention, useOutboxStore, type OutboxEntry } from '@/lib/pwa/outbox';
 
 /** How a pending write is progressing, for the badge modal's list. */
 export type PendingWriteState = 'queued' | 'sending' | 'failed';
 
 export interface PendingWrite {
-  id: number;
+  /** A mutation id, or `outbox:<id>` for an entry of the persistent outbox. */
+  id: number | string;
   /** Human label derived from the mutation's meta/key; generic fallback. */
   label: string;
   state: PendingWriteState;
@@ -71,12 +73,29 @@ export interface SyncStatusView {
   lastSyncAt: number | null;
   /** Highest backlog observed this drain — denominator for drain progress. */
   pendingPeak: number;
+  /**
+   * Offline changes in the persistent outbox that wait for the user (refused,
+   * conflicted, expired; ADR-1523 §6). Not part of `status`: the badge's Retry
+   * resumes TanStack mutations and cannot act on them — My Work lists them.
+   */
+  outboxAttention: number;
+}
+
+function outboxLabel(entry: OutboxEntry): string {
+  const name = entry.payload.taskName || 'a task';
+  return entry.kind === 'log_time' ? `Log time · ${name}` : `Status · ${name}`;
 }
 
 /**
  * Derive the SyncStatusBadge view from live client state (ADR-0205): browser
- * connectivity, the TanStack Query mutation cache, and the session sync store.
- * No backend call — the pending-write queue is inherently client-side.
+ * connectivity, the TanStack Query mutation cache, the persistent PWA outbox
+ * (ADR-1523 §6) and the session sync store. No backend call — the pending-write
+ * queue is inherently client-side.
+ *
+ * The outbox matters here because its writes resolve their mutation as soon as
+ * they are queued: counting mutations alone would read "Synced" while time entries
+ * logged offline are still waiting to be sent. A queued entry counts as paused
+ * while offline and in flight once online (the replayer is draining it).
  */
 export function useSyncStatus(): SyncStatusView {
   const online = useOnlineStatus();
@@ -96,6 +115,7 @@ export function useSyncStatus(): SyncStatusView {
 
   // Re-renders whenever the mutation cache changes (add/settle/pause/error).
   const mutations = useMutationState({ select: selectSummary });
+  const outboxEntries = useOutboxStore((s) => s.entries);
 
   let inFlightCount = 0;
   let pausedCount = 0;
@@ -122,6 +142,23 @@ export function useSyncStatus(): SyncStatusView {
     }
   }
 
+  for (const entry of outboxEntries) {
+    if (!isQueued(entry)) continue;
+    const id = `outbox:${entry.id}`;
+    if (online) {
+      // Still outstanding work, so the summary never reads "Synced" over it. But an
+      // entry backing off after a transient failure (`attempts` > 0, not `syncing`)
+      // is not on the wire: list it as queued, not as sending.
+      inFlightCount += 1;
+      const backingOff = entry.state === 'pending' && entry.attempts > 0;
+      pendingWrites.push({ id, label: outboxLabel(entry), state: backingOff ? 'queued' : 'sending' });
+    } else {
+      pausedCount += 1;
+      pendingWrites.push({ id, label: outboxLabel(entry), state: 'queued' });
+    }
+  }
+  const outboxAttention = outboxEntries.filter(needsAttention).length;
+
   const outstanding = inFlightCount + pausedCount + errorCount;
   // Track the drain peak so the modal can render determinate progress. Kept in an
   // effect (not during render) so the store update never fires mid-render.
@@ -139,7 +176,7 @@ export function useSyncStatus(): SyncStatusView {
     liveUpdatesDegraded,
   });
 
-  return { status, pendingWrites, lastError, lastSyncAt, pendingPeak };
+  return { status, pendingWrites, lastError, lastSyncAt, pendingPeak, outboxAttention };
 }
 
 /**

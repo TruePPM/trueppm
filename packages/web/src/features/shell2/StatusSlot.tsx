@@ -20,6 +20,7 @@ const ANNOUNCEMENT: Record<StatusSlotModel['kind'], string> = {
   'signing-in': 'Signing in.',
   demo: 'This is a read-only demo.',
   'rate-limit': 'API rate limiting is off on this server.',
+  'offline-unsaved': 'Some changes made offline were not saved. Review them on My Work.',
   'sync-error': 'Some changes failed to save.',
   'sync-stale': 'Live updates are paused.',
   syncing: 'Syncing changes.',
@@ -47,7 +48,7 @@ export function StatusSlot() {
   const { user } = useCurrentUser();
   const isOperator = user?.is_workspace_operator === true;
   const { data: health } = useSystemHealth({ poll: false, enabled: isOperator });
-  const { status: sync } = useSyncStatus();
+  const { status: sync, outboxAttention } = useSyncStatus();
 
   const model = resolveStatusSlot({
     online,
@@ -58,6 +59,7 @@ export function StatusSlot() {
     // Strict `=== false`: an unresolved health read is "unknown", not "off" (rule 392).
     rateLimitDisabled: isOperator && health?.security?.rate_limiting_enabled === false,
     sync,
+    offlineUnsaved: outboxAttention,
   });
 
   const warn = model.tone === 'warn';

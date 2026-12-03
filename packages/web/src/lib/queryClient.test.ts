@@ -202,6 +202,8 @@ describe('queryClient — session bridge clearCache (ADR-1523 §4)', () => {
     clearSessionCache();
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(purgePwaUserData).toHaveBeenCalledOnce();
+    // A sign-in keeps the outbox; the replayer drops entries not the new user's.
+    expect(purgePwaUserData).toHaveBeenCalledWith({ keepOutbox: true });
   });
 
   it('clearUserData (every sign-in path) purges the offline copy too', () => {
@@ -210,5 +212,7 @@ describe('queryClient — session bridge clearCache (ADR-1523 §4)', () => {
     clearUserData();
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(purgePwaUserData).toHaveBeenCalledOnce();
+    // A sign-in keeps the outbox; the replayer drops entries not the new user's.
+    expect(purgePwaUserData).toHaveBeenCalledWith({ keepOutbox: true });
   });
 });

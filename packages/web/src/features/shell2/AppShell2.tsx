@@ -17,6 +17,7 @@ import {
 } from '@/features/shell/SessionExpiredBanner';
 import { DemoModeBar } from '@/features/shell/DemoModeBar';
 import { PendingWritesGuard } from '@/features/shell/PendingWritesGuard';
+import { OutboxReplayer } from '@/features/pwa/OutboxReplayer';
 import { StartExploringCallout } from '@/features/shell/StartExploringCallout';
 import { CommandPalette } from '@/features/shell/commandPalette/CommandPalette';
 import { LastTaskRecorder } from '@/features/shell/commandPalette/LastTaskRecorder';
@@ -126,6 +127,9 @@ export function AppShell2() {
       </div>
 
       <PendingWritesGuard />
+      {/* Drains the persistent offline outbox (ADR-1523 §6): the quick-log sheet queues
+          into it, so a shell without a replayer would leave those entries pending. */}
+      <OutboxReplayer />
       <SessionExpiredBanner />
       <CommandPalette />
       <LastTaskRecorder />

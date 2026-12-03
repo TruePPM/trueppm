@@ -17,6 +17,8 @@
  * mirrors `useTimesheetCell` (#1435) — the two surfaces share one cache and stay coherent.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AxiosError } from 'axios';
+import { toast } from '@/components/Toast';
 import { apiClient } from '@/api/client';
 import {
   computeTotals,
@@ -26,6 +28,13 @@ import {
   type WeeklyResponse,
 } from '@/features/timesheet/weekModel';
 import { useWeekTimesheet, weekTimesheetKey } from './useWeekTimesheet';
+import {
+  isOutboxPlaceholderId,
+  mintIdempotencyKey,
+  OUTBOX_ENTRY_ID_PREFIX,
+} from '@/lib/pwa/outbox';
+import { browserOffline, queueLogTimeOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
+import { OutboxUndoUnavailableError, undoQueuedTimeEntry } from '@/lib/pwa/outboxReplay';
 
 /**
  * Browser-local today as an ISO `YYYY-MM-DD` (the grid's optimistic-total boundary and the
@@ -132,12 +141,46 @@ export function useCreateTimeEntry() {
   const queryClient = useQueryClient();
 
   return useMutation<TimeEntry, unknown, LogTimeVars, CreateCtx>({
+    // 'always': offline, the write goes to the persistent outbox (ADR-1523 §6)
+    // instead of pausing in TanStack's in-memory queue, which a reload discards.
+    networkMode: 'always',
     mutationFn: async (vars) => {
-      const { data } = await apiClient.post<TimeEntry>(
-        `/tasks/${vars.taskId}/time-entries/`,
-        { minutes: vars.minutes, entry_date: vars.entryDate, note: vars.note ?? '' },
-      );
-      return data;
+      // Minted before the first attempt, so the outbox replay of a request whose
+      // response was lost carries the same key and is not logged twice.
+      const idempotencyKey = mintIdempotencyKey();
+      const queue = async (): Promise<TimeEntry> => {
+        const entry = await queueLogTimeOffline(queryClient, {
+          taskId: vars.taskId,
+          taskName: vars.taskName,
+          minutes: vars.minutes,
+          entryDate: vars.entryDate,
+          note: vars.note ?? '',
+          idempotencyKey,
+        });
+        return {
+          id: `${OUTBOX_ENTRY_ID_PREFIX}${entry.id}`,
+          task: vars.taskId,
+          user: 0,
+          minutes: vars.minutes,
+          entry_date: vars.entryDate,
+          note: vars.note ?? '',
+          source: 'manual',
+          server_version: 0,
+          created_at: new Date(entry.createdAt).toISOString(),
+        };
+      };
+      if (browserOffline()) return queue();
+      try {
+        const { data } = await apiClient.post<TimeEntry>(
+          `/tasks/${vars.taskId}/time-entries/`,
+          { minutes: vars.minutes, entry_date: vars.entryDate, note: vars.note ?? '' },
+          { headers: { 'Idempotency-Key': idempotencyKey } },
+        );
+        return data;
+      } catch (error) {
+        if (shouldQueueAfter(error)) return queue();
+        throw error;
+      }
     },
     onMutate: async (vars) => {
       const mondayIso = mondayOf(vars.entryDate);
@@ -180,7 +223,24 @@ export function useDeleteTimeEntry() {
 
   return useMutation<void, unknown, DeleteTimeEntryVars, DeleteCtx>({
     mutationFn: async ({ entryId }) => {
-      await apiClient.delete(`/me/time-entries/${entryId}/`);
+      try {
+        // Undo of a time entry queued offline: discarded if it has not been sent,
+        // deleted on the server if it already synced; otherwise it throws rather
+        // than report a removal that did not happen.
+        if (isOutboxPlaceholderId(entryId)) {
+          await undoQueuedTimeEntry(entryId);
+          return;
+        }
+        await apiClient.delete(`/me/time-entries/${entryId}/`);
+      } catch (error) {
+        // 404: the entry is already gone, so retrying can never succeed. It is
+        // removed, which is what the user asked for.
+        if (error instanceof AxiosError && error.response?.status === 404) {
+          toast.info('Time entry removed.');
+          return;
+        }
+        throw error;
+      }
     },
     onMutate: async ({ entryId, entryDate }) => {
       const mondayIso = mondayOf(entryDate);
@@ -190,10 +250,17 @@ export function useDeleteTimeEntry() {
       );
       return { mondayIso, snapshot };
     },
-    onError: (_err, _vars, ctx) => {
+    onError: (err, _vars, ctx) => {
       if (ctx?.snapshot) {
         queryClient.setQueryData(weekTimesheetKey(ctx.mondayIso), ctx.snapshot);
       }
+      // Every caller is an Undo button: without a message the entry reappears and
+      // the user cannot tell why.
+      toast.error(
+        err instanceof OutboxUndoUnavailableError
+          ? err.message
+          : 'Could not remove the entry. Please try again.',
+      );
     },
     onSettled: (_data, _err, _vars, ctx) => {
       if (ctx) void queryClient.invalidateQueries({ queryKey: weekTimesheetKey(ctx.mondayIso) });

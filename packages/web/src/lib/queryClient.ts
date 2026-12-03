@@ -62,7 +62,9 @@ const PUBLIC_QUERY_ROOTS = new Set(['edition']);
  */
 export function clearUserData(): void {
   queryClient.clear();
-  void purgePwaUserData();
+  // Keep the outbox: its entries are bound to their user, and the replayer deletes
+  // any not belonging to whoever this sign-in confirms (ADR-1523 §6).
+  void purgePwaUserData({ keepOutbox: true });
 }
 
 registerSessionBridge({

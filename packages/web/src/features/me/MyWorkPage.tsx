@@ -33,6 +33,8 @@ import { useMemo, useState } from 'react';
 import { type MyWorkGroup, type MyWorkTask, type MyWorkExternalItem } from '@/hooks/useMyWork';
 import { useTimeRollup } from '@/hooks/useTimeEntry';
 import { useMyWorkWithOfflineSnapshot } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
+import { OfflineChangesPanel } from '@/features/pwa/OfflineChangesPanel';
+import { OfflineLogTimeCta } from '@/features/pwa/OfflineLogTimeCta';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import { localTodayIso } from '@/lib/localDate';
@@ -319,6 +321,10 @@ export function MyWorkPage() {
         </p>
       )}
 
+      {/* ADR-1523 §6 dead-letter view: offline changes the server refused,
+          that conflicted, or that expired unsent. Renders nothing otherwise. */}
+      <OfflineChangesPanel />
+
       {error && (
         <div
           role="alert"
@@ -418,6 +424,10 @@ export function MyWorkPage() {
           </div>
         </div>
       )}
+
+      {/* "Log time · saves offline" (ADR-1523 §6): only while offline, over the
+          cached open tasks. Sticky at the foot so it clears the phone nav. */}
+      <OfflineLogTimeCta tasks={allTasks.filter((t) => t.status !== 'COMPLETE')} />
     </section>
   );
 }

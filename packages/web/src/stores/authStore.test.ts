@@ -47,6 +47,18 @@ describe('useAuthStore', () => {
     vi.mocked(purgePwaUserData).mockClear();
     useAuthStore.getState().clearTokens();
     expect(purgePwaUserData).toHaveBeenCalledOnce();
+    // An explicit sign-out also deletes the unsent offline writes (ADR-1523 §6).
+    expect(purgePwaUserData).toHaveBeenCalledWith({ keepOutbox: false });
+  });
+
+  it('leaving an EXPIRED session for /login keeps the outbox for the same user to sign back in', () => {
+    // Hours logged offline, refresh refused, the user signs in again: the queued
+    // entries are theirs. A different user's sign-in has them deleted by the replayer.
+    useAuthStore.getState().setAccessToken('access-abc');
+    useAuthStore.getState().markSessionExpired();
+    vi.mocked(purgePwaUserData).mockClear();
+    useAuthStore.getState().clearTokens();
+    expect(purgePwaUserData).toHaveBeenCalledWith({ keepOutbox: true });
   });
 
   it('markSessionExpired clears the access token and sets the expired flag', () => {

@@ -18,6 +18,13 @@ import { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast';
 import { formatLoggedMinutes } from '@/lib/formatElapsed';
+import {
+  isOutboxPlaceholderId,
+  mintIdempotencyKey,
+  OUTBOX_ENTRY_ID_PREFIX,
+} from '@/lib/pwa/outbox';
+import { browserOffline, queueLogTimeOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
+import { OutboxUndoUnavailableError, undoQueuedTimeEntry } from '@/lib/pwa/outboxReplay';
 
 /** A finalized `TimeEntry` as returned by `POST /tasks/{id}/time-entries/`. */
 export interface LoggedTimeEntry {
@@ -76,29 +83,75 @@ export function useCreateTimeEntry({ toastErrors = true }: { toastErrors?: boole
 
   const undo = useMutation({
     mutationFn: async (entryId: string) => {
+      // A queued offline entry: discarded if it has not been sent, deleted on the
+      // server if it already synced, and an error (never "removed") otherwise.
+      if (isOutboxPlaceholderId(entryId)) {
+        await undoQueuedTimeEntry(entryId);
+        return;
+      }
       await apiClient.delete(`/me/time-entries/${entryId}/`);
     },
     onSuccess: () => {
       invalidateReads();
       toast.info('Time entry removed.');
     },
-    onError: () => toast.error('Could not remove the entry. Please try again.'),
+    onError: (error) =>
+      toast.error(
+        error instanceof OutboxUndoUnavailableError
+          ? error.message
+          : 'Could not remove the entry. Please try again.',
+      ),
   });
 
   return useMutation<LoggedTimeEntry, unknown, LogTimeVars>({
-    mutationFn: async ({ taskId, minutes, entryDate, note }) => {
-      const { data } = await apiClient.post<LoggedTimeEntry>(`/tasks/${taskId}/time-entries/`, {
-        minutes,
-        entry_date: entryDate,
-        ...(note ? { note } : {}),
-      });
-      return data;
+    // 'always': offline, the entry goes to the persistent PWA outbox (ADR-1523 §6)
+    // rather than TanStack's in-memory paused queue, which a reload discards.
+    networkMode: 'always',
+    mutationFn: async ({ taskId, taskLabel, minutes, entryDate, note }) => {
+      // One key for the online attempt and any outbox replay of it, so a request
+      // whose response was lost is not logged twice.
+      const idempotencyKey = mintIdempotencyKey();
+      const queue = async (): Promise<LoggedTimeEntry> => {
+        const entry = await queueLogTimeOffline(qc, {
+          taskId,
+          taskName: taskLabel,
+          minutes,
+          entryDate,
+          note: note ?? '',
+          idempotencyKey,
+        });
+        return {
+          id: `${OUTBOX_ENTRY_ID_PREFIX}${entry.id}`,
+          task: taskId,
+          minutes,
+          entry_date: entryDate,
+          note: note ?? '',
+          source: 'manual',
+          server_version: 0,
+          created_at: new Date(entry.createdAt).toISOString(),
+        };
+      };
+      if (browserOffline()) return queue();
+      try {
+        const { data } = await apiClient.post<LoggedTimeEntry>(
+          `/tasks/${taskId}/time-entries/`,
+          { minutes, entry_date: entryDate, ...(note ? { note } : {}) },
+          { headers: { 'Idempotency-Key': idempotencyKey } },
+        );
+        return data;
+      } catch (error) {
+        if (shouldQueueAfter(error)) return queue();
+        throw error;
+      }
     },
     onSuccess: (entry, vars) => {
       invalidateReads();
       const logged = formatLoggedMinutes(entry.minutes);
+      const queued = isOutboxPlaceholderId(entry.id);
       toast.action(
-        `Logged ${logged} on ${vars.taskLabel}`,
+        queued
+          ? `Saved ${logged} on this device for ${vars.taskLabel}. It syncs when you’re back online.`
+          : `Logged ${logged} on ${vars.taskLabel}`,
         {
           label: 'Undo',
           ariaLabel: `Undo — remove the ${logged} entry logged on ${vars.taskLabel}`,

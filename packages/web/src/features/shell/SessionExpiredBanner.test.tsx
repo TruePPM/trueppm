@@ -105,6 +105,8 @@ describe('SessionExpiredBanner', () => {
     vi.mocked(purgePwaUserData).mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(purgePwaUserData).toHaveBeenCalledOnce();
+    // The snapshot goes; the offline writes stay for the same user to sign back in.
+    expect(purgePwaUserData).toHaveBeenCalledWith({ keepOutbox: true });
   });
 
   it("read-only bar's Sign in again purges the offline copy too", () => {

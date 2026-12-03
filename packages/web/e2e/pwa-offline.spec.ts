@@ -78,6 +78,30 @@ async function setupSignedInMyWork(page: Page): Promise<void> {
   await json(page, '**/api/v1/edition/', { edition: 'community' });
   await json(page, '**/api/v1/projects/', { count: 0, next: null, previous: null, results: [] });
   await json(page, '**/api/v1/me/active-sprints/', []);
+  // The shell's own reads, in their real shapes (the catch-all's list envelope is
+  // wrong for the object-shaped ones).
+  await json(page, '**/api/v1/programs/', { count: 0, next: null, previous: null, results: [] });
+  await json(page, '**/api/v1/me/notifications/**', {
+    count: 0,
+    next: null,
+    previous: null,
+    results: [],
+  });
+  await json(page, '**/api/v1/workspace/', {
+    name: 'Harbor Clinic',
+    subdomain: 'harbor',
+    timezone: '',
+    fiscal_year_start_month: 1,
+    fiscal_year_start_day: 1,
+    fiscal_year_start_display: 'January 1',
+    work_week: [true, true, true, true, true, false, false],
+  });
+  await json(page, '**/api/v1/me/timer/', { active: false });
+  await json(page, '**/api/v1/me/time-entries/**', {
+    results: [],
+    totals: { by_day: {}, by_cell: {}, today_minutes: 0, week_minutes: 0 },
+    submission: { week_start: '2026-11-30', submitted: false, submitted_at: null },
+  });
   await json(page, '**/api/v1/me/work/**', {
     results: [TASK],
     next: null,
@@ -149,10 +173,52 @@ test.describe('PWA offline shell (ADR-1523)', () => {
     // Fallback: an uncached view on a cold offline launch.
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     await expect(page.getByRole('heading', { name: 'This view isn’t cached' })).toBeVisible();
+    // "Retry connection" is a working control: still offline, it reloads onto the same fallback.
+    await page.getByRole('button', { name: 'Retry connection' }).click();
+    await expect(page.getByRole('heading', { name: 'This view isn’t cached' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to My Work' }).click();
     await expect(page.getByTestId('my-work-offline-copy')).toBeVisible();
     await expect(page.getByText(TASK.name).first()).toBeVisible();
 
     await page.context().setOffline(false);
+  });
+
+  test('"Retry connection" on an uncached view loads it once the network is back', async ({
+    page,
+  }) => {
+    await setupSignedInMyWork(page);
+    await page.goto('/me/work');
+    await expect(page.getByText(TASK.name).first()).toBeVisible();
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await page.reload();
+    await expect
+      .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
+      .toBe(true);
+
+    // The notification inbox: uncached offline, and its reads are few enough to
+    // mock every one in its real shape once the network is back.
+    await goOffline(page);
+    await page.goto('/me/notifications');
+    const fallback = page.getByRole('heading', { name: 'This view isn’t cached' });
+    await expect(fallback).toBeVisible();
+
+    // The network comes back: the aborting route goes, the browser is online again.
+    await page.unroute('**/api/**');
+    await setupSignedInMyWork(page);
+    await json(page, '**/api/v1/me/notification-settings/**', { dnd_enabled: false });
+    await page.context().setOffline(false);
+    await page.evaluate(() => sessionStorage.removeItem('e2e-offline'));
+
+    await page.getByRole('button', { name: 'Retry connection' }).click();
+    await expect(fallback).toHaveCount(0);
+    await expect(page).toHaveURL(/\/me\/notifications$/);
+    // The page rendered from its reads: heading up, loading done, no load error.
+    await expect(page.getByRole('heading', { name: 'Notifications', level: 1 })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Loading notifications' })).toHaveCount(0);
+    await expect(page.getByRole('tablist', { name: 'Filter notifications' })).toBeVisible();
+    // The empty inbox the mocked read returned, not a load error.
+    await expect(page.getByText("You're all caught up")).toBeVisible();
   });
 });

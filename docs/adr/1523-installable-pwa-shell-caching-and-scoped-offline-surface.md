@@ -11,9 +11,21 @@ Accepted (2026-11-27)
 > offline cold-launch fix in `api/client.ts` `bootstrapAccessToken`), Decision 5
 > (`src/features/pwa/OfflineMiss.tsx`), Decision 7 (`PwaInstallPrompt.tsx`) and the
 > banner's offline → syncing → cleared states, which count the existing in-memory
-> paused writes. **Decision 6, the persistent PWA outbox, is not built**: offline writes
-> still use the in-memory TanStack queue, and there is no per-item Pending → Synced
-> badge. Verified before this work, on `main` at `7241dbf54`: `packages/web` had no
+> paused writes. **Decision 6, the persistent PWA outbox, is built (2026-12-02, #1427)**:
+> `src/lib/pwa/outbox.ts` (the `outbox` store, `trueppm-pwa` version 2),
+> `src/lib/pwa/outboxReplay.ts` (oldest-first drain under a Web Lock),
+> `src/features/pwa/OutboxReplayer.tsx` (drain on start, on `online`, and when a write is
+> queued or retried), the row's Pending /
+> Synced badge (`OutboxBadge.tsx`), the dead-letter list (`OfflineChangesPanel.tsx`) and
+> the "Log time · saves offline" CTA (`OfflineLogTimeCta.tsx`). Both time-entry hooks and
+> the My Work status mutation queue there when the browser is offline or the request got
+> no response. Not routed through it: the timesheet grid's cell edits and the timer,
+> which still pause in the in-memory queue. The outbox is cleared on an explicit sign-out;
+> a sign-in keeps it and the replayer deletes every entry not the confirmed user's (the
+> user switch), so the same user signing back in after an expired session loses nothing.
+> "Try again" on a refused time entry mints a new Idempotency-Key, since the server
+> replays its cached refusal for the old one. Shell v2's status pill counts the outbox.
+> Verified before this work, on `main` at `7241dbf54`: `packages/web` had no
 > manifest, no service worker and no `vite-plugin-pwa`; `index.html` pointed
 > `apple-touch-icon` at an SVG, which iOS ignores; the only offline UI was the static
 > `src/features/shell/OfflineBanner.tsx`.
@@ -214,6 +226,12 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
   Expired, each kept until the user acts. 429 and 5xx back off and stay Pending.
 - **Authority is never cached** (ADR-1465 §4): replay uses the live session, so it waits
   for a successful refresh; an agent or token caller can never replay a human's queue.
+  Each send is bound to the token it carries: the replayer asks `/auth/me/` whose the
+  current token is whenever it is not the one last confirmed, sends with exactly that
+  token, and opts out of the API client's 401 refresh-and-replay, which would otherwise
+  store whatever token the shared refresh cookie mints (after a sign-in in another tab,
+  another user's) and resend the write under it. A 401 is transient: the drain backs off
+  and confirms identity again before the next send.
 - Replay starts on the `online` event and on app start. Background Sync is ADR-1465's
   addition; iOS Safari does not support it, so the page-owned drain is the baseline on
   the platform this epic exists for.
@@ -250,7 +268,9 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
 - Easier: the app installs on iPhone and Android and boots with no signal. Decision 6
   specifies the outbox ADR-1465 needs, with its user binding and purge rules, but does
   not build it: until it is built, ADR-1465 still has no store to extend, and offline
-  writes are held only in memory and lost when the app closes.
+  writes are held only in memory and lost when the app closes. (Superseded 2026-12-02 by
+  #1427: the outbox is built, so ADR-1465 has its store to extend and offline time
+  entries and My Work status changes survive closing the app.)
 - Harder: a worker is a new version-skew surface; it is mitigated by never reloading,
   the ADR-1249 window, and the kill-switch header.
 - Risks:
@@ -261,8 +281,8 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
     days without use; installing to the Home Screen exempts the app from that eviction.
     Evicting the snapshot loses only a copy the server still holds. Once Decision 6's
     outbox is built, its count in the banner is what keeps a lost queued write from
-    being silent; today the banner counts only the in-memory paused writes of the open
-    session, which eviction cannot reach and closing the app discards.
+    being silent. (Built 2026-12-02: the banner counts the outbox's queued entries with
+    the in-memory paused writes, and its refused, conflicted and expired entries.)
   - **Precache size.** Every chunk is precached on first visit; the build fails if a
     single file exceeds Workbox's size limit rather than silently skipping it.
 
@@ -280,12 +300,14 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
 ### Durable Execution
 1. Broker-down behavior: N/A — no server-side async work; replayed writes are ordinary
    synchronous requests.
-2. Drain task: N/A on the server. The page drains the outbox on `online` and on start.
+2. Drain task: N/A on the server. The page drains the outbox on start, on `online`, and
+   whenever a write is queued or the user retries one.
 3. Orphan window: N/A.
 4. Service layer: the existing time-entry and task write paths; no new server path.
 5. API response: unchanged (201 for a time entry, 200/409 for the PATCH).
 6. Outbox cleanup: Synced entries are removed; Failed/Conflict/Expired stay until the
-   user acts; everything is purged on logout or user switch.
+   user acts; everything is purged on logout, and on user switch (a sign-in keeps the
+   outbox until `/auth/me/` confirms the user, then deletes every entry not theirs).
 7. Idempotency: `log_time` carries an Idempotency-Key minted at queue time and expires
    with the server's 24 h retention; `set_status` carries `X-Base-Version`, so a
    duplicate replay is a no-op or a reported conflict.

@@ -21,6 +21,7 @@ function viewFor(overrides: Partial<SyncStatusView>): SyncStatusView {
     lastError: null,
     lastSyncAt: null,
     pendingPeak: 0,
+    outboxAttention: 0,
     ...overrides,
   };
 }
