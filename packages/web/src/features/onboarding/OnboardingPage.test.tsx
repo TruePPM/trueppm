@@ -60,11 +60,20 @@ beforeEach(() => {
 describe('OnboardingPage', () => {
   it('resumes on the stage the server reports, with rail states and progress', async () => {
     setup('first_project');
-    expect(await screen.findByRole('heading', { name: 'Start your first project' })).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute('aria-valuenow', '67');
+    expect(
+      await screen.findByRole('heading', { name: 'Start your first project' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute(
+      'aria-valuenow',
+      '67',
+    );
     expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
     const items = screen.getAllByRole('listitem');
-    expect(items.map((li) => li.getAttribute('data-state'))).toEqual(['done', 'active', 'upcoming']);
+    expect(items.map((li) => li.getAttribute('data-state'))).toEqual([
+      'done',
+      'active',
+      'upcoming',
+    ]);
   });
 
   it('Continue on stage 1 saves name + methodology, then advances the stage', async () => {
@@ -82,7 +91,9 @@ describe('OnboardingPage', () => {
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith('/workspace/onboarding/', { stage: 'first_project' }),
     );
-    expect(await screen.findByRole('heading', { name: 'Start your first project' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Start your first project' }),
+    ).toBeInTheDocument();
   });
 
   it('keeps Continue disabled for a blank name', async () => {
@@ -140,6 +151,8 @@ describe('OnboardingPage', () => {
   it('renders nothing of setup for a dismissed workspace', async () => {
     setup('workspace', 'dismissed');
     await waitFor(() => expect(get).toHaveBeenCalledWith('/workspace/onboarding/'));
-    expect(screen.queryByRole('heading', { name: 'Set up your workspace' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Set up your workspace' }),
+    ).not.toBeInTheDocument();
   });
 });

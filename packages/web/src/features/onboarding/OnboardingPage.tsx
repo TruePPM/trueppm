@@ -9,6 +9,13 @@ import { useUpdateWorkspaceSettings } from '@/features/settings/hooks/useUpdateW
 import type { OnboardingStage } from '@/api/types';
 import { CompactProgress, SetupRail } from './SetupRail';
 import { WorkspaceProfileStep, type WorkspaceProfileDraft } from './WorkspaceProfileStep';
+import {
+  InviteTeamStep,
+  filledInviteRows,
+  newInviteRow,
+  type InviteRowDraft,
+} from './InviteTeamStep';
+import { useBulkInvite } from './useInviteTeam';
 import { useUpdateOnboarding, useWorkspaceOnboarding } from './useWorkspaceOnboarding';
 import { ONBOARDING_STAGES, nextStage, previousStage, stageIndex } from './onboardingStages';
 
@@ -27,6 +34,8 @@ export function OnboardingPage() {
   const update = useUpdateOnboarding();
   const [draft, setDraft] = useState<WorkspaceProfileDraft | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [inviteRows, setInviteRows] = useState<InviteRowDraft[]>(() => [newInviteRow()]);
+  const bulkInvite = useBulkInvite();
 
   // Seed the draft ONCE from the saved values; a refetch must not clobber typing.
   useEffect(() => {
@@ -40,9 +49,12 @@ export function OnboardingPage() {
     if (isAxiosError(onboarding.error) && onboarding.error.response?.status === 403) {
       return <Navigate to="/" replace />;
     }
-    return <QueryErrorState message="Couldn't load setup." onRetry={() => void onboarding.refetch()} />;
+    return (
+      <QueryErrorState message="Couldn't load setup." onRetry={() => void onboarding.refetch()} />
+    );
   }
-  if (onboarding.isPending) return <LoadingSkeleton label="Loading setup…" variant="shell" rows={4} />;
+  if (onboarding.isPending)
+    return <LoadingSkeleton label="Loading setup…" variant="shell" rows={4} />;
   // Only a `pending` workspace is in setup; dismissed/completed go to the app.
   if (onboarding.data.state !== 'pending') return <Navigate to="/" replace />;
 
@@ -51,7 +63,7 @@ export function OnboardingPage() {
   const meta = ONBOARDING_STAGES[index];
   const isLast = nextStage(stage) === null;
   const back = previousStage(stage);
-  const busy = update.isPending || saveSettings.isPending;
+  const busy = update.isPending || saveSettings.isPending || bulkInvite.isPending;
 
   const profileReady = stage !== 'workspace' || (draft !== null && draft.name.trim() !== '');
 
@@ -61,6 +73,22 @@ export function OnboardingPage() {
 
   async function onContinue() {
     setFailed(null);
+    if (stage === 'invite') {
+      const rows = filledInviteRows(inviteRows);
+      if (rows.length > 0) {
+        try {
+          // Idempotent per address, so a retry after a failed completion mails nobody twice.
+          await bulkInvite.mutateAsync(rows);
+        } catch (err: unknown) {
+          setFailed(
+            isAxiosError(err) && err.response?.status === 403
+              ? 'You can only invite people to a role below your own. Change the role and try again.'
+              : 'We couldn’t send those invites. Check the addresses and try again.',
+          );
+          return;
+        }
+      }
+    }
     try {
       if (stage === 'workspace' && draft) {
         await saveSettings.mutateAsync({ name: draft.name.trim(), methodology: draft.methodology });
@@ -74,6 +102,17 @@ export function OnboardingPage() {
       }
     } catch {
       setFailed('We couldn’t save that. Your answers are still here — try again.');
+    }
+  }
+
+  /** "Skip for now": finish setup without sending anything typed into the rows. */
+  async function onSkip() {
+    setFailed(null);
+    try {
+      await update.mutateAsync({ state: 'completed' });
+      void navigate('/', { replace: true });
+    } catch {
+      setFailed('We couldn’t save that. Try again.');
     }
   }
 
@@ -113,7 +152,9 @@ export function OnboardingPage() {
           </Button>
         </div>
         <div className="mx-auto w-full max-w-xl flex-1 pt-6">
-          <h1 className="font-display text-2xl font-bold text-neutral-text-primary">{meta?.title}</h1>
+          <h1 className="font-display text-2xl font-bold text-neutral-text-primary">
+            {meta?.title}
+          </h1>
           <p className="mt-1 text-sm text-neutral-text-secondary">{meta?.sub}</p>
           <div className="mt-8">
             {stage === 'workspace' &&
@@ -128,7 +169,8 @@ export function OnboardingPage() {
               ) : (
                 <LoadingSkeleton label="Loading workspace…" variant="shell" rows={2} />
               ))}
-            {stage !== 'workspace' && (
+            {stage === 'invite' && <InviteTeamStep rows={inviteRows} onChange={setInviteRows} />}
+            {stage === 'first_project' && (
               <div
                 data-testid="onboarding-stage-slot"
                 className="rounded-md border border-dashed border-neutral-border p-6 text-sm text-neutral-text-secondary"
@@ -160,7 +202,7 @@ export function OnboardingPage() {
               <Button
                 variant="ghost"
                 className={FOOTER_BUTTON}
-                onClick={() => void onContinue()}
+                onClick={() => void onSkip()}
                 disabled={busy}
               >
                 Skip for now

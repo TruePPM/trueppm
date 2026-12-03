@@ -219,6 +219,9 @@ const ProjectSettingsPage = lazy(() =>
 const OnboardingPage = lazy(() =>
   import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage })),
 );
+const JoinWorkspacePage = lazy(() =>
+  import('@/features/onboarding/JoinWorkspacePage').then((m) => ({ default: m.JoinWorkspacePage })),
+);
 const ONBOARDING_PATH = '/onboarding';
 // ── Workspace settings ────────────────────────────────────────────────────────
 const WorkspaceSettingsPage = lazy(() =>
@@ -508,6 +511,17 @@ export const routes: RouteObject[] = [
         errorElement: <RouteErrorBoundary />,
         element: <LoginPage />,
         handle: { title: 'Log In' } satisfies RouteHandle,
+      },
+      // Public route: a shared invite link (`/join#<token>`) asks for an emailed invite.
+      {
+        path: '/join',
+        errorElement: <RouteErrorBoundary />,
+        element: (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <JoinWorkspacePage />
+          </Suspense>
+        ),
+        handle: { title: 'Join Workspace' } satisfies RouteHandle,
       },
       // Public route — no auth required. Handles workspace invite token redemption.
       {

@@ -47,7 +47,9 @@ export function SetupRail({ stage }: { stage: OnboardingStage }) {
                   <span
                     className={
                       'block text-sm font-semibold ' +
-                      (state === 'upcoming' ? 'text-gantt-text-secondary' : 'text-gantt-text-primary')
+                      (state === 'upcoming'
+                        ? 'text-gantt-text-secondary'
+                        : 'text-gantt-text-primary')
                     }
                   >
                     {s.label}

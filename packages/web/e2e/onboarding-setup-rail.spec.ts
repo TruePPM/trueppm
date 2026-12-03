@@ -45,6 +45,36 @@ const WORKSPACE = {
 interface Captures {
   workspacePatches: Array<Record<string, unknown>>;
   onboardingPatches: Array<Record<string, unknown>>;
+  bulkPosts: Array<{ invites: Array<{ email: string; role: number }> }>;
+  linkPosts: number;
+}
+
+const NO_LINK = {
+  active: false,
+  role: 'Member',
+  created_at: null,
+  expires_at: null,
+  redemption_count: 0,
+  max_redemptions: 0,
+};
+
+function invitedRow(email: string, role: number) {
+  return {
+    email,
+    outcome: 'invited',
+    invite: {
+      id: `inv-${email}`,
+      email,
+      role: role === 300 ? 'Admin' : 'Member',
+      role_value: role,
+      status: 'pending',
+      invited_by: 'KH',
+      created_at: '2026-12-02T00:00:00Z',
+      expires_at: '2026-12-09T00:00:00Z',
+      accepted_at: null,
+      accepted_by: null,
+    },
+  };
 }
 
 async function setup(
@@ -52,7 +82,13 @@ async function setup(
   opts: { stage?: Stage; state?: State; failWorkspacePatch?: boolean } = {},
 ): Promise<Captures> {
   const server = { stage: opts.stage ?? 'workspace', state: opts.state ?? 'pending' };
-  const captures: Captures = { workspacePatches: [], onboardingPatches: [] };
+  const captures: Captures = {
+    workspacePatches: [],
+    onboardingPatches: [],
+    bulkPosts: [],
+    linkPosts: 0,
+  };
+  let link: Record<string, unknown> = { ...NO_LINK };
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page);
@@ -86,6 +122,26 @@ async function setup(
       }),
     );
   });
+  await page.route('**/api/v1/workspace/invite-link/', async (route) => {
+    if (route.request().method() === 'POST') {
+      captures.linkPosts += 1;
+      link = {
+        ...NO_LINK,
+        active: true,
+        created_at: '2026-12-02T00:00:00Z',
+        expires_at: '2026-12-09T00:00:00Z',
+        max_redemptions: 50,
+      };
+      await route.fulfill(pj({ ...link, token: 'tok_e2e_link' }, 201));
+      return;
+    }
+    await route.fulfill(pj(link));
+  });
+  await page.route('**/api/v1/workspace/invites/bulk/', async (route) => {
+    const body = route.request().postDataJSON() as Captures['bulkPosts'][number];
+    captures.bulkPosts.push(body);
+    await route.fulfill(pj({ results: body.invites.map((r) => invitedRow(r.email, r.role)) }));
+  });
   return captures;
 }
 
@@ -96,7 +152,9 @@ test.describe('first-run onboarding rail', () => {
     const captures = await setup(page);
     await page.goto('/');
     await expect(page).toHaveURL(/\/onboarding$/);
-    await expect(page.getByRole('heading', { name: 'Set up your workspace', level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Set up your workspace', level: 1 }),
+    ).toBeVisible();
     const name = page.getByLabel('Workspace name');
     await expect(name).toHaveValue('TrueScope Aerospace');
     await expect(name).toBeFocused();
@@ -109,7 +167,9 @@ test.describe('first-run onboarding rail', () => {
     await page.getByRole('radio', { name: /Hybrid/ }).check({ force: true });
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Start your first project', level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Start your first project', level: 1 }),
+    ).toBeVisible();
     expect(captures.workspacePatches).toEqual([{ name: 'Globex', methodology: 'HYBRID' }]);
     expect(captures.onboardingPatches).toEqual([{ stage: 'first_project' }]);
     const rail = page.getByRole('complementary', { name: 'Setup progress' });
@@ -127,6 +187,55 @@ test.describe('first-run onboarding rail', () => {
     await page.getByRole('button', { name: 'Open my workspace' }).click();
     await expect(page).toHaveURL(/\/me\/work/);
     expect(captures.onboardingPatches).toEqual([{ state: 'completed' }]);
+    expect(captures.bulkPosts).toEqual([]);
+  });
+
+  test('step 3 sends the typed invites, then Open my workspace completes setup', async ({
+    page,
+  }) => {
+    const captures = await setup(page, { stage: 'invite' });
+    await page.goto('/onboarding');
+    await page.getByRole('textbox', { name: 'Email 1' }).fill('ana@example.com');
+    await page.getByRole('button', { name: '+ Add another' }).click();
+    await page.getByRole('textbox', { name: 'Email 2' }).fill('raj@example.com');
+    await page.getByRole('combobox', { name: 'Role 2' }).selectOption('300');
+    for (const label of ['+ Add another', 'Create invite link', 'Skip for now']) {
+      const box = await page.getByRole('button', { name: label }).boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByRole('button', { name: 'Open my workspace' }).click();
+    await expect(page).toHaveURL(/\/me\/work/);
+    expect(captures.bulkPosts).toEqual([
+      {
+        invites: [
+          { email: 'ana@example.com', role: 100 },
+          { email: 'raj@example.com', role: 300 },
+        ],
+      },
+    ]);
+    expect(captures.onboardingPatches).toEqual([{ state: 'completed' }]);
+  });
+
+  test('Skip for now finishes setup and sends nothing typed', async ({ page }) => {
+    const captures = await setup(page, { stage: 'invite' });
+    await page.goto('/onboarding');
+    await page.getByRole('textbox', { name: 'Email 1' }).fill('ana@example.com');
+    await page.getByRole('button', { name: 'Skip for now' }).click();
+    await expect(page).toHaveURL(/\/me\/work/);
+    expect(captures.bulkPosts).toEqual([]);
+    expect(captures.onboardingPatches).toEqual([{ state: 'completed' }]);
+  });
+
+  test('Create invite link shows a copyable link with the token in the fragment', async ({
+    page,
+  }) => {
+    const captures = await setup(page, { stage: 'invite' });
+    await page.goto('/onboarding');
+    await page.getByRole('button', { name: 'Create invite link' }).click();
+    const field = page.getByRole('textbox', { name: 'Invite link' });
+    await expect(field).toHaveValue(/\/join#tok_e2e_link$/);
+    await expect(page.getByRole('button', { name: 'Copy', exact: true })).toBeVisible();
+    expect(captures.linkPosts).toBe(1);
   });
 
   test('Set up later dismisses setup and leaves for the app', async ({ page }) => {
@@ -153,7 +262,48 @@ test.describe('first-run onboarding rail', () => {
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.getByRole('alert')).toContainText(/couldn.t save/i);
     await expect(name).toHaveValue('Globex');
-    await expect(page.getByRole('heading', { name: 'Set up your workspace', level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Set up your workspace', level: 1 }),
+    ).toBeVisible();
     expect(captures.onboardingPatches).toEqual([]);
+  });
+});
+
+test.describe('join page for a shared invite link', () => {
+  async function mockRedeem(page: Page, status: number) {
+    const bodies: Array<Record<string, unknown>> = [];
+    await setupCatchAll(page);
+    await page.route('**/api/v1/workspace/invites/accept/link/', async (route) => {
+      bodies.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill(
+        status === 202
+          ? pj(
+              {
+                queued: true,
+                detail: 'If that address can join, an invitation is on its way to it.',
+              },
+              202,
+            )
+          : pj({ detail: 'This invite link is invalid or has expired.' }, 400),
+      );
+    });
+    return bodies;
+  }
+
+  test('posts the fragment token and email, then says to check email', async ({ page }) => {
+    const bodies = await mockRedeem(page, 202);
+    await page.goto('/join#tok_shared');
+    await page.getByLabel('Email').fill('new@example.com');
+    await page.getByRole('button', { name: 'Send me an invite' }).click();
+    await expect(page.getByRole('main').getByRole('status')).toContainText('Check your email');
+    expect(bodies).toEqual([{ token: 'tok_shared', email: 'new@example.com' }]);
+  });
+
+  test('a dead link says so', async ({ page }) => {
+    await mockRedeem(page, 400);
+    await page.goto('/join#tok_dead');
+    await page.getByLabel('Email').fill('new@example.com');
+    await page.getByRole('button', { name: 'Send me an invite' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('invalid or has expired');
   });
 });
