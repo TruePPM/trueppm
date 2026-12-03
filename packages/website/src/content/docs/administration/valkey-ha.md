@@ -346,8 +346,9 @@ a rescheduled pod rejoined as a replica). A kind-based drill
 (`scripts/helm-valkey-failover-drill.sh`, CI job `helm:valkey-failover`) now
 exists for both this topology and the external Sentinel path: it force-deletes
 the primary and asserts that Sentinel promotes a different node, `/readyz`
-returns 200 again within the failover window, a Celery task submitted during the
-failover is executed, a fresh channel-layer client exchanges a group message
+returns 200 again within the failover window, a Celery task submitted after the kill
+command was issued is executed (this shows the system accepts and runs work
+after the kill; it does not prove the task crossed the promotion), a fresh channel-layer client exchanges a group message
 through the new primary, and the old primary, once recreated, reports `role:slave` while the new primary
 reports `role:master`. It is
 advisory until its first green CI run, so this page keeps the experimental label

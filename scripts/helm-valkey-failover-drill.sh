@@ -26,13 +26,17 @@
 #   3. The primary Sentinel names is killed (pod force-deleted); Sentinel names a
 #      DIFFERENT primary within FAILOVER_WINDOW.
 #   4. /api/v1/readyz returns 200 again within FAILOVER_WINDOW of the kill.
-#   5. A Celery task submitted AFTER the kill (its submit timestamp is checked
-#      against the kill epoch; an earlier completion is discarded and
-#      resubmitted) is EXECUTED. The submit loop retries: replication is asynchronous, so a task the old primary
+#   5. A Celery task submitted after the kill COMMAND was issued (its submit
+#      timestamp is checked against the epoch taken as the kill returns) is
+#      EXECUTED. This guarantees only that the system accepts and runs a task
+#      once the kill has been issued. It does NOT prove the task crossed the
+#      promotion: the force delete removes the API object at once but the
+#      container stops later, so the first attempt can still reach the dying
+#      primary, and the timestamp check cannot fail in a real run (the submit
+#      starts after the kill returns on the same host clock). The submit loop
+#      retries: replication is asynchronous, so a task the old primary
 #      acknowledged but had not replicated is lost (documented in
-#      administration/valkey-ha.md), and the assertion is that the system
-#      accepts and runs work once a primary exists, not that no write is ever
-#      lost. The number of attempts is logged.
+#      administration/valkey-ha.md). The number of attempts is logged.
 #   6. A Channels group message round-trips through the NEW primary using a
 #      freshly connected channel (the broadcast path every WebSocket consumer
 #      uses). NOT covered: a real browser WebSocket reconnect and the ADR-0236
@@ -129,14 +133,15 @@ failover_promoted_different() {
   [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ "$1" != "$2" ]
 }
 
-# within_window <start epoch> <now epoch> <window s>: 0 while elapsed <= window.
-# submitted_after <kill epoch> <submit epoch>: a task counts as "enqueued during
-# the failover" only if it was submitted at or after the kill. Epochs may be
+# submitted_after <kill epoch> <submit epoch>: sanity check that the submit
+# timestamp is not earlier than the kill command's epoch (not proof of ordering
+# against the old primary stopping). Epochs may be
 # fractional, so compare with awk.
 submitted_after() {
   awk -v k="$1" -v s="$2" 'BEGIN { exit !(s + 0 >= k + 0) }'
 }
 
+# within_window <start epoch> <now epoch> <window s>: 0 while elapsed <= window.
 within_window() {
   [ $(( $2 - $1 )) -le "$3" ]
 }
