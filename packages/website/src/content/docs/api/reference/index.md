@@ -206,6 +206,8 @@ return `429` with the same `Retry-After` envelope shown above.
 | `external_sync` | 20/min | Manual external-connection pull trigger |
 | `monte_carlo` | 10/min | Monte Carlo run (`POST .../monte-carlo/`; synchronous through 0.4, queued on a worker from 0.5) |
 | `monte_carlo_whatif` | 6/min | Monte Carlo what-if (two CPM + two MC passes per call) |
+| `schedule_whatif_evaluate` | 120/min (`TRUEPPM_THROTTLE_SCHEDULE_WHATIF_EVALUATE_RATE`) | Schedule what-if verdict, `evaluate` mode (no CPM pass; the canvas calls it while a drag is held). Ships in 0.5 |
+| `schedule_whatif_recompute` | 10/min (`TRUEPPM_THROTTLE_SCHEDULE_WHATIF_RECOMPUTE_RATE`) | Schedule what-if verdict, `recompute` mode (two CPM passes per call; refused above `TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS`, default 800 tasks). Ships in 0.5 |
 | `cpm_on_read` | 60/min (`TRUEPPM_THROTTLE_CPM_ON_READ_RATE`) | Schedule derivation read (a full CPM pass per call) |
 | `program_schedule` | 60/min (`TRUEPPM_THROTTLE_PROGRAM_SCHEDULE_RATE`) | Merged program schedule read (one CPM pass over every member project per call) |
 | `burn` | 60/min (`TRUEPPM_THROTTLE_BURN_RATE`) | Burn chart + flow metrics reads (shared bucket — both replay `HistoricalTask`) |
