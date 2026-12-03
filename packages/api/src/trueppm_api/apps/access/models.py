@@ -630,7 +630,7 @@ class RateEditorGrant(models.Model):
     grant per user. OSS ships only this one fixed grant (user-defined grants are
     Enterprise).
 
-    Scope: ADR-1462 scopes a grant to ``scope_all`` or to capacity pools (ADR-1461).
+    Scope: ADR-1462 scopes a grant to ``scope_all`` or to capacity pools.
     Capacity pools do not exist yet, so every grant is ``scope_all`` until they do.
     """
 
