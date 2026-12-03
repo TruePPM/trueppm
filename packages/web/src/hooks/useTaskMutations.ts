@@ -944,6 +944,7 @@ export type PlacementUnplaceableCode =
   | 'forbidden'
   | 'chain_forbidden'
   | 'commitment_slip_requires_acceptance'
+  | 'slip_reason_required'
   | 'invalid'
   | 'conflict';
 
@@ -1112,7 +1113,10 @@ export function useBulkUpdateTasks(projectId: string | null) {
  * "Schedule selected…" placement — `place_by_dependencies` on the bulk endpoint
  * (ADR-1485 D5, #5132). The server writes start floors and queues one
  * recalculation; the result names what was placed, left undated and refused.
- * Sends an `Idempotency-Key` so a retried request is replayed, not re-applied.
+ * Sends an `Idempotency-Key`, so a request delivered twice is replayed, not
+ * re-applied. `slipReason` is sent only when given: an accept-authority holder
+ * resends with one after a `slip_reason_required` refusal. Invalidates the task
+ * and dependency lists, since chaining creates dependency edges.
  */
 export function usePlaceTasks(projectId: string | null) {
   const queryClient = useQueryClient();
@@ -1123,6 +1127,7 @@ export function usePlaceTasks(projectId: string | null) {
       floorDate: string;
       unlinked: PlacementUnlinkedChoice;
       idempotencyKey: string;
+      slipReason?: string;
     }) => {
       const res = await apiClient.post<TaskBulkResponse>(
         `/projects/${projectId}/tasks/bulk/`,
@@ -1131,6 +1136,7 @@ export function usePlaceTasks(projectId: string | null) {
             task_ids: args.taskIds,
             floor_date: args.floorDate,
             unlinked: args.unlinked,
+            ...(args.slipReason ? { slip_reason: args.slipReason } : {}),
           },
         },
         { headers: { 'Idempotency-Key': args.idempotencyKey } },
@@ -1139,6 +1145,8 @@ export function usePlaceTasks(projectId: string | null) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      // `chain_in_list_order` creates dependency edges, which live under their own key.
+      void queryClient.invalidateQueries({ queryKey: ['dependencies', projectId ?? undefined] });
     },
   });
 }

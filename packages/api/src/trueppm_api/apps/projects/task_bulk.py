@@ -167,6 +167,11 @@ class BulkOutcome:
     skipped: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     dep_applied: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     dep_rejected: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    #: Ids of task rows rejected only because a slip their caller may accept carried
+    #: no reason. Their ``rejected`` entry says ``invalid``, the published bulk code;
+    #: placement reads this to name the cause (``slip_reason_required``) without
+    #: adding a field to the bulk response.
+    slip_reason_required_ids: set[str] = dataclasses.field(default_factory=set)
 
     #: Task ids that actually changed, in application order — the set the post-commit
     #: recalculation and the ``tasks_bulk_mutated`` broadcast are computed over. A
@@ -332,6 +337,14 @@ def _first_leaf_message(node: Any) -> str:
             return _first_leaf_message(populated)
         return str(node)
     return str(node)
+
+
+def _is_missing_slip_reason(exc: DRFValidationError) -> bool:
+    """Whether the row failed only for want of a slip reason its caller could give."""
+    from .services import COMMITMENT_SLIP_REASON_REQUIRED
+
+    codes = exc.get_codes()
+    return isinstance(codes, dict) and codes.get("slip_reason") == [COMMITMENT_SLIP_REASON_REQUIRED]
 
 
 def _first_error_message(exc: DRFValidationError) -> str:
@@ -923,6 +936,8 @@ def apply_task_operations(
         except DRFValidationError as exc:
             _rollback_bookkeeping(out, before)
             out.reject(index, op.get("id"), CODE_INVALID, _first_error_message(exc))
+            if _is_missing_slip_reason(exc):
+                out.slip_reason_required_ids.add(str(op.get("id")))
         except DatabaseError as exc:
             # The savepoint has rolled back, so the transaction is usable again and
             # the next row may proceed.

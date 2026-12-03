@@ -5,6 +5,7 @@ import { describeWriteRefusal } from '@/lib/writeRefusal';
 import type { Task, TaskLink } from '@/types';
 import {
   PLACEMENT_CHOICES,
+  needsSlipReason,
   placementPreferenceKey,
   placementResultLine,
   readPlacementPreference,
@@ -38,6 +39,8 @@ function todayIso(): string {
  * after its predecessors. Tasks with no dependency are named, because the floor
  * alone does not say where they go; the planner picks what happens to them. The
  * last pick is remembered per person and project, never on a shared login.
+ * When the server refuses committed work for want of a slip reason (the caller
+ * holds the accept authority), a reason field appears and the next click sends it.
  */
 export function PlaceByDependenciesSection({
   projectId,
@@ -55,8 +58,12 @@ export function PlaceByDependenciesSection({
   );
   const [floorDate, setFloorDate] = useState(todayIso);
   const [line, setLine] = useState('');
-  // One key per placement attempt: a network retry of the same click is replayed
-  // by the server, a new click is a new placement.
+  const [reasonNeeded, setReasonNeeded] = useState(false);
+  const [slipReason, setSlipReason] = useState('');
+  // A fresh Idempotency-Key per click. It is cleared once the request settles and
+  // this mutation never retries, so the client does not resend a key: a second
+  // click is a second placement. The key only lets the server replay a request
+  // that reaches it twice.
   const keyRef = useRef<string | null>(null);
   const place = usePlaceTasks(projectId);
 
@@ -70,11 +77,15 @@ export function PlaceByDependenciesSection({
         floorDate,
         unlinked: choice,
         idempotencyKey: keyRef.current,
+        ...(reasonNeeded && slipReason.trim() ? { slipReason: slipReason.trim() } : {}),
       },
       {
         onSuccess: (data) => {
           keyRef.current = null;
           setLine(data.placement ? placementResultLine(data.placement) : '');
+          const again = data.placement ? needsSlipReason(data.placement) : false;
+          setReasonNeeded(again);
+          if (!again) setSlipReason('');
         },
         onError: (err) => {
           keyRef.current = null;
@@ -134,6 +145,19 @@ export function PlaceByDependenciesSection({
             </label>
           ))}
         </fieldset>
+      )}
+      {reasonNeeded && (
+        <label htmlFor={`${uid}-reason`} className="block text-sm text-neutral-text-primary">
+          Reason for moving committed work later
+          <input
+            id={`${uid}-reason`}
+            type="text"
+            required
+            value={slipReason}
+            onChange={(e) => setSlipReason(e.target.value)}
+            className="mt-1 block min-h-11 w-full rounded-control border border-neutral-border px-2"
+          />
+        </label>
       )}
       <Button
         variant="secondary"

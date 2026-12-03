@@ -97,11 +97,21 @@ const REASONS: Record<string, string> = {
   forbidden: 'you cannot edit it',
   chain_forbidden: 'chaining needs the dependency permission',
   commitment_slip_requires_acceptance: 'waiting for the sprint owner to accept',
+  slip_reason_required: 'moves committed work past the sprint end; add a reason',
   not_found: 'no longer exists',
   id_unavailable: 'not available',
   invalid: 'refused',
   conflict: 'changed by someone else',
 };
+
+/**
+ * Whether the caller may accept a slip the placement refused for want of a reason,
+ * so the sheet asks for one. Only the server knows the caller's accept authority;
+ * it says so with `slip_reason_required`, never with the generic `invalid`.
+ */
+export function needsSlipReason(result: TaskBulkPlacementResult): boolean {
+  return result.unplaceable.some((u) => u.code === 'slip_reason_required');
+}
 
 /** One sentence that states what the placement did, for the sheet's live region. */
 export function placementResultLine(result: TaskBulkPlacementResult): string {

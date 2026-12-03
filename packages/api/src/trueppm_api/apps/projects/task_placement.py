@@ -33,8 +33,9 @@ direction, so dependencies say nothing about where they go. The caller decides:
 **Unplaceable** tasks are reported with a reason and never written: an id that is not
 a task here, a phase (its dates roll up from its children, ADR-0293), started work
 (its start is a recorded fact, not a plan), a row the caller may not edit, a commitment
-slip the caller cannot accept (recorded PENDING in the request's one slip batch), or a
-row the serializer refused.
+slip the caller cannot accept (recorded PENDING in the request's one slip batch), a
+slip the caller may accept but sent no ``slip_reason`` for (``slip_reason_required``:
+resend with one), or a row the serializer refused.
 """
 
 from __future__ import annotations
@@ -66,6 +67,7 @@ class PlacementUnplaceableCode(models.TextChoices):
     FORBIDDEN = "forbidden", "Forbidden"
     CHAIN_FORBIDDEN = "chain_forbidden", "Chain forbidden"
     COMMITMENT_SLIP = "commitment_slip_requires_acceptance", "Commitment slip requires acceptance"
+    SLIP_REASON_REQUIRED = "slip_reason_required", "Slip reason required"
     INVALID = "invalid", "Invalid"
     CONFLICT = "conflict", "Conflict"
 
@@ -182,7 +184,10 @@ def _row_refusals(out: Any, refusals: _Refusals) -> None:
     for entry in out.rejected + out.skipped:
         extra = {k: entry[k] for k in _SLIP_FIELDS if k in entry}
         code = entry["code"]
-        if code not in PlacementUnplaceableCode.values:
+        if str(entry["id"]) in out.slip_reason_required_ids:
+            # The caller may accept the slip; the row needs only a ``slip_reason``.
+            code = PlacementUnplaceableCode.SLIP_REASON_REQUIRED
+        elif code not in PlacementUnplaceableCode.values:
             code = PlacementUnplaceableCode.INVALID
         refusals.add(entry["id"], code, entry["message"], **extra)
 

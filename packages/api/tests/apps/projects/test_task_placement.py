@@ -289,7 +289,10 @@ def test_admin_placement_past_sprint_end_needs_a_reason(
 ) -> None:
     c1 = _task(project, "C1", sprint=sprint, planned_start=SPRINT_START)
     res = _place(_client(admin), project, [c1], "start_on_floor")
-    assert res.json()["placement"]["unplaceable"][0]["code"] == "invalid"
+    refusal = res.json()["placement"]["unplaceable"][0]
+    # A dedicated code, so the sheet can ask for the reason rather than say "refused".
+    assert refusal["code"] == "slip_reason_required"
+    assert refusal["id"] == str(c1.pk)
     res = _place(_client(admin), project, [c1], "start_on_floor", slip_reason="Vendor slipped")
     assert _ids(res.json()["placement"]["placed"]) == [str(c1.pk)]
     assert SprintScopeChange.objects.filter(status=ScopeChangeStatus.ACCEPTED).count() == 1

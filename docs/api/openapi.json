@@ -97344,7 +97344,7 @@
                                 "$ref": "#/components/schemas/TaskBulkUnplaceableCodeEnum"
                             }
                         ],
-                        "description": "`phase`: its dates roll up from its children. `started`: it has an actual start or progress. `chain_forbidden`: `chain_in_list_order` needs the dependency permission. `commitment_slip_requires_acceptance`: recorded as a PENDING commitment slip (ADR-1485 D1), carrying the four slip fields; every slip of one placement shares one `batch_id`. The rest mean what they mean on a bulk row.\n\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `phase` - Phase\n* `started` - Started\n* `forbidden` - Forbidden\n* `chain_forbidden` - Chain forbidden\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance\n* `invalid` - Invalid\n* `conflict` - Conflict"
+                        "description": "`phase`: its dates roll up from its children. `started`: it has an actual start or progress. `chain_forbidden`: `chain_in_list_order` needs the dependency permission. `commitment_slip_requires_acceptance`: recorded as a PENDING commitment slip (ADR-1485 D1), carrying the four slip fields; every slip of one placement shares one `batch_id`. `slip_reason_required`: the caller may accept the slip but sent no `slip_reason`; nothing was recorded, and resending with one applies it. The rest mean what they mean on a bulk row.\n\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `phase` - Phase\n* `started` - Started\n* `forbidden` - Forbidden\n* `chain_forbidden` - Chain forbidden\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance\n* `slip_reason_required` - Slip reason required\n* `invalid` - Invalid\n* `conflict` - Conflict"
                     },
                     "message": {
                         "type": "string"
@@ -97382,11 +97382,12 @@
                     "forbidden",
                     "chain_forbidden",
                     "commitment_slip_requires_acceptance",
+                    "slip_reason_required",
                     "invalid",
                     "conflict"
                 ],
                 "type": "string",
-                "description": "* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `phase` - Phase\n* `started` - Started\n* `forbidden` - Forbidden\n* `chain_forbidden` - Chain forbidden\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance\n* `invalid` - Invalid\n* `conflict` - Conflict",
+                "description": "* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `phase` - Phase\n* `started` - Started\n* `forbidden` - Forbidden\n* `chain_forbidden` - Chain forbidden\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance\n* `slip_reason_required` - Slip reason required\n* `invalid` - Invalid\n* `conflict` - Conflict",
                 "x-trueppm-enum": "open"
             },
             "TaskClassificationAxis": {

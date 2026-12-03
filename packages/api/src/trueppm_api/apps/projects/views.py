@@ -985,8 +985,9 @@ class TaskBulkUnplaceableSerializer(serializers.Serializer[Any]):
             "start or progress. `chain_forbidden`: `chain_in_list_order` needs the "
             "dependency permission. `commitment_slip_requires_acceptance`: recorded as a "
             "PENDING commitment slip (ADR-1485 D1), carrying the four slip fields; every "
-            "slip of one placement shares one `batch_id`. The rest mean what they mean on "
-            "a bulk row."
+            "slip of one placement shares one `batch_id`. `slip_reason_required`: the "
+            "caller may accept the slip but sent no `slip_reason`; nothing was recorded, "
+            "and resending with one applies it. The rest mean what they mean on a bulk row."
         ),
     )
     message = serializers.CharField()

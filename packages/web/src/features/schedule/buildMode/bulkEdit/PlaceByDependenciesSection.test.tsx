@@ -146,4 +146,48 @@ describe('PlaceByDependenciesSection', () => {
       'start_on_floor',
     );
   });
+
+  it('asks for a slip reason only after the server says one is needed, then sends it', () => {
+    render(
+      <PlaceByDependenciesSection
+        projectId="p1"
+        tasks={[A]}
+        links={LINKS}
+        userId={7}
+        sharedLogin={false}
+      />,
+    );
+    const reasonLabel = 'Reason for moving committed work later';
+    expect(screen.queryByRole('textbox', { name: reasonLabel })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Place 1 task' }));
+    const [first, handlers] = mutate.mock.calls[0] as [
+      { slipReason?: string },
+      { onSuccess: (d: unknown) => void },
+    ];
+    expect(first.slipReason).toBeUndefined();
+    const refused = (code: string) => ({
+      placement: {
+        floor_date: '2026-03-02',
+        unlinked: 'leave',
+        placed: [],
+        left_undated: [],
+        unplaceable: [{ id: 'a', name: 'Alpha', code, message: 'm' }],
+        recalculation_enqueued: false,
+      },
+    });
+    // A caller without the accept authority files a pending request: no field.
+    act(() => handlers.onSuccess(refused('commitment_slip_requires_acceptance')));
+    expect(screen.queryByRole('textbox', { name: reasonLabel })).not.toBeInTheDocument();
+
+    act(() => handlers.onSuccess(refused('slip_reason_required')));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Not placed: Alpha (moves committed work past the sprint end; add a reason).',
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: reasonLabel }), {
+      target: { value: '  Vendor slipped ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Place 1 task' }));
+    const [second] = mutate.mock.calls[1] as [{ slipReason?: string }];
+    expect(second.slipReason).toBe('Vendor slipped');
+  });
 });
