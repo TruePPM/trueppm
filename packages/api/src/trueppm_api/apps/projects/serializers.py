@@ -15397,6 +15397,13 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
             "labels",
         ]
         read_only_fields = fields
+        # Restated for the PII gate (check-pii-exposure), which cannot resolve
+        # `read_only_fields = fields`: the three User FKs are read-only here.
+        extra_kwargs = {
+            "assignee": {"read_only": True},
+            "blocked_by": {"read_only": True},
+            "on_behalf_of": {"read_only": True},
+        }
 
     def _full(self) -> TaskSerializer:
         # The per-field rules below are delegated to TaskSerializer, not restated, so
