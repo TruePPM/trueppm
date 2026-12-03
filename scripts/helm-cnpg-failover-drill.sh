@@ -170,7 +170,7 @@ app_on_primary() {
 dump_diagnostics() {
   echo "---- diagnostics (cnpg) ----" >&2
   kubectl get pods -A -o wide 2>&1 | sed 's/^/  /' >&2 || true
-  kubectl get cluster -o yaml 2>&1 | sed -n '/^  status:/,$p' | head -60 | sed 's/^/  /' >&2 || true
+  kubectl get cluster -o yaml 2>&1 | sed -n '/^  status:/,$p' | sed -n 1,60p | sed 's/^/  /' >&2 || true
   kubectl -n cnpg-system logs deploy/cnpg-controller-manager --tail=60 2>&1 | sed 's/^/  /' >&2 || true
   echo "---- api migrate init log ----" >&2
   kubectl logs "$(api_pod)" -c migrate --tail=40 2>&1 | sed 's/^/  /' >&2 || true

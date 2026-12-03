@@ -200,7 +200,7 @@ current_primary_pod() {
   for i in $(seq 0 $((VALKEY_REPLICAS - 1))); do
     out="$(kubectl exec -n "$VALKEY_NS" "${VALKEY_STS}-${i}" -c sentinel -- sh -c \
       "REDISCLI_AUTH=\"\$VALKEY_PASSWORD\" timeout 5 valkey-cli -p 26379 --raw SENTINEL get-master-addr-by-name ${MASTER_NAME}" \
-      2>/dev/null | head -n 1 || true)"
+      2>/dev/null | sed -n 1p || true)"
     if [ -n "$out" ]; then
       parse_primary_pod "$out"
       return 0

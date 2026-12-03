@@ -1385,7 +1385,7 @@ rl_names="$(rl_render | yq '.metadata.name' | tr '\n' ' ')"
 case "$rl_names" in
   *-limit*) fail "ingress.rateLimit is off by default, but a default ingress.enabled render emitted a rate-limit Ingress: $rl_names (#5170)" ;;
 esac
-rl_render | grep -q 'limit-rps' \
+grep -q 'limit-rps' <<<"$(rl_render)" \
   && fail "a default ingress.enabled render carries a limit-rps annotation; the edge limit must be opt-in (#5170)"
 rl_err="$(rl_render --set ingress.rateLimit.enabled=true 2>&1)" \
   && fail "ingress.rateLimit.enabled=true rendered without ingress.rateLimit.clientAddress; it must refuse, because limit-rps keyed on a shared controller address locks everyone out (#5170)"
@@ -3148,11 +3148,11 @@ if grep -q 'DEPRECATED' <<<"$(dep_notice --set backup.s3.existingSecret=bk --set
 fi
 # The alias is still honored: the deprecated value must keep wiring the env var.
 dep_wired="$(helm template trueppm "$CHART" --set image.tag=latest --set observability.otlp.enabled=true --set observability.otlp.endpoint=http://c:4317 --set observability.otlp.headersSecret.name=old-otlp --show-only templates/api/deployment.yaml 2>&1)"
-grep -A4 'name: OTEL_EXPORTER_OTLP_HEADERS' <<<"$dep_wired" | grep -q 'name: old-otlp' \
+grep -q 'name: old-otlp' <<<"$(grep -A4 'name: OTEL_EXPORTER_OTLP_HEADERS' <<<"$dep_wired")" \
   || fail "the deprecated observability.otlp.headersSecret no longer wires OTEL_EXPORTER_OTLP_HEADERS by secretKeyRef (#3405)"
 # checksum/secret reaches every tier that reads the chart-owned Secret.
 for f in api/deployment celery-worker/deployment celery-beat/deployment; do
-  helm template trueppm "$CHART" --set image.tag=latest --show-only "templates/$f.yaml" 2>&1 | grep -q 'checksum/secret:' \
+  grep -q 'checksum/secret:' <<<"$(helm template trueppm "$CHART" --set image.tag=latest --show-only "templates/$f.yaml" 2>&1)" \
     || fail "templates/$f.yaml carries no checksum/secret annotation (#3405)"
 done
 echo "helm structure check GREEN:"
