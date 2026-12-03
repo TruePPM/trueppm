@@ -236,7 +236,7 @@ def test_open_milestones_keep_the_engine_document_across_the_first_recalc() -> N
         # derived from the same document.
         sched_project = _build_cpm_sched_project(project, str(project.pk))
         stamped = stamp_answer({}, engine_inputs=sched_project.to_dict())
-        return str(stamped["input_hash"])
+        return str(stamped["_provenance"]["input_hash"])
 
     # A project scheduled before the upgrade: every output set, the new column null.
     sched_tasks._run_schedule(str(project.pk))
