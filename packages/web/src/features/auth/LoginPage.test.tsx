@@ -331,6 +331,79 @@ describe('LoginPage', () => {
     }
   });
 
+  it('sends an admin of a workspace still in first-run setup to /onboarding', async () => {
+    meHandler = () => Promise.resolve({ data: makeCurrentUser({ onboarding_required: true }) });
+    mockedAxios.post.mockResolvedValueOnce({ data: { access: 'minted-token' } });
+
+    renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Email'), 'anna@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct-horse');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/onboarding', { replace: true });
+    });
+  });
+
+  it('first-run setup sends shell v2 users to /onboarding too, not /home', async () => {
+    setFeatureFlag(SHELL_V2_FLAG, true);
+    try {
+      meHandler = () => Promise.resolve({ data: makeCurrentUser({ onboarding_required: true }) });
+      mockedAxios.post.mockResolvedValueOnce({ data: { access: 'minted-token' } });
+
+      renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
+      const user = userEvent.setup();
+      await user.type(screen.getByLabelText('Email'), 'anna@example.com');
+      await user.type(screen.getByLabelText('Password'), 'correct-horse');
+      await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+      await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledWith('/onboarding', { replace: true });
+      });
+    } finally {
+      setFeatureFlag(SHELL_V2_FLAG, false);
+    }
+  });
+
+  it('a safe next deep link wins over first-run setup', async () => {
+    meHandler = () => Promise.resolve({ data: makeCurrentUser({ onboarding_required: true }) });
+    mockedAxios.post.mockResolvedValueOnce({ data: { access: 'minted-token' } });
+
+    renderWithRouter(<LoginPage />, {
+      initialEntries: ['/login?next=%2Fprojects%2Fabc%2Frisk'],
+    });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Email'), 'anna@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct-horse');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/projects/abc/risk', { replace: true });
+    });
+  });
+
+  it('onboarding_required false keeps the resolved landing', async () => {
+    meHandler = () =>
+      Promise.resolve({
+        data: makeCurrentUser({
+          onboarding_required: false,
+          landing: { intent: 'my_work', path: '/me/work', resolved_by: 'role_policy' },
+        }),
+      });
+    mockedAxios.post.mockResolvedValueOnce({ data: { access: 'minted-token' } });
+
+    renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Email'), 'anna@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct-horse');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/me/work', { replace: true });
+    });
+  });
+
   it('completes sign-in and falls back to the root path when the me fetch fails', async () => {
     mockedAxios.post.mockResolvedValueOnce({ data: { access: 'minted-token' } });
     meHandler = () => Promise.reject(new Error('me fetch failed'));

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import axios from 'axios';
 import { queryClient } from '@/lib/queryClient';
 import type { CurrentUser } from '@/hooks/useCurrentUser';
-import { safeLandingPath } from '@/features/me/landing';
+import { ONBOARDING_PATH, safeLandingPath } from '@/features/me/landing';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { HOME_PATH } from '@/features/shell2/homeModel';
@@ -48,6 +48,25 @@ export function loginRedirectDest(next: string, landingPath?: string): string {
     return fallback;
   }
   return next.replace(/^(\/projects\/[^/]+)\/board(\/.*)?$/, '$1/overview');
+}
+
+/**
+ * Where sign-in lands when there is no safe `next` deep link.
+ *
+ * A workspace that has not finished first-run setup sends its admin to
+ * `/onboarding` first. The server derives `onboarding_required` (workspace
+ * ADMIN+ on a pending workspace), so the client only reads it. This is passed
+ * as the landing, not the destination, so a safe `next` deep link still wins in
+ * `loginRedirectDest`: setup never hijacks a link the user was following.
+ * Otherwise shell v2's front door is `/home` and v1 keeps the server's
+ * `landing.path`.
+ */
+export function postLoginLanding(
+  me: Pick<CurrentUser, 'onboarding_required' | 'landing'>,
+  shellV2: boolean,
+): string | undefined {
+  if (me.onboarding_required === true) return ONBOARDING_PATH;
+  return shellV2 ? HOME_PATH : me.landing?.path;
 }
 
 // Decorative mini-Gantt rows for the marketing panel.
@@ -216,8 +235,7 @@ export function LoginPage() {
           headers: { Authorization: `Bearer ${access}` },
         });
         queryClient.setQueryData(['current-user'], me.data);
-        // Shell v2's front door is `/home`; v1 keeps the server's `landing.path`.
-        landingPath = shellV2 ? HOME_PATH : me.data.landing?.path;
+        landingPath = postLoginLanding(me.data, shellV2);
       } catch {
         /* offline / slow — RootRedirect resolves the landing after navigation */
       }

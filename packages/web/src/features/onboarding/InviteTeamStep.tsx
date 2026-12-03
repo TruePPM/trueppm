@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Button } from '@/components/Button';
 import type { WorkspaceInviteRoleValue } from '@/api/types';
+import { useIsWorkspaceOwner } from '@/hooks/useIsWorkspaceOwner';
 import { MAX_INVITE_ROWS, joinLinkUrl, useInviteLink, useIssueInviteLink } from './useInviteTeam';
 
 export interface InviteRowDraft {
@@ -13,11 +14,17 @@ export interface InviteRowDraft {
  * The roles an invite can carry are the WORKSPACE roles the invite API accepts:
  * Member and Admin. The design's "PM / Lead" are project roles, granted per
  * project from its Members page, so they are not offered here.
+ *
+ * Admin is offered only to the Owner: the server refuses an invite at or above
+ * the inviter's own role, and it refuses the whole batch, so an Admin who could
+ * pick Admin on one row would lose every row. Anything short of a positive
+ * Owner verdict (loading, unknown) offers Member only, failing closed.
  */
 const ROLE_OPTIONS: ReadonlyArray<{ value: WorkspaceInviteRoleValue; label: string }> = [
   { value: 100, label: 'Member' },
   { value: 300, label: 'Admin' },
 ];
+const MEMBER_ONLY = ROLE_OPTIONS.filter((o) => o.value === 100);
 
 const FIELD =
   'h-11 rounded-md border border-neutral-border bg-neutral-surface px-3 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
@@ -48,6 +55,7 @@ export function InviteTeamStep({ rows, onChange }: Props) {
   const baseId = useId();
   const link = useInviteLink();
   const issue = useIssueInviteLink();
+  const roleOptions = useIsWorkspaceOwner() === true ? ROLE_OPTIONS : MEMBER_ONLY;
   const [token, setToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -108,7 +116,7 @@ export function InviteTeamStep({ rows, onChange }: Props) {
                 }
                 className={`${FIELD} w-28`}
               >
-                {ROLE_OPTIONS.map((o) => (
+                {roleOptions.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>

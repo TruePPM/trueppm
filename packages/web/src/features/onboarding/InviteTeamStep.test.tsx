@@ -18,6 +18,11 @@ vi.mock('@/api/client', () => ({
   },
 }));
 
+let isOwner: boolean | null = true;
+vi.mock('@/hooks/useIsWorkspaceOwner', () => ({
+  useIsWorkspaceOwner: () => isOwner,
+}));
+
 const mockNavigate = vi.fn();
 vi.mock('react-router', async () => {
   const actual = await vi.importActual<typeof import('react-router')>('react-router');
@@ -147,6 +152,29 @@ describe('InviteTeamStep (onboarding step 3)', () => {
 });
 
 describe('invite helpers', () => {
+  it('offers Admin to the Owner', async () => {
+    isOwner = true;
+    setup();
+    const role = (await screen.findAllByLabelText(/Role/))[0];
+    expect(Array.from((role as HTMLSelectElement).options).map((o) => o.text)).toEqual([
+      'Member',
+      'Admin',
+    ]);
+  });
+
+  it.each([false, null])('offers Member only when the owner verdict is %s', async (verdict) => {
+    isOwner = verdict;
+    try {
+      setup();
+      const role = (await screen.findAllByLabelText(/Role/))[0];
+      expect(Array.from((role as HTMLSelectElement).options).map((o) => o.text)).toEqual([
+        'Member',
+      ]);
+    } finally {
+      isOwner = true;
+    }
+  });
+
   it('filledInviteRows trims and drops blank rows', () => {
     const rows = [
       { ...newInviteRow(), email: '  a@x.io ' },

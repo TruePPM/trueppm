@@ -3,7 +3,7 @@ import { lazy as reactLazy, Suspense, useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { safeLandingPath } from '@/features/me/landing';
+import { ONBOARDING_PATH, safeLandingPath } from '@/features/me/landing';
 import { lensDefaultView } from '@/features/shell/lensOrder';
 import { ShellGate, SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { HOME_PATH } from '@/features/shell2/homeModel';
@@ -222,7 +222,6 @@ const OnboardingPage = lazy(() =>
 const JoinWorkspacePage = lazy(() =>
   import('@/features/onboarding/JoinWorkspacePage').then((m) => ({ default: m.JoinWorkspacePage })),
 );
-const ONBOARDING_PATH = '/onboarding';
 // ── Workspace settings ────────────────────────────────────────────────────────
 const WorkspaceSettingsPage = lazy(() =>
   import('@/features/settings/workspace/WorkspaceSettingsPage').then((m) => ({

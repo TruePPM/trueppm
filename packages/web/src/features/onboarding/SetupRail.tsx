@@ -16,9 +16,11 @@ export function SetupRail({ stage }: { stage: OnboardingStage }) {
     >
       <div>
         <p className="font-display text-lg font-bold tracking-tight">TruePPM</p>
-        <h2 className="mt-10 font-display text-3xl font-bold leading-tight">
+        {/* A styled paragraph, not a heading: the rail precedes the page's h1 in
+            DOM order, and an h2 there would put the outline out of order. */}
+        <p className="mt-10 font-display text-3xl font-bold leading-tight">
           Let&apos;s get your workspace ready.
-        </h2>
+        </p>
         <p className="mt-3 text-sm text-gantt-text-secondary">Three quick steps. About a minute.</p>
         <ol className="mt-10 space-y-6">
           {ONBOARDING_STAGES.map((s, i) => {

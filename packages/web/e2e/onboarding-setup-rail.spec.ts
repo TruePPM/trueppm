@@ -79,7 +79,7 @@ function invitedRow(email: string, role: number) {
 
 async function setup(
   page: Page,
-  opts: { stage?: Stage; state?: State; failWorkspacePatch?: boolean } = {},
+  opts: { stage?: Stage; state?: State; failWorkspacePatch?: boolean; signedOut?: boolean } = {},
 ): Promise<Captures> {
   const server = { stage: opts.stage ?? 'workspace', state: opts.state ?? 'pending' };
   const captures: Captures = {
@@ -89,11 +89,18 @@ async function setup(
     linkPosts: 0,
   };
   let link: Record<string, unknown> = { ...NO_LINK };
-  await setupAuth(page);
+  if (!opts.signedOut) await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page);
   await page.route('**/api/v1/auth/me/', (route) =>
-    route.fulfill(pj({ ...DEFAULT_USER, onboarding_required: server.state === 'pending' })),
+    route.fulfill(
+      pj({
+        ...DEFAULT_USER,
+        // The Owner: only the Owner is offered the Admin invite role.
+        workspace_role: 400,
+        onboarding_required: server.state === 'pending',
+      }),
+    ),
   );
   await page.route('**/api/v1/workspace/', async (route) => {
     if (route.request().method() === 'PATCH') {
@@ -146,6 +153,26 @@ async function setup(
 }
 
 test.describe('first-run onboarding rail', () => {
+  test('a password sign-in on a workspace still in setup lands on /onboarding', async ({
+    page,
+  }) => {
+    // The admin's first sign-in on a fresh install goes through the login form,
+    // never through `/`, so the redirect has to happen on the sign-in path too.
+    await setup(page, { signedOut: true });
+    await page.route('**/api/v1/auth/token/', (route) =>
+      route.fulfill(pj({ access: 'mock-access-token' })),
+    );
+    await page.goto('/login');
+    await page.getByLabel('Email').fill('admin@example.com');
+    await page.getByLabel('Password', { exact: true }).fill('correct-password');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(
+      page.getByRole('heading', { name: 'Set up your workspace', level: 1 }),
+    ).toBeVisible();
+  });
+
   test('landing redirects to /onboarding; Continue saves the profile and advances to stage 2', async ({
     page,
   }) => {

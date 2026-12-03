@@ -35,6 +35,22 @@ describe('JoinWorkspacePage', () => {
     });
   });
 
+  it('drops the token from the address bar once read, and still redeems it', async () => {
+    const user = userEvent.setup();
+    post.mockResolvedValue({ data: { queued: true, detail: 'ok' } });
+    window.history.replaceState(null, '', '/join?ref=mail#tok_123');
+    render(<JoinWorkspacePage />);
+    expect(window.location.hash).toBe('');
+    expect(window.location.href).not.toContain('tok_123');
+    expect(window.location.search).toBe('?ref=mail');
+    await user.type(screen.getByLabelText('Email'), 'ana@x.io');
+    await user.click(screen.getByRole('button', { name: 'Send me an invite' }));
+    expect(post).toHaveBeenCalledWith('/api/v1/workspace/invites/accept/link/', {
+      token: 'tok_123',
+      email: 'ana@x.io',
+    });
+  });
+
   it('a dead link shows the invalid state', async () => {
     const user = userEvent.setup();
     post.mockRejectedValue(httpError(400));

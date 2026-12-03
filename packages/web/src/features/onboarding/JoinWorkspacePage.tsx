@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import axios, { isAxiosError } from 'axios';
 import { Button } from '@/components/Button';
 
@@ -21,6 +21,19 @@ export function JoinWorkspacePage() {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(token ? 'idle' : 'invalid');
+
+  // The token is a bearer secret: once read, drop it from the address bar and
+  // the history entry so it is not left for a shoulder-surfer, a screenshot or
+  // the back button. `replaceState` keeps the router's own location untouched.
+  useEffect(() => {
+    if (window.location.hash) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search,
+      );
+    }
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
