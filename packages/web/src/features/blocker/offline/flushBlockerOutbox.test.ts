@@ -4,11 +4,16 @@ import type { QueuedBlockerOp } from './blockerQueue';
 
 // Standalone hoisted mocks so assertions reference plain vi.fn()s, not object
 // methods (which trip @typescript-eslint/unbound-method).
-const { patchMock, handleSyncConflictMock } = vi.hoisted(() => ({
+const { patchMock, authMock, handleSyncConflictMock } = vi.hoisted(() => ({
   patchMock: vi.fn(),
+  authMock: vi.fn(),
   handleSyncConflictMock: vi.fn(),
 }));
 
+vi.mock('@/lib/pwa/outboxReplay', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/pwa/outboxReplay')>()),
+  authForSend: authMock,
+}));
 vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock } }));
 vi.mock('@/api/conflict', () => ({ handleSyncConflict: handleSyncConflictMock }));
 vi.mock('./blockerQueue', async (importOriginal) => ({
@@ -18,8 +23,11 @@ vi.mock('./blockerQueue', async (importOriginal) => ({
   getAllQueuedBlockerOps: vi.fn().mockResolvedValue([]),
 }));
 
+import { OutboxIdentityError } from '@/lib/pwa/outboxReplay';
 import { flushBlockerOutbox } from './useBlockerOffline';
 import { useBlockerOutboxStore } from './blockerOutboxStore';
+
+const AUTH = { pinnedAccessToken: 'tok-u1', skipAuthRefresh: true };
 
 function op(partial: Partial<QueuedBlockerOp> = {}): QueuedBlockerOp {
   return {
@@ -32,6 +40,7 @@ function op(partial: Partial<QueuedBlockerOp> = {}): QueuedBlockerOp {
     baseServerVersion: 3,
     wasFlagged: false,
     queuedAt: 100,
+    userId: '1',
     ...partial,
   };
 }
@@ -49,6 +58,8 @@ describe('flushBlockerOutbox', () => {
     vi.clearAllMocks();
     useBlockerOutboxStore.setState({ opsByTask: {}, hydrated: true, lastSynced: null });
     client = new QueryClient();
+    client.setQueryData(['current-user'], { id: 1 });
+    authMock.mockResolvedValue(AUTH);
   });
 
   it('is a no-op when the queue is empty', async () => {
@@ -63,7 +74,7 @@ describe('flushBlockerOutbox', () => {
     expect(patchMock).toHaveBeenCalledWith(
       '/tasks/t1/',
       { blocked_reason: 'inspector no-show', blocker_type: 'vendor', blocking_task: null },
-      { headers: { 'X-Base-Version': '3' } },
+      { headers: { 'X-Base-Version': '3' }, ...AUTH },
     );
     expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeUndefined();
     expect(useBlockerOutboxStore.getState().lastSynced?.taskId).toBe('t1');
@@ -73,11 +84,7 @@ describe('flushBlockerOutbox', () => {
     patchMock.mockResolvedValue({ data: {} });
     seed(op({ baseServerVersion: null }));
     await flushBlockerOutbox(client);
-    expect(patchMock).toHaveBeenCalledWith(
-      '/tasks/t1/',
-      expect.any(Object),
-      undefined,
-    );
+    expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', expect.any(Object), AUTH);
   });
 
   it('yields to the server on a 409 blocker-field conflict: drop the op, no synced signal', async () => {
@@ -95,6 +102,51 @@ describe('flushBlockerOutbox', () => {
     handleSyncConflictMock.mockReturnValue(false);
     seed(op());
     await flushBlockerOutbox(client);
+    expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined();
+  });
+
+  it('pins the confirmed token and never lets the client refresh-and-replay', async () => {
+    patchMock.mockResolvedValue({ data: {} });
+    seed(op());
+    await flushBlockerOutbox(client);
+    expect(authMock).toHaveBeenCalledWith('1');
+    const config = patchMock.mock.calls[0]?.[2] as Record<string, unknown>;
+    expect(config.pinnedAccessToken).toBe('tok-u1');
+    expect(config.skipAuthRefresh).toBe(true);
+  });
+
+  it("deletes another user's (or an unstamped) write and never sends it", async () => {
+    seed(op({ taskId: 'a', userId: '2' }), op({ taskId: 'b', userId: undefined }));
+    await flushBlockerOutbox(client);
+    expect(patchMock).not.toHaveBeenCalled();
+    expect(useBlockerOutboxStore.getState().opsByTask).toEqual({});
+  });
+
+  it('sends nothing and keeps the queue when no live user is confirmed', async () => {
+    client.removeQueries({ queryKey: ['current-user'] });
+    seed(op());
+    await flushBlockerOutbox(client);
+    expect(patchMock).not.toHaveBeenCalled();
+    expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined();
+  });
+
+  it('keeps the write and stops when the live session is not the queuing user', async () => {
+    authMock.mockRejectedValue(new OutboxIdentityError());
+    seed(op());
+    await flushBlockerOutbox(client);
+    expect(patchMock).not.toHaveBeenCalled();
+    expect(handleSyncConflictMock).not.toHaveBeenCalled();
+    expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined();
+  });
+
+  it('treats a 401 on replay as transient: keeps the write and does not run conflict handling', async () => {
+    patchMock.mockRejectedValue(
+      Object.assign(new Error('401'), { isAxiosError: true, response: { status: 401 } }),
+    );
+    seed(op());
+    await flushBlockerOutbox(client);
+    expect(patchMock).toHaveBeenCalledOnce();
+    expect(handleSyncConflictMock).not.toHaveBeenCalled();
     expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined();
   });
 });

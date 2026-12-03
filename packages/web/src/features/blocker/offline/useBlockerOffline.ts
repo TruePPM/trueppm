@@ -11,7 +11,10 @@
 import { useEffect } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
+import axios from 'axios';
 import { apiClient } from '@/api/client';
+import { authForSend, OutboxIdentityError, noteSendUnauthorized } from '@/lib/pwa/outboxReplay';
+import { resolveOutboxUserId } from '@/lib/pwa/outbox';
 import { handleSyncConflict } from '@/api/conflict';
 import type { Task } from '@/types';
 import { useBlockerOutboxStore } from './blockerOutboxStore';
@@ -42,12 +45,28 @@ export function queueOfflineBlocker(client: QueryClient, vars: BlockerVars): voi
   client.setQueryData<Task[]>(key, (old) =>
     old ? old.map((t) => (t.id === vars.taskId ? { ...t, ...patch } : t)) : old,
   );
-  void useBlockerOutboxStore.getState().enqueue({
+  const op = {
     ...vars,
     baseServerVersion: current?.serverVersion ?? null,
     wasFlagged,
     queuedAt: Date.now(),
-  });
+  };
+  // Stamp the owner so the flush never sends this as a different signed-in user.
+  // Synchronous when the shell has confirmed one (the reactive mirror updates in
+  // the same tick); a cold offline launch falls back to the snapshot's owner.
+  const confirmed = liveUserId(client);
+  if (confirmed) {
+    void useBlockerOutboxStore.getState().enqueue({ ...op, userId: confirmed });
+    return;
+  }
+  void resolveOutboxUserId(null)
+    .catch(() => null)
+    .then((userId) => useBlockerOutboxStore.getState().enqueue(userId ? { ...op, userId } : op));
+}
+
+function liveUserId(client: QueryClient): string | null {
+  const user = client.getQueryData<{ id: number | string }>(['current-user']);
+  return user ? String(user.id) : null;
 }
 
 /**
@@ -63,23 +82,42 @@ export function queueOfflineBlocker(client: QueryClient, vars: BlockerVars): voi
  */
 export async function flushBlockerOutbox(client: QueryClient): Promise<void> {
   const store = useBlockerOutboxStore.getState();
-  const ops = collapseLatestPerTask(Object.values(store.opsByTask)).sort(
+  let ops = collapseLatestPerTask(Object.values(store.opsByTask)).sort(
     (a, b) => a.queuedAt - b.queuedAt,
   );
+  if (ops.length === 0) return;
+
+  // Only the confirmed live user's writes are sent. Another user's (a sibling tab
+  // signed in as someone else) are deleted, never sent; with no live user nothing
+  // is touched and the next reconnect tries again.
+  const live = liveUserId(client);
+  if (live === null) return;
+  for (const op of ops) {
+    if (op.userId !== live) await store.remove(op.taskId);
+  }
+  ops = ops.filter((op) => op.userId === live);
   if (ops.length === 0) return;
 
   const affectedProjects = new Set<string>();
   for (const op of ops) {
     affectedProjects.add(op.projectId);
     try {
+      const auth = await authForSend(live);
       const config =
         op.baseServerVersion != null
-          ? { headers: { 'X-Base-Version': String(op.baseServerVersion) } }
-          : undefined;
+          ? { headers: { 'X-Base-Version': String(op.baseServerVersion) }, ...auth }
+          : auth;
       await apiClient.patch(`/tasks/${op.taskId}/`, buildBlockerPatchBody(op), config);
       await store.remove(op.taskId);
       store.markSynced(op.taskId);
     } catch (err) {
+      // The session is not the one that queued this write, or its token went stale:
+      // transient. Keep the op and stop; the next reconnect confirms identity first.
+      const stale = axios.isAxiosError(err) && err.response?.status === 401;
+      if (err instanceof OutboxIdentityError || stale) {
+        if (stale) noteSendUnauthorized();
+        break;
+      }
       // Overlapping blocker-field edit landed while we were offline: yield to the
       // server (ADR-0217/0247). Show the conflict toast + refetch, then drop the op.
       const wasConflict = handleSyncConflict(err, () => {

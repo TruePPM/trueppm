@@ -74,6 +74,7 @@ afterEach(() => {
 
 function renderSection(canEdit = false) {
   const client = new QueryClient();
+  client.setQueryData(['current-user'], { id: 1 });
   return render(
     <QueryClientProvider client={client}>
       <BlockerSection taskId="task-1" projectId="proj-1" canEdit={canEdit} />
@@ -280,6 +281,8 @@ describe('BlockerSection — offline (ADR-0247)', () => {
 /** Render with explicit capability inputs (server verdict and/or raw role). */
 function renderWith(props: { canEdit?: boolean; userRole?: number | null } = {}) {
   const client = new QueryClient();
+  // The shell's confirmed user: an offline write is stamped with it at queue time.
+  client.setQueryData(['current-user'], { id: 1 });
   return render(
     <QueryClientProvider client={client}>
       <BlockerSection taskId="task-1" projectId="proj-1" {...props} />

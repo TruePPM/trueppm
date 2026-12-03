@@ -7,9 +7,12 @@
  * scoped to card-status moves only; every other write keeps ADR-0205's in-memory
  * pause semantics.
  */
+import axios from 'axios';
 import { useEffect } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { authForSend, OutboxIdentityError, noteSendUnauthorized } from '@/lib/pwa/outboxReplay';
+import { resolveOutboxUserId } from '@/lib/pwa/outbox';
 import { toast } from '@/components/Toast/toast';
 import type { Task, TaskLink } from '@/types';
 import type { BoardColumnDef } from '@/hooks/useBoardConfig';
@@ -44,11 +47,27 @@ export function queueOfflineCardStatus(queryClient: QueryClient, vars: CardStatu
   queryClient.setQueryData<Task[]>(key, (old) =>
     old ? old.map((t) => (t.id === vars.taskId ? { ...t, ...patch } : t)) : old,
   );
-  void useBoardOutboxStore.getState().enqueue({
+  const op = {
     ...vars,
     baseServerVersion: current?.serverVersion ?? null,
     queuedAt: Date.now(),
-  });
+  };
+  // Stamp the owner so the flush never sends this as a different signed-in user.
+  // Synchronous when the shell has confirmed one (the reactive mirror updates in
+  // the same tick); a cold offline launch falls back to the snapshot's owner.
+  const confirmed = liveUserId(queryClient);
+  if (confirmed) {
+    void useBoardOutboxStore.getState().enqueue({ ...op, userId: confirmed });
+    return;
+  }
+  void resolveOutboxUserId(null)
+    .catch(() => null)
+    .then((userId) => useBoardOutboxStore.getState().enqueue(userId ? { ...op, userId } : op));
+}
+
+function liveUserId(queryClient: QueryClient): string | null {
+  const user = queryClient.getQueryData<{ id: number | string }>(['current-user']);
+  return user ? String(user.id) : null;
 }
 
 /**
@@ -64,9 +83,20 @@ export function queueOfflineCardStatus(queryClient: QueryClient, vars: CardStatu
  */
 export async function flushBoardOutbox(queryClient: QueryClient, projectId: string): Promise<void> {
   const store = useBoardOutboxStore.getState();
-  const ops = collapseLatestPerTask(
+  let ops = collapseLatestPerTask(
     Object.values(store.opsByTask).filter((o) => o.projectId === projectId),
   ).sort((a, b) => a.queuedAt - b.queuedAt);
+  if (ops.length === 0) return;
+
+  // Only the confirmed live user's moves are sent. Another user's (a sibling tab
+  // signed in as someone else) are deleted, never sent; with no live user nothing
+  // is touched and the next reconnect tries again.
+  const live = liveUserId(queryClient);
+  if (live === null) return;
+  for (const op of ops) {
+    if (op.userId !== live) await store.remove(op.taskId);
+  }
+  ops = ops.filter((op) => op.userId === live);
   if (ops.length === 0) return;
 
   // Learn the server's current state (and versions) before replaying.
@@ -89,9 +119,17 @@ export async function flushBoardOutbox(queryClient: QueryClient, projectId: stri
     }
 
     try {
-      await apiClient.patch(`/tasks/${op.taskId}/`, buildStatusPatchBody(op));
+      const auth = await authForSend(live);
+      await apiClient.patch(`/tasks/${op.taskId}/`, buildStatusPatchBody(op), auth);
       await store.remove(op.taskId);
-    } catch {
+    } catch (err) {
+      // The session is not the one that queued this move, or its token went stale:
+      // transient. Keep the op and stop; the next reconnect confirms identity first.
+      const stale = axios.isAxiosError(err) && err.response?.status === 401;
+      if (err instanceof OutboxIdentityError || stale) {
+        if (stale) noteSendUnauthorized();
+        break;
+      }
       // Terminal replay failure: surface the same message the online path uses and
       // drop the op — the end-of-flush invalidation reconciles the card to server
       // truth rather than leaving a stuck pending badge.

@@ -18,7 +18,8 @@
  * The `idb` package is only touched lazily inside these functions (never at module
  * load), so importing the pure helpers below in a non-browser test env is safe.
  */
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { DBSchema } from 'idb';
+import { createOfflineDbGetter } from '@/lib/offlineDb';
 import type { Task, TaskStatus, TaskLink } from '@/types';
 import type { BoardColumnDef } from '@/hooks/useBoardConfig';
 
@@ -46,6 +47,12 @@ export interface QueuedCardStatusOp extends CardStatusVars {
    * concurrent edit happened while we were offline and we must not clobber it.
    */
   baseServerVersion: number | null;
+  /**
+   * Who queued it. The flush sends it only as this user (a sibling tab's sign-in
+   * can swap the session under a queued write); a row without one, queued before
+   * this field existed, cannot be proven theirs and is dropped.
+   */
+  userId?: string;
   /** Epoch ms the move was queued — flush order and LWW tie-break. */
   queuedAt: number;
 }
@@ -69,29 +76,22 @@ const DB_VERSION = 1;
 const QUEUE_STORE = 'cardStatusQueue';
 const SNAPSHOT_STORE = 'boardSnapshot';
 
-let dbPromise: Promise<IDBPDatabase<BoardOfflineSchema>> | null = null;
-
 /**
  * Open (once) the board-offline IndexedDB database.
  *
- * Returns `null` when IndexedDB is unavailable (SSR, jsdom without a polyfill) so
+ * Resolves `null` when IndexedDB is unavailable (SSR, jsdom without a polyfill), blocked by
+ * an older tab, or failing to open so
  * every call site degrades to an in-memory-only no-op rather than throwing — the
  * reactive Zustand mirror still works; only cross-reload durability is lost.
  */
-function getDb(): Promise<IDBPDatabase<BoardOfflineSchema>> | null {
-  if (typeof indexedDB === 'undefined') return null;
-  dbPromise ??= openDB<BoardOfflineSchema>(DB_NAME, DB_VERSION, {
-    upgrade(db) {
-      if (!db.objectStoreNames.contains(QUEUE_STORE)) {
-        db.createObjectStore(QUEUE_STORE, { keyPath: 'taskId' });
-      }
-      if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
-        db.createObjectStore(SNAPSHOT_STORE, { keyPath: 'projectId' });
-      }
-    },
-  });
-  return dbPromise;
-}
+const getDb = createOfflineDbGetter<BoardOfflineSchema>(DB_NAME, DB_VERSION, (db) => {
+  if (!db.objectStoreNames.contains(QUEUE_STORE)) {
+    db.createObjectStore(QUEUE_STORE, { keyPath: 'taskId' });
+  }
+  if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
+    db.createObjectStore(SNAPSHOT_STORE, { keyPath: 'projectId' });
+  }
+});
 
 /** Persist (upsert by taskId → last-write-wins per task) a queued move. */
 export async function putQueuedOp(op: QueuedCardStatusOp): Promise<void> {

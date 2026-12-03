@@ -115,10 +115,27 @@ async function tokenConfirmedFor(userId: string): Promise<string> {
   return token;
 }
 
+/**
+ * Request options that send a queued write as `userId` and no one else: the token
+ * `/auth/me/` confirmed is theirs, pinned, with the client's 401 refresh-and-replay
+ * off. Every offline queue replays through this, not only the PWA outbox. Throws
+ * {@link OutboxIdentityError} when the live session is not `userId`'s; pair a 401
+ * from the send with {@link noteSendUnauthorized}.
+ */
+export async function authForSend(
+  userId: string,
+): Promise<{ pinnedAccessToken: string; skipAuthRefresh: true }> {
+  return { pinnedAccessToken: await tokenConfirmedFor(userId), skipAuthRefresh: true };
+}
+
+/** The pinned token went stale (a 401): confirm identity again before the next send. */
+export function noteSendUnauthorized(): void {
+  confirmed = null;
+}
+
 /** Send one entry with its replay-safety headers, as the user who queued it. */
 export const sendOutboxEntry: OutboxSender = async (entry) => {
-  const token = await tokenConfirmedFor(entry.userId);
-  const auth = { pinnedAccessToken: token, skipAuthRefresh: true };
+  const auth = await authForSend(entry.userId);
   try {
     if (entry.kind === 'log_time') {
       const p = entry.payload;
@@ -142,7 +159,7 @@ export const sendOutboxEntry: OutboxSender = async (entry) => {
     return undefined;
   } catch (error) {
     // The pinned token went stale: confirm again (through a refresh) before the next send.
-    if (httpStatus(error) === 401) confirmed = null;
+    if (httpStatus(error) === 401) noteSendUnauthorized();
     throw error;
   }
 };
