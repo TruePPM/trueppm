@@ -151,3 +151,86 @@ test('a refused placement names the task and the reason', async ({ page }) => {
     'Not placed: Survey site (chaining needs the dependency permission)',
   );
 });
+
+test('committed work past sprint end asks for a reason and sends it on the retry', async ({
+  page,
+}) => {
+  await setup(page);
+  const bodies: unknown[] = [];
+  const keys: (string | undefined)[] = [];
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/tasks/bulk/`, async (route) => {
+    const request = route.request();
+    bodies.push(request.postDataJSON());
+    keys.push(request.headers()['idempotency-key']);
+    const first = bodies.length === 1;
+    await route.fulfill({
+      status: 207,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        applied: [],
+        rejected: [],
+        skipped: [],
+        dependencies: { applied: [], rejected: [] },
+        capabilities_denied: [],
+        operation_id: null,
+        can_undo: !first,
+        placement: {
+          floor_date: '2026-03-02',
+          unlinked: 'start_on_floor',
+          placed: first
+            ? [
+                {
+                  id: 'u2',
+                  name: 'Order steel',
+                  planned_start: '2026-03-02',
+                  linked: false,
+                  chained: false,
+                },
+              ]
+            : [
+                {
+                  id: 'u1',
+                  name: 'Survey site',
+                  planned_start: '2026-03-02',
+                  linked: false,
+                  chained: false,
+                },
+              ],
+          left_undated: [],
+          unplaceable: first
+            ? [{ id: 'u1', name: 'Survey site', code: 'slip_reason_required', message: 'm' }]
+            : [],
+          recalculation_enqueued: true,
+        },
+      }),
+    });
+  });
+  await page.goto(BASE_URL);
+  await page.getByRole('button', { name: /^Schedule 2/ }).click();
+  const section = page.getByRole('region', { name: 'Place by dependencies' });
+  await section.getByRole('radio', { name: 'Start them on the floor date' }).check();
+  await section.getByLabel('Start no earlier than').fill('2026-03-02');
+  const reason = section.getByLabel('Reason for moving committed work later');
+  await expect(reason).toHaveCount(0);
+
+  await section.getByRole('button', { name: 'Place 2 tasks' }).click();
+  await expect(section.getByRole('status')).toContainText(
+    'Not placed: Survey site (moves committed work past the sprint end; add a reason)',
+  );
+  await expect(reason).toBeVisible();
+
+  await reason.fill('Vendor slipped');
+  await section.getByRole('button', { name: 'Place 2 tasks' }).click();
+  await expect(section.getByRole('status')).toContainText('Placed 1 task from 2026-03-02.');
+  await expect(reason).toHaveCount(0);
+
+  expect(bodies).toHaveLength(2);
+  const [firstBody, secondBody] = bodies as {
+    place_by_dependencies: { slip_reason?: string };
+  }[];
+  expect(firstBody.place_by_dependencies).not.toHaveProperty('slip_reason');
+  expect(secondBody.place_by_dependencies.slip_reason).toBe('Vendor slipped');
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBeTruthy();
+  expect(keys[1]).not.toBe(keys[0]);
+});
