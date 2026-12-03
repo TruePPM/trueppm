@@ -152,7 +152,8 @@ can move a lagged successor in the same direction as the change (a later finish 
 a longer lag later, an earlier finish or a shorter lag earlier) — an accepted
 exception to the pin, unless the caller hands back the midnight its previous run
 linked from (``live_link_on``, #5089): then no predecessor is read, and the hand-back
-is clamped into the recorded day's equivalent midnights. While any predecessor is still
+is clamped into the recorded day's equivalent midnights for its successors and returned
+unchanged as ``milestone_link_on``. While any predecessor is still
 open the milestone links from the start of its recorded day, as before, so closing
 it ahead of open work can still move a lagged successor (#4740). Recording an
 ``actual_start`` or a ``planned_start`` on the day a live milestone is shown, or a

@@ -230,9 +230,12 @@ pub struct Task {
     )]
     pub live_link_on: Option<NaiveDate>,
     /// Computed (#5089): for a zero-duration milestone, the date whose midnight its
-    /// successors' links measure from; `None` otherwise. Mirrors the Python
-    /// `Task.milestone_link_on`; declared so a scheduled Python document parses
-    /// under `deny_unknown_fields`. An input value is overwritten.
+    /// successors' links measure from; `None` otherwise. On a closed milestone that
+    /// read a `live_link_on` it is that hand-back unchanged (the clamp applies only
+    /// to the successors). Not carried on `TaskResult`: no WASM caller hands it
+    /// back. Mirrors the Python `Task.milestone_link_on`; declared so a scheduled
+    /// Python document parses under `deny_unknown_fields`. An input value is
+    /// overwritten.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
