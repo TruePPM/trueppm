@@ -52,6 +52,7 @@ from trueppm_api.apps.workspace.models import (
     GroupProject,
     InviteStatus,
     MemberStatus,
+    OnboardingState,
     Workspace,
     WorkspaceExportJob,
     WorkspaceInvite,
@@ -75,9 +76,17 @@ from trueppm_api.apps.workspace.serializers import (
     GroupWriteSerializer,
     InviteAcceptResponseSerializer,
     InviteAcceptSerializer,
+    InviteLinkRedeemResponseSerializer,
+    InviteLinkRedeemSerializer,
+    OnboardingPatchSerializer,
+    OnboardingSerializer,
     TransferOwnershipSerializer,
     WorkspaceExportJobSerializer,
+    WorkspaceInviteBulkResponseSerializer,
+    WorkspaceInviteBulkSerializer,
     WorkspaceInviteCreateSerializer,
+    WorkspaceInviteLinkIssuedSerializer,
+    WorkspaceInviteLinkSerializer,
     WorkspaceInviteSerializer,
     WorkspaceMemberSerializer,
     WorkspaceMemberUpdateSerializer,
@@ -399,6 +408,61 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
 # ---------------------------------------------------------------------------
 # #518 — Members
 # ---------------------------------------------------------------------------
+
+
+class WorkspaceOnboardingView(SessionOnlyWritesMixin, IdempotencyMixin, APIView):
+    """GET/PATCH /api/v1/workspace/onboarding/ — first-run setup state.
+
+    ADMIN+ on every method, reads included; writes refuse API tokens so no token
+    completes or reopens setup. The server owns the transition table.
+    """
+
+    permission_classes = [IsAuthenticated, IsWorkspaceAdminStrict]
+
+    @extend_schema(responses={200: OnboardingSerializer})
+    def get(self, request: Request) -> Response:
+        return Response(OnboardingSerializer(Workspace.load()).data)
+
+    @extend_schema(
+        request=OnboardingPatchSerializer,
+        responses={
+            200: OnboardingSerializer,
+            400: state_refusal_400(
+                "The requested state or stage move is not allowed from the stored state "
+                "(``onboarding_completed`` once setup is completed, "
+                "``onboarding_invalid_transition`` otherwise).",
+                codes=("onboarding_completed", "onboarding_invalid_transition"),
+            ),
+        },
+    )
+    def patch(self, request: Request) -> Response:
+        body = OnboardingPatchSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        try:
+            with transaction.atomic():
+                workspace = Workspace.load()
+                # Order so a combined body means what it says: a resume
+                # (``state: pending``) applies before the stage, which is only
+                # writable while pending; a leave (dismissed/completed) applies after
+                # it, so "move to stage X, then dismiss" records X. Any refusal rolls
+                # the whole body back.
+                resume_first = data.get("state") == OnboardingState.PENDING
+                if "state" in data and resume_first:
+                    workspace = services.set_onboarding_state(
+                        target=data["state"], actor=request.user
+                    )
+                if "stage" in data:
+                    workspace = services.set_onboarding_stage(stage=data["stage"])
+                if "state" in data and not resume_first:
+                    workspace = services.set_onboarding_state(
+                        target=data["state"], actor=request.user
+                    )
+        except services.OnboardingTransitionError as exc:
+            return Response(
+                {"code": exc.code, "detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return Response(OnboardingSerializer(workspace).data)
 
 
 class WorkspaceMemberCursorPagination(CursorPagination):
@@ -1167,6 +1231,134 @@ class WorkspaceInviteListView(SessionOnlyWritesMixin, IdempotencyMixin, APIView)
             metadata={"role": WorkspaceRole(invite.role).label},
         )
         return Response(_invite_dict(invite), status=status.HTTP_201_CREATED)
+
+
+class WorkspaceInviteBulkView(SessionOnlyWritesMixin, IdempotencyMixin, APIView):
+    """POST /api/v1/workspace/invites/bulk/ — invite up to 20 addresses at once (#1410).
+
+    Admin only, session only (an API token cannot mint invites). Idempotent per
+    address: an existing account or pending invite is reported, not re-sent, so the
+    first-run "Invite your team" step can be submitted twice without mailing anyone
+    twice. The single-invite actor ceiling applies to every row: one row asking for
+    a role at or above the caller's refuses the whole request, so a partial batch is
+    never left behind.
+    """
+
+    permission_classes = [IsAuthenticated, IsWorkspaceAdminStrict]
+
+    @extend_schema(
+        request=WorkspaceInviteBulkSerializer,
+        responses={200: WorkspaceInviteBulkResponseSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = WorkspaceInviteBulkSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rows = [(r["email"], r["role"]) for r in serializer.validated_data["invites"]]
+        actor_role = _workspace_membership_role(request)
+        if actor_role is not None and any(role >= actor_role for _, role in rows):
+            raise PermissionDenied(
+                "You cannot invite someone to a role equal to or higher than your own."
+            )
+        lock_and_recheck_credential_cutoff(request)
+        results = services.bulk_create_invites(rows=rows, invited_by=request.user)
+        payload = [
+            {
+                "email": email,  # pii-ok: IsWorkspaceAdminStrict, caller-sent address
+                "outcome": outcome,
+                "invite": _invite_dict(invite) if invite is not None else None,
+            }
+            for email, outcome, invite in results
+        ]
+        return Response(WorkspaceInviteBulkResponseSerializer({"results": payload}).data)
+
+
+def _invite_link_dict(link: Any) -> dict[str, Any]:
+    return {
+        # Same predicate as redemption, so ``active`` never promises a link a
+        # visitor would be refused on.
+        "active": services.invite_link_is_redeemable(link),
+        "role": WorkspaceRole.MEMBER.label,
+        "created_at": link.created_at if link else None,
+        "expires_at": link.expires_at if link else None,
+        "redemption_count": link.redemption_count if link else 0,
+        "max_redemptions": link.max_redemptions if link else 0,
+    }
+
+
+class WorkspaceInviteLinkView(SessionOnlyWritesMixin, IdempotencyMixin, APIView):
+    """GET/POST/DELETE /api/v1/workspace/invite-link/ — the shareable join link (#1410).
+
+    Admin only on every method; writes refuse API tokens. POST issues a new link and
+    revokes the old one, returning the raw token once; GET never returns a token;
+    DELETE revokes. A link only ever yields an emailed Member invite (see
+    ``WorkspaceInviteLink``), whoever issues it.
+    """
+
+    permission_classes = [IsAuthenticated, IsWorkspaceAdminStrict]
+
+    @extend_schema(responses={200: WorkspaceInviteLinkSerializer})
+    def get(self, request: Request) -> Response:
+        return Response(
+            WorkspaceInviteLinkSerializer(_invite_link_dict(services.live_invite_link())).data
+        )
+
+    @extend_schema(request=None, responses={201: WorkspaceInviteLinkIssuedSerializer})
+    def post(self, request: Request) -> Response:
+        lock_and_recheck_credential_cutoff(request)
+        link, raw = services.issue_invite_link(created_by=request.user)
+        data = {**_invite_link_dict(link), "token": raw}
+        return Response(
+            WorkspaceInviteLinkIssuedSerializer(data).data, status=status.HTTP_201_CREATED
+        )
+
+    @extend_schema(request=None, responses={204: None})
+    def delete(self, request: Request) -> Response:
+        services.revoke_invite_links(actor=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class InviteLinkRedeemThrottle(AnonRateThrottle):
+    """Per-IP cap on link redemption: each success can send one email (#1410)."""
+
+    scope = "invite_link_redeem"
+    rate = "10/min"
+
+
+class InviteLinkRedeemView(IdempotencyMixin, APIView):
+    """POST /api/v1/workspace/invites/accept/link/ — request an invite via a shared link.
+
+    Public: the link token in the body is the credential. Mounted under
+    ``invites/accept/`` so the edge auth rate limit that covers the accept path
+    covers this one too. Success is always the same 202 whether or not an email was
+    sent, so a link-holder cannot probe which addresses have accounts.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes: list[Any] = []
+    throttle_classes = [InviteLinkRedeemThrottle]
+
+    @extend_schema(
+        request=InviteLinkRedeemSerializer,
+        responses={202: InviteLinkRedeemResponseSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = InviteLinkRedeemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            services.redeem_invite_link(
+                token=serializer.validated_data["token"],
+                email=serializer.validated_data["email"],
+            )
+        except services.InviteError as exc:
+            # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                "queued": True,
+                "detail": "If that address can join, an invitation is on its way to it.",
+            },
+            status=status.HTTP_202_ACCEPTED,
+        )
 
 
 class WorkspaceInviteDetailView(SessionOnlyWritesMixin, IdempotencyMixin, APIView):

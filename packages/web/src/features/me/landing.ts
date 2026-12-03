@@ -14,7 +14,13 @@ import type { DefaultLanding, LandingIntent } from '@/hooks/useCurrentUser';
 // `/home` is the shell-v2 front door. The server's `path` never returns
 // it, so listing it changes nothing for v1; it lets `loginRedirectDest` land there
 // when the flag is on.
-const ALLOWED_LANDING_PREFIXES = ['/me/work', '/projects/', '/home'] as const;
+// `/onboarding` is first-run setup: the server never returns it as a landing,
+// but sign-in sends a workspace admin of a not-yet-set-up workspace there when
+// no deep link is waiting, so it has to survive this guard.
+const ALLOWED_LANDING_PREFIXES = ['/me/work', '/projects/', '/home', '/onboarding'] as const;
+
+/** First-run setup route (the rail). */
+export const ONBOARDING_PATH = '/onboarding';
 
 /** Where we send a user when a path is missing, off-allowlist, or unsafe. */
 export const LANDING_FALLBACK_PATH = '/me/work';

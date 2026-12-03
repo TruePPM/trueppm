@@ -1407,3 +1407,61 @@ export interface TimesheetReportWeek {
   week_minutes: number;
   entries: TimesheetReportEntry[];
 }
+
+/** Workspace role ordinals an invite may carry (`WorkspaceRole` on the server). */
+export type WorkspaceInviteRoleValue = 100 | 300;
+
+/** One row of `POST /workspace/invites/bulk/` (wire shape, snake_case). */
+export interface WorkspaceInviteBulkRow {
+  email: string;
+  role: WorkspaceInviteRoleValue;
+}
+
+export type BulkInviteOutcome = 'invited' | 'already_pending' | 'already_member';
+
+/** `invite` is the created invite (wire shape) for `invited`, else null. */
+export interface WorkspaceInviteBulkResult {
+  email: string;
+  outcome: BulkInviteOutcome;
+  invite: {
+    id: string;
+    email: string;
+    role: string;
+    role_value: number;
+    status: string;
+    invited_by: string | null;
+    created_at: string;
+    expires_at: string;
+    accepted_at: string | null;
+    accepted_by: string | null;
+  } | null;
+}
+
+export interface WorkspaceInviteBulkResponse {
+  results: WorkspaceInviteBulkResult[];
+}
+
+/** `GET /workspace/invite-link/`: metadata only, never the token. `role` is always "Member". */
+export interface WorkspaceInviteLink {
+  active: boolean;
+  role: string;
+  created_at: string | null;
+  expires_at: string | null;
+  redemption_count: number;
+  max_redemptions: number;
+}
+
+/** `POST /workspace/invite-link/`: the token is returned once and never again. */
+export interface WorkspaceInviteLinkIssued extends WorkspaceInviteLink {
+  token: string;
+}
+
+/** `GET/PATCH /workspace/onboarding/`. The server owns the transition table. */
+export type OnboardingState = 'pending' | 'dismissed' | 'completed';
+export type OnboardingStage = 'workspace' | 'first_project' | 'invite';
+export interface WorkspaceOnboarding {
+  state: OnboardingState;
+  stage: OnboardingStage;
+  /** Set once on the first completion and never overwritten. */
+  completed_at: string | null;
+}

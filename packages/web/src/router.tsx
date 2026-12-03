@@ -3,7 +3,7 @@ import { lazy as reactLazy, Suspense, useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { safeLandingPath } from '@/features/me/landing';
+import { ONBOARDING_PATH, safeLandingPath } from '@/features/me/landing';
 import { lensDefaultView } from '@/features/shell/lensOrder';
 import { ShellGate, SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { HOME_PATH } from '@/features/shell2/homeModel';
@@ -216,6 +216,12 @@ const ProjectSettingsPage = lazy(() =>
     default: m.ProjectSettingsPage,
   })),
 );
+const OnboardingPage = lazy(() =>
+  import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage })),
+);
+const JoinWorkspacePage = lazy(() =>
+  import('@/features/onboarding/JoinWorkspacePage').then((m) => ({ default: m.JoinWorkspacePage })),
+);
 // ── Workspace settings ────────────────────────────────────────────────────────
 const WorkspaceSettingsPage = lazy(() =>
   import('@/features/settings/workspace/WorkspaceSettingsPage').then((m) => ({
@@ -371,6 +377,13 @@ export function RootRedirect() {
 
   useEffect(() => {
     if (isLoading || !user) return;
+    // First-run setup: only the authenticated landing `/` redirects, so a deep
+    // link is never hijacked. The flag is derived server-side (workspace ADMIN+
+    // on a pending workspace); never re-derive it here.
+    if (user.onboarding_required === true) {
+      void navigate(ONBOARDING_PATH, { replace: true });
+      return;
+    }
     // Shell v2's front door is `/home`, which renders the server-resolved role
     // home; v1 keeps the server's `landing.path`.
     void navigate(shellV2 ? HOME_PATH : safeLandingPath(user.landing?.path), { replace: true });
@@ -497,6 +510,17 @@ export const routes: RouteObject[] = [
         errorElement: <RouteErrorBoundary />,
         element: <LoginPage />,
         handle: { title: 'Log In' } satisfies RouteHandle,
+      },
+      // Public route: a shared invite link (`/join#<token>`) asks for an emailed invite.
+      {
+        path: '/join',
+        errorElement: <RouteErrorBoundary />,
+        element: (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <JoinWorkspacePage />
+          </Suspense>
+        ),
+        handle: { title: 'Join Workspace' } satisfies RouteHandle,
       },
       // Public route — no auth required. Handles workspace invite token redemption.
       {
@@ -641,6 +665,18 @@ export const routes: RouteObject[] = [
         // / ProgramShell boundaries below catch closer (keeping the sidebar) first.
         errorElement: <RouteErrorBoundary />,
         children: [
+          // First-run onboarding: a full-page route OUTSIDE ShellGate/AppShell, so the
+          // setup rail is the chrome and no shell query mounts over an empty workspace.
+          {
+            path: ONBOARDING_PATH,
+            errorElement: <RouteErrorBoundary />,
+            element: (
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <OnboardingPage />
+              </Suspense>
+            ),
+            handle: { title: 'Set up your workspace' } satisfies RouteHandle,
+          },
           {
             path: '/',
             element: <ShellGate />,

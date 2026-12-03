@@ -131,6 +131,13 @@ retried, so a delivery attempted during the window is not replayed automatically
 once you fix the list. Set the new variables on the API, Celery worker, and Celery
 beat processes. See [Networking](/administration/networking/#split-horizon-and-internal-only-names).
 
+### First-run setup does not reopen on an install in use
+
+The upgrade will mark first-run setup completed on any install that already
+holds a project or program, so your Admins will not be routed into it. An empty
+install will see setup on its next Admin sign-in. See
+[First-run setup on an upgraded install](/administration/workspace-settings/#first-run-setup-on-an-upgraded-install).
+
 ### Helm: the Ingress body ceiling is now tight by default
 
 :::note[Ships in 0.5]

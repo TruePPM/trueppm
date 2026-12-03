@@ -109,3 +109,13 @@ def _parse_fiscal_text(raw: str) -> tuple[int, int]:
     if day < 1 or day > _max_day(month):
         day = 1
     return (month, day)
+
+
+def onboarding_state_for_existing_install(has_project: bool, has_program: bool) -> str:
+    """Return the onboarding state an upgraded workspace row should start in.
+
+    An install that already holds a live Project or Program is past first run, so it
+    must never be routed into setup. An empty install is ``pending``. Frozen here (not
+    imported from ``services``) so the migration does not drift with live code.
+    """
+    return "completed" if (has_project or has_program) else "pending"

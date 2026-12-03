@@ -58,6 +58,12 @@ export interface CurrentUser {
   max_project_role: number | null;
   workspace_role: number | null;
   can_access_admin_settings: boolean;
+  /**
+   * True only for a workspace ADMIN+ while first-run setup is `pending`.
+   * Derived server-side; never re-derive it on the client. Optional so older mocks
+   * that predate the field still type-check — read it as `=== true`.
+   */
+  onboarding_required?: boolean;
   is_workspace_operator: boolean;
   /**
    * Role-based app front door (ADR-0129). `default_landing` is the user's stored

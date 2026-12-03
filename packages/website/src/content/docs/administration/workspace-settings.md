@@ -528,6 +528,64 @@ operator adds their link. Another exception is **auto-create members**, which pr
 account directly on first SSO sign-in with no invite at all — see [How users
 sign in](/administration/single-sign-on/#how-users-sign-in).
 
+### Inviting several people, and the shareable invite link
+
+:::note[Ships in 0.5]
+Bulk invites, the shareable link, and the "Invite your team" step of first-run
+setup ship in 0.5. The current release invites one address at a time.
+:::
+
+First-run setup's last step, **Invite your team**, takes several email and role
+rows at once and sends them when you open your workspace. You can skip it; setup
+finishes with no invites. The rows offer the workspace roles: Member, and Admin
+for the Owner only, because an Admin cannot invite someone at their own role.
+Project roles are set per project.
+
+The same step can create a **shareable invite link** to paste into a chat. The
+link is deliberately limited:
+
+- Opening it does not create an account. The visitor types an email address and
+  receives an ordinary emailed invite at **Member**, so every account is still
+  created from an invite email sent to the address it belongs to.
+- It lasts 7 days and yields at most 50 invites. Creating a new link turns the
+  old one off; Admins can also revoke it with `DELETE /api/v1/workspace/invite-link/`.
+- It stops working when the Admin who created it is deactivated or demoted, and
+  a credential security sweep revokes it along with that Admin's invites.
+- The token sits after `#` in the URL, so it is never sent to your server or
+  written to its access logs. The join page removes it from the address bar and
+  the browser history as soon as it has read it.
+
+### Resuming first-run setup
+
+:::note[Ships in 0.5]
+Ships in 0.5 with first-run setup.
+:::
+
+If an Admin chose **Set up later**, **Settings → General** shows a **Resume
+setup** card that reopens setup where it stopped. Finished setup cannot be reopened.
+
+The steps themselves are described in
+[First-run setup](/getting-started/first-run-setup/).
+
+### First-run setup on an upgraded install
+
+:::note[Ships in 0.5]
+Ships in 0.5 with first-run setup.
+:::
+
+The 0.5 upgrade will decide once, while it migrates, whether an existing install
+is already set up:
+
+- An install that holds **any project or program** (trashed ones do not count)
+  will be marked as having completed setup, so no Admin is routed into setup on
+  an install that is already in use.
+- An **empty** install will be left pending, so its first Admin to sign in after
+  the upgrade will see setup, as on a fresh install.
+
+A **factory reset** will re-arm setup: the next Admin to sign in will see it
+again from step 1. Loading a sample project with `load_sample_project` will mark
+setup completed, which is what the demo stack relies on.
+
 ### Reading the invite history
 
 `GET /api/v1/workspace/invites/` defaults to `?status=pending` — the working set

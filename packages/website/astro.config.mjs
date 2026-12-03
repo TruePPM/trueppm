@@ -344,6 +344,7 @@ export default defineConfig({
             //
             { slug: "getting-started/installation", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/quickstart" },
+            { slug: "getting-started/first-run-setup", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/bring-your-plan-in", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/waterfall-day-one" },
             { slug: "getting-started/migrating-from-project-online", badge: { text: "0.5", variant: "caution" } },

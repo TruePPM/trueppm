@@ -925,7 +925,12 @@ def revoke_pending_workspace_invites(
     ``INVITE_REVOKED`` audit row per invite, written in the caller's transaction.
     Returns the number of invites revoked.
     """
-    from trueppm_api.apps.workspace.models import AuditEventType, InviteStatus, WorkspaceInvite
+    from trueppm_api.apps.workspace.models import (
+        AuditEventType,
+        InviteStatus,
+        WorkspaceInvite,
+        WorkspaceRole,
+    )
     from trueppm_api.apps.workspace.services import _actor_label, record_audit_event
 
     qs = WorkspaceInvite.objects.select_for_update(of=("self",)).filter(
@@ -953,4 +958,33 @@ def revoke_pending_workspace_invites(
                 "reason": "security_sweep",
             },
         )
+    # Shareable join links (#1410) yield Member invites on the creator's authority,
+    # so they go with the invites: a link minted by a contained account must stop
+    # working the moment its invites do.
+    if min_role is None or min_role <= WorkspaceRole.MEMBER:
+        _revoke_live_invite_links(user, actor=actor)
     return len(invites)
+
+
+def _revoke_live_invite_links(user: Any, *, actor: Any) -> None:
+    """Revoke every unrevoked ``WorkspaceInviteLink`` ``user`` issued (all when None)."""
+    from django.utils import timezone
+
+    from trueppm_api.apps.workspace.models import AuditEventType, WorkspaceInviteLink
+    from trueppm_api.apps.workspace.services import record_audit_event
+
+    links = WorkspaceInviteLink.objects.filter(revoked_at__isnull=True)
+    if user is not None:
+        links = links.filter(created_by=user)
+    revoked_ids = list(links.values_list("pk", flat=True))
+    if not revoked_ids:
+        return
+    WorkspaceInviteLink.objects.filter(pk__in=revoked_ids).update(revoked_at=timezone.now())
+    for link_id in revoked_ids:
+        record_audit_event(
+            event_type=AuditEventType.INVITE_LINK_REVOKED,
+            actor=actor,
+            target_type="invite_link",
+            target_id=link_id,
+            metadata={"reason": "security_sweep"},
+        )

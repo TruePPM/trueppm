@@ -59158,6 +59158,8 @@
                             "enum": [
                                 "calendar_changed",
                                 "invite_accepted",
+                                "invite_link_created",
+                                "invite_link_revoked",
                                 "invite_revoked",
                                 "invite_sent",
                                 "member_added",
@@ -61199,6 +61201,256 @@
                 "summary": "Delete project"
             }
         },
+        "/api/v1/workspace/invite-link/": {
+            "get": {
+                "operationId": "v1_workspace_invite_link_retrieve",
+                "description": "GET/POST/DELETE /api/v1/workspace/invite-link/ — the shareable join link (#1410).\n\nAdmin only on every method; writes refuse API tokens. POST issues a new link and\nrevokes the old one, returning the raw token once; GET never returns a token;\nDELETE revokes. A link only ever yields an emailed Member invite (see\n``WorkspaceInviteLink``), whoever issues it.",
+                "tags": [
+                    "workspace"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceInviteLink"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve invite link"
+            },
+            "post": {
+                "operationId": "v1_workspace_invite_link_create",
+                "description": "GET/POST/DELETE /api/v1/workspace/invite-link/ — the shareable join link (#1410).\n\nAdmin only on every method; writes refuse API tokens. POST issues a new link and\nrevokes the old one, returning the raw token once; GET never returns a token;\nDELETE revokes. A link only ever yields an emailed Member invite (see\n``WorkspaceInviteLink``), whoever issues it.",
+                "tags": [
+                    "workspace"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceInviteLinkIssued"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "summary": "Invite link workspace"
+            },
+            "delete": {
+                "operationId": "v1_workspace_invite_link_destroy",
+                "description": "GET/POST/DELETE /api/v1/workspace/invite-link/ — the shareable join link (#1410).\n\nAdmin only on every method; writes refuse API tokens. POST issues a new link and\nrevokes the old one, returning the raw token once; GET never returns a token;\nDELETE revokes. A link only ever yields an emailed Member invite (see\n``WorkspaceInviteLink``), whoever issues it.",
+                "tags": [
+                    "workspace"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "summary": "Delete invite link"
+            }
+        },
         "/api/v1/workspace/invites/": {
             "get": {
                 "operationId": "v1_workspace_invites_list",
@@ -61766,6 +62018,280 @@
                     }
                 ],
                 "summary": "Accept invites"
+            }
+        },
+        "/api/v1/workspace/invites/accept/link/": {
+            "post": {
+                "operationId": "v1_workspace_invites_accept_link_create",
+                "description": "POST /api/v1/workspace/invites/accept/link/ — request an invite via a shared link.\n\nPublic: the link token in the body is the credential. Mounted under\n``invites/accept/`` so the edge auth rate limit that covers the accept path\ncovers this one too. Success is always the same 202 whether or not an email was\nsent, so a link-holder cannot probe which addresses have accounts.",
+                "tags": [
+                    "workspace"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InviteLinkRedeemRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InviteLinkRedeemRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InviteLinkRedeemRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InviteLinkRedeemResponse"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "summary": "Link accept"
+            }
+        },
+        "/api/v1/workspace/invites/bulk/": {
+            "post": {
+                "operationId": "v1_workspace_invites_bulk_create",
+                "description": "POST /api/v1/workspace/invites/bulk/ — invite up to 20 addresses at once (#1410).\n\nAdmin only, session only (an API token cannot mint invites). Idempotent per\naddress: an existing account or pending invite is reported, not re-sent, so the\nfirst-run \"Invite your team\" step can be submitted twice without mailing anyone\ntwice. The single-invite actor ceiling applies to every row: one row asking for\na role at or above the caller's refuses the whole request, so a partial batch is\nnever left behind.",
+                "tags": [
+                    "workspace"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WorkspaceInviteBulkRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WorkspaceInviteBulkRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WorkspaceInviteBulkRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceInviteBulkResponse"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "summary": "Bulk invites"
             }
         },
         "/api/v1/workspace/invites/resend-all/": {
@@ -62586,6 +63112,206 @@
                         "$ref": "#/components/responses/IdempotencyKeyTooLong"
                     }
                 }
+            }
+        },
+        "/api/v1/workspace/onboarding/": {
+            "get": {
+                "operationId": "v1_workspace_onboarding_retrieve",
+                "description": "GET/PATCH /api/v1/workspace/onboarding/ — first-run setup state.\n\nADMIN+ on every method, reads included; writes refuse API tokens so no token\ncompletes or reopens setup. The server owns the transition table.",
+                "tags": [
+                    "workspace"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Onboarding"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve onboarding"
+            },
+            "patch": {
+                "operationId": "v1_workspace_onboarding_partial_update",
+                "description": "GET/PATCH /api/v1/workspace/onboarding/ — first-run setup state.\n\nADMIN+ on every method, reads included; writes refuse API tokens so no token\ncompletes or reopens setup. The server owns the transition table.",
+                "tags": [
+                    "workspace"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedOnboardingPatchRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedOnboardingPatchRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedOnboardingPatchRequest"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Onboarding"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "detail": {
+                                                    "type": "string"
+                                                },
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "onboarding_completed",
+                                                        "onboarding_invalid_transition"
+                                                    ],
+                                                    "description": "Stable refusal code — branch on this, not on ``detail``.",
+                                                    "x-trueppm-enum": "open"
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The requested state or stage move is not allowed from the stored state (``onboarding_completed`` once setup is completed, ``onboarding_invalid_transition`` otherwise)."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "summary": "Partially update onboarding"
             }
         },
         "/api/v1/workspace/sso/providers/": {
@@ -66366,6 +67092,16 @@
                     "fields",
                     "ids"
                 ]
+            },
+            "BulkInviteOutcomeEnum": {
+                "enum": [
+                    "invited",
+                    "already_pending",
+                    "already_member"
+                ],
+                "type": "string",
+                "description": "* `invited` - invited\n* `already_pending` - already_pending\n* `already_member` - already_member",
+                "x-trueppm-enum": "open"
             },
             "BurnStatusReasonEnum": {
                 "enum": [
@@ -70950,6 +71686,42 @@
                     "username"
                 ]
             },
+            "InviteLinkRedeemRequest": {
+                "type": "object",
+                "description": "POST body for redeeming a shareable link: the token and the visitor's email.",
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "email",
+                    "token"
+                ]
+            },
+            "InviteLinkRedeemResponse": {
+                "type": "object",
+                "description": "202 body of a link redemption: identical whether or not a mail was queued.",
+                "properties": {
+                    "queued": {
+                        "type": "boolean"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "detail",
+                    "queued"
+                ]
+            },
             "ItemTypeEnum": {
                 "enum": [
                     "epic",
@@ -71404,6 +72176,11 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "onboarding_required": {
+                        "type": "boolean",
+                        "description": "True only for a workspace ADMIN+ while first-run setup is ``pending``.\n\nDerived server-side so the web client never re-derives it; a member or viewer\nis never told setup exists.",
+                        "readOnly": true
+                    },
                     "is_workspace_operator": {
                         "type": "boolean",
                         "readOnly": true
@@ -71478,6 +72255,7 @@
                     "is_workspace_operator",
                     "landing",
                     "max_project_role",
+                    "onboarding_required",
                     "role_context",
                     "timezone",
                     "token",
@@ -73999,6 +74777,49 @@
                 "description": "* `continue` - Continue and flag the failed table\n* `stop` - Stop the run on first error",
                 "x-trueppm-enum": "open"
             },
+            "Onboarding": {
+                "type": "object",
+                "description": "GET/PATCH /api/v1/workspace/onboarding/ response.",
+                "properties": {
+                    "state": {
+                        "$ref": "#/components/schemas/OnboardingStateEnum"
+                    },
+                    "stage": {
+                        "$ref": "#/components/schemas/OnboardingStageEnum"
+                    },
+                    "completed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "completed_at",
+                    "stage",
+                    "state"
+                ]
+            },
+            "OnboardingStageEnum": {
+                "enum": [
+                    "workspace",
+                    "first_project",
+                    "invite"
+                ],
+                "type": "string",
+                "description": "* `workspace` - Workspace\n* `first_project` - First project\n* `invite` - Invite",
+                "x-trueppm-enum": "open"
+            },
+            "OnboardingStateEnum": {
+                "enum": [
+                    "pending",
+                    "dismissed",
+                    "completed"
+                ],
+                "type": "string",
+                "description": "* `pending` - Pending\n* `dismissed` - Dismissed\n* `completed` - Completed",
+                "x-trueppm-enum": "open"
+            },
             "OpEnum": {
                 "enum": [
                     "create",
@@ -76395,6 +77216,18 @@
                     },
                     "is_archived": {
                         "type": "boolean"
+                    }
+                }
+            },
+            "PatchedOnboardingPatchRequest": {
+                "type": "object",
+                "description": "Request body for PATCH /workspace/onboarding/; at least one key is required.",
+                "properties": {
+                    "state": {
+                        "$ref": "#/components/schemas/OnboardingStateEnum"
+                    },
+                    "stage": {
+                        "$ref": "#/components/schemas/OnboardingStageEnum"
                     }
                 }
             },
@@ -103201,6 +104034,62 @@
                     "status"
                 ]
             },
+            "WorkspaceInviteBulkRequest": {
+                "type": "object",
+                "description": "POST body for ``/workspace/invites/bulk/``: up to 20 email + role rows (#1410).",
+                "properties": {
+                    "invites": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WorkspaceInviteCreateRequest"
+                        },
+                        "maxItems": 20
+                    }
+                },
+                "required": [
+                    "invites"
+                ]
+            },
+            "WorkspaceInviteBulkResponse": {
+                "type": "object",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WorkspaceInviteBulkResult"
+                        }
+                    }
+                },
+                "required": [
+                    "results"
+                ]
+            },
+            "WorkspaceInviteBulkResult": {
+                "type": "object",
+                "description": "One row of the bulk-invite response (#1410).\n\n``outcome`` is ``invited`` (a new invite was queued, ``invite`` carries it),\n``already_pending`` or ``already_member`` (nothing was sent; ``invite`` is null).",
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "outcome": {
+                        "$ref": "#/components/schemas/BulkInviteOutcomeEnum"
+                    },
+                    "invite": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/WorkspaceInvite"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "email",
+                    "invite",
+                    "outcome"
+                ]
+            },
             "WorkspaceInviteCreateRequest": {
                 "type": "object",
                 "description": "POST body to create an invite (#518).",
@@ -103217,6 +104106,82 @@
                 },
                 "required": [
                     "email"
+                ]
+            },
+            "WorkspaceInviteLink": {
+                "type": "object",
+                "description": "The current shareable join link's metadata, never its token (#1410).\n\n``active`` is false when there is no unrevoked, unexpired link with redemptions\nleft; the other fields then describe the last link, or are null if none exists.\n``role`` is always ``Member``: a link cannot grant anything else.",
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "role": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "redemption_count": {
+                        "type": "integer"
+                    },
+                    "max_redemptions": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "active",
+                    "created_at",
+                    "expires_at",
+                    "max_redemptions",
+                    "redemption_count",
+                    "role"
+                ]
+            },
+            "WorkspaceInviteLinkIssued": {
+                "type": "object",
+                "description": "Response to issuing a link: the metadata plus the raw token, shown ONCE.\n\nThe server keeps only the token's hash, so a lost token cannot be re-read;\nissue a new link instead (which revokes this one).",
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "role": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "redemption_count": {
+                        "type": "integer"
+                    },
+                    "max_redemptions": {
+                        "type": "integer"
+                    },
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "active",
+                    "created_at",
+                    "expires_at",
+                    "max_redemptions",
+                    "redemption_count",
+                    "role",
+                    "token"
                 ]
             },
             "WorkspaceMember": {

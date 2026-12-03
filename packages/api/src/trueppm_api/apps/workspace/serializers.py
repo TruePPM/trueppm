@@ -21,6 +21,8 @@ from trueppm_api.apps.workspace.models import (
     ExportJobStatus,
     Group,
     MemberStatus,
+    OnboardingStage,
+    OnboardingState,
     Workspace,
     WorkspaceExportJob,
     WorkspaceRole,
@@ -482,6 +484,92 @@ class WorkspaceInviteCreateSerializer(serializers.Serializer[Any]):
         return value
 
 
+# Bounded so one request is one screenful of rows, not a mail-merge (#1410).
+MAX_BULK_INVITES = 20
+
+
+class WorkspaceInviteBulkSerializer(serializers.Serializer[Any]):
+    """POST body for ``/workspace/invites/bulk/``: up to 20 email + role rows (#1410)."""
+
+    invites = serializers.ListField(
+        child=WorkspaceInviteCreateSerializer(), max_length=MAX_BULK_INVITES
+    )
+
+    def validate_invites(self, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Reject an empty list and collapse repeated addresses (first row wins).
+
+        Email addresses compare case-insensitively everywhere else in the invite
+        path (``email__iexact``), so ``Ana@x.io`` and ``ana@x.io`` are one person
+        and must yield one invite, not two rows that race each other.
+        """
+        if not value:
+            raise serializers.ValidationError("Add at least one email address.")
+        seen: set[str] = set()
+        unique: list[dict[str, Any]] = []
+        for row in value:
+            key = row["email"].lower()
+            if key not in seen:
+                seen.add(key)
+                unique.append(row)
+        return unique
+
+
+class WorkspaceInviteBulkResultSerializer(serializers.Serializer[Any]):
+    """One row of the bulk-invite response (#1410).
+
+    ``outcome`` is ``invited`` (a new invite was queued, ``invite`` carries it),
+    ``already_pending`` or ``already_member`` (nothing was sent; ``invite`` is null).
+    """
+
+    email = serializers.EmailField()
+    outcome = serializers.ChoiceField(choices=["invited", "already_pending", "already_member"])
+    invite = WorkspaceInviteSerializer(allow_null=True)
+
+
+class WorkspaceInviteBulkResponseSerializer(serializers.Serializer[Any]):
+    results = WorkspaceInviteBulkResultSerializer(many=True)
+
+
+class WorkspaceInviteLinkSerializer(serializers.Serializer[Any]):
+    """The current shareable join link's metadata, never its token (#1410).
+
+    ``active`` is false when there is no unrevoked, unexpired link with redemptions
+    left; the other fields then describe the last link, or are null if none exists.
+    ``role`` is always ``Member``: a link cannot grant anything else.
+    """
+
+    active = serializers.BooleanField()
+    role = serializers.CharField()
+    created_at = serializers.DateTimeField(allow_null=True)
+    expires_at = serializers.DateTimeField(allow_null=True)
+    redemption_count = serializers.IntegerField()
+    max_redemptions = serializers.IntegerField()
+
+
+class WorkspaceInviteLinkIssuedSerializer(WorkspaceInviteLinkSerializer):
+    """Response to issuing a link: the metadata plus the raw token, shown ONCE.
+
+    The server keeps only the token's hash, so a lost token cannot be re-read;
+    issue a new link instead (which revokes this one).
+    """
+
+    token = serializers.CharField()
+
+
+class InviteLinkRedeemSerializer(serializers.Serializer[Any]):
+    """POST body for redeeming a shareable link: the token and the visitor's email."""
+
+    token = serializers.CharField(max_length=128)
+    email = serializers.EmailField()
+
+
+class InviteLinkRedeemResponseSerializer(serializers.Serializer[Any]):
+    """202 body of a link redemption: identical whether or not a mail was queued."""
+
+    queued = serializers.BooleanField()
+    detail = serializers.CharField()
+
+
 class InviteAcceptResponseSerializer(serializers.Serializer[Any]):
     """Success body of ``POST /workspace/invites/accept/`` (#3448)."""
 
@@ -653,3 +741,25 @@ class AuditEventSerializer(serializers.ModelSerializer[AuditEvent]):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class OnboardingSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    """GET/PATCH /api/v1/workspace/onboarding/ response."""
+
+    state = serializers.ChoiceField(choices=OnboardingState.choices, source="onboarding_state")
+    stage = serializers.ChoiceField(choices=OnboardingStage.choices, source="onboarding_stage")
+    completed_at = serializers.DateTimeField(
+        source="onboarding_completed_at", read_only=True, allow_null=True
+    )
+
+
+class OnboardingPatchSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    """Request body for PATCH /workspace/onboarding/; at least one key is required."""
+
+    state = serializers.ChoiceField(choices=OnboardingState.choices, required=False)
+    stage = serializers.ChoiceField(choices=OnboardingStage.choices, required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if not attrs:
+            raise serializers.ValidationError("Provide state, stage, or both.")
+        return attrs

@@ -2721,6 +2721,12 @@ SPECTACULAR_SETTINGS = {
         ),
         "VisibilityEnum": "trueppm_api.apps.projects.models.Visibility.choices",
         "ScheduleWhatIfModeEnum": "trueppm_api.apps.projects.schedule_whatif.MODES",
+        # #1410: bulk invite per-row result; `outcome` is generic enough to collide.
+        "BulkInviteOutcomeEnum": ["invited", "already_pending", "already_member"],
+        # First-run onboarding: `state` and `stage` are generic field names; pinned so a
+        # later enum with the same choices cannot rename these for every client.
+        "OnboardingStateEnum": "trueppm_api.apps.workspace.models.OnboardingState.choices",
+        "OnboardingStageEnum": "trueppm_api.apps.workspace.models.OnboardingStage.choices",
         # ADR-1478: the views endpoints reuse the lens choices; keep one RoleContextEnum
         # rather than letting the first field to claim it rename the component.
         "RoleContextEnum": "trueppm_api.apps.profiles.models.RoleContext.choices",
