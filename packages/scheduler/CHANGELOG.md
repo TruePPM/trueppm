@@ -197,6 +197,19 @@ change between releases. Pin an exact version (e.g.
 
 ### Fixed
 
+- **A data date after the project start floors work even on the start's own day
+  ([#5184](https://gitlab.com/trueppm/trueppm/-/issues/5184)).** The data date is now
+  compared with `Project.start_date` as a calendar date, before snapping. One after the
+  start holds every live task on or after its next working day on the task's own
+  calendar, an SF-linked task and a milestone's link instant included, and caps
+  completed work with no recorded actuals there (#4539). 0.4.0 compared after snapping,
+  so a data date that snapped to the project-start floor's own day (the days between
+  the start and the data date not being working days on that calendar) was dropped: an
+  SF-linked task could be laid out before the data date, and a completed task with no
+  actuals after it. Results can move after upgrading: SF-linked work later, completed
+  work and its successors earlier. A data date on or before the start still floors
+  nothing (#4635). `monte_carlo()` and `derive_value()` apply the same rule.
+
 - **A milestone shown at the project start no longer reads a day of free float that
   slipping it does not have ([#5227](https://gitlab.com/trueppm/trueppm/-/issues/5227)).**
   A milestone a lead links from before the project start is shown at the start of the

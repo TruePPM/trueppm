@@ -112,7 +112,9 @@ def _forward_pass(
         # reset first so an input carrying a previous run's value cannot leak.
         task.milestone_at_day_end = False
 
-        pinned = _pinned_placement(task, cal, start_base, status_date)
+        # Only a data date that floors live work caps completed work (#4635, #5184).
+        cap_date = status_date if data_floor is not None else None
+        pinned = _pinned_placement(task, cal, start_base, cap_date)
         if pinned is not None:
             task.early_start, task.early_finish = pinned
             if task.duration.days == 0:
@@ -316,20 +318,45 @@ def _early_start_floors(
 
 
 def _floor_above_start(floor: date, cal: Calendar, start_base: date) -> date | None:
-    """``floor`` (a data date or SNET) snapped to ``cal``, or ``None`` at or before the start.
+    """An SNET ``floor`` snapped to ``cal``, or ``None`` at or before the start.
 
     Raised to the project-start floor ``start_base``, a bound at or before it *is* that
     floor, so it is dropped: every task that takes the project-start floor already has
-    it, and the places that leave it out must not get it back through it (#4635). The
-    data date is dropped for every task, an SF-linked one (#4218) included. An SNET
-    is dropped for the instant a milestone's successors measure from (#4225) and a
-    completed milestone's link, and kept verbatim on an SF-linked task, where it can
-    only hold the task later (:func:`_early_start_floors`). Compared after snapping,
-    so a status date on the weekend before a Monday start is at the start. One
+    it, and the places that leave it out must not get it back through it (#4635). An
+    SNET is dropped for the instant a milestone's successors measure from (#4225) and
+    a completed milestone's link, and kept verbatim on an SF-linked task, where it can
+    only hold the task later (:func:`_early_start_floors`). Compared after snapping.
+    The data date does not use this test (:func:`_data_date_floor`, #5184). One
     definition for both passes and the Rust engine (``forward.rs::floor_above_start``).
     """
     snapped = _next_working_day(floor, cal)
     return snapped if snapped > start_base else None
+
+
+def _data_date_floor(status_date: date | None, project_start: date, cal: Calendar) -> date | None:
+    """The data date snapped to ``cal``, or ``None`` when it floors nothing.
+
+    A data date floors live work when it falls *after* the project start, compared as
+    calendar dates before any snapping, and then it holds every live task — an
+    SF-linked one (#4218) and a milestone's link instant (#4225) included — on or
+    after its next working day on the task's own calendar (#5184): remaining work
+    cannot be forecast into the past. That holds when the day it snaps to is the
+    project-start floor's own day too, which happens when the days between the start
+    and the data date are not working days on the task's calendar. Comparing after
+    snapping, as :func:`_floor_above_start` does for an SNET, dropped it there and let
+    an SF-linked task start before the data date and a completed task with no actuals
+    finish after it.
+
+    A data date on or before the project start is no floor at all (#4635): the API
+    passes today as the data date when none is set, so for a future-start project it
+    would otherwise pull SF-linked work and milestones' link instants to before the
+    plan opens. A status date on the project start is therefore the same as none,
+    and so is one on the weekend before a Monday start. One definition for both
+    passes, the derivation and the Rust engine (``forward.rs::data_date_floor``).
+    """
+    if status_date is None or status_date <= project_start:
+        return None
+    return _next_working_day(status_date, cal)
 
 
 def _calendar_floors(
@@ -354,11 +381,11 @@ def _calendar_floors(
 
     Returns ``(start_base, start, data_floor)`` — the project-start floor, that floor
     raised to the data date when one is set, and the data-date floor on its own
-    (``None`` without a status date). A status date at or before project start is
-    already covered by the project-start floor in ``start``, so ``data_floor`` is
-    ``None`` for it too (:func:`_floor_above_start`, #4635); otherwise it is what an
+    (``None`` without a status date). A status date on or before the project start
+    is ``None`` too (:func:`_data_date_floor`, #4635); otherwise it is what an
     SF-linked task, which the project start does not floor, is held at (#4218), and
-    what binds a milestone's link instant (#4225).
+    what binds a milestone's link instant (#4225) — even when it snaps to the
+    project-start floor's own day (#5184).
     """
     key = id(cal)
     cached = cache.get(key)
@@ -371,7 +398,7 @@ def _calendar_floors(
     if status_date is not None:
         # The data date floors all not-yet-finished work: nothing remaining can be
         # scheduled before "as of now".
-        data_floor = _floor_above_start(status_date, cal, start_base)
+        data_floor = _data_date_floor(status_date, project_start, cal)
         if data_floor is not None:
             start = data_floor
     cache[key] = (start_base, start, data_floor)
@@ -457,9 +484,11 @@ def _pinned_placement(
     ever moves the task earlier, and the SNET yields to it, because a completed task
     cannot still be waiting to start. The full duration is kept (ADR-0136), so a span
     longer than the time between the project start and the data date starts before
-    the project start, as one laid back from a recorded ``actual_finish`` does. A
-    data date at or before the project start caps nothing, as it floors nothing
-    (:func:`_floor_above_start`, #4635).
+    the project start, as one laid back from a recorded ``actual_finish`` does. The
+    caller passes ``status_date`` only when it floors live work
+    (:func:`_data_date_floor`): a data date on or before the project start caps
+    nothing, as it floors nothing (#4635), and one after it caps even when it snaps to
+    the project-start floor's own day (#5184).
 
     A task that records an ``actual_start`` but no ``actual_finish`` is capped the
     same way, for the same reason, except that its start stays on the
@@ -499,7 +528,7 @@ def _pinned_placement(
         # Start is known (e.g. a REVIEW task: done, awaiting sign-off); lay the full
         # duration forward from it, but never past the data date.
         finish = _finish_from_start(task.actual_start, full_days, cal)
-        cap = _completed_finish_cap(finish, status_date, cal, start_base)
+        cap = _completed_finish_cap(finish, status_date, cal)
         if cap is not None and cap >= task.actual_start:
             finish = cap
         return task.actual_start, finish
@@ -508,29 +537,23 @@ def _pinned_placement(
     if task.planned_start is not None:
         start = max(start, _next_working_day(task.planned_start, cal))
     finish = _finish_from_start(start, full_days, cal)
-    cap = _completed_finish_cap(finish, status_date, cal, start_base)
+    cap = _completed_finish_cap(finish, status_date, cal)
     if cap is not None:
         finish = cap
         start = _start_from_finish(finish, full_days, cal)
     return start, finish
 
 
-def _completed_finish_cap(
-    finish: date, status_date: date | None, cal: Calendar, start_base: date
-) -> date | None:
+def _completed_finish_cap(finish: date, status_date: date | None, cal: Calendar) -> date | None:
     """The finish a completed task is laid back to, or ``None`` when it needs none.
 
     Complete work finished by the data date, so a pinned span finishing after
     ``status_date`` ends on it instead (the working day before it when the data date
-    is not a working day). A data date at or before the project start caps nothing,
-    as it floors nothing (:func:`_floor_above_start`, #4635). Shared by both
+    is not a working day). ``status_date`` is the data date only when it floors live
+    work (:func:`_data_date_floor`, #4635, #5184), ``None`` otherwise. Shared by both
     :func:`_pinned_placement` branches that derive a finish rather than read one.
     """
-    if (
-        status_date is None
-        or finish <= status_date
-        or _floor_above_start(status_date, cal, start_base) is None
-    ):
+    if status_date is None or finish <= status_date:
         return None
     return _prev_working_day(status_date, cal)
 

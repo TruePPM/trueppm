@@ -107,11 +107,16 @@ a task with mixed SF and FS/SS/FF links, or a lead, the same way is **unverified
 (#4319). :func:`monte_carlo` widens its working-day index backwards to hold the same
 placements (:func:`_mc_pre_start_pad_days`).
 
-**A data date at or before the project start floors nothing, and neither does such
-an SNET outside an SF-linked task (#4635).** Each is raised to the project-start
-floor (:func:`_floor_above_start`), and where that floor does not bind — a
-milestone's link instant (#4225), a completed milestone's link, and for the data
-date an SF-linked task too — a floor raised to it is no floor at all. Leaving them
+**A data date on or before the project start floors nothing, and neither does an
+SNET at or before the project-start floor outside an SF-linked task (#4635).** The
+data date is compared with the project start as a calendar date
+(:func:`_data_date_floor`); the SNET after snapping (:func:`_floor_above_start`).
+Where the project-start floor does not bind — a milestone's link instant (#4225), a
+completed milestone's link, and for the data date an SF-linked task too — such a
+bound is no floor at all. A data date *after* the project start floors every live
+task even when it snaps to the project-start floor's own day (#5184): remaining work
+cannot be forecast into the past, so an SF-linked task is held on it and completed
+work with no actuals is capped at it. Leaving them
 verbatim made a sub-start bound pull work *earlier* than no bound: a free milestone
 measured its outgoing lags from the earlier day, and because the API passes today as
 the data date when none is set, every future-start project lost up to (start -

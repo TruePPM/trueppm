@@ -94,14 +94,16 @@ Progress rules modeled (ADR-0132, ADR-0136; #4633)
   successor's.
 * **Floors.** Live work and live milestones are floored at the data date and at
   an SNET (``planned_start``), each snapped to a working-day start on the task's
-  own calendar, and at the project start as above. A data date that snaps to a
-  day at or before the project start is no floor at all, and neither is such an
-  SNET on a task with no SF link (#4635, the package README): it is the
-  project-start floor, which an SF-linked task and a milestone's link instant do
-  not take. An SF-linked task's SNET binds wherever it falls. A recorded ``actual_start`` is
-  a floor kept **verbatim**, even on a non-working day; when it is the latest
-  floor the task's window opens there and its first working day is the one after
-  (#4332).
+  own calendar, and at the project start as above. A data date on or before the
+  project start (compared as calendar dates) is no floor at all, and neither is
+  an SNET that snaps to a day at or before the project start's on a task with no
+  SF link (#4635, the package README): it is the project-start floor, which an
+  SF-linked task and a milestone's link instant do not take. A data date after
+  the project start binds every live task, even when it snaps to the project
+  start's own day (#5184). An SF-linked task's SNET binds wherever it falls. A
+  recorded ``actual_start`` is a floor kept **verbatim**, even on a non-working
+  day; when it is the latest floor the task's window opens there and its first
+  working day is the one after (#4332).
 * **A floor that only ties a milestone's link moves none of its lags (#4690).** A
   live milestone's floor (data date, SNET, ``actual_start``) that falls on the very
   day its latest link already shows it at the start of — an earlier midnight read
@@ -651,7 +653,7 @@ def _pinned(project: RefProject, tid: str) -> tuple[Span, date]:
             )
         # An SNET at or before the start is no floor (#4635): link from the shown day.
         shown = base if snet is None else max(base, start_at_or_after(snet, cal))
-        if project.status_date is not None and start_at_or_after(project.status_date, cal) > base:
+        if project.status_date is not None and project.status_date > project.start:
             shown = min(shown, last_working_on_or_before(project.status_date, cal))
         link = shown
         if snet is not None and base < shown == start_at_or_after(snet, cal):
@@ -664,7 +666,7 @@ def _pinned(project: RefProject, tid: str) -> tuple[Span, date]:
         start = recorded.actual_start or start_from_finish(finish, n, cal)
         return (start, finish), start
     cap: date | None = None
-    if project.status_date is not None and start_at_or_after(project.status_date, cal) > base:
+    if project.status_date is not None and project.status_date > project.start:
         cap = last_working_on_or_before(project.status_date, cal) + ONE_DAY
     if recorded.actual_start is not None:
         start = recorded.actual_start
@@ -709,15 +711,14 @@ def _needs(
 def _snapped_floors(project: RefProject, tid: str) -> list[date]:
     """The floors that bind ``tid`` beyond the project start and its actual start: the
     data date and an SNET, each the start of a working day on its own calendar. The
-    data date binds only when that day is after the project start's, and so does the
-    SNET of a task with no SF link (#4635)."""
+    data date binds only when it falls after the project start (#4635), and then
+    even when it snaps to the project start's own day (#5184); the SNET of a task
+    with no SF link only when its day is after the project start's (#4635)."""
     cal = project.calendar_of(tid)
     base = start_at_or_after(project.start, cal)
     out = []
-    if project.status_date is not None:
-        data_date = start_at_or_after(project.status_date, cal)
-        if data_date > base:
-            out.append(data_date)
+    if project.status_date is not None and project.status_date > project.start:
+        out.append(start_at_or_after(project.status_date, cal))
     if tid in project.planned_start:
         snet = start_at_or_after(project.planned_start[tid], cal)
         if snet > base or _sf_linked(project, tid):

@@ -3906,9 +3906,57 @@ SNET_HELD_MILESTONE_COMPLETED_WITHOUT_ACTUALS = RefProject(
 )
 
 
+#: #5184: a data date after the project start that snaps to the project start's own
+#: day still floors work. (a) ``A -SF-> B`` on a Tue-Sat project calendar; the
+#: Tuesday data date and the Monday start both snap to Tuesday, and ``B`` was laid
+#: on Fri 02-27..Sat 02-28, before both (the issue's shape puts ``A`` on another
+#: calendar, which the reference refuses for an SF link). (b) A week closed from the Monday
+#: start: a data date on the closed Friday or on Mon 03-09 snaps to 03-09, and
+#: completed ``A`` with no actuals was laid on 03-09..03-11, after it.
+DATA_DATE_ON_THE_START_DAY_CASES: tuple[tuple[str, RefProject], ...] = (
+    (
+        "data_date_on_the_start_day_holds_sf_linked_work",
+        RefProject(
+            start=date(2026, 3, 2),
+            durations={"A": 1, "B": 2},
+            links=(RefLink("A", "B", "SF", 0),),
+            status_date=date(2026, 3, 3),
+            calendar=RefCalendar(working_mask=0b0111110),
+        ),
+    ),
+    *(
+        (
+            f"data_date_on_the_start_day_caps_completed_work_{label}",
+            RefProject(
+                start=date(2026, 3, 2),
+                durations={"A": 3, "B": 1},
+                links=(RefLink("A", "B", "FS", 0),),
+                calendar=RefCalendar(exceptions=((date(2026, 3, 2), date(2026, 3, 6)),)),
+                status_date=status_date,
+                progress={"A": RefProgress(percent_complete=100.0)},
+            ),
+        )
+        for label, status_date in (("closed", date(2026, 3, 6)), ("open", date(2026, 3, 9)))
+    ),
+    (
+        # The #5043 shape: a recorded start and no finish, capped keeping the start.
+        "data_date_on_the_start_day_caps_a_recorded_start",
+        RefProject(
+            start=date(2026, 3, 2),
+            durations={"A": 3, "B": 1},
+            links=(RefLink("A", "B", "FS", 0),),
+            calendar=RefCalendar(exceptions=((date(2026, 3, 2), date(2026, 3, 6)),)),
+            status_date=date(2026, 3, 6),
+            progress={"A": RefProgress(percent_complete=100.0, actual_start=date(2026, 2, 27))},
+        ),
+    ),
+)
+
+
 #: Shapes the seeded draw almost never reaches, held in the corpus by name so
 #: ``wasm:test`` checks Rust on them too: CI has no live Rust runner (#4785).
 NAMED_CORPUS_CASES: tuple[tuple[str, RefProject], ...] = (
+    *DATA_DATE_ON_THE_START_DAY_CASES,
     *FRACTIONAL_PERCENT_CASES,
     *FLOORS_TYING_A_MILESTONE_LINK,
     (
