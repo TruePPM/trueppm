@@ -579,6 +579,9 @@ def program_project_rows(
         if schedule_bands is not None and readable_set <= schedule_bands.keys()
         else _schedule_health_by_project(readable_ids, timezone.localdate())
     )
+    # Same grouped read the program's project list uses, so the row's count and that
+    # list's at-risk sort agree. Absent from the dict means no qualifying task: zero.
+    at_risk_counts = drift_counts_by_project(readable_ids, timezone.localdate())
     latest_updates = {
         u.project_id: u
         for u in StatusUpdate.objects.filter(project_id__in=readable_ids)
@@ -600,6 +603,7 @@ def program_project_rows(
             "commitment_date": None,
             "p80_delta_vs_commitment_days": None,
             "p80_delta_vs_commitment_reason": None,
+            "at_risk_count": None,
             "lead_name": None,
             "latest_update": None,
         }
@@ -624,6 +628,7 @@ def program_project_rows(
                     "commitment_date": facts["commitment_date"],
                     "p80_delta_vs_commitment_days": facts["p80_delta_vs_commitment_days"],
                     "p80_delta_vs_commitment_reason": facts["p80_delta_vs_commitment_reason"],
+                    "at_risk_count": at_risk_counts.get(project.id, (0, 0))[1],
                     "lead_name": (
                         display_name_for(lead.first_name, lead.last_name, lead.username)
                         if lead is not None
@@ -836,11 +841,25 @@ def top_contributing_project(program: Program) -> dict[str, Any] | None:
     )
     if not project_ids:
         return None
+    return worst_project(project_ids, _schedule_health_by_project(project_ids, today))
 
-    bands = _schedule_health_by_project(project_ids, today)
+
+def worst_project(project_ids: list[Any], bands: dict[Any, str]) -> dict[str, Any] | None:
+    """The worst-banded of ``project_ids``, or ``None`` when none has a band.
+
+    The ranking :func:`top_contributing_project` names in the weekly digest, over a
+    project set the caller chose: the rollup passes only the projects its caller is a
+    member of (#4855), because naming a project and its band is a per-project figure
+    and program roles do not grant those (ADR-1324 §4). ``bands`` is the SPI band map
+    already computed for these projects (:func:`_schedule_health_by_project`), so the
+    rollup does not read the bands twice. Two queries: critical counts and names.
+    """
     ranked = [(pid, band) for pid, band in bands.items() if band in _HEALTH_ORDINAL]
+    wanted = {str(pid) for pid in project_ids}
+    ranked = [(pid, band) for pid, band in ranked if str(pid) in wanted]
     if not ranked:
         return None
+    ranked_ids = [pid for pid, _ in ranked]
 
     # Leaf rows only (#4276): a phase's `is_critical` is a rollup of its children
     # (ADR-0024/ADR-0293, `_rollup_one_summary`), not a fact about the phase row
@@ -850,7 +869,7 @@ def top_contributing_project(program: Program) -> dict[str, Any] | None:
     critical_counts = {
         r["project_id"]: r["c"]
         for r in (
-            Task.objects.filter(project_id__in=project_ids, is_deleted=False, is_critical=True)
+            Task.objects.filter(project_id__in=ranked_ids, is_deleted=False, is_critical=True)
             .exclude(status__in=_ACTIVE_EXCLUDE)
             .annotate(_is_phase=task_is_cpm_rollup_expr())
             .filter(_is_phase=False, is_subtask=False)
@@ -858,7 +877,7 @@ def top_contributing_project(program: Program) -> dict[str, Any] | None:
             .annotate(c=Count("id"))
         )
     }
-    names = dict(Project.objects.filter(id__in=project_ids).values_list("id", "name"))
+    names = dict(Project.objects.filter(id__in=ranked_ids).values_list("id", "name"))
 
     # Sort by (health ordinal asc = worst first, critical count desc, name asc).
     ranked.sort(
@@ -870,6 +889,44 @@ def top_contributing_project(program: Program) -> dict[str, Any] | None:
     )
     worst_id, worst_band = ranked[0]
     return {"id": worst_id, "name": names.get(worst_id, ""), "health": worst_band}
+
+
+def next_program_milestone(project_ids: list[Any], today: datetime.date) -> dict[str, Any] | None:
+    """The soonest milestone across ``project_ids`` that is due today or later (#4855).
+
+    The program twin of the project Overview's ``next_milestone``
+    (``ProjectViewSet.overview``) with the same filter, so the program figure is the
+    earliest of the per-project ones a member would see on each project's Overview:
+    a live milestone task whose forecast finish (``early_finish``) is today or later,
+    the earliest first. Ties break by project name, then milestone name, so the answer
+    is stable. ``project_ids`` is the projects the caller is a member of; a milestone
+    on any other project is a per-project figure the caller may not read. One query.
+    """
+    if not project_ids:
+        return None
+    row = (
+        Task.objects.filter(
+            project_id__in=project_ids,
+            is_deleted=False,
+            is_milestone=True,
+            early_finish__gte=today,
+        )
+        .order_by("early_finish", "project__name", "name", "id")
+        .values("id", "name", "early_finish", "project_id", "project__name")
+        .first()
+    )
+    if row is None:
+        return None
+    finish = row["early_finish"]
+    # Never None: the filter above requires early_finish >= today.
+    assert finish is not None
+    return {
+        "id": str(row["id"]),
+        "name": row["name"],
+        "date": finish.isoformat(),
+        "project_id": str(row["project_id"]),
+        "project_name": row["project__name"],
+    }
 
 
 # ---------------------------------------------------------------------------

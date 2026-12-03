@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
+  AtRiskCell,
   Band,
   budgetBurnMissing,
   overAllocatedFigure,
@@ -22,6 +23,7 @@ const row = (id: string, name: string): ProgramRollupRow => ({
   commitment_date: null,
   p80_delta_vs_commitment_days: null,
   p80_delta_vs_commitment_reason: null,
+  at_risk_count: 0,
   lead_name: null,
   latest_update: null,
 });
@@ -267,5 +269,24 @@ describe('percentileNotes (#2408)', () => {
       drivers: null,
       gaps: [],
     });
+  });
+});
+
+describe('AtRiskCell', () => {
+  it('states a positive count', () => {
+    render(<AtRiskCell count={3} />);
+    expect(screen.getByTestId('program-row-at-risk')).toHaveTextContent('3 at risk');
+  });
+
+  it('hides a zero, like the program Projects list chip', () => {
+    render(<AtRiskCell count={0} />);
+    expect(screen.queryByText(/at risk/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('program-row-at-risk')).not.toBeInTheDocument();
+  });
+
+  it('never states a null count as zero; it is labelled unavailable', () => {
+    render(<AtRiskCell count={null} />);
+    expect(screen.queryByText(/at risk/)).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'At-risk count not available' })).toBeInTheDocument();
   });
 });

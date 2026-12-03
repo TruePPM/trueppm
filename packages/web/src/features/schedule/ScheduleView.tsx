@@ -2238,7 +2238,14 @@ export function ScheduleView() {
   // deployment that saves nothing. Going straight to `setMode` keeps this
   // idempotent: pressing "Try it" twice must re-scroll, not toggle back to Read.
   const { setMode: setAuthorMode } = authorMode;
-  const firstAuthorRequest = useRef(demoAuthorRequest);
+  // A "Try it" pressed on the Dashboard navigates here first, so the nonce is already
+  // bumped when this mounts: start one behind it so that press still fires once.
+  const firstAuthorRequest = useRef(
+    useDemoTipsStore.getState().authorHandoff ? demoAuthorRequest - 1 : demoAuthorRequest,
+  );
+  useEffect(() => {
+    useDemoTipsStore.getState().consumeAuthorHandoff();
+  }, []);
   useEffect(() => {
     if (!isDemoReadOnly) return;
     if (demoAuthorRequest === firstAuthorRequest.current) return;

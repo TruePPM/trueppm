@@ -1,4 +1,8 @@
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useDemoTipsStore } from '@/stores/demoTipsStore';
+import { useProject } from '@/hooks/useProject';
+import { useProjectId } from '@/hooks/useProjectId';
+import { useProgramProjects } from '@/hooks/useProgramProjects';
 import { STEP_TWO_TEXT, stepOneText } from './demoTips';
 
 /**
@@ -31,6 +35,27 @@ export function DemoTipsHint() {
   const requestAuthor = useDemoTipsStore((s) => s.requestAuthor);
   const dismiss = useDemoTipsStore((s) => s.dismiss);
   const restore = useDemoTipsStore((s) => s.restore);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const projectId = useProjectId();
+  const { data: project } = useProject(projectId);
+  const { data: siblings } = useProgramProjects(project?.program_detail?.id);
+  // The demo lands on the Dashboard (#4505), where there is no bar to drag. "Try it"
+  // therefore takes the visitor to the Schedule first, flagging the hand-off so the
+  // Schedule that mounts still enters Author and scrolls to the target. On the
+  // Schedule it is the unchanged in-place request. The drag itself stays the real one.
+  const onSchedule = /\/projects\/[^/]+\/schedule(\/|$)/.test(pathname);
+  const tryIt = () => {
+    if (onSchedule || !projectId) {
+      requestAuthor();
+      return;
+    }
+    requestAuthor({ handoff: true });
+    void navigate(`/projects/${projectId}/schedule`);
+  };
+  // The second suggested stop: the sibling that owns the sprint story. Looked up by
+  // name (the seed's one fixture coupling) and withdrawn when absent — never a dead link.
+  const sprintsTarget = (siblings ?? []).find((p) => p.name === 'Platform Core');
 
   if (state === 'dismissed') {
     return (
@@ -73,7 +98,7 @@ export function DemoTipsHint() {
       {isStepOne ? (
         <button
           type="button"
-          onClick={requestAuthor}
+          onClick={tryIt}
           data-testid="demo-tips-try"
           className="flex h-11 flex-shrink-0 items-center rounded-control border
             border-brand-primary/40 px-3 font-semibold lg:h-7
@@ -82,6 +107,17 @@ export function DemoTipsHint() {
         >
           Try it
         </button>
+      ) : sprintsTarget ? (
+        <Link
+          to={`/projects/${sprintsTarget.id}/sprints`}
+          data-testid="demo-tips-sprints"
+          className="flex h-11 flex-shrink-0 items-center whitespace-nowrap rounded-control border
+            border-brand-primary/40 px-3 font-semibold lg:h-7
+            hover:bg-brand-primary/10 focus-visible:outline-none focus-visible:ring-2
+            focus-visible:ring-brand-primary"
+        >
+          Platform Core sprints
+        </Link>
       ) : null}
       <button
         type="button"

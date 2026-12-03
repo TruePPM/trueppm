@@ -150,6 +150,7 @@ def test_rows_carry_forecast_delta_and_latest_update_sorted_by_slip(
     assert first["commitment_date"] == "2027-01-04"
     assert first["p80_delta_vs_commitment_days"] > 0
     assert first["lead_name"]
+    assert first["at_risk_count"] == 0
     update = first["latest_update"]
     assert update["seq"] == 2
     assert update["rag"] == "red"
@@ -184,6 +185,7 @@ def test_rows_for_projects_the_caller_cannot_read_carry_only_the_name(
             "commitment_date": None,
             "p80_delta_vs_commitment_days": None,
             "p80_delta_vs_commitment_reason": None,
+            "at_risk_count": None,
             "lead_name": None,
             "latest_update": None,
         }
@@ -325,3 +327,19 @@ def test_rows_for_a_caller_without_baselines_read_are_in_stable_name_order(
         rows = _get(pm, program)["projects"]
 
     assert [r["name"] for r in rows] == ["Alpha", "Zulu"]
+
+
+@pytest.mark.django_db
+def test_row_at_risk_count_counts_incomplete_leaf_tasks_with_float_of_five_or_less(
+    pm: Any, program: Program, calendar: Calendar
+) -> None:
+    tight = _project(program, calendar, "Tight", pm)
+    slack = _project(program, calendar, "Slack", pm)
+    for name, float_days in (("a", 0), ("b", 5), ("c", 6)):
+        Task.objects.create(project=tight, name=name, duration=1, total_float=float_days)
+    Task.objects.create(project=slack, name="d", duration=1, total_float=20)
+
+    by_name = {r["name"]: r for r in _get(pm, program)["projects"]}
+
+    assert by_name["Tight"]["at_risk_count"] == 2
+    assert by_name["Slack"]["at_risk_count"] == 0

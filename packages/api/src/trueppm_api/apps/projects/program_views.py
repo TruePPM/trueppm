@@ -897,6 +897,9 @@ class ProgramViewSet(
                 "definitions.program_health",
                 "summary.projects_on_track",
                 "definitions.projects_on_track",
+                # Chosen by the SPI-proxy band, so the choice itself is baseline-derived.
+                "critical_project",
+                "definitions.critical_project",
                 *(f"projects[].{key}" for key in _BASELINE_ROLLUP_ROW_FIELDS),
             ),
         },
@@ -3470,9 +3473,11 @@ class ProgramViewSet(
         from trueppm_api.apps.projects.metric_provenance import METRIC_DEFINITIONS
         from trueppm_api.apps.projects.program_rollup import (
             compute_program_rollup,
+            next_program_milestone,
             p80_completion_entry,
             program_project_rows,
             program_summary,
+            worst_project,
         )
 
         program = self.get_object()
@@ -3533,16 +3538,32 @@ class ProgramViewSet(
         )
         # Counts only over the projects the caller can open: a count that included a
         # redacted project would disclose its band or risk total by subtraction.
-        payload["summary"] = program_summary(
-            [row["id"] for row in payload["projects"] if row["accessible"]], schedule_bands
+        member_of = [row["id"] for row in payload["projects"] if row["accessible"]]
+        payload["summary"] = program_summary(member_of, schedule_bands)
+        # The no-KPI overview's computed facts (#4855): which project is worst placed
+        # and which milestone comes next. Same floor as the summary: naming a project
+        # with its band, or a milestone with its date, is a per-project figure, so only
+        # projects the caller is a member of are candidates.
+        worst = worst_project(member_of, schedule_bands)
+        payload["critical_project"] = (
+            None
+            if worst is None
+            else {"id": str(worst["id"]), "name": worst["name"], "health": worst["health"]}
         )
+        payload["next_milestone"] = next_program_milestone(member_of, timezone.localdate())
         # The lead P80 and the rows are defined whether or not the KPI is enabled.
         payload["definitions"]["p80_completion"] = METRIC_DEFINITIONS["rollup.p80_completion"]
         # The range beside it (#2408): the lead figure carries P50 and P95 too.
         for key in ("p50_completion", "p95_completion"):
             payload["definitions"][key] = METRIC_DEFINITIONS[f"rollup.{key}"]
         payload["definitions"]["projects"] = METRIC_DEFINITIONS["rollup.project_row"]
-        for key in ("projects_on_track", "open_risk_count", "cross_project_link_count"):
+        for key in (
+            "projects_on_track",
+            "open_risk_count",
+            "cross_project_link_count",
+            "critical_project",
+            "next_milestone",
+        ):
             payload["definitions"][key] = METRIC_DEFINITIONS[f"rollup.{key}"]
         # Capability scope (#5118): this Schedule-area rollup embeds other areas' figures.
         apply_agent_strips(payload, request, self.agent_strips["rollup"])

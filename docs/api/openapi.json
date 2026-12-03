@@ -81704,6 +81704,26 @@
                         ],
                         "readOnly": true,
                         "description": "The overview's supporting tiles: counts over the projects of this program the caller is a member of, served whether or not the matching KPI is enabled (#4799)."
+                    },
+                    "critical_project": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProgramRollupCriticalProject"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The project in this program, of those you are a member of, with the worst schedule health band (critical, then at risk, then on track), ties broken by more incomplete critical-path leaf tasks, then by name. Null when none of them has a band yet. It is named even when its band is on track. Served whether or not any KPI is enabled. Absent for an agent that may not read Baselines, since the band it is chosen by is baseline-derived."
+                    },
+                    "next_milestone": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProgramRollupNextMilestone"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The soonest milestone whose forecast finish is today or later, across the projects in this program that you are a member of: the earliest of the next milestones those projects' Overviews show. Null when none has one. Served whether or not any KPI is enabled."
                     }
                 },
                 "required": [
@@ -81712,6 +81732,7 @@
                     "definitions",
                     "forecast",
                     "kpis",
+                    "next_milestone",
                     "policy_available",
                     "policy_unavailable_reason",
                     "program_health",
@@ -81749,6 +81770,35 @@
                     "aggregation_policy",
                     "enabled_kpis",
                     "unavailable_kpis"
+                ]
+            },
+            "ProgramRollupCriticalProject": {
+                "type": "object",
+                "description": "The rollup's ``critical_project`` (#4855): the worst-placed project the caller is on.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "health": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HealthBandEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "The project's schedule health band (the SPI proxy).\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical"
+                    }
+                },
+                "required": [
+                    "health",
+                    "id",
+                    "name"
                 ]
             },
             "ProgramRollupDefinitions": {
@@ -81839,6 +81889,16 @@
                         "type": "string",
                         "readOnly": true,
                         "description": "Accepted dependencies, counted once per link, whose predecessor and successor sit in two different projects of this program that you are a member of. Pending proposals and links that leave the program are not counted."
+                    },
+                    "critical_project": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The project in this program, of those you are a member of, with the worst schedule health band (critical, then at risk, then on track), ties broken by more incomplete critical-path leaf tasks, then by name. Null when none of them has a band yet. It is named even when its band is on track."
+                    },
+                    "next_milestone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The soonest milestone whose forecast finish is today or later, across the projects in this program that you are a member of: the earliest of the next milestones those projects' Overviews show. Null when none has one."
                     }
                 },
                 "required": [
@@ -81997,6 +82057,43 @@
                     "seq"
                 ]
             },
+            "ProgramRollupNextMilestone": {
+                "type": "object",
+                "description": "The rollup's ``next_milestone`` (#4855): the soonest milestone due today or later.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "description": "The milestone's forecast finish (early_finish)."
+                    },
+                    "project_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "project_name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "date",
+                    "id",
+                    "name",
+                    "project_id",
+                    "project_name"
+                ]
+            },
             "ProgramRollupPercentile": {
                 "type": "object",
                 "description": "One program forecast percentile (#2408): the latest of it across the projects' runs.\n\nNot a joint probability (ADR-0088 amendment 2026-11-27): each project's percentile\nis its own marginal, and the latest of them is a lower bound on the program's.",
@@ -82145,6 +82242,12 @@
                             }
                         ]
                     },
+                    "at_risk_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late (negative float). Null when the caller is not a member of the project."
+                    },
                     "lead_name": {
                         "type": "string",
                         "readOnly": true,
@@ -82162,6 +82265,7 @@
                 },
                 "required": [
                     "accessible",
+                    "at_risk_count",
                     "commitment_date",
                     "forecast_as_of",
                     "id",

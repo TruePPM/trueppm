@@ -30,6 +30,14 @@ interface DemoTipsStore {
   /** Bumped by "Try it". The Schedule reacts; it is not a mode. */
   authorRequest: number;
   /**
+   * "Try it" was pressed off the Schedule (the demo now lands on the Dashboard), so
+   * the press navigates first and the Schedule that mounts must still honor it.
+   * Consumed once by `consumeAuthorHandoff`; without it the mounting Schedule would
+   * read the already-bumped nonce as its baseline and ignore the click.
+   */
+  authorHandoff: boolean;
+  consumeAuthorHandoff: () => boolean;
+  /**
    * The task the hint names — published by the Schedule, read by the bar.
    *
    * The bar cannot derive it: it has no task list. The Schedule picks the one
@@ -38,7 +46,7 @@ interface DemoTipsStore {
    */
   target: { id: string; name: string } | null;
   setTarget: (target: { id: string; name: string } | null) => void;
-  requestAuthor: () => void;
+  requestAuthor: (opts?: { handoff?: boolean }) => void;
   /** A real drag landed — advance step 1 → step 2. Idempotent afterwards. */
   advanceAfterDrag: () => void;
   dismiss: () => void;
@@ -52,6 +60,12 @@ export const useDemoTipsStore = create<DemoTipsStore>()((set, get) => ({
   // that was never shown.
   state: visibleState(readDemoTips()),
   authorRequest: 0,
+  authorHandoff: false,
+  consumeAuthorHandoff: () => {
+    const pending = get().authorHandoff;
+    if (pending) set({ authorHandoff: false });
+    return pending;
+  },
   target: null,
   setTarget: (target) => {
     // Guard the write so a Schedule re-render with an equal target does not
@@ -60,7 +74,11 @@ export const useDemoTipsStore = create<DemoTipsStore>()((set, get) => ({
     if (current?.id === target?.id && current?.name === target?.name) return;
     set({ target });
   },
-  requestAuthor: () => set((s) => ({ authorRequest: s.authorRequest + 1 })),
+  requestAuthor: (opts) =>
+    set((s) => ({
+      authorRequest: s.authorRequest + 1,
+      authorHandoff: opts?.handoff === true,
+    })),
   advanceAfterDrag: () => {
     if (get().state !== 'step1') return;
     writeDemoTips('step2');
