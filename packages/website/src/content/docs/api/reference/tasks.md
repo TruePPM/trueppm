@@ -268,6 +268,11 @@ The what-if verdict ships in 0.5. Its two modes are throttled separately; see th
 `schedule_whatif_evaluate` and `schedule_whatif_recompute` scopes in
 [Rate limiting](/api/reference/#rate-limiting) and the task ceiling in
 [Limits](/administration/configuration/limits/).
+
+People load is read over at most 26 weeks, starting at the Monday of the earliest
+date the moves touch. A move that reaches past that horizon is checked only in part,
+so the verdict lists `people_load_unchecked` among its `review_reasons` and asks for
+review rather than applying on release.
 :::
 
 ## Task relations

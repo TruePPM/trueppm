@@ -137,7 +137,13 @@ class WhatIfVerdictSerializer(serializers.Serializer[dict[str, Any]]):
         help_text="`apply`: the drop commits on release, with Undo. `review`: Confirm first.",
     )
     review_reasons = serializers.ListField(
-        child=serializers.ChoiceField(choices=list(whatif.REVIEW_REASONS))
+        child=serializers.ChoiceField(choices=list(whatif.REVIEW_REASONS)),
+        help_text=(
+            "Why the drop needs review; empty means it applies on release. "
+            "`people_load_unchecked`: some load was not checked, because the caller "
+            "sees a count over this project's bookings only, or because the moves "
+            "reach past the 26-week people-load horizon."
+        ),
     )
     people_load = WhatIfPeopleLoadSerializer()
     sprint_commitment = WhatIfCommitmentSerializer()

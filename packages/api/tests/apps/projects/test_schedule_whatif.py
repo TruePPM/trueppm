@@ -43,6 +43,7 @@ from trueppm_api.apps.projects.models import (
     SprintState,
     Task,
 )
+from trueppm_api.apps.projects.schedule_whatif import cache_version as whatif_cache_version
 from trueppm_api.apps.projects.utilization import aggregate_utilization_weekly
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
@@ -211,6 +212,41 @@ class TestPeopleLoad:
         assert {i["week"]: i["load_pct"] for i in load["items"]}[NEXT_MONDAY.isoformat()] == 50
         assert load["over_allocated_count"] == 0
 
+    def test_a_move_past_the_horizon_is_flagged_unchecked(
+        self, client: APIClient, viewer: Any, cal: Calendar
+    ) -> None:
+        """Weeks beyond the 26-week horizon are not read, so the verdict cannot be apply."""
+        project = _project(cal, viewer)
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+        far = MONDAY + timedelta(weeks=30)
+        busy = _task(project, far, far + timedelta(days=4))
+        TaskResource.objects.create(task=busy, resource=alice, units="1.0")
+        moved = _task(project, MONDAY, MONDAY + timedelta(days=4))
+        TaskResource.objects.create(task=moved, resource=alice, units="1.0")
+
+        verdict = _post(client, project, [_move(moved, far, far + timedelta(days=4))]).json()[
+            "verdict"
+        ]
+
+        assert verdict["people_load"]["visibility"] == "full"
+        assert verdict["commit_mode"] == "review"
+        assert "people_load_unchecked" in verdict["review_reasons"]
+
+    def test_a_move_inside_the_horizon_is_not_flagged(
+        self, client: APIClient, viewer: Any, cal: Calendar
+    ) -> None:
+        project = _project(cal, viewer)
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+        moved = _task(project, MONDAY, MONDAY + timedelta(days=4))
+        TaskResource.objects.create(task=moved, resource=alice, units="0.5")
+        near = MONDAY + timedelta(weeks=24)
+
+        verdict = _post(client, project, [_move(moved, near, near + timedelta(days=4))]).json()[
+            "verdict"
+        ]
+
+        assert "people_load_unchecked" not in verdict["review_reasons"]
+
     def test_count_only_without_the_capacity_signal(
         self, client: APIClient, viewer: Any, cal: Calendar
     ) -> None:
@@ -234,6 +270,81 @@ class TestPeopleLoad:
         }
         assert verdict["commit_mode"] == "review"
         assert "people_load_unchecked" in verdict["review_reasons"]
+
+
+@pytest.mark.django_db
+class TestCachePerCaller:
+    def test_a_second_caller_never_receives_the_firsts_per_person_rows(
+        self, client: APIClient, viewer: Any, cal: Calendar
+    ) -> None:
+        """Same moves, same schedule version: the cache must still not cross callers."""
+        project = _project(cal, viewer)  # viewer: Scheduler, inside the capacity audience
+        outsider = User.objects.create_user(username="admin", password="pw")
+        ProjectMembership.objects.create(project=project, user=outsider, role=Role.ADMIN)
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+        moved = _task(project, MONDAY, MONDAY + timedelta(days=4))
+        TaskResource.objects.create(task=moved, resource=alice, units="1.0")
+        moves = [_move(moved, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))]
+
+        first = _post(client, project, moves).json()["verdict"]["people_load"]
+        other = APIClient()
+        other.force_authenticate(user=outsider)
+        second = _post(other, project, moves).json()["verdict"]["people_load"]
+
+        assert first["visibility"] == "full"
+        assert first["items"]
+        assert second["visibility"] == "count_only"
+        assert second["items"] == []
+
+    def test_a_demoted_caller_is_not_served_the_cached_full_verdict(
+        self, client: APIClient, viewer: Any, cal: Calendar
+    ) -> None:
+        """Losing the role inside the cache lifetime loses the per-person rows at once."""
+        project = _project(cal, viewer)
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+        moved = _task(project, MONDAY, MONDAY + timedelta(days=4))
+        TaskResource.objects.create(task=moved, resource=alice, units="1.0")
+        moves = [_move(moved, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))]
+        assert _post(client, project, moves).json()["verdict"]["people_load"]["items"]
+
+        ProjectMembership.objects.filter(project=project, user=viewer).update(role=Role.MEMBER)
+        load = _post(client, project, moves).json()["verdict"]["people_load"]
+
+        assert load["visibility"] == "count_only"
+        assert load["items"] == []
+
+    def test_a_booking_change_is_seen_inside_the_cache_lifetime(
+        self, client: APIClient, viewer: Any, cal: Calendar
+    ) -> None:
+        project = _project(cal, viewer)
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+        moved = _task(project, MONDAY, MONDAY + timedelta(days=4))
+        booking = TaskResource.objects.create(task=moved, resource=alice, units="0.5")
+        moves = [_move(moved, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))]
+        before = _post(client, project, moves).json()["verdict"]["people_load"]["items"]
+
+        TaskResource.objects.filter(pk=booking.pk).update(units="1.5")
+        after = _post(client, project, moves).json()["verdict"]
+
+        week = NEXT_MONDAY.isoformat()
+        assert {i["week"]: i["load_pct"] for i in before}[week] == 50
+        assert {i["week"]: i["load_pct"] for i in after["people_load"]["items"]}[week] == 150
+        assert "over_allocation" in after["review_reasons"]
+
+    def test_a_sprint_date_change_is_seen_inside_the_cache_lifetime(
+        self, client: APIClient, viewer: Any, cal: Calendar
+    ) -> None:
+        project = _project(cal, viewer)
+        moved = _task(project, MONDAY, MONDAY + timedelta(days=4))
+        moves = [_move(moved, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))]
+        _post(client, project, moves)
+        version_before = whatif_cache_version(project)
+
+        Sprint.objects.create(
+            project=project, name="S1", start_date=MONDAY, finish_date=MONDAY + timedelta(days=4)
+        )
+
+        assert whatif_cache_version(project) != version_before
 
 
 @pytest.mark.django_db

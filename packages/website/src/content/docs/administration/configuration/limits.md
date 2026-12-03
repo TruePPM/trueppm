@@ -39,8 +39,8 @@ it:
 | `TRUEPPM_THROTTLE_USER_RATE` | `1000/min` | Authenticated requests, bucketed per account |
 | `TRUEPPM_THROTTLE_READYZ_RATE` | `2000/min` | The readiness probe (`/api/v1/readyz`) only, bucketed per client IP — see below |
 | `TRUEPPM_THROTTLE_SCHEMA_RATE` | `30/min` | The OpenAPI schema route (`/api/schema/`) only, unauthenticated callers only, bucketed per client IP (ships in 0.5) |
-| `TRUEPPM_THROTTLE_SCHEDULE_WHATIF_EVALUATE_RATE` | `120/min` | The schedule what-if verdict in `evaluate` mode (`POST /api/v1/projects/{id}/schedule/whatif/`), per account. It runs no critical-path pass and is what the Schedule canvas calls while a drag is held, so it is burst-friendly (ships in 0.5) |
-| `TRUEPPM_THROTTLE_SCHEDULE_WHATIF_RECOMPUTE_RATE` | `10/min` | The same endpoint in `recompute` mode, per account. It runs two critical-path passes per call for API and MCP clients that have no local engine. A separate bucket from `evaluate`, so a script's recompute loop never starves the canvas (ships in 0.5) |
+| `TRUEPPM_THROTTLE_SCHEDULE_WHATIF_EVALUATE_RATE` | `120/min` | The schedule what-if verdict in `evaluate` mode (`POST /api/v1/projects/{id}/schedule/whatif/`), per account. It runs no critical-path pass and is what the Schedule canvas calls while a drag is held, so it is burst-friendly (ships in 0.5). An API token (the MCP server's credential) is also held to the stacked `TRUEPPM_THROTTLE_MCP_READ_COMPUTE_RATE` bucket (`12/min` by default), so a token's effective `evaluate` limit is 12/min unless you raise that one too; the 120/min is what a signed-in user's canvas gets |
+| `TRUEPPM_THROTTLE_SCHEDULE_WHATIF_RECOMPUTE_RATE` | `10/min` | The same endpoint in `recompute` mode, per account. It runs two critical-path passes per call for API and MCP clients that have no local engine. A separate bucket from `evaluate`, so a script's recompute loop never starves the canvas (ships in 0.5). An API token's calls also count against the stacked `TRUEPPM_THROTTLE_MCP_READ_COMPUTE_RATE` bucket (`12/min` by default), which it shares with the other compute-heavy reads, so on `recompute` alone the 10/min still binds first |
 
 Both use Django REST Framework's `<count>/<period>` syntax, where `period` is
 `sec`, `min`, `hour`, or `day` (for example `120/min` or `5000/hour`).
@@ -153,7 +153,8 @@ throttles apply:
 | `TRUEPPM_THROTTLE_MCP_READ_RATE` | `120/min` | API token | Every MCP-readable endpoint |
 | `TRUEPPM_THROTTLE_MCP_READ_COMPUTE_RATE` | `12/min` | API token | The compute-heavy reads only |
 
-The **compute-heavy** reads — what-if, latest Monte Carlo, forecast,
+The **compute-heavy** reads — the Monte Carlo what-if, the schedule what-if
+verdict (both modes; ships in 0.5), latest Monte Carlo, forecast,
 sprint-forecast, the schedule derivation (the "why" behind a computed date), and
 the merged program schedule — each run a CPM or Monte Carlo pass per call, so
 they stack the tighter `mcp_read_compute` bucket **on top of** the baseline `mcp_read` one.

@@ -206,8 +206,8 @@ return `429` with the same `Retry-After` envelope shown above.
 | `external_sync` | 20/min | Manual external-connection pull trigger |
 | `monte_carlo` | 10/min | Monte Carlo run (`POST .../monte-carlo/`; synchronous through 0.4, queued on a worker from 0.5) |
 | `monte_carlo_whatif` | 6/min | Monte Carlo what-if (two CPM + two MC passes per call) |
-| `schedule_whatif_evaluate` | 120/min (`TRUEPPM_THROTTLE_SCHEDULE_WHATIF_EVALUATE_RATE`) | Schedule what-if verdict, `evaluate` mode (no CPM pass; the canvas calls it while a drag is held). Ships in 0.5 |
-| `schedule_whatif_recompute` | 10/min (`TRUEPPM_THROTTLE_SCHEDULE_WHATIF_RECOMPUTE_RATE`) | Schedule what-if verdict, `recompute` mode (two CPM passes per call; refused above `TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS`, default 800 tasks). Ships in 0.5 |
+| `schedule_whatif_evaluate` | 120/min (`TRUEPPM_THROTTLE_SCHEDULE_WHATIF_EVALUATE_RATE`) | Schedule what-if verdict, `evaluate` mode (no CPM pass; the canvas calls it while a drag is held). Ships in 0.5. Per account; an API token also stacks `mcp_read_compute` (12/min), so a token's effective `evaluate` limit is 12/min |
+| `schedule_whatif_recompute` | 10/min (`TRUEPPM_THROTTLE_SCHEDULE_WHATIF_RECOMPUTE_RATE`) | Schedule what-if verdict, `recompute` mode (two CPM passes per call; refused above `TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS`, default 800 tasks). Ships in 0.5. Per account; an API token's calls also count against `mcp_read_compute` (12/min, shared with the other compute-heavy reads) |
 | `cpm_on_read` | 60/min (`TRUEPPM_THROTTLE_CPM_ON_READ_RATE`) | Schedule derivation read (a full CPM pass per call) |
 | `program_schedule` | 60/min (`TRUEPPM_THROTTLE_PROGRAM_SCHEDULE_RATE`) | Merged program schedule read (one CPM pass over every member project per call) |
 | `burn` | 60/min (`TRUEPPM_THROTTLE_BURN_RATE`) | Burn chart + flow metrics reads (shared bucket — both replay `HistoricalTask`) |
@@ -216,7 +216,7 @@ return `429` with the same `Retry-After` envelope shown above.
 | `seed_validate` | 20/min (`TRUEPPM_THROTTLE_SEED_VALIDATE_RATE`) | Seed import dry run |
 | `sample_download` | 60/min (`TRUEPPM_THROTTLE_SAMPLE_DOWNLOAD_RATE`) | Bundled-fixture file download |
 | `mcp_read` | 120/min (`TRUEPPM_THROTTLE_MCP_READ_RATE`) | Per-token baseline on any MCP-readable view |
-| `mcp_read_compute` | 12/min (`TRUEPPM_THROTTLE_MCP_READ_COMPUTE_RATE`) | Stacks on `mcp_read` for the compute-heavy MCP reads (what-if, latest Monte Carlo, forecasts, schedule derivation, program schedule) |
+| `mcp_read_compute` | 12/min (`TRUEPPM_THROTTLE_MCP_READ_COMPUTE_RATE`) | Stacks on `mcp_read` for the compute-heavy MCP reads (what-if, the schedule what-if verdict in both modes, latest Monte Carlo, forecasts, schedule derivation, program schedule) |
 | `share_mint` | 20/min (`TRUEPPM_THROTTLE_SHARE_MINT_RATE`) | Minting a public board/schedule share link |
 | `share_access` | 60/min (`TRUEPPM_THROTTLE_SHARE_ACCESS_RATE`) | Resolving a public share link |
 | `status_update_post` | 20/min (`TRUEPPM_THROTTLE_STATUS_UPDATE_POST_RATE`) | Posting a project status update, per account |

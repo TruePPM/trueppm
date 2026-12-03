@@ -164,6 +164,7 @@ def people_load(
         "over_allocated_count": 0,
         "items": [],
         "_people_checked": bool(resource_ids),
+        "_horizon_truncated": False,
     }
     if not resource_ids:
         return empty
@@ -176,7 +177,8 @@ def people_load(
             days += [current_start, task.early_finish]
     first = _monday(min(days))
     last = _sunday_after(max(days))
-    weeks = min((last.toordinal() - first.toordinal() + 1) // 7, PEOPLE_LOAD_MAX_WEEKS)
+    span_weeks = (last.toordinal() - first.toordinal() + 1) // 7
+    weeks = min(span_weeks, PEOPLE_LOAD_MAX_WEEKS)
     payload = compute_people_load(
         scope,
         first,
@@ -186,6 +188,9 @@ def people_load(
     )
     people = payload["people"]
     over = sum(1 for p in people if p["overallocated"])
+    # Weeks past the horizon were not read, so a move reaching them is checked only
+    # in part; ``classify`` says so rather than letting ``apply`` imply a full check.
+    empty = {**empty, "_horizon_truncated": span_weeks > PEOPLE_LOAD_MAX_WEEKS}
     if visibility != "full":
         return {**empty, "over_allocated_count": over}
     items = [
@@ -416,23 +421,26 @@ def classify(
         reasons.append(OVER_ALLOCATION)
     if commitment["slips"]:
         reasons.append(COMMITMENT_SLIP)
-    if load["visibility"] != "full" and load["_people_checked"]:
-        # The count covers this project's bookings only, so a person's load
-        # elsewhere was not checked.
+    if load["_people_checked"] and (load["visibility"] != "full" or load.get("_horizon_truncated")):
+        # Count-only covers this project's bookings alone, so a person's load
+        # elsewhere was not checked; and weeks past the 26-week horizon were not
+        # read at all.
         reasons.append(PEOPLE_LOAD_UNCHECKED)
     return ("review" if reasons else "apply"), reasons
 
 
-def cache_key(request: Any, project: Any, mode: str, moves: Sequence[Move]) -> str:
-    """``(project schedule version, caller, mode, sorted moves hash)``.
+def cache_version(project: Any) -> str:
+    """The project inputs a verdict reads, as one comparable string.
 
-    Keyed per caller rather than per visibility class: the people-load scope is the
-    caller's own project set and the accept authority is theirs, so two callers in
-    one class can still differ. The schedule version is the task and dependency
-    write high-water marks; bookings on other projects can change underneath, which
-    the 60 s lifetime bounds.
+    Task and dependency write high-water marks (the CPM network and the moved tasks'
+    spans), sprint high-water mark (the slip test reads sprint dates and state), and a
+    digest of this project's bookings: ``TaskResource`` carries no version column, and
+    a units change keeps the row count, so the rows themselves are hashed. Bookings on
+    the caller's other projects are not covered; the 60 s lifetime bounds those.
     """
-    from .models import Dependency, Task
+    from trueppm_api.apps.resources.models import TaskResource
+
+    from .models import Dependency, Sprint, Task
 
     task_mark = Task.objects.filter(project=project).aggregate(
         m=Max("server_version"), n=Count("id")
@@ -440,13 +448,52 @@ def cache_key(request: Any, project: Any, mode: str, moves: Sequence[Move]) -> s
     dep_mark = Dependency.objects.filter(predecessor__project=project).aggregate(
         m=Max("server_version"), n=Count("id")
     )
-    body = json.dumps(sorted((m.task_id, m.start.isoformat(), m.finish.isoformat()) for m in moves))
-    digest = hashlib.sha256(body.encode()).hexdigest()
+    sprint_mark = Sprint.objects.filter(project=project).aggregate(
+        m=Max("server_version"), n=Count("id")
+    )
+    bookings = TaskResource.objects.filter(task__project=project).order_by("id")
+    booking_digest = hashlib.sha256(
+        json.dumps(
+            [
+                [str(i), str(r), str(u)]
+                for i, r, u in bookings.values_list("id", "resource_id", "units")
+            ]
+        ).encode()
+    ).hexdigest()[:16]
+    return (
+        f"{task_mark['m']}.{task_mark['n']}.{dep_mark['m']}.{dep_mark['n']}"
+        f".{sprint_mark['m']}.{sprint_mark['n']}.{booking_digest}"
+    )
+
+
+def cache_key(request: Any, project: Any, mode: str, moves: Sequence[Move]) -> str:
+    """``(project inputs version, caller, caller's access, mode, sorted moves hash)``.
+
+    Keyed per caller rather than per visibility class: the people-load scope is the
+    caller's own project set and the accept authority is theirs, so two callers in
+    one class can still differ. The caller's role here and their resolved people-load
+    visibility and scope are in the key too, so a demotion or a revoked ``capacity``
+    signal takes effect on the next call rather than after the 60 s lifetime: a
+    caller who lost access is never served a cached ``full`` verdict.
+    """
+    from trueppm_api.apps.access.models import ProjectMembership
+
     from .services import _is_token_request
 
+    body = json.dumps(sorted((m.task_id, m.start.isoformat(), m.finish.isoformat()) for m in moves))
+    digest = hashlib.sha256(body.encode()).hexdigest()
     who = f"{request.user.pk}:{'t' if _is_token_request(request) else 's'}"
-    version = f"{task_mark['m']}.{task_mark['n']}.{dep_mark['m']}.{dep_mark['n']}"
-    return f"schedule-whatif:v1:{project.pk}:{version}:{who}:{mode}:{digest}"
+    role = (
+        ProjectMembership.objects.filter(
+            project=project, user_id=cast("int", request.user.pk), is_deleted=False
+        )
+        .values_list("role", flat=True)
+        .first()
+    )
+    visibility, scope = _load_scope(request, project)
+    access = hashlib.sha256(f"{role}:{visibility}:{','.join(scope)}".encode()).hexdigest()[:16]
+    version = cache_version(project)
+    return f"schedule-whatif:v2:{project.pk}:{version}:{who}:{access}:{mode}:{digest}"
 
 
 def compute_verdict(
