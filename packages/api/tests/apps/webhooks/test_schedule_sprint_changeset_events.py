@@ -1031,3 +1031,76 @@ def test_dead_letter_list_filters_by_status(committed: Project, owner: Any) -> N
     assert resp.status_code == 200
     assert [r["id"] for r in resp.json()["results"]] == [str(failed.pk)]
     assert c.get(base, {"status": "bogus"}).status_code == 400
+
+
+# --- #5251: the outbox row is written in the write transaction -----------------
+
+
+def _subscribe(project: Project, owner: Any, *events: str) -> Webhook:
+    return Webhook.objects.create(
+        project=project,
+        url="https://example.com/hook",
+        secret="s" * 40,
+        events=list(events),
+        created_by=owner,
+    )
+
+
+@pytest.mark.django_db
+def test_scope_change_requested_row_exists_without_the_on_commit_callback(
+    committed: Project, owner: Any, django_capture_on_commit_callbacks: Any
+) -> None:
+    sprint = Sprint.objects.create(
+        project=committed,
+        name="S1",
+        start_date=date(2026, 3, 2),
+        finish_date=date(2026, 3, 13),
+        state=SprintState.ACTIVE,
+    )
+    task = Task.objects.filter(project=committed).first()
+    assert task is not None
+    _subscribe(committed, owner, "sprint.scope_change_requested")
+    with (
+        patch("trueppm_api.apps.webhooks.tasks.deliver_webhook") as deliver,
+        django_capture_on_commit_callbacks(execute=False),
+    ):
+        record_sprint_scope_change(task, sprint, owner)
+    assert WebhookDelivery.objects.filter(event_type="sprint.scope_change_requested").count() == 1
+    deliver.delay.assert_not_called()  # the wake-up never ran; the row is still there
+
+
+@pytest.mark.django_db
+def test_scope_changed_row_exists_without_the_on_commit_callback(
+    committed: Project,
+    owner: Any,
+    active_sprint: Sprint,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    task = Task.objects.filter(project=committed).first()
+    assert task is not None
+    _subscribe(committed, owner, "sprint.scope_changed")
+    with django_capture_on_commit_callbacks(execute=False):
+        _slip(task, active_sprint, owner, status="accepted", reason="Vendor late")
+    assert WebhookDelivery.objects.filter(event_type="sprint.scope_changed").count() == 1
+
+
+@pytest.mark.django_db
+def test_change_undone_row_exists_without_the_on_commit_callback(
+    committed: Project, owner: Any, django_capture_on_commit_callbacks: Any
+) -> None:
+    from types import SimpleNamespace
+
+    from trueppm_api.apps.projects.structural_operation_services import _announce_undone
+
+    _subscribe(committed, owner, "schedule.change_undone")
+    op = SimpleNamespace(
+        project_id=committed.pk,
+        pk=uuid.uuid4(),
+        kind="indent",
+        undone_by_id=owner.pk,
+        applied_by_id=owner.pk,
+        undone_at=None,
+    )
+    with django_capture_on_commit_callbacks(execute=False):
+        _announce_undone(op, {"tasks": 1})  # type: ignore[arg-type]
+    assert WebhookDelivery.objects.filter(event_type="schedule.change_undone").count() == 1

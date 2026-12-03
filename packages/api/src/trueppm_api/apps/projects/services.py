@@ -4086,13 +4086,13 @@ def _notify_scope_change_requested(row: Any) -> None:
 
 
 def _on_commit_scope_webhook(row: Any, event_type: str, *, source: str = "api") -> None:
-    """Send ``sprint.scope_changed`` / ``sprint.scope_change_requested`` after commit.
+    """Record ``sprint.scope_changed`` / ``sprint.scope_change_requested`` durably.
 
-    The payload is built now, inside the write transaction, and captured by value.
-    ``_dispatch_webhooks`` inserts the delivery rows before enqueueing, so a lost
-    broker call is replayed by the drain; but it runs in the on-commit callback,
-    not in the write transaction, so a crash between the commit and the callback
-    loses the event (the pre-existing pattern for every webhook).
+    The payload is built, and the delivery rows are inserted, inside the write
+    transaction, so they commit atomically with the scope change and a crash
+    between the commit and the wake-up cannot lose the event: the drain replays
+    any row whose task was never enqueued. Only the broker enqueue is deferred to
+    commit (``enqueue_on_commit=True``). Must be called inside ``transaction.atomic``.
 
     ``sprint.scope_change_requested`` is new under ADR-1485 D6 and carries no
     ``item_name`` (no names beyond the actor). ``sprint.scope_changed`` keeps it for
@@ -4109,7 +4109,7 @@ def _on_commit_scope_webhook(row: Any, event_type: str, *, source: str = "api") 
     else:
         payload["closed_by"] = _scope_closed_by(row)
     pid = payload["project"]
-    transaction.on_commit(lambda: _dispatch_webhooks(pid, event_type, payload))
+    _dispatch_webhooks(pid, event_type, payload, enqueue_on_commit=True)
 
 
 def _scope_closed_by(row: Any) -> str:

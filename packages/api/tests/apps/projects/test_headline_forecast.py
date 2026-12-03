@@ -470,3 +470,30 @@ def test_a_failing_check_never_raises(project: Project) -> None:
         side_effect=RuntimeError("boom"),
     ):
         assert note_headline_forecast_kind(project.pk) is False
+
+
+def test_finish_changed_delivery_row_is_written_in_the_transaction(
+    project: Project, django_capture_on_commit_callbacks: Any
+) -> None:
+    """The outbox row exists at commit even if the on-commit wake-up never runs (#5251)."""
+    from trueppm_api.apps.webhooks.models import Webhook, WebhookDelivery
+
+    _share_velocity(project)
+    _tasks(project, 5)
+    note_headline_forecast_kind(project.pk)
+    _velocity_history(project)
+    owner = get_user_model().objects.create_user(username="hook-owner", password="x")
+    ProjectMembership.objects.create(project=project, user=owner, role=Role.OWNER)
+    Webhook.objects.create(
+        project=project,
+        url="https://example.com/hook",
+        secret="s" * 40,
+        events=["schedule.finish_changed"],
+        created_by=owner,
+    )
+
+    with django_capture_on_commit_callbacks(execute=False) as callbacks:
+        assert note_headline_forecast_kind(project.pk) is True
+
+    assert WebhookDelivery.objects.filter(event_type="schedule.finish_changed").count() == 1
+    assert len(callbacks) == 1  # the wake-up is the only deferred work
