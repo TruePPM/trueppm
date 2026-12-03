@@ -149,6 +149,9 @@ test.describe('PWA offline shell (ADR-1523)', () => {
     // Fallback: an uncached view on a cold offline launch.
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     await expect(page.getByRole('heading', { name: 'This view isn’t cached' })).toBeVisible();
+    // "Retry connection" is a working control: still offline, it reloads onto the same fallback.
+    await page.getByRole('button', { name: 'Retry connection' }).click();
+    await expect(page.getByRole('heading', { name: 'This view isn’t cached' })).toBeVisible();
     await page.getByRole('link', { name: 'Back to My Work' }).click();
     await expect(page.getByTestId('my-work-offline-copy')).toBeVisible();
     await expect(page.getByText(TASK.name).first()).toBeVisible();
