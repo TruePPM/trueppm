@@ -230,7 +230,7 @@ returns:
 
 - `currency`, `as_of`, `budget`, `actual`, `earned_value`, `percent_complete`
 - `cost_variance` and `budget_utilization`, each `{available, value, reason}`
-- `cost_computable`, `missing_rate_count`
+- `cost_computable`, `missing_rate_count`, `cost_people_count` (added 2026-12-03, #5103)
 - `missing_rate_resources[]` (`{resource_id|null, user_id|null, name}`; names only, no
   rates)
 - `logged_hours`, `priced_hours`, `unpriced_hours`

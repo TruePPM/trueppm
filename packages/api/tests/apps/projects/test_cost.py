@@ -116,6 +116,8 @@ def test_unrated_resource_and_unlinked_user_block_cost_computable(
     assert cost.unavailable_reason() == "missing_rates"
     assert cost.cost_computable is False
     assert cost.missing_rate_count == 2
+    # Alice, Bob, Carol and Dave, each once (the denominator the Overview prints).
+    assert len(cost.people) == 4
     assert cost.logged_minutes - cost.priced_minutes == 180
     assert cost.cost_variance is None
     assert cost.budget_utilization is None
@@ -131,6 +133,8 @@ def test_assigned_person_without_rate_counts_but_non_human_does_not(
     cost = project_cost_facts([p.pk])[p.pk]
     assert cost.missing_rate_count == 1
     assert [m.name for m in cost.missing] == ["Erin"]
+    # Alice and Bob logged time, Erin is assigned; the crane is not a person.
+    assert len(cost.people) == 3
 
 
 def test_user_with_two_resources_prefers_the_rostered_one(scenario: dict[str, Any]) -> None:
@@ -431,6 +435,8 @@ def test_cost_endpoint_payload(scenario: dict[str, Any]) -> None:
     assert d["cost_variance"] == {"available": True, "value": "3789.62"}
     assert d["budget_utilization"] == {"available": True, "value": 0.121}
     assert d["cost_computable"] is True
+    assert (d["missing_rate_count"], d["cost_people_count"]) == (0, 2)
+    assert "cost_people_count" in d["definitions"]
     assert {ln["name"]: (ln["rate"], ln["cost"]) for ln in d["lines"]} == {
         "Alice": ("100.00", "1150.00"),
         "Bob": ("80.50", "60.38"),

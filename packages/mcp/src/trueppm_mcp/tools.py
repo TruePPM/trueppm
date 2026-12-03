@@ -1207,7 +1207,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         names the inputs behind every figure (rate source, percent-complete basis, EAC
         method) and marks each as computed or restricted; quote it when asked where a
         number came from.
-        ``missing_rate_count`` and ``missing_rate_resources`` say who is unrated.
+        ``missing_rate_count`` and ``missing_rate_resources`` say who is unrated,
+        out of ``cost_people_count`` people in scope.
         ``lines`` holds one row per person (hours, rate, cost).
 
         ``actual`` is labor only, so ``lines`` add up to it. Quote ``actual_cost`` as

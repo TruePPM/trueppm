@@ -7,9 +7,11 @@ import type { MonteCarloResult } from '@/types';
 import {
   ProjectOverview2,
   commitmentChip,
+  costMissingText,
   leadSpokenLabel,
   liveSnapshotRows,
   stalenessCaveat,
+  type Overview2Cost,
   type Overview2Data,
 } from './ProjectOverview2';
 
@@ -26,6 +28,18 @@ const h = vi.hoisted(() => ({
   bp: 'lg' as 'sm' | 'md' | 'lg',
   changelog: { results: [], next_cursor: null } as unknown,
   chain: undefined as unknown,
+  cost: undefined as unknown,
+  role: 300 as number | null,
+  methodology: 'HYBRID' as string,
+}));
+vi.mock('@/hooks/useCurrentUserRole', () => ({
+  useCurrentUserRole: () => ({ role: h.role }),
+}));
+vi.mock('@/hooks/useProject', () => ({
+  useProject: () => ({ data: { effective_methodology: h.methodology } }),
+}));
+vi.mock('@/features/project/BaselineDriftSummary', () => ({
+  BaselineDriftSummary: () => <div data-testid="baseline-drift-summary" />,
 }));
 
 vi.mock('@/hooks/useMonteCarloResult', () => ({
@@ -47,9 +61,11 @@ vi.mock('@/api/client', () => ({
       Promise.resolve({
         data: url.includes('/changelog/')
           ? h.changelog
-          : url.includes('/driving-chain/')
-            ? h.chain
-            : h.overview,
+          : url.endsWith('/cost/')
+            ? h.cost
+            : url.includes('/driving-chain/')
+              ? h.chain
+              : h.overview,
       }),
   },
 }));
@@ -79,6 +95,21 @@ const MC: Partial<MonteCarloResult> = {
   forecastStaleness: 'current',
   definitions: { p80: 'Server P80 sentence.' },
 };
+
+const COST: Overview2Cost = {
+  currency: 'USD',
+  as_of: '2026-11-20T09:12:00Z',
+  cost_variance: { available: false, reason: 'missing_rates' },
+  missing_rate_count: 9,
+  cost_people_count: 12,
+  definitions: { cost_variance: 'Server cost sentence.' },
+};
+
+beforeEach(() => {
+  h.cost = COST;
+  h.role = 300;
+  h.methodology = 'HYBRID';
+});
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -305,7 +336,7 @@ describe('#5104 driver lookup and phone layout', () => {
     expect(screen.getByTestId('overview2-peers')).toHaveClass('grid-cols-3');
     expect(screen.getByRole('link', { name: /Why this date\?/ })).toHaveClass('min-h-[44px]');
     expect(screen.getByTestId('overview2-tiles')).toHaveClass('grid-cols-2');
-    expect(screen.getByTestId('not-computable')).toHaveTextContent('Cost variance');
+    expect(await screen.findByTestId('not-computable')).toHaveTextContent('Cost variance');
   });
 
   it('keeps the driver inside one child of the flex link, and sets the three peer dates alike', async () => {
@@ -475,5 +506,122 @@ describe('ProjectOverview2 — #5103 facts', () => {
     expect(items[0]).toContain('Permits');
     expect(items[1]).toContain('Pour foundation');
     expect(items[2]).toContain('project finish');
+  });
+});
+
+describe('ProjectOverview2 cost variance and baseline drift', () => {
+  beforeEach(() => {
+    h.mc = { data: MC, isLoading: false, error: null };
+    h.overview = OVERVIEW;
+    h.cost = COST;
+    h.role = 300;
+    h.methodology = 'HYBRID';
+  });
+
+  it('names the missing input from the server reason', () => {
+    expect(costMissingText(COST)).toBe('no cost rates are set for 9 of 12 people');
+    expect(costMissingText({ ...COST, missing_rate_count: 1, cost_people_count: 1 })).toBe(
+      'no cost rates are set for 1 of 1 person',
+    );
+    expect(
+      costMissingText({ ...COST, cost_variance: { available: false, reason: 'no_budget' } }),
+    ).toBe('no budget is set');
+    expect(
+      costMissingText({
+        ...COST,
+        cost_variance: { available: false, reason: 'no_planned_duration' },
+      }),
+    ).toBe('no task has a planned duration');
+  });
+
+  it('prints the not-computable line with the server counts for a project admin', async () => {
+    renderPage();
+    expect(await screen.findByTestId('not-computable')).toHaveTextContent(
+      'no cost rates are set for 9 of 12 people',
+    );
+    expect(screen.getByRole('link', { name: 'Set rates in People' })).toBeInTheDocument();
+  });
+
+  it('prints the figure, signed in words, once it is computable', async () => {
+    h.cost = { ...COST, cost_variance: { available: true, value: '-1500.00' } };
+    renderPage();
+    const tile = await screen.findByTestId('overview2-cost-variance');
+    expect(tile).toHaveTextContent('1,500.00');
+    expect(tile).toHaveTextContent('over budget');
+    expect(screen.queryByTestId('not-computable')).not.toBeInTheDocument();
+  });
+
+  it('claims nothing about cost below project admin', async () => {
+    h.role = 200;
+    renderPage();
+    await screen.findByTestId('overview2-tiles');
+    expect(screen.queryByText('Cost variance')).not.toBeInTheDocument();
+  });
+
+  it('shows the baseline drift panel, except on an Agile project', async () => {
+    const view = renderPage();
+    expect(await screen.findByTestId('baseline-drift-summary')).toBeInTheDocument();
+    view.unmount();
+    h.methodology = 'AGILE';
+    renderPage();
+    await screen.findByTestId('overview2-tiles');
+    expect(screen.queryByTestId('baseline-drift-summary')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectOverview2 cost variance and baseline drift', () => {
+  beforeEach(() => {
+    h.mc = { data: MC, isLoading: false, error: null };
+    h.overview = OVERVIEW;
+  });
+
+  it('names the missing input from the server reason', () => {
+    expect(costMissingText(COST)).toBe('no cost rates are set for 9 of 12 people');
+    expect(costMissingText({ ...COST, missing_rate_count: 1, cost_people_count: 1 })).toBe(
+      'no cost rates are set for 1 of 1 person',
+    );
+    expect(
+      costMissingText({ ...COST, cost_variance: { available: false, reason: 'no_budget' } }),
+    ).toBe('no budget is set');
+    expect(
+      costMissingText({
+        ...COST,
+        cost_variance: { available: false, reason: 'no_planned_duration' },
+      }),
+    ).toBe('no task has a planned duration');
+  });
+
+  it('prints the not-computable line with the server counts for a project admin', async () => {
+    renderPage();
+    expect(await screen.findByTestId('not-computable')).toHaveTextContent(
+      'no cost rates are set for 9 of 12 people',
+    );
+    expect(screen.getByRole('link', { name: 'Set rates in People' })).toBeInTheDocument();
+  });
+
+  it('prints the figure, signed in words, once it is computable', async () => {
+    h.cost = { ...COST, cost_variance: { available: true, value: '-1500.00' } };
+    renderPage();
+    const tile = await screen.findByTestId('overview2-cost-variance');
+    expect(tile).toHaveTextContent('1,500.00');
+    expect(tile).toHaveTextContent('over budget');
+    expect(screen.queryByTestId('not-computable')).not.toBeInTheDocument();
+  });
+
+  it('claims nothing about cost below project admin', async () => {
+    h.role = 200;
+    renderPage();
+    await screen.findByTestId('overview2-tiles');
+    expect(screen.queryByText('Cost variance')).not.toBeInTheDocument();
+  });
+
+  it('shows the baseline drift panel, except on an Agile project', async () => {
+    const view = renderPage();
+    expect(await screen.findByTestId('baseline-drift-summary')).toBeInTheDocument();
+    view.unmount();
+    h.methodology = 'AGILE';
+    renderPage();
+    await screen.findByTestId('overview2-tiles');
+    expect(screen.queryByTestId('baseline-drift-summary')).not.toBeInTheDocument();
   });
 });

@@ -138,7 +138,7 @@ Project Managers can read a project's cost at `GET /api/v1/projects/{id}/cost/`.
 - the budget, actual cost, percent complete and earned value
 - cost variance, budget utilization, CPI, EAC, ETC, VAC and TCPI, each with a reason when it cannot be computed
 - a `provenance` block naming the inputs and method behind each figure
-- `cost_computable`, which is false when anyone in scope has no rate, and `missing_rate_count`
+- `cost_computable`, which is false when anyone in scope has no rate, `missing_rate_count`, and `cost_people_count` (how many people are in scope, so you can say "9 of 12 have no rate")
 - the people with no rate
 - logged, priced and unpriced hours
 - one line per person: hours, rate and cost
@@ -196,7 +196,7 @@ Project Managers and Owners manage expenses at `/api/v1/projects/{id}/expenses/`
 
 ## Reading cost from an MCP client
 
-An assistant connected through the [MCP server](/features/mcp-server/) reads the same breakdown with the read-only `get_project_cost` tool. It returns the payload described above, including `definitions`, `cost_computable`, `missing_rate_count`, `actual_cost` and the expense totals. Pass `explain` to also get `expense_occurrences`.
+An assistant connected through the [MCP server](/features/mcp-server/) reads the same breakdown with the read-only `get_project_cost` tool. It returns the payload described above, including `definitions`, `cost_computable`, `missing_rate_count`, `cost_people_count`, `actual_cost` and the expense totals. Pass `explain` to also get `expense_occurrences`.
 
 Below Project Manager the tool answers `cost_restricted` with a reason and no figure; it never returns a budget, rate or cost value, and it is not an error.
 

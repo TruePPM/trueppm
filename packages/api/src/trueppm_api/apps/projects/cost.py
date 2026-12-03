@@ -151,6 +151,10 @@ COST_DEFINITIONS: dict[str, str] = {
         "to a live task) has a rate."
     ),
     "missing_rate_count": "How many people in scope have no rate.",
+    "cost_people_count": (
+        "How many people are in scope: anyone who logged time here or is assigned to a "
+        "live task, each counted once. The denominator of missing_rate_count."
+    ),
 }
 
 
@@ -200,6 +204,8 @@ class ProjectCost:
     percent_complete: Decimal | None
     lines: list[CostLine] = field(default_factory=list)
     missing: list[MissingRate] = field(default_factory=list)
+    #: Everyone in scope, keyed like ``missing`` (user id) so a person counts once.
+    people: set[Any] = field(default_factory=set)
     as_of: datetime.datetime = field(default_factory=timezone.now)
     #: Non-labor spend (ADR-1462): expense occurrences on or before today, and all of
     #: them. Zero when the project has no expenses.
@@ -578,6 +584,7 @@ class _Pricer:
             cost.missing.append(MissingRate(resource_id=rid, user_id=uid, name=name))
 
     def add_time(self, cost: ProjectCost, uid: Any, minutes: int) -> None:
+        cost.people.add(uid)
         chosen = self.resolve(uid, cost.project_id)
         if chosen is None:
             name = self.inputs.unlinked_names.get(uid, "")
@@ -591,7 +598,10 @@ class _Pricer:
 
     def add_assignment(self, cost: ProjectCost, rid: Any) -> None:
         res = self.inputs.resources.get(rid)
-        if res is not None and self.rate_of(rid) is None:
+        if res is None:
+            return
+        cost.people.add(res["user_id"])
+        if self.rate_of(rid) is None:
             self.mark_missing(cost, rid, res["user_id"], res["name"])
 
 
@@ -794,6 +804,7 @@ def _project_cost_payload(cost: ProjectCost, currency: str) -> dict[str, Any]:
         "provenance": cost_provenance(cost),
         "cost_computable": cost.cost_computable,
         "missing_rate_count": cost.missing_rate_count,
+        "cost_people_count": len(cost.people),
         "missing_rate_resources": [
             {
                 "resource_id": str(m.resource_id) if m.resource_id is not None else None,

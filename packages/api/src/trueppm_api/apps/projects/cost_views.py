@@ -154,6 +154,10 @@ class ProjectCostSerializer(serializers.Serializer[dict[str, Any]]):
     provenance = CostProvenanceSerializer(read_only=True)
     cost_computable = serializers.BooleanField(read_only=True)
     missing_rate_count = serializers.IntegerField(read_only=True)
+    cost_people_count = serializers.IntegerField(
+        read_only=True,
+        help_text="People in cost scope, the denominator of missing_rate_count.",
+    )
     missing_rate_resources = MissingRateSerializer(many=True, read_only=True)
     logged_hours = _money()
     priced_hours = _money()

@@ -85437,6 +85437,11 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "cost_people_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "People in cost scope, the denominator of missing_rate_count."
+                    },
                     "missing_rate_resources": {
                         "type": "array",
                         "items": {
@@ -85510,6 +85515,7 @@
                     "budget",
                     "budget_utilization",
                     "cost_computable",
+                    "cost_people_count",
                     "cost_variance",
                     "cpi",
                     "currency",
