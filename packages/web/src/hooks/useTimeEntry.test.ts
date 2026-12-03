@@ -3,12 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
-import {
-  todayIso,
-  useCreateTimeEntry,
-  useDeleteTimeEntry,
-  useTimeRollup,
-} from './useTimeEntry';
+import { todayIso, useCreateTimeEntry, useDeleteTimeEntry, useTimeRollup } from './useTimeEntry';
 import { weekTimesheetKey } from './useWeekTimesheet';
 import { mondayOf, type WeeklyEntry, type WeeklyResponse } from '@/features/timesheet/weekModel';
 
@@ -95,11 +90,15 @@ describe('useCreateTimeEntry', () => {
       expect(cached?.results).toHaveLength(2);
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(postMock).toHaveBeenCalledWith('/tasks/task-a/time-entries/', {
-      minutes: 30,
-      entry_date: TODAY,
-      note: '',
-    });
+    expect(postMock).toHaveBeenCalledWith(
+      '/tasks/task-a/time-entries/',
+      {
+        minutes: 30,
+        entry_date: TODAY,
+        note: '',
+      },
+      { headers: { 'Idempotency-Key': expect.any(String) as unknown } },
+    );
   });
 
   it('rolls back the optimistic write when the server rejects', async () => {

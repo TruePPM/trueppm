@@ -195,6 +195,7 @@ These rules are enforced at review time. Violations block merge.
 444. **A failed-read state says WHY it failed — passing the query's `error` to `QueryErrorState` is opt-in per surface (wired surfaces listed in the rule file); once passed: a 403 offers no Retry (it fails identically forever), a 429 counts down and retries itself (ordinary reads only; compute-heavy reads follow 452), everything else keeps the generic message + Retry.** → [rule](../../docs/design/invariants/444-a-failed-read-states-why-it-failed.md)
 450. **Conditional drawer content changes in place.** → [rule](../../docs/design/invariants/450-conditional-drawer-content-changes-in-place.md)
 452. **A compute-heavy read (the carve-out from 444) counts down on a 429 and never auto-retries; a refresh dims, never skeletons.** → [rule](../../docs/design/invariants/452-compute-heavy-reads-count-down-and-dim.md)
+482. **An offline-capable write (time entry, My Work status) sets `networkMode: 'always'` and queues through `lib/pwa/offlineWrites.ts` into the persistent outbox, never TanStack's in-memory pause; a surface that says "saves offline" shows each write's Pending → Synced state from `useOutboxStore`.** → [rule](../../docs/design/invariants/482-an-offline-capable-write-queues-in-the-persistent-outbox.md)
 
 ## Motion
 

@@ -62,12 +62,27 @@ offline as described above.
 A banner says when you are offline. When you reconnect with changes still waiting to be
 sent, it shows **Back online — syncing** with their count until they are sent.
 
-Most changes made offline are not yet saved on the device: as in a browser tab, they wait
-in memory while the app stays open and are lost if you close it. Two are the exception, in
-the installed app and a browser tab alike: moving a card on a board and flagging a task
-blocked are saved on the device and sent when you reconnect, even if you close the app
-first. Queuing time entries and other changes so they survive closing the app is planned (see
-[ADR-1523](https://gitlab.com/trueppm/trueppm-suite/-/blob/main/docs/adr/1523-installable-pwa-shell-caching-and-scoped-offline-surface.md)).
+Two changes on **My Work** are saved on the device and sent when you reconnect, even if you
+close the app first: **logging time** and **checking off or changing the status of a task**.
+While offline, My Work shows **You can still work** with a **Log time · saves offline**
+button for logging time to one of your saved tasks, and a task with a change waiting to be
+sent shows **Pending**. When the change reaches the server the task shows **Synced** for a
+moment. Time logged from the quick-log button or the command palette is saved the same way.
+
+Some offline changes cannot be applied when they are sent, and wait for you under **Offline
+changes that weren't saved** on My Work (the banner counts them while you are online):
+
+- someone else changed the task's status first: their change stands, and you can discard
+  yours;
+- the server refused the change, for example because your role on the project changed:
+  **Try again** or **Discard**;
+- a time entry saved more than a day earlier is not sent on its own, because after a day
+  the server can no longer tell whether it already received it, and sending it could log
+  the same time twice: **Send anyway** or **Discard**.
+
+Moving a card on a board and flagging a task blocked are also saved on the device and sent
+when you reconnect. Every other change made offline (for example a timesheet grid edit or
+a timer) waits in memory while the app stays open and is lost if you close it.
 
 ## What the installed app keeps on your device
 
@@ -77,12 +92,15 @@ keeps, in the installed app and a browser tab alike:
 
 - the saved copy of your My Work list;
 - the last state of each board you opened while connected;
+- time entries and task status changes made offline on My Work that have not been sent
+  yet, or that wait for you to send or discard them;
 - board card moves and blocker flags made offline that have not been sent yet.
 
 It does **not** store responses from your TruePPM server in the browser's cache, and it
 never stores your sign-in token.
 
-Signing out, and anyone signing in on this device, deletes the saved My Work copy. A copy
+Signing out, and anyone signing in on this device, deletes the saved My Work copy and any
+unsent time entries and status changes, so they are never sent as someone else. A copy
 older than seven days is never shown, and is deleted the next time the app opens My Work;
 until then, or until the next sign-out or sign-in, it stays on the device.
 

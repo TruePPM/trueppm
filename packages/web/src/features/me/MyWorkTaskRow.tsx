@@ -23,6 +23,7 @@ import { formatMinutesAsHm } from '@/lib/parseHours';
 import { formatDueLabel } from './dueLabel';
 import { LogTimePopover } from './LogTimePopover';
 import { StatusPicker } from './StatusPicker';
+import { OutboxBadge, useTaskOutbox } from '@/features/pwa/OutboxBadge';
 import {
   PendingAcceptanceChip,
   pendingAcceptanceExplainer,
@@ -92,7 +93,10 @@ function TaskTimerControl({ task }: Props) {
           focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
           disabled:cursor-progress disabled:opacity-60"
       >
-        <span className="grid h-3.5 w-3.5 place-items-center rounded-[3px] bg-current" aria-hidden="true">
+        <span
+          className="grid h-3.5 w-3.5 place-items-center rounded-[3px] bg-current"
+          aria-hidden="true"
+        >
           <span className="h-1.5 w-1.5 rounded-[1px] bg-semantic-on-track-bg" />
         </span>
         <span className="tppm-mono text-xs" aria-hidden="true">
@@ -133,7 +137,12 @@ export function MyWorkTaskRow({ task }: Props) {
   const loggedToday = rollup.loggedTodayForTask(task.id);
   const rowRef = useRef<HTMLLIElement | null>(null);
   const due = formatDueLabel(task.due, task.due_source);
-  const isComplete = task.status === 'COMPLETE';
+  // A status change waiting in the offline outbox (ADR-1523 §6) is what the row
+  // shows: on a cold offline launch the list is the saved snapshot, which the
+  // optimistic cache write cannot reach.
+  const outbox = useTaskOutbox(task.id);
+  const status = outbox.queuedStatus ?? task.status;
+  const isComplete = status === 'COMPLETE';
 
   // `L` opens the quick-log popover when focus is within the row (but not in a text
   // field) — the keyboard peer of the row's "Log time" action (design "Web Time Entry").
@@ -168,19 +177,31 @@ export function MyWorkTaskRow({ task }: Props) {
     if (isComplete || updateStatus.isPending) return;
     setJustCompleted(true);
     updateStatus.mutate(
-      { taskId: task.id, next: 'COMPLETE', previous: task.status },
+      {
+        taskId: task.id,
+        next: 'COMPLETE',
+        previous: status,
+        taskName: task.name,
+        baseVersion: task.server_version,
+      },
       { onSuccess: () => toast.warm(`Nice — ${task.name} done.`) },
     );
   }
 
   function handleSelect(next: TaskStatus) {
     setPickerOpen(false);
-    if (next === task.status) return;
+    if (next === status) return;
     if (next === 'COMPLETE') {
       completeTask();
       return;
     }
-    updateStatus.mutate({ taskId: task.id, next, previous: task.status });
+    updateStatus.mutate({
+      taskId: task.id,
+      next,
+      previous: status,
+      taskName: task.name,
+      baseVersion: task.server_version,
+    });
   }
 
   const pointsText =
@@ -257,14 +278,17 @@ export function MyWorkTaskRow({ task }: Props) {
 
       {/* Name + project · sprint context. On md+ this is the flex-grow column. */}
       <div className="flex-1 min-w-0">
-        <Link
-          to={task.url}
-          className="block text-sm font-medium text-neutral-text-primary leading-tight
-            hover:underline focus-visible:outline-none focus-visible:ring-2
-            focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded-control"
-        >
-          {task.name}
-        </Link>
+        <div className="flex items-start gap-2">
+          <Link
+            to={task.url}
+            className="block min-w-0 text-sm font-medium text-neutral-text-primary leading-tight
+              hover:underline focus-visible:outline-none focus-visible:ring-2
+              focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded-control"
+          >
+            {task.name}
+          </Link>
+          <OutboxBadge state={outbox.badge} />
+        </div>
         <p className="mt-0.5 text-xs text-neutral-text-secondary truncate">
           <Link
             to={`/projects/${task.project_id}/overview`}
@@ -322,8 +346,10 @@ export function MyWorkTaskRow({ task }: Props) {
               <RadioDotIcon aria-hidden="true" className="h-2 w-2 shrink-0" /> <span>Blocked</span>
             </span>
             {task.blocker_type && (
-              <span className="inline-flex shrink-0 items-center rounded-chip px-1.5 py-0.5 font-medium
-                bg-neutral-surface-sunken text-neutral-text-secondary border border-neutral-border">
+              <span
+                className="inline-flex shrink-0 items-center rounded-chip px-1.5 py-0.5 font-medium
+                bg-neutral-surface-sunken text-neutral-text-secondary border border-neutral-border"
+              >
                 {blockerTypeLabel(task.blocker_type)}
               </span>
             )}
@@ -366,8 +392,19 @@ export function MyWorkTaskRow({ task }: Props) {
           {/* Clock face with a small plus. */}
           <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
             <circle cx="6.5" cy="7.5" r="5" stroke="currentColor" strokeWidth="1.3" />
-            <path d="M6.5 4.8V7.5l1.8 1.1" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M12 2.2v3M13.5 3.7h-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+            <path
+              d="M6.5 4.8V7.5l1.8 1.1"
+              stroke="currentColor"
+              strokeWidth="1.3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M12 2.2v3M13.5 3.7h-3"
+              stroke="currentColor"
+              strokeWidth="1.3"
+              strokeLinecap="round"
+            />
           </svg>
         </button>
         <TaskTimerControl task={task} />
@@ -381,22 +418,22 @@ export function MyWorkTaskRow({ task }: Props) {
           onClick={() => setPickerOpen((v) => !v)}
           aria-haspopup="dialog"
           aria-expanded={pickerOpen}
-          aria-label={`Status: ${STATUS_LABEL[task.status]}, change`}
+          aria-label={`Status: ${STATUS_LABEL[status]}, change`}
           disabled={updateStatus.isPending}
           className={[
             'inline-flex h-7 min-w-[7rem] items-center justify-center gap-1 rounded-control',
             'border px-2 py-0.5 text-xs font-medium',
             'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
             'disabled:opacity-60 disabled:cursor-progress',
-            STATUS_CHIP_CLASSES[task.status],
+            STATUS_CHIP_CLASSES[status],
           ].join(' ')}
         >
-          {updateStatus.isPending ? 'Updating…' : STATUS_LABEL[task.status]}
+          {updateStatus.isPending ? 'Updating…' : STATUS_LABEL[status]}
         </button>
         {pickerOpen && (
           <StatusPicker
             taskName={task.name}
-            current={task.status}
+            current={status}
             onSelect={handleSelect}
             onClose={() => setPickerOpen(false)}
           />

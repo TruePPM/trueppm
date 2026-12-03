@@ -483,8 +483,8 @@ Other changes you will notice with the flag on:
   Offline, Save queues the entries and the sheet says they will send when you
   are online. Escape or tapping the dimmed page closes the sheet and returns
   focus to the button, and **Open full timesheet** takes you to the full editor.
-  Queued entries are held in the open browser tab only, so closing the tab before
-  you reconnect loses them.
+  Queued entries are saved on the device and sent when you reconnect, even if you
+  close the tab first; signing out deletes any that have not been sent.
 
 Shell v2 also redesigns the content of some pages, and some of them drop view
 options on purpose. They will be revisited only if users ask for them:

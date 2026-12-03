@@ -14,6 +14,7 @@ import { DemoModeBar } from './DemoModeBar';
 import { RateLimitDisabledBanner } from './RateLimitDisabledBanner';
 import { PendingWritesGuard } from './PendingWritesGuard';
 import { PwaInstallPrompt } from '@/features/pwa/PwaInstallPrompt';
+import { OutboxReplayer } from '@/features/pwa/OutboxReplayer';
 import { StartExploringCallout } from './StartExploringCallout';
 import { CommandPalette } from './commandPalette/CommandPalette';
 import { LastTaskRecorder } from './commandPalette/LastTaskRecorder';
@@ -141,6 +142,7 @@ export function AppShell() {
 
         {/* Proactive offline indicator (WCAG 4.1.3) — renders only when offline */}
         <ConnectedOfflineBanner />
+        <OutboxReplayer />
 
         {/* Admin-only operator warning (#2316): API rate limiting disabled via env.
             Always-mounted live region; renders text only for admins when the

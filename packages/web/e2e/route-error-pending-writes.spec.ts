@@ -146,12 +146,12 @@ test.describe('Route error with queued offline writes (#2834)', () => {
     await expect(assigned.getByRole('link', { name: 'Log Tuesday hours' })).toBeVisible();
 
     // Go offline and queue a write. TanStack Query pauses it, so it lives only in
-    // this tab's memory — exactly the work a reload would throw away.
+    // this tab's memory — exactly the work a reload would throw away. Starting a
+    // timer, not checking the task off: a status change and a time entry go to the
+    // persistent PWA outbox offline (ADR-1523 §6), which a reload does not lose.
     await context.setOffline(true);
-    await page.getByRole('button', { name: 'Mark Log Tuesday hours complete' }).click();
-    await expect(
-      page.getByRole('button', { name: /Offline\. 1 change pending/i }),
-    ).toBeVisible();
+    await page.getByRole('button', { name: 'Start timer on Log Tuesday hours' }).click();
+    await expect(page.getByRole('button', { name: /Offline\. 1 change pending/i })).toBeVisible();
 
     // Client-side navigation (never page.goto — a document load would wipe the
     // queue) to a route whose chunk has not been fetched. Offline, that dynamic
@@ -168,9 +168,7 @@ test.describe('Route error with queued offline writes (#2834)', () => {
     const sidebar = page.getByRole('complementary', { name: 'Primary navigation' });
     await expect(sidebar).toBeVisible();
     await expect(sidebar.getByRole('link', { name: 'My Work', exact: true })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: /Offline\. 1 change pending/i }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /Offline\. 1 change pending/i })).toBeVisible();
 
     // Marker that only survives if the document is never reloaded.
     await page.evaluate(() => {

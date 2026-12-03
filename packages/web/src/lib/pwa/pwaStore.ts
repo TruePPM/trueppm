@@ -36,22 +36,53 @@ export interface MyWorkSnapshot {
   data: InfiniteData<MyWorkPage>;
 }
 
+/**
+ * A queued offline write (ADR-1523 §6). Kept structurally loose here — the
+ * outbox module (`outbox.ts`) owns the typed kinds — so this storage module has
+ * no dependency on it.
+ */
+export interface StoredOutboxEntry {
+  id: string;
+  kind: string;
+  userId: string;
+  createdAt: number;
+  state: string;
+  attempts: number;
+  payload: unknown;
+}
+
 interface PwaDb extends DBSchema {
   myWorkSnapshot: { key: string; value: MyWorkSnapshot };
+  outbox: { key: string; value: StoredOutboxEntry };
 }
+
+/** Fired on `window` after a purge, so in-memory mirrors of the stores re-read them. */
+export const PWA_PURGED_EVENT = 'trueppm:pwa-purged';
 
 let dbPromise: Promise<IDBPDatabase<PwaDb>> | null = null;
 
-function db(): Promise<IDBPDatabase<PwaDb>> {
-  dbPromise ??= openDB<PwaDb>(PWA_DB_NAME, 1, {
+/**
+ * The `trueppm-pwa` database. Version 2 adds the `outbox` store (ADR-1523 §6);
+ * the upgrade only creates what is missing, so a version-1 database keeps its
+ * snapshot.
+ */
+export function pwaDb(): Promise<IDBPDatabase<PwaDb>> {
+  dbPromise ??= openDB<PwaDb>(PWA_DB_NAME, 2, {
     upgrade(database) {
-      database.createObjectStore('myWorkSnapshot', { keyPath: 'key' });
+      if (!database.objectStoreNames.contains('myWorkSnapshot')) {
+        database.createObjectStore('myWorkSnapshot', { keyPath: 'key' });
+      }
+      if (!database.objectStoreNames.contains('outbox')) {
+        database.createObjectStore('outbox', { keyPath: 'id' });
+      }
     },
   });
   return dbPromise;
 }
 
-function idbAvailable(): boolean {
+const db = pwaDb;
+
+export function idbAvailable(): boolean {
   return typeof indexedDB !== 'undefined';
 }
 
@@ -89,14 +120,22 @@ export async function loadMyWorkSnapshot(now: number = Date.now()): Promise<MyWo
   }
 }
 
-/** Delete everything the PWA stored for the signed-in user (logout, user switch). */
+/**
+ * Delete everything the PWA stored for the signed-in user (logout, sign-in, user
+ * switch): the My Work snapshot **and** the outbox of queued writes. Dropping the
+ * outbox is what stops a signed-out user's queued time entries and status changes
+ * from replaying under the next user's session (ADR-1523 §6). Never throws.
+ */
 export async function purgePwaUserData(): Promise<void> {
   if (!idbAvailable()) return;
   try {
-    await (await db()).clear('myWorkSnapshot');
+    const database = await db();
+    await database.clear('myWorkSnapshot');
+    await database.clear('outbox');
   } catch {
     // Nothing stored, or storage unavailable: nothing to purge.
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(PWA_PURGED_EVENT));
 }
 
 /** True when the request never got an HTTP response (offline, DNS, refused). */

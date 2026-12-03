@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { WarningIcon } from '@/components/Icons';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { usePendingWriteCount } from '@/hooks/useSyncStatus';
+import { isQueued, needsAttention, useOutboxStore } from '@/lib/pwa/outbox';
 
 /**
  * Global connectivity indicator (WCAG 4.1.3 status messages).
@@ -20,9 +21,21 @@ import { usePendingWriteCount } from '@/hooks/useSyncStatus';
  * Three states (ADR-1523, #1427): `offline` → `syncing` (back online while writes
  * queued offline are still draining, with their count) → cleared. Coming back
  * online with nothing queued clears it at once. `pendingWrites` comes from
- * {@link ConnectedOfflineBanner}; the default keeps this component provider-free.
+ * {@link ConnectedOfflineBanner}: the in-memory paused writes plus the persistent
+ * outbox's queued entries. The default keeps this component provider-free.
+ *
+ * A fourth, online-only state is the outbox's dead-letter count (ADR-1523 §6
+ * Durable Execution 8): `needsAttention` entries the server refused, that
+ * conflicted, or that expired unsent. Without it a refused offline change would
+ * be silent once the user left My Work, where each entry is listed.
  */
-export function OfflineBanner({ pendingWrites = 0 }: { pendingWrites?: number }) {
+export function OfflineBanner({
+  pendingWrites = 0,
+  needsAttention: attention = 0,
+}: {
+  pendingWrites?: number;
+  needsAttention?: number;
+}) {
   const offline = !useOnlineStatus();
   // Latched when the connection drops; released once the queue has drained online.
   const [reconnecting, setReconnecting] = useState(false);
@@ -31,6 +44,7 @@ export function OfflineBanner({ pendingWrites = 0 }: { pendingWrites?: number })
     else if (pendingWrites === 0) setReconnecting(false);
   }, [offline, pendingWrites]);
   const syncing = !offline && reconnecting && pendingWrites > 0;
+  const attentionOnly = !offline && !syncing && attention > 0;
 
   return (
     <div
@@ -41,9 +55,18 @@ export function OfflineBanner({ pendingWrites = 0 }: { pendingWrites?: number })
           ? 'flex items-center justify-center gap-2 border-b border-semantic-at-risk bg-semantic-at-risk-bg px-4 py-1.5 text-xs font-medium text-semantic-at-risk'
           : syncing
             ? 'flex items-center justify-center gap-2 border-b border-brand-primary/40 bg-brand-primary/5 px-4 py-1.5 text-xs font-medium text-neutral-text-primary'
-            : 'sr-only'
+            : attentionOnly
+              ? 'flex items-center justify-center gap-2 border-b border-semantic-at-risk bg-semantic-at-risk-bg px-4 py-1.5 text-xs font-medium text-semantic-at-risk'
+              : 'sr-only'
       }
     >
+      {attentionOnly && (
+        <>
+          <WarningIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />
+          {attention} {attention === 1 ? 'change' : 'changes'} made offline{' '}
+          {attention === 1 ? 'wasn’t' : 'weren’t'} saved — review on My Work.
+        </>
+      )}
       {syncing && (
         <>
           Back online — syncing {pendingWrites} {pendingWrites === 1 ? 'change' : 'changes'} made
@@ -64,7 +87,16 @@ export function OfflineBanner({ pendingWrites = 0 }: { pendingWrites?: number })
   );
 }
 
-/** The shell's banner, fed the live count of queued writes. Needs a QueryClient. */
+/**
+ * The shell's banner, fed the live count of queued writes: TanStack's in-memory
+ * paused mutations plus the persistent outbox (the two never hold the same write:
+ * the outbox kinds resolve their mutation as soon as they are queued). Needs a
+ * QueryClient.
+ */
 export function ConnectedOfflineBanner() {
-  return <OfflineBanner pendingWrites={usePendingWriteCount()} />;
+  const paused = usePendingWriteCount();
+  const entries = useOutboxStore((s) => s.entries);
+  const queued = entries.filter(isQueued).length;
+  const attention = entries.filter(needsAttention).length;
+  return <OfflineBanner pendingWrites={paused + queued} needsAttention={attention} />;
 }

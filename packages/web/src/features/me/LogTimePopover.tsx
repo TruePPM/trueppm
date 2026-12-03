@@ -22,6 +22,7 @@ import {
   useCreateTimeEntry,
   useDeleteTimeEntry,
 } from '@/hooks/useTimeEntry';
+import { isOutboxPlaceholderId } from '@/lib/pwa/outbox';
 
 /** The minimal task shape the popover needs — `MyWorkTask` satisfies it structurally. */
 export interface LogTimePopoverTask {
@@ -119,7 +120,9 @@ export function LogTimePopover({ task, onClose }: Props) {
       {
         onSuccess: (created) => {
           toast.action(
-            `Logged ${label} to ${displayId(task)}`,
+            isOutboxPlaceholderId(created.id)
+              ? `Saved ${label} on this device for ${displayId(task)}. It syncs when you’re back online.`
+              : `Logged ${label} to ${displayId(task)}`,
             {
               label: 'Undo',
               ariaLabel: `Undo logging ${label} to ${task.name}`,
@@ -153,8 +156,12 @@ export function LogTimePopover({ task, onClose }: Props) {
             tracking-widest uppercase text-neutral-text-secondary"
         >
           <span className="truncate">Log time · {displayId(task)}</span>
-          <span aria-live="polite" className="tppm-mono text-base font-bold normal-case tracking-normal
-            text-neutral-text-primary" aria-label={`${hm} selected`}>
+          <span
+            aria-live="polite"
+            className="tppm-mono text-base font-bold normal-case tracking-normal
+            text-neutral-text-primary"
+            aria-label={`${hm} selected`}
+          >
             {hm}
           </span>
         </div>

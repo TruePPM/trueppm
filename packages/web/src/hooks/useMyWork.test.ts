@@ -1,9 +1,10 @@
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import { useMyWork, useMyWorkStatusUpdate, type MyWorkPage } from './useMyWork';
+import { memoryOutboxStorage, setOutboxStorage } from '@/lib/pwa/outbox';
 
 const firstPage: MyWorkPage = {
   results: [
@@ -154,7 +155,11 @@ describe('useMyWorkStatusUpdate', () => {
     const spy = vi.spyOn(qc, 'invalidateQueries');
     const { result } = renderHook(() => useMyWorkStatusUpdate(), { wrapper: makeWrapper(qc) });
     await act(async () => {
-      await result.current.mutateAsync({ taskId: 'task-1', next: 'COMPLETE', previous: 'IN_PROGRESS' });
+      await result.current.mutateAsync({
+        taskId: 'task-1',
+        next: 'COMPLETE',
+        previous: 'IN_PROGRESS',
+      });
     });
     expect(spy).toHaveBeenCalledWith({ queryKey: ['me', 'work'] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ['timesheet', 'assignments'] });
@@ -215,5 +220,51 @@ describe('useMyWorkStatusUpdate', () => {
     // ...and onError's snapshot restoration puts the cache back to exactly
     // what was seeded before the optimistic write — not just "some" status.
     expect(qc.getQueryData(['me', 'work'])).toEqual(seeded);
+  });
+});
+
+describe('useMyWorkStatusUpdate offline (ADR-1523 §6 outbox)', () => {
+  let qc: QueryClient;
+  let store: ReturnType<typeof memoryOutboxStorage>;
+
+  beforeEach(() => {
+    qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    qc.setQueryData(['current-user'], { id: 7 });
+    store = memoryOutboxStorage();
+    setOutboxStorage(store);
+    patchMock.mockReset();
+  });
+
+  afterEach(() => {
+    setOutboxStorage(null);
+    vi.restoreAllMocks();
+  });
+
+  it('queues the change with the task’s base version instead of PATCHing', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { result } = renderHook(() => useMyWorkStatusUpdate(), { wrapper: makeWrapper(qc) });
+
+    act(() =>
+      result.current.mutate({
+        taskId: 'task-1',
+        next: 'COMPLETE',
+        previous: 'IN_PROGRESS',
+        taskName: 'Pour slab',
+        baseVersion: 4,
+      }),
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(patchMock).not.toHaveBeenCalled();
+    expect([...store.rows.values()]).toEqual([
+      expect.objectContaining({
+        kind: 'set_status',
+        userId: '7',
+        state: 'pending',
+        payload: { taskId: 'task-1', taskName: 'Pour slab', status: 'COMPLETE', baseVersion: 4 },
+      }),
+    ]);
   });
 });

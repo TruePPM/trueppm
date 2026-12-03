@@ -11,9 +11,15 @@ Accepted (2026-11-27)
 > offline cold-launch fix in `api/client.ts` `bootstrapAccessToken`), Decision 5
 > (`src/features/pwa/OfflineMiss.tsx`), Decision 7 (`PwaInstallPrompt.tsx`) and the
 > banner's offline → syncing → cleared states, which count the existing in-memory
-> paused writes. **Decision 6, the persistent PWA outbox, is not built**: offline writes
-> still use the in-memory TanStack queue, and there is no per-item Pending → Synced
-> badge. Verified before this work, on `main` at `7241dbf54`: `packages/web` had no
+> paused writes. **Decision 6, the persistent PWA outbox, is built (2026-12-02, #1427)**:
+> `src/lib/pwa/outbox.ts` (the `outbox` store, `trueppm-pwa` version 2),
+> `src/lib/pwa/outboxReplay.ts` (oldest-first drain under a Web Lock),
+> `src/features/pwa/OutboxReplayer.tsx` (drain on start and `online`), the row's Pending /
+> Synced badge (`OutboxBadge.tsx`), the dead-letter list (`OfflineChangesPanel.tsx`) and
+> the "Log time · saves offline" CTA (`OfflineLogTimeCta.tsx`). Both time-entry hooks and
+> the My Work status mutation queue there when the browser is offline or the request got
+> no response. Not routed through it: the timesheet grid's cell edits and the timer,
+> which still pause in the in-memory queue. Verified before this work, on `main` at `7241dbf54`: `packages/web` had no
 > manifest, no service worker and no `vite-plugin-pwa`; `index.html` pointed
 > `apple-touch-icon` at an SVG, which iOS ignores; the only offline UI was the static
 > `src/features/shell/OfflineBanner.tsx`.
@@ -250,7 +256,9 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
 - Easier: the app installs on iPhone and Android and boots with no signal. Decision 6
   specifies the outbox ADR-1465 needs, with its user binding and purge rules, but does
   not build it: until it is built, ADR-1465 still has no store to extend, and offline
-  writes are held only in memory and lost when the app closes.
+  writes are held only in memory and lost when the app closes. (Superseded 2026-12-02 by
+  #1427: the outbox is built, so ADR-1465 has its store to extend and offline time
+  entries and My Work status changes survive closing the app.)
 - Harder: a worker is a new version-skew surface; it is mitigated by never reloading,
   the ADR-1249 window, and the kill-switch header.
 - Risks:
@@ -261,8 +269,8 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
     days without use; installing to the Home Screen exempts the app from that eviction.
     Evicting the snapshot loses only a copy the server still holds. Once Decision 6's
     outbox is built, its count in the banner is what keeps a lost queued write from
-    being silent; today the banner counts only the in-memory paused writes of the open
-    session, which eviction cannot reach and closing the app discards.
+    being silent. (Built 2026-12-02: the banner counts the outbox's queued entries with
+    the in-memory paused writes, and its refused, conflicted and expired entries.)
   - **Precache size.** Every chunk is precached on first visit; the build fails if a
     single file exceeds Workbox's size limit rather than silently skipping it.
 

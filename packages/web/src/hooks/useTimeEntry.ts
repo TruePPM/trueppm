@@ -26,6 +26,13 @@ import {
   type WeeklyResponse,
 } from '@/features/timesheet/weekModel';
 import { useWeekTimesheet, weekTimesheetKey } from './useWeekTimesheet';
+import {
+  discardOutboxEntry,
+  isOutboxPlaceholderId,
+  mintIdempotencyKey,
+  OUTBOX_ENTRY_ID_PREFIX,
+} from '@/lib/pwa/outbox';
+import { browserOffline, queueLogTimeOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
 
 /**
  * Browser-local today as an ISO `YYYY-MM-DD` (the grid's optimistic-total boundary and the
@@ -132,12 +139,46 @@ export function useCreateTimeEntry() {
   const queryClient = useQueryClient();
 
   return useMutation<TimeEntry, unknown, LogTimeVars, CreateCtx>({
+    // 'always': offline, the write goes to the persistent outbox (ADR-1523 §6)
+    // instead of pausing in TanStack's in-memory queue, which a reload discards.
+    networkMode: 'always',
     mutationFn: async (vars) => {
-      const { data } = await apiClient.post<TimeEntry>(
-        `/tasks/${vars.taskId}/time-entries/`,
-        { minutes: vars.minutes, entry_date: vars.entryDate, note: vars.note ?? '' },
-      );
-      return data;
+      // Minted before the first attempt, so the outbox replay of a request whose
+      // response was lost carries the same key and is not logged twice.
+      const idempotencyKey = mintIdempotencyKey();
+      const queue = async (): Promise<TimeEntry> => {
+        const entry = await queueLogTimeOffline(queryClient, {
+          taskId: vars.taskId,
+          taskName: vars.taskName,
+          minutes: vars.minutes,
+          entryDate: vars.entryDate,
+          note: vars.note ?? '',
+          idempotencyKey,
+        });
+        return {
+          id: `${OUTBOX_ENTRY_ID_PREFIX}${entry.id}`,
+          task: vars.taskId,
+          user: 0,
+          minutes: vars.minutes,
+          entry_date: vars.entryDate,
+          note: vars.note ?? '',
+          source: 'manual',
+          server_version: 0,
+          created_at: new Date(entry.createdAt).toISOString(),
+        };
+      };
+      if (browserOffline()) return queue();
+      try {
+        const { data } = await apiClient.post<TimeEntry>(
+          `/tasks/${vars.taskId}/time-entries/`,
+          { minutes: vars.minutes, entry_date: vars.entryDate, note: vars.note ?? '' },
+          { headers: { 'Idempotency-Key': idempotencyKey } },
+        );
+        return data;
+      } catch (error) {
+        if (shouldQueueAfter(error)) return queue();
+        throw error;
+      }
     },
     onMutate: async (vars) => {
       const mondayIso = mondayOf(vars.entryDate);
@@ -180,6 +221,12 @@ export function useDeleteTimeEntry() {
 
   return useMutation<void, unknown, DeleteTimeEntryVars, DeleteCtx>({
     mutationFn: async ({ entryId }) => {
+      // Undo of a time entry still queued offline: it never reached the server,
+      // so discarding the outbox entry is the whole undo.
+      if (isOutboxPlaceholderId(entryId)) {
+        await discardOutboxEntry(entryId);
+        return;
+      }
       await apiClient.delete(`/me/time-entries/${entryId}/`);
     },
     onMutate: async ({ entryId, entryDate }) => {

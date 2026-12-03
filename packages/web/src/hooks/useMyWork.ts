@@ -21,6 +21,7 @@ import type { MetricDefinitions, TaskStatus } from '@/types';
 import type { BlockerType } from '@/lib/blocker';
 import type { ExternalSyncOutcome } from '@/features/integrations/syncOutcome';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
+import { browserOffline, queueStatusOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
 
 export type DueSource = 'actual' | 'planned' | 'estimated' | 'sprint' | null;
 
@@ -327,6 +328,10 @@ interface StatusUpdateArgs {
   next: TaskStatus;
   /** Previous status — used to roll back optimistically on error. */
   previous: TaskStatus;
+  /** Task name, shown on the entry if the change has to wait in the offline outbox. */
+  taskName?: string;
+  /** The task's `server_version` when changed; sent as `X-Base-Version` on an offline replay. */
+  baseVersion?: number;
 }
 
 /**
@@ -360,13 +365,31 @@ export function useMyWorkStatusUpdate() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ taskId, next }: StatusUpdateArgs) => {
-      const res = await apiClient.patch<unknown>(
-        `/tasks/${taskId}/`,
-        { status: next },
-        { headers: { 'X-Source': 'my_work' } },
-      );
-      return res.data;
+    // 'always': offline, the change goes to the persistent outbox (ADR-1523 §6)
+    // rather than TanStack's in-memory paused queue, so it survives a reload.
+    networkMode: 'always',
+    mutationFn: async ({ taskId, next, taskName, baseVersion }: StatusUpdateArgs) => {
+      const queue = async () => {
+        await queueStatusOffline(queryClient, {
+          taskId,
+          taskName: taskName ?? '',
+          status: next,
+          baseVersion: baseVersion ?? null,
+        });
+        return { queued: true as const };
+      };
+      if (browserOffline()) return queue();
+      try {
+        const res = await apiClient.patch<unknown>(
+          `/tasks/${taskId}/`,
+          { status: next },
+          { headers: { 'X-Source': 'my_work' } },
+        );
+        return res.data;
+      } catch (error) {
+        if (shouldQueueAfter(error)) return queue();
+        throw error;
+      }
     },
     onMutate: async ({ taskId, next }) => {
       await queryClient.cancelQueries({ queryKey: ['me', 'work'] });
