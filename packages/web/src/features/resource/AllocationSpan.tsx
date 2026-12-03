@@ -8,7 +8,8 @@
  *   complete — muted (task status === COMPLETE)
  *
  * Width and left offset are computed by the parent from the window geometry.
- * Labels are hidden when widthPx < 48; tooltip always present.
+ * Labels are hidden when widthPx < 48; tooltip always present. An `over` span too
+ * narrow for a label still draws the bare ▲, so it is never color alone.
  */
 import { OverallocBadge } from '@/components/Overalloc';
 import { CheckIcon } from '@/components/Icons';
@@ -56,6 +57,7 @@ export function AllocationSpan({
   const spanRef = useRef<HTMLButtonElement>(null);
   const spanPx = widthFraction * containerWidth;
   const showLabel = spanPx >= 48;
+  const glyphOnly = variant === 'over' && !showLabel;
   const unitsDisplay = `${Math.round(Number.parseFloat(task.units) * 100)}%`;
   // ADR-0752 / #2677: the displayed span is scheduled_start..early_finish,
   // not early_start's remaining-work window.
@@ -96,7 +98,10 @@ export function AllocationSpan({
       title={tooltipLabel}
       onClick={() => onEdit(task.assignment_id)}
       className={[
-        'absolute top-[7px] h-[26px] rounded flex items-center px-1.5 overflow-hidden',
+        'absolute top-[7px] h-[26px] rounded flex items-center overflow-hidden',
+        // min-w-3 is the 12px floor px-1.5 gives every other span, kept without
+        // the padding so the lone glyph has that room on a very short bar.
+        glyphOnly ? 'justify-center min-w-3' : 'px-1.5',
         'text-xs font-semibold whitespace-nowrap',
         'transition-[filter] duration-100 hover:brightness-90',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
@@ -114,6 +119,7 @@ export function AllocationSpan({
         ...(variant === 'partial' ? partialAllocationStripeStyle('span') : {}),
       }}
     >
+      {glyphOnly && <OverallocBadge variant="glyph" />}
       {showLabel && (
         <>
           <span className="truncate flex-1 min-w-0">

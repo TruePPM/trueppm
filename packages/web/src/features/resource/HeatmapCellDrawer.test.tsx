@@ -98,6 +98,16 @@ describe('HeatmapCellDrawer', () => {
     });
   });
 
+  describe('over-allocation mark (#1235)', () => {
+    it('draws the shared chip at 130% and none at 100%', () => {
+      const { unmount } = renderDrawer({ utilPct: 130 });
+      expect(screen.getByTestId('overalloc-chip')).toHaveTextContent('▲130% over');
+      unmount();
+      renderDrawer({ utilPct: 100 });
+      expect(screen.queryByTestId('overalloc-chip')).toBeNull();
+    });
+  });
+
   describe('task list', () => {
     it('shows placeholders and no content while the fetch is in flight', () => {
       getMock.mockReturnValue(new Promise<{ data: AllocationPayload }>(() => {}));

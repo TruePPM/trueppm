@@ -157,7 +157,9 @@ describe('ResourcesHeatmap', () => {
     it('passes the utilization of the clicked cell through to the drawer', async () => {
       renderHeatmap({ resources: [resource({ util: [80, 130] })] });
       await userEvent.click(
-        within(grid()).getByRole('button', { name: 'Anna Khoury, W19, 130% utilized' }),
+        within(grid()).getByRole('button', {
+          name: 'Anna Khoury, W19, 130% utilized, over-allocated',
+        }),
       );
       expect(await screen.findByText('130% over')).toBeInTheDocument();
     });

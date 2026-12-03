@@ -1,7 +1,7 @@
 /**
  * Tests for ResourceAssignmentSection — overallocation warning display (#97).
  */
-import { screen, fireEvent, act } from '@testing-library/react';
+import { screen, fireEvent, act, within } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { ResourceAssignmentSection } from './ResourceAssignmentSection';
@@ -115,6 +115,7 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.getByText(/Alice is allocated 150%/i)).toBeInTheDocument();
+    expect(within(screen.getByRole('alert')).getByTestId('overalloc-glyph')).toHaveTextContent('▲');
   });
 
   it('does not show a warning when the add succeeds with no warnings', () => {
@@ -173,6 +174,7 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.getByText(/lacks the required Python skill/i)).toBeInTheDocument();
+    expect(within(screen.getByRole('alert')).queryByTestId('overalloc-glyph')).toBeNull();
   });
 
   it('dismisses the skill mismatch warning when ✕ is clicked', () => {

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { ProgramResourcesPage } from './ProgramResourcesPage';
 import type {
@@ -121,5 +121,31 @@ describe('ProgramResourcesPage (#1149)', () => {
     mockResult = { data, status: 'success', error: null };
     render(<ProgramResourcesPage />);
     expect(screen.getByText(/Jul 13.*Jul 21/)).toBeInTheDocument();
+  });
+});
+
+describe('ProgramResourcesPage — over-allocation mark (#1235)', () => {
+  it('draws the glyph in the card header and on each contributing task', () => {
+    mockResult = { data: contended(), status: 'success', error: null };
+    render(<ProgramResourcesPage />);
+
+    const header = screen.getByLabelText(/Over-allocated in W/);
+    expect(within(header).getByTestId('overalloc-glyph')).toBeInTheDocument();
+
+    const row = screen.getByText('Remediate criticals', { exact: false, selector: 'li > span' });
+    expect(within(row).getByTestId('overalloc-glyph')).toBeInTheDocument();
+    expect(within(row).getByText('contributes to over-allocation:')).toHaveClass('sr-only');
+  });
+
+  it('draws neither when the person is within capacity', () => {
+    const data = contended();
+    data.resources[0].max_units = '2.00';
+    mockResult = { data, status: 'success', error: null };
+    render(<ProgramResourcesPage />);
+
+    expect(screen.queryByLabelText(/Over-allocated in W/)).toBeNull();
+    const row = screen.getByText('Remediate criticals', { exact: false, selector: 'li > span' });
+    expect(within(row).queryByTestId('overalloc-glyph')).toBeNull();
+    expect(within(row).queryByText('contributes to over-allocation:')).toBeNull();
   });
 });

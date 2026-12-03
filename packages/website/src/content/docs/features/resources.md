@@ -140,10 +140,6 @@ You can attach **skill requirements** to a task — the skills (and minimum prof
 work needs. When you assign a resource, TruePPM evaluates the fit and returns it with the
 assignment:
 
-Over-allocation is never signaled by color alone: an over-allocated cell, bar or
-row in the Team heatmap, the allocation timeline and the program Resources tab
-also carries a **▲**.
-
 ![The Team heatmap tab: average utilization, over-allocated and under-utilized counts, and a per-person weekly utilization grid](../../../assets/screenshots/resources-heatmap.webp)
 
 - **Exact** — the resource meets every requirement.
@@ -179,6 +175,14 @@ share a working day are 80% allocated, not 240%. Two consequences are worth know
   offers: the project allocation timeline can narrow the window or search by name, and
   the program contention view — which has no filters yet — points you at a member
   project's Resources view instead.
+
+:::note[Ships in 0.5]
+Over-allocation is never signaled by color alone: an over-allocated cell, bar or
+row in the Utilization grid, the Team heatmap and its cell drawer, the allocation
+timeline and the program Resources tab also carries a **▲**. So do the warning
+shown after you assign someone and the over-allocated chip on a task. In 0.4 some
+of these views mark it with a color or a dot alone.
+:::
 
 ## Team utilization on the project Overview
 

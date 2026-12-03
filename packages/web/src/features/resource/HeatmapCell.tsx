@@ -15,8 +15,8 @@ interface Props {
  * cellColor() function (issue #217).  Cells with util > 100 also render
  * a semantic-critical border.
  *
- * Accessible: aria-label includes resource + week + percent so color is
- * never the sole signal (WCAG 1.4.1).
+ * Accessible: aria-label includes resource + week + percent, and says
+ * "over-allocated" above 100, so color is never the sole signal (WCAG 1.4.1).
  */
 export function HeatmapCell({ util, resourceName, weekLabel, onClick }: Props) {
   const weekNum = weekLabel.includes('-W') ? `W${weekLabel.split('-W')[1]}` : weekLabel;
@@ -26,7 +26,7 @@ export function HeatmapCell({ util, resourceName, weekLabel, onClick }: Props) {
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${resourceName}, ${weekNum}, ${util}% utilized`}
+      aria-label={`${resourceName}, ${weekNum}, ${util}% utilized${util > 100 ? ', over-allocated' : ''}`}
       className={[
         'flex items-center justify-center rounded h-9 text-xs font-medium tppm-mono',
         // 4px vertical / 2px horizontal margin matches the design spec
