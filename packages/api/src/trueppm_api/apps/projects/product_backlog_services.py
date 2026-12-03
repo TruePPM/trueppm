@@ -35,6 +35,7 @@ from trueppm_api.apps.projects.models import (
     TaskType,
 )
 from trueppm_api.apps.sync.broadcast import broadcast_board_event, defer_task_updated
+from trueppm_api.core.request_body import require_text
 
 # ── Scoring ─────────────────────────────────────────────────────────────────
 
@@ -437,11 +438,13 @@ def split_story(parent: Task, actor: Any, *, name: str | None = None) -> Task:
     """
     from trueppm_api.apps.projects.models import AcceptanceCriterion
 
-    # The body is raw JSON: a non-string or over-long name is a 400, not a database
-    # error. The default is trimmed so a parent at the column limit can still split.
+    # The body is raw JSON: a non-string, whitespace-only or over-long name is a 400,
+    # not a database error or a blank-looking story. An absent or empty name still
+    # takes the default, which is trimmed so a parent at the column limit can split.
     limit = Task._meta.get_field("name").max_length or 0
-    if name is not None and (not isinstance(name, str) or len(name) > limit):
-        raise ValidationError({"name": f"Must be a string of at most {limit} characters."})
+    text = require_text(name, "name", Task, required=False)
+    if name and not text:
+        raise ValidationError({"name": "This field may not be blank."})
     suffix = " (split)"
     default_name = f"{parent.name[: limit - len(suffix)]}{suffix}"
 
@@ -449,7 +452,7 @@ def split_story(parent: Task, actor: Any, *, name: str | None = None) -> Task:
     with transaction.atomic():
         child = Task.objects.create(
             project=parent.project,
-            name=name or default_name,
+            name=text or default_name,
             type=parent.type,
             parent_epic=parent.parent_epic,
             priority_rank=parent.priority_rank,

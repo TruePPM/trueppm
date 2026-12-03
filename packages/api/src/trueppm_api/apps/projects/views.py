@@ -3475,7 +3475,7 @@ class ProjectViewSet(
         User = get_user_model()
         try:
             new_owner = User.objects.get(pk=new_owner_id)
-        except (User.DoesNotExist, DjangoValidationError, ValueError):
+        except (User.DoesNotExist, DjangoValidationError, ValueError, TypeError):
             return Response(
                 {"detail": PROJECT_OWNER_NOT_MEMBER_DETAIL},
                 status=status.HTTP_400_BAD_REQUEST,
