@@ -2094,3 +2094,25 @@ def test_every_token_refusing_write_is_withheld_from_the_schema_security() -> No
         "token auth for them. Declare `token_refused_actions` / `token_refused_methods` "
         "on the view and read it in get_permissions():\n    " + "\n    ".join(missing)
     )
+
+
+def test_token_read_only_post_is_one_apiview_route() -> None:
+    """``token_read_only_post`` opens POST to ``mcp:read`` tokens, so it must stay narrow.
+
+    ``TokenReadOnlyMethods`` reads the flag off the view class. On a ViewSet it would
+    admit every POST action the set routes, writes included, so only a plain APIView
+    may carry it, and today exactly one route does (the schedule what-if, ADR-1485 D2).
+    Adding another is a deliberate decision: update the expected set here with it.
+    """
+    flagged = sorted(
+        (
+            (path, cls)
+            for path, entry in _walk()
+            if (cls := _view_class(entry)) is not None
+            and getattr(cls, "token_read_only_post", False) is True
+        ),
+        key=lambda pair: pair[0],
+    )
+    viewsets = [path for path, cls in flagged if issubclass(cls, ViewSetMixin)]
+    assert viewsets == []
+    assert [cls.__name__ for _, cls in flagged] == ["ScheduleWhatIfView"], flagged

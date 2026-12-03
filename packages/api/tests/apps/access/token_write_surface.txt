@@ -71,8 +71,10 @@
 #
 # `projects/<pk>/schedule/whatif/` (ADR-1485 D2, #5128) is listed because it takes a
 # POST, not because it writes: it is a read whose move list does not fit a query
-# string, and its own tests assert no write SQL in either mode. It is also the one
-# POST an `mcp:read` token may send (`token_read_only_post`).
+# string. It writes no domain row and no outbox entry in either mode (the standard
+# agent-read audit row is still written for a token call); its own tests assert
+# both paths. It is also the one POST an `mcp:read` token may send
+# (`token_read_only_post`).
 #
 # None of these routes writes an AgentAction row (#2749). A machine-authored
 # write is attributed to the token's human owner via historicaltask.history_user.

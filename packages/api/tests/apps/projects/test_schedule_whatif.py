@@ -144,6 +144,69 @@ class TestNeverPersists:
         )
 
 
+def _read_token(owner: Any) -> str:
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ApiToken.objects.create(
+        owner=owner,
+        name="agent",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        created_by=owner,
+        scopes=[SCOPE_MCP_READ],
+        expires_at=timezone.now() + timedelta(days=30),
+    )
+    return raw
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("mode", ["evaluate", "recompute"])
+def test_a_token_call_writes_only_the_agent_read_audit_row(
+    viewer: Any, cal: Calendar, mode: str
+) -> None:
+    """The token path: no domain row and no outbox entry, only the standard read audit."""
+    from trueppm_api.apps.agents.models import AgentAction
+
+    project = _project(cal, viewer, role=Role.OWNER)
+    alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+    task = _task(project, MONDAY, MONDAY + timedelta(days=4))
+    TaskResource.objects.create(task=task, resource=alice, units="1.0")
+    before = Task.objects.get(pk=task.pk)
+    agent = APIClient()
+    agent.credentials(HTTP_AUTHORIZATION=f"Bearer {_read_token(viewer)}")
+    # Warm-up: the workspace singleton and the token's own bookkeeping are first-call.
+    _post(agent, project, [_move(task, MONDAY, MONDAY)], mode=mode)
+    audit_before = AgentAction.objects.count()
+
+    with CaptureQueriesContext(connection) as ctx:
+        resp = _post(
+            agent, project, [_move(task, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))], mode=mode
+        )
+
+    assert resp.status_code == 200, resp.content
+    written = sorted(
+        {
+            q["sql"].split('"')[1]
+            for q in ctx.captured_queries
+            if q["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
+        }
+    )
+    # The audit row and its hash-chain head, plus the token's own last-used stamp:
+    # credential bookkeeping, not a domain row. No task, booking or outbox table.
+    assert "agents_agent_action" in written
+    assert set(written) <= {
+        "agents_agent_action",
+        "agents_agent_action_chain_head",
+        "projects_api_token",
+    }, written
+    assert AgentAction.objects.count() == audit_before + 1
+    after = Task.objects.get(pk=task.pk)
+    assert (after.planned_start, after.early_start, after.server_version) == (
+        before.planned_start,
+        before.early_start,
+        before.server_version,
+    )
+
+
 @pytest.mark.django_db
 class TestPeopleLoad:
     def test_figure_equals_utilization_for_the_same_person_week(

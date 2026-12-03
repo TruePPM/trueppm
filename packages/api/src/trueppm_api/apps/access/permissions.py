@@ -2412,9 +2412,13 @@ class TokenReadOnlyMethods(BasePermission):
         if request.method in SAFE_METHODS:
             return True
         # A read whose input does not fit a query string (the schedule what-if's move
-        # list, ADR-1485 D2) is a POST that writes nothing. The view opts in by name, so
-        # no write action of a mixed viewset can inherit it; the opt-in is the view's
-        # promise, and that view's tests assert it writes no row and no outbox entry.
+        # list, ADR-1485 D2) is a POST that writes no domain row and no outbox entry;
+        # the standard agent-read audit row (AgentAction) is still written, as for any
+        # token read. The flag is read off the view class, so on a ViewSet it would
+        # admit every POST action, writes included: only a plain APIView may set it,
+        # which test_route_table_invariants pins (one route today). The opt-in is the
+        # view's promise, and that view's tests assert the no-write half on both the
+        # session and the token path.
         if request.method == "POST" and getattr(view, "token_read_only_post", False) is True:
             return True
         # "I minted a read-only token and pointed my write script at it" is the most
