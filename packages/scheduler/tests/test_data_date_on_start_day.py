@@ -16,6 +16,7 @@ boundary. The expected dates below are counted by hand from the conventions page
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, timedelta
 
 import pytest
@@ -161,3 +162,60 @@ def test_a_recorded_start_without_a_finish_is_capped_on_the_start_day_too() -> N
     assert dates == {"A": (friday, friday), "B": (date(2026, 3, 9), date(2026, 3, 9))}
     recorded = _dates(_closed_week(status_date, actual_start=friday, actual_finish=status_date))
     assert dates["B"] == recorded["B"]
+
+
+# The two other readers of the gate (#5184): the derivation and the Monte Carlo
+# pass each re-derive "does this data date floor / cap?" rather than reading the
+# CPM result, so each needs its own pin. Every case below fails with the
+# pre-#5184 gate (the snapped data date compared with the project-start floor):
+# the derivation offers no DATA_DATE term and the sampled finish is a day early
+# (case a) or three working days late (case b).
+
+
+def test_derivation_offers_the_data_date_to_an_sf_linked_task_on_the_start_day() -> None:
+    """``derive._forward_floor_contribs``' ``offered`` gate: case (a)'s B is bound by
+    the data date, Tue 03-03, the day the engine placed it."""
+    from trueppm_scheduler.derive import Quantity, derive_value
+
+    project = _sf_project(TUE)
+    d = derive_value(project, "B", Quantity.EARLY_START, result=schedule(project))
+    assert d.value == "2026-03-03"
+    assert d.binding is not None
+    assert d.binding.kind == "data_date"
+    assert d.binding.imposed_date == TUE
+
+
+def test_derivation_caps_completed_work_on_the_start_day() -> None:
+    """``derive._completed_forward_contribs``' ``capped`` gate: case (b)'s A finishes
+    on the cap, Fri 02-27, and the data date is what binds it."""
+    from trueppm_scheduler.derive import Quantity, derive_value
+
+    project = _closed_week(date(2026, 3, 6))
+    d = derive_value(project, "A", Quantity.EARLY_FINISH, result=schedule(project))
+    assert d.value == "2026-02-27"
+    assert d.binding is not None
+    assert d.binding.kind == "data_date"
+    assert d.binding.imposed_date == date(2026, 2, 27)
+
+
+@pytest.mark.parametrize(
+    ("project", "finish"),
+    [
+        # Case (a): B is floored at Tue 03-03 and runs Tue..Wed, so the project
+        # finishes Wed 03-04 (the old gate let B finish Tue 03-03).
+        (lambda: _sf_project(TUE), date(2026, 3, 4)),
+        # Case (b): A is capped to Fri 02-27, B follows on Mon 03-09 (the old gate
+        # laid A on 03-09..03-11 and B on 03-12).
+        (lambda: _closed_week(date(2026, 3, 6)), date(2026, 3, 9)),
+    ],
+    ids=["sf-floor", "completed-cap"],
+)
+def test_monte_carlo_applies_the_data_date_on_the_start_day(
+    project: Callable[[], Project], finish: date
+) -> None:
+    """``_mc_es_floors`` / ``_mc_verbatim_actuals``: the ``status_date >
+    project.start_date`` gate. With no estimates every sample is the CPM finish."""
+    from trueppm_scheduler import monte_carlo
+
+    result = monte_carlo(project(), runs=20, seed=1)
+    assert (result.p50, result.p95) == (finish, finish)

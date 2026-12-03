@@ -540,6 +540,8 @@ pub fn forward_pass(
     let mut floors_by_cal: HashMap<*const Calendar, StartFloors> = HashMap::new();
     let mut instants: Vec<Option<Instant>> = vec![None; tasks.len()];
     let mut links: Vec<Option<Instant>> = vec![None; tasks.len()];
+    // The hand-back each closed milestone read, returned unchanged (#5089).
+    let mut handed: Vec<Option<NaiveDate>> = vec![None; tasks.len()];
 
     for &idx in topo_order {
         let i = idx.index();
@@ -586,6 +588,9 @@ pub fn forward_pass(
                 }
                 _ => None,
             };
+            if closed_link.is_some() {
+                handed[i] = tasks[i].live_link_on;
+            }
             let t = &mut tasks[i];
             t.early_start = Some(es);
             t.early_finish = Some(ef);
@@ -714,11 +719,14 @@ pub fn forward_pass(
     }
     // The midnight each milestone's successors measure from, for a caller to hand
     // back as `live_link_on` once it is signed off (#5089): a link instant's date
-    // is that midnight, its flag only the edge it is shown on. Mirrors the Python
-    // `forward_pass`.
-    for (t, link) in tasks.iter_mut().zip(links.iter()) {
+    // is that midnight, its flag only the edge it is shown on. A closed milestone
+    // that read a hand-back returns it as given, not clamped: the clamp is applied
+    // where it is read, so a clamp forced by an input that is later reverted (a
+    // project start moved off the recorded day and back) does not outlive it.
+    // Mirrors the Python `forward_pass`.
+    for ((t, link), hb) in tasks.iter_mut().zip(links.iter()).zip(handed.iter()) {
         t.milestone_link_on = if t.duration_days() == 0 {
-            link.map(|l| l.0)
+            hb.or(link.map(|l| l.0))
         } else {
             None
         };
@@ -926,7 +934,9 @@ fn live_milestone_edge(task: &Task, recorded: NaiveDate) -> bool {
 /// recorded day and the non-working run before it (not below it on the
 /// project-start day, #4225), so a lag or recorded-finish edit on a completed
 /// predecessor moves none of its successors, and signing off on the shown day
-/// keeps the live midnight (#4690).
+/// keeps the live midnight (#4690). The clamp is read-time only: `forward_pass`
+/// returns the hand-back unchanged as `milestone_link_on`, so a clamp a moved
+/// project start forced is undone when the start moves back.
 #[allow(clippy::too_many_arguments)]
 fn closed_milestone_link(
     idx: NodeIndex,

@@ -110,6 +110,7 @@ def _db_task(pk: str, name: str, **kw: Any) -> SimpleNamespace:
         "story_points": None,
         "early_finish": None,
         "milestone_at_day_end": False,
+        "milestone_link_on": None,
     }
     base.update(kw)
     return SimpleNamespace(**base)
@@ -186,7 +187,7 @@ def test_django_guide_passes_progress_inputs_and_persists_outputs(
 
     ns["apply_schedule_result"](project, result)
     fields = ns["Task"].objects.fields
-    for name in ("scheduled_start", "free_float", "milestone_at_day_end"):
+    for name in ("scheduled_start", "free_float", "milestone_at_day_end", "milestone_link_on"):
         assert name in fields
         assert all(hasattr(t, name) for t in ns["Task"].objects.updated)
     assert project.project_finish == result.project_finish
@@ -211,6 +212,37 @@ def test_django_guide_hands_back_milestone_edge(monkeypatch: pytest.MonkeyPatch)
     sp = ns["build_scheduler_project"](project)
     assert sp.tasks[0].live_day_end_on == date(2026, 1, 9)
     assert sp.status_date is not None  # null status date resolved to today
+
+
+def test_django_guide_hands_back_the_link_instant_only_when_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#5089: ``live_link_on`` is passed for a closed milestone only."""
+    ns = _django_namespace(monkeypatch)
+    open_ms = _db_task("open", "M1", duration=timedelta(0), milestone_link_on=date(2026, 1, 10))
+    closed_ms = _db_task(
+        "closed",
+        "M2",
+        duration=timedelta(0),
+        percent_complete=100.0,
+        actual_start=date(2026, 1, 12),
+        actual_finish=date(2026, 1, 12),
+        milestone_link_on=date(2026, 1, 10),
+    )
+    project = SimpleNamespace(
+        pk="p",
+        name="P",
+        start_date=date(2026, 1, 5),
+        calendar=_db_calendar(),
+        tasks=_Manager([open_ms, closed_ms]),
+        dependencies=_Manager([]),
+        status_date=None,
+        velocity_samples=None,
+        sprint_length_days=None,
+    )
+    by_id = {t.id: t for t in ns["build_scheduler_project"](project).tasks}
+    assert by_id["open"].live_link_on is None
+    assert by_id["closed"].live_link_on == date(2026, 1, 10)
 
 
 # -------------------------------------------------------------------------- FastAPI

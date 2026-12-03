@@ -203,7 +203,9 @@ change between releases. Pin an exact version (e.g.
   milestone's successors measure from) and `Task.live_link_on` (input: the
   previous run's `milestone_link_on`). On a milestone closed at the start of its
   recorded day the hand-back is used, clamped into that day and the non-working
-  run before it, and no predecessor is read. Both fields are omitted from
+  run before it, and no predecessor is read; `milestone_link_on` returns the
+  hand-back unchanged, so a clamp a moved project start forced is undone when the
+  start moves back. Both fields are omitted from
   `Task.to_dict()` when unset, so an existing document's hash is unchanged.
   Without a hand-back the #4690 reading is unchanged. Rust/WASM engine in step.
 - **A data date after the project start floors work even on the start's own day

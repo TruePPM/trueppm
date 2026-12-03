@@ -1647,6 +1647,167 @@ mod tests {
         assert_eq!(run(0.0, d(3, 6), Some(d(3, 10))), d(3, 11));
     }
 
+    /// #5089 on the project-start day: `P0 (0d) -FF{lag}-> M (0d) -SF+0-> B (1d)`,
+    /// M closed at the start of Mon 03-02, the project start. M's live link is
+    /// P0's Mon 03-02 00:00 less three calendar days, Fri 02-27 00:00 — a working
+    /// day's midnight, read unclamped only because the recorded day is the project
+    /// start (#4225). SF+0 finishes B at that instant, so B (1d) runs Thu 02-26.
+    /// Handed back, it holds B for lag -2 and a P0 finish of Tue 03-03 too. With
+    /// the project start moved to Mon 02-23 the hand-back is clamped up to Sat
+    /// 02-28 00:00 (B Fri 02-27); moved back, the same hand-back is read
+    /// unclamped again and B returns to Thu 02-26. `milestone_link_on` is not on
+    /// `TaskResult` (no WASM caller hands it back), so that the pass returns the
+    /// hand-back unchanged is pinned on the Python side only. Mirrors the Python
+    /// `test_closed_milestone_link_hand_back.py` project-start cases.
+    #[test]
+    fn test_project_start_day_hand_back_is_read_unclamped() {
+        let d = |m, dd| NaiveDate::from_ymd_opt(2026, m, dd).unwrap();
+        let run = |start: NaiveDate,
+                   lag: f64,
+                   p0_finish: NaiveDate,
+                   closed: bool,
+                   hand_back: Option<NaiveDate>| {
+            let mut p0 = make_task("P0", 0);
+            p0.percent_complete = 100.0;
+            p0.actual_start = Some(p0_finish);
+            p0.actual_finish = Some(p0_finish);
+            let mut m = make_task("M", 0);
+            if closed {
+                m.percent_complete = 100.0;
+                m.actual_start = Some(d(3, 2));
+                m.actual_finish = Some(d(3, 2));
+            }
+            m.live_link_on = hand_back;
+            let project = Project {
+                id: "p".to_string(),
+                name: "p".to_string(),
+                start_date: start,
+                tasks: vec![p0, m, make_task("B", 1)],
+                dependencies: vec![
+                    Dependency {
+                        dep_type: DependencyType::FF,
+                        lag: lag * 86400.0,
+                        ..dep("P0", "M")
+                    },
+                    Dependency {
+                        dep_type: DependencyType::SF,
+                        ..dep("M", "B")
+                    },
+                ],
+                calendar: Calendar::default(),
+                status_date: None,
+                calendars: None,
+                velocity_samples: None,
+                sprint_length_days: None,
+            };
+            let r = schedule_impl(&project).unwrap();
+            r.tasks.iter().find(|t| t.id == "B").unwrap().early_start
+        };
+        let mon = d(3, 2);
+        // Live: M links from Fri 02-27, B Thu 02-26.
+        assert_eq!(run(mon, -3.0, mon, false, None), d(2, 26));
+        // No hand-back: the #4690 reading follows P0, so lag -2 moves B.
+        assert_eq!(run(mon, -2.0, mon, true, None), d(2, 27));
+        // Signed off with that hand-back: predecessor edits are inert.
+        for (lag, p0_finish) in [(-3.0, mon), (-2.0, mon), (-3.0, d(3, 3)), (-2.0, d(3, 3))] {
+            assert_eq!(run(mon, lag, p0_finish, true, Some(d(2, 27))), d(2, 26));
+        }
+        // The start moved off the recorded day: clamped up to Sat 02-28.
+        assert_eq!(run(d(2, 23), -3.0, mon, true, Some(d(2, 27))), d(2, 27));
+    }
+
+    /// #5184 repro (b), hand-computed. Calendar Mon-Fri with 03-02..03-06 closed,
+    /// project start Mon 03-02 (first working day Mon 03-09), A (3d, 100%, no
+    /// actuals) -FS-> B (1d). The data date is after the project start, so it caps
+    /// completed work even though it snaps to the start's own working day, Mon 03-09:
+    /// - data date Fri 03-06 (closed): A's finish is capped to the working day
+    ///   before it, Fri 02-27, and laid back three working days: Wed 02-25..Fri
+    ///   02-27. B is held at the data-date floor, Mon 03-09.
+    /// - data date Mon 03-09 (working): A ends on it, Thu 02-26..Mon 03-09 (Thu,
+    ///   Fri, Mon); B Tue 03-10.
+    ///
+    /// Before #5184 the snapped data date equalled the project-start floor and was
+    /// dropped, so A ran Mon 03-09..Wed 03-11, after the data date.
+    #[test]
+    fn test_data_date_on_the_start_day_caps_completed_work() {
+        let d = |m, dd| NaiveDate::from_ymd_opt(2026, m, dd).unwrap();
+        let run = |status: NaiveDate| {
+            let mut a = make_task("A", 3);
+            a.percent_complete = 100.0;
+            let project = Project {
+                id: "p".to_string(),
+                name: "p".to_string(),
+                start_date: d(3, 2),
+                tasks: vec![a, make_task("B", 1)],
+                dependencies: vec![dep("A", "B")],
+                calendar: Calendar {
+                    exceptions: vec![DateRange {
+                        start: d(3, 2),
+                        end: d(3, 6),
+                    }],
+                    ..Calendar::default()
+                },
+                status_date: Some(status),
+                calendars: None,
+                velocity_samples: None,
+                sprint_length_days: None,
+            };
+            let r = schedule_impl(&project).unwrap();
+            let span = |id: &str| {
+                let t = r.tasks.iter().find(|t| t.id == id).unwrap();
+                (t.early_start, t.early_finish)
+            };
+            (span("A"), span("B"))
+        };
+        assert_eq!(run(d(3, 6)), ((d(2, 25), d(2, 27)), (d(3, 9), d(3, 9))));
+        assert_eq!(run(d(3, 9)), ((d(2, 26), d(3, 9)), (d(3, 10), d(3, 10))));
+    }
+
+    /// #5184 repro (a), hand-computed. Project start Mon 03-02, data date Tue
+    /// 03-03, `A (1d) -SF-> B (2d)` with B on a Tue-Sat calendar, where both the
+    /// project start and the data date snap to Tue 03-03. The data date is after
+    /// the project start, so it floors B, which the project start does not (SF,
+    /// #4218): B runs Tue 03-03..Wed 03-04, not Sat 02-28..Tue 03-03. The
+    /// conformance corpus pins a single-calendar variant only, because the
+    /// reference oracle refuses a cross-calendar SF link; this unit test and the
+    /// Python `test_data_date_on_start_day.py` cases pin the mixed-calendar shape.
+    #[test]
+    fn test_data_date_on_the_start_day_floors_an_sf_linked_task() {
+        let d = |m, dd| NaiveDate::from_ymd_opt(2026, m, dd).unwrap();
+        let tus = Calendar {
+            working_days: 0b0111110,
+            ..Calendar::default()
+        };
+        let project = Project {
+            id: "p".to_string(),
+            name: "p".to_string(),
+            start_date: d(3, 2),
+            tasks: vec![
+                make_task("A", 1),
+                Task {
+                    calendar_id: Some("tus".to_string()),
+                    ..make_task("B", 2)
+                },
+            ],
+            dependencies: vec![Dependency {
+                dep_type: DependencyType::SF,
+                ..dep("A", "B")
+            }],
+            calendar: Calendar::default(),
+            status_date: Some(d(3, 3)),
+            calendars: Some([("tus".to_string(), tus)].into_iter().collect()),
+            velocity_samples: None,
+            sprint_length_days: None,
+        };
+        let r = schedule_impl(&project).unwrap();
+        let span = |id: &str| {
+            let t = r.tasks.iter().find(|t| t.id == id).unwrap();
+            (t.early_start, t.early_finish)
+        };
+        assert_eq!(span("A"), (d(3, 3), d(3, 3)));
+        assert_eq!(span("B"), (d(3, 3), d(3, 4)));
+    }
+
     /// #4183: `W(5d)` ends the project at Saturday midnight, shown Friday.
     /// `X(2d) -SS+3d-> M` puts M at Thursday midnight, read as start of day. A
     /// two-day slip of X lands M on Saturday midnight, the finish instant, but read

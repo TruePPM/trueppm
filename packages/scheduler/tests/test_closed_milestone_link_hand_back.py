@@ -114,9 +114,97 @@ def test_completed_predecessor_edits_do_not_move_the_successor(
 def test_a_hand_back_is_clamped_into_the_recorded_day(
     handed: date, link: date, b_start: date
 ) -> None:
+    """The successor reads the clamped midnight ``link``; the hand-back is returned as given.
+
+    The clamp is read-time only, so a clamp forced by an input that is later reverted
+    does not outlive it (see the project-start round trip below).
+    """
     out = _run(0, live_link_on=handed)
-    assert out["M"].milestone_link_on == link
     assert out["B"].early_start == b_start
+    assert out["M"].milestone_link_on == handed
+    del link  # the midnight B is measured from; B's date above is its witness
+
+
+# ``P0 (0d) -FF{lag}-> M (0d) -SF+0-> B (1d)``, M closed at the start of Mon 03-02,
+# the project start. P0 is a milestone closed at the start of its recorded day, so
+# its link is Mon 03-02 00:00 (or Tue 03-03 00:00 when its finish is recorded a day
+# later); FF-3 puts M's live link instant at Fri 02-27 00:00, a working day's
+# midnight, legal only because the recorded day is the project start (#4225). SF+0
+# finishes B at that instant: B (1d) runs Thu 02-26. Lag -2 or P0 on Tue 03-03 gives
+# Sat 02-28 00:00 and B Fri 02-27.
+PS_MON = date(2026, 3, 2)
+PS_EARLIER = date(2026, 2, 23)
+
+
+def _run_project_start_day(
+    *,
+    start: date = PS_MON,
+    lag: int = -3,
+    p0_finish: date = PS_MON,
+    closed: bool = True,
+    live_link_on: date | None = None,
+) -> dict[str, Task]:
+    p0 = Task(
+        id="P0",
+        name="P0",
+        duration=timedelta(0),
+        percent_complete=100.0,
+        actual_start=p0_finish,
+        actual_finish=p0_finish,
+    )
+    m = Task(id="M", name="M", duration=timedelta(0), live_link_on=live_link_on)
+    if closed:
+        m.percent_complete = 100.0
+        m.actual_start = m.actual_finish = PS_MON
+    b = Task(id="B", name="B", duration=timedelta(days=1))
+    project = Project(
+        id="p",
+        name="p",
+        start_date=start,
+        tasks=[p0, m, b],
+        dependencies=[
+            Dependency("P0", "M", dep_type=DependencyType.FF, lag=timedelta(days=lag)),
+            Dependency("M", "B", dep_type=DependencyType.SF, lag=timedelta(0)),
+        ],
+        calendar=Calendar(),
+    )
+    return {t.id: t for t in schedule(project).tasks}
+
+
+@pytest.mark.parametrize("lag", [-3, -2])
+@pytest.mark.parametrize("p0_finish", [PS_MON, date(2026, 3, 3)])
+def test_project_start_day_sf_successor_is_held_by_the_hand_back(lag: int, p0_finish: date) -> None:
+    """The project-start-day branch: no lower clamp, and predecessor edits are inert.
+
+    Signed off on the shown day with the live Fri 02-27 midnight handed back, B stays
+    on Thu 02-26 whatever P0's lag or recorded finish becomes. Without the hand-back
+    (``test_milestone_instant.py``'s residual case) lag -2 or a Tue finish moved B.
+    """
+    live = _run_project_start_day(closed=False)
+    assert live["M"].milestone_link_on == date(2026, 2, 27)
+    assert live["B"].early_start == date(2026, 2, 26)
+    out = _run_project_start_day(lag=lag, p0_finish=p0_finish, live_link_on=date(2026, 2, 27))
+    assert out["B"].early_start == date(2026, 2, 26)
+    assert out["M"].milestone_link_on == date(2026, 2, 27)
+
+
+def test_moving_the_project_start_away_and_back_restores_the_successor() -> None:
+    """Editing and reverting the project start leaves a signed-off gate's successor put.
+
+    Moved to Mon 02-23, the recorded day is no longer the project start, so the
+    hand-back is clamped up to Sat 02-28 00:00 and B moves to Fri 02-27 — the same
+    answer the engine gives with no hand-back. Moved back, the hand-back is read
+    unclamped again and B returns to Thu 02-26. When the clamped midnight was written
+    back as the next hand-back, B stayed on Fri 02-27 for good after the round trip.
+    """
+    handed = _run_project_start_day(closed=False)["M"].milestone_link_on
+    signed = _run_project_start_day(live_link_on=handed)
+    assert signed["B"].early_start == date(2026, 2, 26)
+    moved = _run_project_start_day(start=PS_EARLIER, live_link_on=signed["M"].milestone_link_on)
+    assert moved["B"].early_start == date(2026, 2, 27)
+    back = _run_project_start_day(live_link_on=moved["M"].milestone_link_on)
+    assert back["B"].early_start == date(2026, 2, 26)
+    assert back["M"].milestone_link_on == handed
 
 
 def test_a_hand_back_is_ignored_on_an_open_milestone() -> None:

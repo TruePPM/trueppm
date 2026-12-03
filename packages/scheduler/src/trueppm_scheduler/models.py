@@ -327,7 +327,10 @@ class Task:
             to a completed predecessor's lag or recorded finish moves none of the
             milestone's successors. On the project-start day it is not clamped
             below, since the project start only bounds where a milestone is shown
-            (#4225). With ``None`` (the default) the midnight is re-read from the
+            (#4225). The clamp applies only to the successors: the milestone's
+            ``milestone_link_on`` returns this value unchanged, so a clamp forced
+            by an input that is later reverted (a moved project start) does not
+            outlive it. With ``None`` (the default) the midnight is re-read from the
             milestone's completed predecessors (#4690), so such an edit can still
             move a lagged successor, in the direction of the edit. Ignored on any
             other task.
@@ -347,7 +350,8 @@ class Task:
             differs from ``early_start`` when a lag lands the milestone in
             non-working time (``A -FS+1d-> M`` with ``A`` done on Friday links
             from Sunday and is shown on Monday) or a floor holds it. A caller that
-            persists schedule output hands it back as ``live_link_on`` (#5089). An
+            persists schedule output hands it back as ``live_link_on`` (#5089); on
+            a milestone that read a hand-back it is that hand-back, unchanged. An
             input value is overwritten.
     """
 

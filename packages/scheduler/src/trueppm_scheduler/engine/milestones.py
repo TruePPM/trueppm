@@ -1200,7 +1200,12 @@ def _closed_milestone_link(
     links from the earliest equivalent midnight, an earlier one from the start of
     its recorded day. On the project-start day it is not clamped below, since the
     project start only bounds where a milestone is shown (#4225,
-    :func:`_equivalent_link`). Everything below is the reading without a hand-back.
+    :func:`_equivalent_link`). The clamp is read-time only: the forward pass returns
+    the hand-back unchanged as ``milestone_link_on``, so a clamp that a moved
+    project start forced is undone when the start moves back, and a signed-off
+    milestone's successors stay a function of its pin, the hand-back and the
+    current project start alone. Everything below is the reading without a
+    hand-back.
 
     Closing records the *day* a milestone happened, but its live link instant is a
     raw midnight that can fall before that day's start: ``A -FS+1d-> M`` with ``A``

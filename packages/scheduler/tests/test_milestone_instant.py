@@ -3160,11 +3160,16 @@ class TestCloseLateFalseToTrue:
     def test_sf_zero_lag_successor_is_a_known_link_instant_residual(
         self, lag: int, p0_finish: date, b_start: date
     ) -> None:
-        """``P0(0d) -FF{lag}-> M -SF+0-> B(1d)``: pinned as it behaves, not as it should.
+        """``P0(0d) -FF{lag}-> M -SF+0-> B(1d)`` with no hand-back: pinned as it behaves.
 
-        A known residual of the link-instant mechanism (#5089, #4740), not a #4915
-        defect: M's day and edge never move, but which midnight M links from is still
-        read from its completed predecessor. P0 is a milestone closed at the start of
+        Without a ``live_link_on`` hand-back this is the #4690 reading, not a #4915
+        defect: M's day and edge never move, but which midnight M links from is
+        read from its completed predecessor. The hand-back resolves it (#5089): handed
+        back the Fri 02-27 midnight of its sign-off run, B stays on Thu 02-26 for both
+        lags and both P0 finishes
+        (``test_closed_milestone_link_hand_back.py::test_project_start_day_sf_successor_is_held_by_the_hand_back``).
+        Run as here, with no hand-back, a library caller that persists nothing still
+        sees the move. P0 is a milestone closed at the start of
         Mon 03-02; FF-3 puts M's link instant three calendar days earlier, at Fri 02-27
         00:00 (M is still shown on Mon 03-02, the project start). SF+0 finishes B at
         that instant, the end of Thu 02-26, so B (1d) runs Thu 02-26. Editing the lag
