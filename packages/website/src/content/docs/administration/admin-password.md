@@ -34,7 +34,7 @@ decides whether you get a second chance:
 | Path | Where it lands | Survives a restart? |
 |---|---|---|
 | `docker compose` (dev) | `/tmp/trueppm_admin_password` inside the `api` container | **No** — a recreated container has an empty `/tmp`. |
-| `docker-compose.prod.yml` | `/run/trueppm/admin_password` on the **named `admin_password` volume**, shared by `api-init` and `api` | Yes, until you `docker compose down -v`. |
+| `docker-compose.prod.yml` | `/run/trueppm/admin_password` on the **named `admin_password` volume**, shared by `api-init` and `api` | Yes, until you delete it, or remove the volumes with `docker compose -f docker-compose.prod.yml down -v` (which also deletes the database). |
 | Helm (current release) | `/run/trueppm/admin_password` on a per-pod `emptyDir`, on exactly **one** API pod | **No** — a restart or reschedule of that pod loses it. |
 | Helm, from 0.5 (ships in 0.5) | The `<release>-trueppm-admin-bootstrap` **Secret** (key `password`) | Will survive, until you delete the Secret. Under render-only GitOps the Secret will be re-minted and stop matching; see [Kubernetes / Helm](#kubernetes--helm). |
 
