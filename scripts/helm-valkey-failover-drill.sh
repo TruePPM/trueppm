@@ -380,10 +380,14 @@ kubectl create secret generic trueppm-env \
   --from-literal=INTEGRATION_ENCRYPTION_KEY="$integration_key" \
   --from-literal=TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true
 
+# persistence.media is on because the pods run with readOnlyRootFilesystem: with
+# TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE and no claim the boot guard refuses to start.
 install_args=(
   --set image.tag="$RELEASE_IMAGE_TAG"
   --set 'envFrom[0].secretRef.name=trueppm-env'
   --set networkPolicy.ingressControllerConfirmed=true
+  --set persistence.media.enabled=true
+  --set persistence.media.accessMode=ReadWriteOnce
 )
 
 if [ "$DRILL_LEG" = "replication" ]; then

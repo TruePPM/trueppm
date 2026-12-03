@@ -249,11 +249,15 @@ kubectl create secret generic trueppm-env \
   --from-literal=INTEGRATION_ENCRYPTION_KEY="$integration_key" \
   --from-literal=TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true
 
+# persistence.media is on because the pods run with readOnlyRootFilesystem: with
+# TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE and no claim the boot guard refuses to start.
 log "helm install ${RELEASE} (postgresql.mode=operator, image tag ${RELEASE_IMAGE_TAG})"
 helm install "$RELEASE" "$CHART" \
   --set image.tag="$RELEASE_IMAGE_TAG" \
   --set 'envFrom[0].secretRef.name=trueppm-env' \
   --set networkPolicy.ingressControllerConfirmed=true \
+  --set persistence.media.enabled=true \
+  --set persistence.media.accessMode=ReadWriteOnce \
   --set postgresql.mode=operator --set postgresql.enabled=false \
   --set "postgresql.operator.instances=${PG_INSTANCES}" \
   --set postgresql.operator.storage.size=1Gi \
