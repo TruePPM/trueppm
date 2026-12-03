@@ -11,20 +11,29 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { LoadHeatMap } from './LoadHeatMap';
 
+const TimesheetApprovalQueue = lazy(() =>
+  import('@/features/timesheet/TimesheetApprovalQueue').then((m) => ({
+    default: m.TimesheetApprovalQueue,
+  })),
+);
+
 const ResourcesPage = lazy(() =>
   import('@/features/resources/ResourcesPage').then((m) => ({ default: m.ResourcesPage })),
 );
 
-type PeopleView = 'capacity' | 'directory';
+type PeopleView = 'capacity' | 'directory' | 'timesheets';
 const VIEWS: ReadonlyArray<{ key: PeopleView; label: string }> = [
   { key: 'capacity', label: 'Capacity' },
   { key: 'directory', label: 'Directory' },
+  { key: 'timesheets', label: 'Timesheets' },
 ];
 
 /**
  * `/people` — the shell v2 People destination (#4761). Capacity first: the load
  * heat map over the projects where the viewer can read per-person load, with the
- * roster (the v1 resource catalog) as the second tab. Behind `shell_v2`: with the
+ * roster (the v1 resource catalog) as the second tab and the manager's timesheet approval
+ * queue third (#4812; Pass 3 draws Directory | Capacity | Rates | Timesheets, but Capacity
+ * stays the landing tab, and Rates is not built). Behind `shell_v2`: with the
  * flag off the route sends the person to the v1 catalog at `/resources`.
  */
 export function PeoplePage() {
@@ -35,7 +44,8 @@ export function PeoplePage() {
 
 function PeoplePageBody() {
   const [params, setParams] = useSearchParams();
-  const view: PeopleView = params.get('view') === 'directory' ? 'directory' : 'capacity';
+  const requested = params.get('view');
+  const view: PeopleView = VIEWS.some((v) => v.key === requested) ? (requested as PeopleView) : 'capacity';
   const tabRefs = useRef(new Map<PeopleView, HTMLButtonElement>());
 
   const select = (next: PeopleView, focus = false) => {
@@ -45,7 +55,9 @@ function PeoplePageBody() {
   const onTabKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
-    select(view === 'capacity' ? 'directory' : 'capacity', true);
+    const at = VIEWS.findIndex((v) => v.key === view);
+    const step = e.key === 'ArrowRight' ? 1 : -1;
+    select(VIEWS[(at + step + VIEWS.length) % VIEWS.length].key, true);
   };
 
   return (
@@ -88,6 +100,10 @@ function PeoplePageBody() {
       >
         {view === 'capacity' ? (
           <CapacityPanel />
+        ) : view === 'timesheets' ? (
+          <Suspense fallback={<LoadingSkeleton label="Loading timesheets…" variant="rows" rows={4} />}>
+            <TimesheetApprovalQueue />
+          </Suspense>
         ) : (
           <Suspense fallback={<LoadingSkeleton label="Loading people…" variant="rows" rows={5} />}>
             <ResourcesPage />

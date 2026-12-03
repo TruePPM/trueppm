@@ -18,6 +18,7 @@ import axios from 'axios';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast';
 import { isClientRejection } from '@/lib/apiError';
+import type { TimeEntryCategory } from '@/api/types';
 import {
   computeTotals,
   localTodayIso,
@@ -57,6 +58,8 @@ export interface CellTaskMeta {
   projectId: string;
   projectCode: string;
   projectName: string;
+  /** Non-project time keeps its category on a create; absent is project work. */
+  category?: TimeEntryCategory;
 }
 
 export interface CellEditVars {
@@ -114,6 +117,7 @@ export function useTimesheetCell(mondayIso: string) {
           .post<{ id?: string }>(`/tasks/${meta.taskId}/time-entries/`, {
             minutes,
             entry_date: date,
+            ...(meta.category !== undefined && meta.category !== 'task' ? { category: meta.category } : {}),
           })
           .then((res) => res.data?.id ?? null);
         pendingCreates.set(cellKey, create);
@@ -177,6 +181,7 @@ export function applyCellEdit(prev: WeeklyResponse, vars: CellEditVars): WeeklyR
       entry_date: date,
       note: '',
       source: 'manual',
+      category: meta.category ?? 'task',
       server_version: 0,
       created_at: new Date().toISOString(),
     };
@@ -188,7 +193,7 @@ export function applyCellEdit(prev: WeeklyResponse, vars: CellEditVars): WeeklyR
 }
 
 /**
- * Copy for a refused submit / reopen. An approved week (ADR-1495) answers 409 for both, and
+ * Copy for a refused submit / withdraw. An approved week (ADR-1495) answers 409 for both, and
  * no retry can succeed, so it must not be reported as a transient failure.
  */
 function submitErrorMessage(error: unknown, submit: boolean): string {
@@ -196,7 +201,7 @@ function submitErrorMessage(error: unknown, submit: boolean): string {
   if (code === 'timesheet_week_approved' || code === 'timesheet_state_conflict') {
     return submit
       ? 'This week is approved, so it cannot be submitted again.'
-      : 'This week is approved. An approved week cannot be reopened.';
+      : 'This week is approved. An approved week cannot be withdrawn.';
   }
   return 'Could not update the week. Please try again.';
 }
@@ -229,6 +234,8 @@ export function useSubmitWeek(mondayIso: string) {
             ...previous.submission,
             submitted: submit,
             submitted_at: submit ? new Date().toISOString() : null,
+            status: submit ? 'submitted' : 'draft',
+            return_reason: '',
           },
         });
       }
@@ -239,7 +246,7 @@ export function useSubmitWeek(mondayIso: string) {
       toast.error(submitErrorMessage(err, submit));
     },
     onSuccess: (_data, submit) => {
-      toast.info(submit ? 'Week submitted.' : 'Week reopened.');
+      toast.info(submit ? 'Week submitted.' : 'Week withdrawn.');
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });

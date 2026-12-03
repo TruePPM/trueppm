@@ -124,15 +124,15 @@ describe('TimesheetGrid', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
-  it('a submitted week points cells to Reopen week, never to My Work (#2174)', () => {
+  it('a submitted week points cells to Withdraw, never to My Work (#2174)', () => {
     renderGrid({ submitted: true });
     // The single-entry Monday cell (9:00) is locked by the submission, so its guidance
     // must name the real remedy — not the multi-entry "edit on My Work" copy.
     const submittedCell = screen
       .getAllByRole('gridcell')
-      .find((c) => /9:00 — week submitted, reopen to edit/.test(c.getAttribute('aria-label') ?? ''));
+      .find((c) => /9:00 — week submitted, withdraw to edit/.test(c.getAttribute('aria-label') ?? ''));
     expect(submittedCell).toBeDefined();
-    expect(submittedCell).toHaveAttribute('aria-label', expect.stringMatching(/Reopen week, top right/));
+    expect(submittedCell).toHaveAttribute('aria-label', expect.stringMatching(/Withdraw, in the banner above/));
     // No cell in a submitted week should tell the user to edit on My Work unless it is
     // genuinely a multi-entry cell (none here).
     const myWorkCells = screen
@@ -165,5 +165,25 @@ describe('TimesheetGrid', () => {
   it('hides Fill across on a submitted week (#1950)', () => {
     renderGrid({ days: weekDays(MONDAY, '2026-06-17'), submitted: true });
     expect(screen.queryByRole('button', { name: /Fill across/ })).not.toBeInTheDocument();
+  });
+
+  it('groups Non-project rows under their own heading, with the cost note', () => {
+    renderGrid({}, [entry(), entry({ id: 'p', task: 'tp', task_name: 'Holiday', category: 'pto' })]);
+    expect(screen.getByRole('rowheader', { name: 'Projects' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'Non-project' })).toBeInTheDocument();
+    expect(screen.getByText(/PTO excluded from cost/)).toBeInTheDocument();
+    expect(screen.getByText('Paid time off')).toBeInTheDocument();
+  });
+
+  it('renders no group headings for a project-only week', () => {
+    renderGrid();
+    expect(screen.queryByRole('rowheader', { name: 'Non-project' })).not.toBeInTheDocument();
+  });
+
+  it('marks a day over 10 hours with a diamond and an outline, and leaves 9h unmarked', () => {
+    renderGrid({}, [entry({ minutes: 660 })]);
+    const total = screen.getByLabelText(/Mon total 11:00, over 8 hours, over 10 hours: check/);
+    expect(total).toHaveAttribute('data-flagged', 'true');
+    expect(total).toHaveTextContent('◆');
   });
 });

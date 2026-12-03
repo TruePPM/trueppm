@@ -14,7 +14,11 @@ import { formatMinutesAsHm } from '@/lib/parseHours';
 import {
   cellAt,
   fillAcrossWrites,
+  groupRows,
   isOverDaily,
+  isOverFlag,
+  NON_PROJECT_LABEL,
+  rowKeyOf,
   rowTotalMinutes,
   type DayColumn,
   type TimesheetRow,
@@ -36,6 +40,8 @@ interface TimesheetGridProps {
   weekTotal: number;
   existingTaskIds: Set<string>;
   submitted: boolean;
+  /** The week is approved: read-only with no withdraw (ADR-1495 §3). */
+  approved?: boolean;
   /** Server validation reason per `${taskId}|${date}` cell whose last save was rejected (#1945). */
   cellErrors: Record<string, string>;
   onCellSave: (row: TimesheetRow, date: string, minutes: number) => void;
@@ -44,6 +50,21 @@ interface TimesheetGridProps {
   onFillAcross: (row: TimesheetRow) => void;
   /** Rows whose fill-across is in flight; their button is disabled (#1950). */
   fillingTaskIds?: ReadonlySet<string>;
+}
+
+/** A group's heading row: a full-width rowheader, so a screen reader announces the group. */
+function GroupHeading({ title, note }: { title: string; note?: string }) {
+  return (
+    <div
+      role="row"
+      className="flex flex-wrap items-baseline gap-x-3 border-b border-neutral-border/60 bg-neutral-surface-raised/60 px-3 py-1.5 text-xs"
+    >
+      <span role="rowheader" className="font-semibold uppercase tracking-wide text-neutral-text-secondary">
+        {title}
+      </span>
+      {note && <span className="text-neutral-text-secondary">{note}</span>}
+    </div>
+  );
 }
 
 function dayOfMonth(iso: string): number {
@@ -57,12 +78,80 @@ export function TimesheetGrid({
   weekTotal,
   existingTaskIds,
   submitted,
+  approved = false,
   cellErrors,
   onCellSave,
   onAddTask,
   onFillAcross,
   fillingTaskIds = EMPTY_IDS,
 }: TimesheetGridProps) {
+  const { project, nonProject } = groupRows(rows);
+  const grouped = nonProject.length > 0;
+  const renderRow = (row: TimesheetRow) => {
+    const rowTotal = rowTotalMinutes(row);
+    const nonProjectKind = row.category !== undefined && row.category !== 'task' ? row.category : null;
+    return (
+            <div
+              key={rowKeyOf(row)}
+              role="row"
+              className="grid items-stretch border-b border-neutral-border/60 last:border-b-0 hover:bg-neutral-surface-raised/40"
+              style={{ gridTemplateColumns: GRID_COLS }}
+            >
+              <div role="rowheader" className="flex min-w-0 items-center gap-2 px-3 py-1.5">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium text-neutral-text-primary" title={row.taskName}>
+                    <span className="tppm-mono text-xs text-neutral-text-secondary">{row.taskShortId}</span>{' '}
+                    {row.taskName}
+                  </div>
+                  <div className="truncate text-xs text-neutral-text-secondary" title={row.projectName}>
+                    {nonProjectKind !== null ? NON_PROJECT_LABEL[nonProjectKind] : row.projectName}
+                  </div>
+                </div>
+                {!submitted && fillAcrossWrites(row, days).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onFillAcross(row)}
+                    disabled={fillingTaskIds.has(row.taskId)}
+                    aria-label={`Fill across the week for ${row.taskShortId} ${row.taskName}`}
+                    className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control px-2 text-xs text-brand-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Fill across
+                  </button>
+                )}
+              </div>
+              {days.map((d, i) => {
+                const cell = cellAt(row, d.date);
+                return (
+                  <TimesheetCell
+                    key={d.date}
+                    minutes={cell.minutes}
+                    editable={cell.editable && !submitted}
+                    entryCount={cell.entries.length}
+                    isWeekend={d.isWeekend}
+                    isToday={d.isToday}
+                    isFuture={d.isFuture}
+                    // A multi-entry cell (`!cell.editable`) is read-only per ADR-0224 and
+                    // stays read-only after withdrawing, so its remedy is always My Work; an
+                    // otherwise-editable cell is read-only only while the week is submitted or
+                    // approved (#2174). Only an approved week is a server-enforced lock.
+                    readOnlyReason={
+                      !cell.editable ? 'multi-entry' : approved ? 'approved' : submitted ? 'submitted' : undefined
+                    }
+                    ariaLabel={`${row.taskShortId} ${row.taskName}, ${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
+                    errorText={cellErrors[`${row.taskId}|${d.date}`]}
+                    onSave={(minutes) => onCellSave(row, d.date, minutes)}
+                  />
+                );
+              })}
+              <div
+                role="gridcell"
+                className="flex items-center justify-end px-2 py-1.5 tabular-nums font-medium text-neutral-text-primary"
+              >
+                {rowTotal > 0 ? formatMinutesAsHm(rowTotal) : '—'}
+              </div>
+            </div>
+    );
+  };
   return (
     <div className="overflow-x-auto rounded-card border border-neutral-border bg-neutral-surface">
       <div role="grid" aria-label="Weekly timesheet" className="min-w-[50rem] text-sm">
@@ -93,71 +182,14 @@ export function TimesheetGrid({
           </div>
         </div>
 
-        {/* Task rows */}
-        {rows.map((row) => {
-          const rowTotal = rowTotalMinutes(row);
-          return (
-            <div
-              key={row.taskId}
-              role="row"
-              className="grid items-stretch border-b border-neutral-border/60 last:border-b-0 hover:bg-neutral-surface-raised/40"
-              style={{ gridTemplateColumns: GRID_COLS }}
-            >
-              <div role="rowheader" className="flex min-w-0 items-center gap-2 px-3 py-1.5">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-neutral-text-primary" title={row.taskName}>
-                    <span className="tppm-mono text-xs text-neutral-text-secondary">{row.taskShortId}</span>{' '}
-                    {row.taskName}
-                  </div>
-                  <div className="truncate text-xs text-neutral-text-secondary" title={row.projectName}>
-                    {row.projectName}
-                  </div>
-                </div>
-                {!submitted && fillAcrossWrites(row, days).length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => onFillAcross(row)}
-                    disabled={fillingTaskIds.has(row.taskId)}
-                    aria-label={`Fill across the week for ${row.taskShortId} ${row.taskName}`}
-                    className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control px-2 text-xs text-brand-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Fill across
-                  </button>
-                )}
-              </div>
-              {days.map((d, i) => {
-                const cell = cellAt(row, d.date);
-                return (
-                  <TimesheetCell
-                    key={d.date}
-                    minutes={cell.minutes}
-                    editable={cell.editable && !submitted}
-                    entryCount={cell.entries.length}
-                    isWeekend={d.isWeekend}
-                    isToday={d.isToday}
-                    isFuture={d.isFuture}
-                    // A multi-entry cell (`!cell.editable`) is read-only per ADR-0224 and
-                    // stays read-only after reopening, so its remedy is always My Work; an
-                    // otherwise-editable cell is read-only only while the week carries the
-                    // submission marker (#2174). Neither is a server-enforced lock (#2701).
-                    readOnlyReason={
-                      !cell.editable ? 'multi-entry' : submitted ? 'submitted' : undefined
-                    }
-                    ariaLabel={`${row.taskShortId} ${row.taskName}, ${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
-                    errorText={cellErrors[`${row.taskId}|${d.date}`]}
-                    onSave={(minutes) => onCellSave(row, d.date, minutes)}
-                  />
-                );
-              })}
-              <div
-                role="gridcell"
-                className="flex items-center justify-end px-2 py-1.5 tabular-nums font-medium text-neutral-text-primary"
-              >
-                {rowTotal > 0 ? formatMinutesAsHm(rowTotal) : '—'}
-              </div>
-            </div>
-          );
-        })}
+        {/* Task rows: projects, then Non-project (PTO, Admin, Training). The group headings
+            only render once a Non-project row exists, so a project-only week is unchanged. */}
+        {grouped && <GroupHeading title="Projects" />}
+        {project.map(renderRow)}
+        {grouped && (
+          <GroupHeading title="Non-project" note="Not costed to a project; PTO excluded from cost." />
+        )}
+        {nonProject.map(renderRow)}
 
         {/* Daily totals footer */}
         <div
@@ -171,19 +203,24 @@ export function TimesheetGrid({
           {days.map((d) => {
             const total = dayTotals[d.date] ?? 0;
             const over = isOverDaily(total);
+            const flagged = isOverFlag(total);
             return (
               <div
                 key={d.date}
                 role="gridcell"
                 aria-label={
-                  over
-                    ? `${WEEKDAY_LABELS[d.weekday]} total ${formatMinutesAsHm(total)}, over 8 hours`
-                    : `${WEEKDAY_LABELS[d.weekday]} total ${formatMinutesAsHm(total)}`
+                  flagged
+                    ? `${WEEKDAY_LABELS[d.weekday]} total ${formatMinutesAsHm(total)}, over 8 hours, over 10 hours: check`
+                    : over
+                      ? `${WEEKDAY_LABELS[d.weekday]} total ${formatMinutesAsHm(total)}, over 8 hours`
+                      : `${WEEKDAY_LABELS[d.weekday]} total ${formatMinutesAsHm(total)}`
                 }
+                data-flagged={flagged ? 'true' : undefined}
                 className={`px-2 py-2 text-right tabular-nums ${d.isWeekend ? 'bg-neutral-surface-sunken' : ''} ${
                   over ? 'text-semantic-at-risk font-semibold' : 'text-neutral-text-primary'
-                }`}
+                } ${flagged ? 'outline outline-2 -outline-offset-2 outline-semantic-at-risk' : ''}`}
               >
+                {flagged && <span aria-hidden="true">◆ </span>}
                 {total > 0 ? formatMinutesAsHm(total) : '—'}
               </div>
             );

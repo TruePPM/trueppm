@@ -144,6 +144,37 @@ Each entry will also carry a **category**: task work (the default), paid time of
 This is a single, one-level review. There are no approval chains, delegation, escalation, or rules that approve weeks in bulk, and an approved week does not block anything else in TruePPM.
 :::
 
+### Returned, submitted and approved in the grid
+
+:::note[Ships in 0.5]
+From 0.5 the page shows where your week stands without taking a second row of chrome. A **three-step track** beside the week stepper reads Draft, Submitted, then Approved or Returned, with a glyph and a word on every step. **Returned** and **Not submitted** are neutral outlines, never red: a returned week is a request for another look, not a failure.
+
+A **banner takes the toolbar row** (the one that holds **Copy last week's rows**), so the page never grows a fourth row:
+
+- **Returned** shows your reviewer's words and **Resubmit**. The reason is the one they typed, and it also reaches your Inbox. The grid stays editable.
+- **Submitted** says the week is waiting for your manager and offers **Withdraw**, which takes it back to draft (the 0.4 button called **Reopen week**).
+- A submit that fails says the week was not submitted, that your hours are saved, and offers **Retry**.
+
+An approved week is read-only and has no Withdraw.
+
+The grid groups rows under **Projects**, then **Non-project** for paid time off, admin, and training, with the note "Not costed to a project; PTO excluded from cost." The Non-project heading appears only when you have such time that week. A day total over 10 hours also gets a **◆** and an outline on its total cell, on top of the amber over-8-hours flag, so an unusual day gets a second look before you submit. The flag is a prompt, not a block.
+
+On an empty week, **Fill from assignments** adds a row for every open task assigned to you (with no hours), and **Copy last week** adds last week's rows. When you are offline, a small **Offline** pill appears and hours you enter wait in the open tab until you reconnect; they are not kept across a reload. On a phone, **Resubmit** and **Withdraw** are 52px targets.
+:::
+
+## Approving your reports' timesheets
+
+:::note[Ships in 0.5]
+If a workspace admin has made you someone's manager, **People › Timesheets** is your approval queue. The tab order is Capacity, Directory, Timesheets; Capacity stays the landing tab.
+
+- **One week at a time.** Step between weeks with the stepper. Each of your direct reports is a 48px row showing the hours **logged**, the **non-project** hours, a **◆ Check** when any day is over 10 hours, and a state chip (Not submitted, Submitted, Approved, Returned). A draft week shows as Not submitted with no hours: it is the person's own until they submit it.
+- **Select a person** to see their seven day totals. A day over 10 hours has a ◆ and an outline. You see an entry's task, project and note only on projects you are also a member of.
+- **Approve** accepts the week. **Return with reason** opens a dialog; the **Return week** button stays disabled until you have typed a reason. The person sees it in their timesheet banner and in their Inbox.
+- **There is no bulk approve.** Each week is approved on its own, so a week with a flagged day is never approved as part of a batch.
+- If the person changed their entries after submitting, approving is refused with a message; ask them to resubmit.
+- On a phone the queue is a list of cards and **Approve** and **Return with reason** are 52px.
+:::
+
 ## Your own time only
 
 The timesheet is a personal, individual-contributor surface: it shows and submits **your** logged time on tasks you can access. It carries no cross-project rollup and no portfolio or governance scope. The one exception, from 0.5, is your reviewer's read of the weeks you submit, described above.

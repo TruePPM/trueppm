@@ -303,7 +303,7 @@ describe('useSubmitWeek', () => {
     toastError.mockReset();
   });
 
-  const REOPEN = 'This week is approved. An approved week cannot be reopened.';
+  const REOPEN = 'This week is approved. An approved week cannot be withdrawn.';
   const RESUBMIT = 'This week is approved, so it cannot be submitted again.';
   const GENERIC = 'Could not update the week. Please try again.';
 
@@ -333,7 +333,7 @@ describe('useSubmitWeek', () => {
     expect(toastInfo).toHaveBeenCalledWith('Week submitted.');
   });
 
-  it('DELETEs to reopen the week', async () => {
+  it('DELETEs to withdraw the week', async () => {
     const { Wrapper } = wrapper();
     const { result } = renderHook(() => useSubmitWeek('2026-06-15'), { wrapper: Wrapper });
     result.current.mutate(false);

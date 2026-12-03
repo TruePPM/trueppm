@@ -153,9 +153,76 @@ describe('TimesheetPage', () => {
     setWeek({ data: weekData(true, [weekEntry(120)]) });
     render(<TimesheetPage />);
     expect(screen.getAllByText('Submitted').length).toBeGreaterThan(0);
-    const reopen = screen.getByRole('button', { name: /reopen week/i });
-    fireEvent.click(reopen);
+    const withdraw = screen.getByRole('button', { name: 'Withdraw' });
+    fireEvent.click(withdraw);
     expect(submitMutate).toHaveBeenCalledWith(false);
+  });
+
+  it('puts the submitted banner in the toolbar row, so chrome stays at three rows', () => {
+    setWeek({ data: weekData(true, [weekEntry(120)]) });
+    render(<TimesheetPage />);
+    const toolbar = screen.getByTestId('page-frame-toolbar');
+    expect(toolbar).toHaveAttribute('data-override', 'true');
+    expect(within(toolbar).getByTestId('timesheet-banner-submitted')).toHaveTextContent(
+      /waiting for your manager/i,
+    );
+  });
+
+  it('shows the manager’s words on a returned week, neutral, with Resubmit', () => {
+    const data = weekData(false, [weekEntry(120)]);
+    data.submission = {
+      ...data.submission,
+      status: 'returned',
+      return_reason: 'Tuesday looks short.',
+    };
+    setWeek({ data });
+    render(<TimesheetPage />);
+    const banner = screen.getByTestId('timesheet-banner-returned');
+    expect(banner).toHaveTextContent('Tuesday looks short.');
+    expect(banner).toHaveAttribute('data-tone', 'info');
+    expect(screen.getByTestId('timesheet-status-chip')).toHaveTextContent('Returned');
+    expect(screen.getByTestId('timesheet-status-chip')).toHaveAttribute('data-tone', 'neutral');
+    // A returned week is editable: the grid inputs are live.
+    expect(screen.getByLabelText(/ENG-1 Build the grid, Mon/)).not.toHaveAttribute('aria-readonly');
+    fireEvent.click(screen.getByRole('button', { name: 'Resubmit' }));
+    expect(submitMutate).toHaveBeenCalledWith(true);
+  });
+
+  it('says the week was not submitted, with Retry, when the submit is refused', () => {
+    mockUseSubmit.mockReturnValue({
+      mutate: submitMutate,
+      isPending: false,
+      isError: true,
+      variables: true,
+    });
+    render(<TimesheetPage />);
+    const banner = screen.getByTestId('timesheet-banner-error');
+    expect(banner).toHaveTextContent(/wasn.t submitted/i);
+    fireEvent.click(within(banner).getByRole('button', { name: 'Retry' }));
+    expect(submitMutate).toHaveBeenCalledWith(true);
+  });
+
+  it('marks an approved week read-only with no Withdraw', () => {
+    const data = weekData(true, [weekEntry(120)]);
+    data.submission = { ...data.submission, status: 'approved' };
+    setWeek({ data });
+    render(<TimesheetPage />);
+    expect(screen.getByTestId('timesheet-status-chip')).toHaveTextContent('Approved');
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
+    expect(screen.getByText(/approved and read-only/i)).toBeInTheDocument();
+  });
+
+  it('empty state: Fill from assignments adds every open assigned task as a row', () => {
+    setWeek({ data: weekData(false, []) });
+    setAssignments([]);
+    const { rerender } = render(<TimesheetPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill from assignments' }));
+    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent(/nothing is assigned/i);
+    expect(screen.getByRole('button', { name: 'Copy last week' })).toBeInTheDocument();
+    setAssignments([myWorkTask('t9', 'Later task', { scheduled_start: '2027-01-04' })]);
+    rerender(<TimesheetPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill from assignments' }));
+    expect(screen.getByText('Later task')).toBeInTheDocument();
   });
 
   it('says a submitted week is not locked, so the inert grid is not read as enforcement (#2701)', () => {

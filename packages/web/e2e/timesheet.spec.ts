@@ -379,17 +379,17 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
     await expect(submit).toBeEnabled();
     await submit.click();
 
-    // Marker flips: the action becomes Reopen and a Submitted chip appears.
-    await expect(page.getByRole('button', { name: 'Reopen week' })).toBeVisible();
-    await expect(page.getByText('Submitted', { exact: true })).toBeVisible();
+    // Marker flips: the action becomes Withdraw and a Submitted chip appears.
+    await expect(page.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+    await expect(page.getByTestId('timesheet-status-chip')).toHaveText(/Submitted/);
 
     // #2174: a submitted cell that carries time points the contributor to the real
-    // remedy (Reopen week, top-right) — NOT the wrong "edit on My Work" guidance, and
+    // remedy (Withdraw, in the banner) — NOT the wrong "edit on My Work" guidance, and
     // never the broken "0 entries / 1 entries" grammar.
     const grid = page.getByRole('grid', { name: 'Weekly timesheet' });
     const row = grid.getByRole('row').filter({ hasText: 'Foundation pour' });
     const monCell = row.getByRole('gridcell').nth(0);
-    await expect(monCell).toHaveAttribute('aria-label', /week submitted, reopen to edit \(Reopen week, top right\)/);
+    await expect(monCell).toHaveAttribute('aria-label', /week submitted, withdraw to edit \(Withdraw, in the banner above\)/);
     // The cell is now read-only — no editable input remains on a submitted week.
     await expect(monCell.locator('input')).toHaveCount(0);
     // No cell anywhere in the submitted week gives the multi-entry "edit on My Work"
@@ -525,6 +525,6 @@ test.describe('Timesheet — phone day list (#1949)', () => {
     await page.goto('/me/timesheet');
     await expect(page.getByRole('grid', { name: 'Timesheet for Fri 19' })).toBeVisible();
     await context.setOffline(true);
-    await expect(page.getByText(/You.re offline\. Hours you enter are kept in this tab/)).toBeVisible();
+    await expect(page.getByTestId('timesheet-offline-pill')).toHaveText(/Offline: hours kept in this tab/);
   });
 });
