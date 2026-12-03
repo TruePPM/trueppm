@@ -20,6 +20,9 @@ vi.mock('@/hooks/useHomeOverride', () => ({
 }));
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => home.online }));
 vi.mock('@/hooks/usePeopleLoad', () => ({ usePeopleLoad: () => load.current }));
+vi.mock('@/features/timesheet/TimesheetApprovalQueue', () => ({
+  TimesheetApprovalQueue: () => <div>queue-surface</div>,
+}));
 vi.mock('@/features/resources/ResourcesPage', () => ({
   ResourcesPage: () => <div>directory-surface</div>,
 }));
@@ -75,6 +78,23 @@ describe('PeoplePage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Directory' }));
     expect(await screen.findByText('directory-surface')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Directory' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps Capacity first and puts Timesheets third (#4812)', async () => {
+    renderWithRouter(<PeoplePage />, { initialEntries: ['/people'] });
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Capacity',
+      'Directory',
+      'Timesheets',
+    ]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Timesheets' }));
+    expect(await screen.findByText('queue-surface')).toBeInTheDocument();
+  });
+
+  it('arrow keys cycle through all three tabs', () => {
+    renderWithRouter(<PeoplePage />, { initialEntries: ['/people'] });
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Capacity' }), { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { name: 'Timesheets' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('opens the Directory from ?view=directory', async () => {

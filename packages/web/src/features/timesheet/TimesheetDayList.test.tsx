@@ -59,4 +59,23 @@ describe('TimesheetDayList', () => {
     expect(screen.queryByTestId('add-task-row')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
+
+  it('marks a day over 10 hours with the ◆ check flag, not just the amber text', () => {
+    renderList({ dayTotal: 660 });
+    const total = screen.getByLabelText('Fri 19 total 11:00, over 8 hours, over 10 hours: check');
+    expect(total).toHaveTextContent('◆');
+    expect(total).toHaveClass('outline');
+  });
+
+  it('does not flag a day at 10 hours', () => {
+    renderList({ dayTotal: 600 });
+    expect(screen.getByLabelText('Fri 19 total 10:00, over 8 hours')).not.toHaveTextContent('◆');
+  });
+
+  it('puts PTO under a Non-project group heading with the cost note', () => {
+    renderList({ rows: [ROW, { ...ROW, taskId: 't2', taskName: 'Holiday', category: 'pto' }] });
+    expect(screen.getByText('Non-project')).toBeInTheDocument();
+    expect(screen.getByText(/PTO excluded from cost/)).toBeInTheDocument();
+    expect(screen.getByText('Holiday')).toBeInTheDocument();
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  cellKeyOf,
   rowsToCopy,
   fillAcrossWrites,
   addDaysIso,
@@ -9,7 +10,12 @@ import {
   computeTotals,
   dailyTotals,
   formatWeekRange,
+  groupRows,
+  isNonProjectRow,
   isOverDaily,
+  isOverFlag,
+  rowKeyOf,
+  submissionStatus,
   localTodayIso,
   mondayOf,
   rowTotalMinutes,
@@ -250,5 +256,54 @@ describe('rowsToCopy / fillAcrossWrites (#1950)', () => {
 
   it('does nothing with no source hours or when a source is only on a weekend', () => {
     expect(fillAcrossWrites(buildRows([mk('a', '2026-06-20', 60)])[0], weekDays(MON, '2026-06-21'))).toEqual([]);
+  });
+});
+
+describe('non-project grouping and the over-10h flag', () => {
+  const MON = '2026-06-15';
+  it('splits PTO, Admin and Training from project rows, keeping order', () => {
+    const rows = buildRows([
+      entry({ id: 'a', task: 'ta', category: 'task' }),
+      entry({ id: 'b', task: 'tb', category: 'pto' }),
+      entry({ id: 'c', task: 'tc' }),
+      entry({ id: 'd', task: 'td', category: 'training' }),
+    ]);
+    const { project, nonProject } = groupRows(rows);
+    expect(project.map((r) => r.taskId)).toEqual(['ta', 'tc']);
+    expect(nonProject.map((r) => r.category)).toEqual(['pto', 'training']);
+    expect(nonProject.every(isNonProjectRow)).toBe(true);
+  });
+
+  it('keeps one task as two rows when it carries project work and PTO', () => {
+    const rows = buildRows([
+      entry({ id: 'a', task: 'ta', entry_date: MON, minutes: 60 }),
+      entry({ id: 'b', task: 'ta', entry_date: MON, minutes: 120, category: 'pto' }),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map(rowKeyOf)).size).toBe(2);
+    expect(rows.map((r) => r.cells[MON].editable)).toEqual([true, true]);
+  });
+
+  it('flags only a day total strictly over 10 hours', () => {
+    expect(isOverFlag(600)).toBe(false);
+    expect(isOverFlag(601)).toBe(true);
+    expect(isOverDaily(481)).toBe(true);
+  });
+
+  it('derives the review state from the boolean marker when status is absent', () => {
+    expect(submissionStatus(undefined)).toBe('draft');
+    expect(submissionStatus({ week_start: MON, submitted: true, submitted_at: 'x' })).toBe('submitted');
+    expect(submissionStatus({ week_start: MON, submitted: false, submitted_at: null, status: 'returned' })).toBe(
+      'returned',
+    );
+  });
+});
+
+describe('cellKeyOf', () => {
+  it('keeps the project cell and the PTO cell of one task and day apart', () => {
+    expect(cellKeyOf({ taskId: 't1', category: 'task' }, '2026-06-15')).not.toBe(
+      cellKeyOf({ taskId: 't1', category: 'pto' }, '2026-06-15'),
+    );
+    expect(cellKeyOf({ taskId: 't1' }, '2026-06-15')).toBe('t1|2026-06-15');
   });
 });

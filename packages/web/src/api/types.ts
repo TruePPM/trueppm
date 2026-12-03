@@ -1359,3 +1359,51 @@ export interface SeedDiff {
   change_count: number;
   applied: boolean;
 }
+
+/** Review state of a timesheet week (ADR-1495 §2). */
+export type TimesheetStatus = 'draft' | 'submitted' | 'approved' | 'returned';
+
+/** What kind of time an entry is (ADR-1495 §4). Only `task` is costed to a project. */
+export type TimeEntryCategory = 'task' | 'pto' | 'admin' | 'training';
+
+/** `TimesheetPerson` — a report as the manager's queue names them. */
+export interface TimesheetPerson {
+  id: number;
+  username: string;
+  name: string;
+}
+
+/** `GET /me/reports/?week=` row — one direct report's week. `week_minutes` is null for a draft. */
+export interface TimesheetReportRow {
+  user: TimesheetPerson;
+  week_start: string;
+  status: TimesheetStatus;
+  submitted_at: string | null;
+  week_minutes: number | null;
+}
+
+/** One entry of a report's week; `restricted` entries hide task, project and note. */
+export interface TimesheetReportEntry {
+  id: string;
+  entry_date: string;
+  minutes: number;
+  category: TimeEntryCategory;
+  restricted: boolean;
+  task: string | null;
+  task_name: string | null;
+  project: string | null;
+  project_name: string | null;
+  note: string;
+}
+
+/** `GET /me/reports/{user_id}/timesheets/{week_start}/` and the approve / return responses. */
+export interface TimesheetReportWeek {
+  user: TimesheetPerson;
+  week_start: string;
+  status: TimesheetStatus;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  return_reason: string;
+  week_minutes: number;
+  entries: TimesheetReportEntry[];
+}

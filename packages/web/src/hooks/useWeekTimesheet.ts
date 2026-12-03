@@ -18,13 +18,14 @@ import axios from 'axios';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast';
 import { isClientRejection } from '@/lib/apiError';
+import type { TimeEntryCategory } from '@/api/types';
 import {
   computeTotals,
   localTodayIso,
   type WeeklyEntry,
   type WeeklyResponse,
 } from '@/features/timesheet/weekModel';
-import { addDaysIso } from '@/features/timesheet/weekModel';
+import { addDaysIso, cellKeyOf } from '@/features/timesheet/weekModel';
 
 /** Query key for a week's timesheet, keyed by its Monday ISO date. */
 export const weekTimesheetKey = (mondayIso: string) => ['timesheet', 'week', mondayIso] as const;
@@ -57,6 +58,8 @@ export interface CellTaskMeta {
   projectId: string;
   projectCode: string;
   projectName: string;
+  /** Non-project time keeps its category on a create; absent is project work. */
+  category?: TimeEntryCategory;
 }
 
 export interface CellEditVars {
@@ -71,7 +74,7 @@ export interface CellEditVars {
 const OPTIMISTIC_PREFIX = 'optimistic-';
 
 /**
- * Creates by `${taskId}|${date}`, resolving to the new entry id (null if the response had none).
+ * Creates by `cellKeyOf(row, date)` (task and category, then date), resolving to the new entry id (null if the response had none).
  * Kept after the POST settles, because a queued second edit can run after it resolves; an entry
  * is dropped on a failed create or a delete, and a newer create for the cell replaces it.
  */
@@ -91,7 +94,7 @@ export function useTimesheetCell(mondayIso: string) {
 
   return useMutation({
     mutationFn: async ({ meta, date, minutes, entryId }: CellEditVars): Promise<void> => {
-      const cellKey = `${meta.taskId}|${date}`;
+      const cellKey = cellKeyOf(meta, date);
       let id = entryId;
       if (id !== null && id.startsWith(OPTIMISTIC_PREFIX)) {
         // A second edit of a cell whose create has not landed (offline, or a fast double edit)
@@ -114,6 +117,7 @@ export function useTimesheetCell(mondayIso: string) {
           .post<{ id?: string }>(`/tasks/${meta.taskId}/time-entries/`, {
             minutes,
             entry_date: date,
+            ...(meta.category !== undefined && meta.category !== 'task' ? { category: meta.category } : {}),
           })
           .then((res) => res.data?.id ?? null);
         pendingCreates.set(cellKey, create);
@@ -177,6 +181,7 @@ export function applyCellEdit(prev: WeeklyResponse, vars: CellEditVars): WeeklyR
       entry_date: date,
       note: '',
       source: 'manual',
+      category: meta.category ?? 'task',
       server_version: 0,
       created_at: new Date().toISOString(),
     };
@@ -188,7 +193,7 @@ export function applyCellEdit(prev: WeeklyResponse, vars: CellEditVars): WeeklyR
 }
 
 /**
- * Copy for a refused submit / reopen. An approved week (ADR-1495) answers 409 for both, and
+ * Copy for a refused submit / withdraw. An approved week (ADR-1495) answers 409 for both, and
  * no retry can succeed, so it must not be reported as a transient failure.
  */
 function submitErrorMessage(error: unknown, submit: boolean): string {
@@ -196,7 +201,7 @@ function submitErrorMessage(error: unknown, submit: boolean): string {
   if (code === 'timesheet_week_approved' || code === 'timesheet_state_conflict') {
     return submit
       ? 'This week is approved, so it cannot be submitted again.'
-      : 'This week is approved. An approved week cannot be reopened.';
+      : 'This week is approved. An approved week cannot be withdrawn.';
   }
   return 'Could not update the week. Please try again.';
 }
@@ -229,6 +234,8 @@ export function useSubmitWeek(mondayIso: string) {
             ...previous.submission,
             submitted: submit,
             submitted_at: submit ? new Date().toISOString() : null,
+            status: submit ? 'submitted' : 'draft',
+            return_reason: '',
           },
         });
       }
@@ -239,7 +246,7 @@ export function useSubmitWeek(mondayIso: string) {
       toast.error(submitErrorMessage(err, submit));
     },
     onSuccess: (_data, submit) => {
-      toast.info(submit ? 'Week submitted.' : 'Week reopened.');
+      toast.info(submit ? 'Week submitted.' : 'Week withdrawn.');
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });

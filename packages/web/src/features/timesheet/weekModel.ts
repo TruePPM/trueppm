@@ -9,6 +9,7 @@
  */
 import { OVER_DAILY_MINUTES } from '@/lib/parseHours';
 import { fmtUtcRange } from '@/lib/formatUtcDate';
+import type { TimeEntryCategory, TimesheetStatus } from '@/api/types';
 
 export { OVER_DAILY_MINUTES };
 
@@ -25,6 +26,8 @@ export interface WeeklyEntry {
   entry_date: string;
   note: string;
   source: string;
+  /** Absent on payloads that predate ADR-1495; read as `task`. */
+  category?: TimeEntryCategory;
   server_version: number;
   created_at: string;
 }
@@ -41,6 +44,18 @@ export interface Submission {
   week_start: string;
   submitted: boolean;
   submitted_at: string | null;
+  /** The review state (ADR-1495). Absent on a pre-0.5 payload: derive it with {@link submissionStatus}. */
+  status?: TimesheetStatus;
+  reviewer?: number | null;
+  reviewed_at?: string | null;
+  /** The reviewer's words when the week is `returned`; empty otherwise. */
+  return_reason?: string;
+}
+
+/** The week's review state, falling back to the boolean marker for a payload without `status`. */
+export function submissionStatus(sub: Submission | undefined): TimesheetStatus {
+  if (sub === undefined) return 'draft';
+  return sub.status ?? (sub.submitted ? 'submitted' : 'draft');
 }
 
 export interface WeeklyResponse {
@@ -105,7 +120,53 @@ export interface TimesheetRow {
   projectId: string;
   projectCode: string;
   projectName: string;
+  /** Non-project time (`pto`, `admin`, `training`); absent or `task` is project work. */
+  category?: TimeEntryCategory;
   cells: Record<string, CellState>;
+}
+
+/** The label a non-project row wears in place of its project. */
+export const NON_PROJECT_LABEL: Record<Exclude<TimeEntryCategory, 'task'>, string> = {
+  pto: 'Paid time off',
+  admin: 'Admin',
+  training: 'Training',
+};
+
+/** Whether a row is non-project time (PTO, Admin, Training) — not costed to a project. */
+export function isNonProjectRow(row: Pick<TimesheetRow, 'category'>): boolean {
+  return row.category !== undefined && row.category !== 'task';
+}
+
+/**
+ * A row's identity. A task is one row per category, so a task that carries both project
+ * work and PTO this week renders two rows that do not share cells.
+ */
+export function rowKeyOf(row: Pick<TimesheetRow, 'taskId' | 'category'>): string {
+  return isNonProjectRow(row) ? `${row.category}:${row.taskId}` : row.taskId;
+}
+
+/**
+ * A cell's identity within a week: the row's key plus the date, so the project row and the
+ * PTO row of one task never share an inline error or an in-flight create.
+ */
+export function cellKeyOf(row: Pick<TimesheetRow, 'taskId' | 'category'>, date: string): string {
+  return `${rowKeyOf(row)}|${date}`;
+}
+
+/** Split rows into the project group and the Non-project group, each in its given order. */
+export function groupRows(rows: TimesheetRow[]): { project: TimesheetRow[]; nonProject: TimesheetRow[] } {
+  return {
+    project: rows.filter((r) => !isNonProjectRow(r)),
+    nonProject: rows.filter((r) => isNonProjectRow(r)),
+  };
+}
+
+/** A day total over this is flagged ◆ for a check (Pass 3), on top of the 8h amber text. */
+export const OVER_FLAG_MINUTES = 10 * 60;
+
+/** Whether a day total is over the 10h check flag. */
+export function isOverFlag(minutes: number): boolean {
+  return minutes > OVER_FLAG_MINUTES;
 }
 
 /** Add `n` days to an ISO `YYYY-MM-DD` date, timezone-safe (UTC arithmetic). */
@@ -163,7 +224,8 @@ export function weekDays(mondayIso: string, todayIso: string): DayColumn[] {
 export function buildRows(entries: WeeklyEntry[]): TimesheetRow[] {
   const rows = new Map<string, TimesheetRow>();
   for (const e of entries) {
-    let row = rows.get(e.task);
+    const rowKey = rowKeyOf({ taskId: e.task, category: e.category });
+    let row = rows.get(rowKey);
     if (row === undefined) {
       row = {
         taskId: e.task,
@@ -172,9 +234,10 @@ export function buildRows(entries: WeeklyEntry[]): TimesheetRow[] {
         projectId: e.project,
         projectCode: e.project_code,
         projectName: e.project_name,
+        ...(e.category !== undefined && e.category !== 'task' ? { category: e.category } : {}),
         cells: {},
       };
-      rows.set(e.task, row);
+      rows.set(rowKey, row);
     }
     const cell = row.cells[e.entry_date] ?? { minutes: 0, entries: [], entryId: null, editable: true };
     cell.entries.push(e);
@@ -265,15 +328,15 @@ export function computeTotals(results: WeeklyEntry[], todayIso: string): WeeklyT
 
 /**
  * Row structure to seed from a previous week (#1950): one {@link RowTaskMeta} per task in
- * `prevEntries` that is not already a row (`presentTaskIds`), in first-appearance order.
+ * `prevEntries` whose {@link rowKeyOf} is not already a row (`presentRowKeys`), in first-appearance order.
  *
  * Deliberately returns labels only — never minutes. Copying last week's hours would
  * manufacture plausible-looking actuals nobody logged; a seeded row is a row of zeros the
  * contributor then fills, so the numbers stay their own.
  */
-export function rowsToCopy(prevEntries: WeeklyEntry[], presentTaskIds: Set<string>): RowTaskMeta[] {
+export function rowsToCopy(prevEntries: WeeklyEntry[], presentRowKeys: Set<string>): RowTaskMeta[] {
   return buildRows(prevEntries)
-    .filter((r) => !presentTaskIds.has(r.taskId))
+    .filter((r) => !presentRowKeys.has(rowKeyOf(r)))
     .map(({ cells: _cells, ...meta }) => meta);
 }
 

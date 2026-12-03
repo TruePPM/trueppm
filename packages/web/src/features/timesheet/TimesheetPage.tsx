@@ -4,18 +4,23 @@
  * Route: `/me/timesheet`. The "review + submit my week" companion to the per-task inline
  * quick-log and running timer: a keyboard-fast grid of every project/task the contributor
  * logged against this week — plus a zero row for every task assigned to them (#4766) — with
- * row/day/week totals, an over-8h amber flag, weekend
- * shading, a week stepper, an add-task row, and a single `Submit week` action (a
- * per-user-per-week marker — entries stay editable; approval is #100/0.5).
+ * row/day/week totals, an over-8h amber flag (and a ◆ check flag over 10h), weekend
+ * shading, a week stepper, an add-task row, and a single `Submit week` action. The review
+ * state (draft, submitted, approved, returned — ADR-1495) shows as a three-step track, and a
+ * banner in the toolbar row carries the manager's words on a returned week.
  *
  * The read reuses `GET /me/time-entries/?from=&to=`; per-cell writes reuse the entry
  * endpoints (create / PATCH / DELETE); the multi-entry cell is read-only (ADR-0224). No
  * portfolio/governance surface — a contributor reviews and submits *their own* time (OSS).
  */
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
-import { ClockIcon } from '@/components/Icons';
+import { Banner } from '@/components/page2/Banner';
+import { PageFrame } from '@/components/page2/PageFrame';
+import { PageTitle } from '@/components/page2/PageTitle';
+import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
+import { TimesheetStateTrack } from './TimesheetStateTrack';
 import { useTimesheetAssignments } from '@/hooks/useTimesheetAssignments';
 import {
   useFetchWeek,
@@ -36,12 +41,16 @@ import {
   addDaysIso,
   buildWeekRows,
   cellAt,
+  cellKeyOf,
+  isNonProjectRow,
   dailyTotals,
   fillAcrossWrites,
   formatWeekRange,
   localTodayIso,
   mondayOf,
   rowsToCopy,
+  rowKeyOf,
+  submissionStatus,
   weekDays,
   weekTotalMinutes,
   type TimesheetRow,
@@ -67,6 +76,7 @@ function rowMeta(row: TimesheetRow): CellTaskMeta {
     projectId: row.projectId,
     projectCode: row.projectCode,
     projectName: row.projectName,
+    ...(row.category !== undefined ? { category: row.category } : {}),
   };
 }
 
@@ -80,7 +90,7 @@ export function TimesheetPage() {
   // Tasks the user added via the add-row that have no entries yet this week.
   const [extraTasks, setExtraTasks] = useState<CellTaskMeta[]>([]);
   // Server validation reasons for cells whose last save was rejected with a 4xx,
-  // keyed by `${taskId}|${date}`. Shown inline on the cell — never routed through
+  // keyed by `cellKeyOf(row, date)`. Shown inline on the cell — never routed through
   // the global sync badge (#1945).
   const [cellErrors, setCellErrors] = useState<Record<string, string>>({});
 
@@ -121,8 +131,8 @@ export function TimesheetPage() {
       myWorkTaskMeta,
     );
     const base = buildWeekRows(data?.results ?? [], open);
-    const present = new Set(base.map((r) => r.taskId));
-    const extras = extraTasks.filter((t) => !present.has(t.taskId)).map(emptyRow);
+    const present = new Set(base.map(rowKeyOf));
+    const extras = extraTasks.filter((t) => !present.has(rowKeyOf(t))).map(emptyRow);
     return [...base, ...extras];
   }, [data, assignments.data, extraTasks, monday, today]);
 
@@ -131,11 +141,22 @@ export function TimesheetPage() {
     ? 'Nothing assigned to you this week'
     : `Nothing assigned to you for the week of ${formatWeekRange(monday)}`;
 
-  const existingTaskIds = useMemo(() => new Set(rows.map((r) => r.taskId)), [rows]);
+  // Project rows only: a task whose only row is PTO can still be added as project work.
+  const existingTaskIds = useMemo(
+    () => new Set(rows.filter((r) => !isNonProjectRow(r)).map((r) => r.taskId)),
+    [rows],
+  );
   const dayTotals = useMemo(() => dailyTotals(rows, days), [rows, days]);
   const weekTotal = useMemo(() => weekTotalMinutes(rows), [rows]);
 
   const submitted = data?.submission.submitted ?? false;
+  const status = submissionStatus(data?.submission);
+  const returned = status === 'returned';
+  const approved = status === 'approved';
+  const returnReason = data?.submission.return_reason ?? '';
+  // A refused submit (not a refused withdraw) leaves the week as it was: say so in the
+  // toolbar row, where the banner stands, rather than only in a toast that fades.
+  const submitFailed = submitMutation.isError && submitMutation.variables === true;
 
   function stepWeek(deltaWeeks: number) {
     const next = addDaysIso(mondayRef.current, deltaWeeks * 7);
@@ -144,6 +165,8 @@ export function TimesheetPage() {
     setExtraTasks([]); // add-row context is per-week
     setCellErrors({}); // inline validation errors are per-week too
     setCopyNote('');
+    // A failed submit belongs to the week it failed on: it must not follow you to the next.
+    submitMutation.reset();
   }
 
   // Day stepper (phone). Stepping past either end of the week moves to the adjacent week.
@@ -166,7 +189,7 @@ export function TimesheetPage() {
 
   function handleCellSave(row: TimesheetRow, date: string, minutes: number) {
     const cell = cellAt(row, date);
-    const cellKey = `${row.taskId}|${date}`;
+    const cellKey = cellKeyOf(row, date);
     // Editing the cell IS the re-validation: clear any prior inline error first, then
     // route a fresh rejection back to this cell rather than the global sync badge (#1945).
     clearCellError(cellKey);
@@ -202,7 +225,7 @@ export function TimesheetPage() {
     setCopyNote('');
     try {
       const prev = await fetchWeek(addDaysIso(monday, -7));
-      const toAdd = rowsToCopy(prev.results, existingTaskIds);
+      const toAdd = rowsToCopy(prev.results, new Set(rows.map(rowKeyOf)));
       if (toAdd.length === 0) {
         setCopyNote(
           prev.results.length === 0
@@ -211,7 +234,7 @@ export function TimesheetPage() {
         );
         return;
       }
-      setExtraTasks((cur) => [...cur, ...toAdd.filter((t) => !cur.some((c) => c.taskId === t.taskId))]);
+      setExtraTasks((cur) => [...cur, ...toAdd.filter((t) => !cur.some((c) => rowKeyOf(c) === rowKeyOf(t)))]);
       setCopyNote(`Added ${toAdd.length} ${toAdd.length === 1 ? 'row' : 'rows'} from last week, with no hours.`);
     } catch {
       toast.error('Could not load last week. Please try again.');
@@ -238,7 +261,7 @@ export function TimesheetPage() {
     try {
       for (const w of fillAcrossWrites(row, days)) {
         if (mondayRef.current !== loopMonday) return;
-        const cellKey = `${row.taskId}|${w.date}`;
+        const cellKey = cellKeyOf(row, w.date);
         clearCellError(cellKey);
         try {
           await cellMutation.mutateAsync({
@@ -259,38 +282,126 @@ export function TimesheetPage() {
     }
   }
 
+  // Every open assigned task as a row, for a week the scheduled-this-week filter left empty.
+  function handleFillFromAssignments() {
+    const metas = assignedTasks(assignments.data?.tasks).map(myWorkTaskMeta);
+    const toAdd = metas.filter((m) => !existingTaskIds.has(m.taskId));
+    setCopyNote(
+      toAdd.length === 0
+        ? 'Nothing is assigned to you to fill from.'
+        : `Added ${toAdd.length} ${toAdd.length === 1 ? 'row' : 'rows'} from your assignments, with no hours.`,
+    );
+    setExtraTasks((cur) => [...cur, ...toAdd.filter((t) => !cur.some((c) => rowKeyOf(c) === rowKeyOf(t)))]);
+  }
+
   function handleAddTask(meta: CellTaskMeta) {
     setExtraTasks((prev) => (prev.some((t) => t.taskId === meta.taskId) ? prev : [...prev, meta]));
   }
 
-  return (
-    <div className="mx-auto max-w-5xl px-4 py-6">
-      {/* Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold text-neutral-text-primary">Timesheet</h1>
-          <p className="text-sm text-neutral-text-secondary">
-            Review and submit your logged time across every project.
-          </p>
-        </div>
+  // The banner takes the toolbar row, so chrome stays at three rows (Pass 3).
+  const bannerButton = `inline-flex min-h-[44px] items-center rounded-lg border border-current px-3 text-sm font-medium hover:bg-p1-surface-2 max-md:min-h-[52px] ${FOCUS_RING}`;
+  let banner: ReactNode = null;
+  if (returned) {
+    banner = (
+      <Banner
+        tone="info"
+        row="toolbar"
+        data-testid="timesheet-banner-returned"
+        action={
+          <button
+            type="button"
+            className={bannerButton}
+            disabled={submitMutation.isPending}
+            onClick={() => submitMutation.mutate(true)}
+          >
+            Resubmit
+          </button>
+        }
+      >
+        <strong className="font-semibold">Returned by your manager.</strong>{' '}
+        {returnReason ? <>&ldquo;{returnReason}&rdquo; </> : null}
+        Correct your hours, then resubmit.
+        {submitFailed && (
+          <>
+            {' '}
+            <strong className="font-semibold" data-testid="timesheet-resubmit-failed">
+              <span aria-hidden="true">◆ </span>Not resubmitted.
+            </strong>{' '}
+            Your hours are saved; try again.
+          </>
+        )}
+      </Banner>
+    );
+  } else if (submitFailed) {
+    banner = (
+      <Banner
+        tone="risk"
+        row="toolbar"
+        data-testid="timesheet-banner-error"
+        action={
+          <button
+            type="button"
+            className={bannerButton}
+            disabled={submitMutation.isPending}
+            onClick={() => submitMutation.mutate(true)}
+          >
+            Retry
+          </button>
+        }
+      >
+        Week wasn&rsquo;t submitted. Your hours are saved; try again.
+      </Banner>
+    );
+  } else if (status === 'submitted') {
+    banner = (
+      <Banner
+        tone="info"
+        row="toolbar"
+        data-testid="timesheet-banner-submitted"
+        action={
+          <button
+            type="button"
+            className={bannerButton}
+            disabled={submitMutation.isPending}
+            onClick={() => submitMutation.mutate(false)}
+          >
+            Withdraw
+          </button>
+        }
+      >
+        Submitted, waiting for your manager. Submitting doesn&rsquo;t lock your time until it is
+        approved: withdraw to correct it.
+      </Banner>
+    );
+  }
+
+  const toolbar = !submitted ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      className={PAGE_BUTTON}
+      onClick={() => void handleCopyLastWeek()}
+      disabled={copying || isLoading || data === undefined}
+    >
+      Copy last week&rsquo;s rows
+    </Button>
+  ) : undefined;
+
+  const header = (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageTitle description="Review and submit your logged time across every project.">
+          Timesheet
+        </PageTitle>
         <div className="flex items-center gap-3">
           <div className="text-right">
-            <div className="text-xs uppercase tracking-wide text-neutral-text-secondary">Week total</div>
-            <div className="tabular-nums font-semibold text-neutral-text-primary">
-              {formatMinutesAsHm(weekTotal)}
-            </div>
+            <div className="text-xs uppercase tracking-wide text-p1-text-2">Week total</div>
+            <div className="font-semibold tabular-nums text-p1-text-1">{formatMinutesAsHm(weekTotal)}</div>
           </div>
-          {submitted ? (
-            <Button
-              variant="secondary"
-              onClick={() => submitMutation.mutate(false)}
-              disabled={submitMutation.isPending}
-            >
-              Reopen week
-            </Button>
-          ) : (
+          {!submitted && !returned && (
             <Button
               variant="primary"
+              className={PAGE_BUTTON}
               onClick={() => submitMutation.mutate(true)}
               disabled={submitMutation.isPending || weekTotal === 0}
             >
@@ -299,9 +410,7 @@ export function TimesheetPage() {
           )}
         </div>
       </div>
-
-      {/* Week stepper */}
-      <div className="mb-3 flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {/* The stepper is the sole week-navigation affordance, so the glyph buttons meet
             the ≥44px touch target even though the surface is desktop-dense (web-rule). */}
         <div className="inline-flex items-center rounded-control border border-neutral-border bg-neutral-surface">
@@ -325,27 +434,28 @@ export function TimesheetPage() {
             ›
           </button>
         </div>
-        {!submitted && (
-          <Button variant="secondary" size="sm" onClick={() => void handleCopyLastWeek()} disabled={copying || isLoading || data === undefined}>
-            Copy last week&rsquo;s rows
-          </Button>
-        )}
-        {submitted && (
-          <span className="rounded-chip bg-semantic-on-track-bg px-2 py-0.5 text-xs font-medium text-semantic-on-track">
-            Submitted
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Hours keyed offline wait in this tab's mutation queue and send on reconnect; they
+              are not persisted, so a reload while offline drops them — the pill says "this
+              tab" rather than imply more. A pill only: no banner, no extra chrome row. */}
+          {!online && (
+            <span
+              role="status"
+              data-testid="timesheet-offline-pill"
+              className="inline-flex h-[22px] items-center gap-1.5 rounded-full border border-p1-hairline bg-p1-surface-2 px-2 text-xs font-medium text-p1-text-2"
+            >
+              <span aria-hidden="true">●</span>
+              Offline: hours kept in this tab
+            </span>
+          )}
+          <TimesheetStateTrack status={status} />
+        </div>
       </div>
+    </div>
+  );
 
-      {/* Hours keyed offline wait in this tab's mutation queue and send on reconnect; they are
-          not persisted, so a reload while offline drops them — say so rather than imply more. */}
-      {phone && !online && (
-        <p role="note" className="mb-3 rounded-card border border-semantic-at-risk/30 bg-semantic-at-risk-bg px-3 py-2 text-xs text-neutral-text-primary">
-          You&rsquo;re offline. Hours you enter are kept in this tab and sent when you reconnect. Keep this page
-          open until they sync.
-        </p>
-      )}
-
+  return (
+    <PageFrame width="contained" header={header} toolbar={toolbar} toolbarOverride={banner ?? undefined}>
       {/* Always rendered: a live region that goes display:none -> visible is often not
           announced, so it stays in the layout (visually hidden while empty). */}
       <p
@@ -357,17 +467,9 @@ export function TimesheetPage() {
         {copyNote}
       </p>
 
-      {/* Submission is a marker, not an approval lock (ADR-0224: "no approver, no lock,
-          no return"). The grid renders a submitted week read-only, which reads as an
-          enforced lock and is the inference three of eight VoC personas drew — so say
-          plainly that the time is still yours to correct. Without this line the only
-          honest reading of the inert grid is "the server refuses my edit", which is
-          false: MeTimeEntryDetailView.patch applies no submission check. Approval and a
-          real lock are #100 at 0.5; when that lands, this line goes, not the grid. */}
-      {submitted && (
+      {approved && (
         <p className="mb-3 text-xs text-neutral-text-secondary">
-          Submitting marks the week as ready for review — it doesn&rsquo;t lock your time.
-          Use <span className="font-medium">Reopen week</span> to correct it here.
+          This week is approved and read-only. A correction goes to your manager.
         </p>
       )}
 
@@ -398,9 +500,28 @@ export function TimesheetPage() {
         // Reserved for the one case it is true (#4766): nothing assigned and nothing logged
         // this week. Assigned tasks with no entries are rows of zeros above, never this.
         <EmptyState
-          icon={ClockIcon}
+          variant="page"
           title={emptyTitle}
-          description="Your open tasks scheduled this week appear here as rows, ready for your hours. When a task is assigned to you, or you log time against a task, it shows up in this grid."
+          description="Your open tasks scheduled this week appear here as rows, ready for your hours. Fill from assignments adds every open task assigned to you, or copy last week's rows."
+          actions={[
+            <Button
+              key="fill"
+              variant="primary"
+              className={PAGE_BUTTON}
+              onClick={handleFillFromAssignments}
+            >
+              Fill from assignments
+            </Button>,
+            <Button
+              key="copy"
+              variant="secondary"
+              className={PAGE_BUTTON}
+              onClick={() => void handleCopyLastWeek()}
+              disabled={copying || data === undefined}
+            >
+              Copy last week
+            </Button>,
+          ]}
           className="rounded-card border border-neutral-border bg-neutral-surface"
         />
       ) : (
@@ -423,27 +544,29 @@ export function TimesheetPage() {
               dayTotal={dayTotals[days[dayIdx].date] ?? 0}
               existingTaskIds={existingTaskIds}
               submitted={submitted}
+              approved={approved}
               cellErrors={cellErrors}
               onCellSave={handleCellSave}
               onAddTask={handleAddTask}
             />
           ) : (
-          <TimesheetGrid
-          rows={rows}
-          days={days}
-          dayTotals={dayTotals}
-          weekTotal={weekTotal}
-          existingTaskIds={existingTaskIds}
-          submitted={submitted}
-          cellErrors={cellErrors}
-          fillingTaskIds={fillingTaskIds}
-          onCellSave={handleCellSave}
-          onAddTask={handleAddTask}
-          onFillAcross={(row) => void handleFillAcross(row)}
-          />
+            <TimesheetGrid
+              rows={rows}
+              days={days}
+              dayTotals={dayTotals}
+              weekTotal={weekTotal}
+              existingTaskIds={existingTaskIds}
+              submitted={submitted}
+              approved={approved}
+              cellErrors={cellErrors}
+              fillingTaskIds={fillingTaskIds}
+              onCellSave={handleCellSave}
+              onAddTask={handleAddTask}
+              onFillAcross={(row) => void handleFillAcross(row)}
+            />
           )}
         </>
       )}
-    </div>
+    </PageFrame>
   );
 }

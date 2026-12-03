@@ -92,6 +92,13 @@ export function NotificationRow({ notification, onNavigate }: Props) {
           ? `/agents?agent=${encodeURIComponent(notification.agent_id)}`
           : '/agents',
       );
+    } else if (isEvent && notification.event_type === 'timesheet.returned') {
+      // Your week was returned (ADR-1495): the reason is the body, and the fix is in your
+      // own timesheet, not in a project.
+      void navigate('/me/timesheet');
+    } else if (isEvent && notification.event_type === 'timesheet.resubmitted') {
+      // A returned week came back to you as the manager: the approval queue.
+      void navigate('/people?view=timesheets');
     } else if (!notification.project) {
       // No project to link to: either an ADR-0663 account-scoped digest row, or
       // (since #3510) a row whose subject/body/project were redacted because

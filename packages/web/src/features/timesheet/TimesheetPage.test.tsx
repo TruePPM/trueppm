@@ -46,6 +46,7 @@ function setAssignments(tasks: unknown[], state: Record<string, unknown> = {}) {
 }
 
 const submitMutate = vi.fn();
+const submitReset = vi.fn();
 const cellMutate = vi.fn();
 const cellMutateAsync = vi.fn();
 const refetch = vi.fn();
@@ -108,7 +109,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   cellMutateAsync.mockResolvedValue(undefined);
   mockUseCell.mockReturnValue({ mutate: cellMutate, mutateAsync: cellMutateAsync, isPending: false });
-  mockUseSubmit.mockReturnValue({ mutate: submitMutate, isPending: false });
+  mockUseSubmit.mockReturnValue({ mutate: submitMutate, reset: submitReset, isPending: false });
   const fetchWeek = vi.fn().mockResolvedValue(weekData(false, []));
   mockUseFetchWeek.mockReturnValue(fetchWeek);
   setAssignments([]);
@@ -149,13 +150,131 @@ describe('TimesheetPage', () => {
     expect(screen.getByRole('button', { name: /submit week/i })).toBeDisabled();
   });
 
-  it('offers Reopen once the week is submitted', () => {
+  it('offers Withdraw once the week is submitted', () => {
     setWeek({ data: weekData(true, [weekEntry(120)]) });
     render(<TimesheetPage />);
     expect(screen.getAllByText('Submitted').length).toBeGreaterThan(0);
-    const reopen = screen.getByRole('button', { name: /reopen week/i });
-    fireEvent.click(reopen);
+    const withdraw = screen.getByRole('button', { name: 'Withdraw' });
+    // Phone touch target (jsdom has no layout; the class is what carries it).
+    expect(withdraw).toHaveClass('max-md:min-h-[52px]');
+    fireEvent.click(withdraw);
     expect(submitMutate).toHaveBeenCalledWith(false);
+  });
+
+  it('puts the submitted banner in the toolbar row, so chrome stays at three rows', () => {
+    setWeek({ data: weekData(true, [weekEntry(120)]) });
+    render(<TimesheetPage />);
+    const toolbar = screen.getByTestId('page-frame-toolbar');
+    expect(toolbar).toHaveAttribute('data-override', 'true');
+    expect(within(toolbar).getByTestId('timesheet-banner-submitted')).toHaveTextContent(
+      /waiting for your manager/i,
+    );
+  });
+
+  it('shows the manager’s words on a returned week, neutral, with Resubmit', () => {
+    const data = weekData(false, [weekEntry(120)]);
+    data.submission = {
+      ...data.submission,
+      status: 'returned',
+      return_reason: 'Tuesday looks short.',
+    };
+    setWeek({ data });
+    render(<TimesheetPage />);
+    const banner = screen.getByTestId('timesheet-banner-returned');
+    expect(banner).toHaveTextContent('Tuesday looks short.');
+    expect(banner).toHaveAttribute('data-tone', 'info');
+    expect(screen.getByTestId('timesheet-status-chip')).toHaveTextContent('Returned');
+    expect(screen.getByTestId('timesheet-status-chip')).toHaveAttribute('data-tone', 'neutral');
+    // A returned week is editable: the grid inputs are live.
+    expect(screen.getByLabelText(/ENG-1 Build the grid, Mon/)).not.toHaveAttribute('aria-readonly');
+    expect(screen.getByRole('button', { name: 'Resubmit' })).toHaveClass('max-md:min-h-[52px]');
+    fireEvent.click(screen.getByRole('button', { name: 'Resubmit' }));
+    expect(submitMutate).toHaveBeenCalledWith(true);
+  });
+
+  it('says the week was not submitted, with Retry, when the submit is refused', () => {
+    mockUseSubmit.mockReturnValue({
+      mutate: submitMutate,
+      reset: submitReset,
+      isPending: false,
+      isError: true,
+      variables: true,
+    });
+    render(<TimesheetPage />);
+    const banner = screen.getByTestId('timesheet-banner-error');
+    expect(banner).toHaveTextContent(/wasn.t submitted/i);
+    fireEvent.click(within(banner).getByRole('button', { name: 'Retry' }));
+    expect(submitMutate).toHaveBeenCalledWith(true);
+  });
+
+  it('clears a failed submit when stepping weeks, so it does not follow you to the next', () => {
+    mockUseSubmit.mockReturnValue({
+      mutate: submitMutate,
+      reset: submitReset,
+      isPending: false,
+      isError: true,
+      variables: true,
+    });
+    render(<TimesheetPage />);
+    fireEvent.click(screen.getByRole('button', { name: /next week/i }));
+    expect(submitReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a failed Resubmit inline in the returned banner, with glyph and word', () => {
+    const data = weekData(false, [weekEntry(120)]);
+    data.submission = { ...data.submission, status: 'returned', return_reason: 'Tuesday looks short.' };
+    setWeek({ data });
+    mockUseSubmit.mockReturnValue({
+      mutate: submitMutate,
+      reset: submitReset,
+      isPending: false,
+      isError: true,
+      variables: true,
+    });
+    render(<TimesheetPage />);
+    const banner = screen.getByTestId('timesheet-banner-returned');
+    expect(banner).toHaveTextContent('Tuesday looks short.');
+    expect(within(banner).getByTestId('timesheet-resubmit-failed')).toHaveTextContent('◆ Not resubmitted.');
+    expect(within(banner).getByRole('button', { name: 'Resubmit' })).toBeInTheDocument();
+  });
+
+  it('keeps the project row and the PTO row of one task from sharing a cell error', () => {
+    const rejection = new AxiosError('Request failed with status code 400');
+    rejection.response = { status: 400, data: { minutes: ['Too many.'] } } as AxiosResponse;
+    cellMutate.mockImplementation(
+      (_vars: unknown, opts?: { onError?: (e: unknown) => void }) => opts?.onError?.(rejection),
+    );
+    const pto: WeeklyEntry = { ...weekEntry(60), id: 'e2', category: 'pto' };
+    setWeek({ data: weekData(false, [weekEntry(120), pto]) });
+    render(<TimesheetPage />);
+    const input = screen.getByDisplayValue('2:00');
+    fireEvent.change(input, { target: { value: '3' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    // One rejected cell, one inline error: the PTO cell of the same task and day is clean.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('marks an approved week read-only with no Withdraw', () => {
+    const data = weekData(true, [weekEntry(120)]);
+    data.submission = { ...data.submission, status: 'approved' };
+    setWeek({ data });
+    render(<TimesheetPage />);
+    expect(screen.getByTestId('timesheet-status-chip')).toHaveTextContent('Approved');
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
+    expect(screen.getByText(/approved and read-only/i)).toBeInTheDocument();
+  });
+
+  it('empty state: Fill from assignments adds every open assigned task as a row', () => {
+    setWeek({ data: weekData(false, []) });
+    setAssignments([]);
+    const { rerender } = render(<TimesheetPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill from assignments' }));
+    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent(/nothing is assigned/i);
+    expect(screen.getByRole('button', { name: 'Copy last week' })).toBeInTheDocument();
+    setAssignments([myWorkTask('t9', 'Later task', { scheduled_start: '2027-01-04' })]);
+    rerender(<TimesheetPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill from assignments' }));
+    expect(screen.getByText('Later task')).toBeInTheDocument();
   });
 
   it('says a submitted week is not locked, so the inert grid is not read as enforcement (#2701)', () => {
@@ -355,6 +474,35 @@ describe('TimesheetPage copy last week (#1950)', () => {
     expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent('Added 1 row from last week');
     expect(cellMutate).not.toHaveBeenCalled();
     expect(submitMutate).not.toHaveBeenCalled();
+  });
+
+  it('does not duplicate a PTO row already present this week', async () => {
+    const ptoNow: WeeklyEntry = { ...weekEntry(60), id: 'e2', category: 'pto' };
+    const ptoPrev: WeeklyEntry = { ...ptoNow, id: 'p2', entry_date: '2026-06-08' };
+    setWeek({ data: weekData(false, [ptoNow]) });
+    mockUseFetchWeek.mockReturnValue(vi.fn().mockResolvedValue(weekData(false, [ptoPrev])));
+    render(<TimesheetPage />);
+    const before = screen.getAllByText('Build the grid').length;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Copy last week.s rows/ }));
+      await Promise.resolve();
+    });
+    expect(screen.getAllByText('Build the grid')).toHaveLength(before);
+    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent('already has all');
+  });
+
+  it('copies a PTO row when this week has only the project row of that task', async () => {
+    const ptoPrev: WeeklyEntry = { ...weekEntry(60), id: 'p2', category: 'pto', entry_date: '2026-06-08' };
+    setWeek({ data: weekData(false, [weekEntry(120)]) });
+    mockUseFetchWeek.mockReturnValue(vi.fn().mockResolvedValue(weekData(false, [ptoPrev])));
+    render(<TimesheetPage />);
+    const before = screen.getAllByText('Build the grid').length;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Copy last week.s rows/ }));
+      await Promise.resolve();
+    });
+    expect(screen.getAllByText('Build the grid').length).toBeGreaterThan(before);
+    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent('Added 1 row');
   });
 
   it('says so when last week had no rows', async () => {

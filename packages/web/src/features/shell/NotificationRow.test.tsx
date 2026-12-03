@@ -343,4 +343,24 @@ describe('NotificationRow', () => {
     renderWithRouter(<NotificationRow notification={row()} />);
     expect(screen.queryByText('Mute notifications like this')).toBeNull();
   });
+
+  it.each([
+    ['timesheet.returned', 'Check Monday.', '/me/timesheet'],
+    ['timesheet.resubmitted', 'Ada resubmitted her week', '/people?view=timesheets'],
+  ])('sends a project-less %s row to %s, not the app root', (eventType, body, to) => {
+    renderWithRouter(
+      <NotificationRow
+        notification={row({
+          mention: null,
+          event_type: eventType,
+          subject: 'Timesheet',
+          body,
+          project: null,
+          task_id: null,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText('Timesheet'));
+    expect(navigateMock).toHaveBeenCalledWith(to);
+  });
 });

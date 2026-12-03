@@ -101,13 +101,13 @@ describe('TimesheetCell', () => {
     expect(cell).not.toHaveAccessibleName(/1 entries/);
   });
 
-  it('a submitted cell with time names the Reopen-week remedy, not My Work (#2174)', () => {
+  it('a submitted cell with time names the Withdraw remedy, not My Work (#2174)', () => {
     renderCell({ editable: false, entryCount: 1, minutes: 300, readOnlyReason: 'submitted' });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     const cell = screen.getByRole('gridcell');
     expect(cell).toHaveAttribute('aria-readonly', 'true');
     // Correct remedy, correct value; no "N entries" grammar and no "edit on My Work".
-    expect(cell).toHaveAccessibleName(/5:00 — week submitted, reopen to edit \(Reopen week, top right\)/);
+    expect(cell).toHaveAccessibleName(/5:00 — week submitted, withdraw to edit \(Withdraw, in the banner above\)/);
     expect(cell).not.toHaveAccessibleName(/entries/);
     expect(cell).not.toHaveAccessibleName(/My Work/);
     expect(cell).toHaveTextContent('5:00');
@@ -121,7 +121,7 @@ describe('TimesheetCell', () => {
     expect(cell).toHaveAttribute('aria-readonly', 'true');
     expect(cell).toHaveAccessibleName(/week submitted/);
     expect(cell).not.toHaveAccessibleName(/entries/);
-    expect(cell).not.toHaveAccessibleName(/reopen to edit/);
+    expect(cell).not.toHaveAccessibleName(/withdraw to edit/);
     // No extra tab stop per blank day on a submitted week.
     expect(cell).not.toHaveAttribute('tabindex');
   });
