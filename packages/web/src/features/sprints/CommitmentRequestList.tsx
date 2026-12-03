@@ -6,10 +6,13 @@
  * removes the item from the sprint, which the board's review panel handles with
  * its undo, so an added-scope row links to the board instead.
  *
- * Offline, both buttons are disabled with the reason stated: a decision replays
- * or discards dates on the server and cannot be queued.
+ * Offline, both buttons are soft-disabled (`aria-disabled`, still focusable so the
+ * reason can be read) and point at the visible reason through `aria-describedby`:
+ * a decision replays or discards dates on the server and cannot be queued.
  */
+import { useId } from 'react';
 import { Link } from 'react-router';
+import { Button } from '@/components/Button';
 import type { MyCommitmentRequest } from '@/api/types';
 import { useDecideCommitmentRequest } from '@/hooks/useMyCommitmentRequests';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -21,6 +24,12 @@ export function requestAgeLabel(ageSeconds: number | null | undefined): string {
   if (days === 0) return 'requested today';
   return `waited ${days} ${days === 1 ? 'day' : 'days'}`;
 }
+
+/** 44px touch floor (rule 5); soft-disabled reads as inert but stays legible (rule 387). */
+const BUTTON_CLASS =
+  'h-auto min-h-11 min-w-11 aria-disabled:cursor-not-allowed aria-disabled:bg-neutral-surface-sunken ' +
+  'aria-disabled:text-neutral-text-secondary aria-disabled:border-neutral-border/55 ' +
+  'aria-disabled:hover:bg-neutral-surface-sunken';
 
 const OFFLINE_REASON = 'Deciding needs a connection. Reconnect to accept or decline.';
 
@@ -34,11 +43,12 @@ export function CommitmentRequestList({ requests, showContext = false }: Props) 
   const online = useOnlineStatus();
   const decide = useDecideCommitmentRequest();
   const pendingId = decide.isPending ? decide.variables?.id : undefined;
+  const reasonId = useId();
 
   return (
     <div>
       {!online && (
-        <p role="status" className="px-4 pt-2 text-xs text-neutral-text-secondary">
+        <p id={reasonId} role="status" className="px-4 pt-2 text-xs text-neutral-text-secondary">
           {OFFLINE_REASON}
         </p>
       )}
@@ -61,35 +71,38 @@ export function CommitmentRequestList({ requests, showContext = false }: Props) 
               </div>
               {r.kind === 'slip' ? (
                 <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    title={!online ? OFFLINE_REASON : undefined}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    aria-disabled={disabled}
+                    aria-describedby={!online ? reasonId : undefined}
                     aria-label={`Accept date change for ${r.task_name}`}
-                    onClick={() => decide.mutate({ id: r.id, accept: true })}
-                    className="rounded-control bg-brand-primary px-2.5 py-1 text-xs font-medium text-neutral-text-inverse
-                      hover:bg-brand-primary-dark disabled:cursor-not-allowed disabled:opacity-50
-                      focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none"
+                    onClick={() => {
+                      if (!disabled) decide.mutate({ id: r.id, accept: true });
+                    }}
+                    className={BUTTON_CLASS}
                   >
                     {busy && decide.variables?.accept ? 'Accepting…' : 'Accept'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    title={!online ? OFFLINE_REASON : undefined}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-disabled={disabled}
+                    aria-describedby={!online ? reasonId : undefined}
                     aria-label={`Decline date change for ${r.task_name}`}
-                    onClick={() => decide.mutate({ id: r.id, accept: false })}
-                    className="rounded-control border border-neutral-border px-2.5 py-1 text-xs font-medium text-neutral-text-primary
-                      hover:bg-chrome-row-hover disabled:cursor-not-allowed disabled:opacity-50
-                      focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none"
+                    onClick={() => {
+                      if (!disabled) decide.mutate({ id: r.id, accept: false });
+                    }}
+                    className={BUTTON_CLASS}
                   >
                     {busy && !decide.variables?.accept ? 'Declining…' : 'Decline'}
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <Link
                   to={`/projects/${r.project_id}/board`}
-                  className="text-xs font-medium text-brand-primary hover:underline"
+                  className="inline-flex min-h-11 items-center text-xs font-medium text-brand-primary hover:underline
+                    focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none"
                 >
                   Review on the board
                 </Link>

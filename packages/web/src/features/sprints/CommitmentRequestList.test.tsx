@@ -106,7 +106,8 @@ describe('CommitmentRequestList', () => {
     online = false;
     wrap(<CommitmentRequestList requests={[row()]} />);
     const accept = screen.getByRole('button', { name: 'Accept date change for Ship login' });
-    expect(accept).toBeDisabled();
+    expect(accept).toHaveAttribute('aria-disabled', 'true');
+    expect(accept).toHaveAttribute('aria-describedby', screen.getByRole('status').id);
     expect(screen.getByRole('status')).toHaveTextContent('Deciding needs a connection');
     fireEvent.click(accept);
     expect(mutate).not.toHaveBeenCalled();
@@ -123,14 +124,14 @@ describe('SprintSlipRequests', () => {
     canDecide = false;
     wrap(<SprintSlipRequests projectId="p-1" sprintId="s-1" slipCount={2} />);
     expect(screen.getByTestId('sprint-slip-count')).toHaveTextContent('2 date slips');
-    expect(screen.queryByRole('button', { name: 'Review' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review pending date slips' })).toBeNull();
     expect(readSpy).toHaveBeenCalledWith({ sprintId: 's-1', kind: 'slip' }, false);
   });
 
   it('fetches the sprint slips once opened and lists them', () => {
     readResult = { data: envelope([row()]), isError: false };
     wrap(<SprintSlipRequests projectId="p-1" sprintId="s-1" slipCount={1} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review pending date slips' }));
     expect(readSpy).toHaveBeenLastCalledWith({ sprintId: 's-1', kind: 'slip' }, true);
     expect(screen.getByRole('button', { name: 'Accept date change for Ship login' })).toBeVisible();
   });

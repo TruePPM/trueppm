@@ -44,8 +44,9 @@ export function SprintSlipRequests({ projectId, sprintId, slipCount }: Props) {
             <button
               type="button"
               aria-expanded={open}
+              aria-label={open ? 'Hide pending date slips' : 'Review pending date slips'}
               onClick={() => setOpen((v) => !v)}
-              className="font-medium text-brand-primary hover:underline focus:outline-none
+              className="inline-flex min-h-11 items-center font-medium text-brand-primary hover:underline focus:outline-none
                 focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
             >
               {open ? 'Hide' : 'Review'}

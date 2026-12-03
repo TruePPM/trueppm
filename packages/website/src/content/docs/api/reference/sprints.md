@@ -110,6 +110,7 @@ workflow and error codes.
 | GET | `/api/v1/sprints/{id}/scope-changes/` | Audit list + delta of pending mid-sprint scope-injection requests |
 | POST | `/api/v1/sprints/{id}/scope-changes/accept/` / `/api/v1/scope-changes/{id}/accept/` | Accept a pending scope-injection request |
 | POST | `/api/v1/sprints/{id}/scope-changes/reject/` / `/api/v1/scope-changes/{id}/reject/` | Reject a pending scope-injection request |
+| GET | `/api/v1/me/commitment-requests/` | Pending scope changes (added scope and date slips) waiting on you across projects, with counts and the oldest age (ships in 0.5) |
 
 The mid-sprint scope-injection approve-gate (ADR-0102 §5) referenced from
 [Sprints](/features/sprints/) — a task added to an active sprint after it
