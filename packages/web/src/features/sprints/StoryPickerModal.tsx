@@ -26,6 +26,8 @@ import type { Task } from '@/types';
 export interface StoryPickerSprint {
   id: string;
   short_id_display: string;
+  /** What the picker names the sprint by: `PLAT-SP-3` (ADR-1237). */
+  qualified_id: string;
   capacity_points: number | null;
 }
 
@@ -680,7 +682,7 @@ export function StoryPickerModal({
       const result = reconcileStoryCommit(sent, response);
       if (result.isClean) {
         toast.success(
-          `Pulled ${result.committedCount} ${plural(result.committedCount, 'story', 'stories')} into ${sprint.short_id_display}.`,
+          `Pulled ${result.committedCount} ${plural(result.committedCount, 'story', 'stories')} into ${sprint.qualified_id}.`,
         );
         onClose();
         return;
@@ -695,7 +697,7 @@ export function StoryPickerModal({
       // is the atomicity claim — the batch is one transaction, so a request that
       // did not return 207 wrote nothing.
       setCommitError(
-        `Nothing was committed — no stories were pulled into ${sprint.short_id_display}. Your selection is unchanged, so you can try again.`,
+        `Nothing was committed — no stories were pulled into ${sprint.qualified_id}. Your selection is unchanged, so you can try again.`,
       );
     } finally {
       setCommitting(false);
@@ -719,14 +721,14 @@ export function StoryPickerModal({
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label={`Pull stories into ${sprint.short_id_display}`}
+          aria-label={`Pull stories into ${sprint.qualified_id}`}
           className="w-full max-w-2xl max-h-[85vh] rounded-card border border-neutral-border
             bg-neutral-surface shadow-pop pointer-events-auto flex flex-col"
         >
           <header className="flex items-start justify-between gap-3 px-5 pt-5 pb-3 border-b border-neutral-border">
             <div className="flex flex-col gap-0.5 min-w-0">
               <h2 className="text-base font-semibold text-neutral-text-primary">
-                Pull stories into {sprint.short_id_display}
+                Pull stories into {sprint.qualified_id}
               </h2>
               <p className="text-xs text-neutral-text-secondary">
                 {phase === 'result'
@@ -758,7 +760,7 @@ export function StoryPickerModal({
           )}
 
           {outcome ? (
-            <CommitResultPanel outcome={outcome} sprintLabel={sprint.short_id_display} />
+            <CommitResultPanel outcome={outcome} sprintLabel={sprint.qualified_id} />
           ) : (
             <StoryPickerPickBody
               query={query}

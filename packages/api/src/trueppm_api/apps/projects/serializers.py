@@ -139,6 +139,7 @@ from trueppm_api.apps.projects.models import (
     TaskRelation,
     TaskSource,
     TaskStatus,
+    format_qualified_task_ref,
     format_risk_short_id_display,
     format_short_id_display,
     has_full_scope,
@@ -9579,6 +9580,12 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
     )
     predecessor_card = serializers.SerializerMethodField()
     successor_card = serializers.SerializerMethodField()
+    # Both ends named the way a person cites them (``PLAT-T-10``, ADR-1237), so a
+    # dependency row (and the MCP ``list_dependencies`` tool that passes it through)
+    # can be quoted without a UUID. Same disclosure class as the card's
+    # ``project_name`` + ``hex_id``, so it is no wider for a cross-project edge.
+    predecessor_qualified_id = serializers.SerializerMethodField()
+    successor_qualified_id = serializers.SerializerMethodField()
 
     # Consent decision resolved in validate() for a cross-project create, applied
     # by the viewset's perform_create. ``None`` for same-project edges.
@@ -9598,6 +9605,8 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             "is_driving",
             "predecessor_card",
             "successor_card",
+            "predecessor_qualified_id",
+            "successor_qualified_id",
         ]
         # is_driving is a CPM output written by the recompute task (#2095) — clients
         # read it to weight the link but never set it.
@@ -9608,6 +9617,14 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             "accepted_at",
             "is_driving",
         ]
+
+    def get_predecessor_qualified_id(self, obj: Dependency) -> str:
+        """How a person cites the predecessor, project key first (``PLAT-T-10``)."""
+        return format_qualified_task_ref(obj.predecessor)
+
+    def get_successor_qualified_id(self, obj: Dependency) -> str:
+        """How a person cites the successor, project key first (``PLAT-T-10``)."""
+        return format_qualified_task_ref(obj.successor)
 
     @extend_schema_field(ExternalTaskCardSerializer(allow_null=True))
     def get_predecessor_card(self, obj: Dependency) -> dict[str, Any] | None:

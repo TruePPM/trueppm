@@ -182,11 +182,13 @@ describe('RiskRegisterView', () => {
     expect(tableColumn!.parentElement?.className).toMatch(/gap-4/);
   });
 
-  it('renders the server-formatted risk id verbatim (#929 — no client-side hex parsing)', () => {
+  it('renders the server-formatted, project-qualified risk id verbatim (#929, #3888)', () => {
     // Regression guard for the R-0000 collapse: the register must render the
-    // server's short_id_display, not re-derive an id from the raw short_id.
+    // server's id, not re-derive one from the raw short_id. It shows the
+    // qualified form so a row can be quoted outside this project.
     renderWithProviders(<RiskRegisterView />);
-    expect(screen.getByText('R-001')).toBeInTheDocument();
+    expect(screen.getByText('PLAT-R-001')).toBeInTheDocument();
+    expect(screen.queryByText('R-001')).not.toBeInTheDocument();
   });
 
   it('shows the project-picker placeholder when no project is selected', () => {

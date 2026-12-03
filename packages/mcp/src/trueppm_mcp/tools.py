@@ -1329,6 +1329,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         the whole chain is. A task CPM does not schedule (backlog, summary, epic) returns
         ``computable: false`` with a ``reason``, never a guessed chain. Carries a
         ``_provenance`` stamp (engine_version, input_hash) so the answer is citable.
+        Each node carries ``qualified_id`` (``PLAT-T-10``): cite a task by that, not
+        by its ``task_id`` UUID.
 
         Read-only. Sprint-bound nodes name the sprint and its finish date only.
 
@@ -1386,7 +1388,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Outgoing edges: those whose predecessor is in this project. Incoming
         cross-project edges (successor here, predecessor in another project) are not
-        returned yet (#5051). Lag is in CALENDAR days. Returns an ``{items, total_count}``
+        returned yet (#5051). Lag is in CALENDAR days. Each row names both ends as
+        ``predecessor_qualified_id`` / ``successor_qualified_id`` (``PLAT-T-10``): cite
+        a task by that, not by its UUID. Returns an ``{items, total_count}``
         envelope (``truncated: true`` when more rows exist than returned). Read-only.
 
         Args:

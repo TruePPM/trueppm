@@ -188,12 +188,13 @@ describe('SprintPanel', () => {
       sprint: makeSprint({
         state: 'ACTIVE',
         short_id_display: 'SP-ABC',
+        qualified_id: 'PLAT-SP-ABC',
         goal: 'Ship the burndown panel',
         start_date: '2026-04-01',
         finish_date: '2026-04-14',
       }),
     });
-    expect(screen.getByText('SP-ABC')).toBeInTheDocument();
+    expect(screen.getByText('PLAT-SP-ABC')).toBeInTheDocument();
     expect(screen.getByText('Ship the burndown panel')).toBeInTheDocument();
     expect(screen.getByLabelText(/sprint panel/i)).toBeInTheDocument();
   });

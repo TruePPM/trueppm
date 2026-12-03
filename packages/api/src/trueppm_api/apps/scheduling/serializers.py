@@ -994,6 +994,14 @@ class DrivingChainNodeSerializer(serializers.Serializer[dict[str, Any]]):
     """One task on the driving chain (ADR-1381)."""
 
     task_id = serializers.CharField()
+    qualified_id = serializers.CharField(
+        allow_null=True,
+        help_text=(
+            "How a person cites the task, project key first (PLAT-T-10, ADR-1237); "
+            "the form GET /api/v1/resolve/ accepts back as ref. The bare T-10 form "
+            "when the project has no key."
+        ),
+    )
     name = serializers.CharField()
     status = serializers.CharField(allow_null=True)
     direction = serializers.ChoiceField(choices=["self", "upstream", "downstream"])

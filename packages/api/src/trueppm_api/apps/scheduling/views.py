@@ -3540,6 +3540,7 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
                 near_critical_threshold_days=threshold,
                 depth=depth,
                 node_cap=NODE_CAP,
+                project_code=project.code,
             )
             payload = {
                 **base,

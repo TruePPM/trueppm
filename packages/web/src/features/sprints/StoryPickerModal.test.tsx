@@ -92,7 +92,12 @@ function backlog(overrides: Partial<ProductBacklog> = {}): ProductBacklog {
   };
 }
 
-const SPRINT = makeSprint({ id: 'sp-1', short_id_display: 'SP-A1', capacity_points: 20 });
+const SPRINT = makeSprint({
+  id: 'sp-1',
+  short_id_display: 'SP-A1',
+  qualified_id: 'PLAT-SP-A1',
+  capacity_points: 20,
+});
 
 beforeEach(() => {
   demoModeMock.isDemoReadOnly = false;
@@ -196,7 +201,9 @@ describe('StoryPickerModal', () => {
 
   it('renders as a dialog naming the target sprint', () => {
     renderModal();
-    expect(screen.getByRole('dialog', { name: /Pull stories into SP-A1/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: /Pull stories into PLAT-SP-A1/i }),
+    ).toBeInTheDocument();
   });
 
   it('defaults to Ready only, hiding the not-ready story with a "Show all" escape hatch', () => {
@@ -278,7 +285,7 @@ describe('StoryPickerModal', () => {
     await user.click(screen.getByRole('button', { name: /Commit 2 stories/i }));
 
     const result = await screen.findByTestId('story-picker-result');
-    expect(result).toHaveTextContent(/Committed 1 of 2 stories to SP-A1/i);
+    expect(result).toHaveTextContent(/Committed 1 of 2 stories to PLAT-SP-A1/i);
     expect(result).toHaveTextContent('Ready story B');
     expect(result).toHaveTextContent('You may not edit this task.');
     expect(onClose).not.toHaveBeenCalled();
@@ -348,7 +355,7 @@ describe('StoryPickerModal', () => {
     // The batch is one transaction, so a failed request wrote nothing — say so
     // rather than leaving the user to guess which half landed.
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      /no stories were pulled into SP-A1/i,
+      /no stories were pulled into PLAT-SP-A1/i,
     );
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText(/2 selected/i)).toBeInTheDocument();

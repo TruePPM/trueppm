@@ -12,6 +12,7 @@ vi.mock('@/api/client', () => ({ apiClient: { get: getMock } }));
 
 function node(p: Partial<DrivingChainNode> & { task_id: string; name: string }): DrivingChainNode {
   return {
+    qualified_id: null,
     status: 'NOT_STARTED',
     direction: 'upstream',
     hops: 1,

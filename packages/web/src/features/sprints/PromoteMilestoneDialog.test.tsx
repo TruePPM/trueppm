@@ -34,6 +34,7 @@ function makeSprint(overrides: Partial<ApiSprint> = {}): ApiSprint {
     server_version: 1,
     short_id: 'A1B2',
     short_id_display: 'SP-12',
+    qualified_id: 'PLAT-SP-12',
     name: 'Sprint 12',
     goal: 'Close out telemetry FAT prep',
     notes: '',

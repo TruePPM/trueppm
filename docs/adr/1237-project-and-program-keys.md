@@ -16,14 +16,17 @@ Accepted (2026-09-26)
 > carries it (`packages/mcp`), the `⌘K` **Reference** row
 > (`packages/web/src/features/shell/commandPalette/refSearch.ts`), and project jump
 > rows that match on the key. Both lookups send the raw string to `/resolve/`; neither
-> parses a reference. Still open in #3888:
+> parses a reference.
 >
-> - the full display form wherever an object is cited (web sprint and risk surfaces
->   such as `RiskRegisterView.tsx`, `SprintPanel.tsx` and `StoryPickerModal.tsx` still
->   show the bare `short_id_display`);
-> - the rename UX beyond the settings field;
-> - `qualified_id` on `get_schedule_driving_chain` nodes and `list_dependencies` rows,
->   which carry tasks by UUID only.
+> **#3888 closed the rest (2026-12-03).** The risk register's ID column, the board's
+> sprint panel and the story picker show `qualified_id` (`PLAT-R-007`, `PLAT-SP-3`).
+> Driving-chain nodes carry `qualified_id`, and dependency rows carry
+> `predecessor_qualified_id` / `successor_qualified_id`, so the MCP
+> `get_schedule_driving_chain` and `list_dependencies` tools can cite tasks without a
+> UUID. **Rename UX:** the Settings → General key field *is* the rename flow for 0.5.
+> It keeps the project `PATCH`'s existing gate (Threat model, T / E), keeps old keys as
+> aliases, and allows 10 retired keys per object. No separate rename dialog ships; one
+> would need its own issue.
 
 ## Context
 

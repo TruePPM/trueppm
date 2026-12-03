@@ -11,7 +11,14 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Dependency, Program, Project, Task
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Dependency,
+    Program,
+    Project,
+    Task,
+    format_short_id_display,
+)
 from trueppm_api.apps.projects.serializers import ExternalTaskCardSerializer
 
 
@@ -1760,6 +1767,31 @@ class TestCrossProjectDependency:
         assert r.data["predecessor_card"] is None
         assert r.data["successor_card"] is None
         assert r.data["pending_acceptance"] is False
+
+    def test_edge_names_both_ends_by_qualified_id(
+        self,
+        client: APIClient,
+        user: object,
+        project: Project,
+        membership: ProjectMembership,
+    ) -> None:
+        # #3888: a dependency row cites both ends as PLAT-T-10, not only by UUID.
+        Project.objects.filter(pk=project.pk).update(code="PLAT")
+        t1 = Task.objects.create(project=project, name="T1", duration=2)
+        t2 = Task.objects.create(project=project, name="T2", duration=2)
+        r = self._post_edge(client, t1, t2)
+        assert r.status_code == 201, r.data
+        t1.refresh_from_db()
+        t2.refresh_from_db()
+        assert r.data["predecessor_qualified_id"] == "PLAT-" + format_short_id_display(
+            t1.short_id, "T"
+        )
+        assert r.data["successor_qualified_id"] == "PLAT-" + format_short_id_display(
+            t2.short_id, "T"
+        )
+        listed = client.get("/api/v1/dependencies/", {"project": str(project.pk)})
+        row = next(d for d in listed.data["results"] if d["id"] == r.data["id"])
+        assert row["predecessor_qualified_id"] == r.data["predecessor_qualified_id"]
 
     # -- D2: update-path consent (repoint cannot bypass the gate) ------------
 

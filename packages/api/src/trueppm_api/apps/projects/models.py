@@ -729,6 +729,30 @@ def format_risk_short_id_display(raw: str) -> str:
     return f"R-{raw}"
 
 
+def format_qualified_ref(code: str, display: str) -> str:
+    """Prefix a display reference with its project key — ``PLAT-T-10`` (ADR-1237).
+
+    The form ``GET /api/v1/resolve/`` accepts back as ``ref``. Falls back to the
+    bare display form when the project has no key, so a reference is never blank
+    just because a key is unset.
+    """
+    return f"{code}-{display}" if code and display else display
+
+
+def format_qualified_task_ref(task: Any) -> str:
+    """The qualified reference of a ``Task`` row whose ``project`` is loaded.
+
+    For payloads built outside ``TaskSerializer`` (dependency rows, the driving
+    chain) that name a task and would otherwise carry only its UUID. Reads
+    ``task.project.code``, so the caller must ``select_related("project")`` or
+    pass rows from one already-loaded project.
+    """
+    project = getattr(task, "project", None)
+    return format_qualified_ref(
+        getattr(project, "code", "") or "", format_short_id_display(task.short_id, "T")
+    )
+
+
 # ---------------------------------------------------------------------------
 # Calendar
 # ---------------------------------------------------------------------------

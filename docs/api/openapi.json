@@ -70559,6 +70559,16 @@
                         ],
                         "nullable": true,
                         "readOnly": true
+                    },
+                    "predecessor_qualified_id": {
+                        "type": "string",
+                        "description": "How a person cites the predecessor, project key first (``PLAT-T-10``).",
+                        "readOnly": true
+                    },
+                    "successor_qualified_id": {
+                        "type": "string",
+                        "description": "How a person cites the successor, project key first (``PLAT-T-10``).",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -70569,8 +70579,10 @@
                     "pending_acceptance",
                     "predecessor",
                     "predecessor_card",
+                    "predecessor_qualified_id",
                     "successor",
-                    "successor_card"
+                    "successor_card",
+                    "successor_qualified_id"
                 ]
             },
             "DependencyRequest": {
@@ -70784,6 +70796,11 @@
                     "task_id": {
                         "type": "string"
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "How a person cites the task, project key first (PLAT-T-10, ADR-1237); the form GET /api/v1/resolve/ accepts back as ref. The bare T-10 form when the project has no key."
+                    },
                     "name": {
                         "type": "string"
                     },
@@ -70844,6 +70861,7 @@
                     "is_critical",
                     "is_project_finish",
                     "name",
+                    "qualified_id",
                     "sprint",
                     "status",
                     "task_id",

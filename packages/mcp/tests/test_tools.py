@@ -841,6 +841,7 @@ async def test_get_schedule_driving_chain_keeps_provenance_and_depth(settings: S
                 "nodes": [
                     {
                         "task_id": "t-2",
+                        "qualified_id": "PLAT-T-2",
                         "direction": "self",
                         "total_float": {"value": 0, "unit": "working_days"},
                         "band": "critical",
@@ -866,6 +867,8 @@ async def test_get_schedule_driving_chain_keeps_provenance_and_depth(settings: S
     assert seen == {"task_id": "t-2", "depth": "3"}
     assert result["_provenance"]["input_hash"] == "sha256:ab"
     assert result["nodes"][0]["direction"] == "self"
+    # #3888: a node is citable without its UUID.
+    assert result["nodes"][0]["qualified_id"] == "PLAT-T-2"
     # ADR-1381 amendment: units travel with the number; the band is passed through verbatim.
     assert result["nodes"][0]["total_float"]["unit"] == "working_days"
     assert result["nodes"][0]["band"] == "critical"
@@ -1693,15 +1696,22 @@ async def test_list_dependencies_filters_by_project(settings: Settings) -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request.url.params.get("project", ""))
-        return httpx.Response(200, json=_page([{"id": "d-1", "dep_type": "FS"}]))
+        return httpx.Response(200, json=_page([row]))
 
+    # #3888: both ends ride the row as citable references, not only as UUIDs.
+    row = {
+        "id": "d-1",
+        "dep_type": "FS",
+        "predecessor_qualified_id": "PLAT-T-1",
+        "successor_qualified_id": "PLAT-T-2",
+    }
     routes: Routes = {"dependencies/": handler}
     async with _client(settings, routes) as client:
         result = await _list_dependencies(client, "p-1")
     # The API's ``project`` filter matches the PREDECESSOR's project only, so the tool
     # returns outgoing edges; incoming cross-project edges are #5051.
     assert seen == ["p-1"]
-    assert result == {"items": [{"id": "d-1", "dep_type": "FS"}], "total_count": 1}
+    assert result == {"items": [row], "total_count": 1}
 
 
 async def test_list_baselines_phases_calendars_envelopes(settings: Settings) -> None:

@@ -6,6 +6,7 @@ import { WhyCriticalNetworkDialog } from './WhyCriticalNetworkDialog';
 
 function node(p: Partial<DrivingChainNode> & { task_id: string; name: string }): DrivingChainNode {
   return {
+    qualified_id: null,
     status: 'NOT_STARTED',
     direction: 'upstream',
     hops: 1,

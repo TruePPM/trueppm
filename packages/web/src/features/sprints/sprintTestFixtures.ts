@@ -10,6 +10,7 @@ export function makeSprint(overrides: Partial<ApiSprint> = {}): ApiSprint {
     server_version: 1,
     short_id: 'A1B2',
     short_id_display: 'SP-A1B2',
+    qualified_id: 'PLAT-SP-A1B2',
     name: 'Telemetry & FAT prep',
     goal: 'Close out telemetry firmware channel sweep and prep FAT review.',
     notes: '',

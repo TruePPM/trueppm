@@ -1181,6 +1181,9 @@ export interface DrivingChainSprint {
 /** One task on a driving chain (`GET /projects/{id}/schedule/driving-chain/`). */
 export interface DrivingChainNode {
   task_id: string
+  /** How a person cites the task, project key first (`PLAT-T-10`, ADR-1237). Null only
+   *  for a node with no task row. */
+  qualified_id: string | null
   name: string
   status: string | null
   direction: 'self' | 'upstream' | 'downstream'
