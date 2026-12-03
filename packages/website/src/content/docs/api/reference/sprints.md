@@ -1,7 +1,14 @@
 ---
 title: "Sprints and estimation API"
 description: "Sprint cadence generation, sprint–milestone binding, scope and duration changes, estimation poker, retro items and velocity suggestions."
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+Three parts of this page describe 0.5 behavior: `GET /api/v1/me/commitment-requests/`,
+the sprint commitment status endpoint, and the `pending_slip_count` field on a sprint.
+The current release has none of them; everything else on the page is in it.
+:::
 
 ## Create a single sprint
 
@@ -116,6 +123,15 @@ The mid-sprint scope-injection approve-gate (ADR-0102 §5) referenced from
 [Sprints](/features/sprints/) — a task added to an active sprint after it
 started lands here pending Scrum Master / Product Owner approval rather than
 silently joining the commitment.
+
+A sprint (`GET /api/v1/projects/{id}/sprints/`, `GET /api/v1/sprints/{id}/`) carries two
+pending counts, kept apart because they count different requests:
+
+- `pending_count`: tasks injected into the sprint that still await acceptance
+  (`sprint_pending`). Deleted tasks are not counted.
+- `pending_slip_count` (ships in 0.5): date-slip requests on the sprint's committed tasks
+  that still await a decision. A slip leaves its task committed, so it never appears in
+  `pending_count`. Requests on deleted tasks are not counted.
 
 ## Sprint commitment status
 
