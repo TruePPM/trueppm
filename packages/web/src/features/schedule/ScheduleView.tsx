@@ -1108,7 +1108,15 @@ export function ScheduleView() {
   // optional (rather than nullable) project id — computed once so each call site
   // isn't its own `?? undefined` expression.
   const projectIdUndef = projectId ?? undefined;
-  const { tasks: rawTasks, links: rawLinks, isLoading, error } = useScheduleTasks();
+  // First paint from the slim bootstrap (#3382). Every write the Schedule issues names
+  // only projected fields (name, duration, dates, parent_id, sprint, is_milestone), so
+  // its editing stays enabled across the moment the full rows land.
+  const {
+    tasks: rawTasks,
+    links: rawLinks,
+    isLoading,
+    error,
+  } = useScheduleTasks(undefined, { bootstrap: true });
   const { data: mcResult } = useMonteCarloResult(projectIdUndef);
   const allTasks = useMemo(() => rawTasks ?? [], [rawTasks]);
 

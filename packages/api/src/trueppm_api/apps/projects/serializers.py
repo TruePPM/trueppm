@@ -15446,8 +15446,10 @@ class TaskScheduleBootstrapSerializer(serializers.Serializer[Any]):
     order the full task list returns (numeric WBS order, then name). It is the
     standard page-number envelope with ``next`` and ``previous`` always null — the
     whole project is one page — so a client's one pagination helper reads it
-    unchanged. ``count`` is ``len(results)``, which lets a client check it holds the
-    whole set.
+    unchanged. ``count`` is the number of rows in ``results`` (after any agent
+    narrowing), not a total from a separate read, so comparing it with
+    ``results`` proves nothing; completeness comes from the route itself, which
+    answers the whole project or refuses (``400 schedule_too_large``, ``404``).
     """
 
     count = serializers.IntegerField()

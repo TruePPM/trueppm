@@ -4406,6 +4406,10 @@ scheduler:conformance-report:
   # On an MR it is manual (allow_failure), offered only when the generator or the page moved.
   # The Rust parity result is not an input: wasm:test records no artifact, and the report
   # says so in one explicit line (see the generator).
+  # UNVERIFIED in real CI: this job has never run on a tag. scheduler:mutation is
+  # nightly-only, so the jobs/artifacts/main/raw/...?job=scheduler:mutation fetch can 404
+  # whenever main's latest successful pipeline is a push pipeline that lacks that job.
+  # Exercise it through the manual MR rule below before the first scheduler-v* tag.
   extends: .scheduler
   stage: publish
   needs:

@@ -886,6 +886,61 @@ def test_task_assignments_follow_the_resources_area(world: dict[str, Any]) -> No
 
 
 @pytest.mark.django_db
+def test_schedule_bootstrap_applies_the_agent_resource_strip(world: dict[str, Any]) -> None:
+    """The slim Schedule read (#3382) withholds what the full list withholds."""
+    from decimal import Decimal
+
+    from trueppm_api.apps.projects.models import Task
+    from trueppm_api.apps.resources.models import Resource, TaskResource
+
+    task = Task.objects.create(project=world["project"], name="Wire", duration=1, wbs_path="1")
+    TaskResource.objects.create(
+        task=task, resource=Resource.objects.create(name="Ana"), units=Decimal("1.00")
+    )
+    path = f"/api/v1/schedule-tasks/?project={world['project'].id}"
+
+    at_read = _bearer(world["raw"]).get(path)
+    assert at_read.status_code == 200, at_read.data
+    assert at_read.data["results"][0]["assignments"][0]["resource_name"] == "Ana"
+
+    stripped = _agent_with(world, resources="none").get(path)
+    assert stripped.status_code == 200, stripped.data
+    rows = stripped.data["results"]
+    assert rows and rows[0]["name"] == "Wire"
+    for field in agent_scope.RESOURCE_TASK_FIELDS:
+        assert all(field not in r for r in rows), field
+
+    # A person is never affected by an agent's scope.
+    person = _as(world["principal"]).get(path).data["results"]
+    assert person[0]["assignments"][0]["resource_name"] == "Ana"
+
+
+@pytest.mark.django_db
+def test_schedule_bootstrap_honors_the_team_mcp_opt_out(world: dict[str, Any]) -> None:
+    """``McpReadableViewMixin`` narrows the slim read exactly as it narrows the list."""
+    from trueppm_api.apps.projects.models import Task
+
+    Task.objects.create(project=world["project"], name="Wire", duration=1, wbs_path="1")
+    world["project"].mcp_enabled = False
+    world["project"].save(update_fields=["mcp_enabled"])
+    path = f"/api/v1/schedule-tasks/?project={world['project'].id}"
+    list_path = f"/api/v1/tasks/?project={world['project'].id}"
+
+    agent = _bearer(world["raw"])
+    slim = agent.get(path)
+    full = agent.get(list_path)
+    # Tasks are a queryset-scoped MCP read (ADR-0678): an opted-out project's rows are
+    # filtered out, so both reads answer 200 with nothing in them.
+    assert slim.status_code == full.status_code == 200, (slim.status_code, full.status_code)
+    full_rows = full.data["results"] if isinstance(full.data, dict) else full.data
+    assert slim.data["results"] == [] == list(full_rows)
+    # `count` is the rows served, never a pre-narrowing total an agent could read.
+    assert slim.data["count"] == 0
+    # The opt-out restrains agents only.
+    assert len(_as(world["principal"]).get(path).data["results"]) == 1
+
+
+@pytest.mark.django_db
 def test_two_same_name_agents_get_separate_inbox_items(world: dict[str, Any]) -> None:
     from django.utils import timezone
 
@@ -1645,6 +1700,7 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
         "ProjectViewSet.retrieve": f"/api/v1/projects/{pid}/",
         "TaskViewSet.list": f"/api/v1/tasks/?project={pid}",
         "TaskViewSet.retrieve": f"/api/v1/tasks/{w['task'].id}/",
+        "TaskViewSet.schedule_bootstrap": f"/api/v1/schedule-tasks/?project={pid}",
         "ProjectOverviewView": f"/api/v1/projects/{pid}/overview/",
         "MonteCarloLatestView": f"/api/v1/projects/{pid}/monte-carlo/latest/",
         "SprintViewSet.capacity": f"/api/v1/sprints/{w['sprint'].id}/capacity/",

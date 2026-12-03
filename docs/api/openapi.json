@@ -100308,7 +100308,7 @@
             },
             "TaskScheduleBootstrap": {
                 "type": "object",
-                "description": "Envelope of ``GET /api/v1/schedule-tasks/`` (#3382).\n\n``results`` is every live task in the project, unpaginated, in the same\norder the full task list returns (numeric WBS order, then name). It is the\nstandard page-number envelope with ``next`` and ``previous`` always null — the\nwhole project is one page — so a client's one pagination helper reads it\nunchanged. ``count`` is ``len(results)``, which lets a client check it holds the\nwhole set.",
+                "description": "Envelope of ``GET /api/v1/schedule-tasks/`` (#3382).\n\n``results`` is every live task in the project, unpaginated, in the same\norder the full task list returns (numeric WBS order, then name). It is the\nstandard page-number envelope with ``next`` and ``previous`` always null — the\nwhole project is one page — so a client's one pagination helper reads it\nunchanged. ``count`` is the number of rows in ``results`` (after any agent\nnarrowing), not a total from a separate read, so comparing it with\n``results`` proves nothing; completeness comes from the route itself, which\nanswers the whole project or refuses (``400 schedule_too_large``, ``404``).",
                 "properties": {
                     "count": {
                         "type": "integer"

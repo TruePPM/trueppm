@@ -97,22 +97,37 @@ export function TaskDetailPage() {
   // (or vice versa). Threaded into every section and the schedule strip.
   const canEdit = task?.canEdit ?? canEditTask(userRole);
 
-  // Inline drafts for the two page-level editable fields. Seed once per task
-  // identity; a background refetch of the same task does not clobber an in-flight
-  // edit (the page commits on blur, not through the drawer's staged draft). Our
-  // own blur-PATCH updates the cache optimistically, leaving the draft in sync.
+  // Inline drafts for the two page-level editable fields. Seeded per task identity,
+  // and re-seeded when the stored value changes under a draft the user has NOT
+  // touched (the draft still equals the value it was seeded from). A background
+  // refetch therefore never clobbers an in-flight edit, and a value that arrives
+  // after the first seed — a later full read, a teammate's edit — is shown instead
+  // of a stale seed that a blur would otherwise PATCH back over it (#3382: a seed
+  // taken from a row without `notes` blanked the stored description). The hook
+  // never hands this page a slim bootstrap row (it does not opt in), so the first
+  // seed is a full row. Our own blur-PATCH updates the cache optimistically, so the
+  // seed moves with it.
   const [draftName, setDraftName] = useState(task?.name ?? '');
   const [draftNotes, setDraftNotes] = useState(task?.notes ?? '');
+  const seedRef = useRef({ id: task?.id, name: task?.name ?? '', notes: task?.notes ?? '' });
   const descScrollRef = useRef(0);
   // Name and Description commit on blur, but unstaged composer text does not, so
   // a section navigating away asks first.
   const [composerDirty, setComposerDirty] = useState(false);
   const leaveGuard = useLeaveGuard({ dirty: composerDirty });
   useEffect(() => {
-    setDraftName(task?.name ?? '');
-    setDraftNotes(task?.notes ?? '');
-    descScrollRef.current = 0;
-  }, [task?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- re-seed on task identity only
+    const next = { id: task?.id, name: task?.name ?? '', notes: task?.notes ?? '' };
+    const prev = seedRef.current;
+    seedRef.current = next;
+    if (prev.id !== next.id) {
+      setDraftName(next.name);
+      setDraftNotes(next.notes);
+      descScrollRef.current = 0;
+      return;
+    }
+    setDraftName((draft) => (draft === prev.name ? next.name : draft));
+    setDraftNotes((draft) => (draft === prev.notes ? next.notes : draft));
+  }, [task?.id, task?.name, task?.notes]);
 
   // All registered sections (priority-sorted), filtered by canRender for this
   // task — same contract as the drawer; on a full page we show every tab's

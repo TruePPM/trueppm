@@ -132,7 +132,7 @@ rows already served, so it can repeat or skip a row; restart the walk if that ma
 A client that needs every task of a project to draw a schedule will be able to skip
 the walk from 0.5: `GET /schedule-tasks/?project=<uuid>` returns the page-number
 envelope `{count, next, previous, results}` with `next` and `previous` always `null`,
-holding every live task in one response, in the same order as the task list. Each row
+holding every live task in one response, in the same order as the task list. `count` is the number of rows in `results`; it is not a separately computed total, so it cannot be used to check completeness: the route answers with the whole project or refuses. Each row
 carries a subset of the task list's fields with the same values (the scheduling
 dates and durations, criticality and float, `parent_id`, `is_summary`, `is_phase`,
 the rolled-up `percent_complete`, and the assignment and label pills) and leaves out

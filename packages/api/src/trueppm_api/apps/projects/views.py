@@ -7358,8 +7358,14 @@ class TaskViewSet(
     # Task fields withheld from an agent without the area (#5118). The strip lives in
     # ``TaskSerializer.to_representation`` and reads the same two constants.
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
-        action: {"baselines": BASELINE_TASK_FIELDS, "resources": RESOURCE_TASK_FIELDS}
-        for action in ("list", "retrieve")
+        **{
+            action: {"baselines": BASELINE_TASK_FIELDS, "resources": RESOURCE_TASK_FIELDS}
+            for action in ("list", "retrieve")
+        },
+        # The slim Schedule read (#3382) carries no baseline field and, of the resource
+        # fields, only the assignment pills, which TaskScheduleRowSerializer withholds
+        # per row through strip_resource_task_fields.
+        "schedule_bootstrap": {"resources": ("assignments",)},
     }
     mcp_scope = McpScope.QUERYSET
 

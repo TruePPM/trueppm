@@ -235,3 +235,64 @@ def test_query_count_does_not_grow_with_the_project(owner: Any, project: Project
         )
         assert parent.pk
     assert _query_count(client, project) == small
+
+
+def _rich_tree(project: Project) -> dict[str, Task]:
+    """`_tree` plus the values the bare parity fixture never populated.
+
+    Assignments (``units`` is a decimal on the wire), labels, story points, a sprint
+    on two leaves, and that sprint targeting the milestone, so the milestone's
+    percent comes from the batched sprint rollup (``_milestone_rollup`` →
+    ``_schedule_percent``) rather than from the stored column.
+    """
+    from decimal import Decimal
+
+    from trueppm_api.apps.projects.models import Label, Sprint, TaskLabel
+    from trueppm_api.apps.resources.models import Resource, TaskResource
+
+    tasks = _tree(project)
+    sprint = Sprint.objects.create(
+        project=project,
+        name="S1",
+        start_date=date(2026, 1, 5),
+        finish_date=date(2026, 1, 16),
+        state="ACTIVE",
+        committed_points=8,
+        committed_task_count=2,
+        target_milestone=tasks["ms"],
+    )
+    Task.objects.filter(pk=tasks["a"].pk).update(sprint=sprint, story_points=5, status="COMPLETE")
+    Task.objects.filter(pk=tasks["b"].pk).update(sprint=sprint, story_points=3)
+    ana = Resource.objects.create(name="Ana")
+    TaskResource.objects.create(task=tasks["a"], resource=ana, units=Decimal("0.50"))
+    TaskResource.objects.create(task=tasks["leaf"], resource=ana, units=Decimal("1.00"))
+    label = Label.objects.create(project=project, name="infra")
+    TaskLabel.objects.create(task=tasks["a"], label=label)
+    TaskLabel.objects.create(task=tasks["leaf"], label=label)
+    return tasks
+
+
+def test_parity_holds_with_assignments_labels_sprint_and_milestone_rollup(
+    owner: Any, project: Project
+) -> None:
+    tasks = _rich_tree(project)
+    client = _client(owner)
+    resp = client.get(URL, {"project": str(project.pk)})
+    assert resp.status_code == 200, resp.data
+    full = _full_rows(client, project)
+    rows = {r["id"]: r for r in resp.data["results"]}
+    for task_id, row in rows.items():
+        reference = full[task_id]
+        for key, value in row.items():
+            assert reference[key] == value, f"{row['name']}.{key}: {value!r} != {reference[key]!r}"
+
+    a = rows[str(tasks["a"].pk)]
+    assert a["assignments"][0]["units"] == "0.50"
+    assert a["assignments"][0]["resource_name"] == "Ana"
+    assert [lbl["name"] for lbl in a["labels"]] == ["infra"]
+    assert a["story_points"] == 5
+    assert a["sprint"] is not None
+    # The milestone's percent is the sprint rollup (one of two sprint tasks done by
+    # points or count), not its stored 0 — the branch is really exercised.
+    ms = rows[str(tasks["ms"].pk)]
+    assert ms["percent_complete"] not in (None, 0, 0.0)
