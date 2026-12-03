@@ -661,7 +661,8 @@ the base backups. It refuses `backup.enabled: true` with no `barmanObjectStore`.
 | Restore runbook on this page | Yes, and drilled in CI | No: a CloudNativePG procedure |
 
 With WAL archiving on, the logical CronJob is **redundant for recovering the
-database**. It keeps working unchanged against the operator's primary, and it is
+database**. It is written to work against the operator's primary, but no drill has run it
+there, so verify it in your own environment. It is
 still worth running at a lower frequency: it is the only artifact that carries the
 media directory and the only one you can restore onto a different PostgreSQL
 version or a different platform.

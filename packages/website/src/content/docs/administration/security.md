@@ -184,7 +184,10 @@ denied them. Clipboard and fullscreen are not restricted.
 
 To check the header in a browser against your own install, run
 `node scripts/smoke-permissions-policy.cjs` from a checkout with
-`TRUEPPM_SMOKE_BASE_URL` set to your web URL. Set `TRUEPPM_SMOKE_USER` and
+`TRUEPPM_SMOKE_BASE_URL` set to your web URL. The script loads Playwright from
+`packages/web`, so run `npm ci` in `packages/web` first, then
+`npx playwright install chromium` there to fetch the Chromium build that
+matches the pinned Playwright version. Set `TRUEPPM_SMOKE_USER` and
 `TRUEPPM_SMOKE_PASSWORD` to cover the schedule and board too. It fails if the
 header differs from the value above, if Chromium logs a permissions-policy
 message, or if clipboard copy or fullscreen is blocked.

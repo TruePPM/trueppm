@@ -37,8 +37,9 @@ const { createRequire } = require('node:module');
 const webRequire = createRequire(path.join(__dirname, '..', 'packages', 'web', 'package.json'));
 const { chromium } = webRequire('playwright');
 
-// Keep in step with web.securityHeaders.permissionsPolicy and the nginx
-// templates; scripts/check-nginx-security-headers.sh asserts those agree.
+// Maintained by hand: keep in step with web.securityHeaders.permissionsPolicy
+// and the nginx templates. scripts/check-nginx-security-headers.sh asserts the
+// templates deny each feature, but it does not read this constant.
 const SHIPPED_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=()';
 const DENIED = ['camera', 'microphone', 'geolocation', 'payment', 'usb'];
 const USED = ['clipboard-write', 'fullscreen'];
