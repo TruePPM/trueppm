@@ -493,10 +493,19 @@ def _next_delivery_sequence(webhook_id: uuid.UUID | str) -> int:
     the increment under it, so concurrent deliveries to the same subscription receive
     strictly increasing, *contiguous* numbers — a gap at the consumer therefore
     signals a genuinely lost event, which is the whole point of the gap-detection
-    contract (#664). Callers that run inside a transaction (the ping action) keep the
-    lock until commit; ``dispatch_webhooks`` runs from ``on_commit`` in autocommit,
-    where each statement is its own transaction and the single-statement form is what
-    keeps the increment and the read-back from racing.
+    contract (#664). The UPDATE runs inside the caller's transaction, so the row lock is
+    held until that transaction commits or rolls back. ``dispatch_webhooks`` is called
+    from inside the write transaction (``ATOMIC_REQUESTS=True``; delivery rows commit
+    atomically with the change, #5251), so a dispatch holds each subscription's lock
+    from the dispatch to the commit and any other dispatch to the same subscription
+    waits. Within ONE ``dispatch_webhooks`` call webhooks are processed in pk order,
+    which orders the locks; two dispatches in one transaction to different subscription
+    sets are not lock-ordered against each other (batch slip creation:
+    ``_close_pending_slips`` -> ``_signal_slip_decided`` emits ``scope_changed``, then
+    the new row emits ``scope_change_requested``), so a concurrent transaction taking
+    the locks in the opposite order can deadlock. Postgres aborts one transaction and
+    it surfaces as a 500; an event is never silently lost. An exception raised outside
+    the per-webhook ``try`` rolls back the surrounding write.
 
     Raises:
         Webhook.DoesNotExist: the subscription was deleted (matches the previous

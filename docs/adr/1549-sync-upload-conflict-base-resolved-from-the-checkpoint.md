@@ -86,6 +86,12 @@ on the per-row scale.
   that sends `base_version` sees no change. The response gains an optional
   `concurrent_fields` key on applied rows. `applied` rows were already free-form objects,
   so a client that ignores unknown keys is unaffected.
+- **Retry of a create, and two pushes without a pull.** The checkpoint rule anchors a row
+  to history at or below the client's `last_pulled_at`, and nothing excludes the caller's
+  own history. An idempotent re-create (`upload.py`) of a row this client created after its
+  `last_pulled_at` has no anchor and is reported `ambiguous`, although it applied before.
+  Two pushes without a pull in between conflict with the client's own earlier edit for the
+  same reason. A client pulls before every push, and retries a create only after a pull.
 - **Upgrade skew (0.4 to 0.5).** The protocol shape is unchanged, so an old client against
   the new server and a new client against the old server both work. The new server simply
   enforces what the old one advertised. Against an old server, a new client that relies on

@@ -295,3 +295,54 @@ def test_sprint_band_counts_pending_slips(world: dict[str, Any]) -> None:
     assert from_list["pending_slip_count"] == 2
     # The slip count must not fan out the task counts sharing the queryset.
     assert from_list["pending_count"] == detail["pending_count"] == 1
+
+
+# ---------------------------------------------------------------------------
+# API-token callers: the default authentication stack admits
+# ``OwnerScopedApiTokenAuthentication`` and this view only asks ``IsAuthenticated``,
+# so what a scoped token gets is pinned here rather than assumed.
+# ---------------------------------------------------------------------------
+
+_RAW = "tppm_" + "0123456789abcdef" * 4
+
+
+def _bearer_client(raw: str = _RAW) -> APIClient:
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    return client
+
+
+def _mint_token(creator: Any, **scope: Any) -> Any:
+    from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+    from trueppm_api.apps.projects.models import ApiToken
+
+    return ApiToken.objects.create(
+        name="Integration",
+        token_prefix=_RAW[len(TOKEN_PREFIX) :][:8],
+        token_hash=sha256_hex(_RAW),
+        created_by=creator,
+        **scope,
+    )
+
+
+class TestApiTokenCallers:
+    def test_project_scoped_token_is_refused_not_served_the_owners_list(
+        self, world: dict[str, Any]
+    ) -> None:
+        _slip(world["project"], world["sprint"], "Slip", world["member"])
+        _mint_token(world["admin"], project=world["project"])
+        resp = _bearer_client().get(URL)
+        assert resp.status_code == 401
+        assert resp.json()["refusal"]["constraint"] == "token_identity"
+
+    def test_program_scoped_token_is_refused_not_served_the_owners_list(
+        self, world: dict[str, Any]
+    ) -> None:
+        from trueppm_api.apps.projects.models import Program
+
+        _slip(world["project"], world["sprint"], "Slip", world["member"])
+        program = Program.objects.create(name="Prog")
+        _mint_token(world["admin"], program=program, project=None)
+        resp = _bearer_client().get(URL)
+        assert resp.status_code == 401
+        assert resp.json()["refusal"]["constraint"] == "token_identity"
