@@ -942,6 +942,11 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
             live_day_end_on=(
                 t.early_finish if (t.is_milestone and t.milestone_at_day_end) else None
             ),
+            # The midnight the last run linked this milestone from (#5089), handed
+            # back so a signed-off milestone's lagged successors depend on its pin
+            # and this alone, not on edits to its completed predecessors. The
+            # engine reads it only on a milestone closed at the start of its day.
+            live_link_on=(t.milestone_link_on if t.is_milestone else None),
         )
         for t in db_tasks
     ]

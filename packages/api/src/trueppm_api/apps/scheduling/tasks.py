@@ -1565,6 +1565,13 @@ def _apply_cpm_results(
         # #4079: which edge of its shown day a milestone sits on; always False for
         # work and for a summary's synthetic row.
         db_task.milestone_at_day_end = bool(getattr(sched, "milestone_at_day_end", False))
+        # #5089: the midnight a milestone links from, handed back next recalc as
+        # ``live_link_on``. It can change while no bar or float does (a floor
+        # holding the milestone on its shown day), so it is compared on its own
+        # below: a stale hand-back would let a completed predecessor's edit move a
+        # signed-off milestone's successors.
+        old_link_on = db_task.milestone_link_on
+        db_task.milestone_link_on = getattr(sched, "milestone_link_on", None)
         # Belt-and-suspenders: milestones are single-point gates. Even if the
         # boundary normalisation is bypassed, a milestone's finish must equal its
         # start so client-facing rows never render a date range.
@@ -1594,7 +1601,7 @@ def _apply_cpm_results(
             db_task.duration = new_duration
         tasks_to_update.append(db_task)
         after = _cpm_delta_snapshot(db_task)
-        if after != before:
+        if after != before or db_task.milestone_link_on != old_link_on:
             moved_tasks.append(db_task)
             # Slice only on the moved path, so the unmoved majority pays nothing.
             if after[:_N_BAR_FIELDS] == before[:_N_BAR_FIELDS]:
@@ -1612,6 +1619,7 @@ _CPM_WRITE_FIELDS: tuple[str, ...] = (
     "is_critical",
     "scheduled_start",
     "milestone_at_day_end",
+    "milestone_link_on",
 )
 """Columns the CPM write-back persists on every row it writes, both passes.
 
