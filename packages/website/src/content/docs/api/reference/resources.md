@@ -16,6 +16,10 @@ documentedFor: "0.5"
 | POST | `/api/v1/resources/{id}/restore/` | Reactivate a deactivated resource, restoring the roster rows the deactivation removed — **no body**; `400` if it is not deactivated; **workspace Admin only from 0.4** |
 | GET | `/api/v1/resources/{id}/assignments/` | Cross-project task assignments for one resource — **workspace Admin only from 0.4** |
 | POST | `/api/v1/resources/{id}/rate/` | Preview (`dry_run: true`, the default) or save (`dry_run: false`) the resource's hourly `cost_rate`; both return the same re-cost of every affected project — **workspace Admin or a [Rate editor](/features/cost-model/#rate-editors), signed-in session only** (an API token gets `403`). See [Cost model](/features/cost-model/#changing-a-rate) |
+| GET | `/api/v1/grants/rate-editor/` | List Rate editor grants — **workspace Admin** (ships in 0.5; see [Rate editors](/features/cost-model/#rate-editors)) |
+| POST | `/api/v1/grants/rate-editor/` | Make a user a Rate editor, with a body of `{"user": <user id>}` — **workspace Admin, signed-in session only**; audited |
+| GET | `/api/v1/grants/rate-editor/{id}/` | Retrieve one grant — **workspace Admin** |
+| DELETE | `/api/v1/grants/rate-editor/{id}/` | Take a grant away — **workspace Admin, signed-in session only**; audited |
 
 :::note[Ships in 0.5]
 The `rate/` action and the `cost_rate` field ship in 0.5. When they land, `cost_rate` is read-only on this resource and is returned only to a workspace Admin or a Rate editor in a signed-in session; for everyone else the key is omitted. Sending it on `PUT`/`PATCH` returns `400`. In the current release resources carry no rate.
