@@ -8,7 +8,10 @@ from django.db import migrations, models
 def backfill_onboarding_state(apps: Any, schema_editor: Any) -> None:
     """An existing install with a live Project or Program is past first run.
 
-    On a fresh database there is no Workspace row yet, so nothing is touched and the
+    The Workspace singleton is created lazily on first access, so an upgraded
+    install can hold projects and still have no row. Materialize it here in that
+    case, or the first ``load()`` after the upgrade would create it ``pending`` and
+    route an established install into setup. An empty install is left alone, so its
     lazily created row starts ``pending``. Frozen helper, never live services.
     """
     from django.utils import timezone
@@ -22,6 +25,7 @@ def backfill_onboarding_state(apps: Any, schema_editor: Any) -> None:
     has_program = Program.objects.filter(is_deleted=False).exists()
     state = onboarding_state_for_existing_install(has_project, has_program)
     if state == "completed":
+        Workspace.objects.get_or_create(singleton_key=1)
         Workspace.objects.filter(onboarding_completed_at__isnull=True).update(
             onboarding_state="completed", onboarding_completed_at=timezone.now()
         )

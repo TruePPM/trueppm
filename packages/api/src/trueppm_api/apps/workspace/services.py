@@ -825,11 +825,16 @@ def issue_invite_link(*, created_by: Any) -> tuple[WorkspaceInviteLink, str]:
     that leaked. Returns the row and the raw token; the token is shown to the admin
     once and never stored (only its SHA-256 is), and must never be logged.
     """
+    workspace = Workspace.load()
     with transaction.atomic():
+        # Serialize issuers on the singleton row. Without it two concurrent POSTs
+        # each revoke the links they can see, neither sees the other's uncommitted
+        # row, and both commit a live link: "one live link" would quietly fail.
+        Workspace.objects.select_for_update().get(pk=workspace.pk)
         revoke_invite_links(actor=created_by)
         raw = secrets.token_urlsafe(32)
         link = WorkspaceInviteLink.objects.create(
-            workspace=Workspace.load(),
+            workspace=workspace,
             token_hash=_hash_token(raw),
             created_by=created_by,
             expires_at=WorkspaceInviteLink.default_expiry(),
@@ -863,6 +868,16 @@ def revoke_invite_links(*, actor: Any) -> int:
             target_id=link_id,
         )
     return len(ids)
+
+
+def invite_link_is_redeemable(link: WorkspaceInviteLink | None) -> bool:
+    """Whether redeeming ``link`` would succeed right now.
+
+    The one predicate both redemption and the admin's ``active`` read use, so the
+    settings page never reports a link live that a visitor would be refused on
+    (an issuer who lost Admin, for one, kills the link without revoking the row).
+    """
+    return link is not None and link.is_live and _link_issuer_still_authorized(link)
 
 
 def _link_issuer_still_authorized(link: WorkspaceInviteLink) -> bool:
@@ -901,7 +916,7 @@ def redeem_invite_link(*, token: str, email: str) -> None:
             .filter(token_hash=_hash_token(token))
             .first()
         )
-        if link is None or not link.is_live or not _link_issuer_still_authorized(link):
+        if link is None or not invite_link_is_redeemable(link):
             raise InviteError(_INVALID_INVITE_LINK_MESSAGE)
         User = get_user_model()
         if User.objects.filter(email__iexact=email, is_active=True).exists():

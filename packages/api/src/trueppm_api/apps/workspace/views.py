@@ -52,6 +52,7 @@ from trueppm_api.apps.workspace.models import (
     GroupProject,
     InviteStatus,
     MemberStatus,
+    OnboardingState,
     Workspace,
     WorkspaceExportJob,
     WorkspaceInvite,
@@ -441,9 +442,19 @@ class WorkspaceOnboardingView(SessionOnlyWritesMixin, IdempotencyMixin, APIView)
         try:
             with transaction.atomic():
                 workspace = Workspace.load()
+                # Order so a combined body means what it says: a resume
+                # (``state: pending``) applies before the stage, which is only
+                # writable while pending; a leave (dismissed/completed) applies after
+                # it, so "move to stage X, then dismiss" records X. Any refusal rolls
+                # the whole body back.
+                resume_first = data.get("state") == OnboardingState.PENDING
+                if "state" in data and resume_first:
+                    workspace = services.set_onboarding_state(
+                        target=data["state"], actor=request.user
+                    )
                 if "stage" in data:
                     workspace = services.set_onboarding_stage(stage=data["stage"])
-                if "state" in data:
+                if "state" in data and not resume_first:
                     workspace = services.set_onboarding_state(
                         target=data["state"], actor=request.user
                     )
@@ -1263,7 +1274,9 @@ class WorkspaceInviteBulkView(SessionOnlyWritesMixin, IdempotencyMixin, APIView)
 
 def _invite_link_dict(link: Any) -> dict[str, Any]:
     return {
-        "active": bool(link is not None and link.is_live),
+        # Same predicate as redemption, so ``active`` never promises a link a
+        # visitor would be refused on.
+        "active": services.invite_link_is_redeemable(link),
         "role": WorkspaceRole.MEMBER.label,
         "created_at": link.created_at if link else None,
         "expires_at": link.expires_at if link else None,

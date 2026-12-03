@@ -17,6 +17,8 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -237,6 +239,44 @@ def test_reissue_revokes_the_previous_link(owner: Any) -> None:
     anon = APIClient()
     assert anon.post(REDEEM, {"token": old, "email": "a@x.io"}, format="json").status_code == 400
     assert anon.post(REDEEM, {"token": new, "email": "a@x.io"}, format="json").status_code == 202
+
+
+@pytest.mark.django_db
+def test_reissue_leaves_exactly_one_live_link(owner: Any) -> None:
+    _issue(owner)
+    _issue(owner)
+    assert WorkspaceInviteLink.objects.count() == 2
+    assert WorkspaceInviteLink.objects.filter(revoked_at__isnull=True).count() == 1
+
+
+@pytest.mark.django_db
+def test_issue_locks_the_workspace_row_before_revoking(owner: Any) -> None:
+    """Concurrent issuers serialize on the singleton, so only one link stays live.
+
+    Without the row lock two POSTs each revoke only the links they can see and both
+    commit a live one. The lock must come before the revoke to close that window.
+    """
+    from trueppm_api.apps.workspace import services
+
+    with CaptureQueriesContext(connection) as ctx:
+        services.issue_invite_link(created_by=owner)
+    sqls = [q["sql"] for q in ctx.captured_queries]
+    ws_table = f'"{Workspace._meta.db_table}"'
+    link_table = f'"{WorkspaceInviteLink._meta.db_table}"'
+    lock = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and ws_table in q)
+    revoke = next(i for i, q in enumerate(sqls) if link_table in q)
+    assert lock < revoke
+
+
+@pytest.mark.django_db
+def test_active_agrees_with_redemption_when_the_issuer_loses_admin(owner: Any, admin: Any) -> None:
+    """``active`` must not report a link live that redemption would refuse."""
+    token = _issue(admin)
+    assert _client(owner).get(LINK).json()["active"] is True
+    WorkspaceMembership.objects.filter(user=admin).update(role=WorkspaceRole.MEMBER)
+    assert _client(owner).get(LINK).json()["active"] is False
+    resp = APIClient().post(REDEEM, {"token": token, "email": "a@x.io"}, format="json")
+    assert resp.status_code == 400
 
 
 @pytest.mark.django_db

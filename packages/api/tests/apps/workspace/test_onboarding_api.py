@@ -175,6 +175,45 @@ def test_dismiss_and_resume_keep_the_stage(admin: Any) -> None:
 
 
 @pytest.mark.django_db
+def test_resume_and_stage_in_one_body_applies_the_resume_first(admin: Any) -> None:
+    c = _client(admin)
+    c.patch(URL, {"state": "dismissed"}, format="json")
+    resp = c.patch(URL, {"state": "pending", "stage": "invite"}, format="json")
+    assert resp.status_code == 200
+    assert (resp.json()["state"], resp.json()["stage"]) == ("pending", "invite")
+
+
+@pytest.mark.django_db
+def test_stage_then_leave_in_one_body_records_the_stage(admin: Any) -> None:
+    c = _client(admin)
+    resp = c.patch(URL, {"state": "dismissed", "stage": "invite"}, format="json")
+    assert resp.status_code == 200
+    assert (resp.json()["state"], resp.json()["stage"]) == ("dismissed", "invite")
+    resp = c.patch(URL, {"state": "pending", "stage": "first_project"}, format="json")
+    done = c.patch(URL, {"state": "completed", "stage": "invite"}, format="json")
+    assert done.status_code == 200
+    assert (done.json()["state"], done.json()["stage"]) == ("completed", "invite")
+
+
+@pytest.mark.django_db
+def test_combined_bodies_still_refused_and_rolled_back(admin: Any) -> None:
+    c = _client(admin)
+    c.patch(URL, {"state": "dismissed"}, format="json")
+    # dismissed -> completed is not in the table; the stage must not land either.
+    resp = c.patch(URL, {"state": "completed", "stage": "invite"}, format="json")
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "onboarding_invalid_transition"
+    ws = Workspace.load()
+    assert (ws.onboarding_state, ws.onboarding_stage) == ("dismissed", "workspace")
+    c.patch(URL, {"state": "pending"}, format="json")
+    c.patch(URL, {"state": "completed"}, format="json")
+    resp = c.patch(URL, {"state": "pending", "stage": "invite"}, format="json")
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "onboarding_completed"
+    assert Workspace.load().onboarding_state == "completed"
+
+
+@pytest.mark.django_db
 def test_empty_and_invalid_bodies_are_400(admin: Any) -> None:
     c = _client(admin)
     assert c.patch(URL, {}, format="json").status_code == 400
@@ -263,6 +302,29 @@ def test_upgrade_install_with_a_project_is_completed() -> None:
     ws = Workspace.load()
     assert ws.onboarding_state == "completed"
     assert ws.onboarding_completed_at is not None
+
+
+@pytest.mark.django_db
+def test_upgrade_install_with_projects_but_no_workspace_row_is_completed() -> None:
+    """The singleton is lazy: an upgraded install may have projects and no row yet.
+
+    Deliberately does NOT call ``Workspace.load()`` first, which would hide the case.
+    """
+    Workspace.objects.all().delete()
+    Project.objects.create(name="Existing", start_date=date(2026, 1, 5))
+    _run_backfill()
+    assert Workspace.objects.count() == 1
+    ws = Workspace.load()
+    assert ws.onboarding_state == "completed"
+    assert ws.onboarding_completed_at is not None
+
+
+@pytest.mark.django_db
+def test_upgrade_empty_install_with_no_workspace_row_creates_nothing() -> None:
+    Workspace.objects.all().delete()
+    _run_backfill()
+    assert not Workspace.objects.exists()
+    assert Workspace.load().onboarding_state == "pending"
 
 
 @pytest.mark.django_db
