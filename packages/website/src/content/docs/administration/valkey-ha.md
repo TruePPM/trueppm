@@ -285,7 +285,7 @@ valkey:
   has seen a replica to promote. This is deliberate: a smarter fallback that
   promotes another pod risks two primaries. Losing one pod at a time, which the
   PodDisruptionBudget allows, is not affected; losing all Sentinels at once is.
-  The kind drill #3404 requires must cover this case.
+  The failover drill does not cover this case (it kills one pod).
 - **Not combinable** with `valkey.enabled: false` or with the external
   `valkey.sentinel` block; the render fails and names the conflict.
 - **KEDA.** `heavyWorker.keda.redisAddress` still takes one host, so the
@@ -337,13 +337,21 @@ StatefulSet `<release>-valkey` gets fresh PVCs. Plan for it:
    kubectl -n <ns> delete pvc data-<release>-valkey-primary-0
    ```
 
-:::caution[Not yet verified by a CI failover drill]
+:::caution[The CI failover drill has not yet run green]
 The topology has been exercised by hand (a three-node Sentinel set in Docker
 promoted a replica about six seconds after the primary hung, kept the data, and
-a rescheduled pod rejoined as a replica). The kind-based drill #3404 requires,
-covering a WebSocket replay, a Celery task enqueued during failover and
-`/readyz` recovery, is not built yet. Validate a failover in staging before you
-depend on it, and record it in the table under the manual runbook below.
+a rescheduled pod rejoined as a replica). A kind-based drill
+(`scripts/helm-valkey-failover-drill.sh`, CI job `helm:valkey-failover`) now
+exists for both this topology and the external Sentinel path: it force-deletes
+the primary and asserts that Sentinel promotes a different node, `/readyz`
+returns 200 again within the failover window, a Celery task submitted during the
+failover is executed, a fresh channel-layer client exchanges a group message
+through the new primary, and the old primary rejoins as a replica. It is
+advisory until its first green CI run, so this page keeps the experimental label
+until then. It does not drive a browser WebSocket; replay of missed WebSocket
+events is read from the database, not Valkey, and is not part of the drill.
+Validate a failover in staging before you depend on it, and record it in the
+table under the manual runbook below.
 :::
 
 ## Helm guidance — point TruePPM at external Valkey
