@@ -229,7 +229,9 @@ test.describe('Role-based landing redirect (#1181, ADR-0129)', () => {
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/overview`));
   });
 
-  test('the demo visitor lands on the Schedule, not the Overview (#4151)', async ({ page }) => {
+  test('the demo visitor lands on the project Dashboard, not the Schedule (#4505)', async ({
+    page,
+  }) => {
     await setupAuth(page);
     await mockShell(
       page,
@@ -237,15 +239,15 @@ test.describe('Role-based landing redirect (#1181, ADR-0129)', () => {
         maxProjectRole: 100,
         landing: {
           intent: 'project_overview',
-          path: `/projects/${PROJECT_ID}/schedule`,
+          path: `/projects/${PROJECT_ID}/overview`,
           resolved_by: 'demo_landing',
         },
       },
       [PROJECT_DETAIL],
     );
     await page.goto('/');
-    await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/schedule`), { timeout: 10_000 });
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/schedule`));
+    await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/overview`), { timeout: 10_000 });
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/overview`));
   });
 
   test('a saved preference overrides — landing.path is honored', async ({ page }) => {
@@ -303,7 +305,11 @@ test.describe('Role-based landing redirect (#1181, ADR-0129)', () => {
     await setupAuth(page);
     await setupCatchAll(page);
     await page.route('**/api/v1/edition/', (r) =>
-      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community' }) }),
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ edition: 'community' }),
+      }),
     );
 
     let requestCount = 0;

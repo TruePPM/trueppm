@@ -374,7 +374,7 @@ def _arm_demo(settings: pytest.FixtureRequest, username: str = "atlas-visitor") 
 
 
 @pytest.mark.django_db
-def test_demo_visitor_lands_on_landing_project_schedule(settings: pytest.FixtureRequest) -> None:
+def test_demo_visitor_lands_on_landing_project_dashboard(settings: pytest.FixtureRequest) -> None:
     from trueppm_api.apps.projects.seed.demo_landing_overlay import LANDING_PROJECT_NAME
 
     _arm_demo(settings)
@@ -384,7 +384,7 @@ def test_demo_visitor_lands_on_landing_project_schedule(settings: pytest.Fixture
 
     landing = resolve_landing(user)
     assert landing.intent == "project_overview"
-    assert landing.path == f"/projects/{proj.pk}/schedule"
+    assert landing.path == f"/projects/{proj.pk}/overview"
     assert landing.resolved_by == "demo_landing"
 
 

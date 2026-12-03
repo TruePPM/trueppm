@@ -12,7 +12,7 @@ The policy, in order:
    losing access to every project) falls through rather than producing a dead
    route.
 2. The published interactive-demo visitor lands on the demo's teaching project's
-   Schedule (#4151, ADR-1197) — only while the deployment is actually a read-only
+   Dashboard (#4151, #4505, ADR-1197) — only while the deployment is actually a read-only
    demo, only for the one published account, and only when that project still
    exists and is readable; otherwise this step is skipped entirely.
 3. A user with no project/program membership lands on My Work (its onboarding
@@ -403,10 +403,10 @@ def _landing_for_demo_visitor(user: Any) -> Landing | None:
     (#4050). A first-time visitor who never sees a schedule has not seen the
     product this demo exists to show.
 
-    Uses ``"project_overview"`` as the ``intent`` (a project-scoped landing,
-    exactly what that intent already means to the frontend) but resolves the
-    concrete Schedule path directly rather than ``_overview_path`` — the point of
-    this landing is the schedule view, not the dashboard — and tags
+    Lands on the project's Dashboard (``_overview_path``), not its Schedule (#4505):
+    the Schedule opens as a zoomed-out waterfall with no number on it, while the
+    Dashboard leads with the computed forecast ("Added time vs computed finish").
+    The drag the demo teaches is one "Try it" click away in the demo bar. Tags
     ``resolved_by="demo_landing"`` so it is distinguishable from an ordinary
     role-policy resolution (and, deliberately, so ``LandingContextHint``'s
     role_policy/fallback copy does not fire for it — the demo bar already explains
@@ -426,7 +426,7 @@ def _landing_for_demo_visitor(user: Any) -> Landing | None:
     project = landing_project_for_demo_visitor(user)
     if project is None:
         return None
-    return Landing("project_overview", f"/projects/{project.pk}/schedule", "demo_landing")
+    return Landing("project_overview", _overview_path(project.pk), "demo_landing")
 
 
 def _landing_from_preference(user: Any, pref: Any, enterprise: bool) -> Landing | None:
