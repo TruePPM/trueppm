@@ -34,7 +34,7 @@ decides whether you get a second chance:
 | Path | Where it lands | Survives a restart? |
 |---|---|---|
 | `docker compose` (dev) | `/tmp/trueppm_admin_password` inside the `api` container | **No** — a recreated container has an empty `/tmp`. |
-| `docker-compose.prod.yml` | `/run/trueppm/admin_password` on the **named `admin_password` volume**, shared by `api-init` and `api` | Yes, until you `docker compose down -v`. |
+| `docker-compose.prod.yml` | `/run/trueppm/admin_password` on the **named `admin_password` volume**, shared by `api-init` and `api` | Yes, until you delete it, or remove the volumes with `docker compose -f docker-compose.prod.yml down -v` (which also deletes the database). |
 | Helm (current release) | `/run/trueppm/admin_password` on a per-pod `emptyDir`, on exactly **one** API pod | **No** — a restart or reschedule of that pod loses it. |
 | Helm, from 0.5 (ships in 0.5) | The `<release>-trueppm-admin-bootstrap` **Secret** (key `password`) | Will survive, until you delete the Secret. Under render-only GitOps the Secret will be re-minted and stop matching; see [Kubernetes / Helm](#kubernetes--helm). |
 
@@ -44,14 +44,32 @@ If you have already lost it, do not go looking: reset it with
 
 ### docker compose
 
+On the development stack (`docker-compose.yml`):
+
 ```bash
 docker compose exec api cat /tmp/trueppm_admin_password
 ```
 
-Then **delete the file** — the command writes it once for retrieval, but a long-lived file on a shared `/tmp` is bad operational hygiene.
+On a production install (`docker-compose.prod.yml`):
+
+```bash
+docker compose -f docker-compose.prod.yml exec api cat /run/trueppm/admin_password
+```
+
+Then **delete the file**. The command writes it once for retrieval, and a
+long-lived copy of the credential is bad operational hygiene. On a production
+install the file stays on the `admin_password` volume until you delete it.
+
+On the development stack (`docker-compose.yml`):
 
 ```bash
 docker compose exec api rm /tmp/trueppm_admin_password
+```
+
+On a production install (`docker-compose.prod.yml`):
+
+```bash
+docker compose -f docker-compose.prod.yml exec api rm /run/trueppm/admin_password
 ```
 
 ### Kubernetes / Helm
@@ -228,9 +246,22 @@ kubectl exec -it <api-pod> -- python manage.py changepassword admin
 
 If you need to rotate non-interactively (e.g. from a CI job or rotation script):
 
+On the development stack (`docker-compose.yml`):
+
 ```bash
-# Production: docker compose -f docker-compose.prod.yml exec -T api ...
 docker compose exec -T api python manage.py shell <<'EOF'
+from django.contrib.auth import get_user_model
+User = get_user_model()
+admin = User.objects.get(username='admin')
+admin.set_password('<new password>')
+admin.save()
+EOF
+```
+
+On a production install (`docker-compose.prod.yml`):
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T api python manage.py shell <<'EOF'
 from django.contrib.auth import get_user_model
 User = get_user_model()
 admin = User.objects.get(username='admin')
@@ -286,19 +317,32 @@ resets a password directly with the same `changepassword` command used for the a
 account. It is also the only route for an SSO-created workspace Owner, or a staff or
 superuser account, with no password, which the 0.5 set-password link will not reach:
 
+On the development stack (`docker-compose.yml`):
+
 ```bash
 docker compose exec api python manage.py changepassword <username>
 ```
 
-On a production install, add `-f docker-compose.prod.yml` after `docker compose` in this
-and every other `docker compose` command in this section.
+On a production install (`docker-compose.prod.yml`):
+
+```bash
+docker compose -f docker-compose.prod.yml exec api python manage.py changepassword <username>
+```
 
 `changepassword` only sets the new password. Unlike the self-service reset, it
 does not sign the account out: existing sessions, access tokens, personal tokens,
 share links and webhooks stay live. Always follow it with:
 
+On the development stack (`docker-compose.yml`):
+
 ```bash
 docker compose exec api python manage.py revoke_api_tokens --user <username> --commit
+```
+
+On a production install (`docker-compose.prod.yml`):
+
+```bash
+docker compose -f docker-compose.prod.yml exec api python manage.py revoke_api_tokens --user <username> --commit
 ```
 
 That command signs the account out everywhere (refresh tokens, and every access
@@ -321,17 +365,34 @@ password, like `changepassword`.
 
 If you have lost the admin password and SMTP is not configured (common in self-hosted dev), shell into the container and reset directly:
 
+On the development stack (`docker-compose.yml`):
+
 ```bash
 docker compose exec api python manage.py changepassword admin
 ```
 
-On a production install, use `docker compose -f docker-compose.prod.yml exec api ...`
-for this and the command below.
+On a production install (`docker-compose.prod.yml`):
+
+```bash
+docker compose -f docker-compose.prod.yml exec api python manage.py changepassword admin
+```
 
 If you cannot recall the username, list superusers:
 
+On the development stack (`docker-compose.yml`):
+
 ```bash
 docker compose exec -T api python manage.py shell <<'EOF'
+from django.contrib.auth import get_user_model
+for u in get_user_model().objects.filter(is_superuser=True):
+    print(u.username, u.email)
+EOF
+```
+
+On a production install (`docker-compose.prod.yml`):
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T api python manage.py shell <<'EOF'
 from django.contrib.auth import get_user_model
 for u in get_user_model().objects.filter(is_superuser=True):
     print(u.username, u.email)
