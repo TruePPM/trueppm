@@ -104042,7 +104042,8 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/WorkspaceInviteCreateRequest"
-                        }
+                        },
+                        "maxItems": 20
                     }
                 },
                 "required": [

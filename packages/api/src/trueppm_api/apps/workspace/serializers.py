@@ -491,7 +491,9 @@ MAX_BULK_INVITES = 20
 class WorkspaceInviteBulkSerializer(serializers.Serializer[Any]):
     """POST body for ``/workspace/invites/bulk/``: up to 20 email + role rows (#1410)."""
 
-    invites = WorkspaceInviteCreateSerializer(many=True, max_length=MAX_BULK_INVITES)
+    invites = serializers.ListField(
+        child=WorkspaceInviteCreateSerializer(), max_length=MAX_BULK_INVITES
+    )
 
     def validate_invites(self, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Reject an empty list and collapse repeated addresses (first row wins).
