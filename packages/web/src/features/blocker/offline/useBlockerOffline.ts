@@ -180,7 +180,8 @@ export function useBlockerOffline(): void {
         flushIfReady();
       });
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (event.query.queryKey[0] === 'current-user') flushIfReady();
+      const key = event.query.queryKey as readonly unknown[];
+      if (key[0] === 'current-user') flushIfReady();
     });
     const onOnline = () => void flushBlockerOutbox(queryClient);
     window.addEventListener('online', onOnline);
