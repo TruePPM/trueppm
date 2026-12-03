@@ -1721,9 +1721,13 @@ observability:
     tracesSampler: ""
     tracesSamplerArg: ""
     # Optional OTLP headers (e.g. auth) as comma-separated key=value pairs.
-    # Prefer headersSecret for tokens so they never render into a plaintext
-    # manifest; `headers` is the inline fallback for non-secret values.
+    # For tokens, put OTEL_EXPORTER_OTLP_HEADERS in the application Secret
+    # (appSecret.existingSecret) so they never render into a plaintext manifest;
+    # `headers` is the inline fallback for non-secret values.
     headers: ""
+    # DEPRECATED (ships in 0.5): an alias for the contract key
+    # OTEL_EXPORTER_OTLP_HEADERS in appSecret.existingSecret. Still honored, and
+    # NOTES.txt warns when it is set. Removed after one release.
     headersSecret:
       name: ""
       key: "headers"

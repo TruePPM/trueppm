@@ -2999,6 +2999,44 @@ grep -q 'appSecret.existingSecret=trueppm-env' <<<"$(notes)" \
   || fail "the boot-guard NOTES remediation does not name appSecret.existingSecret (#3405)"
 grep -q 'Secret/op-app' <<<"$(notes --set appSecret.existingSecret=op-app)" \
   || fail "the boot-guard NOTES does not list appSecret.existingSecret among the sources it trusts (#3405)"
+# Deprecated per-feature *Secret aliases (#3405, ADR-1531): observability.otlp.headersSecret
+# is a contract key (OTEL_EXPORTER_OTLP_HEADERS), so it stays honored AND warns.
+# backup.s3.existingSecret / pgbouncer.* / admin.existingSecret are not aliases and
+# must stay silent.
+grep -q 'trueppm.deprecatedSecretNotice' "$CHART/templates/NOTES.txt" \
+  || fail "NOTES.txt does not include the trueppm.deprecatedSecretNotice helper (#3405)"
+cat > "$PROBE_DIR/chart/templates/zz-deprecated-secret-probe.yaml" <<'DEPPROBE'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: deprecated-secret-probe
+data:
+  notice: |
+{{ include "trueppm.deprecatedSecretNotice" . | indent 4 }}
+DEPPROBE
+dep_notice() {
+  helm template trueppm "$PROBE_DIR/chart" --set image.tag=latest "$@" \
+    --show-only templates/zz-deprecated-secret-probe.yaml 2>&1
+}
+dep_set="$(dep_notice --set observability.otlp.headersSecret.name=old-otlp)"
+grep -q 'DEPRECATED: observability.otlp.headersSecret' <<<"$dep_set" \
+  && grep -q 'appSecret.existingSecret' <<<"$dep_set" \
+  || fail "NOTES does not warn that observability.otlp.headersSecret is deprecated in favor of appSecret.existingSecret (#3405)"
+if grep -q 'DEPRECATED' <<<"$(dep_notice)"; then
+  fail "NOTES prints a deprecation warning with no deprecated Secret value set (#3405)"
+fi
+if grep -q 'DEPRECATED' <<<"$(dep_notice --set backup.s3.existingSecret=bk --set pgbouncer.auth.existingSecret=pgb --set admin.existingSecret=adm --set appSecret.existingSecret=op-app)"; then
+  fail "NOTES deprecates a non-alias Secret value (backup/pgbouncer/admin existingSecret) or the contract's own appSecret.existingSecret (#3405)"
+fi
+# The alias is still honored: the deprecated value must keep wiring the env var.
+dep_wired="$(helm template trueppm "$CHART" --set image.tag=latest --set observability.otlp.enabled=true --set observability.otlp.endpoint=http://c:4317 --set observability.otlp.headersSecret.name=old-otlp --show-only templates/api/deployment.yaml 2>&1)"
+grep -A4 'name: OTEL_EXPORTER_OTLP_HEADERS' <<<"$dep_wired" | grep -q 'name: old-otlp' \
+  || fail "the deprecated observability.otlp.headersSecret no longer wires OTEL_EXPORTER_OTLP_HEADERS by secretKeyRef (#3405)"
+# checksum/secret reaches every tier that reads the chart-owned Secret.
+for f in api/deployment celery-worker/deployment celery-beat/deployment; do
+  helm template trueppm "$CHART" --set image.tag=latest --show-only "templates/$f.yaml" 2>&1 | grep -q 'checksum/secret:' \
+    || fail "templates/$f.yaml carries no checksum/secret annotation (#3405)"
+done
 echo "helm structure check GREEN:"
 echo "  - init order: migrate -> bootstrap"
 echo "  - operator envFrom secret reaches all $env_checked containers that import settings.prod"
@@ -3013,6 +3051,7 @@ echo "  - Chart.yaml version and appVersion equal the release version $API_MANIF
 
 echo "  - connection URLs: no plaintext credential in any workload; $url_env_checked env bindings are secretKeyRef-only and unduplicated"
 echo "  - the external-Secret (secretKeyRef map) form passes through to op-db/op-cache and is not copied into the chart Secret"
+echo "  - deprecated observability.otlp.headersSecret warns in NOTES.txt and still wires OTEL_EXPORTER_OTLP_HEADERS; non-alias existingSecret values stay silent; checksum/secret on api, worker, beat (#3405)"
 echo "  - NOTES.txt names all four boot-guard keys on a bare install, and stays quiet once they are configured"
 echo "  - NOTES.txt names each trusted envFrom source and says the list is replace-not-merge"
 echo "  - values.schema.json rejects an unknown top-level key and accepts every shipped overlay"

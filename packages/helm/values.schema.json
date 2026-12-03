@@ -1216,6 +1216,8 @@
               "type": "boolean"
             },
             "headersSecret": {
+              "deprecated": true,
+              "description": "DEPRECATED alias for OTEL_EXPORTER_OTLP_HEADERS in appSecret.existingSecret (ADR-1531). Still honored; NOTES.txt warns when set.",
               "type": "object",
               "additionalProperties": false,
               "properties": {

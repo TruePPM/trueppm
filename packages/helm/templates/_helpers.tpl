@@ -1148,6 +1148,26 @@ enforced at the network layer).
 {{- end -}}
 
 {{/*
+Deprecation notice for per-feature *Secret values superseded by the application
+Secret contract (ADR-1531). Only a value whose keys are IN the contract is an
+alias: observability.otlp.headersSecret carries OTEL_EXPORTER_OTLP_HEADERS. It
+still renders its secretKeyRef (an alias, not a removal), so setting it changes no
+behavior; this notice is the only change. backup.s3.existingSecret,
+pgbouncer.auth/tls.existingSecret and admin.existingSecret are NOT aliases: their
+keys (AWS_*, userlist.txt, a TLS pair, the admin password) are read by a different
+component and are not part of the contract, so folding them in would change
+behavior.
+*/}}
+{{- define "trueppm.deprecatedSecretNotice" -}}
+{{- if .Values.observability.otlp.headersSecret.name }}
+
+!! DEPRECATED: observability.otlp.headersSecret (Secret {{ .Values.observability.otlp.headersSecret.name }}, key {{ .Values.observability.otlp.headersSecret.key | default "headers" }}) still works but will be removed.
+!! Put OTEL_EXPORTER_OTLP_HEADERS in your application Secret and name it with
+!! appSecret.existingSecret instead (administration/secrets).
+{{- end }}
+{{- end -}}
+
+{{/*
 Split-origin CSRF preflight notice (#3945).
 
 CSRF_TRUSTED_ORIGINS is read by the API at settings/base.py:310
