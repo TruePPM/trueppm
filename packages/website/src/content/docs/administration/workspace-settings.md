@@ -518,6 +518,40 @@ Workspace Admins send email invitations to bring new users into the workspace.
 5. Error responses are **generic** ("invalid or expired token") to prevent
    token enumeration.
 
+### Inviting several people, and the shareable invite link
+
+:::note[Ships in 0.5]
+Bulk invites, the shareable link, and the "Invite your team" step of first-run
+setup ship in 0.5. The current release invites one address at a time.
+:::
+
+First-run setup's last step, **Invite your team**, takes several email and role
+rows at once and sends them when you open your workspace. You can skip it; setup
+finishes with no invites. The rows offer the two workspace roles, Member and Admin.
+Project roles are set per project.
+
+The same step can create a **shareable invite link** to paste into a chat. The
+link is deliberately limited:
+
+- Opening it does not create an account. The visitor types an email address and
+  receives an ordinary emailed invite at **Member**, so every account is still
+  created from an invite email sent to the address it belongs to.
+- It lasts 7 days and yields at most 50 invites. Creating a new link turns the
+  old one off; Admins can also revoke it with `DELETE /api/v1/workspace/invite-link/`.
+- It stops working when the Admin who created it is deactivated or demoted, and
+  a credential security sweep revokes it along with that Admin's invites.
+- The token sits after `#` in the URL, so it is never sent to your server or
+  written to its access logs.
+
+### Resuming first-run setup
+
+:::note[Ships in 0.5]
+Ships in 0.5 with first-run setup.
+:::
+
+If an Admin chose **Set up later**, **Settings → General** shows a **Resume
+setup** card that reopens setup where it stopped. Finished setup cannot be reopened.
+
 A member who will sign in via [Single sign-on](/administration/single-sign-on/)
 still has to complete step 4 — accepting the invite is what provisions the
 `User` row SSO matches against **by email**, so it cannot be skipped even
