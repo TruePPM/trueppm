@@ -4393,6 +4393,50 @@ wasm:check:
     - sh ../../scripts/ci/step.sh wasm:license-check cargo deny check
     - sh ../../scripts/ci/step.sh --finish
 
+scheduler:conformance-report:
+  # The per-release scheduler conformance and benchmark report (#4685, #5114). Assembles
+  # scripts/gen-scheduler-conformance-report.py --release from artifacts earlier pipelines
+  # on main already produced: benchmark.json (scheduler:post-test, check scheduler:benchmarks)
+  # and mutants/mutmut-cicd-stats.json (scheduler:mutation, nightly). A tag pipeline does not
+  # run those jobs (rules-scheduler is branch/MR scoped), so they are read from the latest
+  # successful run on main through the jobs API with the job token. --strict makes a missing
+  # artifact FAIL this job, naming it, rather than publish a partial page; the fetch loop
+  # likewise exits non-zero on the first artifact it cannot get. Stays its own job, not a
+  # check inside an aggregate: it is tag-scoped and reads other pipelines' artifacts.
+  # On an MR it is manual (allow_failure), offered only when the generator or the page moved.
+  # The Rust parity result is not an input: wasm:test records no artifact, and the report
+  # says so in one explicit line (see the generator).
+  extends: .scheduler
+  stage: publish
+  needs:
+    - job: ci:build-scheduler-image
+      optional: true
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^scheduler-v\d+\.\d+\.\d+/'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - scripts/gen-scheduler-conformance-report.py
+        - packages/website/src/content/docs/architecture/scheduler-conformance.md
+      when: manual
+      allow_failure: true
+  script:
+    - python3 scripts/gen-scheduler-conformance-report.py --self-test
+    - mkdir -p conformance-inputs
+    - |
+      fetch() {
+        python3 -c 'import sys,urllib.request as u; r=u.Request(sys.argv[1],headers={"JOB-TOKEN":sys.argv[2]}); open(sys.argv[3],"wb").write(u.urlopen(r,timeout=60).read())' \
+          "$CI_API_V4_URL/projects/$CI_PROJECT_ID/jobs/artifacts/main/raw/$1?job=$2" "$CI_JOB_TOKEN" "$3" \
+          || { echo "ERROR: artifact $1 of job $2 is unavailable on main; refusing to publish a partial report" >&2; exit 1; }
+      }
+    - fetch packages/scheduler/benchmark.json scheduler:post-test conformance-inputs/benchmark.json
+    - fetch packages/scheduler/mutants/mutmut-cicd-stats.json scheduler:mutation conformance-inputs/mutation.json
+    - NUMPY_VERSION="$(python3 -c 'import numpy; print(numpy.__version__)')"
+    - python3 scripts/gen-scheduler-conformance-report.py --release scheduler-conformance-report.md --strict --benchmark conformance-inputs/benchmark.json --mutation conformance-inputs/mutation.json --numpy-version "$NUMPY_VERSION" --sha "$CI_COMMIT_SHA"
+  artifacts:
+    paths:
+      - scheduler-conformance-report.md
+    expire_in: 1 year
+
 scheduler:snapshot-regression:
   # Renamed from `wasm:conformance` (#3366): it runs ONLY the Python engine, so
   # the old name read as a Rust-engine gate and made the `wasm-scheduler` freeze
