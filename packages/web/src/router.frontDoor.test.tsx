@@ -124,3 +124,29 @@ describe('ProjectIndexRedirect — failed /auth/me/ (#3542)', () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('RootRedirect — first-run onboarding', () => {
+  const base = {
+    isLoading: false,
+    isError: false,
+    refetch,
+  };
+
+  it('sends a user whose workspace needs setup to /onboarding', () => {
+    mockUseCurrentUser.mockReturnValue({
+      ...base,
+      user: { onboarding_required: true, landing: { path: '/my-work' } },
+    });
+    renderRoot();
+    expect(mockNavigate).toHaveBeenCalledWith('/onboarding', { replace: true });
+  });
+
+  it('does not redirect when onboarding is not required', () => {
+    mockUseCurrentUser.mockReturnValue({
+      ...base,
+      user: { onboarding_required: false, landing: { path: '/my-work' } },
+    });
+    renderRoot();
+    expect(mockNavigate).not.toHaveBeenCalledWith('/onboarding', expect.anything());
+  });
+});

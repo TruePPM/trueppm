@@ -216,6 +216,10 @@ const ProjectSettingsPage = lazy(() =>
     default: m.ProjectSettingsPage,
   })),
 );
+const OnboardingPage = lazy(() =>
+  import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage })),
+);
+const ONBOARDING_PATH = '/onboarding';
 // ── Workspace settings ────────────────────────────────────────────────────────
 const WorkspaceSettingsPage = lazy(() =>
   import('@/features/settings/workspace/WorkspaceSettingsPage').then((m) => ({
@@ -371,6 +375,13 @@ export function RootRedirect() {
 
   useEffect(() => {
     if (isLoading || !user) return;
+    // First-run setup: only the authenticated landing `/` redirects, so a deep
+    // link is never hijacked. The flag is derived server-side (workspace ADMIN+
+    // on a pending workspace); never re-derive it here.
+    if (user.onboarding_required === true) {
+      void navigate(ONBOARDING_PATH, { replace: true });
+      return;
+    }
     // Shell v2's front door is `/home`, which renders the server-resolved role
     // home; v1 keeps the server's `landing.path`.
     void navigate(shellV2 ? HOME_PATH : safeLandingPath(user.landing?.path), { replace: true });
@@ -641,6 +652,18 @@ export const routes: RouteObject[] = [
         // / ProgramShell boundaries below catch closer (keeping the sidebar) first.
         errorElement: <RouteErrorBoundary />,
         children: [
+          // First-run onboarding: a full-page route OUTSIDE ShellGate/AppShell, so the
+          // setup rail is the chrome and no shell query mounts over an empty workspace.
+          {
+            path: ONBOARDING_PATH,
+            errorElement: <RouteErrorBoundary />,
+            element: (
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <OnboardingPage />
+              </Suspense>
+            ),
+            handle: { title: 'Set up your workspace' } satisfies RouteHandle,
+          },
           {
             path: '/',
             element: <ShellGate />,
