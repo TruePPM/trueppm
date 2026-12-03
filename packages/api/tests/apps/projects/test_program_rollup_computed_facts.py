@@ -319,6 +319,9 @@ def test_facts_add_a_fixed_number_of_queries(pm: Any, program: Program, calendar
     with CaptureQueriesContext(connection) as many:
         _get(pm, program)
 
-    # The overview rows' commitment read is per accessible project and bounded by
-    # test_program_overview_rows; these two facts must add nothing on top of it.
-    assert len(many) - len(few) <= 4 * 2
+    # Measured: 21 queries for 2 projects, 25 for 6, so 4 extra projects add exactly 4
+    # queries, one each. That one-per-project query is the overview rows' commitment
+    # read (bounded by test_program_overview_rows); worst_project and
+    # next_program_milestone are grouped reads and must add nothing on top of it, so a
+    # per-project query in either fact makes the delta exceed 4.
+    assert len(many) - len(few) == 4

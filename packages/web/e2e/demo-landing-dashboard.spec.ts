@@ -1,12 +1,24 @@
 /**
  * The read-only demo lands on the project Dashboard (#4505).
  *
- * Acceptance: a fresh demo visitor sees a computed forecast number within one screen,
- * and meets no empty state within the first three clicks. The server resolves the
- * landing (`resolve_landing` -> `/projects/:id/overview` for the demo visitor), so this
- * mocks `/auth/me/` with that landing and drives `/` exactly as the post-login redirect
- * does. Every endpoint the Dashboard reads is mocked with its real shape — a catch-all
- * `{count:0,...}` on an object endpoint crashes the page (web CLAUDE.md).
+ * What these tests show, and only this:
+ *  - `/` redirects to the Dashboard and its first screen carries the signed forecast
+ *    figure (the "forecast number on the landing screen" half of the acceptance).
+ *  - "Try it" is one click to the real Schedule, in Author mode, with a task to drag.
+ *  - The demo bar's second stop links to, and lands on, Platform Core's populated sprints.
+ *  - The Program Overview, when visited, renders the seeded KPI tiles and no empty state.
+ *
+ * What is NOT shown (both tracked under #4505):
+ *  - The forecast-delta animation is unbuilt, so nothing here asserts on one.
+ *  - The Program Overview is not click-reachable from the Dashboard, so the "no empty
+ *    state within three clicks" acceptance is NOT demonstrated: that page is reached by
+ *    `page.goto`, which proves it renders populated, not that a visitor can get there.
+ *
+ * The server resolves the landing (`resolve_landing` -> `/projects/:id/overview` for the
+ * demo visitor), so this mocks `/auth/me/` with that landing and drives `/` exactly as
+ * the post-login redirect does. Every endpoint the Dashboard reads is mocked with its
+ * real shape; a catch-all `{count:0,...}` on an object endpoint crashes the page
+ * (web CLAUDE.md).
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
@@ -53,26 +65,65 @@ const TASKS = [
   },
 ];
 
+// The shape the demo seed serves: KPIs enabled (seed/importer.py configures them for the
+// sample program), projects listed, and a forecast, with counts that agree.
 const PROGRAM_ROLLUP = {
   aggregation_policy: 'worst',
   policy_available: true,
   project_count: 2,
   program_health: 'on_track',
-  kpis: {},
+  kpis: {
+    schedule_health: { available: true, value: 'on_track' },
+    critical_tasks: { available: true, value: 4 },
+    p80_completion: {
+      available: true,
+      unit: 'date',
+      value: '2026-12-28',
+      as_of: '2026-07-27T09:12:00Z',
+      driver_project_id: PROJECT_ID,
+      projects_without_forecast: 0,
+      projects_without_forecast_ids: [],
+    },
+  },
   critical_project: { id: PROJECT_ID, name: 'Migration Tooling', health: 'on_track' },
-  next_milestone: null,
+  next_milestone: {
+    id: 'demo-ms1',
+    name: 'Design freeze',
+    date: '2027-01-15',
+    project_id: PROJECT_ID,
+    project_name: 'Migration Tooling',
+  },
   as_of: '2026-07-27T09:12:00Z',
   definitions: {},
-  projects: [],
+  summary: {
+    projects_in_scope_count: 2,
+    projects_on_track: 2,
+    open_risk_count: 0,
+    cross_project_link_count: 0,
+  },
+  projects: [PROJECT_ID, SIBLING_ID].map((id, i) => ({
+    id,
+    name: i === 0 ? 'Migration Tooling' : 'Platform Core',
+    accessible: true,
+    schedule_health: 'on_track',
+    p50: '2026-12-20',
+    p80: '2026-12-28',
+    forecast_as_of: '2026-07-27T09:12:00Z',
+    commitment_date: '2027-01-05',
+    p80_delta_vs_commitment_days: -8,
+    p80_delta_vs_commitment_reason: null,
+    at_risk_count: 0,
+    lead_name: 'Demo',
+    latest_update: null,
+  })),
   forecast: {
-    available: false,
+    available: true,
     unit: 'date',
-    value: null,
-    as_of: null,
-    driver_project_id: null,
+    value: '2026-12-28',
+    as_of: '2026-07-27T09:12:00Z',
+    driver_project_id: PROJECT_ID,
     projects_without_forecast: 0,
     projects_without_forecast_ids: [],
-    reason: 'no_projects',
   },
 };
 
@@ -219,7 +270,9 @@ async function setup(page: Page) {
 }
 
 test.describe('Demo lands on the Dashboard (#4505)', () => {
-  test('first screen shows the computed forecast number, not the Schedule', async ({ page }) => {
+  test('the landing screen is the Dashboard and shows the computed forecast number', async ({
+    page,
+  }) => {
     await setup(page);
     await page.goto('/');
     await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/overview`), { timeout: 10_000 });
@@ -231,8 +284,11 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     await expect(card).toContainText(/−4d/);
     await expect(card).not.toContainText(/\+4d/);
     await expect(card).toContainText('P80');
-    // No empty state on the first screen.
-    await expect(page.getByText('No KPIs enabled')).toHaveCount(0);
+    // The Dashboard's own forecast and critical-path panels are populated, not their
+    // empty copy (ProjectOverviewPage.tsx: forecast panel and CriticalPathPanel).
+    await expect(page.getByRole('list', { name: 'Critical path tasks' })).toBeVisible();
+    await expect(page.getByText(/No forecast available/)).toHaveCount(0);
+    await expect(page.getByText(/No critical path tasks found/)).toHaveCount(0);
   });
 
   test('"Try it" is one click to the real Schedule in Author, with a task to drag', async ({
@@ -247,7 +303,6 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
     // The hand-off was honored by the Schedule that mounted after the click.
     await expect(page.getByTestId('schedule-mode-chip')).toContainText(/Author/i);
-    await expect(page.getByText('No KPIs enabled')).toHaveCount(0);
   });
 
   test('the second stop links to Platform Core sprints once the drag step is reached', async ({
@@ -262,7 +317,7 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     );
   });
 
-  test('no empty state at the Program Overview, the demo bar\'s second stop, or Platform Core sprints', async ({
+  test('the Program Overview, when visited, renders the seeded KPI tiles and no empty state', async ({
     page,
   }) => {
     await setup(page);
@@ -295,17 +350,26 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     );
     await page.addInitScript(() => window.localStorage.setItem('tppm.demo.tips', 'step2'));
 
-    // Click 1: the Program Overview. The Dashboard carries no link to it, so this is a
-    // direct navigation, NOT a click; reaching it through the switcher is not covered.
+    // The Dashboard carries no link to the Program Overview, so this is a direct
+    // navigation, NOT a click path: it shows the page renders populated, not that a
+    // visitor can reach it in three clicks (tracked under #4505).
     await page.goto(`/programs/${PROGRAM_ID}`);
     await expect(page.getByRole('heading', { name: 'Atlas Platform Launch' }).first()).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.getByText('No KPIs enabled')).toHaveCount(0);
-    await expect(page.getByText('No KPIs are enabled for this rollup.')).toHaveCount(1);
+    const kpis = page.getByRole('region', { name: 'Program KPIs' });
+    await expect(kpis).toBeVisible();
+    await expect(kpis.getByText('Schedule health')).toBeVisible();
+    await expect(kpis.getByText('Critical tasks')).toBeVisible();
+    await expect(kpis.getByText('P80 completion')).toBeVisible();
+    // The page's real empty-state copy (ProgramOverviewPage.tsx) is absent.
+    await expect(page.getByText('No KPIs are enabled for this rollup.')).toHaveCount(0);
+    await expect(page.getByText('No projects in this program yet.')).toHaveCount(0);
+    await expect(page.getByText('No project has a forecast yet')).toHaveCount(0);
+    await expect(page.getByText('No work planned yet')).toHaveCount(0);
   });
 
-  test('the demo bar\'s Platform Core sprints link lands on a populated sprint view', async ({
+  test("the demo bar's second stop lands on Platform Core's populated sprint view", async ({
     page,
   }) => {
     await setup(page);
@@ -340,7 +404,6 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.getByText('No KPIs enabled')).toHaveCount(0);
     await expect(page.getByText(/No (active )?sprints?/i)).toHaveCount(0);
   });
 });
