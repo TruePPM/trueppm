@@ -23,6 +23,14 @@ interface RollupShape {
   program_health: string;
   program_health_reason?: string | null;
   kpis: Record<string, unknown>;
+  critical_project?: { id: string; name: string; health: string } | null;
+  next_milestone?: {
+    id: string;
+    name: string;
+    date: string;
+    project_id: string;
+    project_name: string;
+  } | null;
 }
 
 function rollup(overrides: Partial<RollupShape> = {}): RollupShape {
@@ -103,6 +111,51 @@ describe('ProgramOverviewPage (#713)', () => {
     const status = await screen.findByRole('status');
     expect(within(status).getByText('No KPIs are enabled for this rollup.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Configure rollup' })).not.toBeInTheDocument();
+  });
+
+  it('states the lowest-health project and next milestone above the configure link (#4855)', async () => {
+    mockApi(
+      rollup({
+        kpis: {},
+        critical_project: { id: 'pr-2', name: 'Bravo', health: 'critical' },
+        next_milestone: {
+          id: 't-9',
+          name: 'Design freeze',
+          date: '2027-01-15',
+          project_id: 'pr-1',
+          project_name: 'Alpha',
+        },
+      }),
+      { my_role: 300 },
+    );
+    renderPage();
+    const status = await screen.findByRole('status');
+    const facts = within(status).getByText('Lowest health').closest('dl') as HTMLElement;
+    expect(facts).not.toBeNull();
+    expect(within(facts).getByRole('link', { name: 'Bravo' })).toHaveAttribute(
+      'href',
+      '/projects/pr-2/overview',
+    );
+    expect(within(facts).getByText(/Critical/)).toBeInTheDocument();
+    expect(within(facts).getByText('Design freeze')).toBeInTheDocument();
+    expect(within(facts).getByText(/2027/)).toBeInTheDocument();
+    expect(within(facts).getByRole('link', { name: 'Alpha' })).toHaveAttribute(
+      'href',
+      '/projects/pr-1/overview',
+    );
+    // The facts come before the configure link in reading order.
+    const link = within(status).getByRole('link', { name: 'Configure rollup' });
+    expect(facts.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('states a null fact rather than hiding it, and drops an absent one (#4855)', async () => {
+    mockApi(rollup({ kpis: {}, critical_project: null }), { my_role: 200 });
+    renderPage();
+    const status = await screen.findByRole('status');
+    const facts = within(status).getByText('Lowest health').closest('dl') as HTMLElement;
+    expect(within(facts).getByText('No project has planned work yet')).toBeInTheDocument();
+    // next_milestone absent (withheld): no row, no invented value.
+    expect(within(facts).queryByText('Next milestone')).not.toBeInTheDocument();
   });
 
   it('carries no Enterprise upsell on the OSS program page (#4506)', async () => {

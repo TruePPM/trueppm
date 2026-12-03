@@ -1497,6 +1497,7 @@ def test_program_rollup_baseline_figures_follow_the_baselines_area(world: dict[s
     assert resp.status_code == 200, resp.data
     assert {"baseline_variance", "schedule_variance", "schedule_health"} <= set(resp.data["kpis"])
     assert "program_health" in resp.data and "projects_on_track" in resp.data["summary"]
+    assert "critical_project" in resp.data and "critical_project" in resp.data["definitions"]
     row = resp.data["projects"][0]
     assert {"schedule_health", "commitment_date", "p80_delta_vs_commitment_days"} <= set(row)
 
@@ -1507,6 +1508,11 @@ def test_program_rollup_baseline_figures_follow_the_baselines_area(world: dict[s
     assert "program_health" not in stripped and "program_health_reason" not in stripped
     assert "program_health" not in stripped["definitions"]
     assert "projects_on_track" not in stripped["summary"]
+    # Chosen by the SPI-proxy band (#4855), so it goes with the band; the next
+    # milestone is a forecast date and stays.
+    assert "critical_project" not in stripped
+    assert "critical_project" not in stripped["definitions"]
+    assert "next_milestone" in stripped
     assert stripped["projects"], "the project rows themselves stay"
     for key in (
         "schedule_health",

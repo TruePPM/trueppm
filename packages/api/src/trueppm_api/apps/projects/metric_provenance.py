@@ -294,6 +294,17 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "sit in two different projects of this program that you are a member of. "
         "Pending proposals and links that leave the program are not counted."
     ),
+    "rollup.critical_project": (
+        "The project in this program, of those you are a member of, with the worst "
+        "schedule health band (critical, then at risk, then on track), ties broken by "
+        "more incomplete critical-path leaf tasks, then by name. Null when none of them "
+        "has a band yet. It is named even when its band is on track."
+    ),
+    "rollup.next_milestone": (
+        "The soonest milestone whose forecast finish is today or later, across the "
+        "projects in this program that you are a member of: the earliest of the next "
+        "milestones those projects' Overviews show. Null when none has one."
+    ),
     # ── project Overview supporting facts (#5103) ──────────────────────
     "over_allocated_count": (
         "People on this project whose load on this project is over 100% in at least "

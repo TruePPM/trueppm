@@ -3948,6 +3948,12 @@ class ProgramRollupDefinitionsSerializer(serializers.Serializer[dict[str, str]])
         required=False,
         help_text=METRIC_DEFINITIONS["rollup.cross_project_link_count"],
     )
+    critical_project = serializers.CharField(
+        read_only=True, required=False, help_text=METRIC_DEFINITIONS["rollup.critical_project"]
+    )
+    next_milestone = serializers.CharField(
+        read_only=True, required=False, help_text=METRIC_DEFINITIONS["rollup.next_milestone"]
+    )
 
 
 class ProgramRollupSummarySerializer(serializers.Serializer[dict[str, Any]]):
@@ -3975,6 +3981,30 @@ class ProgramRollupSummarySerializer(serializers.Serializer[dict[str, Any]]):
             "projects of this program."
         ),
     )
+
+
+class ProgramRollupCriticalProjectSerializer(serializers.Serializer[dict[str, Any]]):
+    """The rollup's ``critical_project`` (#4855): the worst-placed project the caller is on."""
+
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    health = serializers.ChoiceField(
+        choices=["on_track", "at_risk", "critical"],
+        read_only=True,
+        help_text="The project's schedule health band (the SPI proxy).",
+    )
+
+
+class ProgramRollupNextMilestoneSerializer(serializers.Serializer[dict[str, Any]]):
+    """The rollup's ``next_milestone`` (#4855): the soonest milestone due today or later."""
+
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    date = serializers.DateField(
+        read_only=True, help_text="The milestone's forecast finish (early_finish)."
+    )
+    project_id = serializers.UUIDField(read_only=True)
+    project_name = serializers.CharField(read_only=True)
 
 
 class ProgramRollupSerializer(serializers.Serializer[dict[str, Any]]):
@@ -4042,6 +4072,24 @@ class ProgramRollupSerializer(serializers.Serializer[dict[str, Any]]):
             "The overview's supporting tiles: counts over the projects of this program the "
             "caller is a member of, served whether or not the matching KPI is enabled "
             "(#4799)."
+        ),
+    )
+    critical_project = ProgramRollupCriticalProjectSerializer(
+        read_only=True,
+        allow_null=True,
+        required=False,
+        help_text=(
+            METRIC_DEFINITIONS["rollup.critical_project"]
+            + " Served whether or not any KPI is enabled. Absent for an agent that may "
+            "not read Baselines, since the band it is chosen by is baseline-derived."
+        ),
+    )
+    next_milestone = ProgramRollupNextMilestoneSerializer(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            METRIC_DEFINITIONS["rollup.next_milestone"]
+            + " Served whether or not any KPI is enabled."
         ),
     )
 

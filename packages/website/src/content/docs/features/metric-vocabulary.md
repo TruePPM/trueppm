@@ -14,7 +14,9 @@ and the My Work ship-date forecast can lag the project's own forecast by up to
 a day. Also in 0.5: P80 completion computes (in 0.4 it is unavailable), and a person's
 load across projects gets its own endpoint, `GET /me/people-load/`; the sprint
 capacity panel and the My Work capacity card gain a definition and an `as_of`.
-The allocation check, `POST /allocations/`, ships in 0.5 too.
+The allocation check, `POST /allocations/`, ships in 0.5 too, and so do the
+program rollup's lowest-health project and next milestone (`critical_project`,
+`next_milestone`), which 0.4 does not serve.
 The critical and at-risk task counts also change in 0.5: they will leave out
 drawer subtasks, and will count a task whose only children are epics or recurring
 tasks as a leaf.
@@ -113,6 +115,8 @@ the program has turned on, keyed by the KPI's name.
 | Projects on track | `summary.projects_on_track` | `GET /programs/{id}/rollup/` | `as_of` | Projects whose schedule health band is on track, out of the projects in this program that you are a member of. Projects you cannot open are not counted. |
 | Open risks (program) | `summary.open_risk_count` | `GET /programs/{id}/rollup/` | `as_of` | Risks with status open or mitigating (not resolved, closed, accepted or deleted) on the projects in this program that you are a member of. |
 | Cross-project links | `summary.cross_project_link_count` | `GET /programs/{id}/rollup/` | `as_of` | Accepted dependencies, counted once per link, whose predecessor and successor sit in two different projects of this program that you are a member of. Pending proposals and links that leave the program are not counted. |
+| Lowest-health project | `critical_project` | `GET /programs/{id}/rollup/` | `as_of` | The project in this program, of those you are a member of, with the worst schedule health band (critical, then at risk, then on track), ties broken by more incomplete critical-path leaf tasks, then by name. Null when none of them has a band yet. It is named even when its band is on track. |
+| Next milestone (program) | `next_milestone` | `GET /programs/{id}/rollup/` | `as_of` | The soonest milestone whose forecast finish is today or later, across the projects in this program that you are a member of: the earliest of the next milestones those projects' Overviews show. Null when none has one. |
 | Project row | `projects[]` | `GET /programs/{id}/rollup/` | each row's `forecast_as_of`; the payload's `as_of` | One contributing project: its own latest forecast (P50 and P80) and the P80's working-day delta against its commitment, its schedule band, and its project manager's latest posted status update. Projects the caller is not a member of carry only their name. |
 
 **Program health is the schedule performance rollup, not the project health

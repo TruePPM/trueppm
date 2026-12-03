@@ -6,6 +6,8 @@ documentedFor: "0.5"
 
 :::note[Ships in 0.5]
 Program Trash and program restore (the last paragraph of "Deleting a program" / the **Delete program** action) ship in 0.5. In the current release a deleted program cannot be recovered.
+
+The **Lowest health** and **Next milestone** lines on an overview with no KPIs enabled also ship in 0.5. In the current release that overview shows only the program health and the configure link.
 :::
 
 
@@ -142,7 +144,13 @@ would be rejected when you submit.
 ![The Atlas Platform Launch program overview: schedule health, baseline variance, critical tasks, milestone health, and risk score tiles](../../../assets/screenshots/program-overview.webp)
 
 - **Overview** — rollup KPIs and program health at a glance across the
-  program's projects.
+  program's projects. With no KPIs enabled, the overview still states what the
+  server computes for every program: the program health, the **Lowest health**
+  project (the worst schedule band, ties broken by more open critical-path
+  tasks; it is named even when on track), and the **Next milestone** (the
+  soonest milestone due today or later, with its date and project). Both count
+  only the projects you are a member of, and each says so when there is nothing
+  to name. Program Admins also see a link to configure the rollup.
 - **Backlog** — a shared pool of cross-project **program backlog items** that
   any project in the program can pull from. Each backlog item carries a type tag
   that bridges PM and product-owner framings — `epic`, `feature`, `story`,
@@ -251,7 +259,9 @@ cost ("Identity Consolidation has no budget baseline").
 
 The rows come from `GET /programs/{id}/rollup/`, which now carries `projects`
 (one row per project), `forecast` (the program P80 with its P50 and P95 in `forecast.percentiles`,
-served whether or not the P80 KPI is enabled), and `summary` (the three tile counts), and names the
+served whether or not the P80 KPI is enabled), `summary` (the three tile counts),
+`critical_project` and `next_milestone` (the no-KPI facts above, each `null` when
+there is nothing to name, over the projects you are a member of), and names the
 projects without a forecast in `projects_without_forecast_ids`, the projects whose
 forecast is out of date against its plan in `projects_with_stale_forecast_ids`
 (the overview names them: "1 forecast is out of date (Data Migration); the

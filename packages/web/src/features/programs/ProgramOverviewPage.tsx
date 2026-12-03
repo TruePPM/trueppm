@@ -162,6 +162,23 @@ export interface ProgramRollupSummary {
   cross_project_link_count: number;
 }
 
+/** The worst-placed project the caller is a member of (#4855). */
+export interface ProgramRollupCriticalProject {
+  id: string;
+  name: string;
+  health: SharedHealthBand;
+}
+
+/** The soonest milestone due today or later on the caller's projects (#4855). */
+export interface ProgramRollupNextMilestone {
+  id: string;
+  name: string;
+  /** The milestone's forecast finish (`early_finish`), an ISO date. */
+  date: string;
+  project_id: string;
+  project_name: string;
+}
+
 export interface ProgramRollup {
   aggregation_policy: AggregationPolicy;
   policy_available: boolean;
@@ -189,6 +206,13 @@ export interface ProgramRollup {
   forecast?: AvailableKpi;
   /** Counts behind the supporting tiles (#4799). */
   summary?: ProgramRollupSummary;
+  /**
+   * Served whether or not any KPI is enabled (#4855); `null` when none of the
+   * caller's projects has a band. Absent for an agent that may not read Baselines.
+   */
+  critical_project?: ProgramRollupCriticalProject | null;
+  /** Served whether or not any KPI is enabled (#4855); `null` when none is due. */
+  next_milestone?: ProgramRollupNextMilestone | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -644,6 +668,75 @@ function HealthHero({ rollup }: { rollup: ProgramRollup }) {
 }
 
 // ---------------------------------------------------------------------------
+// Computed facts (no-KPI state, #4506 / #4855)
+// ---------------------------------------------------------------------------
+
+/**
+ * The facts the server computes for every program whatever its KPI config:
+ * the lowest-health project and the next milestone, both over the projects the
+ * caller is a member of. Laid out only; nothing is derived here (ADR-0599). A
+ * `null` value is stated, not hidden (rule 119); an absent key (withheld from an
+ * agent) drops its row.
+ */
+function ComputedFacts({ rollup }: { rollup: ProgramRollup }) {
+  const linkClass = `text-brand-primary underline-offset-2 hover:underline
+    focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+    focus-visible:outline-none rounded-control`;
+  const critical = rollup.critical_project;
+  const milestone = rollup.next_milestone;
+  if (critical === undefined && milestone === undefined) return null;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+      {critical !== undefined && (
+        <>
+          <dt className="text-neutral-text-secondary" title={rollup.definitions?.critical_project}>
+            Lowest health
+          </dt>
+          <dd className="text-neutral-text-primary">
+            {critical ? (
+              <>
+                <Link to={`/projects/${critical.id}/overview`} className={linkClass}>
+                  {critical.name}
+                </Link>
+                <span className="text-neutral-text-secondary">
+                  {' '}
+                  · {HEALTH_LABEL[critical.health]}
+                </span>
+              </>
+            ) : (
+              <span className="text-neutral-text-secondary">No project has planned work yet</span>
+            )}
+          </dd>
+        </>
+      )}
+      {milestone !== undefined && (
+        <>
+          <dt className="text-neutral-text-secondary" title={rollup.definitions?.next_milestone}>
+            Next milestone
+          </dt>
+          <dd className="text-neutral-text-primary">
+            {milestone ? (
+              <>
+                {milestone.name}
+                <span className="text-neutral-text-secondary">
+                  {' '}
+                  · {fmtUtcMedium(milestone.date)} ·{' '}
+                </span>
+                <Link to={`/projects/${milestone.project_id}/overview`} className={linkClass}>
+                  {milestone.project_name}
+                </Link>
+              </>
+            ) : (
+              <span className="text-neutral-text-secondary">None due</span>
+            )}
+          </dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // ProgramOverviewPage
 // ---------------------------------------------------------------------------
 
@@ -752,9 +845,8 @@ function ProgramOverviewV1({ programId }: { programId: string | undefined }) {
               className="flex flex-col items-start gap-2 px-4 py-6 rounded-card border border-neutral-border bg-neutral-surface-raised"
               role="status"
             >
-              {/* TODO(#4855): show critical project and next milestone here once the
-                  rollup response carries them with no KPIs enabled. */}
-              <p className="text-sm text-neutral-text-primary">
+              <ComputedFacts rollup={rollup} />
+              <p className="text-xs text-neutral-text-secondary">
                 No KPIs are enabled for this rollup.
               </p>
               {canConfigure && (

@@ -156,6 +156,9 @@ def test_carries_as_of_and_a_definition_per_figure(member: Any, program: Program
         "projects_on_track": METRIC_DEFINITIONS["rollup.projects_on_track"],
         "open_risk_count": METRIC_DEFINITIONS["rollup.open_risk_count"],
         "cross_project_link_count": METRIC_DEFINITIONS["rollup.cross_project_link_count"],
+        # And the no-KPI computed facts (#4855).
+        "critical_project": METRIC_DEFINITIONS["rollup.critical_project"],
+        "next_milestone": METRIC_DEFINITIONS["rollup.next_milestone"],
     }
 
 
@@ -163,7 +166,13 @@ def test_carries_as_of_and_a_definition_per_figure(member: Any, program: Program
 def test_every_kpi_has_a_definition(member: Any, program: Program) -> None:
     _configure(program, ALL_KPIS)
     defs = _get(member, program)["definitions"]
-    tiles = {"projects_on_track", "open_risk_count", "cross_project_link_count"}
+    tiles = {
+        "projects_on_track",
+        "open_risk_count",
+        "cross_project_link_count",
+        "critical_project",
+        "next_milestone",
+    }
     range_ = ("p50_completion", "p95_completion")  # the lead figure's range (#2408)
     assert set(defs) == {"program_health", "projects", *tiles, *range_, *ALL_KPIS}
     assert all(defs[k] == METRIC_DEFINITIONS[ROLLUP_DEFINITION_KEY[k]] for k in ALL_KPIS)

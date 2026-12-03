@@ -2835,6 +2835,10 @@ SPECTACULAR_SETTINGS = {
         # shared constant the two declarations reference, so the name cannot drift
         # from the vocabulary.
         "HealthBandSourceEnum": "trueppm_api.apps.projects.views.HEALTH_BAND_SOURCE_CHOICES",
+        # #4855: the rollup's critical_project carries a `health` band, a second
+        # `health` beside Program.health; pin both so neither component is renamed.
+        "HealthEnum": "trueppm_api.apps.projects.models.Health.choices",
+        "HealthBandEnum": "trueppm_api.apps.projects.views.HEALTH_BAND_CHOICES",
         "TemplateSourceEnum": "trueppm_api.apps.projects.models.TemplateSource",
         # ADR-0116: Workspace.iteration_label_override_policy adds an
         # INHERIT/SUGGEST/ENFORCE choice set. Pin it so drf-spectacular does not

@@ -2,8 +2,10 @@ import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 /**
- * #4506 — Program Overview with no KPIs enabled shows a neutral message and one
- * configure link, and carries no Enterprise upsell. Every endpoint the page reads is mocked with its real shape.
+ * #4506 — Program Overview with no KPIs enabled states the facts the server computes
+ * whatever the KPI config (lowest-health project and next milestone, #4855), then a
+ * neutral message and one configure link, and carries no Enterprise upsell. Every
+ * endpoint the page reads is mocked with its real shape.
  */
 
 const PROGRAM_ID = 'e2e-program-00000000-0000-0000-0000-000000004506';
@@ -26,7 +28,26 @@ const FIXTURE_PROGRAM = {
   member_count: 3,
 };
 
-async function setup(page: import('@playwright/test').Page, kpis: Record<string, unknown>) {
+const FACTS = {
+  critical_project: {
+    id: 'e2e-project-00000000-0000-0000-0000-000000000002',
+    name: 'Atlas Ground Segment',
+    health: 'critical',
+  },
+  next_milestone: {
+    id: 'e2e-task-0000000-0000-0000-0000-000000000009',
+    name: 'Design freeze',
+    date: '2027-01-15',
+    project_id: 'e2e-project-00000000-0000-0000-0000-000000000001',
+    project_name: 'Atlas Flight Software',
+  },
+};
+
+async function setup(
+  page: import('@playwright/test').Page,
+  kpis: Record<string, unknown>,
+  facts: Record<string, unknown> = FACTS,
+) {
   await page.addInitScript(() => {
     localStorage.setItem(
       'trueppm-auth',
@@ -70,6 +91,7 @@ async function setup(page: import('@playwright/test').Page, kpis: Record<string,
         project_count: 3,
         program_health: 'at_risk',
         kpis,
+        ...facts,
       }),
     }),
   );
@@ -84,6 +106,30 @@ test.describe('Program Overview rollup empty state (#4506)', () => {
     ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Configure rollup' })).toHaveCount(1);
     await expect(page.getByText(/Enterprise/)).toHaveCount(0);
+  });
+
+  test('no KPIs enabled: states the lowest-health project and next milestone (#4855)', async ({
+    page,
+  }) => {
+    await setup(page, {});
+    const status = page.getByRole('status');
+    await expect(status.getByRole('term').filter({ hasText: 'Lowest health' })).toBeVisible();
+    await expect(status.getByRole('link', { name: 'Atlas Ground Segment' })).toHaveAttribute(
+      'href',
+      '/projects/e2e-project-00000000-0000-0000-0000-000000000002/overview',
+    );
+    await expect(status.getByText('Design freeze')).toBeVisible();
+    await expect(status.getByRole('link', { name: 'Atlas Flight Software' })).toBeVisible();
+    await expect(status.getByRole('link', { name: 'Configure rollup' })).toBeVisible();
+  });
+
+  test('no KPIs enabled, nothing to name: says so instead of inventing a fact (#4855)', async ({
+    page,
+  }) => {
+    await setup(page, {}, { critical_project: null, next_milestone: null });
+    const status = page.getByRole('status');
+    await expect(status.getByText('No project has planned work yet')).toBeVisible();
+    await expect(status.getByText('None due')).toBeVisible();
   });
 
   test('KPIs enabled: renders the KPI strip and no Enterprise pitch', async ({ page }) => {
