@@ -454,9 +454,11 @@ Other changes you will notice with the flag on:
   only place the app states where you are.
 - **One status pill** in the top bar replaces the stacked status banners: it
   shows the highest-priority condition (offline, signed out, demo read-only,
-  rate limiting off, failed writes, paused live updates, syncing) and folds the
-  rest behind a "+N" you can hover or focus. When nothing is wrong it reads
-  "Synced". The signed-out bar with its **Sign in again** button and the demo
+  rate limiting off, offline changes that were not saved, failed writes, paused
+  live updates, syncing) and folds the rest behind a "+N" you can hover or focus.
+  Changes made offline and still waiting to send count toward "Offline · n
+  changes pending" and, once you reconnect, "Syncing n…". When nothing is wrong
+  it reads "Synced". The signed-out bar with its **Sign in again** button and the demo
   bar's project switcher still appear when they apply — they carry actions,
   not just status.
 - **A visible route to every project at laptop width.** Between 768px and
@@ -484,7 +486,8 @@ Other changes you will notice with the flag on:
   are online. Escape or tapping the dimmed page closes the sheet and returns
   focus to the button, and **Open full timesheet** takes you to the full editor.
   Queued entries are saved on the device and sent when you reconnect, even if you
-  close the tab first; signing out deletes any that have not been sent.
+  close the tab first; signing out deletes any that have not been sent, and so
+  does someone else signing in on the device.
 
 Shell v2 also redesigns the content of some pages, and some of them drop view
 options on purpose. They will be revisited only if users ask for them:

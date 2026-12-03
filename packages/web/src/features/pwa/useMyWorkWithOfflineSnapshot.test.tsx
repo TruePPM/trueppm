@@ -92,6 +92,8 @@ describe('useMyWorkWithOfflineSnapshot', () => {
     state.user = { id: '8' };
     const { result } = renderHook(() => useMyWorkWithOfflineSnapshot());
     await waitFor(() => expect(store.purge).toHaveBeenCalled());
+    // The snapshot goes; the outbox is left for the replayer's user check.
+    expect(store.purge).toHaveBeenCalledWith({ keepOutbox: true });
     expect(result.current.snapshotSavedAt).toBeNull();
   });
 });

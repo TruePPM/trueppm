@@ -14,12 +14,18 @@ Accepted (2026-11-27)
 > paused writes. **Decision 6, the persistent PWA outbox, is built (2026-12-02, #1427)**:
 > `src/lib/pwa/outbox.ts` (the `outbox` store, `trueppm-pwa` version 2),
 > `src/lib/pwa/outboxReplay.ts` (oldest-first drain under a Web Lock),
-> `src/features/pwa/OutboxReplayer.tsx` (drain on start and `online`), the row's Pending /
+> `src/features/pwa/OutboxReplayer.tsx` (drain on start, on `online`, and when a write is
+> queued or retried), the row's Pending /
 > Synced badge (`OutboxBadge.tsx`), the dead-letter list (`OfflineChangesPanel.tsx`) and
 > the "Log time · saves offline" CTA (`OfflineLogTimeCta.tsx`). Both time-entry hooks and
 > the My Work status mutation queue there when the browser is offline or the request got
 > no response. Not routed through it: the timesheet grid's cell edits and the timer,
-> which still pause in the in-memory queue. Verified before this work, on `main` at `7241dbf54`: `packages/web` had no
+> which still pause in the in-memory queue. The outbox is cleared on an explicit sign-out;
+> a sign-in keeps it and the replayer deletes every entry not the confirmed user's (the
+> user switch), so the same user signing back in after an expired session loses nothing.
+> "Try again" on a refused time entry mints a new Idempotency-Key, since the server
+> replays its cached refusal for the old one. Shell v2's status pill counts the outbox.
+> Verified before this work, on `main` at `7241dbf54`: `packages/web` had no
 > manifest, no service worker and no `vite-plugin-pwa`; `index.html` pointed
 > `apple-touch-icon` at an SVG, which iOS ignores; the only offline UI was the static
 > `src/features/shell/OfflineBanner.tsx`.
@@ -288,12 +294,14 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
 ### Durable Execution
 1. Broker-down behavior: N/A — no server-side async work; replayed writes are ordinary
    synchronous requests.
-2. Drain task: N/A on the server. The page drains the outbox on `online` and on start.
+2. Drain task: N/A on the server. The page drains the outbox on start, on `online`, and
+   whenever a write is queued or the user retries one.
 3. Orphan window: N/A.
 4. Service layer: the existing time-entry and task write paths; no new server path.
 5. API response: unchanged (201 for a time entry, 200/409 for the PATCH).
 6. Outbox cleanup: Synced entries are removed; Failed/Conflict/Expired stay until the
-   user acts; everything is purged on logout or user switch.
+   user acts; everything is purged on logout, and on user switch (a sign-in keeps the
+   outbox until `/auth/me/` confirms the user, then deletes every entry not theirs).
 7. Idempotency: `log_time` carries an Idempotency-Key minted at queue time and expires
    with the server's 24 h retention; `set_status` carries `X-Base-Version`, so a
    duplicate replay is a no-op or a reported conflict.

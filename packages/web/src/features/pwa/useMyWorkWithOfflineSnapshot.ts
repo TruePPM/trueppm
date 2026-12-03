@@ -54,7 +54,9 @@ export function useMyWorkWithOfflineSnapshot(): MyWorkWithSnapshot {
   useEffect(() => {
     if (userId && snapshot && !isSameUser(snapshot.userId, userId)) {
       setSnapshot(null);
-      void purgePwaUserData();
+      // The outbox stays: the replayer deletes the previous user's entries once this
+      // user is confirmed, and a full purge here could take this user's own with it.
+      void purgePwaUserData({ keepOutbox: true });
     }
   }, [userId, snapshot]);
 

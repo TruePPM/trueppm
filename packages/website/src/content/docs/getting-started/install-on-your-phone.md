@@ -99,10 +99,12 @@ keeps, in the installed app and a browser tab alike:
 It does **not** store responses from your TruePPM server in the browser's cache, and it
 never stores your sign-in token.
 
-Signing out, and anyone signing in on this device, deletes the saved My Work copy and any
-unsent time entries and status changes, so they are never sent as someone else. A copy
-older than seven days is never shown, and is deleted the next time the app opens My Work;
-until then, or until the next sign-out or sign-in, it stays on the device.
+Signing out, and anyone signing in on this device, deletes the saved My Work copy.
+Signing out also deletes any unsent time entries and status changes. Signing back in
+after your session expired keeps them, and they are sent as you; if someone else signs
+in instead, they are deleted before anything is sent, so they are never sent as someone
+else. A copy older than seven days is never shown, and is deleted the next time the app
+opens My Work; until then, or until the next sign-out or sign-in, it stays on the device.
 
 The saved boards and unsent board and blocker changes are **not** deleted when you sign
 out. An unsent change is removed once it is sent; a saved board stays until the next time
