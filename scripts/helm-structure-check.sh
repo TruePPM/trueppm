@@ -1371,6 +1371,55 @@ grep -q "^/api trueppm-api\$" <<<"$prod_paths" \
 grep -q "^/ws trueppm-api\$" <<<"$prod_paths" \
   || fail "values-prod.yaml's rendered Ingress does not route /ws to the api Service (#4349). Rendered paths: $(echo "$prod_paths" | tr '\n' ';')"
 
+# 5170. Ingress-level edge rate limit (#5170). web.rateLimit's nginx zones never
+#       see /api or /ws on the default topology (the Ingress sends both straight
+#       to the API Service), so ingress.rateLimit puts ingress-nginx's limit-rps
+#       on the auth paths and the /ws/ handshake instead. limit-rps keys on the
+#       CONTROLLER's view of the client, so a controller behind SNAT would put
+#       every user in one bucket (the #3852 lockout class): the feature is off by
+#       default and refuses to render until the operator states how the
+#       controller sees clients. Pin all of that, plus that the auth path is the
+#       compose template's trueppm_auth regex verbatim, so the two cannot drift.
+rl_render() { helm template trueppm "$CHART" --set image.tag=latest --set ingress.enabled=true "$@" --show-only templates/ingress.yaml; }
+rl_names="$(rl_render | yq '.metadata.name' | tr '\n' ' ')"
+case "$rl_names" in
+  *-limit*) fail "ingress.rateLimit is off by default, but a default ingress.enabled render emitted a rate-limit Ingress: $rl_names (#5170)" ;;
+esac
+grep -q 'limit-rps' <<<"$(rl_render)" \
+  && fail "a default ingress.enabled render carries a limit-rps annotation; the edge limit must be opt-in (#5170)"
+rl_err="$(rl_render --set ingress.rateLimit.enabled=true 2>&1)" \
+  && fail "ingress.rateLimit.enabled=true rendered without ingress.rateLimit.clientAddress; it must refuse, because limit-rps keyed on a shared controller address locks everyone out (#5170)"
+grep -q 'ingress.rateLimit.clientAddress is ""' <<<"$rl_err" \
+  || fail "ingress.rateLimit without clientAddress failed, but not with the clientAddress message (#5170): $rl_err"
+rl_on="$(rl_render --set ingress.rateLimit.enabled=true --set ingress.rateLimit.clientAddress=local \
+  --set 'ingress.annotations.nginx\.ingress\.kubernetes\.io/limit-rps=999')" \
+  || fail "ingress.rateLimit with clientAddress=local failed to render (#5170)"
+rl_doc() { yq "select(.metadata.name == \"trueppm-$1\") | $2" <<<"$rl_on"; }
+compose_auth_re="$(sed -n 's/^ *location ~ \^\(\/api\/v1\/(auth[^ ]*\) {$/\1/p' nginx/app.conf.template)"
+[ -n "$compose_auth_re" ] || fail "could not read the trueppm_auth location regex from nginx/app.conf.template (#5170)"
+[ "$(rl_doc auth-limit '.spec.rules[0].http.paths[0].path')" = "$compose_auth_re" ] \
+  || fail "trueppm-auth-limit's path is not the compose trueppm_auth regex '$compose_auth_re' (#5170)"
+[ "$(rl_doc ws-limit '.spec.rules[0].http.paths[0].path')" = "/ws/" ] \
+  || fail "trueppm-ws-limit does not cover /ws/ (#5170)"
+for rl_n in auth-limit ws-limit; do
+  [ "$(rl_doc "$rl_n" '.spec.rules[0].http.paths[0].backend.service.name')" = "trueppm-api" ] \
+    || fail "trueppm-$rl_n does not route to the API Service on the default hosts; routing must not change (#5170)"
+  [ "$(rl_doc "$rl_n" '.metadata.annotations["nginx.ingress.kubernetes.io/limit-rps"]')" = "20" ] \
+    || fail "trueppm-$rl_n limit-rps is not the chart's 20 (an ingress.annotations limit-rps must not override or duplicate it) (#5170)"
+  [ "$(rl_doc "$rl_n" '.metadata.annotations["nginx.ingress.kubernetes.io/use-regex"]')" = "true" ] \
+    || fail "trueppm-$rl_n does not set use-regex; its path is a regex (#5170)"
+done
+[ "$(rl_doc auth-limit '.metadata.annotations["nginx.ingress.kubernetes.io/limit-burst-multiplier"]')" = "5" ] \
+  || fail "trueppm-auth-limit burst multiplier is not 5 (burst 100, matching web.rateLimit.auth) (#5170)"
+[ "$(rl_doc ws-limit '.metadata.annotations["nginx.ingress.kubernetes.io/proxy-read-timeout"]')" = "3600" ] \
+  || fail "trueppm-ws-limit dropped ingress.annotations' proxy-read-timeout; ingress-nginx would cut idle WebSockets at 60s (#5170)"
+rl_web="$(rl_render --set ingress.rateLimit.enabled=true --set ingress.rateLimit.clientAddress=proxy-protocol \
+  --set 'ingress.hosts[0].host=t.example.com' --set 'ingress.hosts[0].paths[0].path=/' \
+  --set 'ingress.hosts[0].paths[0].service=web')" \
+  || fail "ingress.rateLimit failed to render for a host routed wholly to the web tier (#5170)"
+[ "$(yq 'select(.metadata.name == "trueppm-auth-limit") | .spec.rules[0].http.paths[0].backend.service.name' <<<"$rl_web")" = "trueppm-web" ] \
+  || fail "on a host routed wholly to the web tier, trueppm-auth-limit must send the auth paths to the web Service too (#5170)"
+
 # N+1. collectstatic (#3183). The image does not bake collectstatic output
 #      (packages/api/Dockerfile:103 — it "writes here at startup"), the api
 #      container serves /static/ through WhiteNoise from STATIC_ROOT, and the
@@ -2351,6 +2400,75 @@ grep -q trueppm-valkey-primary <<<"$(yq eval 'select(.kind == "Service" and .met
 ! grep -q TRUEPPM_VALKEY_SENTINELS <<<"$default_render" \
   || fail "the default render carries TRUEPPM_VALKEY_SENTINELS — replication is opt-in (#3404)"
 
+# 12c-2. In-cluster HA PostgreSQL through CloudNativePG (#3403, ADR-1542).
+#        Asserts the shape, not a failover (scripts/helm-cnpg-failover-drill.sh
+#        owes that): the Cluster renders only with the CRD and mode=operator, the
+#        three extensions are in its bootstrap, DATABASE_URL is assembled from the
+#        operator's app Secret with sslmode=require and no literal credential, the
+#        chart's connection Secret carries no database key, the bundled subchart
+#        and its policy are gone, and every refusal names its own guard.
+cnpg_args=(--set image.tag=latest --set networkPolicy.ingressControllerConfirmed=true
+  --set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster)
+cnpg_render="$(helm template trueppm "$CHART" "${cnpg_args[@]}")"
+cnpg_cluster="$(yq eval 'select(.kind == "Cluster" and .apiVersion == "postgresql.cnpg.io/v1") | .metadata.name + ":" + (.spec.instances | tostring) + ":" + (.spec.minSyncReplicas | tostring) + ":" + .metadata.annotations["helm.sh/resource-policy"]' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+[ "$cnpg_cluster" = "trueppm-pg:3:1:keep" ] \
+  || fail "operator mode Cluster is '$cnpg_cluster', want trueppm-pg:3:1:keep — 3 instances, one synchronous standby, kept on uninstall (#3403)"
+cnpg_ext="$(yq eval 'select(.kind == "Cluster") | .spec.bootstrap.initdb.postInitApplicationSQL | join(";")' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+for ext in ltree pg_trgm btree_gist; do
+  grep -q "CREATE EXTENSION IF NOT EXISTS ${ext}" <<<"$cnpg_ext" \
+    || fail "operator mode Cluster bootstrap does not create ${ext} — the migrations need it (#3403)"
+done
+for tier in api celery-worker celery-beat; do
+  got="$(yq eval "select(.kind == \"Deployment\" and .metadata.name == \"trueppm-${tier}\") | .spec.template.spec.containers[0].env | map(select(.name == \"TRUEPPM_PG_OPERATOR_URI\" or .name == \"DATABASE_URL\")) | map(.name + \"=\" + (.valueFrom.secretKeyRef.name // \"\") + \"/\" + (.valueFrom.secretKeyRef.key // \"\") + \"/\" + (.value // \"\")) | join(\";\")" - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+  [ "$got" = 'TRUEPPM_PG_OPERATOR_URI=trueppm-pg-app/uri/;DATABASE_URL=//$(TRUEPPM_PG_OPERATOR_URI)?sslmode=require' ] \
+    || fail "operator mode: ${tier} database env is '$got' — want the CNPG app Secret's uri by reference, then DATABASE_URL expanded from it with sslmode=require, in that order (#3403)"
+done
+cnpg_conn_keys="$(yq eval 'select(.kind == "Secret" and .metadata.name == "trueppm-trueppm-connection") | .stringData | keys | join(",")' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+! grep -qE 'DATABASE_URL|POSTGRES_PASSWORD' <<<"$cnpg_conn_keys" \
+  || fail "operator mode: the chart's connection Secret carries a database key ($cnpg_conn_keys) — the credential belongs to the operator's Secret only (#3403)"
+! grep -q 'TRUEPPM_ALLOW_UNENCRYPTED_DB' <<<"$cnpg_render" \
+  || fail "operator mode auto-set TRUEPPM_ALLOW_UNENCRYPTED_DB — the #1550 guard must stay armed on the production path (#3403)"
+[ -z "$(yq eval 'select(.kind == "StatefulSet" and .metadata.name == "trueppm-postgresql") | .metadata.name' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')" ] \
+  || fail "operator mode still renders the bundled trueppm-postgresql StatefulSet (#3403)"
+cnpg_np="$(yq eval 'select(.kind == "NetworkPolicy" and .metadata.name == "trueppm-pg") | .spec.podSelector.matchLabels["cnpg.io/cluster"] + ":" + ([.spec.ingress[].ports[].port] | join(",")) + ":" + (.spec.ingress[2].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"])' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
+[ "$cnpg_np" = "trueppm-pg:5432,5432,8000,8000:cnpg-system" ] \
+  || fail "operator mode NetworkPolicy is '$cnpg_np', want trueppm-pg:5432,5432,8000,8000:cnpg-system — clients on 5432, peers on 5432/8000, the operator on 8000 (#3403)"
+[ -z "$(yq eval 'select(.kind == "ScheduledBackup") | .metadata.name' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')" ] \
+  || fail "operator mode rendered a ScheduledBackup with backup.enabled left false (#3403)"
+cnpg_bk="$(helm template trueppm "$CHART" "${cnpg_args[@]}" --set postgresql.operator.backup.enabled=true \
+  --set postgresql.operator.backup.barmanObjectStore.destinationPath=s3://bucket/trueppm \
+  | yq eval 'select(.kind == "ScheduledBackup") | .spec.cluster.name + ":" + .spec.schedule' - | grep -v '^---$' | grep -v '^$')"
+[ "$cnpg_bk" = "trueppm-pg:0 0 2 * * *" ] \
+  || fail "operator mode backup.enabled ScheduledBackup is '$cnpg_bk', want trueppm-pg on the six-field daily schedule (#3403)"
+while IFS='~' read -r want_msg bad; do
+  [ -n "$want_msg" ] || continue
+  # shellcheck disable=SC2086
+  bad_out="$(helm template trueppm "$CHART" --set image.tag=latest $bad 2>&1 >/dev/null)" \
+    && fail "postgresql.mode rendered with '$bad' — it must refuse (#3403)"
+  grep -qE -- "$want_msg" <<<"$bad_out" \
+    || fail "postgresql.mode '$bad' was refused, but not with '$want_msg' — wrong guard fired (#3403): $bad_out"
+done <<'BADEOF'
+install the CloudNativePG operator first~--set postgresql.mode=operator --set postgresql.enabled=false
+postgresql.mode is operator but postgresql.enabled is true~--set postgresql.mode=operator --api-versions postgresql.cnpg.io/v1/Cluster
+postgresql.mode is external but postgresql.enabled is true~--set postgresql.mode=external --set env.DATABASE_URL=postgres://h/d
+postgresql.mode is bundled but postgresql.enabled is false~--set postgresql.mode=bundled --set postgresql.enabled=false --set env.DATABASE_URL=postgres://h/d
+postgresql\.mode: .*must be one of|'/postgresql/mode': value must be one of~--set postgresql.mode=replicated
+must be lower than postgresql.operator.instances~--set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster --set postgresql.operator.instances=2 --set postgresql.operator.synchronousReplicas=2
+not supported with postgresql.mode=operator~--set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster --set pgbouncer.enabled=true --set pgbouncer.upstream.host=h --set pgbouncer.upstream.database=d
+env.DATABASE_URL would be silently ignored~--set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster --set env.DATABASE_URL=postgres://h/d
+set postgresql.operator.backup.barmanObjectStore~--set postgresql.mode=operator --set postgresql.enabled=false --api-versions postgresql.cnpg.io/v1/Cluster --set postgresql.operator.backup.enabled=true
+BADEOF
+# The explicit spellings of the two existing paths render exactly what the
+# derived (unset) mode does, so mode is purely additive.
+for pair in "bundled~--set postgresql.auth.password=p" "external~--set postgresql.enabled=false --set env.DATABASE_URL=postgres://u:p@h/d?sslmode=require"; do
+  m="${pair%%~*}"; rest="${pair#*~}"
+  # shellcheck disable=SC2086
+  a="$(helm template trueppm "$CHART" --set image.tag=latest --set valkey.auth.password=v $rest | grep -vE 'checksum/|^  password: ')"
+  # shellcheck disable=SC2086
+  b="$(helm template trueppm "$CHART" --set image.tag=latest --set valkey.auth.password=v $rest --set postgresql.mode="$m" | grep -vE 'checksum/|^  password: ')"
+  [ "$a" = "$b" ] || fail "postgresql.mode=$m renders differently from the derived default — the explicit spelling must be a no-op (#3403)"
+done
+
 # 12d. Subchart pod ids are values (#3731): 999 by default, an empty string omits
 #      each one so OpenShift restricted-v2 can assign an id; runAsNonRoot always
 #      stays. null is deliberately not asserted: Helm before 3.17 (CI pins 3.14)
@@ -2999,6 +3117,44 @@ grep -q 'appSecret.existingSecret=trueppm-env' <<<"$(notes)" \
   || fail "the boot-guard NOTES remediation does not name appSecret.existingSecret (#3405)"
 grep -q 'Secret/op-app' <<<"$(notes --set appSecret.existingSecret=op-app)" \
   || fail "the boot-guard NOTES does not list appSecret.existingSecret among the sources it trusts (#3405)"
+# Deprecated per-feature *Secret aliases (#3405, ADR-1531): observability.otlp.headersSecret
+# is a contract key (OTEL_EXPORTER_OTLP_HEADERS), so it stays honored AND warns.
+# backup.s3.existingSecret / pgbouncer.* / admin.existingSecret are not aliases and
+# must stay silent.
+grep -q 'trueppm.deprecatedSecretNotice' "$CHART/templates/NOTES.txt" \
+  || fail "NOTES.txt does not include the trueppm.deprecatedSecretNotice helper (#3405)"
+cat > "$PROBE_DIR/chart/templates/zz-deprecated-secret-probe.yaml" <<'DEPPROBE'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: deprecated-secret-probe
+data:
+  notice: |
+{{ include "trueppm.deprecatedSecretNotice" . | indent 4 }}
+DEPPROBE
+dep_notice() {
+  helm template trueppm "$PROBE_DIR/chart" --set image.tag=latest "$@" \
+    --show-only templates/zz-deprecated-secret-probe.yaml 2>&1
+}
+dep_set="$(dep_notice --set observability.otlp.headersSecret.name=old-otlp)"
+grep -q 'DEPRECATED: observability.otlp.headersSecret' <<<"$dep_set" \
+  && grep -q 'appSecret.existingSecret' <<<"$dep_set" \
+  || fail "NOTES does not warn that observability.otlp.headersSecret is deprecated in favor of appSecret.existingSecret (#3405)"
+if grep -q 'DEPRECATED' <<<"$(dep_notice)"; then
+  fail "NOTES prints a deprecation warning with no deprecated Secret value set (#3405)"
+fi
+if grep -q 'DEPRECATED' <<<"$(dep_notice --set backup.s3.existingSecret=bk --set pgbouncer.auth.existingSecret=pgb --set admin.existingSecret=adm --set appSecret.existingSecret=op-app)"; then
+  fail "NOTES deprecates a non-alias Secret value (backup/pgbouncer/admin existingSecret) or the contract's own appSecret.existingSecret (#3405)"
+fi
+# The alias is still honored: the deprecated value must keep wiring the env var.
+dep_wired="$(helm template trueppm "$CHART" --set image.tag=latest --set observability.otlp.enabled=true --set observability.otlp.endpoint=http://c:4317 --set observability.otlp.headersSecret.name=old-otlp --show-only templates/api/deployment.yaml 2>&1)"
+grep -q 'name: old-otlp' <<<"$(grep -A4 'name: OTEL_EXPORTER_OTLP_HEADERS' <<<"$dep_wired")" \
+  || fail "the deprecated observability.otlp.headersSecret no longer wires OTEL_EXPORTER_OTLP_HEADERS by secretKeyRef (#3405)"
+# checksum/secret reaches every tier that reads the chart-owned Secret.
+for f in api/deployment celery-worker/deployment celery-beat/deployment; do
+  grep -q 'checksum/secret:' <<<"$(helm template trueppm "$CHART" --set image.tag=latest --show-only "templates/$f.yaml" 2>&1)" \
+    || fail "templates/$f.yaml carries no checksum/secret annotation (#3405)"
+done
 echo "helm structure check GREEN:"
 echo "  - init order: migrate -> bootstrap"
 echo "  - operator envFrom secret reaches all $env_checked containers that import settings.prod"
@@ -3013,6 +3169,7 @@ echo "  - Chart.yaml version and appVersion equal the release version $API_MANIF
 
 echo "  - connection URLs: no plaintext credential in any workload; $url_env_checked env bindings are secretKeyRef-only and unduplicated"
 echo "  - the external-Secret (secretKeyRef map) form passes through to op-db/op-cache and is not copied into the chart Secret"
+echo "  - deprecated observability.otlp.headersSecret warns in NOTES.txt and still wires OTEL_EXPORTER_OTLP_HEADERS; non-alias existingSecret values stay silent; checksum/secret on api, worker, beat (#3405)"
 echo "  - NOTES.txt names all four boot-guard keys on a bare install, and stays quiet once they are configured"
 echo "  - NOTES.txt names each trusted envFrom source and says the list is replace-not-merge"
 echo "  - values.schema.json rejects an unknown top-level key and accepts every shipped overlay"
@@ -3047,3 +3204,5 @@ echo "  - web readinessProbe.httpGet.path is not '/' (the SPA fallback answers i
 echo "  - celery queues (#2276): the default worker consumes --queues=celery,heavy until heavyWorker.enabled splits it (then celery vs heavy, no overlap); the heavy Deployment and the KEDA ScaledObject are absent by default, KEDA needs a redisAddress, and KEDA leaves replicas unset"
 echo "  - pgbouncer (#2275): absent by default; refuses the bundled database and a missing upstream; digest-pinned image, transaction pool_mode, per-connection jit=off; TRUEPPM_DB_TRANSACTION_POOLING set on api/worker/beat only when enabled; no client TLS by default, client_tls_sslmode=require plus the mounted cert/key with pgbouncer.tls.existingSecret; a NetworkPolicy admits only the datastore clients (heavy worker included when enabled) on 6432"
 echo "  - secret contract (#3405, #4043): fresh install renders the admin bootstrap Secret and the bootstrap init container (only) reads it, optional; an upgrade never mints one; admin.existingSecret is a required ref; the generated password renders nowhere else; externalSecrets defaults to external-secrets.io/v1, refuses without the CRD (naming externalSecrets.apiVersion and the v1beta1 fallback), honors a v1beta1 override, and otherwise targets the app Secret, which leads envFrom on every settings-importing container; checksum/secret is stable, moves with the connection Secret, and podAnnotations reach the pods; a fully externalized release (admin.existingSecret set) renders no credential, and without admin.existingSecret the bootstrap password does render; NOTES keys the admin notice on the RENDERED Secret (install: kubectl get secret + reinstall warning; --is-upgrade: no Secret, both causes named, changepassword), names the existingSecret dependency, and the boot guard teaches appSecret.existingSecret"
+echo "  - ingress edge rate limit (#5170): off by default (no limit Ingress, no limit-rps); enabled without ingress.rateLimit.clientAddress refuses to render; with it, <release>-auth-limit carries the compose trueppm_auth regex verbatim and <release>-ws-limit covers /ws/, both on the API Service for the default hosts and on the web Service for an all-web host, with the chart's limit-rps winning over an ingress.annotations one, use-regex, and ingress.annotations' proxy-read-timeout carried"
+echo "  - postgresql.mode (#3403, ADR-1542): unset follows postgresql.enabled and the explicit bundled/external spellings render identically; operator renders a CNPG Cluster (3 instances, 1 synchronous standby, resource-policy keep, ltree/pg_trgm/btree_gist in bootstrap) only with the CRD, wires DATABASE_URL from the operator's app Secret uri by reference with sslmode=require on api/worker/beat, keeps every database key out of the chart's connection Secret, never auto-sets TRUEPPM_ALLOW_UNENCRYPTED_DB, drops the bundled StatefulSet, renders an ingress NetworkPolicy (clients 5432, peers 5432/8000, operator namespace 8000) and a ScheduledBackup only with backup.enabled; nine refusals each name their own guard"

@@ -89,7 +89,9 @@ The Sentinel wiring is unit-tested — the right topology, database, and credent
 reach every one of TruePPM's Valkey consumers — but it has **not been verified
 against a live Sentinel quorum with a real failover**. TruePPM's bundled
 development stack is a single-node Valkey, so there is no continuous end-to-end
-test of promotion behavior.
+test of promotion behavior. An advisory `helm:valkey-failover` drill (#3404) kills
+the primary on a kind cluster and checks recovery, but it has not yet run green, so
+it does not change this status.
 
 Treat it as experimental: **validate a full failover in a staging environment that
 mirrors your production topology before you depend on it**, and prefer a
@@ -285,7 +287,7 @@ valkey:
   has seen a replica to promote. This is deliberate: a smarter fallback that
   promotes another pod risks two primaries. Losing one pod at a time, which the
   PodDisruptionBudget allows, is not affected; losing all Sentinels at once is.
-  The kind drill #3404 requires must cover this case.
+  The failover drill does not cover this case (it kills one pod).
 - **Not combinable** with `valkey.enabled: false` or with the external
   `valkey.sentinel` block; the render fails and names the conflict.
 - **KEDA.** `heavyWorker.keda.redisAddress` still takes one host, so the
@@ -337,13 +339,24 @@ StatefulSet `<release>-valkey` gets fresh PVCs. Plan for it:
    kubectl -n <ns> delete pvc data-<release>-valkey-primary-0
    ```
 
-:::caution[Not yet verified by a CI failover drill]
+:::caution[The CI failover drill has not yet run green]
 The topology has been exercised by hand (a three-node Sentinel set in Docker
 promoted a replica about six seconds after the primary hung, kept the data, and
-a rescheduled pod rejoined as a replica). The kind-based drill #3404 requires,
-covering a WebSocket replay, a Celery task enqueued during failover and
-`/readyz` recovery, is not built yet. Validate a failover in staging before you
-depend on it, and record it in the table under the manual runbook below.
+a rescheduled pod rejoined as a replica). A kind-based drill
+(`scripts/helm-valkey-failover-drill.sh`, CI job `helm:valkey-failover`) now
+exists for both this topology and the external Sentinel path: it force-deletes
+the primary and asserts that Sentinel promotes a different node, `/readyz`
+returns 200 again within the failover window, a Celery task submitted after the kill
+command was issued is executed (this shows the system accepts and runs work
+after the kill; it does not prove the task crossed the promotion), a fresh channel-layer client exchanges a group message
+through the new primary, and the old primary, once recreated, reports `role:slave` while the new primary
+reports `role:master`. It is
+advisory until its first green CI run, so this page keeps the experimental label
+until then. It does not drive a browser WebSocket and does not reconnect one: it checks
+channel-layer delivery only. Replay of missed WebSocket events is read from the
+database, not Valkey, and the drill does not exercise it.
+Validate a failover in staging before you depend on it, and record it in the
+table under the manual runbook below.
 :::
 
 ## Helm guidance — point TruePPM at external Valkey

@@ -271,4 +271,94 @@ spec:
 {{- end }}
 {{- end }}
 {{- end }}
+{{- /*
+  Edge rate limits at the ingress controller (#5170). web.rateLimit's nginx zones
+  (#3852) never see auth or /ws/ traffic on the default topology, because
+  ingress.hosts sends /api and /ws straight to the API Service. These two
+  Ingresses put ingress-nginx's own limit-rps on the same paths instead:
+  <release>-auth-limit for sign-in, token refresh, sign-out, password reset, SSO
+  and invite accept (the web tier's trueppm_auth regex, verbatim), and
+  <release>-ws-limit for the WebSocket handshake.
+
+  OFF by default, and refused without ingress.rateLimit.clientAddress. limit-rps
+  keys on the CONTROLLER's $remote_addr, which is the client only when the
+  controller can see it (its Service has externalTrafficPolicy: Local, it speaks
+  PROXY protocol with the load balancer, or it trusts X-Forwarded-For from a
+  known proxy CIDR). Otherwise every request shares a node or load-balancer
+  address and one client could lock everyone out of sign-in, the class the
+  #3852 audit removed. The chart cannot see the controller's configuration, so
+  the operator states it; the docs say how to check.
+
+  Each host sends these paths to the same Service as its longest path covering
+  them, so routing is unchanged; only the limit is added. Paths are regexes for
+  the same reason as the body-size Ingresses above (use-regex, no tls block).
+  ingress-nginx sorts locations longest first, so these win over /api and /ws.
+*/ -}}
+{{- $rl := .Values.ingress.rateLimit | default dict }}
+{{- if and $rl.enabled (not .Values.demo.enabled) }}
+{{- if not (has ($rl.clientAddress | default "") (list "local" "proxy-protocol" "forwarded-headers")) }}
+{{- fail (printf "ingress.rateLimit.enabled is true, but ingress.rateLimit.clientAddress is %q. ingress-nginx's limit-rps keys on the address the CONTROLLER sees; unless that is the real client, every user shares one bucket and one client can lock everyone out of sign-in. Set clientAddress to how your controller sees clients: \"local\" (its Service has externalTrafficPolicy: Local), \"proxy-protocol\" (use-proxy-protocol with a PROXY-protocol load balancer) or \"forwarded-headers\" (use-forwarded-headers with proxy-real-ip-cidr naming only your load balancer). If none applies, leave ingress.rateLimit.enabled false; the application's DRF throttles still apply. See administration/networking." ($rl.clientAddress | default "")) }}
+{{- end }}
+{{- $limitKeys := list "nginx.ingress.kubernetes.io/limit-rps" "nginx.ingress.kubernetes.io/limit-rpm" "nginx.ingress.kubernetes.io/limit-burst-multiplier" "nginx.ingress.kubernetes.io/limit-connections" "nginx.ingress.kubernetes.io/use-regex" }}
+{{- $limits := list
+  (dict "name" "auth-limit" "cover" "/api/v1/" "path" "/api/v1/(auth/(token|logout|password/reset|oidc)|workspace/invites/accept)/" "rps" $rl.auth.rps "burst" $rl.auth.burstMultiplier)
+  (dict "name" "ws-limit" "cover" "/ws/" "path" "/ws/" "rps" $rl.websocket.rps "burst" $rl.websocket.burstMultiplier) }}
+{{- range $lim := $limits }}
+{{- $targets := list }}
+{{- range $h := $.Values.ingress.hosts }}
+{{- $best := "" }}
+{{- $svc := "" }}
+{{- range $p := $h.paths }}
+{{- if and (hasPrefix $p.path $lim.cover) (gt (len $p.path) (len $best)) }}
+{{- $best = $p.path }}
+{{- $svc = $p.service | default "api" }}
+{{- end }}
+{{- end }}
+{{- if $svc }}
+{{- $targets = append $targets (dict "host" $h.host "web" (and (eq $svc "web") $.Values.web.enabled)) }}
+{{- end }}
+{{- end }}
+{{- if $targets }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "trueppm.fullname" $ }}-{{ $lim.name }}
+  labels:
+    {{- include "trueppm.labels" $ | nindent 4 }}
+  annotations:
+    {{- range $k, $v := $.Values.ingress.annotations }}
+    {{- if not (has $k $limitKeys) }}
+    {{ $k | quote }}: {{ $v | quote }}
+    {{- end }}
+    {{- end }}
+    nginx.ingress.kubernetes.io/limit-rps: {{ $lim.rps | quote }}
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: {{ $lim.burst | quote }}
+    nginx.ingress.kubernetes.io/use-regex: "true"
+spec:
+  {{- if $.Values.ingress.className }}
+  ingressClassName: {{ $.Values.ingress.className }}
+  {{- end }}
+  rules:
+    {{- range $t := $targets }}
+    - host: {{ $t.host | quote }}
+      http:
+        paths:
+          - path: {{ $lim.path }}
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                {{- if $t.web }}
+                name: {{ include "trueppm.fullname" $ }}-web
+                port:
+                  number: {{ $.Values.service.web.port }}
+                {{- else }}
+                name: {{ include "trueppm.fullname" $ }}-api
+                port:
+                  number: {{ $.Values.service.port }}
+                {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end }}

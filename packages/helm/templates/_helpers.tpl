@@ -695,7 +695,7 @@ the chart builds the URL itself and env.DATABASE_URL is rejected outright (see
 trueppm.databaseUrl).
 */}}
 {{- define "trueppm.databaseUrlIsExternalRef" -}}
-{{- if not .Values.postgresql.enabled -}}
+{{- if eq (include "trueppm.postgresqlMode" .) "external" -}}
 {{- if kindIs "map" (index (.Values.env | default dict) "DATABASE_URL") -}}
 true
 {{- end -}}
@@ -765,10 +765,68 @@ second hand-written copy there is how the map form would come back broken for
 backups only, silently, on the one workload nobody watches until a restore.
 */}}
 {{- define "trueppm.databaseUrlEnv" -}}
+{{- if eq (include "trueppm.postgresqlMode" .) "operator" -}}
+{{- if hasKey (.Values.env | default dict) "DATABASE_URL" -}}
+{{- fail "postgresql.mode is operator, so DATABASE_URL comes from the CloudNativePG Cluster's own app Secret — env.DATABASE_URL would be silently ignored. Remove it, or use postgresql.mode=external to point at a database you run yourself." -}}
+{{- end -}}
+{{/* The operator's `uri` key holds the credential, so it is
+     read by reference and DATABASE_URL is assembled in the container by
+     Kubernetes dependent-variable expansion: the password never appears in a
+     manifest or in the chart's connection Secret. sslmode=require keeps the
+     #1550 boot guard armed; CNPG serves TLS from its own CA by default. The
+     order matters: $(VAR) expands only from entries listed earlier. */}}
+- name: TRUEPPM_PG_OPERATOR_URI
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "trueppm.postgresqlClusterName" . }}-app
+      key: uri
+- name: DATABASE_URL
+  value: "$(TRUEPPM_PG_OPERATOR_URI)?sslmode=require"
+{{- else -}}
 - name: DATABASE_URL
   valueFrom:
     secretKeyRef:
       {{- include "trueppm.connectionSecretRef" (dict "root" . "var" "DATABASE_URL" "external" (include "trueppm.databaseUrlIsExternalRef" .)) | nindent 6 }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Which PostgreSQL path this release uses: bundled, external or operator.
+
+`postgresql.enabled` cannot be retired for the enum: it is the Chart.yaml
+dependency condition, which Helm evaluates before any template runs, so no
+template can switch the subchart off. An unset `mode` therefore derives from
+`enabled` (true = bundled, false = external), which keeps every values file
+written before the enum rendering unchanged; an explicit `mode` must agree with
+`enabled`. A disagreement fails here rather than picking one, because either
+pick leaves a subchart running that the operator believed was off, or none
+running that they believed was on.
+*/}}
+{{- define "trueppm.postgresqlMode" -}}
+{{- $mode := .Values.postgresql.mode | default "" -}}
+{{- $enabled := .Values.postgresql.enabled -}}
+{{- if eq $mode "" -}}
+{{- $mode = ternary "bundled" "external" (eq (toString $enabled) "true") -}}
+{{- else if eq $mode "bundled" -}}
+{{- if not $enabled -}}
+{{- fail "postgresql.mode is bundled but postgresql.enabled is false. enabled is the subchart's on/off switch, so bundled needs it true; for a database you run yourself use postgresql.mode=external." -}}
+{{- end -}}
+{{- else if or (eq $mode "external") (eq $mode "operator") -}}
+{{- if $enabled -}}
+{{- fail (printf "postgresql.mode is %s but postgresql.enabled is true (its default), which would ALSO start the bundled single-node PostgreSQL. Set postgresql.enabled=false as well: Helm reads enabled as the subchart's on/off switch before any template runs, so mode cannot turn it off by itself." $mode) -}}
+{{- end -}}
+{{- else -}}
+{{- fail (printf "postgresql.mode must be bundled, external or operator (or empty to follow postgresql.enabled); got %q" $mode) -}}
+{{- end -}}
+{{- $mode -}}
+{{- end -}}
+
+{{/*
+Name of the CloudNativePG Cluster in operator mode. CNPG derives everything the
+app touches from it: the `<name>-rw` primary Service and the `<name>-app` Secret.
+*/}}
+{{- define "trueppm.postgresqlClusterName" -}}
+{{- printf "%s-pg" (include "trueppm.fullname" .) | trunc 50 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/*
@@ -1139,11 +1197,31 @@ is a list, so Helm REPLACES it wholesale instead of merging. Re-list every sourc
 you need in one place. The chart cannot read a Secret's keys at render time, so this
 list is the only check available before the pod starts.
 {{- end }}
-{{- if not .Values.postgresql.enabled }}
+{{- if eq (include "trueppm.postgresqlMode" .) "external" }}
 Using an external database — settings.prod refuses to boot unless env.DATABASE_URL
 carries `sslmode=require` (or TRUEPPM_ALLOW_UNENCRYPTED_DB=true when TLS is
 enforced at the network layer).
 {{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Deprecation notice for per-feature *Secret values superseded by the application
+Secret contract (ADR-1531). Only a value whose keys are IN the contract is an
+alias: observability.otlp.headersSecret carries OTEL_EXPORTER_OTLP_HEADERS. It
+still renders its secretKeyRef (an alias, not a removal), so setting it changes no
+behavior; this notice is the only change. backup.s3.existingSecret,
+pgbouncer.auth/tls.existingSecret and admin.existingSecret are NOT aliases: their
+keys (AWS_*, userlist.txt, a TLS pair, the admin password) are read by a different
+component and are not part of the contract, so folding them in would change
+behavior.
+*/}}
+{{- define "trueppm.deprecatedSecretNotice" -}}
+{{- if .Values.observability.otlp.headersSecret.name }}
+
+!! DEPRECATED: observability.otlp.headersSecret (Secret {{ .Values.observability.otlp.headersSecret.name }}, key {{ .Values.observability.otlp.headersSecret.key | default "headers" }}) still works but will be removed.
+!! Put OTEL_EXPORTER_OTLP_HEADERS in your application Secret and name it with
+!! appSecret.existingSecret instead (administration/secrets).
 {{- end }}
 {{- end -}}
 

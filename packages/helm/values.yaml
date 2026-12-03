@@ -196,7 +196,8 @@ web:
   # With realIpFrom empty, `enabled: true` renders no edge limit and the
   # application's DRF throttles are the limit. Even then it binds ONLY for traffic
   # that crosses the web tier: the default ingress.hosts send /api and /ws
-  # straight to the API Service. Rates are `<n>r/s` or `<n>r/m`, n > 0.
+  # straight to the API Service; ingress.rateLimit covers sign-in and /ws/ there.
+  # Rates are `<n>r/s` or `<n>r/m`, n > 0.
   rateLimit:
     enabled: true
     auth:
@@ -309,6 +310,37 @@ ingress:
     # and task-sync is reached before its token is checked, so they do not get
     # the upload ceiling. Keep it equal to the application's bulk tier.
     bulkSize: "10m"
+  # Edge rate limit at the ingress controller for sign-in, token refresh,
+  # sign-out, password reset, SSO, invite accept and the /ws/ handshake (#5170).
+  # web.rateLimit cannot do this on the default topology: `hosts` below sends
+  # /api and /ws straight to the API Service, so the web tier's nginx never sees
+  # that traffic. Rendered as two extra Ingresses, <release>-auth-limit and
+  # <release>-ws-limit, with ingress-nginx's limit-rps (ingress-nginx only;
+  # use-regex). Without it the application's DRF throttles, which need Valkey,
+  # are the only limit.
+  #
+  # OFF by default because limit-rps keys on the address the CONTROLLER sees.
+  # That is the client only if the controller's Service has
+  # externalTrafficPolicy: Local, or it speaks PROXY protocol with the load
+  # balancer, or it trusts X-Forwarded-For from your load balancer's CIDR.
+  # Otherwise every request shares a node or load-balancer address, and one
+  # client could lock everyone out of sign-in. The chart cannot see the
+  # controller's configuration, so enabling this REQUIRES clientAddress, set to
+  # the one of those that is true of your controller: "local",
+  # "proxy-protocol" or "forwarded-headers". Rendering fails without it.
+  #
+  # Burst is rps x burstMultiplier, matching web.rateLimit (20r/s burst 100 for
+  # auth, burst 200 for /ws/). ingress-nginx answers a refused request with 503
+  # unless its ConfigMap sets limit-req-status-code: "429".
+  rateLimit:
+    enabled: false
+    clientAddress: ""
+    auth:
+      rps: 20
+      burstMultiplier: 5
+    websocket:
+      rps: 20
+      burstMultiplier: 10
   # Controller / cert-manager annotations. Example for cert-manager:
   #   cert-manager.io/cluster-issuer: letsencrypt-prod
   #
@@ -377,7 +409,48 @@ ingress:
 
 # https://docs.trueppm.com/administration/helm-values/#bundled-datastores
 postgresql:
+  # Three database paths (see /administration/deployment/):
+  #   bundled  — this single-node subchart; dev and demo only.
+  #   external — a database you run (managed service, your own operator):
+  #              enabled: false plus env.DATABASE_URL.
+  #   operator — an HA CloudNativePG Cluster the chart renders (operator
+  #              block below); needs the CloudNativePG operator installed.
+  # `enabled` stays the subchart's on/off switch, so external and operator also
+  # need `enabled: false`; the render fails if the two disagree.
   enabled: true
+  # Empty follows `enabled` (true = bundled, false = external), which keeps
+  # values files written before this key unchanged.
+  mode: ""
+  # Used only when mode is operator. `auth.username`/`auth.database` below name
+  # the Cluster's owner and database; `auth.password` is ignored (CloudNativePG
+  # generates the credential into its own <fullname>-pg-app Secret).
+  operator:
+    kind: cloudnativepg
+    instances: 3
+    # Standbys that must hold a commit before it is acknowledged. 0 = async.
+    # Must be lower than instances.
+    synchronousReplicas: 1
+    # A CloudNativePG operand image. The major is pinned; minors roll.
+    imageName: ghcr.io/cloudnative-pg/postgresql:16
+    storage:
+      size: 20Gi
+      storageClass: ""
+    resources: {}
+    networkPolicy:
+      # Namespace the CloudNativePG operator runs in; its manager reaches each
+      # instance's status port (8000).
+      operatorNamespace: cnpg-system
+    # Continuous WAL archiving plus scheduled base backups to object storage:
+    # point-in-time recovery. The logical backup CronJob (backup.*) keeps
+    # working alongside it. See /administration/backup-restore/.
+    backup:
+      enabled: false
+      # Six fields, seconds first (CloudNativePG's format): 02:00 daily.
+      schedule: "0 0 2 * * *"
+      retentionPolicy: 30d
+      # CloudNativePG's barmanObjectStore, verbatim: destinationPath plus
+      # s3Credentials / azureCredentials / googleCredentials from a Secret.
+      barmanObjectStore: {}
   auth:
     username: trueppm
     # Leave password empty to have the chart generate a strong random password
@@ -436,8 +509,9 @@ valkey:
   # TruePPM process (which is pointed at the Sentinels, not at one host) follows
   # it with no restart. Replication is asynchronous, so a write the old primary
   # acknowledged just before dying can be lost. Needs `enabled: true`, and is
-  # mutually exclusive with the external `sentinel` block below. NOT YET
-  # verified by a live failover drill in CI; see /administration/valkey-ha/.
+  # mutually exclusive with the external `sentinel` block below. A kind failover
+  # drill (scripts/helm-valkey-failover-drill.sh) exists but has not yet run green
+  # in CI; see /administration/valkey-ha/.
   replication:
     enabled: false
     replicas: 3          # data nodes AND Sentinels; 3 is the minimum
@@ -1721,9 +1795,13 @@ observability:
     tracesSampler: ""
     tracesSamplerArg: ""
     # Optional OTLP headers (e.g. auth) as comma-separated key=value pairs.
-    # Prefer headersSecret for tokens so they never render into a plaintext
-    # manifest; `headers` is the inline fallback for non-secret values.
+    # For tokens, put OTEL_EXPORTER_OTLP_HEADERS in the application Secret
+    # (appSecret.existingSecret) so they never render into a plaintext manifest;
+    # `headers` is the inline fallback for non-secret values.
     headers: ""
+    # DEPRECATED (ships in 0.5): an alias for the contract key
+    # OTEL_EXPORTER_OTLP_HEADERS in appSecret.existingSecret. Still honored, and
+    # NOTES.txt warns when it is set. Removed after one release.
     headersSecret:
       name: ""
       key: "headers"

@@ -10,7 +10,10 @@ The `appSecret`, `externalSecrets` and `podAnnotations` values, the
 ([#3405](https://gitlab.com/trueppm/trueppm/-/issues/3405),
 [#4043](https://gitlab.com/trueppm/trueppm/-/issues/4043)). In the current
 release you list your Secret under `envFrom`, write any `ExternalSecret` yourself,
-and restart the Deployments by hand after changing a Secret.
+and restart the Deployments by hand after changing a Secret. The
+`observability.otlp.headersSecret` deprecation described under
+[Migrating per-feature Secret values](#migrating-per-feature-secret-values) also
+ships in 0.5; the current release does not warn about it.
 
 Under render-only GitOps (Argo CD, Flux template mode), the 0.5 admin bootstrap
 Secret will be re-minted on every sync, and only the first boot applies a value:
@@ -44,7 +47,7 @@ The chart reads secrets from two places, and only one of them is yours:
 | `TRUEPPM_DEFAULT_FILE_STORAGE`, `TRUEPPM_S3_BUCKET_NAME` | One storage choice is required | Object storage for attachments. Set `TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true` instead to use the media volume. |
 | `TRUEPPM_S3_ACCESS_KEY_ID`, `TRUEPPM_S3_SECRET_ACCESS_KEY`, `TRUEPPM_S3_ENDPOINT_URL` | For non-AWS S3 | Credentials scoped to the attachments bucket. On AWS, use IRSA or an instance profile instead. |
 | `EMAIL_HOST_PASSWORD` | When SMTP needs auth | SMTP password. See [Email](/administration/email/). |
-| `OTEL_EXPORTER_OTLP_HEADERS` | When the collector needs auth | OTLP auth headers. `observability.otlp.headersSecret` still works too. |
+| `OTEL_EXPORTER_OTLP_HEADERS` | When the collector needs auth | OTLP auth headers. `observability.otlp.headersSecret` is a deprecated alias for it. |
 
 Every key reaches every settings-loading container, so you never have to work out
 which tier needs which key. A key you also set under `env:` in values takes
@@ -108,6 +111,23 @@ If the backend entry's property names already match the contract keys, use
   `--api-versions external-secrets.io/v1/ExternalSecret`.
 - The render also fails if `secretStoreRef.name` is empty or neither `data` nor
   `dataFrom` maps a key, because the API cannot boot on an empty Secret.
+
+## Migrating per-feature Secret values
+
+Before the contract, a few features took their own Secret reference. Only a value
+whose key is in the contract table above is an alias for it:
+
+| Value | Status |
+|---|---|
+| `observability.otlp.headersSecret` | **Deprecated alias** for `OTEL_EXPORTER_OTLP_HEADERS` in the application Secret. Still honored for one release, and `NOTES.txt` warns when it is set. |
+| `backup.s3.existingSecret` | Not an alias. Its keys (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) are read only by the backup CronJob, not by the application. |
+| `pgbouncer.auth.existingSecret`, `pgbouncer.tls.existingSecret` | Not aliases. They carry PgBouncer's `userlist.txt` and its TLS pair, which the application never reads. |
+| `admin.existingSecret` | Not an alias. It holds the one-time admin password, read by the bootstrap init container ([below](#the-admin-bootstrap-secret)). |
+
+To migrate `headersSecret`, copy its value into your application Secret under the
+key `OTEL_EXPORTER_OTLP_HEADERS`, set `appSecret.existingSecret`, and remove
+`headersSecret` from your values. Nothing else changes: both forms render the
+same environment variable.
 
 ## Rotation and rollouts
 

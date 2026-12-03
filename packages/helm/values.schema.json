@@ -268,6 +268,48 @@
             }
           }
         },
+        "rateLimit": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "clientAddress": {
+              "description": "How the ingress controller sees the real client address. Required when enabled: limit-rps keys on it.",
+              "type": "string",
+              "enum": ["", "local", "proxy-protocol", "forwarded-headers"]
+            },
+            "auth": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "rps": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "burstMultiplier": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "websocket": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "rps": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "burstMultiplier": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
         "webhookBodyLimit": {
           "type": "object",
           "additionalProperties": false,
@@ -344,12 +386,58 @@
       }
     },
     "postgresql": {
-      "description": "Bundled PostgreSQL subchart (packages/helm/charts/postgresql). `enabled` is the parent's condition key; the rest is the subchart's own surface.",
+      "description": "Bundled PostgreSQL subchart (packages/helm/charts/postgresql). `enabled` is the parent's condition key; `mode` and `operator` are parent-owned; the rest is the subchart's own surface.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean"
+        },
+        "mode": {
+          "description": "Database path. Empty follows `enabled` (true = bundled, false = external). external and operator also need enabled=false; the render fails when the two disagree.",
+          "type": "string",
+          "enum": ["", "bundled", "external", "operator"]
+        },
+        "operator": {
+          "description": "CloudNativePG Cluster rendered when mode=operator. The chart does not install the operator itself.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "type": "string", "enum": ["cloudnativepg"] },
+            "instances": { "type": "integer", "minimum": 1 },
+            "synchronousReplicas": {
+              "description": "Standbys that must hold a commit before it is acknowledged; 0 = asynchronous. Must be lower than instances (render-time guard).",
+              "type": "integer",
+              "minimum": 0
+            },
+            "imageName": { "type": "string", "minLength": 1 },
+            "storage": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "size": { "type": "string", "minLength": 1 },
+                "storageClass": { "type": "string" }
+              }
+            },
+            "resources": { "type": "object" },
+            "networkPolicy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "operatorNamespace": { "type": "string", "minLength": 1 }
+              }
+            },
+            "backup": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "schedule": { "description": "CloudNativePG six-field cron, seconds first.", "type": "string", "minLength": 1 },
+                "retentionPolicy": { "type": "string", "pattern": "^[1-9][0-9]*[dwm]$" },
+                "barmanObjectStore": { "description": "CloudNativePG's barmanObjectStore, passed through verbatim.", "type": "object" }
+              }
+            }
+          }
         },
         "global": {
           "description": "Injected by Helm into every subchart's values section before validation runs \u2014 declared so the closed block above does not reject Helm's own plumbing.",
@@ -470,7 +558,7 @@
           }
         },
         "sentinel": {
-          "description": "EXPERIMENTAL in 0.4 (#2554, ADR-0716): wiring is unit-tested but has NOT been verified against a live Sentinel quorum performing a real failover \u2014 there is no end-to-end promotion test. Do not treat failover as proven until #3778/#3404 close. Shape may still change before 0.5.",
+          "description": "EXPERIMENTAL in 0.4 (#2554, ADR-0716): wiring is unit-tested but has NOT been verified against a live Sentinel quorum performing a real failover \u2014 there is no continuous end-to-end promotion test (an advisory `helm:valkey-failover` drill exists, #3404, and has not yet run green). Do not treat failover as proven until #3778/#3404 close. Shape may still change before 0.5.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -1216,6 +1304,8 @@
               "type": "boolean"
             },
             "headersSecret": {
+              "deprecated": true,
+              "description": "DEPRECATED alias for OTEL_EXPORTER_OTLP_HEADERS in appSecret.existingSecret (ADR-1531). Still honored; NOTES.txt warns when set.",
               "type": "object",
               "additionalProperties": false,
               "properties": {

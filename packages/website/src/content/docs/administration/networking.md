@@ -631,6 +631,7 @@ client through `TRUEPPM_NUM_PROXIES`.
 | Docker Compose, HTTP behind a load balancer (`TLS_MODE=none`, `nginx/app-http.conf.template`) | Off until you set `NGINX_TRUSTED_PROXY_CIDR` in `.env` to your load balancer's address or CIDR (one value). Then requests from that peer are keyed on the **last** `X-Forwarded-For` entry, which is the one your load balancer appends. Requests from any other peer are not counted. Your load balancer must append the client to `X-Forwarded-For`. |
 | Helm, `web.realIpFrom` set | On, for traffic that crosses the web tier. nginx recovers the client from `X-Forwarded-For`. |
 | Helm, `web.realIpFrom` empty (the default), with or without an Ingress | Off. Every request reaches nginx from the ingress controller, a load balancer or a node address. |
+| Helm, `ingress.rateLimit.enabled` with `ingress.rateLimit.clientAddress` set | On at the ingress controller, for the sign-in routes and `/ws/` handshakes on every host, whichever Service they route to. Off by default. See [At the ingress controller](#at-the-ingress-controller-helm). |
 | Helm demo modes (share-link and interactive) | Off, unless you set `web.realIpFrom`. |
 | Compose demo (`nginx/demo.conf.template`) and the published `web` image | Off. Neither can tell clients apart. |
 
@@ -654,10 +655,64 @@ and a negative burst. For Docker Compose, edit the `limit_req_zone` and
 Even with `web.realIpFrom` set, Helm applies the limits **only to traffic that
 crosses the web tier.** The default `ingress.hosts` send `/api` and `/ws` straight
 to the API Service, so these limits do not apply there. Route those paths with
-`service: web`, or rate limit at your ingress controller. In interactive demo mode
+`service: web`, or rate limit at the ingress controller as described below. In interactive demo mode
 the limits cover sign-in, refresh and sign-out, plus the general `/api/` limit.
 The share-link demo serves no sign-in route and no WebSocket, so only the general
 limit applies, to `/api/v1/share/`.
+
+### At the ingress controller (Helm)
+
+On the default Helm topology neither `web.realIpFrom` nor `web.rateLimit` puts a
+limit in front of sign-in or `/ws/`: that traffic never reaches the web tier. The
+chart can put one at the ingress controller instead, with ingress-nginx's
+`limit-rps`. It is **off by default**, and the chart will not render it until you
+say how the controller sees clients.
+
+The reason is the same one that keeps the web-tier limits off without
+`web.realIpFrom`. `limit-rps` counts requests per address **as the controller sees
+it**. If the controller sees a node or load-balancer address instead of the
+client, every user shares one bucket, and one client can lock everyone out of
+sign-in. The chart cannot read your controller's configuration, so you state it in
+`ingress.rateLimit.clientAddress`, and rendering fails if you leave it empty:
+
+| `clientAddress` | Set it when |
+|---|---|
+| `local` | The controller's Service has `externalTrafficPolicy: Local`, so the load balancer delivers the client's own source address. |
+| `proxy-protocol` | The controller runs with `use-proxy-protocol: "true"` and the load balancer sends PROXY protocol. |
+| `forwarded-headers` | The controller runs with `use-forwarded-headers: "true"` and `proxy-real-ip-cidr` names only your load balancer, which appends the client to `X-Forwarded-For`. |
+
+To check, sign in, then find your request in the controller's access log. The
+first field must be your own address, not a node, pod or load-balancer address.
+If no row applies to your controller, leave this off. The application's own
+throttles still apply.
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  rateLimit:
+    enabled: true
+    clientAddress: local
+    auth: { rps: 20, burstMultiplier: 5 }        # burst 100
+    websocket: { rps: 20, burstMultiplier: 10 }  # burst 200
+```
+
+This renders two more Ingresses, `<release>-auth-limit` for the sign-in routes in
+the first table above and `<release>-ws-limit` for `/ws/`. Each sends its paths to
+the same Service as the host's own route for them, so routing does not change.
+They copy `ingress.annotations`, so the WebSocket idle timeouts still apply, and
+set `use-regex` for the host, like the body-size Ingresses. The general `/api/`
+limit has no ingress equivalent; the application's throttles cover it.
+
+- **Refusals are `503`, not `429`,** unless the controller's ConfigMap sets
+  `limit-req-status-code: "429"`. The ingress-nginx default is `503`.
+- **The burst is `rps` × `burstMultiplier`.** The defaults match the web-tier
+  limits: 20 per second with a burst of 100 for sign-in and 200 for `/ws/`.
+- **ingress-nginx only.** Other controllers ignore these annotations. On Traefik,
+  use a `RateLimit` middleware whose `sourceCriterion` reads the client address
+  under the same conditions.
+- If a host also routes these paths through the web tier and `web.realIpFrom` is
+  set, both limits apply. Each keys on the client, so that is safe.
 
 ## WebSockets behind a proxy
 

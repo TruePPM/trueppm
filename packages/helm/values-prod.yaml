@@ -81,6 +81,16 @@ processes:
 # The bundled subcharts are dev/demo only: single replica, small PVCs, and a
 # Valkey with no maxmemory policy. Production points at managed services.
 postgresql:
+  # Three database paths (see /administration/deployment/):
+  #   external (this file's default) — a managed database you run; set
+  #     env.DATABASE_URL below with sslmode=require.
+  #   operator — no managed database? Install the CloudNativePG operator and let
+  #     the chart render an HA Cluster (3 instances, synchronous standby,
+  #     automatic failover); drop env.DATABASE_URL and set
+  #       mode: operator     # keep enabled: false
+  #     Not yet verified by a live failover drill in CI.
+  #   bundled — the single-node subchart (enabled: true). Dev and demo only;
+  #     never production.
   enabled: false
 valkey:
   enabled: false

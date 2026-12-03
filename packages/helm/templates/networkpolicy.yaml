@@ -67,6 +67,56 @@ spec:
   # No egress rules → default-deny egress from the PostgreSQL pod.
   egress: []
 {{- end }}
+{{- if eq (include "trueppm.postgresqlMode" .) "operator" }}
+{{- /* CloudNativePG instances (see the administration docs, deployment page). Ingress only: the instances
+     reach the Kubernetes API and, with barman archiving on, object storage, and
+     both endpoints are deployment-specific. Three peers are admitted:
+       - the chart's datastore clients on 5432, the same list as the bundled policy;
+       - the Cluster's own pods (instances, and the operator's initdb/join Jobs,
+         which carry the same cnpg.io/cluster label) on 5432 for streaming
+         replication and pg_basebackup, and on 8000 for the instance manager;
+       - the operator's namespace on 8000, where its manager polls each
+         instance's status. Without it the operator cannot see the primary and
+         never fails over.
+     Not yet exercised under an enforcing CNI: scripts/helm-cnpg-failover-drill.sh
+     runs on kindnetd, which enforces NetworkPolicy, and is what will prove it. */}}
+{{- $cluster := include "trueppm.postgresqlClusterName" . }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $cluster }}
+  labels:
+    {{- include "trueppm.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ $cluster }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- include "trueppm.datastoreClientSelectors" (dict "root" . "components" (concat (list "api" "celery-worker") (ternary (list "celery-worker-heavy") (list) .Values.heavyWorker.enabled) (list "celery-beat" "backup" "demo-seed"))) | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 5432
+    - from:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ $cluster }}
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 8000
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.postgresql.operator.networkPolicy.operatorNamespace }}
+      ports:
+        - protocol: TCP
+          port: 8000
+{{- end }}
 {{- if .Values.valkey.enabled }}
 ---
 apiVersion: networking.k8s.io/v1

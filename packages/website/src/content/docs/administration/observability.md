@@ -133,7 +133,10 @@ logging:
 
 When your collector requires an authorization token, put it in a Kubernetes
 Secret and reference it with `headersSecret` rather than the inline `headers`
-field, so the token never appears in the rendered Deployment:
+field, so the token never appears in the rendered Deployment. `headersSecret` is
+deprecated: put `OTEL_EXPORTER_OTLP_HEADERS` in your application Secret instead
+([Secrets](/administration/secrets/#migrating-per-feature-secret-values)). It
+still works for one release:
 
 ```yaml
 observability:
