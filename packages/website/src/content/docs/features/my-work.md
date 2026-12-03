@@ -111,6 +111,20 @@ The summary is scoped to **your own projects** — it is a personal triage aid, 
 portfolio dashboard. A cross-program portfolio roll-up with health scoring is a
 separate, enterprise-tier surface.
 
+## Waiting on your decision *(ships in 0.5)*
+
+:::note[Ships in 0.5]
+This panel arrives in 0.5. On the current release, My Work does not list commitment changes waiting on you.
+:::
+
+If you can accept commitment changes on a project (project Admin or above, or the team's Product Owner or Scrum Master), a **Waiting on your decision** panel appears on My Work when something is pending. It shows how many commitment changes are waiting across all your projects and how long the oldest has waited, so a request nobody decides cannot age out of sight. Each row names the task, who asked, how long ago, and the project and sprint.
+
+- **Date slips** have **Accept** and **Decline** on the row. The list refreshes after each decision and the panel disappears when nothing is left.
+- **Added scope** rows link to the board's review, because declining added scope removes the item from the sprint and the board's review lets you undo that.
+- The panel lists the 50 oldest requests and says so when there are more. Archived projects are left out.
+- Anyone who cannot accept commitment changes sees no panel at all.
+- Deciding needs a connection. Offline, the buttons are disabled with the reason, and nothing is queued.
+
 ## Status updates
 
 Tap the status chip on any row. A small picker opens with four choices. Pick one and the task updates immediately — the change is sent to the server in the background and other people who have the project open see the new status within a couple of seconds.
@@ -231,6 +245,10 @@ completed tasks. `?open=1` only narrows your own list; it can't return anyone el
 The weekly [timesheet](/features/timesheet/) uses both to pick which open tasks are rows for
 the week you're viewing. On 0.4 a row carries `due` as its only date, and completed tasks
 are always included.
+:::
+
+:::note[Ships in 0.5]
+`GET /api/v1/me/commitment-requests/` backs the **Waiting on your decision** panel. It returns the pending scope changes of both kinds on projects where you can accept them: `pending_count`, `slip_count`, `injection_count`, the oldest request's `oldest_requested_at` and `oldest_age_seconds`, and up to 50 `requests` oldest first (`truncated` when there are more). `?sprint=` and `?kind=injection|slip` narrow it. A caller who cannot accept anywhere gets the same shape with zero counts, not a 403. Decisions use `POST /api/v1/scope-changes/{id}/accept/` and `/reject/`.
 :::
 
 `GET /api/v1/projects/health-summary/` backs the **My projects** strip: one row per project you're a member of (archived excluded), each with a derived `health_band` and the same at-risk/critical task counts the single-project status summary uses. It is scoped server-side to your own projects.

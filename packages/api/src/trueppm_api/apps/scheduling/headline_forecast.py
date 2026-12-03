@@ -217,9 +217,8 @@ def note_headline_forecast_kind(project_id: Any) -> bool:
                 "headline_forecast_reason": reason,
                 "previous_headline_forecast_kind": previous,
             }
-            transaction.on_commit(
-                lambda: _dispatch_webhooks(pid, "schedule.finish_changed", payload)
-            )
+            # Delivery rows commit with the state change; only the enqueue waits.
+            _dispatch_webhooks(pid, "schedule.finish_changed", payload, enqueue_on_commit=True)
         return True
     except SoftTimeLimitExceeded:
         raise

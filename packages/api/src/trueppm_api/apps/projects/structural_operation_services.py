@@ -790,7 +790,7 @@ def undo_structural_operation(
 
 
 def _announce_undone(operation: StructuralOperation, summary: dict[str, int]) -> None:
-    """``schedule.change_undone`` after commit (ADR-1485 D6, #5131).
+    """``schedule.change_undone``, rows written in the undo transaction (ADR-1485 D6, #5131).
 
     ``event_id`` is the ledger row this undo reversed, the same id the operations
     list serves, so a consumer can match the undo to the change it saw. Ids, enums
@@ -810,7 +810,7 @@ def _announce_undone(operation: StructuralOperation, summary: dict[str, int]) ->
         "undone_at": operation.undone_at.isoformat() if operation.undone_at else None,
         "summary": dict(summary),
     }
-    transaction.on_commit(lambda: _dispatch_webhooks(pid, "schedule.change_undone", payload))
+    _dispatch_webhooks(pid, "schedule.change_undone", payload, enqueue_on_commit=True)
 
 
 def _resync_shadow_values(operation: StructuralOperation) -> None:

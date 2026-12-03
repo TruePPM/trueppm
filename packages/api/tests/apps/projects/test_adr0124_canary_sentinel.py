@@ -253,7 +253,10 @@ def test_sync_conflict_body_does_not_echo_the_canary_to_a_non_reader(
     The non-reader's own conflicting ``blocked_reason`` edit is echoed as ``client_value``
     (their own input, not the stored text); the stored canary must never appear.
     """
-    base = blocked_task.server_version
+    # The checkpoint a client that pulled before the other writer would send: a
+    # project sync_seq, resolved per row by the guard (ADR-1549).
+    blocked_task.refresh_from_db()
+    base = blocked_task.sync_seq
     blocked_task.blocked_reason = "another writer's text"
     blocked_task.save()
     client = APIClient()
@@ -275,7 +278,10 @@ def test_sync_conflict_body_does_not_echo_the_canary_to_a_non_reader(
     )
     assert resp.status_code == 200, resp.content[:300]
     raw = resp.content.decode()
-    assert len(resp.json()["conflicts"]["tasks"]) == 1, "no conflict produced — vacuous"
+    [conflict] = resp.json()["conflicts"]["tasks"]
+    # A real overlap, not an ambiguous refusal: server_value is built, so the
+    # canary check below has something to inspect.
+    assert conflict["conflict_fields"] == ["blocked_reason"], "no overlap produced — vacuous"
     assert CANARY not in raw
     assert "another writer" not in raw  # the stored text, not just the canary prefix
 

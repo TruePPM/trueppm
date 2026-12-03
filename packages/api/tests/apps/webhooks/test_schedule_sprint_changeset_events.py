@@ -1,9 +1,10 @@
 """Webhook events for the baseline changeset, undo, and sprint scope requests
 (#5121, #5131, ADR-1485 D6).
 
-Each emitter dispatches through ``views._dispatch_webhooks`` inside
-``transaction.on_commit`` (a registered outbox helper), so the tests patch that
-trampoline and run the captured callbacks. The payload allow-lists are exact: a new
+Each emitter dispatches through ``views._dispatch_webhooks``. The changeset events
+do so inside ``transaction.on_commit``; the schedule and sprint-scope events write
+their delivery rows in the write transaction (#5251). The tests patch that
+trampoline and run any captured callbacks. The payload allow-lists are exact: a new
 key must be a decision made here, not an accident (ids plus deltas only).
 """
 
@@ -1031,3 +1032,148 @@ def test_dead_letter_list_filters_by_status(committed: Project, owner: Any) -> N
     assert resp.status_code == 200
     assert [r["id"] for r in resp.json()["results"]] == [str(failed.pk)]
     assert c.get(base, {"status": "bogus"}).status_code == 400
+
+
+# --- #5251: the outbox row is written in the write transaction -----------------
+
+
+def _subscribe(project: Project, owner: Any, *events: str) -> Webhook:
+    return Webhook.objects.create(
+        project=project,
+        url="https://example.com/hook",
+        secret="s" * 40,
+        events=list(events),
+        created_by=owner,
+    )
+
+
+@pytest.mark.django_db
+def test_scope_change_requested_row_exists_without_the_on_commit_callback(
+    committed: Project, owner: Any, django_capture_on_commit_callbacks: Any
+) -> None:
+    sprint = Sprint.objects.create(
+        project=committed,
+        name="S1",
+        start_date=date(2026, 3, 2),
+        finish_date=date(2026, 3, 13),
+        state=SprintState.ACTIVE,
+    )
+    task = Task.objects.filter(project=committed).first()
+    assert task is not None
+    _subscribe(committed, owner, "sprint.scope_change_requested")
+    with (
+        patch("trueppm_api.apps.webhooks.tasks.deliver_webhook") as deliver,
+        django_capture_on_commit_callbacks(execute=False),
+    ):
+        record_sprint_scope_change(task, sprint, owner)
+    assert WebhookDelivery.objects.filter(event_type="sprint.scope_change_requested").count() == 1
+    deliver.delay.assert_not_called()  # the wake-up never ran; the row is still there
+
+
+@pytest.mark.django_db
+def test_scope_changed_row_exists_without_the_on_commit_callback(
+    committed: Project,
+    owner: Any,
+    active_sprint: Sprint,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    task = Task.objects.filter(project=committed).first()
+    assert task is not None
+    _subscribe(committed, owner, "sprint.scope_changed")
+    with django_capture_on_commit_callbacks(execute=False):
+        _slip(task, active_sprint, owner, status="accepted", reason="Vendor late")
+    assert WebhookDelivery.objects.filter(event_type="sprint.scope_changed").count() == 1
+
+
+@pytest.mark.django_db
+def test_change_undone_row_exists_without_the_on_commit_callback(
+    committed: Project, owner: Any, django_capture_on_commit_callbacks: Any
+) -> None:
+    from types import SimpleNamespace
+
+    from trueppm_api.apps.projects.structural_operation_services import _announce_undone
+
+    _subscribe(committed, owner, "schedule.change_undone")
+    op = SimpleNamespace(
+        project_id=committed.pk,
+        pk=uuid.uuid4(),
+        kind="indent",
+        undone_by_id=owner.pk,
+        applied_by_id=owner.pk,
+        undone_at=None,
+    )
+    with django_capture_on_commit_callbacks(execute=False):
+        _announce_undone(op, {"tasks": 1})  # type: ignore[arg-type]
+    assert WebhookDelivery.objects.filter(event_type="schedule.change_undone").count() == 1
+
+
+@pytest.mark.django_db
+def test_accept_scope_change_row_exists_without_the_on_commit_callback(
+    committed: Project,
+    owner: Any,
+    active_sprint: Sprint,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """The injection-accept path is the commonest source of ``sprint.scope_changed``:
+    its delivery row must commit with the decision, not wait for a callback."""
+    from trueppm_api.apps.projects.services import accept_scope_change
+
+    task = Task.objects.filter(project=committed).first()
+    assert task is not None
+    row = record_sprint_scope_change(task, active_sprint, owner)
+    _subscribe(committed, owner, "sprint.scope_changed")
+    with (
+        patch("trueppm_api.apps.webhooks.tasks.deliver_webhook") as deliver,
+        django_capture_on_commit_callbacks(execute=False) as callbacks,
+    ):
+        accept_scope_change(row, owner)
+    assert WebhookDelivery.objects.filter(event_type="sprint.scope_changed").count() == 1
+    deliver.delay.assert_not_called()
+    assert callbacks  # burndown + broadcast still ride the commit
+
+
+@pytest.mark.django_db
+def test_a_rolled_back_write_leaves_no_delivery_row(committed: Project, owner: Any) -> None:
+    """The other half of the outbox contract: the rows roll back with the write."""
+    from django.db import transaction
+
+    task = Task.objects.filter(project=committed).first()
+    sprint = Sprint.objects.create(
+        project=committed,
+        name="S-rollback",
+        start_date=date(2026, 3, 2),
+        finish_date=date(2026, 3, 13),
+        state=SprintState.ACTIVE,
+    )
+    _subscribe(committed, owner, "sprint.scope_change_requested")
+
+    class _Boom(Exception):
+        pass
+
+    with pytest.raises(_Boom), transaction.atomic():
+        record_sprint_scope_change(task, sprint, owner)
+        assert WebhookDelivery.objects.count() == 1  # written inside the transaction
+        raise _Boom
+    assert WebhookDelivery.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_drain_replays_an_orphaned_scope_event_row(committed: Project, owner: Any) -> None:
+    """A row whose enqueue never ran (crash after commit) is picked up by the drain,
+    whatever its event type."""
+    from django.utils import timezone
+
+    from trueppm_api.apps.webhooks.tasks import _DRAIN_ORPHAN_MINUTES, _do_drain_webhooks
+
+    hook = _subscribe(committed, owner, "sprint.scope_changed")
+    orphan = WebhookDelivery.objects.create(
+        webhook=hook, event_type="sprint.scope_changed", payload={}, sequence_number=1
+    )
+    WebhookDelivery.objects.filter(pk=orphan.pk).update(
+        created_at=timezone.now() - timedelta(minutes=_DRAIN_ORPHAN_MINUTES + 1)
+    )
+    with patch("trueppm_api.apps.webhooks.tasks.deliver_webhook") as deliver:
+        _do_drain_webhooks()
+    deliver.delay.assert_called_once_with(str(orphan.pk))
+    orphan.refresh_from_db()
+    assert orphan.status == DeliveryStatus.PENDING

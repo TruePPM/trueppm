@@ -202,6 +202,18 @@ When the active sprint has a pending slip, the sprint panel's badge reads "N dat
 
 If a slip no longer fits (see below), accepting it tells you it was closed without applying. If the server can't apply a slip, you'll see a message and the slip stays pending. The board and the schedule refresh after each decision.
 
+### Pending slips on the sprint band
+
+:::note[Ships in 0.5]
+The count and in-place decisions below arrive in 0.5. On the current release, pending slips are decided from the scope-change drawer only.
+:::
+
+The sprint band shows "N date slips pending a decision" under the sprint name. It counts slips only; added scope keeps its own pending-acceptance count. Every project member sees the count, since a pending slip is a fact about the commitment.
+
+If you can accept scope changes, the line also has a **Review** button. It opens the sprint's pending slips in place, each with **Accept** and **Decline**, and the list refreshes after every decision. Everyone else sees the count and nothing to click.
+
+Deciding needs a connection. Offline, **Accept** and **Decline** are disabled and say so, and nothing is queued: a decision replays or discards the proposed dates on the server. If a slip no longer applies, the sprint band shows the server's explanation and the slip leaves the list.
+
 A slip that comes from a schedule recalculation, after an earlier task moves, is not blocked. In 0.5 it will be flagged instead: the sprint's [commitment status](/api/reference/sprints/) will list the task as at risk, and the people who can accept a change will get the *Committed tasks are now expected to finish after the sprint ends* notice (see [Notifications](/features/notifications/)).
 
 A pending slip can stop applying before anyone decides it:

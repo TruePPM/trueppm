@@ -2714,6 +2714,9 @@ SPECTACULAR_SETTINGS = {
     # stable `FrequencyEnum` component (a regression). Pin the retention enum back
     # to `FrequencyEnum` and the recurrence enum to `RecurrenceFrequencyEnum`.
     "ENUM_NAME_OVERRIDES": {
+        # #5250: a second serializer reads the scope-change `kind`; pinned so the
+        # existing OpenScopeChangeKindEnum keeps its name instead of a choices hash.
+        "OpenScopeChangeKindEnum": ["injection", "slip"],
         # ADR-1485 D2: the what-if's people-load `visibility` is a second `visibility`;
         # pinned so the existing VisibilityEnum keeps its name.
         "PeopleLoadVisibilityEnum": (

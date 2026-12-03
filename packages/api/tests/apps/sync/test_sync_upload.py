@@ -1399,7 +1399,8 @@ def test_stale_sync_update_conflicts_and_does_not_clobber(
     admin_client: APIClient, project: Project
 ) -> None:
     task = Task.objects.create(project=project, name="Design", notes="orig")
-    base = task.server_version
+    # The checkpoint a client pulling right after creation adopts (ADR-1549).
+    base = task.sync_seq
 
     # A concurrent writer (e.g. a REST PATCH) changes the SAME field the offline
     # batch is about to edit, bumping server_version past the client's base.
@@ -1407,7 +1408,7 @@ def test_stale_sync_update_conflicts_and_does_not_clobber(
     task.save()
     task.refresh_from_db()
     concurrent_version = task.server_version
-    assert concurrent_version > base
+    assert task.sync_seq > base  # the row moved past the client's checkpoint
 
     resp = admin_client.post(
         _url(project),
@@ -1442,7 +1443,8 @@ def test_push_gap_over_history_cap_is_ambiguous_conflict_and_not_saved(
     from trueppm_api.apps.sync import conflict as sync_conflict
 
     task = Task.objects.create(project=project, name="Design", notes="orig")
-    base = task.server_version
+    # The checkpoint a client pulling right after creation adopts (ADR-1549).
+    base = task.sync_seq
     for n in range(2):
         task.notes = f"concurrent {n}"
         task.save()
@@ -1475,7 +1477,7 @@ def test_nonconflicting_row_applies_alongside_a_conflict(
 ) -> None:
     stale = Task.objects.create(project=project, name="Stale", notes="")
     fresh = Task.objects.create(project=project, name="Fresh", notes="")
-    base = max(stale.server_version, fresh.server_version)
+    base = max(stale.sync_seq, fresh.sync_seq)
 
     # Only `stale` is edited concurrently; `fresh` is untouched since the pull.
     stale.name = "Their name"
@@ -1513,7 +1515,8 @@ def test_disjoint_sync_edit_still_merges(admin_client: APIClient, project: Proje
     upload applies rather than blocking on a bare version regression.
     """
     task = Task.objects.create(project=project, name="Design", notes="orig")
-    base = task.server_version
+    # The checkpoint a client pulling right after creation adopts (ADR-1549).
+    base = task.sync_seq
 
     # Concurrent writer changes `status`; the offline batch edits `notes`.
     task.status = TaskStatus.IN_PROGRESS
@@ -1532,6 +1535,162 @@ def test_disjoint_sync_edit_still_merges(admin_client: APIClient, project: Proje
     task.refresh_from_db()
     assert task.notes == "edited offline"  # our edit landed
     assert task.status == TaskStatus.IN_PROGRESS  # the concurrent edit survived
+
+
+# ---------------------------------------------------------------------------
+# The batch checkpoint is a project sync_seq, not a row counter (#2499, ADR-1549)
+#
+# `last_pulled_at` is the `timestamp` the client adopted from its last pull — a
+# value on the project's `sync_seq` number line. It used to be compared to the
+# row's own `server_version`, so for any row whose save counter sat below the
+# project watermark (almost every row) the guard said "client is current" and the
+# offline edit silently clobbered a concurrent one.
+# ---------------------------------------------------------------------------
+
+
+def _task_below_watermark(project: Project, watermark: int = 500) -> tuple[Task, int]:
+    """A task created after the project's sequence passed ``watermark``.
+
+    Returns the task and the checkpoint a client that pulled right after its
+    creation would hold (the task's own ``sync_seq``).
+    """
+    Project.objects.filter(pk=project.pk).update(last_sync_version=watermark)
+    task = Task.objects.create(project=project, name="Design", notes="orig")
+    task.refresh_from_db()
+    assert task.sync_seq > watermark
+    return task, task.sync_seq
+
+
+@pytest.mark.django_db
+def test_checkpoint_guard_fires_for_row_far_below_project_watermark(
+    admin_client: APIClient, project: Project
+) -> None:
+    """The exact inert case: row counter 2, project checkpoint ~500, overlapping edit."""
+    task, checkpoint = _task_below_watermark(project)
+    task.name = "Their name"
+    task.save()
+    task.refresh_from_db()
+    # The row's own counter is far below the checkpoint the client sends — the
+    # comparison that used to read "client is current".
+    assert task.server_version < checkpoint
+    # Each history row records both counters as they stood after its write.
+    latest = task.history.order_by("-history_id").first()
+    assert latest is not None
+    assert latest.history_sync_seq == task.sync_seq
+    assert latest.history_server_version == task.server_version
+
+    resp = admin_client.post(
+        _url(project),
+        _conflict_payload(checkpoint, updated=[{"id": str(task.pk), "name": "My name"}]),
+        format="json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["applied"]["tasks"]["updated"] == []
+    conflicts = body["conflicts"]["tasks"]
+    assert [c["id"] for c in conflicts] == [str(task.pk)]
+    assert conflicts[0]["conflict_fields"] == ["name"]
+    assert conflicts[0]["server_value"]["name"] == "Their name"
+    assert "ambiguous" not in conflicts[0]
+
+    concurrent_version = task.server_version
+    task.refresh_from_db()
+    assert task.name == "Their name"  # not clobbered
+    assert task.server_version == concurrent_version  # rejected row not saved
+
+
+@pytest.mark.django_db
+def test_checkpoint_disjoint_edit_merges_and_reports_concurrent_fields(
+    admin_client: APIClient, project: Project
+) -> None:
+    task, checkpoint = _task_below_watermark(project)
+    task.status = TaskStatus.IN_PROGRESS
+    task.save()
+
+    resp = admin_client.post(
+        _url(project),
+        _conflict_payload(checkpoint, updated=[{"id": str(task.pk), "notes": "edited offline"}]),
+        format="json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["conflicts"]["tasks"] == []
+    [entry] = body["applied"]["tasks"]["updated"]
+    assert entry["id"] == str(task.pk)
+    assert "status" in entry["concurrent_fields"]
+    assert "notes" not in entry["concurrent_fields"]
+
+    task.refresh_from_db()
+    assert task.notes == "edited offline"
+    assert task.status == TaskStatus.IN_PROGRESS
+
+
+@pytest.mark.django_db
+def test_checkpoint_unmoved_row_applies_without_concurrent_fields(
+    admin_client: APIClient, project: Project
+) -> None:
+    """A row not written since the checkpoint is current: applied, nothing to reconcile."""
+    task, checkpoint = _task_below_watermark(project)
+
+    resp = admin_client.post(
+        _url(project),
+        _conflict_payload(checkpoint, updated=[{"id": str(task.pk), "name": "My name"}]),
+        format="json",
+    )
+    assert resp.status_code == 200
+    [entry] = resp.json()["applied"]["tasks"]["updated"]
+    assert "concurrent_fields" not in entry
+    task.refresh_from_db()
+    assert task.name == "My name"
+
+
+@pytest.mark.django_db
+def test_checkpoint_without_an_anchor_fails_closed(
+    admin_client: APIClient, project: Project
+) -> None:
+    """History written before ADR-1549 has no checkpoint stamp: ambiguous, never merged."""
+    task, checkpoint = _task_below_watermark(project)
+    task.history.update(history_sync_seq=None, history_server_version=None)
+    task.status = TaskStatus.IN_PROGRESS
+    task.save()
+
+    resp = admin_client.post(
+        _url(project),
+        _conflict_payload(checkpoint, updated=[{"id": str(task.pk), "notes": "edited offline"}]),
+        format="json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["applied"]["tasks"]["updated"] == []
+    [entry] = body["conflicts"]["tasks"]
+    assert entry["ambiguous"] is True
+    task.refresh_from_db()
+    assert task.notes == "orig"
+
+
+@pytest.mark.django_db
+def test_row_base_version_overrides_the_batch_checkpoint(
+    admin_client: APIClient, project: Project
+) -> None:
+    """A row's own base_version is on the server_version scale and wins over the checkpoint."""
+    task, _checkpoint = _task_below_watermark(project)
+    base = task.server_version
+    task.name = "Their name"
+    task.save()
+
+    # A stale checkpoint (0) would be ambiguous on its own; the row's base names
+    # the exact version it last saw, so the overlap is resolved precisely.
+    resp = admin_client.post(
+        _url(project),
+        _conflict_payload(
+            0, updated=[{"id": str(task.pk), "name": "My name", "base_version": base}]
+        ),
+        format="json",
+    )
+    assert resp.status_code == 200
+    [entry] = resp.json()["conflicts"]["tasks"]
+    assert entry["conflict_fields"] == ["name"]
+    assert "ambiguous" not in entry
 
 
 @pytest.mark.django_db

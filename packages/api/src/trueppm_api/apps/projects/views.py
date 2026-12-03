@@ -175,6 +175,7 @@ from trueppm_api.apps.projects.models import (
     Risk,
     RiskComment,
     RiskStatus,
+    ScopeChangeKind,
     ScopeChangeStatus,
     Sprint,
     SprintCloseRequest,
@@ -17939,6 +17940,8 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                         }
                     )
                 qs = qs.filter(state=state_filter)
+        from django.db.models.functions import Coalesce
+
         # ADR-0102 §5/§8: annotate pending_count so SprintSerializer reads it
         # without an N+1 COUNT per row (the serializer falls back to a single
         # COUNT only for actions that build a sprint outside this queryset).
@@ -17960,6 +17963,24 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
             pending_count=db_models.Count(
                 "tasks",
                 filter=db_models.Q(tasks__sprint_pending=True, tasks__is_deleted=False),
+            ),
+            # ADR-1485 D8: PENDING date slips, which ``pending_count`` cannot see (a
+            # slip's task stays committed). A correlated COUNT subquery for the same
+            # reason as the age above: a joined aggregate would fan out the task Counts.
+            pending_slip_count=Coalesce(
+                db_models.Subquery(
+                    SprintScopeChange.objects.filter(
+                        sprint=db_models.OuterRef("pk"),
+                        status=ScopeChangeStatus.PENDING,
+                        kind=ScopeChangeKind.SLIP,
+                        task__is_deleted=False,
+                    )
+                    .order_by()
+                    .values("sprint")
+                    .annotate(n=db_models.Count("pk"))
+                    .values("n")[:1]
+                ),
+                0,
             ),
             # #546: in-flight task count for the SprintPanel WIP chip. IN_PROGRESS
             # + REVIEW are the in-flight columns (the two carrying default

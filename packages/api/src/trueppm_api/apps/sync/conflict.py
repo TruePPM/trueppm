@@ -137,6 +137,47 @@ def _payload_changed_fields(instance: Any, validated_data: dict[str, Any]) -> se
     return changed
 
 
+def resolve_checkpoint_base(instance: Any, checkpoint: int) -> tuple[int | None, bool]:
+    """Translate a project sync checkpoint into this row's own ``server_version`` base.
+
+    The sync upload's batch default base is ``last_pulled_at`` — a ``sync_seq``
+    checkpoint on the *project's* number line (ADR-0686), not this row's save
+    counter. Comparing it to ``server_version`` directly made the guard inert for
+    every row whose counter sat below the project watermark (#2499), so it is
+    translated instead (ADR-1549):
+
+    - ``instance.sync_seq <= checkpoint`` → the row has not been written since the
+      client's checkpoint, so the client is current: returns the row's own
+      ``server_version`` (no query).
+    - Otherwise the newest history row stamped at or below the checkpoint is the
+      state the client last pulled, and its ``history_server_version`` is the
+      per-row base the existing gap arithmetic in :func:`_concurrent_changed_fields`
+      was built for — including its fail-closed check for a history-less bulk write.
+    - No such anchor (history older than ADR-1549, a row created after the
+      checkpoint, or a model whose history does not carry the columns) → ``(None,
+      True)``: ambiguous, and the caller fails closed rather than guess.
+
+    The anchor read is scoped to ``instance.history``, so it can only ever read
+    this row's own history.
+    """
+    if int(getattr(instance, "sync_seq", 0) or 0) <= checkpoint:
+        return int(instance.server_version), False
+    history_model = instance.history.model
+    if not hasattr(history_model, "history_sync_seq"):
+        return None, True
+    anchor = (
+        instance.history.filter(
+            history_sync_seq__lte=checkpoint, history_server_version__isnull=False
+        )
+        .order_by("-history_id")
+        .values_list("history_server_version", flat=True)
+        .first()
+    )
+    if anchor is None:
+        return None, True
+    return int(anchor), False
+
+
 def _evaluate_conflict(
     instance: Any, validated_data: dict[str, Any], base_version: int | None
 ) -> tuple[set[str], set[str], bool]:
@@ -184,8 +225,24 @@ def check_field_conflict(request: Request, serializer: BaseSerializer[Any]) -> l
 
 
 def check_row_conflict(
-    serializer: BaseSerializer[Any], base_version: int | None
+    serializer: BaseSerializer[Any],
+    base_version: int | None,
+    *,
+    checkpoint: int | None = None,
 ) -> dict[str, Any] | None:
+    """The conflict half of :func:`evaluate_row_conflict` (signature kept for callers).
+
+    Returns the structured conflict entry, or ``None`` when the write is safe.
+    """
+    return evaluate_row_conflict(serializer, base_version, checkpoint=checkpoint)[0]
+
+
+def evaluate_row_conflict(
+    serializer: BaseSerializer[Any],
+    base_version: int | None,
+    *,
+    checkpoint: int | None = None,
+) -> tuple[dict[str, Any] | None, list[str]]:
     """Non-raising per-row field-conflict check for the sync upload batch (#1718).
 
     The batch upload path applies rows through the same ``TaskSerializer`` as REST
@@ -193,29 +250,42 @@ def check_row_conflict(
     (:func:`check_field_conflict`) was bypassed and a stale ``/sync/`` write silently
     clobbered a concurrent REST edit (lost update). This is the batch-safe mirror:
 
-    - It takes an explicit ``base_version`` (the row's ``base_version`` key, or the
-      batch's ``last_pulled_at`` watermark) instead of a request header, because a
-      batch has no single per-row header to read.
+    - It takes an explicit base instead of a request header, because a batch has no
+      single per-row header to read. ``base_version`` is the row's own
+      ``base_version`` key — this row's ``server_version``, the REST scale.
+      ``checkpoint`` is the batch's ``last_pulled_at`` — a project ``sync_seq``
+      value, used only when the row sends no ``base_version`` and translated to a
+      per-row base by :func:`resolve_checkpoint_base` (ADR-1549, #2499). It is never
+      compared to ``server_version`` directly: that made the guard inert.
     - It **returns** a structured conflict entry (same shape as the REST 409 body)
       instead of raising, so a single conflicting row is reported and skipped without
       aborting the whole batch — the non-conflicting rows still commit.
 
-    Returns ``None`` when the write is safe to apply (client current, opted out via a
-    missing base version, or a disjoint concurrent edit). The caller must, on a
-    non-``None`` result, skip ``serializer.save()`` for that row so it neither bumps
+    Returns ``(conflict, concurrent_fields)``. ``conflict`` is ``None`` when the
+    write is safe to apply (client current, opted out by sending neither base, or a
+    disjoint concurrent edit); ``concurrent_fields`` then names what another writer
+    changed since the client's base, the batch counterpart of the REST
+    ``X-Merged-Concurrent-Fields`` header. On a non-``None`` conflict the caller
+    must skip ``serializer.save()`` for that row so it neither bumps
     ``server_version`` nor broadcasts.
 
     Call after ``serializer.is_valid()`` and before ``serializer.save()``.
     """
     instance = serializer.instance
-    if instance is None or base_version is None:
-        return None
-    _concurrent, overlap, ambiguous = _evaluate_conflict(
+    if instance is None:
+        return None, []
+    if base_version is None and checkpoint is not None:
+        base_version, unresolved = resolve_checkpoint_base(instance, checkpoint)
+        if unresolved:
+            return _conflict_body(serializer, instance, set(), True), []
+    if base_version is None:
+        return None, []
+    concurrent, overlap, ambiguous = _evaluate_conflict(
         instance, dict(serializer.validated_data), base_version
     )
     if overlap or ambiguous:
-        return _conflict_body(serializer, instance, overlap, ambiguous)
-    return None
+        return _conflict_body(serializer, instance, overlap, ambiguous), []
+    return None, sorted(concurrent)
 
 
 def _conflict_body(

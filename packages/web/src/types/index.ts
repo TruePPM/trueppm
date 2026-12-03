@@ -919,6 +919,8 @@ export interface ApiSprint {
   pending_count?: number;
   /** When the longest-waiting commitment change in this sprint was requested (ADR-1485 D8); null when none is pending. Sent on every sprint payload. */
   oldest_pending_request_at?: string | null;
+  /** PENDING date-slip requests in this sprint (ADR-1485 D8). `pending_count` counts added scope only, so a slip shows here. Sent on every sprint payload. */
+  pending_slip_count?: number;
   /**
    * Count of in-flight tasks in this sprint (#546) — status IN_PROGRESS or
    * REVIEW. Annotated on every sprint payload. Drives the SprintPanel WIP chip

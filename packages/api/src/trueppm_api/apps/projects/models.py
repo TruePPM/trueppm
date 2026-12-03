@@ -18,6 +18,7 @@ from django.db import IntegrityError, models, router, transaction
 from django.db.models import Exists, F, OuterRef, Q, QuerySet, Value
 from django.db.models.functions import Lower, Upper
 from django.utils import timezone
+from simple_history.manager import HistoryManager
 from simple_history.models import HistoricalRecords
 
 from trueppm_api.apps.projects.wbs_paths import WbsSortKey
@@ -195,6 +196,98 @@ def three_point_estimates_ordered(
 # make it a "changed field" on literally every write, so the ADR-0217 merge would
 # name it in the ``X-Merged-Concurrent-Fields`` header a client reconciles from.
 _HISTORY_EXCLUDED_BASE = ["server_version", "sync_seq", "deleted_version"]
+
+
+class SyncCheckpointHistory(models.Model):
+    """Abstract base for a historical model: the row's two counters at write time.
+
+    The sync upload resolves its conflict base from the client's project-scoped
+    checkpoint (``last_pulled_at``, a ``sync_seq`` value) rather than a per-row save
+    counter (ADR-1549, #2499). Doing that needs to know which history row was the
+    current state at the checkpoint, so each history row records the ``sync_seq``
+    and ``server_version`` its source row had when it was written. They are *extra*
+    columns rather than tracked fields, so ``diff_against`` never reports them as a
+    changed field — tracking ``sync_seq`` itself would name it in every
+    ``X-Merged-Concurrent-Fields`` header (see ``_HISTORY_EXCLUDED_BASE``).
+
+    Both are nullable: history written before ADR-1549 carries ``NULL`` and the
+    resolver treats an anchor it cannot find as ambiguous (fail closed).
+    """
+
+    history_sync_seq = models.BigIntegerField(
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="The source row's sync_seq when this history row was written.",
+    )
+    history_server_version = models.BigIntegerField(
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="The source row's server_version when this history row was written.",
+    )
+
+    class Meta:
+        abstract = True
+
+
+def stamp_sync_checkpoint_history(
+    sender: Any, instance: Any, history_instance: Any, **kwargs: Any
+) -> None:
+    """``pre_create_historical_record`` receiver filling :class:`SyncCheckpointHistory`.
+
+    ``VersionedModel.save`` draws both counters before the row write, so by the
+    time simple-history's ``post_save`` builds the history row they hold the values
+    this write produced.
+    """
+    if isinstance(history_instance, SyncCheckpointHistory):
+        history_instance.history_sync_seq = getattr(instance, "sync_seq", None)
+        history_instance.history_server_version = getattr(instance, "server_version", None)
+
+
+class SyncCheckpointHistoryManager(HistoryManager):  # type: ignore[misc]
+    """History manager that stamps :class:`SyncCheckpointHistory` on the bulk path too.
+
+    simple-history sends ``pre_create_historical_record`` only from its per-row
+    ``post_save`` path, so :func:`stamp_sync_checkpoint_history` never sees a row
+    written by ``bulk_history_create`` — which ``bulk_create_with_history`` and
+    ``bulk_update_with_history`` both call. Left alone, those rows keep ``NULL``
+    counters for good, and a row whose only history is bulk-written (a seeded task
+    never saved since) has no conflict-base anchor, so every concurrent edit to it
+    is refused as ambiguous (ADR-1549). Every bulk history write reaches this one
+    method, so it is the single place to close that.
+
+    The counters are read back from the source table rather than taken from the
+    in-memory instances: a caller may have set ``server_version`` to an ``F()``
+    expression (``_clear_sprint_ranks``) or updated the row with ``.update()`` and
+    passed a refreshed instance (inbound sync). The caller has just written these
+    rows inside its transaction, so the read sees exactly the values that write
+    produced. Both columns are extra, untracked columns, so ``diff_against`` (and
+    with it ``X-Merged-Concurrent-Fields``) is unaffected. Two statements per call,
+    in the caller's transaction.
+    """
+
+    def bulk_history_create(self, objs: Any, *args: Any, **kwargs: Any) -> Any:
+        objs = list(objs)
+        rows = super().bulk_history_create(objs, *args, **kwargs)
+        if not rows or not issubclass(self.model, SyncCheckpointHistory):
+            return rows
+        source = self.model.instance_type
+        counters = {
+            pk: (seq, version)
+            for pk, seq, version in source._base_manager.filter(
+                pk__in={row.id for row in rows}
+            ).values_list("pk", "sync_seq", "server_version")
+        }
+        for row in rows:
+            row.history_sync_seq, row.history_server_version = counters.get(row.id, (None, None))
+        self.model.objects.bulk_update(
+            rows,
+            ["history_sync_seq", "history_server_version"],
+            batch_size=kwargs.get("batch_size"),
+        )
+        return rows
+
 
 # Shared suffix for every CPM output column's help_text (ADR-1152, #3578). One
 # template rather than eight copies so the published contract cannot drift field by
@@ -4520,7 +4613,12 @@ class Task(VersionedModel):
         help_text="The person an agent task is performed for.",
     )
 
-    history = HistoricalRecords(excluded_fields=_HISTORY_EXCLUDED_TASK)
+    # The sync upload's checkpoint conflict base reads the extra columns (ADR-1549).
+    history = HistoricalRecords(
+        excluded_fields=_HISTORY_EXCLUDED_TASK,
+        bases=[SyncCheckpointHistory],
+        history_manager=SyncCheckpointHistoryManager,
+    )
 
     # Default manager — unfiltered. Listed first so it remains _default_manager
     # (Board view depends on seeing BACKLOG cards).

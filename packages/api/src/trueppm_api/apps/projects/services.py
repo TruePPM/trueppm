@@ -3316,6 +3316,44 @@ def assert_scope_gate_for_project(project_id: Any, by: Any) -> None:
     raise ScopeAcceptForbidden
 
 
+def accept_authority_project_ids(user: Any) -> set[Any]:
+    """The projects on which ``user`` holds the scope accept authority (ADR-1485 D8).
+
+    The set-shaped counterpart of :func:`assert_scope_gate_for_project`, and it must
+    answer the same question for every project: a live ``ProjectMembership`` at
+    role>=ADMIN on a live project, **or** the Scrum Master / Product Owner facet on
+    the project's live default team, floored on a live ``ProjectMembership``
+    (``live_project_membership_exists``, #3386) so a revoked member's residual team
+    row confers nothing. ``test_my_commitment_requests`` pins the two together.
+
+    Two queries, independent of how many projects the user belongs to.
+    """
+    from django.db.models import Q
+
+    from trueppm_api.apps.access.models import ProjectMembership, Role
+    from trueppm_api.apps.teams.models import TeamMembership
+    from trueppm_api.apps.teams.services import live_project_membership_exists
+
+    if user is None or not getattr(user, "is_authenticated", False):
+        return set()
+    admin = ProjectMembership.objects.filter(
+        user=user, is_deleted=False, project__is_deleted=False, role__gte=Role.ADMIN
+    ).values_list("project_id", flat=True)
+    facet = (
+        TeamMembership.objects.filter(
+            Q(is_scrum_master=True) | Q(is_product_owner=True),
+            user=user,
+            is_deleted=False,
+            team__is_default=True,
+            team__is_deleted=False,
+            team__project__is_deleted=False,
+        )
+        .filter(live_project_membership_exists())
+        .values_list("team__project_id", flat=True)
+    )
+    return set(admin) | set(facet)
+
+
 def _assert_scope_gate(
     scope_change: Any, by: Any, *, gate_verified_for_project: Any = None
 ) -> None:
@@ -3450,7 +3488,8 @@ def accept_scope_change(
     and ``task.sprint_pending=False`` in one transaction, writes
     ``history_change_reason``, and — inside ``transaction.on_commit`` — rides the
     existing scope-change recompute path (``upsert_burndown_for_sprint``) plus a
-    board broadcast. Idempotent: re-accepting an already-ACCEPTED row is a no-op
+    board broadcast. The ``sprint.scope_changed`` delivery rows are written inside
+    the transaction itself (#5251). Idempotent: re-accepting an already-ACCEPTED row is a no-op
     (the status field is the idempotency key; the row is locked for update).
 
     The ONLY writer of ACCEPTED besides the bulk variant — no auto-accept path.
@@ -3501,6 +3540,12 @@ def accept_scope_change(
         # silent injection. Carries no velocity signal, so no privacy gate applies.
         scope_payload = _sprint_scope_change_webhook_payload(locked, source="api")
         scope_payload["closed_by"] = _scope_closed_by(locked)
+        # #5251: the delivery rows are inserted here, inside the accept transaction,
+        # so they commit atomically with the decision; only the broker enqueue waits
+        # for commit, and the drain replays a row whose enqueue never happened.
+        _dispatch_webhooks(
+            project_id_str, "sprint.scope_changed", scope_payload, enqueue_on_commit=True
+        )
 
         # #1009: capture only plain values (the sprint pk, not the ORM instance) and
         # re-fetch the Sprint inside the closure. A Sprint instance captured across
@@ -3511,14 +3556,13 @@ def accept_scope_change(
             pid: str = project_id_str,
             sid: str = sprint_id_str,
             tid: str = task_id_str,
-            payload: dict[str, Any] = scope_payload,
         ) -> None:
             upsert_burndown_for_sprint(Sprint.objects.get(pk=spk))
             broadcast_board_event(
                 pid, "sprint_scope_changed", {"id": sid, "sprint_id": sid, "task_id": tid}
             )
-            _dispatch_webhooks(pid, "sprint.scope_changed", payload)
 
+        # on-commit-ok: burndown upsert + broadcast only, no Celery; webhook rows are in-txn
         transaction.on_commit(_on_commit)
     return locked
 
@@ -3593,6 +3637,7 @@ def reject_scope_change(
                 pid, "sprint_scope_changed", {"id": sid, "sprint_id": sid, "task_id": tid}
             )
 
+        # on-commit-ok: burndown upsert + broadcast only, no Celery; webhook rows are in-txn
         transaction.on_commit(_on_commit)
     return locked
 
@@ -4086,13 +4131,13 @@ def _notify_scope_change_requested(row: Any) -> None:
 
 
 def _on_commit_scope_webhook(row: Any, event_type: str, *, source: str = "api") -> None:
-    """Send ``sprint.scope_changed`` / ``sprint.scope_change_requested`` after commit.
+    """Record ``sprint.scope_changed`` / ``sprint.scope_change_requested`` durably.
 
-    The payload is built now, inside the write transaction, and captured by value.
-    ``_dispatch_webhooks`` inserts the delivery rows before enqueueing, so a lost
-    broker call is replayed by the drain; but it runs in the on-commit callback,
-    not in the write transaction, so a crash between the commit and the callback
-    loses the event (the pre-existing pattern for every webhook).
+    The payload is built, and the delivery rows are inserted, inside the write
+    transaction, so they commit atomically with the scope change and a crash
+    between the commit and the wake-up cannot lose the event: the drain replays
+    any row whose task was never enqueued. Only the broker enqueue is deferred to
+    commit (``enqueue_on_commit=True``). Must be called inside ``transaction.atomic``.
 
     ``sprint.scope_change_requested`` is new under ADR-1485 D6 and carries no
     ``item_name`` (no names beyond the actor). ``sprint.scope_changed`` keeps it for
@@ -4109,7 +4154,7 @@ def _on_commit_scope_webhook(row: Any, event_type: str, *, source: str = "api") 
     else:
         payload["closed_by"] = _scope_closed_by(row)
     pid = payload["project"]
-    transaction.on_commit(lambda: _dispatch_webhooks(pid, event_type, payload))
+    _dispatch_webhooks(pid, event_type, payload, enqueue_on_commit=True)
 
 
 def _scope_closed_by(row: Any) -> str:
