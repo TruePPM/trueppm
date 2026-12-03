@@ -6,14 +6,17 @@ idempotency/atomicity orchestration. The single public entry point is
 batch's ``transaction.atomic`` block.
 
 Conflict resolution mirrors the REST ``perform_update`` field-level guard
-(ADR-0217, #1718): a row whose ``base_version`` (its own ``base_version`` key, or
-the batch's ``last_pulled_at`` watermark) is stale is checked against the fields a
-concurrent writer changed. A disjoint edit still applies (field-level merge); an
-overlapping one is reported as a per-row conflict entry and **skipped** — it does
-not bump ``server_version`` and does not broadcast. This closes the lost-update
-hole where routing a stale edit through ``/sync/`` bypassed the REST 409 that a
-stale ``PATCH`` would have hit. A row that omits any base version keeps plain
-last-writer-wins, so existing clients are unaffected.
+(ADR-0217, #1718): a row whose base is stale is checked against the fields a
+concurrent writer changed. The base is the row's own ``base_version`` key (its
+``server_version``) when it sends one, else the batch's ``last_pulled_at``
+checkpoint, which is a project ``sync_seq`` value and is translated to this row's
+``server_version`` through the history row current at that checkpoint (ADR-1543,
+#2499) — never compared to ``server_version`` directly. A disjoint edit still
+applies (field-level merge); an overlapping one is reported as a per-row conflict
+entry and **skipped** — it does not bump ``server_version`` and does not
+broadcast. This closes the lost-update hole where routing a stale edit through
+``/sync/`` bypassed the REST 409 that a stale ``PATCH`` would have hit. A row
+that omits any base version keeps plain last-writer-wins.
 
 Apply reuses ``TaskSerializer`` — the same serializer the REST PATCH path uses —
 so mobile writes inherit identical validation and business rules (progress-anchor
@@ -147,14 +150,16 @@ def _content(row: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in row.items() if k not in _STRIPPED_ROW_KEYS}
 
 
-def _row_base_version(row: dict[str, Any], batch_base: int | None) -> int | None:
-    """The ``server_version`` the client last saw for this row (#1718 conflict guard).
+def _row_base_version(row: dict[str, Any]) -> int | None:
+    """The ``server_version`` the client last saw for this row, if it sent one.
 
-    Prefer a row-level ``base_version`` key (mirroring the REST ``base_version`` body
-    key that :func:`~trueppm_api.apps.sync.conflict.parse_base_version` reads) for
-    per-row precision; fall back to the batch's ``last_pulled_at`` watermark when the
-    row omits it. ``None`` (neither present, or unparseable) preserves the pre-#1718
-    last-writer-wins behavior, so existing clients are fully backward compatible.
+    Reads a row-level ``base_version`` key (mirroring the REST ``base_version`` body
+    key that :func:`~trueppm_api.apps.sync.conflict.parse_base_version` reads).
+    ``None`` (absent or unparseable) means the row did not name its own base, and
+    the caller falls back to the batch checkpoint — which is a project ``sync_seq``
+    value, never a ``server_version``, so it is passed separately rather than
+    returned from here (ADR-1543, #2499: returning it here as if it were this row's
+    counter is what made the guard inert).
 
     Note the row's own ``server_version`` field is deliberately NOT used as the base:
     it is a read-only, server-owned field (stripped on input) and clients have long
@@ -163,12 +168,12 @@ def _row_base_version(row: dict[str, Any], batch_base: int | None) -> int | None
     """
     raw = row.get("base_version")
     if raw is None or isinstance(raw, bool):
-        return batch_base
+        return None
     try:
         value = int(raw)
     except (TypeError, ValueError):
-        return batch_base
-    return value if value >= 0 else batch_base
+        return None
+    return value if value >= 0 else None
 
 
 @dataclass(frozen=True)
@@ -182,7 +187,8 @@ class _ApplyContext:
     ``serializer_context`` is the DRF context (``request`` / ``caller_role`` /
     ``project``) every ``TaskSerializer`` in the batch shares. ``existing_by_id``
     is the project-scoped bulk fetch keyed by ``str(pk)``. ``last_pulled_at`` is
-    the batch's default per-row conflict base.
+    the batch's checkpoint (a project ``sync_seq`` value), the conflict base for a
+    row that sends no ``base_version`` of its own (ADR-1543).
     """
 
     request: Request
@@ -317,7 +323,7 @@ def _apply_created_row(
     """
     from trueppm_api.apps.projects.serializers import TaskSerializer
     from trueppm_api.apps.projects.services import maybe_record_scope_injection
-    from trueppm_api.apps.sync.conflict import check_row_conflict
+    from trueppm_api.apps.sync.conflict import evaluate_row_conflict
 
     row_id = row.get("id")
     if not row_id:
@@ -350,7 +356,9 @@ def _apply_created_row(
         ser.is_valid(raise_exception=True)
         # An idempotent re-create is an in-place edit, so it can lose a concurrent
         # update just like the updated bucket — guard it identically (#1718).
-        conflict = check_row_conflict(ser, _row_base_version(row, ctx.last_pulled_at))
+        conflict, _concurrent = evaluate_row_conflict(
+            ser, _row_base_version(row), checkpoint=ctx.last_pulled_at
+        )
         if conflict is not None:
             result.conflicts.append({"id": str(existing.pk), **conflict})
             return
@@ -388,7 +396,7 @@ def _apply_updated_row(row: dict[str, Any], ctx: _ApplyContext, result: BatchApp
     """Apply one ``updated``-bucket row, honoring the field-level conflict guard."""
     from trueppm_api.apps.projects.serializers import TaskSerializer
     from trueppm_api.apps.projects.services import maybe_record_scope_injection
-    from trueppm_api.apps.sync.conflict import check_row_conflict
+    from trueppm_api.apps.sync.conflict import evaluate_row_conflict
 
     row_id = row.get("id")
     if not row_id:
@@ -416,10 +424,14 @@ def _apply_updated_row(row: dict[str, Any], ctx: _ApplyContext, result: BatchApp
     # concurrent writer changed since the client's base version, skip it and report
     # a per-row conflict rather than silently clobbering — mirrors the REST 409.
     # Skipping before save() means no server_version bump and no broadcast for it.
-    # No batch N+1: check_row_conflict short-circuits (no query) unless the row's
-    # server_version has actually advanced past the client's base, so the bounded
-    # history read runs only for the typically-tiny contended subset, not per row.
-    conflict = check_row_conflict(ser, _row_base_version(row, ctx.last_pulled_at))
+    # No batch N+1: evaluate_row_conflict short-circuits (no query) unless the row
+    # has actually moved past the client's base (its sync_seq past the batch
+    # checkpoint, or its server_version past an explicit per-row base), so the
+    # anchor + bounded history reads run only for the typically-tiny contended
+    # subset, not per row.
+    conflict, concurrent = evaluate_row_conflict(
+        ser, _row_base_version(row), checkpoint=ctx.last_pulled_at
+    )
     if conflict is not None:
         result.conflicts.append({"id": str(target.pk), **conflict})
         return
@@ -427,7 +439,12 @@ def _apply_updated_row(row: dict[str, Any], ctx: _ApplyContext, result: BatchApp
     if saved is None:
         return
     maybe_record_scope_injection(saved, old_sprint_id, ctx.request.user)
-    result.updated.append({"id": str(saved.pk), "server_version": saved.server_version})
+    entry: dict[str, Any] = {"id": str(saved.pk), "server_version": saved.server_version}
+    if concurrent:
+        # A disjoint merge: name what the other writer changed so the client
+        # reconciles its cache — the batch twin of X-Merged-Concurrent-Fields.
+        entry["concurrent_fields"] = concurrent
+    result.updated.append(entry)
     result.events.append(("task_updated", str(saved.pk)))
     result.bump(saved.sync_seq)
 
@@ -546,8 +563,9 @@ def apply_task_changes(
     A stale edit whose fields overlap a concurrent writer's is NOT an error: it is
     collected in ``result.conflicts`` and skipped (mirroring the REST 409 rather
     than aborting the batch), so the client reconciles just that row while the rest
-    commit. ``last_pulled_at`` is the batch's high-water mark from its last pull and
-    is the default per-row conflict base (a row may override it with ``base_version``).
+    commit. ``last_pulled_at`` is the batch's ``sync_seq`` checkpoint from its last pull and
+    is the default conflict base, resolved per row through history (ADR-1543); a row
+    may override it with its own ``base_version`` (a ``server_version``).
 
     Raises:
         ValidationError: malformed envelope or an unsupported collection key.

@@ -659,11 +659,14 @@ class SyncUploadRequestSerializer(serializers.Serializer):  # type: ignore[type-
     the generated web types, instead of the opaque object it was before (#786).
     Per-collection row validation still happens in ``sync.upload`` so an
     unsupported collection can be rejected with an explicit 400 rather than
-    silently dropped. ``last_pulled_at`` is the client's last-pull high-water mark
-    and is the default per-row base version for the field-level conflict guard
-    (#1718): a stale edit that overlaps a concurrent writer is reported in the
-    response ``conflicts`` collection instead of silently clobbering. Omit it (and
-    any per-row ``base_version``) to keep plain last-writer-wins.
+    silently dropped. ``last_pulled_at`` is the client's last-pull checkpoint (the
+    ``timestamp`` it adopted, a project ``sync_seq`` value) and is the default
+    conflict base for the field-level guard (#1718): the server resolves it to
+    each row's own version through that row's history (ADR-1543), so a stale edit
+    that overlaps a concurrent writer is reported in the response ``conflicts``
+    collection instead of silently clobbering, and a disjoint one applies with
+    ``concurrent_fields`` on its applied entry. A row's own ``base_version`` (its
+    ``server_version``) overrides it. Omit both to keep plain last-writer-wins.
     """
 
     client_batch_id = serializers.UUIDField()
@@ -683,7 +686,15 @@ class SyncUploadAppliedTasksSerializer(serializers.Serializer):  # type: ignore[
     """
 
     created = serializers.ListField(child=serializers.DictField(), read_only=True)
-    updated = serializers.ListField(child=serializers.DictField(), read_only=True)
+    updated = serializers.ListField(
+        child=serializers.DictField(),
+        read_only=True,
+        help_text=(
+            "Rows written, each with `id` and `server_version`. A row that merged "
+            "with a concurrent writer's disjoint edit also carries "
+            "`concurrent_fields`, the fields that writer changed (ADR-1543)."
+        ),
+    )
     deleted = serializers.ListField(child=serializers.DictField(), read_only=True)
 
 

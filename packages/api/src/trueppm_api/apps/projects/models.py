@@ -196,6 +196,54 @@ def three_point_estimates_ordered(
 # name it in the ``X-Merged-Concurrent-Fields`` header a client reconciles from.
 _HISTORY_EXCLUDED_BASE = ["server_version", "sync_seq", "deleted_version"]
 
+
+class SyncCheckpointHistory(models.Model):
+    """Abstract base for a historical model: the row's two counters at write time.
+
+    The sync upload resolves its conflict base from the client's project-scoped
+    checkpoint (``last_pulled_at``, a ``sync_seq`` value) rather than a per-row save
+    counter (ADR-1543, #2499). Doing that needs to know which history row was the
+    current state at the checkpoint, so each history row records the ``sync_seq``
+    and ``server_version`` its source row had when it was written. They are *extra*
+    columns rather than tracked fields, so ``diff_against`` never reports them as a
+    changed field — tracking ``sync_seq`` itself would name it in every
+    ``X-Merged-Concurrent-Fields`` header (see ``_HISTORY_EXCLUDED_BASE``).
+
+    Both are nullable: history written before ADR-1543 carries ``NULL`` and the
+    resolver treats an anchor it cannot find as ambiguous (fail closed).
+    """
+
+    history_sync_seq = models.BigIntegerField(
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="The source row's sync_seq when this history row was written.",
+    )
+    history_server_version = models.BigIntegerField(
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="The source row's server_version when this history row was written.",
+    )
+
+    class Meta:
+        abstract = True
+
+
+def stamp_sync_checkpoint_history(
+    sender: Any, instance: Any, history_instance: Any, **kwargs: Any
+) -> None:
+    """``pre_create_historical_record`` receiver filling :class:`SyncCheckpointHistory`.
+
+    ``VersionedModel.save`` draws both counters before the row write, so by the
+    time simple-history's ``post_save`` builds the history row they hold the values
+    this write produced.
+    """
+    if isinstance(history_instance, SyncCheckpointHistory):
+        history_instance.history_sync_seq = getattr(instance, "sync_seq", None)
+        history_instance.history_server_version = getattr(instance, "server_version", None)
+
+
 # Shared suffix for every CPM output column's help_text (ADR-1152, #3578). One
 # template rather than eight copies so the published contract cannot drift field by
 # field — it reaches API clients through docs/api/openapi.json, where it is the only
@@ -4520,7 +4568,10 @@ class Task(VersionedModel):
         help_text="The person an agent task is performed for.",
     )
 
-    history = HistoricalRecords(excluded_fields=_HISTORY_EXCLUDED_TASK)
+    # The sync upload's checkpoint conflict base reads the extra columns (ADR-1543).
+    history = HistoricalRecords(
+        excluded_fields=_HISTORY_EXCLUDED_TASK, bases=[SyncCheckpointHistory]
+    )
 
     # Default manager — unfiltered. Listed first so it remains _default_manager
     # (Board view depends on seeing BACKLOG cards).
