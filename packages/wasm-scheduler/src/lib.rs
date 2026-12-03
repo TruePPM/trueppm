@@ -1647,6 +1647,49 @@ mod tests {
         assert_eq!(run(0.0, d(3, 6), Some(d(3, 10))), d(3, 11));
     }
 
+    /// #5089 with open work: `A (2d, 50% done, started Thu 03-05) -FS-> M (closed
+    /// Mon 03-09) -FS+2d-> B (1d)`. With no hand-back `M` links from the start of its
+    /// recorded day while `A` is open (#4740's residual): Mon 00:00 + 2 days is B on
+    /// Wed 03-11. With `live_link_on` Sat 03-07 it keeps its live link: Sat + 2 days
+    /// is B on Mon 03-09. Hand-computed; mirrors
+    /// `test_closed_ahead_of_open_work_*` in `test_closed_milestone_link_hand_back.py`.
+    #[test]
+    fn test_milestone_closed_ahead_of_open_work_keeps_its_hand_back() {
+        let d = |m, dd| NaiveDate::from_ymd_opt(2026, m, dd).unwrap();
+        let run = |hand_back: Option<NaiveDate>| {
+            let mut a = make_task("A", 2);
+            a.percent_complete = 50.0;
+            a.actual_start = Some(d(3, 5));
+            let mut m = make_task("M", 0);
+            m.percent_complete = 100.0;
+            m.actual_start = Some(d(3, 9));
+            m.actual_finish = Some(d(3, 9));
+            m.live_link_on = hand_back;
+            let project = Project {
+                id: "p".to_string(),
+                name: "p".to_string(),
+                start_date: d(3, 2),
+                tasks: vec![a, m, make_task("B", 1)],
+                dependencies: vec![
+                    dep("A", "M"),
+                    Dependency {
+                        lag: 2.0 * 86400.0,
+                        ..dep("M", "B")
+                    },
+                ],
+                calendar: Calendar::default(),
+                status_date: None,
+                calendars: None,
+                velocity_samples: None,
+                sprint_length_days: None,
+            };
+            let r = schedule_impl(&project).unwrap();
+            r.tasks.iter().find(|t| t.id == "B").unwrap().early_start
+        };
+        assert_eq!(run(None), d(3, 11));
+        assert_eq!(run(Some(d(3, 7))), d(3, 9));
+    }
+
     /// #5089 on the project-start day: `P0 (0d) -FF{lag}-> M (0d) -SF+0-> B (1d)`,
     /// M closed at the start of Mon 03-02, the project start. M's live link is
     /// P0's Mon 03-02 00:00 less three calendar days, Fri 02-27 00:00 — a working

@@ -24,9 +24,10 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.projects.services import clear_uncommitted_cpm_output
 from trueppm_api.apps.scheduling import tasks as sched_tasks
-from trueppm_api.apps.scheduling.answer_stamp import canonical_input_hash
+from trueppm_api.apps.scheduling.answer_stamp import stamp_answer
 from trueppm_api.apps.scheduling.services import build_sched_tasks
 from trueppm_api.apps.scheduling.tasks import _CPM_WRITE_FIELDS
+from trueppm_api.apps.scheduling.views import _build_cpm_sched_project
 
 pytestmark = pytest.mark.django_db
 
@@ -229,10 +230,13 @@ def test_open_milestones_keep_the_engine_document_across_the_first_recalc() -> N
     )
 
     def _doc() -> str:
-        rows = list(Task.objects.filter(project=project).order_by("wbs_path"))
-        return canonical_input_hash(
-            {"tasks": [t.to_dict() for t in build_sched_tasks(rows, suggest_approve=False)]}
-        )
+        # The production path: the derivation views build the whole engine project with
+        # ``_build_cpm_sched_project`` and stamp ``input_hash`` over
+        # ``sched_project.to_dict()`` through ``stamp_answer``; the Monte Carlo seed is
+        # derived from the same document.
+        sched_project = _build_cpm_sched_project(project, str(project.pk))
+        stamped = stamp_answer({}, engine_inputs=sched_project.to_dict())
+        return str(stamped["input_hash"])
 
     # A project scheduled before the upgrade: every output set, the new column null.
     sched_tasks._run_schedule(str(project.pk))

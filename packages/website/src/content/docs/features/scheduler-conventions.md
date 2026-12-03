@@ -69,8 +69,11 @@ measures its successors' lags from the recorded day once it is closed, started
 (`actual_start`) or pinned (`planned_start`) on that day, and the same happens
 when the data date is that day or a non-working day just before it. A lagged successor can then
 move up to two working days later, and the project finish with it. The fix
-will not cover a milestone closed while one of its predecessors is still open,
-which can still move its lagged successors (#4740). This callout covers only the
+will not cover a milestone closed while one of its predecessors is still open
+when the caller hands no `live_link_on` back: it can still move its lagged
+successors (#4740). A caller that hands the link instant back (#5089, as the
+TruePPM API does) keeps the milestone's live link there, so that residual no
+longer holds for it; an embedder that hands nothing back keeps the old behavior. This callout covers only the
 #4690 rule, its #4883 correction and its #5094 extension; other rows name the issue behind any change
 of their own.
 

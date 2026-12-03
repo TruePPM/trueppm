@@ -228,3 +228,57 @@ def test_the_pair_round_trips_through_to_dict() -> None:
     # Unset, neither key is emitted, so an input_hash from before #5089 is unchanged.
     plain = Task(id="M", name="M", duration=timedelta(0)).to_dict()
     assert "live_link_on" not in plain and "milestone_link_on" not in plain
+
+
+def _run_closed_ahead_of_open_work(live_link_on: date | None) -> dict[str, Task]:
+    """``A`` (2d, 50% done, started Thu 03-05) -FS-> ``M`` -FS+2d-> ``B`` (1d).
+
+    ``M`` is closed on Mon 03-09 while ``A`` is still open.
+    """
+    a = Task(
+        id="A",
+        name="A",
+        duration=timedelta(days=2),
+        percent_complete=50.0,
+        actual_start=date(2026, 3, 5),
+    )
+    m = Task(
+        id="M",
+        name="M",
+        duration=timedelta(0),
+        percent_complete=100.0,
+        actual_start=MON,
+        actual_finish=MON,
+        live_link_on=live_link_on,
+    )
+    b = Task(id="B", name="B", duration=timedelta(days=1))
+    project = Project(
+        id="p",
+        name="p",
+        start_date=START,
+        tasks=[a, m, b],
+        dependencies=[
+            Dependency("A", "M", dep_type=DependencyType.FS),
+            Dependency("M", "B", dep_type=DependencyType.FS, lag=timedelta(days=2)),
+        ],
+        calendar=Calendar(),
+    )
+    return {t.id: t for t in schedule(project).tasks}
+
+
+def test_closed_ahead_of_open_work_without_a_hand_back_links_from_its_day() -> None:
+    """#4740's residual still holds for a caller that hands nothing back.
+
+    While ``A`` is open, ``M`` links from the start of its recorded day, Mon 03-09
+    00:00, so ``B`` = Mon + 2 calendar days = Wed 03-11.
+    """
+    assert _run_closed_ahead_of_open_work(None)["B"].early_start == WED
+
+
+def test_closed_ahead_of_open_work_keeps_its_live_link_with_a_hand_back() -> None:
+    """With the hand-back, ``M`` keeps its live link although ``A`` is open.
+
+    Sat 03-07 00:00 + 2 calendar days = Mon 03-09, two working days earlier than
+    the no-hand-back answer (Wed 03-11).
+    """
+    assert _run_closed_ahead_of_open_work(SAT)["B"].early_start == MON
