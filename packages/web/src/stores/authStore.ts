@@ -164,11 +164,15 @@ export const useAuthStore = create<AuthState>()(
         // user's identity cannot be checked, so it must go at the moment the session
         // ends, not when someone next opens My Work (ADR-1523 §4). Fire-and-forget:
         // the purge swallows its own failures and must never hold up a sign-out.
-        void purgePwaUserData();
         // An explicit sign-out in a healthy session signs out every tab. Leaving an
         // already-expired session for /login must NOT: the sibling tabs should stay
         // put and recover when the restored message arrives (#4296).
         const explicitSignOut = !get().sessionExpired;
+        // The outbox goes only on an explicit sign-out (ADR-1523 §6). Leaving an
+        // expired session for /login is how the same user signs back in, and the
+        // offline writes it still holds are theirs; a different user signing in
+        // instead has them deleted by the replayer before anything is sent.
+        void purgePwaUserData({ keepOutbox: !explicitSignOut });
         set({
           accessToken: null,
           isAuthenticated: false,

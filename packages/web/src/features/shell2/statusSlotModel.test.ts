@@ -11,6 +11,31 @@ const base: StatusSlotInput = {
 };
 
 describe('resolveStatusSlot', () => {
+  it('names offline changes the server did not save, above the sync machine', () => {
+    const m = resolveStatusSlot({
+      ...base,
+      offlineUnsaved: 2,
+      sync: { kind: 'syncing', count: 1, lastSyncAt: null },
+    });
+    expect(m).toMatchObject({
+      kind: 'offline-unsaved',
+      label: '2 offline changes not saved',
+      tone: 'warn',
+      more: 1,
+    });
+  });
+
+  it('folds unsaved offline changes behind the offline pill, which counts queued outbox writes', () => {
+    const m = resolveStatusSlot({
+      ...base,
+      online: false,
+      offlineUnsaved: 1,
+      sync: { kind: 'offline', pending: 3, lastSyncAt: null },
+    });
+    expect(m).toMatchObject({ kind: 'offline', label: 'Offline · 3 changes pending', more: 1 });
+    expect(m.folded).toEqual(['1 offline change not saved']);
+  });
+
   it('is a quiet "Synced" when nothing is wrong', () => {
     expect(resolveStatusSlot(base)).toEqual({
       kind: 'synced',

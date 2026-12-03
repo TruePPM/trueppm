@@ -121,17 +121,20 @@ export async function loadMyWorkSnapshot(now: number = Date.now()): Promise<MyWo
 }
 
 /**
- * Delete everything the PWA stored for the signed-in user (logout, sign-in, user
- * switch): the My Work snapshot **and** the outbox of queued writes. Dropping the
- * outbox is what stops a signed-out user's queued time entries and status changes
- * from replaying under the next user's session (ADR-1523 §6). Never throws.
+ * Delete what the PWA stored for the signed-in user. The My Work snapshot always
+ * goes. The outbox of queued writes goes on an explicit sign-out (ADR-1523 §6:
+ * "purged on logout and user switch"), but a sign-in passes `keepOutbox`: the same
+ * user signing back in after a refused refresh must not lose the hours they logged
+ * offline, and a different user's sign-in is the user switch the replayer handles
+ * once `/auth/me/` confirms who it is, by deleting every entry not theirs
+ * (`discardForeignEntries`) before anything is sent or shown. Never throws.
  */
-export async function purgePwaUserData(): Promise<void> {
+export async function purgePwaUserData(opts: { keepOutbox?: boolean } = {}): Promise<void> {
   if (!idbAvailable()) return;
   try {
     const database = await db();
     await database.clear('myWorkSnapshot');
-    await database.clear('outbox');
+    if (!opts.keepOutbox) await database.clear('outbox');
   } catch {
     // Nothing stored, or storage unavailable: nothing to purge.
   }

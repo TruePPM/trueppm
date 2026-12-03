@@ -16,9 +16,13 @@
  * has shown "Synced"), or `failed` / `conflict` / `expired`, each kept until the
  * user acts. A network error, 401, 429 or 5xx leaves the entry `pending`.
  *
- * Bound to the user: every entry carries `userId`; `purgePwaUserData` (sign-out,
- * sign-in) clears the store, and the drain deletes any entry whose user is not
- * the signed-in one rather than replaying it under someone else's session.
+ * Bound to the user: every entry carries `userId`. An explicit sign-out clears the
+ * store (`purgePwaUserData`); a sign-in keeps it, because the same user signing
+ * back in after an expired session must not lose hours logged offline, and the
+ * replayer deletes every entry whose user is not the one the live session
+ * confirmed ({@link discardForeignEntries}) — so another user's entries are never
+ * replayed under someone else's session, and the mirror shows only the confirmed
+ * owner's entries ({@link setOutboxOwner}).
  *
  * Storage is the `outbox` store of the `trueppm-pwa` IndexedDB database. A small
  * Zustand mirror ({@link useOutboxStore}) lets React read it synchronously; every
@@ -32,6 +36,7 @@ import {
   PWA_PURGED_EVENT,
   type StoredOutboxEntry,
 } from '@/lib/pwa/pwaStore';
+import { isSameUser } from '@/lib/userId';
 import type { TaskStatus } from '@/types';
 
 /** The server's idempotency-key retention (`IDEMPOTENCY_RETENTION_HOURS`, 24 h). */
@@ -55,6 +60,12 @@ interface OutboxBase {
   error?: string;
   /** The user chose "Send anyway" on an expired entry. */
   forceSend?: boolean;
+  /**
+   * When a `log_time` entry's current Idempotency-Key was minted, if not at
+   * `createdAt`: "Try again" on a refused entry mints a fresh key, and the 24 h
+   * window the server keeps a key for starts again from then.
+   */
+  keyMintedAt?: number;
 }
 
 export interface LogTimePayload {
@@ -98,6 +109,8 @@ export function isOutboxPlaceholderId(id: string): boolean {
 export interface OutboxStorage {
   getAll(): Promise<OutboxEntry[]>;
   put(entry: OutboxEntry): Promise<void>;
+  /** Overwrite the row only if it still exists; false when it is gone (purged, discarded). */
+  update(entry: OutboxEntry): Promise<boolean>;
   remove(id: string): Promise<void>;
 }
 
@@ -110,6 +123,15 @@ const idbStorage: OutboxStorage = {
   async put(entry) {
     if (!idbAvailable()) throw new Error('Offline storage is unavailable on this device');
     await (await pwaDb()).put('outbox', entry);
+  },
+  async update(entry) {
+    if (!idbAvailable()) return false;
+    // One readwrite transaction, so a purge cannot land between the check and the put.
+    const tx = (await pwaDb()).transaction('outbox', 'readwrite');
+    const exists = (await tx.store.getKey(entry.id)) !== undefined;
+    if (exists) await tx.store.put(entry);
+    await tx.done;
+    return exists;
   },
   async remove(id) {
     if (!idbAvailable()) return;
@@ -134,6 +156,11 @@ export function memoryOutboxStorage(): OutboxStorage & { rows: Map<string, Outbo
       rows.set(e.id, { ...e });
       return Promise.resolve();
     },
+    update: (e) => {
+      if (!rows.has(e.id)) return Promise.resolve(false);
+      rows.set(e.id, { ...e });
+      return Promise.resolve(true);
+    },
     remove: (id) => {
       rows.delete(id);
       return Promise.resolve();
@@ -154,6 +181,22 @@ function byAge(a: OutboxEntry, b: OutboxEntry): number {
   return a.createdAt - b.createdAt;
 }
 
+/**
+ * Whose entries the mirror shows. `undefined` until the replayer resolves an owner
+ * (no filter, as in unit tests); `null` shows nothing — set by every purge, so after
+ * a sign-in the previous session's entries are not rendered to whoever signed in
+ * before the live session confirms who that is.
+ */
+let mirrorOwner: string | null | undefined;
+
+/**
+ * Set whose entries the mirror shows (the replayer, once it knows the owner);
+ * `undefined` removes the filter (unit tests).
+ */
+export function setOutboxOwner(userId: string | null | undefined): void {
+  mirrorOwner = userId;
+}
+
 /** Re-read the outbox into {@link useOutboxStore}. Never throws. */
 export async function refreshOutbox(): Promise<OutboxEntry[]> {
   let entries: OutboxEntry[];
@@ -162,12 +205,29 @@ export async function refreshOutbox(): Promise<OutboxEntry[]> {
   } catch {
     entries = [];
   }
+  const owner = mirrorOwner;
+  if (owner !== undefined) {
+    entries = owner === null ? [] : entries.filter((e) => isSameUser(e.userId, owner));
+  }
   useOutboxStore.setState({ entries });
   return entries;
 }
 
+/** Fired on `window` when a write lands in the outbox or is put back in the queue. */
+export const OUTBOX_DRAIN_REQUESTED_EVENT = 'trueppm:outbox-drain-requested';
+
+/**
+ * Ask the mounted `OutboxReplayer` to drain now. Without this a write queued while
+ * the browser still reports a connection (the request got no response) or a
+ * "Try again" would wait for the next `online` event or a reload.
+ */
+export function requestOutboxDrain(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(OUTBOX_DRAIN_REQUESTED_EVENT));
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener(PWA_PURGED_EVENT, () => {
+    mirrorOwner = null;
     useOutboxStore.setState({ entries: [] });
   });
 }
@@ -202,6 +262,7 @@ export async function queueLogTime(
   };
   await storage.put(entry);
   await refreshOutbox();
+  requestOutboxDrain();
   return entry;
 }
 
@@ -237,11 +298,16 @@ export async function queueSetStatus(
   };
   await storage.put(entry);
   await refreshOutbox();
+  requestOutboxDrain();
   return entry;
 }
 
-export async function updateOutboxEntry(entry: OutboxEntry): Promise<void> {
-  await storage.put(entry);
+/**
+ * Overwrite an entry's row only if it still exists, so a drain that read the outbox
+ * before a purge or a Discard cannot write the row back. Returns whether it did.
+ */
+export async function updateOutboxEntry(entry: OutboxEntry): Promise<boolean> {
+  return storage.update(entry);
 }
 
 /** Discard one entry (the user's choice, or the Undo on a queued time entry). */
@@ -253,20 +319,36 @@ export async function discardOutboxEntry(id: string): Promise<void> {
 }
 
 /**
- * Put a `failed` or `expired` entry back in the queue ("Send anyway"). For an
- * expired time entry this is the user accepting that the server no longer
- * remembers its key, so it is sent once more without the TTL check.
+ * Put a `failed` or `expired` entry back in the queue and ask for a drain now.
+ *
+ * - "Send anyway" on an expired time entry is the user accepting that the server no
+ *   longer remembers its key, so it is sent once more without the TTL check.
+ * - "Try again" on a `failed` time entry mints a NEW Idempotency-Key: the server
+ *   refused the first request and logged nothing, and it replays any non-5xx
+ *   response for a key it still holds, so re-sending the old key would return the
+ *   cached refusal for 24 h. A transient re-send never comes through here, so it
+ *   keeps its key.
  */
-export async function retryOutboxEntry(id: string): Promise<void> {
+export async function retryOutboxEntry(id: string, now: number = Date.now()): Promise<void> {
   const entry = (await storage.getAll()).find((e) => e.id === id);
   if (!entry) return;
-  await storage.put({
-    ...entry,
-    state: 'pending',
+  const base = {
+    state: 'pending' as const,
     error: undefined,
     forceSend: entry.state === 'expired' ? true : entry.forceSend,
-  });
+  };
+  const next: OutboxEntry =
+    entry.kind === 'log_time' && entry.state === 'failed'
+      ? {
+          ...entry,
+          ...base,
+          keyMintedAt: now,
+          payload: { ...entry.payload, idempotencyKey: mintIdempotencyKey() },
+        }
+      : { ...entry, ...base };
+  await storage.put(next);
   await refreshOutbox();
+  requestOutboxDrain();
 }
 
 /** Remove `synced` entries shown for at least {@link SYNCED_DISPLAY_MS}. */
@@ -289,6 +371,19 @@ export async function listOutbox(): Promise<OutboxEntry[]> {
 
 export async function removeOutboxEntries(ids: string[]): Promise<void> {
   for (const id of ids) await storage.remove(id);
+}
+
+/**
+ * Delete every entry queued by anyone other than `userId`, the user the live session
+ * confirmed. Runs on confirmation even offline: a sign-in keeps the outbox so the
+ * same user loses nothing, and this is what keeps a previous user's entries from
+ * outliving someone else's sign-in.
+ */
+export async function discardForeignEntries(userId: string): Promise<void> {
+  const foreign = (await storage.getAll()).filter((e) => !isSameUser(e.userId, userId));
+  if (foreign.length === 0) return;
+  await removeOutboxEntries(foreign.map((e) => e.id));
+  await refreshOutbox();
 }
 
 /**

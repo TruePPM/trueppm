@@ -5,14 +5,18 @@ const { postMock, patchMock } = vi.hoisted(() => ({ postMock: vi.fn(), patchMock
 vi.mock('@/api/client', () => ({ apiClient: { post: postMock, patch: patchMock } }));
 
 import {
+  discardForeignEntries,
   discardOutboxEntry,
   LOG_TIME_TTL_MS,
+  OUTBOX_DRAIN_REQUESTED_EVENT,
   memoryOutboxStorage,
   OUTBOX_ENTRY_ID_PREFIX,
   pruneSynced,
   queueLogTime,
   queueSetStatus,
+  refreshOutbox,
   retryOutboxEntry,
+  setOutboxOwner,
   setOutboxStorage,
   SYNCED_DISPLAY_MS,
   useOutboxStore,
@@ -50,6 +54,7 @@ let store: ReturnType<typeof memoryOutboxStorage>;
 beforeEach(() => {
   store = memoryOutboxStorage();
   setOutboxStorage(store);
+  setOutboxOwner(undefined);
   useOutboxStore.setState({ entries: [] });
   postMock.mockReset();
   patchMock.mockReset();
@@ -111,6 +116,40 @@ describe('outbox storage', () => {
     await queueLogTime('7', logPayload(), T0);
     window.dispatchEvent(new Event(PWA_PURGED_EVENT));
     expect(useOutboxStore.getState().entries).toHaveLength(0);
+  });
+});
+
+describe('outbox owner and drain requests', () => {
+  it('asks for a drain when a write is queued and when one is put back in the queue', async () => {
+    const onRequest = vi.fn();
+    window.addEventListener(OUTBOX_DRAIN_REQUESTED_EVENT, onRequest);
+    try {
+      const e = await queueLogTime('7', logPayload(), T0);
+      expect(onRequest).toHaveBeenCalledTimes(1);
+      await store.put({ ...e, state: 'failed' });
+      await retryOutboxEntry(e.id);
+      expect(onRequest).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener(OUTBOX_DRAIN_REQUESTED_EVENT, onRequest);
+    }
+  });
+
+  it('mirrors only the owner’s entries, and nothing after a purge until an owner is set', async () => {
+    await queueLogTime('7', logPayload(), T0);
+    await queueLogTime('8', logPayload({ idempotencyKey: 'k8' }), T0 + 1);
+    setOutboxOwner('7');
+    await refreshOutbox();
+    expect(useOutboxStore.getState().entries.map((e) => e.userId)).toEqual(['7']);
+    window.dispatchEvent(new Event(PWA_PURGED_EVENT)); // a sign-in keeps the rows
+    await refreshOutbox();
+    expect(useOutboxStore.getState().entries).toHaveLength(0);
+  });
+
+  it('deletes every entry another user queued once a user is confirmed', async () => {
+    const mine = await queueLogTime('7', logPayload(), T0);
+    await queueLogTime('8', logPayload({ idempotencyKey: 'k8' }), T0 + 1);
+    await discardForeignEntries('7');
+    expect([...store.rows.keys()]).toEqual([mine.id]);
   });
 });
 
@@ -187,6 +226,87 @@ describe('drainOutbox', () => {
     await drainOutbox('7', send, () => T0 + LOG_TIME_TTL_MS + 2);
     expect(send).toHaveBeenCalledTimes(1);
     expect(store.rows.get(e.id)?.state).toBe('synced');
+  });
+
+  it('stops at a 401 mid-replay: what went out stays synced, the rest waits for the next session', async () => {
+    const a = await queueLogTime('7', logPayload({ idempotencyKey: 'a' }), T0);
+    const b = await queueLogTime('7', logPayload({ idempotencyKey: 'b' }), T0 + 1);
+    const c = await queueLogTime('7', logPayload({ idempotencyKey: 'c' }), T0 + 2);
+    const send = vi
+      .fn<(e: unknown) => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(httpError(401));
+    const result = await drainOutbox('7', send, now);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ synced: 1, retry: true, attempts: 1 });
+    expect(store.rows.get(a.id)?.state).toBe('synced');
+    expect(store.rows.get(b.id)).toMatchObject({ state: 'pending', attempts: 1 });
+    expect(store.rows.get(c.id)).toMatchObject({ state: 'pending', attempts: 0 });
+  });
+
+  it('a purge mid-drain stops it and never writes the purged rows back', async () => {
+    await queueLogTime('7', logPayload({ idempotencyKey: 'a' }), T0);
+    await queueLogTime('7', logPayload({ idempotencyKey: 'b' }), T0 + 1);
+    const send = vi.fn(() => {
+      // Sign-out lands while the first request is in flight.
+      store.rows.clear();
+      window.dispatchEvent(new Event(PWA_PURGED_EVENT));
+      return Promise.resolve();
+    });
+    await drainOutbox('7', send, now);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(store.rows.size).toBe(0);
+  });
+
+  it('re-checks the live user before each send and stops once the session is someone else’s', async () => {
+    const a = await queueLogTime('7', logPayload({ idempotencyKey: 'a' }), T0);
+    const b = await queueLogTime('7', logPayload({ idempotencyKey: 'b' }), T0 + 1);
+    let live = '7';
+    const send = vi.fn(() => {
+      live = '8'; // a sibling tab signed in as someone else; the refresh swapped the session
+      return Promise.resolve();
+    });
+    await drainOutbox('7', send, now, () => live);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(store.rows.get(a.id)?.state).toBe('synced');
+    expect(store.rows.get(b.id)?.state).toBe('pending');
+  });
+
+  it('holds the trueppm-pwa-outbox Web Lock for the drain where the browser has one', async () => {
+    const request = vi.fn((_name: string, cb: () => Promise<void>) => cb());
+    Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+    try {
+      await queueLogTime('7', logPayload(), T0);
+      const result = await drainOutbox('7', () => Promise.resolve(), now);
+      expect(request).toHaveBeenCalledWith('trueppm-pwa-outbox', expect.any(Function));
+      expect(result).toMatchObject({ synced: 1, retry: false });
+    } finally {
+      Reflect.deleteProperty(navigator, 'locks');
+    }
+  });
+
+  it('"Try again" on a refused time entry mints a new key and restarts its window', async () => {
+    const e = await queueLogTime('7', logPayload({ idempotencyKey: 'old' }), T0);
+    await drainOutbox('7', () => Promise.reject(httpError(403)), now);
+    expect(store.rows.get(e.id)?.state).toBe('failed');
+
+    // A day later: the old key would replay the cached 403; the new one is fresh.
+    const later = T0 + LOG_TIME_TTL_MS + 10;
+    await retryOutboxEntry(e.id, later);
+    const retried = store.rows.get(e.id);
+    expect(retried?.kind === 'log_time' && retried.payload.idempotencyKey).not.toBe('old');
+    expect(retried).toMatchObject({ state: 'pending', keyMintedAt: later });
+    const send = vi.fn(() => Promise.resolve());
+    await drainOutbox('7', send, () => later + 1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(store.rows.get(e.id)?.state).toBe('synced');
+  });
+
+  it('a transient re-send keeps the key it was queued with', async () => {
+    const e = await queueLogTime('7', logPayload({ idempotencyKey: 'kept' }), T0);
+    await drainOutbox('7', () => Promise.reject(httpError(503)), now);
+    const row = store.rows.get(e.id);
+    expect(row?.kind === 'log_time' && row.payload.idempotencyKey).toBe('kept');
   });
 
   it('backs off 5 s doubling, capped at 5 minutes', () => {

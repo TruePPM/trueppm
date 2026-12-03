@@ -14,6 +14,8 @@ export interface StatusSlotInput {
   demoReadOnly: boolean;
   rateLimitDisabled: boolean;
   sync: SyncStatus;
+  /** Offline changes the server refused, that conflicted, or that expired unsent (ADR-1523 §6). */
+  offlineUnsaved?: number;
 }
 
 type StatusSlotTone = 'quiet' | 'warn';
@@ -26,6 +28,7 @@ export interface StatusSlotModel {
     | 'signing-in'
     | 'demo'
     | 'rate-limit'
+    | 'offline-unsaved'
     | 'sync-error'
     | 'sync-stale'
     | 'syncing'
@@ -46,8 +49,11 @@ interface Candidate {
 
 /**
  * Resolve the one pill the shell shows. Priority is fixed and documented in the
- * shell spec: offline › session › signing-in › demo › rate-limit, then the sync machine's own
- * error/stale/syncing, then a quiet "Synced". Lower-priority active conditions
+ * shell spec: offline › session › signing-in › demo › rate-limit › offline changes not
+ * saved, then the sync machine's own error/stale/syncing, then a quiet "Synced". The
+ * v1 shell's reconnect banner states map here too: "Offline · n changes pending" while
+ * offline, "Syncing n…" while the outbox drains, and the outbox's dead letters as
+ * "n offline changes not saved". Lower-priority active conditions
  * are counted into `more` rather than stacked as banners.
  *
  * Why offline outranks an expired session: an offline client cannot re-auth
@@ -86,6 +92,14 @@ export function resolveStatusSlot(input: StatusSlotInput): StatusSlotModel {
   }
   if (input.rateLimitDisabled) {
     active.push({ kind: 'rate-limit', label: 'Rate limiting off', tone: 'warn' });
+  }
+  const unsaved = input.offlineUnsaved ?? 0;
+  if (unsaved > 0) {
+    active.push({
+      kind: 'offline-unsaved',
+      label: `${unsaved} offline ${unsaved === 1 ? 'change' : 'changes'} not saved`,
+      tone: 'warn',
+    });
   }
   // The sync machine already folds offline into its own `offline` kind; that
   // case is carried by the `offline` candidate above, so only the states that

@@ -11,10 +11,17 @@
  * Concurrency: two tabs draining at once would send a status change twice and
  * turn the second into a false conflict, so the drain holds a Web Lock where the
  * browser has one, and a module-level promise always.
+ *
+ * Identity is re-checked before every send, not once per drain: a sign-in in
+ * another tab shares the refresh cookie, so a refresh mid-drain can swap the
+ * session to another user. A purge (sign-out, sign-in) aborts the drain, and every
+ * row write after a send goes through `updateOutboxEntry`, which never re-creates a
+ * row the purge deleted.
  */
 import axios from 'axios';
 import { apiClient } from '@/api/client';
 import { isSameUser } from '@/lib/userId';
+import { PWA_PURGED_EVENT } from '@/lib/pwa/pwaStore';
 import {
   LOG_TIME_TTL_MS,
   listOutbox,
@@ -34,6 +41,17 @@ export interface DrainResult {
 }
 
 export type OutboxSender = (entry: OutboxEntry) => Promise<void>;
+
+/** The id the live session holds right now, or null when none is confirmed. */
+export type CurrentUserReader = () => string | null;
+
+/** Bumped by every purge; a drain that sees it move stops sending. */
+let purgeGeneration = 0;
+if (typeof window !== 'undefined') {
+  window.addEventListener(PWA_PURGED_EVENT, () => {
+    purgeGeneration += 1;
+  });
+}
 
 /** Send one entry with its replay-safety headers. */
 export const sendOutboxEntry: OutboxSender = async (entry) => {
@@ -75,8 +93,10 @@ async function drainOnce(
   userId: string,
   send: OutboxSender,
   now: () => number,
+  currentUser: CurrentUserReader,
 ): Promise<DrainResult> {
   const result: DrainResult = { synced: 0, retry: false, attempts: 0 };
+  const generation = purgeGeneration;
   const all = await listOutbox();
   const foreign = all.filter((e) => !isSameUser(e.userId, userId));
   if (foreign.length > 0) await removeOutboxEntries(foreign.map((e) => e.id));
@@ -86,16 +106,23 @@ async function drainOnce(
     // `syncing` left behind by a closed tab is resent: both kinds are replay-safe.
     if (entry.state !== 'pending' && entry.state !== 'syncing') continue;
 
+    // Stop, without writing anything, once the session is no longer the one this
+    // drain started for: purged (signed out or in), or now another user's.
+    if (purgeGeneration !== generation) break;
+    const live = currentUser();
+    if (live === null || !isSameUser(live, userId)) break;
+
     if (
       entry.kind === 'log_time' &&
       !entry.forceSend &&
-      now() - entry.createdAt > LOG_TIME_TTL_MS
+      now() - (entry.keyMintedAt ?? entry.createdAt) > LOG_TIME_TTL_MS
     ) {
       await updateOutboxEntry({ ...entry, state: 'expired' });
       continue;
     }
 
-    await updateOutboxEntry({ ...entry, state: 'syncing' });
+    // Gone since the snapshot (discarded, purged): never send it.
+    if (!(await updateOutboxEntry({ ...entry, state: 'syncing' }))) continue;
     await refreshOutbox();
     try {
       await send(entry);
@@ -125,12 +152,14 @@ let inFlight: Promise<DrainResult> | null = null;
 
 /**
  * Send every queued entry that belongs to `userId`. Never throws; concurrent
- * calls share one drain.
+ * calls share one drain. `currentUser` is read before each send (default: the
+ * drain's own user, for callers with no live session to consult).
  */
 export function drainOutbox(
   userId: string,
   send: OutboxSender = sendOutboxEntry,
   now: () => number = Date.now,
+  currentUser: CurrentUserReader = () => userId,
 ): Promise<DrainResult> {
   if (inFlight) return inFlight;
   const run = async (): Promise<DrainResult> => {
@@ -140,12 +169,12 @@ export function drainOutbox(
         // `request` is typed `Promise<any>`; carry the result out through the closure.
         let locked: DrainResult | null = null;
         await locks.request('trueppm-pwa-outbox', async () => {
-          locked = await drainOnce(userId, send, now);
+          locked = await drainOnce(userId, send, now, currentUser);
         });
         if (locked) return locked;
         return { synced: 0, retry: true, attempts: 0 };
       }
-      return await drainOnce(userId, send, now);
+      return await drainOnce(userId, send, now, currentUser);
     } catch {
       return { synced: 0, retry: true, attempts: 0 };
     }
