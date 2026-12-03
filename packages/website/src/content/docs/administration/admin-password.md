@@ -195,11 +195,28 @@ The `create_admin` command is intentionally a no-op when a superuser already exi
 
 ### docker compose
 
+On the development stack (`docker-compose.yml`):
+
 ```bash
 docker compose exec api python manage.py changepassword admin
 ```
 
+On a production install (`docker-compose.prod.yml`), name the file; a bare
+`docker compose` reads the development file and finds no running stack:
+
+```bash
+docker compose -f docker-compose.prod.yml exec api python manage.py changepassword admin
+```
+
 You'll be prompted for the new password twice, interactively.
+
+:::note[Ships in 0.5]
+From 0.5, the development `api` container records its generated `JWT_SIGNING_KEY` in
+`/tmp/trueppm_jwt_signing_key`, and `manage.py` reads it, so the command above works
+in an `exec` shell. If it fails with `TRUEPPM_REQUIRE_JWT_SIGNING_KEY=1 but
+JWT_SIGNING_KEY is unset`, the `api` container has not finished starting (or was
+started with an overridden `command`).
+:::
 
 ### Kubernetes
 
@@ -212,6 +229,7 @@ kubectl exec -it <api-pod> -- python manage.py changepassword admin
 If you need to rotate non-interactively (e.g. from a CI job or rotation script):
 
 ```bash
+# Production: docker compose -f docker-compose.prod.yml exec -T api ...
 docker compose exec -T api python manage.py shell <<'EOF'
 from django.contrib.auth import get_user_model
 User = get_user_model()
@@ -272,6 +290,9 @@ superuser account, with no password, which the 0.5 set-password link will not re
 docker compose exec api python manage.py changepassword <username>
 ```
 
+On a production install, add `-f docker-compose.prod.yml` after `docker compose` in this
+and every other `docker compose` command in this section.
+
 `changepassword` only sets the new password. Unlike the self-service reset, it
 does not sign the account out: existing sessions, access tokens, personal tokens,
 share links and webhooks stay live. Always follow it with:
@@ -303,6 +324,9 @@ If you have lost the admin password and SMTP is not configured (common in self-h
 ```bash
 docker compose exec api python manage.py changepassword admin
 ```
+
+On a production install, use `docker compose -f docker-compose.prod.yml exec api ...`
+for this and the command below.
 
 If you cannot recall the username, list superusers:
 

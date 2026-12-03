@@ -66,3 +66,35 @@ def test_jwt_key_required_flag_with_key_or_without_flag_passes() -> None:
         env={"TRUEPPM_REQUIRE_JWT_SIGNING_KEY": "1", "JWT_SIGNING_KEY": "k"}
     )
     _assert_jwt_signing_key_set(env={})
+
+
+def test_jwt_key_loaded_from_key_file_for_exec_shells(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """`compose exec` never sees the command's exports; the key file stands in."""
+    from trueppm_api.settings.dev import _assert_jwt_signing_key_set
+
+    key_file = tmp_path / "jwt"
+    key_file.write_text("generated-key\n")
+    env = {
+        "TRUEPPM_REQUIRE_JWT_SIGNING_KEY": "1",
+        "TRUEPPM_JWT_SIGNING_KEY_FILE": str(key_file),
+    }
+    _assert_jwt_signing_key_set(env=env)
+    assert env["JWT_SIGNING_KEY"] == "generated-key"
+
+
+def test_jwt_key_file_missing_or_empty_still_raises(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """A missing or empty key file must not satisfy the guard (fail closed)."""
+    from django.core.exceptions import ImproperlyConfigured
+
+    from trueppm_api.settings.dev import _assert_jwt_signing_key_set
+
+    empty = tmp_path / "empty"
+    empty.write_text("\n")
+    for path in (tmp_path / "absent", empty):
+        env = {
+            "TRUEPPM_REQUIRE_JWT_SIGNING_KEY": "1",
+            "TRUEPPM_JWT_SIGNING_KEY_FILE": str(path),
+        }
+        with pytest.raises(ImproperlyConfigured, match="TRUEPPM_JWT_SIGNING_KEY_FILE"):
+            _assert_jwt_signing_key_set(env=env)
+        assert "JWT_SIGNING_KEY" not in env

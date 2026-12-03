@@ -81,6 +81,9 @@ services; `docker compose down -v` will discard it. Today the key is fixed in th
 compose file.
 A `docker compose exec api` shell will inherit the image's default `SECRET_KEY`,
 not the generated one, so run `. /secrets/env` first for anything that signs.
+The generated JWT signing key is the exception: the development stack records it in
+`/tmp/trueppm_jwt_signing_key` (read through `TRUEPPM_JWT_SIGNING_KEY_FILE`), so an exec
+shell picks it up automatically and needs no sourcing for it.
 :::
 
 **Not for shared or production use, even a small team.** This stack hardcodes

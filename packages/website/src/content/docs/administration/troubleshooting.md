@@ -8,6 +8,11 @@ Find your symptom, work the causes in the order listed — they are ordered by h
 often they are the answer, not by how interesting they are — and confirm the fix
 with the check at the end of each section.
 
+The Docker Compose commands on this page address the development stack. On a
+production install (`docker-compose.prod.yml`), add `-f docker-compose.prod.yml`
+after `docker compose`; a bare `docker compose` reads the development file and finds
+no running stack.
+
 Two commands are worth running before anything else, because roughly half of all
 incidents are answered by them.
 
@@ -584,6 +589,7 @@ kubectl logs -n <ns> <api-pod> -c migrate
 kubectl logs -n <ns> <api-pod> -c bootstrap
 
 # What does the database think is applied?
+# (Compose: on a production install add -f docker-compose.prod.yml after `docker compose`)
 kubectl exec -n <ns> deploy/<release>-trueppm-api -c api -- \
   python manage.py showmigrations --plan | grep -c '^\[X\]'
 docker compose exec api python manage.py showmigrations | grep -v '\[X\]'
@@ -818,7 +824,7 @@ curl -sI https://trueppm.example.com/static/admin/css/base.css | head -3
 # 200 + text/html  → cause 2 (routed to the SPA fallback)
 ```
 
-If the directory is empty, populate it:
+If the directory is empty, populate it. On a production Compose install (`docker-compose.prod.yml`), add `-f docker-compose.prod.yml` after `docker compose`; a bare `docker compose` reads the development file and finds no running stack:
 
 ```bash
 docker compose exec api python manage.py collectstatic --noinput
