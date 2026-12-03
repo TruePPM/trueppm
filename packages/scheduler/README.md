@@ -1013,8 +1013,8 @@ release it is scheduled for:
   earlier equivalent midnight read from its completed predecessors, so a change
   to completed work can move those successors, in the same direction as
   the change (a later finish or a longer lag never moves them earlier); pass the
-  previous run's `milestone_link_on` back as `live_link_on` and it cannot
-  ([#5089](https://gitlab.com/trueppm/trueppm/-/issues/5089)); closing a milestone ahead of an open predecessor still moves
+  previous run's `milestone_link_on` back as `live_link_on` and it cannot;
+  closing a milestone ahead of an open predecessor still moves
   its lagged successors when no `live_link_on` is handed back
   ([#4740](https://gitlab.com/trueppm/trueppm/-/issues/4740)), and which calendar anchors and snaps an FF/SF link across
   different calendars is still undecided
