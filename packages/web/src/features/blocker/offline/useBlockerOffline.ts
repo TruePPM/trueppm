@@ -15,6 +15,7 @@ import axios from 'axios';
 import { apiClient } from '@/api/client';
 import { authForSend, OutboxIdentityError, noteSendUnauthorized } from '@/lib/pwa/outboxReplay';
 import { resolveOutboxUserId } from '@/lib/pwa/outbox';
+import { toast } from '@/components/Toast/toast';
 import { handleSyncConflict } from '@/api/conflict';
 import type { Task } from '@/types';
 import { useBlockerOutboxStore } from './blockerOutboxStore';
@@ -92,8 +93,22 @@ export async function flushBlockerOutbox(client: QueryClient): Promise<void> {
   // is touched and the next reconnect tries again.
   const live = liveUserId(client);
   if (live === null) return;
+  let unowned = 0;
   for (const op of ops) {
-    if (op.userId !== live) await store.remove(op.taskId);
+    if (op.userId !== live) {
+      // A write with no owner stamp (queued before the field existed, or on a cold
+      // offline launch) cannot be proven to be the live user's, so it is dropped,
+      // never adopted — but the user is told rather than losing it silently.
+      if (!op.userId) unowned += 1;
+      await store.remove(op.taskId);
+    }
+  }
+  if (unowned > 0) {
+    toast.error(
+      unowned === 1
+        ? "1 offline blocker change couldn't be saved — please make it again."
+        : `${unowned} offline blocker changes couldn't be saved — please make them again.`,
+    );
   }
   ops = ops.filter((op) => op.userId === live);
   if (ops.length === 0) return;
@@ -144,16 +159,34 @@ export async function flushBlockerOutbox(client: QueryClient): Promise<void> {
  */
 export function useBlockerOffline(): void {
   useEffect(() => {
+    const isOnline = () => typeof navigator === 'undefined' || navigator.onLine;
+    let hydrated = false;
+    let flushedFor: string | null = null;
+    // The flush needs a confirmed user, and on a fresh load `/auth/me/` is still in
+    // flight when hydrate settles. So flush once hydrated AND once per newly
+    // confirmed user, whichever comes last; otherwise the writes wait for an
+    // `online` event that may never come.
+    const flushIfReady = () => {
+      const user = liveUserId(queryClient);
+      if (!hydrated || !user || user === flushedFor || !isOnline()) return;
+      flushedFor = user;
+      void flushBlockerOutbox(queryClient);
+    };
     void useBlockerOutboxStore
       .getState()
       .hydrate()
       .then(() => {
-        if (typeof navigator === 'undefined' || navigator.onLine) {
-          void flushBlockerOutbox(queryClient);
-        }
+        hydrated = true;
+        flushIfReady();
       });
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.query.queryKey[0] === 'current-user') flushIfReady();
+    });
     const onOnline = () => void flushBlockerOutbox(queryClient);
     window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('online', onOnline);
+    };
   }, []);
 }

@@ -168,6 +168,17 @@ function httpStatus(error: unknown): number | undefined {
   return axios.isAxiosError(error) ? error.response?.status : undefined;
 }
 
+/**
+ * True when a failed offline-queue send should keep the op and stop the flush: the
+ * identity could not be confirmed (or is someone else's), the request got no
+ * response, or the server answered 401, 429 or 5xx. A definite other 4xx is the
+ * server refusing the change, which is terminal.
+ */
+export function isTransientSendFailure(error: unknown): boolean {
+  if (error instanceof OutboxIdentityError) return true;
+  return axios.isAxiosError(error) && isTransient(httpStatus(error));
+}
+
 function isTransient(status: number | undefined): boolean {
   return status === undefined || status === 401 || status === 429 || status >= 500;
 }

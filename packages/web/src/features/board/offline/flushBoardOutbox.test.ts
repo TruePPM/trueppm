@@ -239,4 +239,97 @@ describe('flushBoardOutbox', () => {
     expect(toastMock.error).not.toHaveBeenCalled();
     expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeDefined();
   });
+  const queued = () =>
+    useBoardOutboxStore.setState({
+      opsByTask: {
+        t1: {
+          taskId: 't1',
+          projectId: PID,
+          status: 'REVIEW',
+          baseServerVersion: 1,
+          queuedAt: 1,
+          userId: '1',
+        },
+      },
+    });
+  const axiosErr = (status?: number) =>
+    Object.assign(new Error(String(status ?? 'network')), {
+      isAxiosError: true,
+      ...(status ? { response: { status } } : {}),
+    });
+
+  it('keeps the move when confirming identity fails with a network error', async () => {
+    authMock.mockRejectedValue(axiosErr());
+    queued();
+    const { qc } = makeClient([serverTask('t1', 1)]);
+    await flushBoardOutbox(qc, PID);
+    expect(patchMock).not.toHaveBeenCalled();
+    expect(toastMock.error).not.toHaveBeenCalled();
+    expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeDefined();
+  });
+
+  it('keeps the move when confirming identity or the PATCH answers 5xx', async () => {
+    authMock.mockRejectedValue(axiosErr(503));
+    queued();
+    const { qc } = makeClient([serverTask('t1', 1)]);
+    await flushBoardOutbox(qc, PID);
+    expect(toastMock.error).not.toHaveBeenCalled();
+    expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeDefined();
+
+    authMock.mockResolvedValue(AUTH);
+    patchMock.mockRejectedValue(axiosErr(500));
+    await flushBoardOutbox(qc, PID);
+    expect(patchMock).toHaveBeenCalledOnce();
+    expect(toastMock.error).not.toHaveBeenCalled();
+    expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeDefined();
+  });
+
+  it.each([403, 422])('drops the move with the toast on a definite %i', async (status) => {
+    patchMock.mockRejectedValue(axiosErr(status));
+    queued();
+    const { qc } = makeClient([serverTask('t1', 1)]);
+    await flushBoardOutbox(qc, PID);
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't move the card — try again.");
+    expect(useBoardOutboxStore.getState().opsByTask['t1']).toBeUndefined();
+  });
+
+  it('tells the user once when ownerless moves are dropped, and stays silent for a foreign user', async () => {
+    useBoardOutboxStore.setState({
+      opsByTask: {
+        a: { taskId: 'a', projectId: PID, status: 'REVIEW', baseServerVersion: 1, queuedAt: 1 },
+        b: { taskId: 'b', projectId: PID, status: 'REVIEW', baseServerVersion: 1, queuedAt: 2 },
+        c: {
+          taskId: 'c',
+          projectId: PID,
+          status: 'REVIEW',
+          baseServerVersion: 1,
+          queuedAt: 3,
+          userId: '2',
+        },
+      },
+    });
+    const { qc } = makeClient([serverTask('a', 1)]);
+    await flushBoardOutbox(qc, PID);
+    expect(toastMock.error).toHaveBeenCalledOnce();
+    expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining('2 offline card moves'));
+    expect(useBoardOutboxStore.getState().opsByTask).toEqual({});
+  });
+
+  it('stays silent when only a foreign users move is dropped', async () => {
+    useBoardOutboxStore.setState({
+      opsByTask: {
+        c: {
+          taskId: 'c',
+          projectId: PID,
+          status: 'REVIEW',
+          baseServerVersion: 1,
+          queuedAt: 3,
+          userId: '2',
+        },
+      },
+    });
+    const { qc } = makeClient([serverTask('c', 1)]);
+    await flushBoardOutbox(qc, PID);
+    expect(toastMock.error).not.toHaveBeenCalled();
+  });
 });

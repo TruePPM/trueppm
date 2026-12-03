@@ -4,7 +4,8 @@ import type { QueuedBlockerOp } from './blockerQueue';
 
 // Standalone hoisted mocks so assertions reference plain vi.fn()s, not object
 // methods (which trip @typescript-eslint/unbound-method).
-const { patchMock, authMock, handleSyncConflictMock } = vi.hoisted(() => ({
+const { patchMock, authMock, handleSyncConflictMock, toastMock } = vi.hoisted(() => ({
+  toastMock: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warm: vi.fn() },
   patchMock: vi.fn(),
   authMock: vi.fn(),
   handleSyncConflictMock: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock('@/lib/pwa/outboxReplay', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/pwa/outboxReplay')>()),
   authForSend: authMock,
 }));
+vi.mock('@/components/Toast/toast', () => ({ toast: toastMock }));
 vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock } }));
 vi.mock('@/api/conflict', () => ({ handleSyncConflict: handleSyncConflictMock }));
 vi.mock('./blockerQueue', async (importOriginal) => ({
@@ -148,5 +150,21 @@ describe('flushBlockerOutbox', () => {
     expect(patchMock).toHaveBeenCalledOnce();
     expect(handleSyncConflictMock).not.toHaveBeenCalled();
     expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined();
+  });
+  it('tells the user once when ownerless writes are dropped, silent for a foreign user', async () => {
+    seed(
+      op({ taskId: 'a', userId: undefined }),
+      op({ taskId: 'b', userId: undefined }),
+      op({ taskId: 'c', userId: '2' }),
+    );
+    await flushBlockerOutbox(client);
+    expect(toastMock.error).toHaveBeenCalledOnce();
+    expect(toastMock.error).toHaveBeenCalledWith(
+      expect.stringContaining('2 offline blocker changes'),
+    );
+    seed(op({ taskId: 'c', userId: '2' }));
+    toastMock.error.mockClear();
+    await flushBlockerOutbox(client);
+    expect(toastMock.error).not.toHaveBeenCalled();
   });
 });

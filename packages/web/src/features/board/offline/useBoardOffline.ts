@@ -11,7 +11,7 @@ import axios from 'axios';
 import { useEffect } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import { authForSend, OutboxIdentityError, noteSendUnauthorized } from '@/lib/pwa/outboxReplay';
+import { authForSend, isTransientSendFailure, noteSendUnauthorized } from '@/lib/pwa/outboxReplay';
 import { resolveOutboxUserId } from '@/lib/pwa/outbox';
 import { toast } from '@/components/Toast/toast';
 import type { Task, TaskLink } from '@/types';
@@ -93,8 +93,22 @@ export async function flushBoardOutbox(queryClient: QueryClient, projectId: stri
   // is touched and the next reconnect tries again.
   const live = liveUserId(queryClient);
   if (live === null) return;
+  let unowned = 0;
   for (const op of ops) {
-    if (op.userId !== live) await store.remove(op.taskId);
+    if (op.userId !== live) {
+      // A move with no owner stamp (queued before the field existed, or on a cold
+      // offline launch) cannot be proven to be the live user's, so it is dropped,
+      // never adopted — but the user is told rather than losing it silently.
+      if (!op.userId) unowned += 1;
+      await store.remove(op.taskId);
+    }
+  }
+  if (unowned > 0) {
+    toast.error(
+      unowned === 1
+        ? "1 offline card move couldn't be saved — please move the card again."
+        : `${unowned} offline card moves couldn't be saved — please move those cards again.`,
+    );
   }
   ops = ops.filter((op) => op.userId === live);
   if (ops.length === 0) return;
@@ -123,11 +137,10 @@ export async function flushBoardOutbox(queryClient: QueryClient, projectId: stri
       await apiClient.patch(`/tasks/${op.taskId}/`, buildStatusPatchBody(op), auth);
       await store.remove(op.taskId);
     } catch (err) {
-      // The session is not the one that queued this move, or its token went stale:
-      // transient. Keep the op and stop; the next reconnect confirms identity first.
-      const stale = axios.isAxiosError(err) && err.response?.status === 401;
-      if (err instanceof OutboxIdentityError || stale) {
-        if (stale) noteSendUnauthorized();
+      // Identity not confirmed, no response, 401/429/5xx: transient. Keep the op
+      // and stop; the next reconnect confirms identity first.
+      if (isTransientSendFailure(err)) {
+        if (axios.isAxiosError(err) && err.response?.status === 401) noteSendUnauthorized();
         break;
       }
       // Terminal replay failure: surface the same message the online path uses and
