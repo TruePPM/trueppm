@@ -70,6 +70,7 @@ ALIASES: dict[str, str] = {
     "PeopleLoadResponse": "PeopleLoad",
     "AgentRow": "Agent",
     "AgentRecentAction": "AgentActionSummary",
+    "WorkspaceInviteBulkRow": "WorkspaceInviteCreateRequest",
 }
 
 # Interfaces with no response schema to compare against, each with the reason.
