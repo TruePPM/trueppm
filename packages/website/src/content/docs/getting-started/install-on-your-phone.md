@@ -68,6 +68,9 @@ While offline, My Work shows **You can still work** with a **Log time · saves o
 button for logging time to one of your saved tasks, and a task with a change waiting to be
 sent shows **Pending**. When the change reaches the server the task shows **Synced** for a
 moment. Time logged from the quick-log button or the command palette is saved the same way.
+**Undo** on a saved time entry deletes it, from the server too if it was already sent; if
+the app cannot tell whether the server received it, Undo says so instead, and you remove
+the entry from your timesheet.
 
 Some offline changes cannot be applied when they are sent, and wait for you under **Offline
 changes that weren't saved** on My Work (the banner counts them while you are online):
@@ -102,8 +105,10 @@ never stores your sign-in token.
 Signing out, and anyone signing in on this device, deletes the saved My Work copy.
 Signing out also deletes any unsent time entries and status changes. Signing back in
 after your session expired keeps them, and they are sent as you; if someone else signs
-in instead, they are deleted before anything is sent, so they are never sent as someone
-else. A copy older than seven days is never shown, and is deleted the next time the app
+in instead, they are deleted before anything is sent. Before sending, the app asks the
+server whose session it holds and sends each change only with a sign-in confirmed to be
+yours, so a change is never sent as someone else, even when another tab signs in as a
+different user. A copy older than seven days is never shown, and is deleted the next time the app
 opens My Work; until then, or until the next sign-out or sign-in, it stays on the device.
 
 The saved boards and unsent board and blocker changes are **not** deleted when you sign

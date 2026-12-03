@@ -226,6 +226,12 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
   Expired, each kept until the user acts. 429 and 5xx back off and stay Pending.
 - **Authority is never cached** (ADR-1465 §4): replay uses the live session, so it waits
   for a successful refresh; an agent or token caller can never replay a human's queue.
+  Each send is bound to the token it carries: the replayer asks `/auth/me/` whose the
+  current token is whenever it is not the one last confirmed, sends with exactly that
+  token, and opts out of the API client's 401 refresh-and-replay, which would otherwise
+  store whatever token the shared refresh cookie mints (after a sign-in in another tab,
+  another user's) and resend the write under it. A 401 is transient: the drain backs off
+  and confirms identity again before the next send.
 - Replay starts on the `online` event and on app start. Background Sync is ADR-1465's
   addition; iOS Safari does not support it, so the page-owned drain is the baseline on
   the platform this epic exists for.
