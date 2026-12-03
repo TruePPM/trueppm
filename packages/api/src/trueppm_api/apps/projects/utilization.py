@@ -35,11 +35,11 @@ from __future__ import annotations
 import dataclasses
 import datetime
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from decimal import Decimal
 from typing import Any, cast
 
-from django.db.models import DateField, Exists, OuterRef, Prefetch
+from django.db.models import DateField, Exists, OuterRef, Prefetch, Q
 from django.db.models.functions import Coalesce
 
 # weekday() returns 0=Mon, 1=Tue, …, 6=Sun.
@@ -941,7 +941,10 @@ PEOPLE_LOAD_CELL_REASON_CHOICES = [PEOPLE_LOAD_NO_CAPACITY]
 
 
 def _project_engine_rows(
-    project_ids: Sequence[Any], window_start: datetime.date, window_end: datetime.date
+    project_ids: Sequence[Any],
+    window_start: datetime.date,
+    window_end: datetime.date,
+    span_overrides: Mapping[str, tuple[datetime.date, datetime.date]] | None = None,
 ) -> dict[str, dict[str, dict[str, Any]]]:
     """Run the daily engine over many projects in a constant number of queries.
 
@@ -952,8 +955,16 @@ def _project_engine_rows(
     ``.active()`` assignment filter and same per-assignment fold as
     :func:`_compute_utilization_internal`, so a person on one project reads the same
     hours here as on that project's own ``/utilization/``.
+
+    ``span_overrides`` (``{task_id: (start, finish)}``) replaces those tasks' spans
+    with proposed ones before the fold, so a what-if (ADR-1485 D2) reads the load
+    the move would produce through this same engine. An overridden task is read
+    whatever its stored dates, since a move can bring an unscheduled or
+    out-of-window task into the window; nothing is written.
     """
     from trueppm_api.apps.projects.models import Project, Task
+
+    overrides = dict(span_overrides or {})
     from trueppm_api.apps.resources.models import TaskResource
 
     projects = {
@@ -963,10 +974,15 @@ def _project_engine_rows(
         .prefetch_related("calendar__exceptions")
     }
     calendars = {pid: _resolve_project_calendar(p.calendar) for pid, p in projects.items()}
+    in_window = Q(
+        early_start__isnull=False, _span_start__lte=window_end, early_finish__gte=window_start
+    )
+    if overrides:
+        in_window |= Q(pk__in=list(overrides))
     tasks = (
-        Task.objects.filter(project_id__in=project_ids, is_deleted=False, early_start__isnull=False)
+        Task.objects.filter(project_id__in=project_ids, is_deleted=False)
         .annotate(_span_start=Coalesce("scheduled_start", "early_start", output_field=DateField()))
-        .filter(_span_start__lte=window_end, early_finish__gte=window_start)
+        .filter(in_window)
         .prefetch_related(
             Prefetch(
                 "assignments", queryset=TaskResource.objects.active().select_related("resource")
@@ -981,9 +997,15 @@ def _project_engine_rows(
         if project is None:
             continue
         proj_mask, proj_exceptions, proj_cal_id = calendars[pid]
-        # ``early_finish`` is non-null here: the window filter above compared it.
-        task_end = min(cast("datetime.date", task.early_finish), window_end)
-        task_start = max(task._span_start, window_start)
+        span = overrides.get(str(task.pk))
+        if span is not None:
+            if span[0] > window_end or span[1] < window_start:
+                continue
+            task_start, task_end = max(span[0], window_start), min(span[1], window_end)
+        else:
+            # ``early_finish`` is non-null here: the window filter above compared it.
+            task_end = min(cast("datetime.date", task.early_finish), window_end)
+            task_start = max(task._span_start, window_start)
         for assignment in task.assignments.all():
             _accumulate_assignment(
                 rows[pid],
@@ -1003,8 +1025,17 @@ def compute_people_load(
     project_ids: Sequence[Any],
     weeks_start: datetime.date,
     num_weeks: int,
+    *,
+    span_overrides: Mapping[str, tuple[datetime.date, datetime.date]] | None = None,
+    resource_ids: Collection[str] | None = None,
 ) -> dict[str, Any]:
     """One person's weekly load summed across *project_ids* (#4777).
+
+    ``span_overrides`` and ``resource_ids`` serve the schedule what-if (ADR-1485
+    D2): the first applies proposed task spans (see :func:`_project_engine_rows`),
+    the second limits the people returned to the moved tasks' resources, so the
+    what-if cannot be used as a general load oracle. Both default to "as stored,
+    everyone", which is what ``/me/people-load/`` reads.
 
     The cross-project owner ADR-1314 left open. ``project_ids`` is the caller's
     scope, already narrowed by the view to the projects the viewer has a role in;
@@ -1050,7 +1081,7 @@ def compute_people_load(
     if not ids:
         return {**base, "people": [], "over_allocated_count": 0, "reason": PEOPLE_LOAD_NO_PROJECTS}
 
-    rows_by_project = _project_engine_rows(ids, weeks_start, window_end)
+    rows_by_project = _project_engine_rows(ids, weeks_start, window_end, span_overrides)
 
     # Booked unit-days per person per day, and the projects that booked them.
     # Shaped like an engine row's ``_days`` (``{iso: {"hours": n}}``) so the weekly
@@ -1076,6 +1107,8 @@ def compute_people_load(
         .values_list("resource_id", flat=True)
     )
     people_ids = {str(r) for r in roster_ids} | set(unit_days)
+    if resource_ids is not None:
+        people_ids &= {str(r) for r in resource_ids}
     resources = (
         Resource.objects.filter(pk__in=people_ids, is_deleted=False)
         .select_related("calendar")

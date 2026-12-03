@@ -386,6 +386,20 @@ class TruePPMClient:
                 cannot read, 5xx, etc.).
         """
         response = await self._client.get(path, params=dict(params) if params else None)
+        return self._decode(path, response)
+
+    async def post_read(self, path: str, body: Mapping[str, Any]) -> Any:
+        """Issue a ``POST`` to a read-only endpoint whose input does not fit a query string.
+
+        Only for endpoints that write nothing and accept an ``mcp:read`` token on
+        POST (the schedule what-if, ADR-1485 D2). The API enforces both: a write
+        endpoint refuses a read token's POST. Errors map as for :meth:`get`.
+        """
+        response = await self._client.post(path, json=dict(body))
+        return self._decode(path, response)
+
+    def _decode(self, path: str, response: httpx.Response) -> Any:
+        """Map an error status to the client's exceptions, else decode the JSON body."""
         if response.status_code == httpx.codes.UNAUTHORIZED:
             # No token material in the message — only the fact of rejection, plus
             # whatever reason the API chose to disclose.

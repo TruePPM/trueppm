@@ -2411,6 +2411,12 @@ class TokenReadOnlyMethods(BasePermission):
             return True
         if request.method in SAFE_METHODS:
             return True
+        # A read whose input does not fit a query string (the schedule what-if's move
+        # list, ADR-1485 D2) is a POST that writes nothing. The view opts in by name, so
+        # no write action of a mixed viewset can inherit it; the opt-in is the view's
+        # promise, and that view's tests assert it writes no row and no outbox entry.
+        if request.method == "POST" and getattr(view, "token_read_only_post", False) is True:
+            return True
         # "I minted a read-only token and pointed my write script at it" is the most
         # likely first-hour integration mistake, and a bare 403 is the least
         # diagnosable answer to it (#2878). capability_scope is disclosable: it
