@@ -128,8 +128,8 @@ test.describe('Program Overview rollup empty state (#4506)', () => {
   }) => {
     await setup(page, {}, { critical_project: null, next_milestone: null });
     const status = page.getByRole('status');
-    await expect(status.getByText('No project has planned work yet')).toBeVisible();
-    await expect(status.getByText('None due')).toBeVisible();
+    await expect(status.getByText('No health band yet on your projects')).toBeVisible();
+    await expect(status.getByText('None due on your projects')).toBeVisible();
   });
 
   test('KPIs enabled: renders the KPI strip and no Enterprise pitch', async ({ page }) => {

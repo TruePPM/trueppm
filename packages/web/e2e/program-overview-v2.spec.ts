@@ -76,7 +76,7 @@ const ROWS = [
     p80_delta_vs_commitment_days: -3,
     p80_delta_vs_commitment_reason: null,
   }),
-  row(C, 'Identity Consolidation'),
+  row(C, 'Identity Consolidation', { at_risk_count: null }),
 ];
 
 function rollup(projects: unknown[], withoutIds: string[], budget?: unknown) {
@@ -182,7 +182,12 @@ test.describe('shell v2 program overview', () => {
     await expect(rows.nth(0)).toContainText('Vendor slipped two weeks');
     await expect(rows.nth(0)).toContainText('+8d past commitment');
     await expect(rows.nth(0).getByTestId('program-row-at-risk')).toHaveText('3 at risk');
-    await expect(rows.nth(1).getByTestId('program-row-at-risk')).toHaveText('0 at risk');
+    // Zero hides the chip (same rule as the program Projects list); null is "not
+    // available", never a stated zero.
+    await expect(rows.nth(1).getByTestId('program-row-at-risk')).toHaveCount(0);
+    await expect(rows.nth(1)).not.toContainText('at risk');
+    await expect(rows.nth(2).getByTestId('program-row-at-risk')).toHaveCount(0);
+    await expect(rows.nth(2).getByRole('img', { name: 'At-risk count not available' })).toBeVisible();
     await expect(rows.nth(1)).toContainText('3d ahead of commitment');
     await expect(rows.nth(2)).toContainText('No status update posted yet.');
     await expect(page.getByTestId('program-row-band')).toHaveCount(2);

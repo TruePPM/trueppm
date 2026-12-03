@@ -348,19 +348,44 @@ function ProjectRow({
       ) : (
         <span className="text-xs text-p1-text-3">No commitment</span>
       )}
-      <span
-        className="text-xs tabular-nums text-p1-text-2"
-        data-testid="program-row-at-risk"
-        title="Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late."
-      >
-        {row.at_risk_count ?? 0} at risk
-      </span>
+      <AtRiskCell count={row.at_risk_count} />
       {row.lead_name ? (
         <Avatar name={row.lead_name} />
       ) : (
         <span className="text-xs text-p1-text-3">No lead</span>
       )}
     </li>
+  );
+}
+
+/**
+ * The per-row at-risk count. Zero renders an empty cell, the same rule as the program
+ * Projects list chip; a null count means the caller is not a member of that project, so
+ * it is never stated as "0 at risk". The cell is always present so the 6-column grid
+ * keeps its tracks.
+ */
+export function AtRiskCell({ count }: Readonly<{ count: number | null | undefined }>) {
+  if (count == null) {
+    return (
+      <span
+        className="text-xs text-p1-text-3"
+        data-testid="program-row-at-risk-unavailable"
+        role="img"
+        aria-label="At-risk count not available"
+      >
+        —
+      </span>
+    );
+  }
+  if (count === 0) return <span data-testid="program-row-at-risk-none" aria-hidden="true" />;
+  return (
+    <span
+      className="text-xs tabular-nums text-p1-text-2"
+      data-testid="program-row-at-risk"
+      title="Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late."
+    >
+      {count} at risk
+    </span>
   );
 }
 

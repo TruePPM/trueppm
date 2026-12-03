@@ -53,6 +53,85 @@ const TASKS = [
   },
 ];
 
+const PROGRAM_ROLLUP = {
+  aggregation_policy: 'worst',
+  policy_available: true,
+  project_count: 2,
+  program_health: 'on_track',
+  kpis: {},
+  critical_project: { id: PROJECT_ID, name: 'Migration Tooling', health: 'on_track' },
+  next_milestone: null,
+  as_of: '2026-07-27T09:12:00Z',
+  definitions: {},
+  projects: [],
+  forecast: {
+    available: false,
+    unit: 'date',
+    value: null,
+    as_of: null,
+    driver_project_id: null,
+    projects_without_forecast: 0,
+    projects_without_forecast_ids: [],
+    reason: 'no_projects',
+  },
+};
+
+const PROGRAM = {
+  id: PROGRAM_ID,
+  server_version: 1,
+  name: 'Atlas Platform Launch',
+  description: '',
+  code: 'ATL',
+  methodology: 'HYBRID',
+  health: 'AUTO',
+  visibility: 'WORKSPACE',
+  created_by: 'e2e-user',
+  created_at: '2026-05-18T00:00:00Z',
+  updated_at: '2026-05-18T00:00:00Z',
+  my_role: 400,
+  my_role_label: 'Program Admin',
+  project_count: 2,
+  member_count: 1,
+};
+
+const ACTIVE_SPRINT = {
+  id: 'sp-active',
+  server_version: 1,
+  short_id: 'A1',
+  short_id_display: 'SP-A1',
+  name: 'Sprint Alpha',
+  goal: 'In progress',
+  notes: '',
+  start_date: '2026-11-25',
+  finish_date: '2026-12-09',
+  state: 'ACTIVE',
+  target_milestone: null,
+  target_milestone_detail: null,
+  committed_points: 12,
+  committed_task_count: 2,
+  completed_points: 4,
+  completed_task_count: 1,
+  completion_ratio_points: 0.33,
+  completion_ratio_tasks: 0.5,
+  activated_at: '2026-11-25T00:00:00Z',
+  closed_at: null,
+  created_at: '2026-11-25T00:00:00Z',
+  updated_at: '2026-11-25T00:00:00Z',
+};
+
+const SIBLING_PROJECT = {
+  id: SIBLING_ID,
+  server_version: 1,
+  name: 'Platform Core',
+  description: '',
+  start_date: '2026-03-01',
+  calendar: null,
+  estimation_mode: 'open',
+  agile_features: true,
+  methodology: 'AGILE',
+  program_detail: { id: PROGRAM_ID, name: 'Atlas Platform Launch', sample_days_stale: null },
+};
+
 const OVERVIEW = {
   schedule_health: 'on_track',
   spi: 1.0,
@@ -147,8 +226,10 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
 
     const card = page.getByRole('region', { name: 'Added time vs computed finish', exact: true });
     await expect(card).toBeVisible({ timeout: 10_000 });
-    // The number itself, via the spoken twin the card renders for a signed count.
-    await expect(card).toContainText(/4/);
+    // The signed figure itself: -4 days is rendered with the real minus sign (U+2212),
+    // so a wrong sign or magnitude fails here, unlike a bare /4/ that any date satisfies.
+    await expect(card).toContainText(/−4d/);
+    await expect(card).not.toContainText(/\+4d/);
     await expect(card).toContainText('P80');
     // No empty state on the first screen.
     await expect(page.getByText('No KPIs enabled')).toHaveCount(0);
@@ -179,5 +260,87 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
       'href',
       `/projects/${SIBLING_ID}/sprints`,
     );
+  });
+
+  test('no empty state at the Program Overview, the demo bar\'s second stop, or Platform Core sprints', async ({
+    page,
+  }) => {
+    await setup(page);
+    await json(page, `**/api/v1/programs/${PROGRAM_ID}/`, PROGRAM);
+    await json(page, `**/api/v1/programs/${PROGRAM_ID}/rollup/`, PROGRAM_ROLLUP);
+    await json(page, '**/api/v1/edition/', { edition: 'community' });
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/`, SIBLING_PROJECT);
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/presence/`, []);
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/sprints/`, {
+      count: 1,
+      next: null,
+      previous: null,
+      results: [ACTIVE_SPRINT],
+    });
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/velocity/`, {
+      sprints: [],
+      rolling_avg_points: null,
+      rolling_stdev_points: null,
+      forecast_range_low: null,
+      forecast_range_high: null,
+      rolling_avg_tasks: null,
+      rolling_stdev_tasks: null,
+    });
+    await page.route(/\/api\/v1\/sprints\/[^/]+\/burndown\//, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }),
+      }),
+    );
+    await page.addInitScript(() => window.localStorage.setItem('tppm.demo.tips', 'step2'));
+
+    // Click 1: the Program Overview. The Dashboard carries no link to it, so this is a
+    // direct navigation, NOT a click; reaching it through the switcher is not covered.
+    await page.goto(`/programs/${PROGRAM_ID}`);
+    await expect(page.getByRole('heading', { name: 'Atlas Platform Launch' }).first()).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.getByText('No KPIs enabled')).toHaveCount(0);
+    await expect(page.getByText('No KPIs are enabled for this rollup.')).toHaveCount(1);
+  });
+
+  test('the demo bar\'s Platform Core sprints link lands on a populated sprint view', async ({
+    page,
+  }) => {
+    await setup(page);
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/`, SIBLING_PROJECT);
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/presence/`, []);
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/sprints/`, {
+      count: 1,
+      next: null,
+      previous: null,
+      results: [ACTIVE_SPRINT],
+    });
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/velocity/`, {
+      sprints: [],
+      rolling_avg_points: null,
+      rolling_stdev_points: null,
+      forecast_range_low: null,
+      forecast_range_high: null,
+      rolling_avg_tasks: null,
+      rolling_stdev_tasks: null,
+    });
+    await page.route(/\/api\/v1\/sprints\/[^/]+\/burndown\//, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }),
+      }),
+    );
+    await page.addInitScript(() => window.localStorage.setItem('tppm.demo.tips', 'step2'));
+    await page.goto(`/projects/${PROJECT_ID}/overview`);
+    await page.getByTestId('demo-tips-sprints').click();
+    await page.waitForURL(new RegExp(`/projects/${SIBLING_ID}/sprints`));
+    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.getByText('No KPIs enabled')).toHaveCount(0);
+    await expect(page.getByText(/No (active )?sprints?/i)).toHaveCount(0);
   });
 });

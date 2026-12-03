@@ -706,7 +706,7 @@ function ComputedFacts({ rollup }: { rollup: ProgramRollup }) {
                 </span>
               </>
             ) : (
-              <span className="text-neutral-text-secondary">No project has planned work yet</span>
+              <span className="text-neutral-text-secondary">No health band yet on your projects</span>
             )}
           </dd>
         </>
@@ -729,7 +729,7 @@ function ComputedFacts({ rollup }: { rollup: ProgramRollup }) {
                 </Link>
               </>
             ) : (
-              <span className="text-neutral-text-secondary">None due</span>
+              <span className="text-neutral-text-secondary">None due on your projects</span>
             )}
           </dd>
         </>

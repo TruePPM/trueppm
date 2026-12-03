@@ -153,7 +153,7 @@ describe('ProgramOverviewPage (#713)', () => {
     renderPage();
     const status = await screen.findByRole('status');
     const facts = within(status).getByText('Lowest health').closest('dl') as HTMLElement;
-    expect(within(facts).getByText('No project has planned work yet')).toBeInTheDocument();
+    expect(within(facts).getByText('No health band yet on your projects')).toBeInTheDocument();
     // next_milestone absent (withheld): no row, no invented value.
     expect(within(facts).queryByText('Next milestone')).not.toBeInTheDocument();
   });
