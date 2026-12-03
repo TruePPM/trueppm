@@ -154,8 +154,8 @@ def test_idempotency_refusals_are_admitted_beside_the_operations_own_errors() ->
     assert body["anyOf"][1] == _IDEMPOTENCY_ERROR_REF
     assert body["anyOf"][0] != _IDEMPOTENCY_ERROR_REF  # the view's own 422 is kept
     # An op with no 400 of its own references the shared component.
-    task_delete = _SCHEMA["paths"]["/api/v1/tasks/{id}/"]["delete"]["responses"]
-    assert task_delete["400"] == {"$ref": "#/components/responses/IdempotencyKeyTooLong"}
+    link_delete = _SCHEMA["paths"]["/api/v1/dependencies/{id}/"]["delete"]["responses"]
+    assert link_delete["400"] == {"$ref": "#/components/responses/IdempotencyKeyTooLong"}
     # The generic validation envelope already admits a string detail/code: not wrapped.
     task_create = _SCHEMA["paths"]["/api/v1/tasks/"]["post"]["responses"]
     assert "anyOf" not in task_create["400"]["content"]["application/json"]["schema"]

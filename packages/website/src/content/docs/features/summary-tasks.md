@@ -196,13 +196,26 @@ A link with a task in another project is checked too, including one still awaiti
 acceptance, because the program schedule follows the same summary rule. An edit,
 including grouping or ungrouping rows, is refused when it would turn a task with a
 Finish-to-Finish or Start-to-Finish link from another project, or a Start-to-Start or
-Start-to-Finish link to one, into a summary. A cycle or a link-type collision that
-only exists across several projects is not checked, and neither is returning
-unfinished tasks to the backlog when a sprint closes or deleting a task. Those
-remaining paths are tracked in
-[#5046](https://gitlab.com/trueppm/trueppm/-/issues/5046). The seed importer does not
-run the type-aware check yet either
-([#5154](https://gitlab.com/trueppm/trueppm/-/issues/5154)).
+Start-to-Finish link to one, into a summary.
+
+Any of these writes will also be refused when it would break only the program's
+schedule: a loop, or two links of different types on one pair of tasks, that runs
+through other projects of the program. Links awaiting acceptance and draft projects
+will count. The message will name only tasks in the project you are editing. A link
+between two tasks of one project will be refused too when it closes a loop through
+another project. A program whose schedule already fails will not be refused.
+
+Deleting a task will be refused in one case. A task that became a parent by gaining a
+subtask gets its own status back when it loses its last one. If that puts it back in
+the schedule, the phase above it becomes a summary, and a Finish-to-Finish link into
+that phase would stop the recalculation. Moving that last subtask elsewhere will be
+refused the same way. Delete will answer `400` with `code: "unschedulable_change"`, and
+a mobile sync upload will report the row as a conflict. Retype or delete the link
+first. Every other delete, and returning unfinished tasks to the backlog when a sprint
+closes, only takes tasks out of the schedule, which cannot break it, so neither is
+checked.
+
+Importing a seed file will refuse a file whose links could not be recalculated.
 
 Restoring a task from the trash will be refused for the same reason. A deleted task
 keeps its old outline position, so if another task now sits above that position and

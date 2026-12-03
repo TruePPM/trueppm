@@ -13,7 +13,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AxiosError, AxiosHeaders } from 'axios';
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 import type { Task } from '@/types';
 import type {
   CyclicDependencyError,
@@ -863,6 +863,20 @@ it('submitting the form while the name is empty is a guarded no-op', async () =>
   await Promise.resolve();
   expect(createMutate).not.toHaveBeenCalled();
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it('shows the server reason when a delete is refused (#5046)', async () => {
+  mockUserRole = 400;
+  const refusal = new AxiosError('Request failed with status code 400', undefined, undefined, undefined, {
+    status: 400,
+    data: { code: 'unschedulable_change', detail: 'The schedule cannot be recalculated.' },
+  } as AxiosResponse);
+  deleteMutate.mockRejectedValueOnce(refusal);
+  renderModal({ task: baseTask() });
+  fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  expect(await screen.findByText('The schedule cannot be recalculated.')).toBeInTheDocument();
+  expect(screen.queryByText(/status code 400/)).not.toBeInTheDocument();
 });
 
 it('shows the generic delete-failure copy when the rejection is not an Error', async () => {

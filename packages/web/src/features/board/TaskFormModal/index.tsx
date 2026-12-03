@@ -46,6 +46,7 @@ import { AssigneesEditor, type AssigneeWorkingRow } from './AssigneesEditor';
 import { PredecessorsEditor, type PredecessorWorkingRow } from './PredecessorsEditor';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { SyncConflictBanner } from './SyncConflictBanner';
+import { formatDrfErrorSummary } from '@/lib/apiError';
 import { isPhaseTask } from '@/lib/isPhaseTask';
 import { classifyPertTriple, parsePertInput, type PertTripleState } from '@/lib/pertTriple';
 import { StoryPointField } from '@/features/backlog/StoryPointField';
@@ -999,7 +1000,10 @@ export function TaskFormModal({
     } catch (err) {
       setShowDeleteConfirm(false);
       setSubmitError(
-        err instanceof Error ? err.message : 'Couldn’t delete the task.',
+        // The server's reason, not axios's "Request failed with status code 400" (#5046).
+        err instanceof Error
+          ? formatDrfErrorSummary(err, 'Couldn’t delete the task.')
+          : 'Couldn’t delete the task.',
       );
     }
   }

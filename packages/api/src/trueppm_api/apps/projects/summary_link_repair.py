@@ -15,7 +15,7 @@ Only links that make every recalculation raise are retired, judged by the CPM fe
 definition of a summary. The repair writes no ``HistoricalDependency`` row (it matches
 ``Dependency.soft_delete``'s column writes, not its history); a stale offline push
 touching a retired link gets a 409 conflict (``sync/conflict.py``), which is acceptable.
-The structural guard's broader definition and its status-transition hole are #5046.
+A write that would turn such a parent into a summary is refused (#5046).
 """
 
 from __future__ import annotations
@@ -69,8 +69,8 @@ def retire_inbound_summary_links(
     rows before ``build_children_map``), computed per project because WBS paths are
     only unique within one. Only links that make every recalculation raise are retired:
     a link into a parent whose only children are backlog/recurring/epic rows is
-    accepted by the engine today and is left alone (the structural guard's broader
-    definition, and its status-transition hole, are tracked in #5046).
+    accepted by the engine today and is left alone. The write that would turn that
+    parent into a summary is refused instead (#5046).
 
     The retire matches the columns ``Dependency.soft_delete`` writes on the row
     (``server_version`` bumped, ``deleted_version`` and ``deleted_at`` stamped, a fresh

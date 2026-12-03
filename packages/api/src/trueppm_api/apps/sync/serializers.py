@@ -708,13 +708,15 @@ class SyncUploadConflictsSerializer(serializers.Serializer):  # type: ignore[typ
     """The ``conflicts`` envelope of an upload response, keyed by collection name.
 
     Each entry is the REST-parity 409 body plus the row ``id`` — free-form here
-    for the same reason as the applied-row buckets above. Two shapes occur: a
+    for the same reason as the applied-row buckets above. Three shapes occur: a
     lost-update conflict (``conflict_fields`` / ``server_value`` / ``client_value``
     / ``server_version``), and a commitment slip held for acceptance (ADR-1485 D1:
     ``code: commitment_slip_requires_acceptance`` with the slip fields of
     ``StructureRoleConflict``, ``scope_change_id`` / ``batch_id`` / ``sprint_id`` /
     ``sprint_name`` / ``proposed_start`` / ``proposed_finish`` /
-    ``sprint_finish_date`` / ``current_start`` / ``current_finish``).
+    ``sprint_finish_date`` / ``current_start`` / ``current_finish``), and a write or
+    delete the schedule recalculation could not survive (#5046: ``code:
+    unschedulable_change`` / ``detail`` / ``fields``).
     """
 
     tasks = serializers.ListField(
@@ -727,7 +729,10 @@ class SyncUploadConflictsSerializer(serializers.Serializer):  # type: ignore[typ
             "`scope_change_id`, `batch_id`, `sprint_id`, `sprint_name`, "
             "`proposed_start`, `proposed_finish`, `sprint_finish_date`, `current_start` "
             "and `current_finish` (the slip fields of the "
-            "`StructureRoleConflict` schema). Both carry the row `id`."
+            "`StructureRoleConflict` schema); an entry for an updated or deleted row that "
+            "would leave the schedule impossible to recalculate carries `code: "
+            "unschedulable_change`, `detail` and `fields` (empty for a delete). All carry "
+            "the row `id`."
         ),
     )
 

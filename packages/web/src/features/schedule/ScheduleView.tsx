@@ -51,6 +51,7 @@ import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
 import { restoreRefusalMessage } from '@/hooks/restoreRefusal';
+import { formatDrfErrorSummary } from '@/lib/apiError';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
 import { usePausableAutoDismiss } from '@/components/Toast/usePausableAutoDismiss';
@@ -3074,6 +3075,13 @@ export function ScheduleView() {
               label: 'Undo',
               onClick: () => undoBuildModeDelete(taskId),
             },
+          });
+        },
+        // The row is still there, so say why: a delete the recalculation could not
+        // survive answers 400 with the reason in `detail` (#5046).
+        onError: (error) => {
+          setScheduleActionToast({
+            message: formatDrfErrorSummary(error, 'Couldn’t delete the task.'),
           });
         },
       });

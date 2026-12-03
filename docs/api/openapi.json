@@ -57788,7 +57788,7 @@
                 ],
                 "responses": {
                     "204": {
-                        "description": "No response body",
+                        "description": "The task and its subtree are in the trash.",
                         "headers": {
                             "Idempotent-Replay": {
                                 "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
@@ -57798,6 +57798,36 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "detail": {
+                                                    "type": "string"
+                                                },
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "unschedulable_change"
+                                                    ],
+                                                    "description": "Stable refusal code — branch on this, not on ``detail``.",
+                                                    "x-trueppm-enum": "open"
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Deleting the last subtask would give its parent back its own status, and with the parent scheduled again the recalculation would refuse the plan (#5046). Nothing is deleted."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -57817,9 +57847,6 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/IdempotencyKeyConflict"
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
                     }
                 },
                 "summary": "Delete task"
@@ -98341,7 +98368,7 @@
             },
             "SyncUploadConflicts": {
                 "type": "object",
-                "description": "The ``conflicts`` envelope of an upload response, keyed by collection name.\n\nEach entry is the REST-parity 409 body plus the row ``id`` — free-form here\nfor the same reason as the applied-row buckets above. Two shapes occur: a\nlost-update conflict (``conflict_fields`` / ``server_value`` / ``client_value``\n/ ``server_version``), and a commitment slip held for acceptance (ADR-1485 D1:\n``code: commitment_slip_requires_acceptance`` with the slip fields of\n``StructureRoleConflict``, ``scope_change_id`` / ``batch_id`` / ``sprint_id`` /\n``sprint_name`` / ``proposed_start`` / ``proposed_finish`` /\n``sprint_finish_date`` / ``current_start`` / ``current_finish``).",
+                "description": "The ``conflicts`` envelope of an upload response, keyed by collection name.\n\nEach entry is the REST-parity 409 body plus the row ``id`` — free-form here\nfor the same reason as the applied-row buckets above. Three shapes occur: a\nlost-update conflict (``conflict_fields`` / ``server_value`` / ``client_value``\n/ ``server_version``), and a commitment slip held for acceptance (ADR-1485 D1:\n``code: commitment_slip_requires_acceptance`` with the slip fields of\n``StructureRoleConflict``, ``scope_change_id`` / ``batch_id`` / ``sprint_id`` /\n``sprint_name`` / ``proposed_start`` / ``proposed_finish`` /\n``sprint_finish_date`` / ``current_start`` / ``current_finish``), and a write or\ndelete the schedule recalculation could not survive (#5046: ``code:\nunschedulable_change`` / ``detail`` / ``fields``).",
                 "properties": {
                     "tasks": {
                         "type": "array",
@@ -98350,7 +98377,7 @@
                             "additionalProperties": {}
                         },
                         "readOnly": true,
-                        "description": "Rows not applied. A lost-update entry carries `conflict_fields`, `server_value`, `client_value` and `server_version`; a commitment-slip entry carries `code: commitment_slip_requires_acceptance`, `structure_role`, `scope_change_id`, `batch_id`, `sprint_id`, `sprint_name`, `proposed_start`, `proposed_finish`, `sprint_finish_date`, `current_start` and `current_finish` (the slip fields of the `StructureRoleConflict` schema). Both carry the row `id`."
+                        "description": "Rows not applied. A lost-update entry carries `conflict_fields`, `server_value`, `client_value` and `server_version`; a commitment-slip entry carries `code: commitment_slip_requires_acceptance`, `structure_role`, `scope_change_id`, `batch_id`, `sprint_id`, `sprint_name`, `proposed_start`, `proposed_finish`, `sprint_finish_date`, `current_start` and `current_finish` (the slip fields of the `StructureRoleConflict` schema); an entry for an updated or deleted row that would leave the schedule impossible to recalculate carries `code: unschedulable_change`, `detail` and `fields` (empty for a delete). All carry the row `id`."
                     }
                 },
                 "required": [

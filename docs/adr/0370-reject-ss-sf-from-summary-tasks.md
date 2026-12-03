@@ -150,6 +150,32 @@ refuses the link with a 400 through `validate_expansion_with_edge`, and the impo
 skip it with a warning through `find_summary_start_links`. Whether MS Project accepts
 FF/SF into a summary is unverified.
 
+## Amendment (2026-12-03, #5046): which writes are checked
+
+The API refuses (`unschedulable_change`) a write that would leave a graph this rule, or
+any other expansion rule, rejects. Three questions were settled last:
+
+- **Sprint close is not checked.** Returning tasks to the backlog only takes them out
+  of the feed, and that cannot break a graph that scheduled. The links left are a
+  subset. Map each leaf after the write onto a leaf that was under it before (itself,
+  if it was already one): every leaf pair a link expands onto afterwards maps onto a
+  pair the same link expanded onto before, so a loop or a type collision afterwards
+  implies one before, no task becomes a summary, and the fan-out does not grow. This
+  holds for the stored statuses, for the statuses after the phase rollup, and for the
+  program's merged graph. `test_recalc_guard_removals.py` pins it.
+- **Task delete is checked only when it also puts a task back.** The same argument
+  covers the removal. The exception is an accidental container losing its last child:
+  it gets its parked `own_status` back, so it can re-enter the feed and make the phase
+  above it a summary. Indent, outdent and reparent can empty one too and model it. Bulk
+  delete and the paste, import and seed undos run no such restore.
+- **The program's merged graph is checked** by every write that uses the guard, and by
+  a same-project dependency write, when the project has a cross-project link. It is
+  checked with what is live today, then again with pending links and draft projects,
+  since accepting or committing one later writes no structure. Differential, like the
+  rest. The refusal names only tasks of the project being written (ADR-0120 D5).
+  Acceptance itself is therefore not guarded. No lock is held across projects: two
+  simultaneous writes in two projects of a program can each pass.
+
 ## Tracking
 
-Tracking: #1854, #4437.
+Tracking: #1854, #4437, #5046.
