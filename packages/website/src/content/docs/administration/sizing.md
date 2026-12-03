@@ -47,7 +47,7 @@ A team of about 250 running a large program should look at [Profile B](#profile-
 
 - **Monte Carlo forecasts** (P50/P80/P95) run on projects of up to **5,000 tasks**.
 - **CSV and Excel import** takes up to **5,000 rows** per file.
-- The web app has **not yet been measured** in a browser on very large projects. A benchmark now exists to do it, and one 10,000-task run is published under [Browser-side measurement](#browser-side-measurement); 50,000 and 100,000 tasks are not yet measured. See [#3832](https://gitlab.com/trueppm/trueppm/-/issues/3832).
+- The web app has **not yet been measured** in a browser on very large projects. A benchmark now exists to do it, and one 10,000-task run on the full-walk payload is published under [Browser-side measurement](#browser-side-measurement); the slim payload, 50,000 and 100,000 tasks are not yet measured. See [#3832](https://gitlab.com/trueppm/trueppm/-/issues/3832).
 
 ## What to tell your IT team
 
@@ -658,11 +658,26 @@ The pointer figure is the time from the event to the next frame callback in a he
 
 | Tasks | Payload | Result |
 |---|---|---|
-| 10,000 | current | measured, above |
-| 50,000 | current | not yet measured |
-| 100,000 | current | not yet measured |
-| any | slim | not yet measured: the slim projection ([#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382)) has not shipped, so there is no payload to compare against |
+| 10,000 | full walk (the path before the slim bootstrap) | measured, above |
+| 10,000 | slim bootstrap, then full re-read | not yet measured |
+| 50,000 | slim bootstrap | not yet measured; the slim route refuses a project over 20,000 tasks (400 `schedule_too_large`), so this run is the full walk and the harness records it as such |
+| 50,000 | full walk | not yet measured |
+| 100,000 | slim bootstrap | not yet measured; same ceiling, so this is the full walk too |
+| 100,000 | full walk | not yet measured |
 
-To produce them, follow `packages/web/e2e/bench/README.md`: seed with `seed_capacity --tasks N`, serve a production build, and run `BENCH_PROJECT_NAME=<name> npx playwright test -c playwright.bench.config.ts`. Once #3382 ships, add its query parameter as `BENCH_SLIM_PARAM` and rerun with `BENCH_PAYLOAD=slim`.
+The slim bootstrap ([#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382)) is a one-request projection of about 1 KB per task against about 2.8 KB for the full row, but the Schedule re-reads the full rows right after the first paint, so it lowers time to first bar and not total transfer. Whether it lowers time to interactive or heap is exactly what the empty cells above are for.
+
+### How to run the browser benchmark
+
+Follow `packages/web/e2e/bench/README.md`. In short: seed with `seed_capacity --tasks N --edge-ratio 1.2`, serve a production build with `vite preview`, then run the harness twice per size:
+
+```bash
+BENCH_PROJECT_NAME="Capacity project 1" BENCH_PASSWORD=<password> \
+  npx playwright test -c playwright.bench.config.ts                      # slim bootstrap, then full re-read
+BENCH_PAYLOAD=full BENCH_PROJECT_NAME="Capacity project 1" BENCH_PASSWORD=<password> \
+  npx playwright test -c playwright.bench.config.ts                      # full walk only
+```
+
+Each run writes a JSON result and a one-row markdown table to `test-results/bench/`, with the machine and browser stamp inside. `BENCH_DRY_RUN=1` runs the harness against a mocked 500-task project to check it works; those results are labeled and are not measurements. Publish a figure here only from a real run, with its stamp.
 
 Three fixture findings from setting this up: `seed_capacity` used to write no committed start, so the Schedule listed every seeded task as unscheduled and drew no bars; it now writes one. It used to emit a repeated predecessor/successor pair now and then (44 of about 190,000 edges at 160,000 tasks), which the scheduling engine rejects, so those fixtures could not be scheduled at all; the seeder now skips a repeated pair. And deleting a large capacity program with `seed_capacity --reset` runs through the ORM cascade and took more than seven minutes at 160,000 tasks.

@@ -4296,8 +4296,8 @@ web:schedule-bench:
   # `allow_failure` keeps a breach a triage signal. A shared runner's absolute
   # numbers are NOT the published figures in administration/sizing.md; those were
   # taken on a named machine and carry its spec. This job's value is the trend
-  # across runs. Size via BENCH_TASKS; payload via BENCH_PAYLOAD (`slim` needs
-  # BENCH_SLIM_PARAM, which does not exist until #3382 ships).
+  # across runs. Size via BENCH_TASKS; payload via BENCH_PAYLOAD (`slim` = the app
+  # as shipped, bootstrap then full re-read; `full` = bootstrap blocked).
   stage: test
   timeout: 45m
   allow_failure: true
@@ -4324,7 +4324,7 @@ web:schedule-bench:
     TRUEPPM_THROTTLE_LOGIN_ACCOUNT_RATE: "1000/min"
     PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
     BENCH_TASKS: "10000"
-    BENCH_PAYLOAD: "current"
+    BENCH_PAYLOAD: "slim"
     BENCH_BASE_URL: "http://127.0.0.1:4173"
     BENCH_PROJECT_NAME: "Capacity project 1"
   before_script:
@@ -4354,6 +4354,7 @@ web:schedule-bench:
        && curl -sf http://127.0.0.1:4173/ > /dev/null; do sleep 1; done'
   script:
     - BENCH_PASSWORD="$INTEGRATION_USER_PASSWORD" npx playwright test -c playwright.bench.config.ts
+    - BENCH_PAYLOAD=full BENCH_PASSWORD="$INTEGRATION_USER_PASSWORD" npx playwright test -c playwright.bench.config.ts
   artifacts:
     when: always
     paths:

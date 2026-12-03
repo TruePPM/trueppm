@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { previewPort } from './e2e/ports';
+
+const DRY_RUN = process.env['BENCH_DRY_RUN'] === '1';
+const DRY_ORIGIN = `http://127.0.0.1:${previewPort()}`;
+
 /**
  * Browser-side Schedule scale benchmark (#3832). Off every pipeline by design:
  * `playwright.config.ts` roots at `./e2e` and only collects `*.spec.ts`, and this
@@ -20,8 +25,20 @@ export default defineConfig({
   timeout: 15 * 60_000,
   reporter: [['list']],
   use: {
-    baseURL: process.env['BENCH_BASE_URL'] ?? 'http://127.0.0.1:4173',
+    baseURL: process.env['BENCH_BASE_URL'] ?? (DRY_RUN ? DRY_ORIGIN : 'http://127.0.0.1:4173'),
   },
+  // Only the dry run starts a server (a mocked API behind a production preview); a
+  // real run targets the stack named by BENCH_BASE_URL.
+  ...(DRY_RUN
+    ? {
+        webServer: {
+          command: `npm run preview -- --host 127.0.0.1 --port ${previewPort()} --strictPort`,
+          url: DRY_ORIGIN,
+          reuseExistingServer: true,
+          timeout: 120_000,
+        },
+      }
+    : {}),
   projects: [
     {
       name: 'chromium',
