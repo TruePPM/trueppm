@@ -230,7 +230,7 @@ for img in "${IMAGE_REPO}/api:${RELEASE_IMAGE_TAG}" "${IMAGE_REPO}/web:${RELEASE
 done
 
 log "installing CloudNativePG ${CNPG_VERSION}"
-curl --proto '=https' -fsSLo /tmp/cnpg.yaml "$CNPG_MANIFEST_URL" || fail "could not download $CNPG_MANIFEST_URL"
+curl --proto '=https' --proto-redir '=https' -fsSLo /tmp/cnpg.yaml "$CNPG_MANIFEST_URL" || fail "could not download $CNPG_MANIFEST_URL"
 kubectl apply --server-side -f /tmp/cnpg.yaml >&2
 kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager --timeout=300s >&2
 
