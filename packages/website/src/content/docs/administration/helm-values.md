@@ -353,7 +353,17 @@ Availability](/administration/valkey-ha/). A managed PostgreSQL must allow the
 
 | Key | Default | What it does |
 |---|---|---|
-| `postgresql.enabled` | `true` | Deploy the bundled PostgreSQL. |
+| `postgresql.enabled` | `true` | Deploy the bundled PostgreSQL. This is the subchart's on/off switch, so `postgresql.mode` `external` and `operator` also need it `false`. |
+| `postgresql.mode` | `""` (empty) | Ships in 0.5. `bundled`, `external` or `operator` ([choosing a mode](/administration/deployment/#choosing-a-postgresql-mode)). Empty follows `postgresql.enabled` (`true` is `bundled`, `false` is `external`). The render fails when an explicit mode disagrees with `enabled`. |
+| `postgresql.operator.instances` | `3` | Ships in 0.5. Instances in the CloudNativePG `Cluster` rendered when `mode` is `operator`. Needs the CloudNativePG operator installed; without its CRD the render fails. |
+| `postgresql.operator.synchronousReplicas` | `1` | Ships in 0.5. Standbys that must hold a commit before it is acknowledged; `0` is asynchronous. Must be lower than `instances`. |
+| `postgresql.operator.imageName` | `ghcr.io/cloudnative-pg/postgresql:16` | Ships in 0.5. CloudNativePG operand image. |
+| `postgresql.operator.storage.size` / `.storageClass` | `20Gi` / `""` | Ships in 0.5. Volume per instance; empty class uses the cluster default. |
+| `postgresql.operator.resources` | `{}` | Ships in 0.5. Requests and limits for each instance. |
+| `postgresql.operator.networkPolicy.operatorNamespace` | `cnpg-system` | Ships in 0.5. Namespace the operator runs in; admitted to each instance's status port (8000) when `networkPolicy.enabled`. |
+| `postgresql.operator.backup.enabled` | `false` | Ships in 0.5. Barman WAL archiving plus a `ScheduledBackup`, for point-in-time recovery. Requires `backup.barmanObjectStore`. See [Backup & Restore](/administration/backup-restore/#point-in-time-recovery-in-the-operator-mode). |
+| `postgresql.operator.backup.schedule` / `.retentionPolicy` | `0 0 2 * * *` / `30d` | Ships in 0.5. Base-backup schedule (six fields, seconds first) and how long backups and WAL are kept. |
+| `postgresql.operator.backup.barmanObjectStore` | `{}` | Ships in 0.5. CloudNativePG's `barmanObjectStore`, passed through verbatim (`destinationPath` plus credentials from a Secret). |
 | `postgresql.podSecurityContext.runAsUser` / `.runAsGroup` / `.fsGroup` | `999` each | Pod-level ids for the bundled PostgreSQL. Ships in 0.5 (0.4 hard-codes `999`). Set each to `""` to omit it, for example on OpenShift `restricted-v2`, which assigns ids from the namespace range (`null` also works, but only on Helm 3.17+; older releases silently keep `999`). `runAsNonRoot: true` is always rendered. `valkey.podSecurityContext.*` takes the same three keys for the bundled Valkey. |
 | `valkey.replication.enabled` | `false` | In-cluster replicated Valkey with chart-managed Sentinels. Ships in 0.5. Renders `valkey.replication.replicas` pods (default `3`, minimum `3`), each a data node plus a Sentinel, and points every TruePPM process at the Sentinels. `valkey.replication.quorum` (default `2`) must be a strict majority. Needs `valkey.enabled: true`; cannot be combined with `valkey.sentinel`. See [In-cluster replicated Valkey](/administration/valkey-ha/#in-cluster-replicated-valkey). |
 | `postgresql.auth.username` / `.database` | `trueppm` / `trueppm` | Bundled DB credentials. |

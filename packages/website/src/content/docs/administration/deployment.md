@@ -667,6 +667,84 @@ For production, use managed datastores with TLS instead (below). When
 `env.DATABASE_URL` **must** include `sslmode=require` — the app refuses to boot on
 a plaintext external database.
 
+### Choosing a PostgreSQL mode
+
+:::note[Ships in 0.5]
+`postgresql.mode` and the `operator` mode ship in 0.5. In the current release the
+only switch is `postgresql.enabled`: `true` is the bundled single-node database and
+`false` is an external database. There is no in-cluster HA database path today.
+:::
+
+The chart supports three ways to run the database, selected by `postgresql.mode`:
+
+| Mode | What runs | Choose it when |
+|---|---|---|
+| `bundled` | The chart's single-node PostgreSQL StatefulSet. | Dev, demo and evaluation. It has no replica and no failover; losing its pod or node takes TruePPM down until it returns. Never production. |
+| `external` | Nothing: you point `env.DATABASE_URL` at a database you run. | You have a managed database (RDS, Cloud SQL, Azure Database for PostgreSQL) or already run a PostgreSQL operator of your own. The URL must carry `sslmode=require`. |
+| `operator` | A [CloudNativePG](https://cloudnative-pg.io/) `Cluster`: three instances, one synchronous standby, automatic failover. | You have no managed database but need the database to survive the loss of a pod or node inside one cluster. |
+
+`postgresql.enabled` is still the bundled subchart's on/off switch, because Helm reads
+it before any template runs. Leave `mode` empty and the chart follows `enabled`
+(`true` is `bundled`, `false` is `external`), so existing values files keep working.
+If you set `mode`, `enabled` must agree: `bundled` needs `true`, `external` and
+`operator` need `false`. The render fails with both keys named when they disagree.
+
+#### The operator mode
+
+The chart renders the `Cluster`; it does not install the operator. CloudNativePG is
+cluster-scoped and one install serves every namespace, so install it once, then:
+
+```bash
+kubectl apply --server-side -f \
+  https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.25/releases/cnpg-1.25.1.yaml
+kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager
+
+helm upgrade --install trueppm oci://ghcr.io/trueppm/charts/trueppm --version <version> \
+  -f values-prod.yaml \
+  --set postgresql.mode=operator --set postgresql.enabled=false
+```
+
+Use the operator release your platform supports; the manifest above is an example.
+Remove `env.DATABASE_URL` from your values: in this mode the chart refuses it.
+
+- **No operator, no render.** If the cluster does not serve
+  `postgresql.cnpg.io/v1` `Cluster`, the render fails and names CloudNativePG. An
+  offline render (`helm template`, Argo CD) has no cluster to ask, so pass
+  `--api-versions postgresql.cnpg.io/v1/Cluster`.
+- **Connection.** CloudNativePG generates the database credential into its own
+  `<fullname>-pg-app` Secret. Every TruePPM container reads that Secret's `uri` key
+  by reference and builds `DATABASE_URL` from it with `sslmode=require`, so the
+  password is never written into a manifest or into the chart's connection Secret.
+  CloudNativePG serves TLS by default, so the app's plaintext-database guard stays on
+  and is satisfied. The URL points at the `-rw` Service, which follows the primary
+  through a failover.
+- **Extensions.** The `Cluster` creates `ltree`, `pg_trgm` and `btree_gist` as part of
+  its bootstrap, before the first migration runs.
+- **Sizing.** `postgresql.operator.instances` (default `3`),
+  `postgresql.operator.synchronousReplicas` (default `1`; `0` is asynchronous and can
+  lose the last acknowledged writes on failover), `postgresql.operator.storage.size`
+  (default `20Gi`) and `postgresql.operator.imageName` (default
+  `ghcr.io/cloudnative-pg/postgresql:16`). See [Helm values](/administration/helm-values/#bundled-datastores).
+- **Uninstall keeps the database.** The `Cluster` carries
+  `helm.sh/resource-policy: keep`, because deleting it deletes its volumes. Remove it
+  yourself with `kubectl delete cluster <fullname>-pg` once the data is safe.
+- **NetworkPolicy.** With `networkPolicy.enabled`, the instances accept the TruePPM
+  clients on 5432, each other on 5432 and 8000, and the operator's namespace
+  (`postgresql.operator.networkPolicy.operatorNamespace`, default `cnpg-system`) on
+  8000. Egress is not restricted.
+- **Connection pooling.** The chart's own PgBouncer (`pgbouncer.enabled`) is refused in
+  this mode: it takes a fixed upstream host and would not follow a failover. Use
+  CloudNativePG's `Pooler` resource if you need pooling.
+- **Backups.** See [Backup & Restore](/administration/backup-restore/#point-in-time-recovery-in-the-operator-mode).
+
+Other operators (Crunchy PGO, Zalando, StackGres) are supported the same way as a
+managed database: run their cluster yourself and use `mode: external` with
+`env.DATABASE_URL` pointing at its primary Service.
+
+The operator mode has not yet been proven by a live failover drill in CI. Until it
+has, treat it like any other unverified HA setup and test a failover in your own
+cluster before you rely on it.
+
 ### Chart-generated passwords and GitOps
 
 When `postgresql.auth.password` / `valkey.auth.password` are empty, the chart

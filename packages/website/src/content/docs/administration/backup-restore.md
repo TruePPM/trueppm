@@ -1,5 +1,6 @@
 ---
 title: Backup & Restore
+documentedFor: "0.5"
 description: How to take and restore a TruePPM backup — the tested pg_dump + media artifact, the opt-in Helm CronJob, what is and isn't captured, and how to run a restore drill.
 ---
 
@@ -619,6 +620,59 @@ A backup you have never restored is a hypothesis, not a backup. Prove it:
   scheduled run exercises the same path so the procedure can't rot between
   changes. Green there is your standing evidence that the runbook on this page
   actually works.
+
+## Point-in-time recovery in the operator mode
+
+:::note[Ships in 0.5]
+The operator mode (`postgresql.mode: operator`) ships in 0.5. In the current release
+the chart has no WAL archiving, so the logical backup on this page is the only
+backup the chart can take; point-in-time recovery comes from a managed database.
+:::
+
+In the [operator mode](/administration/deployment/#choosing-a-postgresql-mode)
+the database is a CloudNativePG `Cluster`, which can archive its write-ahead log
+(WAL) continuously to object storage with barman. With a base backup plus the WAL
+since, the database can be restored to any moment, not just to the last dump.
+Turn it on with:
+
+```yaml
+postgresql:
+  operator:
+    backup:
+      enabled: true
+      schedule: "0 0 2 * * *"   # base backup; six fields, seconds first
+      retentionPolicy: 30d
+      barmanObjectStore:          # CloudNativePG's own schema, passed through
+        destinationPath: s3://my-bucket/trueppm
+        s3Credentials:
+          accessKeyId: { name: trueppm-pg-backup, key: ACCESS_KEY_ID }
+          secretAccessKey: { name: trueppm-pg-backup, key: SECRET_ACCESS_KEY }
+```
+
+The chart then sets the `Cluster`'s `spec.backup` and renders a `ScheduledBackup` for
+the base backups. It refuses `backup.enabled: true` with no `barmanObjectStore`.
+
+| | Logical `pg_dump` CronJob (`backup.*`) | Barman WAL archiving (`postgresql.operator.backup.*`) |
+|---|---|---|
+| Restores to | The moment of the last dump | Any moment within the retention window |
+| Data lost on a bad day | Up to one schedule interval | Seconds (the last unarchived WAL segment) |
+| Includes media | Yes, with `backup.mediaDir` | No: the database only |
+| Restorable onto | Any PostgreSQL 16+ (a portable dump) | A CloudNativePG cluster of the same major version |
+| Restore runbook on this page | Yes, and drilled in CI | No: a CloudNativePG procedure |
+
+With WAL archiving on, the logical CronJob is **redundant for recovering the
+database**. It keeps working unchanged against the operator's primary, and it is
+still worth running at a lower frequency: it is the only artifact that carries the
+media directory and the only one you can restore onto a different PostgreSQL
+version or a different platform.
+
+To restore to a point in time, create a new `Cluster` that bootstraps from the
+archive (CloudNativePG's `bootstrap.recovery` with a `recoveryTarget`), as the
+CloudNativePG documentation describes. The chart does not render that recovery
+bootstrap yet, so after the restore, point TruePPM at the recovered cluster with
+`postgresql.mode: external` and an `env.DATABASE_URL` that names its `-rw` Service and
+carries `sslmode=require`. This path has not been drilled. Rehearse it before you
+need it, as you would the [restore drill](#restore-drills).
 
 ## Related
 
