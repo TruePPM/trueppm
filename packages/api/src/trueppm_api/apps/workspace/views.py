@@ -1252,7 +1252,7 @@ class WorkspaceInviteBulkView(SessionOnlyWritesMixin, IdempotencyMixin, APIView)
         results = services.bulk_create_invites(rows=rows, invited_by=request.user)
         payload = [
             {
-                "email": email,
+                "email": email,  # pii-ok: IsWorkspaceAdminStrict, caller-sent address
                 "outcome": outcome,
                 "invite": _invite_dict(invite) if invite is not None else None,
             }
