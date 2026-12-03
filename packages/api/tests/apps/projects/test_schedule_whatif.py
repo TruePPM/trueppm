@@ -496,6 +496,26 @@ class TestCachePerCaller:
 
         assert len({version, added, moved, mask}) == 4
 
+    def test_resource_capacity_and_roster_edits_are_in_the_version(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        # The people-load figure reads capacity and the roster; ``update()`` skips the
+        # version bump, so the columns themselves must count.
+        project = _project(cal, viewer)
+        bob = Resource.objects.create(name="Bob", max_units="1.0", calendar=cal)
+        version = whatif_cache_version(project)
+
+        Resource.objects.filter(pk=bob.pk).update(max_units="0.5")
+        capacity = whatif_cache_version(project)
+        Resource.objects.filter(pk=bob.pk).update(calendar=None)
+        calendar = whatif_cache_version(project)
+        seat = ProjectResource.objects.create(project=project, resource=bob)
+        rostered = whatif_cache_version(project)
+        ProjectResource.objects.filter(pk=seat.pk).update(is_deleted=True)
+        removed = whatif_cache_version(project)
+
+        assert len({version, capacity, calendar, rostered, removed}) == 5
+
     def test_a_lost_product_owner_facet_is_seen_inside_the_cache_lifetime(
         self, viewer: Any, cal: Calendar
     ) -> None:

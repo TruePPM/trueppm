@@ -473,12 +473,18 @@ def cache_version(project: Any) -> str:
     resolver applies, expires the key, at the cost of also expiring unrelated keys.
     ``TaskResource`` and ``CalendarException`` carry no version column, and a units
     or date change keeps the row count, so their rows are digested in SQL
-    (``md5(string_agg(... ORDER BY id))``) rather than fetched.
+    (``md5(string_agg(... ORDER BY id))``) rather than fetched. The people-load
+    figure also reads every ``Resource`` row's capacity (``max_units``, deletion,
+    calendar) and this project's roster, so both are digested on exactly those
+    columns: a capacity cut, a deactivated person, a calendar swap or a roster change
+    expires the key rather than serving a stale load figure and ``commit_mode``.
+    Resources, like calendars, are marked install-wide, because the load scope reaches
+    people booked on other projects.
 
     Not covered: bookings on the caller's other projects, which the people-load
     scope reads; the 60 s lifetime bounds those.
     """
-    from trueppm_api.apps.resources.models import TaskResource
+    from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
     from trueppm_api.apps.workspace.models import Workspace
 
     from .models import (
@@ -503,6 +509,8 @@ def cache_version(project: Any) -> str:
         "exception": CalendarException._meta.db_table,
         "program": Program._meta.db_table,
         "workspace": Workspace._meta.db_table,
+        "resource": Resource._meta.db_table,
+        "roster": ProjectResource._meta.db_table,
     }
     mark = "concat_ws('.', coalesce(max({a}server_version), 0), count(*))"
     digest = "concat_ws('.', count(*), md5(coalesce(string_agg({row}, ',' ORDER BY {a}id), '')))"
@@ -524,7 +532,10 @@ def cache_version(project: Any) -> str:
         f"(SELECT string_agg(concat_ws('.', calendar_id, calendar_override_policy), ',') "
         f"FROM {t['workspace']}), "
         f"(SELECT {mark.format(a='')} FROM {t['calendar']}), "
-        f"(SELECT {digest.format(row=_EXCEPTION_ROW, a='')} FROM {t['exception']})"
+        f"(SELECT {digest.format(row=_EXCEPTION_ROW, a='')} FROM {t['exception']}), "
+        f"(SELECT {digest.format(row=_RESOURCE_ROW, a='')} FROM {t['resource']}), "
+        f"(SELECT {digest.format(row=_ROSTER_ROW, a='')} FROM {t['roster']} "
+        "WHERE project_id = %(p)s)"
     )
     with connection.cursor() as cursor:
         cursor.execute(sql, {"p": project.pk})  # nosemgrep
@@ -533,6 +544,14 @@ def cache_version(project: Any) -> str:
 
 
 _BOOKING_ROW = "b.id::text || ':' || b.resource_id::text || ':' || b.units::text"
+# ``calendar_id`` is nullable; a NULL would null the whole concatenation and
+# ``string_agg`` would skip the row, so a calendar cleared to the default would not move
+# the digest.
+_RESOURCE_ROW = (
+    "id::text || ':' || max_units::text || ':' || is_deleted::text || ':' "
+    "|| coalesce(calendar_id::text, '')"
+)
+_ROSTER_ROW = "id::text || ':' || resource_id::text || ':' || is_deleted::text"
 _EXCEPTION_ROW = (
     "id::text || ':' || calendar_id::text || ':' || exc_start::text || ':' || exc_end::text"
 )
