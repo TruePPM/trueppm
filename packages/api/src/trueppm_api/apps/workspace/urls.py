@@ -12,12 +12,15 @@ from trueppm_api.apps.workspace.views import (
     GroupProjectAddView,
     GroupProjectRemoveView,
     InviteAcceptView,
+    InviteLinkRedeemView,
     TransferOwnershipView,
     WorkspaceAuditEventListView,
     WorkspaceExportDetailView,
     WorkspaceExportDownloadView,
     WorkspaceExportView,
+    WorkspaceInviteBulkView,
     WorkspaceInviteDetailView,
+    WorkspaceInviteLinkView,
     WorkspaceInviteListView,
     WorkspaceInviteResendAllView,
     WorkspaceInviteResendView,
@@ -82,6 +85,24 @@ urlpatterns = [
         "workspace/invites/accept/",
         InviteAcceptView.as_view(),
         name="workspace-invite-accept",
+    ),
+    # #1410 — shareable link redemption. Under invites/accept/ on purpose: the edge
+    # auth rate limit matches that prefix, so this public route inherits it.
+    path(
+        "workspace/invites/accept/link/",
+        InviteLinkRedeemView.as_view(),
+        name="workspace-invite-link-redeem",
+    ),
+    # #1410 — multi-invite for the first-run setup step
+    path(
+        "workspace/invites/bulk/",
+        WorkspaceInviteBulkView.as_view(),
+        name="workspace-invite-bulk",
+    ),
+    path(
+        "workspace/invite-link/",
+        WorkspaceInviteLinkView.as_view(),
+        name="workspace-invite-link",
     ),
     # #969 — Resend invite emails (ADR-0149); bulk route before the uuid detail route
     path(

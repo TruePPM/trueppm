@@ -643,6 +643,68 @@ class WorkspaceInvite(models.Model):
         return timezone.now() >= self.expires_at
 
 
+INVITE_LINK_TTL_DAYS = 7
+INVITE_LINK_MAX_REDEMPTIONS = 50
+
+
+class WorkspaceInviteLink(models.Model):
+    """A shareable join link an admin can paste into a chat (#1410).
+
+    The link is deliberately weaker than it looks: holding it does **not** create an
+    account or a membership. Redeeming it only asks the server to send an ordinary
+    email-bound ``WorkspaceInvite`` at Member to an address the visitor types, so
+    account creation still runs through the invite-accept path, where the email is
+    fixed by the invite and proven by its delivery (the invariant noted beside
+    ``ACCOUNT_ALLOW_REGISTRATION`` in settings). A leaked link therefore lets a
+    stranger request an invite for a mailbox they control, never claim someone
+    else's address.
+
+    There is no ``role`` column on purpose: the link can only ever yield a Member
+    invite, and a column would be one more place a higher role could be written.
+    Only one link is live at a time; issuing a new one revokes the previous one, so
+    "regenerate" is the revocation path. The raw token is returned once at issue and
+    only its SHA-256 lives here, like ``WorkspaceInvite.token_hash``.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="invite_links")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="workspace_invite_links",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    # Invites this link has produced. Bounded so a leaked link cannot be used to
+    # make the server mail an unbounded number of addresses.
+    redemption_count = models.PositiveIntegerField(default=0)
+    max_redemptions = models.PositiveIntegerField(default=INVITE_LINK_MAX_REDEMPTIONS)
+
+    class Meta:
+        db_table = "workspace_invite_link"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"WorkspaceInviteLink({self.created_at:%Y-%m-%d}, {self.redemption_count} used)"
+
+    @staticmethod
+    def default_expiry() -> datetime.datetime:
+        return timezone.now() + datetime.timedelta(days=INVITE_LINK_TTL_DAYS)
+
+    @property
+    def is_live(self) -> bool:
+        """Unrevoked, unexpired and under its redemption cap."""
+        return (
+            self.revoked_at is None
+            and timezone.now() < self.expires_at
+            and self.redemption_count < self.max_redemptions
+        )
+
+
 class Group(VersionedModel):
     """A workspace team/group (#519).
 
@@ -846,6 +908,11 @@ class AuditEventType(models.TextChoices):
     INVITE_SENT = "invite_sent", "Invite sent"
     INVITE_ACCEPTED = "invite_accepted", "Invite accepted"
     INVITE_REVOKED = "invite_revoked", "Invite revoked"
+    # #1410. A shareable join link is a bearer credential an admin can paste into a
+    # chat; issuing and revoking one are the moments it starts and stops being
+    # one. Each redemption is recorded as INVITE_SENT with source "link".
+    INVITE_LINK_CREATED = "invite_link_created", "Invite link created"
+    INVITE_LINK_REVOKED = "invite_link_revoked", "Invite link revoked"
     # #3174. Calendars are shared workspace-level resources. Editing working_days,
     # hours_per_day, or a single holiday exception fans a CPM recompute across every
     # project bound to that calendar — including projects the actor is not a member

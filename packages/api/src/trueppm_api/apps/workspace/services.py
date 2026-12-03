@@ -33,6 +33,8 @@ from django.contrib.auth.password_validation import validate_password
 # the password-policy check) — distinct from DRF's ValidationError raised in views.
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import F
+from django.db.models.functions import Upper
 from django.utils import timezone
 
 from trueppm_api.apps.access.models import ProjectMembership
@@ -49,6 +51,7 @@ from trueppm_api.apps.workspace.models import (
     Workspace,
     WorkspaceExportJob,
     WorkspaceInvite,
+    WorkspaceInviteLink,
     WorkspaceMembership,
     WorkspaceRole,
 )
@@ -737,6 +740,197 @@ def create_invite(
     # and the nudged drain must be able to see the row.
     transaction.on_commit(drain_invite_emails_soon)
     return invite
+
+
+class BulkInviteOutcome:
+    """Per-row result of :func:`bulk_create_invites` (#1410)."""
+
+    INVITED = "invited"
+    ALREADY_PENDING = "already_pending"
+    ALREADY_MEMBER = "already_member"
+
+
+def bulk_create_invites(
+    *, rows: list[tuple[str, int]], invited_by: Any
+) -> list[tuple[str, str, WorkspaceInvite | None]]:
+    """Invite several addresses at once, idempotent per address (#1410).
+
+    ``rows`` is already de-duplicated case-insensitively and role-checked by the
+    caller. An address that already belongs to an active account, or already has a
+    pending invite, is reported rather than refused, so re-submitting the same list
+    (a double click, a retried request, the setup step revisited) changes nothing
+    and mails nobody twice. Existing accounts and pending invites are each resolved
+    in ONE query on ``UPPER(email)``, the expression both tables index, so the cost
+    is two reads plus one insert per new invite whatever the row count.
+
+    Returns ``(email, outcome, invite)`` per row, in request order.
+    """
+    User = get_user_model()
+    wanted = [email.upper() for email, _ in rows]
+    members = set(
+        User.objects.annotate(_email=Upper("email"))
+        .filter(_email__in=wanted, is_active=True)
+        .values_list("_email", flat=True)
+    )
+    pending = set(
+        WorkspaceInvite.objects.annotate(_email=Upper("email"))
+        .filter(_email__in=wanted, status=InviteStatus.PENDING)
+        .values_list("_email", flat=True)
+    )
+    workspace = Workspace.load()
+    results: list[tuple[str, str, WorkspaceInvite | None]] = []
+    for email, role in rows:
+        key = email.upper()
+        if key in members:
+            results.append((email, BulkInviteOutcome.ALREADY_MEMBER, None))
+            continue
+        if key in pending:
+            results.append((email, BulkInviteOutcome.ALREADY_PENDING, None))
+            continue
+        invite = create_invite(workspace=workspace, email=email, role=role, invited_by=invited_by)
+        record_audit_event(
+            event_type=AuditEventType.INVITE_SENT,
+            actor=invited_by,
+            target_type="invite",
+            target_id=invite.pk,
+            target_label=invite.email,
+            metadata={"role": WorkspaceRole(invite.role).label, "source": "bulk"},
+        )
+        results.append((email, BulkInviteOutcome.INVITED, invite))
+    return results
+
+
+# A link failure says nothing about WHY (revoked, expired, used up, issuer
+# demoted), for the same enumeration reason as _INVALID_INVITE_MESSAGE.
+_INVALID_INVITE_LINK_MESSAGE = "This invite link is invalid or has expired."
+
+
+def _hash_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def live_invite_link() -> WorkspaceInviteLink | None:
+    """The one unrevoked, unexpired link, if any (it may be used up)."""
+    return (
+        WorkspaceInviteLink.objects.filter(revoked_at__isnull=True, expires_at__gt=timezone.now())
+        .order_by("-created_at")
+        .first()
+    )
+
+
+def issue_invite_link(*, created_by: Any) -> tuple[WorkspaceInviteLink, str]:
+    """Mint a fresh shareable link, revoking any previous one (#1410).
+
+    Only one link is live at a time, so issuing is also how an admin kills a link
+    that leaked. Returns the row and the raw token; the token is shown to the admin
+    once and never stored (only its SHA-256 is), and must never be logged.
+    """
+    with transaction.atomic():
+        revoke_invite_links(actor=created_by)
+        raw = secrets.token_urlsafe(32)
+        link = WorkspaceInviteLink.objects.create(
+            workspace=Workspace.load(),
+            token_hash=_hash_token(raw),
+            created_by=created_by,
+            expires_at=WorkspaceInviteLink.default_expiry(),
+        )
+        record_audit_event(
+            event_type=AuditEventType.INVITE_LINK_CREATED,
+            actor=created_by,
+            target_type="invite_link",
+            target_id=link.pk,
+            metadata={
+                "role": WorkspaceRole.MEMBER.label,
+                "expires_at": link.expires_at.isoformat(),
+                "max_redemptions": link.max_redemptions,
+            },
+        )
+    return link, raw
+
+
+def revoke_invite_links(*, actor: Any) -> int:
+    """Revoke every unrevoked link; one ``INVITE_LINK_REVOKED`` row per link."""
+    ids = list(
+        WorkspaceInviteLink.objects.filter(revoked_at__isnull=True).values_list("pk", flat=True)
+    )
+    if ids:
+        WorkspaceInviteLink.objects.filter(pk__in=ids).update(revoked_at=timezone.now())
+    for link_id in ids:
+        record_audit_event(
+            event_type=AuditEventType.INVITE_LINK_REVOKED,
+            actor=actor,
+            target_type="invite_link",
+            target_id=link_id,
+        )
+    return len(ids)
+
+
+def _link_issuer_still_authorized(link: WorkspaceInviteLink) -> bool:
+    """The link vouches with its issuer's authority, so it dies with that authority."""
+    from trueppm_api.apps.workspace.permissions import workspace_role_for_user
+
+    issuer = link.created_by
+    if issuer is None or not issuer.is_active:
+        return False
+    role = workspace_role_for_user(issuer)
+    return role is not None and role >= WorkspaceRole.ADMIN
+
+
+def redeem_invite_link(*, token: str, email: str) -> None:
+    """Turn a shareable-link visit into an ordinary email-bound Member invite (#1410).
+
+    The link never provisions anything itself: it only causes ``create_invite`` for
+    ``email`` at Member, issued in the link creator's name, and the visitor proves
+    the address by following the emailed accept link. That keeps "the email is
+    fixed by the invite, never user-chosen" true for every account this server
+    creates, so a leaked link cannot pre-register someone else's address ahead of
+    their SSO login.
+
+    Returns silently, without mailing anyone and without spending a redemption,
+    when the address already has an active account or a pending invite: the
+    response must not tell a link-holder which addresses exist.
+
+    Raises:
+        InviteError: unknown, revoked, expired or used-up link, or an issuer who is
+            no longer an active workspace Admin. One message for all of them.
+    """
+    with transaction.atomic():
+        link = (
+            WorkspaceInviteLink.objects.select_for_update(of=("self",))
+            .select_related("created_by")
+            .filter(token_hash=_hash_token(token))
+            .first()
+        )
+        if link is None or not link.is_live or not _link_issuer_still_authorized(link):
+            raise InviteError(_INVALID_INVITE_LINK_MESSAGE)
+        User = get_user_model()
+        if User.objects.filter(email__iexact=email, is_active=True).exists():
+            return
+        if WorkspaceInvite.objects.filter(
+            email__iexact=email, status=InviteStatus.PENDING
+        ).exists():
+            return
+        invite = create_invite(
+            workspace=link.workspace,
+            email=email,
+            role=WorkspaceRole.MEMBER,
+            invited_by=link.created_by,
+        )
+        WorkspaceInviteLink.objects.filter(pk=link.pk).update(
+            redemption_count=F("redemption_count") + 1
+        )
+        record_audit_event(
+            event_type=AuditEventType.INVITE_SENT,
+            actor=link.created_by,
+            target_type="invite",
+            target_id=invite.pk,
+            target_label=invite.email,
+            metadata={
+                "role": WorkspaceRole.MEMBER.label,
+                "source": "link",
+                "invite_link": str(link.pk),
+            },
+        )
 
 
 # Statuses an admin may resend (ADR-0149). PENDING covers a lost/bounced live
