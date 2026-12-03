@@ -216,6 +216,7 @@
 -++++++  GET api/v1/keys/::get
 -++++++  GET api/v1/me/active-sprints/::get
 -++++++  GET api/v1/me/api-token-audit/::get
+-++++++  GET api/v1/me/commitment-requests/::get
 -++++++  GET api/v1/me/api-tokens/::list
 -++++++  GET api/v1/me/api-tokens/<pk>/::retrieve
 -++++++  GET api/v1/me/connections/<slug:source>/::get

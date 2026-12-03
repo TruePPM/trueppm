@@ -7279,6 +7279,82 @@
                 "summary": "Delete api token"
             }
         },
+        "/api/v1/me/commitment-requests/": {
+            "get": {
+                "operationId": "v1_me_commitment_requests_retrieve",
+                "description": "PENDING sprint scope changes of both kinds (`injection`, `slip`) on the projects where you hold the accept authority (role Admin or above, or the Scrum Master or Product Owner facet on the project's team). Anyone else gets an empty envelope. Decide a row with `POST /scope-changes/{id}/accept/` or `/reject/`.",
+                "summary": "Commitment-change requests waiting on my decision",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "injection",
+                                "slip"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Only requests of this kind."
+                    },
+                    {
+                        "in": "query",
+                        "name": "sprint",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only requests in this sprint."
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyCommitmentRequests"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "`sprint` is not a UUID or `kind` is unknown."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/connections/{source}/": {
             "get": {
                 "operationId": "v1_me_connections_retrieve",
@@ -74574,6 +74650,152 @@
                     "name"
                 ]
             },
+            "MyCommitmentRequest": {
+                "type": "object",
+                "description": "One PENDING commitment change, with the project and sprint it belongs to.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/OpenScopeChangeKindEnum"
+                    },
+                    "batch_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "task_name": {
+                        "type": "string"
+                    },
+                    "requested_by": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "requested_by_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "requested_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "age_seconds": {
+                        "type": "integer"
+                    },
+                    "proposed_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "proposed_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "project_name": {
+                        "type": "string"
+                    },
+                    "sprint_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sprint_name": {
+                        "type": "string"
+                    },
+                    "sprint_finish_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "age_seconds",
+                    "batch_id",
+                    "id",
+                    "kind",
+                    "project_id",
+                    "project_name",
+                    "proposed_finish",
+                    "proposed_start",
+                    "reason",
+                    "requested_at",
+                    "requested_by",
+                    "requested_by_name",
+                    "sprint_finish_date",
+                    "sprint_id",
+                    "sprint_name",
+                    "task_id",
+                    "task_name"
+                ]
+            },
+            "MyCommitmentRequests": {
+                "type": "object",
+                "description": "The envelope: exact counts, the oldest request's age, and a bounded list.",
+                "properties": {
+                    "pending_count": {
+                        "type": "integer",
+                        "description": "PENDING requests of both kinds waiting on you (after any filter)."
+                    },
+                    "slip_count": {
+                        "type": "integer",
+                        "description": "Of `pending_count`, date slips."
+                    },
+                    "injection_count": {
+                        "type": "integer",
+                        "description": "Of `pending_count`, added scope."
+                    },
+                    "oldest_requested_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the longest-waiting request was made; null when none."
+                    },
+                    "oldest_age_seconds": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Seconds since `oldest_requested_at`, at `as_of`."
+                    },
+                    "requests": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MyCommitmentRequest"
+                        },
+                        "description": "Oldest first, at most 50."
+                    },
+                    "truncated": {
+                        "type": "boolean",
+                        "description": "`requests` holds fewer rows than `pending_count`."
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "injection_count",
+                    "oldest_age_seconds",
+                    "oldest_requested_at",
+                    "pending_count",
+                    "requests",
+                    "slip_count",
+                    "truncated"
+                ]
+            },
             "NearCriticalThreshold": {
                 "type": "object",
                 "description": "The effective near-critical threshold the node bands were computed against.",
@@ -93584,6 +93806,11 @@
                         "description": "When the longest-waiting commitment change in this sprint was requested.\n\nBoth kinds count (an injection and a date slip each await a decision), so it\ncan be set while ``pending_count``, which counts injected tasks only, is 0;\nthe caption names both kinds for that reason. Deleted tasks are skipped.\n\nADR-1485 D8: the sprint band shows the pending count with the age of the\noldest request, so a change nobody has decided cannot age out of sight.\nPrefers the ``oldest_pending_request_at`` annotation from\n``SprintViewSet.get_queryset`` (a correlated subquery, so it cannot fan out the\ntask counts); falls back to one query for instances built outside it.",
                         "readOnly": true
                     },
+                    "pending_slip_count": {
+                        "type": "integer",
+                        "description": "Number of date-slip requests in this sprint awaiting a decision (ADR-1485 D8).\n\n``pending_count`` counts injected tasks only (``sprint_pending``); a slip\nleaves its task committed, so it never shows there. The sprint band shows\nthis beside it so a pending slip is counted, not only aged. Deleted tasks\nare skipped, as in ``oldest_pending_request_at``. Prefers the annotation\nfrom ``SprintViewSet.get_queryset``; falls back to one COUNT.",
+                        "readOnly": true
+                    },
                     "wip_count": {
                         "type": "integer",
                         "description": "Number of in-flight tasks in this sprint (#546).\n\nDrives the SprintPanel WIP chip \"WIP {wip_count}/{wip_limit}\".\n\"In flight\" is the IN_PROGRESS + REVIEW pair — the two columns that\ncarry per-column WIP limits by default — not BACKLOG/NOT_STARTED/COMPLETE.\nPrefers the ``wip_count`` annotation set on the list/detail queryset to\navoid an N+1; falls back to a single COUNT for the activate/close/cancel\nactions that build the instance outside that queryset.",
@@ -93637,6 +93864,7 @@
                     "name",
                     "oldest_pending_request_at",
                     "pending_count",
+                    "pending_slip_count",
                     "project",
                     "qualified_id",
                     "server_version",

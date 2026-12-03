@@ -37,6 +37,7 @@ from trueppm_api.apps.projects.ceremony_views import (
 from trueppm_api.apps.projects.cost_views import ProjectCostView
 from trueppm_api.apps.projects.decisions_views import ProjectDecisionsPolicyView
 from trueppm_api.apps.projects.key_views import KeySuggestionView, ResolveView
+from trueppm_api.apps.projects.my_commitment_requests_views import MyCommitmentRequestsView
 from trueppm_api.apps.projects.people_load_views import MePeopleLoadView
 from trueppm_api.apps.projects.poker_views import (
     PokerCancelView,
@@ -835,6 +836,12 @@ urlpatterns = [
         "me/active-sprints/",
         MeActiveSprintsView.as_view(),
         name="me-active-sprints",
+    ),
+    # Commitment-change requests waiting on the caller's decision (ADR-1485 D8, #5250)
+    path(
+        "me/commitment-requests/",
+        MyCommitmentRequestsView.as_view(),
+        name="me-commitment-requests",
     ),
     # A person's weekly load across the viewer's projects (#4777, ADR-1314)
     path(

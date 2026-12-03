@@ -11034,6 +11034,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
     milestone_bound_by_name = serializers.SerializerMethodField()
     pending_count = serializers.SerializerMethodField()
     oldest_pending_request_at = serializers.SerializerMethodField()
+    pending_slip_count = serializers.SerializerMethodField()
     wip_count = serializers.SerializerMethodField()
 
     def get_short_id_display(self, obj: Sprint) -> str:
@@ -11104,6 +11105,24 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
                 status=ScopeChangeStatus.PENDING, task__is_deleted=False
             ).aggregate(oldest=Min("added_at"))["oldest"]
         return annotated.isoformat() if annotated else None
+
+    def get_pending_slip_count(self, obj: Sprint) -> int:
+        """Number of date-slip requests in this sprint awaiting a decision (ADR-1485 D8).
+
+        ``pending_count`` counts injected tasks only (``sprint_pending``); a slip
+        leaves its task committed, so it never shows there. The sprint band shows
+        this beside it so a pending slip is counted, not only aged. Deleted tasks
+        are skipped, as in ``oldest_pending_request_at``. Prefers the annotation
+        from ``SprintViewSet.get_queryset``; falls back to one COUNT.
+        """
+        annotated = getattr(obj, "pending_slip_count", None)
+        if annotated is not None:
+            return int(annotated)
+        from trueppm_api.apps.projects.models import ScopeChangeKind, ScopeChangeStatus
+
+        return obj.scope_changes.filter(
+            status=ScopeChangeStatus.PENDING, kind=ScopeChangeKind.SLIP, task__is_deleted=False
+        ).count()
 
     def get_wip_count(self, obj: Sprint) -> int:
         """Number of in-flight tasks in this sprint (#546).
@@ -11378,6 +11397,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "completion_ratio_tasks",
             "pending_count",
             "oldest_pending_request_at",
+            "pending_slip_count",
             "wip_count",
             "activated_at",
             "closed_at",
@@ -11408,6 +11428,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "completion_ratio_tasks",
             "pending_count",
             "oldest_pending_request_at",
+            "pending_slip_count",
             "wip_count",
             "activated_at",
             "closed_at",

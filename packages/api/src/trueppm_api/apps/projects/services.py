@@ -3316,6 +3316,44 @@ def assert_scope_gate_for_project(project_id: Any, by: Any) -> None:
     raise ScopeAcceptForbidden
 
 
+def accept_authority_project_ids(user: Any) -> set[Any]:
+    """The projects on which ``user`` holds the scope accept authority (ADR-1485 D8).
+
+    The set-shaped counterpart of :func:`assert_scope_gate_for_project`, and it must
+    answer the same question for every project: a live ``ProjectMembership`` at
+    role>=ADMIN on a live project, **or** the Scrum Master / Product Owner facet on
+    the project's live default team, floored on a live ``ProjectMembership``
+    (``live_project_membership_exists``, #3386) so a revoked member's residual team
+    row confers nothing. ``test_my_commitment_requests`` pins the two together.
+
+    Two queries, independent of how many projects the user belongs to.
+    """
+    from django.db.models import Q
+
+    from trueppm_api.apps.access.models import ProjectMembership, Role
+    from trueppm_api.apps.teams.models import TeamMembership
+    from trueppm_api.apps.teams.services import live_project_membership_exists
+
+    if user is None or not getattr(user, "is_authenticated", False):
+        return set()
+    admin = ProjectMembership.objects.filter(
+        user=user, is_deleted=False, project__is_deleted=False, role__gte=Role.ADMIN
+    ).values_list("project_id", flat=True)
+    facet = (
+        TeamMembership.objects.filter(
+            Q(is_scrum_master=True) | Q(is_product_owner=True),
+            user=user,
+            is_deleted=False,
+            team__is_default=True,
+            team__is_deleted=False,
+            team__project__is_deleted=False,
+        )
+        .filter(live_project_membership_exists())
+        .values_list("team__project_id", flat=True)
+    )
+    return set(admin) | set(facet)
+
+
 def _assert_scope_gate(
     scope_change: Any, by: Any, *, gate_verified_for_project: Any = None
 ) -> None:
