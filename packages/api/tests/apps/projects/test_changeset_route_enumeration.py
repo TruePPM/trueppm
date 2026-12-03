@@ -98,6 +98,7 @@ UNRELATED: dict[str, str] = {
     "views.FailedTaskViewSet.drop": "Celery task records",
     "views.SsoProviderCollectionView.post": "SSO config",
     "views.ProjectViewSet.export": "read-only export",
+    "schedule_whatif_views.ScheduleWhatIfView.post": "read-only verdict, POST only for the body",
     "program_views.ProgramViewSet.export": "read-only export",
     # Matched only on the word "duplicate" in the handler's refusal text. An edge is not a
     # task row and ADR-1477 section 2 lists no dependency write as structural.

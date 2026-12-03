@@ -69,6 +69,13 @@
 # stay listed on purpose: their DELETE (removing access, or self-removal) remains
 # token-reachable; only create/update/partial_update are session-only.
 #
+# `projects/<pk>/schedule/whatif/` (ADR-1485 D2, #5128) is listed because it takes a
+# POST, not because it writes: it is a read whose move list does not fit a query
+# string. It writes no domain row and no outbox entry in either mode (the standard
+# agent-read audit row is still written for a token call); its own tests assert
+# both paths. It is also the one POST an `mcp:read` token may send
+# (`token_read_only_post`).
+#
 # None of these routes writes an AgentAction row (#2749). A machine-authored
 # write is attributed to the token's human owner via historicaltask.history_user.
 # That is the gap 0.5 (#2745, #2749) closes — this file is its checklist.
@@ -268,6 +275,7 @@ api/v1/projects/<project_pk>/tasks/<task_pk>/notes/<pk>/decision/
 api/v1/projects/<project_pk>/tasks/<task_pk>/notes/<pk>/pin/
 api/v1/projects/<str:pk>/monte-carlo/
 api/v1/projects/<str:pk>/schedule/
+api/v1/projects/<str:pk>/schedule/whatif/
 api/v1/projects/<uuid:pk>/notification-preferences/
 api/v1/projects/<uuid:pk>/sync/
 api/v1/projects/<uuid:project_pk>/members/<uuid:pk>/

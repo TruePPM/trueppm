@@ -596,6 +596,7 @@
 ---++++  POST api/v1/projects/<project_pk>/tasks/<task_pk>/notes/<pk>/pin/::pin
 -++++++  POST api/v1/projects/<str:pk>/monte-carlo/::post
 -++++++  POST api/v1/projects/<str:pk>/schedule/::post
+--+++++  POST api/v1/projects/<str:pk>/schedule/whatif/::post
 -++++++  POST api/v1/projects/<uuid:pk>/sync/::post
 ------+  POST api/v1/projects/<uuid:project_pk>/members/::create
 -----++  POST api/v1/projects/<uuid:project_pk>/mention-groups/::create

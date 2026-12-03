@@ -1449,6 +1449,14 @@ def _optional_cap(name: str, default: int) -> int | None:
 
 
 MC_SIMULATION_CAP: int | None = _optional_cap("TRUEPPM_MC_SIMULATION_CAP", 1_000)
+
+# Schedule what-if ``mode: "recompute"`` (ADR-1485 D2): above this many committed
+# tasks the server answers ``{verdict: null, reason: "project_above_live_preview_ceiling"}``
+# instead of running CPM twice inside a live-preview request. ``evaluate`` runs no CPM
+# and has no ceiling. The ADR's initial 1,000 was measured against its 300 ms p95
+# budget before shipping (#5128): a 50-move recompute read p95 333 ms at 1,000 tasks
+# and 266 ms at 800, so the default is 800. Raise it on faster hardware.
+WHATIF_RECOMPUTE_MAX_TASKS: int = env.int("TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS", default=800)
 # Raised 500 -> 5000 (#823): the OSS scaling story is "10k tasks", but the MC
 # endpoint refused any project over 500 tasks, so Monte Carlo was
 # silently unavailable for realistic large projects. The vectorised numpy path
@@ -1982,6 +1990,17 @@ REST_FRAMEWORK = {
         # human (or an MCP agent) exploring a handful of "what if I slip this task"
         # scenarios while blunting a scripted resource-exhaustion flood.
         "monte_carlo_whatif": _STRICT_ABUSE_RATE,
+        # Schedule what-if verdict (ADR-1485 D2). ``evaluate`` runs no CPM and is what
+        # the canvas calls on pointer idle while a drag is held, so it is burst-friendly;
+        # ``recompute`` runs CPM twice (current and moved) for API/MCP clients without a
+        # local engine, so it sits on the strict tier. Separate buckets, so an agent's
+        # recompute loop never starves the canvas's drag verdict.
+        "schedule_whatif_evaluate": env(
+            "TRUEPPM_THROTTLE_SCHEDULE_WHATIF_EVALUATE_RATE", default="120/min"
+        ),
+        "schedule_whatif_recompute": env(
+            "TRUEPPM_THROTTLE_SCHEDULE_WHATIF_RECOMPUTE_RATE", default=_STRICT_RATE
+        ),
         # Burn chart / flow metrics reads (#3581). ProjectBurnView.get and
         # FlowMetricsView.get both reconstruct their series from HistoricalTask
         # snapshots — the floor cost scales with project history (#3579) even
@@ -2695,6 +2714,13 @@ SPECTACULAR_SETTINGS = {
     # stable `FrequencyEnum` component (a regression). Pin the retention enum back
     # to `FrequencyEnum` and the recurrence enum to `RecurrenceFrequencyEnum`.
     "ENUM_NAME_OVERRIDES": {
+        # ADR-1485 D2: the what-if's people-load `visibility` is a second `visibility`;
+        # pinned so the existing VisibilityEnum keeps its name.
+        "PeopleLoadVisibilityEnum": (
+            "trueppm_api.apps.projects.schedule_whatif.PEOPLE_LOAD_VISIBILITY"
+        ),
+        "VisibilityEnum": "trueppm_api.apps.projects.models.Visibility.choices",
+        "ScheduleWhatIfModeEnum": "trueppm_api.apps.projects.schedule_whatif.MODES",
         # ADR-1478: the views endpoints reuse the lens choices; keep one RoleContextEnum
         # rather than letting the first field to claim it rename the component.
         "RoleContextEnum": "trueppm_api.apps.profiles.models.RoleContext.choices",

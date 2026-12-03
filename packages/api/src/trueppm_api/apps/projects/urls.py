@@ -52,6 +52,7 @@ from trueppm_api.apps.projects.program_label_views import (
     ProgramLabelTaskViewSet,
 )
 from trueppm_api.apps.projects.program_views import ProgramViewSet
+from trueppm_api.apps.projects.schedule_whatif_views import ScheduleWhatIfView
 from trueppm_api.apps.projects.share_views import (
     ProjectShareLinkListCreateView,
     ProjectShareLinkRevokeView,
@@ -274,6 +275,11 @@ urlpatterns = [
         "projects/<project_pk>/baselines/<baseline_pk>/variance/",
         BaselineVarianceView.as_view(),
         name="project-baselines-variance",
+    ),
+    path(
+        "projects/<str:pk>/schedule/whatif/",
+        ScheduleWhatIfView.as_view(),
+        name="project-schedule-whatif",
     ),
     path(
         "projects/<project_pk>/changeset/",

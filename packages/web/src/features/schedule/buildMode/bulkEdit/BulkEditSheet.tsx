@@ -145,6 +145,11 @@ export interface BulkEditSheetProps {
    * rather than a `useDemoMode()` call for the same reason as `iterationLabel`.
    */
   demoReadOnly?: boolean;
+  /**
+   * "Place by dependencies" (ADR-1485 D5, #5132), rendered above the field edits.
+   * A slot rather than props, so the sheet keeps no placement state of its own.
+   */
+  placement?: ReactNode;
   onApply: (spec: BulkEditSpec, ctx: ProjectionContext) => void;
   /** Re-select exactly the rows that did not apply, and focus the first. */
   onReviewFailed: (taskIds: string[]) => void;
@@ -164,6 +169,7 @@ export function BulkEditSheet({
   result,
   skippedLocallyIds = [],
   demoReadOnly = false,
+  placement,
   onApply,
   onReviewFailed,
   onDone,
@@ -306,6 +312,7 @@ export function BulkEditSheet({
       ) : (
         <>
           <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+            {placement}
             <Group title="Plan">
               <DateField
                 idPrefix="bulk-planned-start"

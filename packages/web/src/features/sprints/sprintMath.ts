@@ -73,6 +73,26 @@ export function forecastScopeCaption(pendingCount: number): string | null {
   return `Forecast reflects accepted scope only — ${pendingCount} pending acceptance`;
 }
 
+/**
+ * Age of the longest-waiting commitment change (ADR-1485 D8): the sprint band
+ * shows it so a change nobody has decided cannot age out of sight. Null when
+ * nothing is waiting. The server counts both kinds, added scope and a date slip,
+ * while `pending_count` counts added scope only, so the caption names both kinds
+ * rather than reading as the age of that count.
+ */
+export function oldestRequestCaption(
+  oldestRequestedAt: string | null | undefined,
+  now: Date = new Date(),
+): string | null {
+  if (!oldestRequestedAt) return null;
+  const requested = new Date(oldestRequestedAt).getTime();
+  if (Number.isNaN(requested)) return null;
+  const days = Math.max(0, Math.floor((now.getTime() - requested) / 86_400_000));
+  const subject = 'Oldest pending commitment change (added scope or a date slip)';
+  if (days === 0) return `${subject}: requested today`;
+  return `${subject} has waited ${days} ${days === 1 ? 'day' : 'days'} for a decision`;
+}
+
 export interface CapacityPointsChip {
   /** Draft load — sum of story points over assigned tasks. */
   total: number;

@@ -27651,6 +27651,81 @@
                 }
             }
         },
+        "/api/v1/projects/{id}/schedule/whatif/": {
+            "post": {
+                "operationId": "project_schedule_whatif",
+                "description": "What a proposed schedule move would cause, without applying it.\n\nRead-only despite the POST verb (the move list does not fit a query string), so\n``mcp:read`` tokens may call it (``token_read_only_post``). Any project member\nmay ask; what the answer reveals is gated inside it: per-person load only to a\nScheduler or above holding the ``capacity`` signal, and only for the moved tasks'\npeople.",
+                "summary": "Verdict for a proposed schedule move (read-only)",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "scheduling"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ScheduleWhatIfRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ScheduleWhatIfRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ScheduleWhatIfRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ScheduleWhatIfResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "Invalid body: more than 500 moves, a duplicate task, finish before start, a task that is not a committed task of this project, or (recompute) a summary task or a cyclic network."
+                    },
+                    "404": {
+                        "description": "Unknown project."
+                    },
+                    "429": {
+                        "description": "Throttled; see Retry-After."
+                    }
+                },
+                "x-experimental": true,
+                "x-stability-window": "At least two minor releases of notice before a breaking change."
+            }
+        },
         "/api/v1/projects/{id}/sprint-forecast/": {
             "get": {
                 "operationId": "v1_projects_sprint_forecast_retrieve",
@@ -28730,8 +28805,7 @@
                                 "$ref": "#/components/schemas/TaskBulkRequest"
                             }
                         }
-                    },
-                    "required": true
+                    }
                 },
                 "security": [
                     {
@@ -67388,6 +67462,15 @@
                     "emoji"
                 ]
             },
+            "CommitModeEnum": {
+                "enum": [
+                    "apply",
+                    "review"
+                ],
+                "type": "string",
+                "description": "* `apply` - apply\n* `review` - review",
+                "x-trueppm-enum": "open"
+            },
             "CommitPokerRequest": {
                 "type": "object",
                 "description": "POST body — the agreed value written to ``Task.story_points``.",
@@ -78490,6 +78573,15 @@
                 "description": "* `no_projects` - no_projects\n* `no_people` - no_people\n* `all_withheld` - all_withheld",
                 "x-trueppm-enum": "open"
             },
+            "PeopleLoadVisibilityEnum": {
+                "enum": [
+                    "full",
+                    "count_only"
+                ],
+                "type": "string",
+                "description": "* `full` - full\n* `count_only` - count_only",
+                "x-trueppm-enum": "open"
+            },
             "Phase": {
                 "type": "object",
                 "description": "Read/write serializer for project phases.\n\nA *phase* in TruePPM is a WBS L1 (root-level) task: ``wbs_path`` matches\n``^\\d+$``. This serializer exposes the subset of Task fields that the\nWorkflow settings page edits (name, color) plus read-only context\n(task count, server_version) — no schedule fields, no status, no\ndependencies. Create/delete are routed through the viewset which also\nassigns ``wbs_path`` and short_id (create) or soft-deletes the row and\nits WBS subtree (delete).",
@@ -88219,6 +88311,17 @@
                     "items"
                 ]
             },
+            "ReviewReasonsEnum": {
+                "enum": [
+                    "critical_path_change",
+                    "over_allocation",
+                    "commitment_slip",
+                    "people_load_unchecked"
+                ],
+                "type": "string",
+                "description": "* `critical_path_change` - critical_path_change\n* `over_allocation` - over_allocation\n* `commitment_slip` - commitment_slip\n* `people_load_unchecked` - people_load_unchecked",
+                "x-trueppm-enum": "open"
+            },
             "Risk": {
                 "type": "object",
                 "description": "Read/write serializer for project risks.\n\nseverity is a computed read-only field (probability × impact); it is not\nstored in the database to avoid write-consistency hazards.\n\ntasks is a writable PrimaryKeyRelatedField that accepts task UUIDs on\ncreate and update.  The viewset annotates a severity DB expression on the\nqueryset so OrderingFilter can sort without round-tripping to Python.",
@@ -89292,6 +89395,93 @@
                 "required": [
                     "queued"
                 ]
+            },
+            "ScheduleWhatIfModeEnum": {
+                "enum": [
+                    "evaluate",
+                    "recompute"
+                ],
+                "type": "string",
+                "description": "* `evaluate` - evaluate\n* `recompute` - recompute",
+                "x-trueppm-enum": "open"
+            },
+            "ScheduleWhatIfRequest": {
+                "type": "object",
+                "description": "The proposed moves and which verdict to compute.",
+                "properties": {
+                    "mode": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ScheduleWhatIfModeEnum"
+                            }
+                        ],
+                        "default": "evaluate"
+                    },
+                    "moves": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WhatIfMoveRequest"
+                        }
+                    }
+                },
+                "required": [
+                    "moves"
+                ]
+            },
+            "ScheduleWhatIfResponse": {
+                "type": "object",
+                "description": "The verdict, or ``null`` with a reason above the recompute ceiling.",
+                "properties": {
+                    "mode": {
+                        "$ref": "#/components/schemas/ScheduleWhatIfModeEnum"
+                    },
+                    "verdict": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/WhatIfVerdict"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ScheduleWhatIfResponseReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "_provenance": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AnswerProvenance"
+                            }
+                        ],
+                        "title": " provenance"
+                    }
+                },
+                "required": [
+                    "_provenance",
+                    "as_of",
+                    "mode",
+                    "reason",
+                    "verdict"
+                ]
+            },
+            "ScheduleWhatIfResponseReasonEnum": {
+                "enum": [
+                    "project_above_live_preview_ceiling"
+                ],
+                "type": "string",
+                "description": "* `project_above_live_preview_ceiling` - project_above_live_preview_ceiling",
+                "x-trueppm-enum": "open"
             },
             "SchedulerRun": {
                 "type": "object",
@@ -92381,6 +92571,12 @@
                         "description": "Number of tasks pending acceptance in this sprint (ADR-0102 §5).\n\nDrives the \"Forecast reflects accepted scope only — N items pending\"\ncopy. Prefers the ``pending_count`` annotation set on the list/detail\nqueryset (SprintViewSet.get_queryset) to avoid an N+1; falls back to a\nsingle COUNT for callers that build the sprint outside that queryset\n(the activate/close/cancel actions construct the instance directly).",
                         "readOnly": true
                     },
+                    "oldest_pending_request_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the longest-waiting commitment change in this sprint was requested.\n\nBoth kinds count (an injection and a date slip each await a decision), so it\ncan be set while ``pending_count``, which counts injected tasks only, is 0;\nthe caption names both kinds for that reason. Deleted tasks are skipped.\n\nADR-1485 D8: the sprint band shows the pending count with the age of the\noldest request, so a change nobody has decided cannot age out of sight.\nPrefers the ``oldest_pending_request_at`` annotation from\n``SprintViewSet.get_queryset`` (a correlated subquery, so it cannot fan out the\ntask counts); falls back to one query for instances built outside it.",
+                        "readOnly": true
+                    },
                     "wip_count": {
                         "type": "integer",
                         "description": "Number of in-flight tasks in this sprint (#546).\n\nDrives the SprintPanel WIP chip \"WIP {wip_count}/{wip_limit}\".\n\"In flight\" is the IN_PROGRESS + REVIEW pair — the two columns that\ncarry per-column WIP limits by default — not BACKLOG/NOT_STARTED/COMPLETE.\nPrefers the ``wip_count`` annotation set on the list/detail queryset to\navoid an N+1; falls back to a single COUNT for the activate/close/cancel\nactions that build the instance outside that queryset.",
@@ -92432,6 +92628,7 @@
                     "milestone_bound_by",
                     "milestone_bound_by_name",
                     "name",
+                    "oldest_pending_request_at",
                     "pending_count",
                     "project",
                     "qualified_id",
@@ -96823,6 +97020,145 @@
                     "op"
                 ]
             },
+            "TaskBulkLeftUndated": {
+                "type": "object",
+                "description": "One unlinked task the `leave` choice did not write.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "planned_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Unchanged; null for a task that had no start."
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "planned_start"
+                ]
+            },
+            "TaskBulkPlaced": {
+                "type": "object",
+                "description": "One task a placement wrote (ADR-1485 D5).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "planned_start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The floor written. The scheduled start follows the next recalculation."
+                    },
+                    "linked": {
+                        "type": "boolean",
+                        "description": "True when the task has a dependency edge, so the engine places it after its predecessors."
+                    },
+                    "chained": {
+                        "type": "boolean",
+                        "description": "True when `chain_in_list_order` linked this task to its neighbor in the list."
+                    }
+                },
+                "required": [
+                    "chained",
+                    "id",
+                    "linked",
+                    "name",
+                    "planned_start"
+                ]
+            },
+            "TaskBulkPlacementRequest": {
+                "type": "object",
+                "description": "The ``place_by_dependencies`` action (ADR-1485 D5, #5132), see ``task_placement``.",
+                "properties": {
+                    "task_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The selected tasks, in list order. `chain_in_list_order` follows it.",
+                        "maxItems": 500,
+                        "minItems": 1
+                    },
+                    "floor_date": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Start-no-earlier-than floor written to every placed task. The engine places each one after its predecessors, and never before this date."
+                    },
+                    "unlinked": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/UnlinkedEnum"
+                            }
+                        ],
+                        "description": "What happens to selected tasks with no dependency edge: `leave` them unwritten, `chain_in_list_order` (finish-to-start, in `task_ids` order; creates dependencies, so it needs the dependency permission), or `start_on_floor`.\n\n* `leave` - leave\n* `chain_in_list_order` - chain_in_list_order\n* `start_on_floor` - start_on_floor"
+                    },
+                    "slip_reason": {
+                        "type": "string",
+                        "description": "Reason recorded when a caller holding the sprint accept authority places committed work past its sprint's end (ADR-1485 D1). Without it such a task is reported unplaceable rather than moved.",
+                        "maxLength": 2000
+                    }
+                },
+                "required": [
+                    "floor_date",
+                    "task_ids",
+                    "unlinked"
+                ]
+            },
+            "TaskBulkPlacementResult": {
+                "type": "object",
+                "description": "Outcome of a `place_by_dependencies` action (ADR-1485 D5, #5132).",
+                "properties": {
+                    "floor_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "unlinked": {
+                        "$ref": "#/components/schemas/UnlinkedEnum"
+                    },
+                    "placed": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskBulkPlaced"
+                        }
+                    },
+                    "left_undated": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskBulkLeftUndated"
+                        }
+                    },
+                    "unplaceable": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskBulkUnplaceable"
+                        }
+                    },
+                    "recalculation_enqueued": {
+                        "type": "boolean",
+                        "description": "True when at least one task was written, so one recalculation was queued."
+                    }
+                },
+                "required": [
+                    "floor_date",
+                    "left_undated",
+                    "placed",
+                    "recalculation_enqueued",
+                    "unlinked",
+                    "unplaceable"
+                ]
+            },
             "TaskBulkProblemEntry": {
                 "type": "object",
                 "description": "One row the batch refused (`rejected`) or deliberately did not apply (`skipped`).",
@@ -96896,7 +97232,7 @@
             },
             "TaskBulkRequest": {
                 "type": "object",
-                "description": "Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.\n\nAccepts a list of create/update/delete operations plus an optional\n``dependencies`` bucket, and applies them per row inside a single transaction.\nReturns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).",
+                "description": "Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.\n\nAccepts a list of create/update/delete operations plus an optional\n``dependencies`` bucket, and applies them per row inside a single transaction.\nReturns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).\nOr, instead of ``operations``, one ``place_by_dependencies`` action (ADR-1485 D5),\nreported under ``placement``.",
                 "properties": {
                     "operations": {
                         "type": "array",
@@ -96919,11 +97255,11 @@
                                 "$ref": "#/components/schemas/NullEnum"
                             }
                         ]
+                    },
+                    "place_by_dependencies": {
+                        "$ref": "#/components/schemas/TaskBulkPlacementRequest"
                     }
-                },
-                "required": [
-                    "operations"
-                ]
+                }
             },
             "TaskBulkResponse": {
                 "type": "object",
@@ -96964,6 +97300,15 @@
                         "nullable": true,
                         "description": "ADR-0810 (#2756): the ⌘Z undo ledger row for this batch's creates. Null when the batch created no rows — POST /paste-many-operations/{operation_id}/undo/."
                     },
+                    "placement": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskBulkPlacementResult"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Set only when the request was a `place_by_dependencies` action, whose results are reported here rather than in `applied`/`rejected`/`skipped`. Dependencies a chain created appear in `dependencies.applied`."
+                    },
                     "can_undo": {
                         "type": "boolean",
                         "description": "May THIS caller reverse this batch? (#3353) This endpoint is Member+ minus the resource band, while POST /paste-many-operations/{operation_id}/undo/ is Admin+ — so a `207` here says the caller cleared the write's gate and nothing about the undo's. Independent of `operation_id`, which answers whether there is anything to undo rather than whether you may; a client offering an Undo needs both. **Authority only** — a `true` is not a promise the undo will succeed: it additionally requires the project to be unarchived and the ledger row to still be inside the batch-operation retention window (`TRUEPPM_BATCH_OPERATION_RETENTION_DAYS`, a deployment setting), after which the undo is a `404`. This endpoint also carries the idempotency mixin, whose request hash does not cover the caller's role — so a repeated `Idempotency-Key` replays the stored body, and a caller demoted since can be served a stale `true`. Harmless: the undo endpoint re-derives the role and still refuses. Treat this field as advisory, never as the gate."
@@ -96975,9 +97320,75 @@
                     "capabilities_denied",
                     "dependencies",
                     "operation_id",
+                    "placement",
                     "rejected",
                     "skipped"
                 ]
+            },
+            "TaskBulkUnplaceable": {
+                "type": "object",
+                "description": "One selected task a placement did not write, with the reason.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null when the id is not a task here."
+                    },
+                    "code": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskBulkUnplaceableCodeEnum"
+                            }
+                        ],
+                        "description": "`phase`: its dates roll up from its children. `started`: it has an actual start or progress. `chain_forbidden`: `chain_in_list_order` needs the dependency permission. `commitment_slip_requires_acceptance`: recorded as a PENDING commitment slip (ADR-1485 D1), carrying the four slip fields; every slip of one placement shares one `batch_id`. `slip_reason_required`: the caller may accept the slip but sent no `slip_reason`; nothing was recorded, and resending with one applies it. The rest mean what they mean on a bulk row.\n\n* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `phase` - Phase\n* `started` - Started\n* `forbidden` - Forbidden\n* `chain_forbidden` - Chain forbidden\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance\n* `slip_reason_required` - Slip reason required\n* `invalid` - Invalid\n* `conflict` - Conflict"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "scope_change_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "batch_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "sprint_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sprint_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "id",
+                    "message",
+                    "name"
+                ]
+            },
+            "TaskBulkUnplaceableCodeEnum": {
+                "enum": [
+                    "id_unavailable",
+                    "not_found",
+                    "phase",
+                    "started",
+                    "forbidden",
+                    "chain_forbidden",
+                    "commitment_slip_requires_acceptance",
+                    "slip_reason_required",
+                    "invalid",
+                    "conflict"
+                ],
+                "type": "string",
+                "description": "* `id_unavailable` - Id unavailable\n* `not_found` - Not found\n* `phase` - Phase\n* `started` - Started\n* `forbidden` - Forbidden\n* `chain_forbidden` - Chain forbidden\n* `commitment_slip_requires_acceptance` - Commitment slip requires acceptance\n* `slip_reason_required` - Slip reason required\n* `invalid` - Invalid\n* `conflict` - Conflict",
+                "x-trueppm-enum": "open"
             },
             "TaskClassificationAxis": {
                 "type": "object",
@@ -101299,6 +101710,16 @@
                 "description": "* `days` - days\n* `hours` - hours",
                 "x-trueppm-enum": "open"
             },
+            "UnlinkedEnum": {
+                "enum": [
+                    "leave",
+                    "chain_in_list_order",
+                    "start_on_floor"
+                ],
+                "type": "string",
+                "description": "* `leave` - leave\n* `chain_in_list_order` - chain_in_list_order\n* `start_on_floor` - start_on_floor",
+                "x-trueppm-enum": "open"
+            },
             "UserDefinedMentionGroupRead": {
                 "type": "object",
                 "description": "Response serializer for a user-defined @mention group (ADR-0212, #515).\n\n``members`` is the curated member set (display-name-only — see\n``_MentionGroupMemberSerializer``, #4578); ``member_count`` is a convenience\nfor the list UI. ``muted_by_me`` reflects whether the *requesting* user has\nmuted this group — the per-user override that suppresses its mentions for\nthem.",
@@ -102047,6 +102468,297 @@
                 },
                 "required": [
                     "delivery_id"
+                ]
+            },
+            "WhatIfCommitment": {
+                "type": "object",
+                "properties": {
+                    "slips": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WhatIfSlip"
+                        }
+                    },
+                    "accept_authority": {
+                        "type": "boolean",
+                        "description": "The caller may apply the slip directly (with a reason). False for every API token: a token's slip becomes a pending request."
+                    }
+                },
+                "required": [
+                    "accept_authority",
+                    "slips"
+                ]
+            },
+            "WhatIfConstraint": {
+                "type": "object",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "type": {
+                        "$ref": "#/components/schemas/WhatIfConstraintTypeEnum"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "previous_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "date",
+                    "previous_date",
+                    "task_id",
+                    "type"
+                ]
+            },
+            "WhatIfConstraintTypeEnum": {
+                "enum": [
+                    "start_no_earlier_than"
+                ],
+                "type": "string",
+                "description": "* `start_no_earlier_than` - start_no_earlier_than",
+                "x-trueppm-enum": "open"
+            },
+            "WhatIfCriticalPath": {
+                "type": "object",
+                "properties": {
+                    "joins": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    "leaves": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                },
+                "required": [
+                    "joins",
+                    "leaves"
+                ]
+            },
+            "WhatIfFinish": {
+                "type": "object",
+                "properties": {
+                    "current": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "whatif": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "delta_working_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Signed working days; positive is later."
+                    }
+                },
+                "required": [
+                    "current",
+                    "delta_working_days",
+                    "whatif"
+                ]
+            },
+            "WhatIfLoadItem": {
+                "type": "object",
+                "properties": {
+                    "resource": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "resource_name": {
+                        "type": "string"
+                    },
+                    "week": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The Monday that starts the week."
+                    },
+                    "load_pct": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Booked units over capacity that week, as /utilization/ computes it, summing TaskResource.units. Null when the person has no working time that week."
+                    }
+                },
+                "required": [
+                    "load_pct",
+                    "resource",
+                    "resource_name",
+                    "week"
+                ]
+            },
+            "WhatIfMoveRequest": {
+                "type": "object",
+                "description": "One task's proposed span from the client's local preview.",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "finish": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "finish",
+                    "start",
+                    "task_id"
+                ]
+            },
+            "WhatIfPeopleLoad": {
+                "type": "object",
+                "properties": {
+                    "visibility": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeopleLoadVisibilityEnum"
+                            }
+                        ],
+                        "description": "`full` for a Scheduler or above whose team shares the `capacity` signal with them (scope: every project they may read load on). `count_only` otherwise: the count covers this project's bookings and `items` is empty.\n\n* `full` - full\n* `count_only` - count_only"
+                    },
+                    "over_allocated_count": {
+                        "type": "integer",
+                        "description": "Moved tasks' people over 100% in at least one affected week."
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WhatIfLoadItem"
+                        }
+                    }
+                },
+                "required": [
+                    "items",
+                    "over_allocated_count",
+                    "visibility"
+                ]
+            },
+            "WhatIfRecompute": {
+                "type": "object",
+                "properties": {
+                    "tasks_moved": {
+                        "type": "integer",
+                        "description": "Tasks whose CPM dates change."
+                    },
+                    "moved_task_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    "finish": {
+                        "$ref": "#/components/schemas/WhatIfFinish"
+                    },
+                    "critical_path": {
+                        "$ref": "#/components/schemas/WhatIfCriticalPath"
+                    }
+                },
+                "required": [
+                    "critical_path",
+                    "finish",
+                    "moved_task_ids",
+                    "tasks_moved"
+                ]
+            },
+            "WhatIfSlip": {
+                "type": "object",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sprint_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sprint_finish": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "current_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "proposed_finish": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "current_finish",
+                    "proposed_finish",
+                    "sprint_finish",
+                    "sprint_id",
+                    "task_id"
+                ]
+            },
+            "WhatIfVerdict": {
+                "type": "object",
+                "properties": {
+                    "commit_mode": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CommitModeEnum"
+                            }
+                        ],
+                        "description": "`apply`: the drop commits on release, with Undo. `review`: Confirm first.\n\n* `apply` - apply\n* `review` - review"
+                    },
+                    "review_reasons": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReviewReasonsEnum"
+                        },
+                        "description": "Why the drop needs review; empty means it applies on release. `people_load_unchecked`: some load was not checked, because the caller sees a count over this project's bookings only, or because the moves reach past the 26-week people-load horizon."
+                    },
+                    "people_load": {
+                        "$ref": "#/components/schemas/WhatIfPeopleLoad"
+                    },
+                    "sprint_commitment": {
+                        "$ref": "#/components/schemas/WhatIfCommitment"
+                    },
+                    "constraints_added": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WhatIfConstraint"
+                        }
+                    },
+                    "recompute": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/WhatIfRecompute"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Present for `mode: recompute`; null for `evaluate`."
+                    }
+                },
+                "required": [
+                    "commit_mode",
+                    "constraints_added",
+                    "people_load",
+                    "recompute",
+                    "review_reasons",
+                    "sprint_commitment"
                 ]
             },
             "WorkflowInstance": {

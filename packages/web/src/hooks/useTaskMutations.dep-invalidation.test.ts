@@ -13,7 +13,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createElement, type ReactNode } from 'react';
-import { useAddDependency, useRemoveDependency } from './useTaskMutations';
+import { useAddDependency, usePlaceTasks, useRemoveDependency } from './useTaskMutations';
 
 const { postMock, deleteMock } = vi.hoisted(() => ({
   postMock: vi.fn(),
@@ -124,5 +124,38 @@ describe('useRemoveDependency cache invalidation (#353)', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ['dependencies', 'proj-1'],
     });
+  });
+});
+
+describe('usePlaceTasks cache invalidation (#5132)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('invalidates the task AND dependency lists, and sends a slip reason only when given', async () => {
+    postMock.mockResolvedValue({ data: { placement: null } });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => usePlaceTasks('proj-1'), { wrapper: makeWrapper(qc) });
+
+    const base = {
+      taskIds: ['t1'],
+      floorDate: '2026-03-02',
+      unlinked: 'chain_in_list_order' as const,
+      idempotencyKey: 'k1',
+    };
+    await result.current.mutateAsync(base);
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'proj-1'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dependencies', 'proj-1'] });
+    });
+    const firstBody = postMock.mock.calls[0][1] as { place_by_dependencies: object };
+    expect(firstBody.place_by_dependencies).not.toHaveProperty('slip_reason');
+
+    await result.current.mutateAsync({ ...base, idempotencyKey: 'k2', slipReason: 'Vendor' });
+    const secondBody = postMock.mock.calls[1][1] as {
+      place_by_dependencies: { slip_reason?: string };
+    };
+    expect(secondBody.place_by_dependencies.slip_reason).toBe('Vendor');
   });
 });

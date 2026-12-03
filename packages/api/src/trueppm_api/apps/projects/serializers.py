@@ -191,6 +191,9 @@ _UNKNOWN_TIMEZONE_MSG = "Unknown IANA timezone."
 _CREATE_ONLY_FIELD_MSG = "This field is only accepted when creating a project."
 
 
+_UNSET: Any = object()
+
+
 class CommitProjectResultSerializer(serializers.Serializer[dict[str, Any]]):
     """What committing a plan returns (#2963)."""
 
@@ -8503,17 +8506,65 @@ class TaskBulkDependencyBucketSerializer(serializers.Serializer[Any]):
 TASK_BULK_ORIGIN_SOURCE_KINDS: dict[str, str] = {"paste": TaskSource.PASTE}
 
 
+class TaskBulkPlacementSerializer(serializers.Serializer[Any]):
+    """The ``place_by_dependencies`` action (ADR-1485 D5, #5132), see ``task_placement``."""
+
+    task_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        min_length=1,
+        # The existing bulk cap: a placement is one ``planned_start`` update per task.
+        max_length=TASK_BULK_MAX_OPERATIONS,
+        help_text="The selected tasks, in list order. `chain_in_list_order` follows it.",
+    )
+    floor_date = serializers.DateField(
+        help_text=(
+            "Start-no-earlier-than floor written to every placed task. The engine "
+            "places each one after its predecessors, and never before this date."
+        )
+    )
+    unlinked = serializers.ChoiceField(
+        choices=["leave", "chain_in_list_order", "start_on_floor"],
+        help_text=(
+            "What happens to selected tasks with no dependency edge: `leave` them "
+            "unwritten, `chain_in_list_order` (finish-to-start, in `task_ids` order; "
+            "creates dependencies, so it needs the dependency permission), or "
+            "`start_on_floor`."
+        ),
+    )
+    slip_reason = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=2000,
+        help_text=(
+            "Reason recorded when a caller holding the sprint accept authority places "
+            "committed work past its sprint's end (ADR-1485 D1). Without it such a task "
+            "is reported unplaceable rather than moved."
+        ),
+    )
+
+    def validate_task_ids(self, ids: list[Any]) -> list[Any]:
+        if len({str(i) for i in ids}) != len(ids):
+            raise serializers.ValidationError("A task is listed more than once.")
+        return ids
+
+
 class TaskBulkSerializer(serializers.Serializer[Any]):
     """Validate the body for POST /api/v1/projects/{pk}/tasks/bulk/.
 
     Accepts a list of create/update/delete operations plus an optional
     ``dependencies`` bucket, and applies them per row inside a single transaction.
     Returns 207 with ``applied`` / ``rejected`` / ``skipped`` (see ``task_bulk``).
+    Or, instead of ``operations``, one ``place_by_dependencies`` action (ADR-1485 D5),
+    reported under ``placement``.
     """
 
     operations = serializers.ListField(
         child=TaskBulkItemSerializer(),
         min_length=1,
+        # Required unless the request is a placement; an explicit ``[]`` still 400s on
+        # ``min_length`` (a default bypasses field validation, an empty list does not).
+        required=False,
+        default=list,
         # ADR-0772 requires a cap; the endpoint had none, so a batch was bounded only
         # by DATA_UPLOAD_MAX_MEMORY_SIZE and the global per-user throttle. Enforced
         # here rather than only documented — the absence of an enforced cap is exactly
@@ -8530,6 +8581,26 @@ class TaskBulkSerializer(serializers.Serializer[Any]):
         allow_null=True,
         default=None,
     )
+
+    place_by_dependencies = TaskBulkPlacementSerializer(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        # A placement is a whole request on its own: mixing it with hand-written rows
+        # would leave two answers to "what is this task's start" in one batch.
+        placement = attrs.get("place_by_dependencies")
+        if placement is None and not attrs.get("operations"):
+            raise serializers.ValidationError(
+                {"operations": ["Send operations, or a place_by_dependencies action."]}
+            )
+        if placement is not None and (attrs.get("operations") or attrs.get("dependencies")):
+            raise serializers.ValidationError(
+                {
+                    "place_by_dependencies": [
+                        "A placement cannot be combined with operations or dependencies."
+                    ]
+                }
+            )
+        return attrs
 
     def validate_operations(self, ops: list[dict[str, Any]]) -> list[dict[str, Any]]:
         # Catch duplicate IDs within a single bulk request. This stays a whole-request
@@ -10908,6 +10979,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
     # "who did this" question elsewhere in this module (#2641).
     milestone_bound_by_name = serializers.SerializerMethodField()
     pending_count = serializers.SerializerMethodField()
+    oldest_pending_request_at = serializers.SerializerMethodField()
     wip_count = serializers.SerializerMethodField()
 
     def get_short_id_display(self, obj: Sprint) -> str:
@@ -10954,6 +11026,30 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
         from trueppm_api.apps.projects.models import Task
 
         return Task.objects.filter(sprint_id=obj.pk, sprint_pending=True, is_deleted=False).count()
+
+    def get_oldest_pending_request_at(self, obj: Sprint) -> str | None:
+        """When the longest-waiting commitment change in this sprint was requested.
+
+        Both kinds count (an injection and a date slip each await a decision), so it
+        can be set while ``pending_count``, which counts injected tasks only, is 0;
+        the caption names both kinds for that reason. Deleted tasks are skipped.
+
+        ADR-1485 D8: the sprint band shows the pending count with the age of the
+        oldest request, so a change nobody has decided cannot age out of sight.
+        Prefers the ``oldest_pending_request_at`` annotation from
+        ``SprintViewSet.get_queryset`` (a correlated subquery, so it cannot fan out the
+        task counts); falls back to one query for instances built outside it.
+        """
+        annotated = getattr(obj, "oldest_pending_request_at", _UNSET)
+        if annotated is _UNSET:
+            from django.db.models import Min
+
+            from trueppm_api.apps.projects.models import ScopeChangeStatus
+
+            annotated = obj.scope_changes.filter(
+                status=ScopeChangeStatus.PENDING, task__is_deleted=False
+            ).aggregate(oldest=Min("added_at"))["oldest"]
+        return annotated.isoformat() if annotated else None
 
     def get_wip_count(self, obj: Sprint) -> int:
         """Number of in-flight tasks in this sprint (#546).
@@ -11227,6 +11323,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "completion_ratio_points",
             "completion_ratio_tasks",
             "pending_count",
+            "oldest_pending_request_at",
             "wip_count",
             "activated_at",
             "closed_at",
@@ -11256,6 +11353,7 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "completion_ratio_points",
             "completion_ratio_tasks",
             "pending_count",
+            "oldest_pending_request_at",
             "wip_count",
             "activated_at",
             "closed_at",

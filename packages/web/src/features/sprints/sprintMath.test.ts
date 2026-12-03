@@ -7,6 +7,7 @@ import {
   formatDateRange,
   capacityPointsChip,
   predecessorsInSprint,
+  oldestRequestCaption,
 } from './sprintMath';
 import { setActiveDateFormat } from '@/lib/formatUtcDate';
 
@@ -148,5 +149,23 @@ describe('formatShortDate honors the user date_format (#4394)', () => {
     expect(formatShortDate('2026-03-19')).toBe('19 Mar');
     setActiveDateFormat('us');
     expect(formatShortDate('2026-03-19')).toBe('Mar 19');
+  });
+});
+
+describe('oldestRequestCaption', () => {
+  const now = new Date('2026-12-10T12:00:00Z');
+  it('is null with nothing pending or an unparseable date', () => {
+    expect(oldestRequestCaption(null, now)).toBeNull();
+    expect(oldestRequestCaption(undefined, now)).toBeNull();
+    expect(oldestRequestCaption('nonsense', now)).toBeNull();
+  });
+  it('names the age in whole days', () => {
+    expect(oldestRequestCaption('2026-12-10T01:00:00Z', now)).toMatch(/requested today/);
+    expect(oldestRequestCaption('2026-12-09T01:00:00Z', now)).toMatch(/waited 1 day for/);
+    expect(oldestRequestCaption('2026-12-05T12:00:00Z', now)).toMatch(/waited 5 days for/);
+    // Names both kinds: the age covers slips too, which pending_count does not count.
+    expect(oldestRequestCaption('2026-12-05T12:00:00Z', now)).toMatch(
+      /added scope or a date slip/,
+    );
   });
 });

@@ -126,7 +126,7 @@ the [MCP server administration guide](/administration/mcp-server/).
 
 Comments on tasks and risks are not readable by agents yet; they are user-authored text and mentions, and a later release (0.5 or after) will decide whether to open them.
 
-The server registers **19 read-only tools** (fourteen more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_project_history`, `get_project_views`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_sprint_velocity`, `get_sprint_burndown`, and `resolve_reference`), each mapping to one existing REST
+The server registers **19 read-only tools** (sixteen more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_project_history`, `get_project_views`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_velocity`, `get_sprint_burndown`, and `resolve_reference`), each mapping to one existing REST
 endpoint and returning only what your role permits. Results are compacted for an
 LLM context budget: empty and null fields are omitted, long free-text fields are
 truncated (with a `"truncated": true` marker), and project/program results carry
@@ -191,6 +191,8 @@ only ever reflects data your token can already read.
 | `list_dependencies` | `project_id` | The outgoing dependency edges of a project (those whose predecessor is in this project): predecessor, successor, type and lag (in calendar days). Incoming cross-project edges are not returned yet (#5051). `{items, total_count}` envelope. Ships in 0.5. |
 | `list_baselines` | `project_id` | The project's schedule baselines (name, capture date, task count). `{items, total_count}` envelope. Ships in 0.5. |
 | `get_baseline_variance` | `project_id`, `baseline_id`, optional `min_days`, `page` | Per-task start and finish variance against one baseline, in working days (positive is later), with `added` and `removed` counts, each row's `cause` and `derivation_ref`, and a `summary` of what moved across every row (tasks moved, finishing later and earlier, total finish slip, the largest slip and the project-finish shift). Experimental. Ships in 0.5. |
+| `get_schedule_whatif` | `project_id`, `moves` (`[{task_id, start, finish}]`, up to 500), optional `mode` (`evaluate` or `recompute`) | What the proposed task moves would cause, without saving anything: `commit_mode` (`apply` or `review`) and `review_reasons`, the moved tasks' people's weekly load (`count_only` with no rows when your role may not read per-person load), committed tasks that would finish after their sprint ends, and the Start-no-earlier-than each move adds. `recompute` also runs CPM and adds the tasks it moves, the project-finish shift in working days, and the tasks that join or leave the critical path; above the server's task ceiling it returns `verdict: null` with a `reason`. The one read sent as a POST, which a read-only token may call. Experimental. Ships in 0.5. |
+| `get_sprint_commitment_status` | `sprint_id` | An active sprint's committed tasks that the last recalculation places after the sprint's end (each with its finish, the working days past the end, and the server's one-line cause), and the scope changes still awaiting accept or reject (`injection` or `slip`, with requester, age and proposed dates). A token can read this and never accept or reject. Experimental. Ships in 0.5. |
 | `get_changeset` | `project_id` | The open baseline changeset: structural changes since the active baseline, each with `reason_state`, author and finish before and after, plus counts and `_provenance`. Ships in 0.5. |
 | `list_baseline_decisions` | `project_id` | The baseline decision trail: each new baseline taken or baseline kept, with its reason code, reason or note. `{items, total_count}` envelope. Ships in 0.5. |
 | `list_phases` | `project_id` | The project's phases (root-level WBS tasks) with task counts. `{items, total_count}` envelope. Ships in 0.5. |
@@ -280,7 +282,7 @@ is a pure read/compute modeled as a `GET`.
   that would name a resource you are not allowed to read are deliberately
   withheld — you still get the reason, just not the detail that would leak.
 - **A rate limit says how long to wait.** The compute-heavy tools — `whatif`,
-  the latest Monte Carlo, the two forecast tools, and the schedule derivation
+  `get_schedule_whatif` (both modes), the latest Monte Carlo, the two forecast tools, and the schedule derivation
   (the "why" behind a date) — share a tighter per-token
   bucket (`TRUEPPM_THROTTLE_MCP_READ_COMPUTE_RATE`, default **12/min**) than the
   general read bucket (`TRUEPPM_THROTTLE_MCP_READ_RATE`, default 120/min),

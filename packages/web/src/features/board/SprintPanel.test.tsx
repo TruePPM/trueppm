@@ -742,6 +742,17 @@ describe('SprintPanel header edge branches', () => {
     expect(screen.queryByText(/pending acceptance/i)).not.toBeInTheDocument();
   });
 
+  it('shows how long the oldest commitment change has waited, and nothing when none is pending', () => {
+    const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    const { unmount } = renderPanel({
+      sprint: makeSprint({ state: 'ACTIVE', oldest_pending_request_at: threeDaysAgo }),
+    });
+    expect(screen.getByText(/has waited 3 days for a decision/i)).toBeInTheDocument();
+    unmount();
+    renderPanel({ sprint: makeSprint({ state: 'ACTIVE', oldest_pending_request_at: null }) });
+    expect(screen.queryByText(/for a decision/i)).not.toBeInTheDocument();
+  });
+
   it('does not collapse an already-expanded panel when the WIP chip is clicked', () => {
     window.localStorage.setItem('trueppm.board.p1.sprintPanel.open', 'true');
     renderPanel({

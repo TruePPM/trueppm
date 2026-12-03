@@ -175,6 +175,7 @@ from trueppm_api.apps.projects.models import (
     Risk,
     RiskComment,
     RiskStatus,
+    ScopeChangeStatus,
     Sprint,
     SprintCloseRequest,
     SprintScopeChange,
@@ -376,6 +377,7 @@ from trueppm_api.apps.projects.task_keyset import (
     keyset_page,
     keyset_requested,
 )
+from trueppm_api.apps.projects.task_placement import PlacementUnplaceableCode
 from trueppm_api.apps.projects.wbs_paths import wbs_order
 from trueppm_api.apps.scheduling.finish_reading import FINISH_READING_FIELDS
 from trueppm_api.apps.scheduling.models import ScheduleRequestReason
@@ -942,6 +944,72 @@ class TaskBulkDependencyResultSerializer(serializers.Serializer[Any]):
     rejected = TaskBulkProblemEntrySerializer(many=True)
 
 
+class TaskBulkPlacedSerializer(serializers.Serializer[Any]):
+    """One task a placement wrote (ADR-1485 D5)."""
+
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    planned_start = serializers.DateField(
+        help_text="The floor written. The scheduled start follows the next recalculation."
+    )
+    linked = serializers.BooleanField(
+        help_text=(
+            "True when the task has a dependency edge, so the engine places it after "
+            "its predecessors."
+        )
+    )
+    chained = serializers.BooleanField(
+        help_text="True when `chain_in_list_order` linked this task to its neighbor in the list."
+    )
+
+
+class TaskBulkLeftUndatedSerializer(serializers.Serializer[Any]):
+    """One unlinked task the `leave` choice did not write."""
+
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    planned_start = serializers.DateField(
+        allow_null=True, help_text="Unchanged; null for a task that had no start."
+    )
+
+
+class TaskBulkUnplaceableSerializer(serializers.Serializer[Any]):
+    """One selected task a placement did not write, with the reason."""
+
+    id = serializers.UUIDField()
+    name = serializers.CharField(allow_null=True, help_text="Null when the id is not a task here.")
+    code = serializers.ChoiceField(
+        choices=PlacementUnplaceableCode.choices,
+        help_text=(
+            "`phase`: its dates roll up from its children. `started`: it has an actual "
+            "start or progress. `chain_forbidden`: `chain_in_list_order` needs the "
+            "dependency permission. `commitment_slip_requires_acceptance`: recorded as a "
+            "PENDING commitment slip (ADR-1485 D1), carrying the four slip fields; every "
+            "slip of one placement shares one `batch_id`. `slip_reason_required`: the "
+            "caller may accept the slip but sent no `slip_reason`; nothing was recorded, "
+            "and resending with one applies it. The rest mean what they mean on a bulk row."
+        ),
+    )
+    message = serializers.CharField()
+    scope_change_id = serializers.UUIDField(required=False)
+    batch_id = serializers.UUIDField(required=False, allow_null=True)
+    sprint_id = serializers.UUIDField(required=False)
+    sprint_name = serializers.CharField(required=False)
+
+
+class TaskBulkPlacementResultSerializer(serializers.Serializer[Any]):
+    """Outcome of a `place_by_dependencies` action (ADR-1485 D5, #5132)."""
+
+    floor_date = serializers.DateField()
+    unlinked = serializers.ChoiceField(choices=["leave", "chain_in_list_order", "start_on_floor"])
+    placed = TaskBulkPlacedSerializer(many=True)
+    left_undated = TaskBulkLeftUndatedSerializer(many=True)
+    unplaceable = TaskBulkUnplaceableSerializer(many=True)
+    recalculation_enqueued = serializers.BooleanField(
+        help_text="True when at least one task was written, so one recalculation was queued."
+    )
+
+
 class TaskBulkResponseSerializer(serializers.Serializer[Any]):
     """207 response for the per-row task bulk-mutation endpoint (#2723, ADR-0772).
 
@@ -977,6 +1045,14 @@ class TaskBulkResponseSerializer(serializers.Serializer[Any]):
         help_text=(
             "ADR-0810 (#2756): the ⌘Z undo ledger row for this batch's creates. Null when "
             "the batch created no rows — POST /paste-many-operations/{operation_id}/undo/."
+        ),
+    )
+    placement = TaskBulkPlacementResultSerializer(
+        allow_null=True,
+        help_text=(
+            "Set only when the request was a `place_by_dependencies` action, whose "
+            "results are reported here rather than in `applied`/`rejected`/`skipped`. "
+            "Dependencies a chain created appear in `dependencies.applied`."
         ),
     )
     can_undo = serializers.BooleanField(
@@ -11961,6 +12037,16 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             or -1
         )
 
+        # ADR-1485 D5: a placement becomes one synthetic `planned_start` update per
+        # selected task, so it is locked, guarded and applied like any bulk row.
+        placement_spec: dict[str, Any] | None = serializer.validated_data.get(
+            "place_by_dependencies"
+        )
+        if placement_spec is not None:
+            from trueppm_api.apps.projects.task_placement import placement_operations
+
+            operations = placement_operations(placement_spec)
+
         locked_by_id, foreign_ids = _lock_bulk_targets(project, operations)
         ctx = BulkContext(
             project=project,
@@ -11988,10 +12074,20 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                     ]
                 )
             )
-            apply_task_operations(operations, ctx, out)
+            placement: dict[str, Any] | None = None
+            chain_denied = False
+            if placement_spec is not None:
+                from trueppm_api.apps.projects.task_placement import run_placement
+
+                placement, dep_recalc_ids, chain_denied = run_placement(
+                    placement_spec, operations, ctx, out
+                )
+            else:
+                apply_task_operations(operations, ctx, out)
             fan_out_deleted_cross_edges(bulk_cross_edges, skip_project_ids={project_id})
             try:
-                dep_recalc_ids = apply_dependency_edges(edge_rows, ctx, out)
+                if placement_spec is None:
+                    dep_recalc_ids = apply_dependency_edges(edge_rows, ctx, out)
             except InvalidGraphInput as exc:
                 # Malformed graph input is not a cycle: there is no identified cycle
                 # path, so there is no principled subset of edges to reject. 400 on
@@ -12069,8 +12165,11 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 # it are Admin and Owner. Naming a role here would name the one role
                 # that cannot use the endpoint.
                 "capabilities_denied": (
-                    [CAPABILITY_DEPENDENCIES] if edge_rows and caller_role < Role.SCHEDULER else []
+                    [CAPABILITY_DEPENDENCIES]
+                    if (edge_rows and caller_role < Role.SCHEDULER) or chain_denied
+                    else []
                 ),
+                "placement": placement,
                 # #3353: same asymmetry #3304 fixed on the classification cascade.
                 # This endpoint is `IsProjectPlanAuthor` (Member+ minus the resource
                 # band) and `/paste-many-operations/{id}/undo/` is Admin+, so a
@@ -17642,6 +17741,20 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         # without an N+1 COUNT per row (the serializer falls back to a single
         # COUNT only for actions that build a sprint outside this queryset).
         qs = qs.annotate(
+            # ADR-1485 D8: a correlated subquery, not a second joined aggregate, so
+            # it cannot fan out the task Counts below.
+            # Every PENDING change of either kind (an injection or a slip): both await
+            # a decision, so neither may age out of sight. A change on a task deleted
+            # since it was requested has no decision left to make, so it is skipped.
+            oldest_pending_request_at=db_models.Subquery(
+                SprintScopeChange.objects.filter(
+                    sprint=db_models.OuterRef("pk"),
+                    status=ScopeChangeStatus.PENDING,
+                    task__is_deleted=False,
+                )
+                .order_by("added_at")
+                .values("added_at")[:1]
+            ),
             pending_count=db_models.Count(
                 "tasks",
                 filter=db_models.Q(tasks__sprint_pending=True, tasks__is_deleted=False),

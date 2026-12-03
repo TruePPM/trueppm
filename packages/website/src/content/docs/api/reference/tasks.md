@@ -257,6 +257,24 @@ or the request is refused. From 0.5 the refusal is HTTP `400` with
 [Monte Carlo](/features/monte-carlo/) and the `MC_*` caps in
 [Configuration](/administration/configuration/).
 
+## Schedule what-if
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/v1/projects/{id}/schedule/whatif/` | Ask what a set of proposed task moves would do, without writing anything. Body `{mode, moves: [{task_id, start, finish}]}`, `mode` being `evaluate` (the default; no scheduling pass, cheap enough for a held drag) or `recompute` (two scheduling passes; refused above the operator's task ceiling). Answers a verdict with its provenance |
+
+:::note[Ships in 0.5]
+The what-if verdict ships in 0.5. Its two modes are throttled separately; see the
+`schedule_whatif_evaluate` and `schedule_whatif_recompute` scopes in
+[Rate limiting](/api/reference/#rate-limiting) and the task ceiling in
+[Limits](/administration/configuration/limits/).
+
+People load is read over at most 26 weeks, starting at the Monday of the earliest
+date the moves touch. A move that reaches past that horizon is checked only in part,
+so the verdict lists `people_load_unchecked` among its `review_reasons` and asks for
+review rather than applying on release.
+:::
+
 ## Task relations
 
 | Method | Path | Description |

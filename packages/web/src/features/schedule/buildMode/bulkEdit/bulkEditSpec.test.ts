@@ -60,6 +60,7 @@ function bulkResponse(over: Partial<TaskBulkResponse> = {}): TaskBulkResponse {
     capabilities_denied: [],
     dependencies: { applied: [], rejected: [] },
     operation_id: null,
+    placement: null,
     can_undo: true,
     ...over,
   };

@@ -150,6 +150,7 @@ import { computePlannedByPhase, type PhasePlannedBadge } from './plannedByPhase'
 import { computeRowModes, type RowMode } from './deliveryModePresentation';
 import { ClassificationPopover } from './classification/ClassificationPopover';
 import { BulkEditSheet } from './buildMode/bulkEdit/BulkEditSheet';
+import { PlaceByDependenciesSection } from './buildMode/bulkEdit/PlaceByDependenciesSection';
 import { useBulkEdit } from './buildMode/bulkEdit/useBulkEdit';
 import type { ClassificationApply } from '@/hooks/useTaskClassification';
 import {
@@ -5530,6 +5531,16 @@ export function ScheduleView() {
           result={bulkEdit.result}
           skippedLocallyIds={bulkEdit.skippedLocallyIds}
           demoReadOnly={isDemoReadOnly}
+          placement={
+            <PlaceByDependenciesSection
+              projectId={projectId}
+              tasks={bulkEdit.selectedTasks}
+              links={allLinks}
+              userId={currentUser?.id}
+              sharedLogin={isDemoReadOnly}
+              disabled={readOnly || isDemoReadOnly}
+            />
+          }
           onApply={bulkEdit.apply}
           onReviewFailed={bulkEdit.reviewFailed}
           onDone={bulkEdit.done}

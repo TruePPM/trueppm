@@ -933,7 +933,52 @@ export interface BulkSkippedEntry {
 }
 
 /** The full 207 shape `tasks/bulk` returns (`task_bulk.py::BulkOutcome`). */
+/** `unlinked` choice of a `place_by_dependencies` action (ADR-1485 D5, #5132). */
+export type PlacementUnlinkedChoice = 'leave' | 'chain_in_list_order' | 'start_on_floor';
+
+export type PlacementUnplaceableCode =
+  | 'id_unavailable'
+  | 'not_found'
+  | 'phase'
+  | 'started'
+  | 'forbidden'
+  | 'chain_forbidden'
+  | 'commitment_slip_requires_acceptance'
+  | 'slip_reason_required'
+  | 'invalid'
+  | 'conflict';
+
+/** `placement` on the bulk response (schema `TaskBulkPlacementResult`). */
+export interface TaskBulkPlacementResult {
+  floor_date: string;
+  unlinked: PlacementUnlinkedChoice;
+  placed: Array<{
+    id: string;
+    name: string;
+    planned_start: string;
+    linked: boolean;
+    chained: boolean;
+  }>;
+  left_undated: Array<{ id: string; name: string; planned_start: string | null }>;
+  unplaceable: Array<{
+    id: string;
+    name: string | null;
+    code: PlacementUnplaceableCode;
+    message: string;
+    scope_change_id?: string;
+    batch_id?: string | null;
+    sprint_id?: string;
+    sprint_name?: string;
+  }>;
+  recalculation_enqueued: boolean;
+}
+
 export interface TaskBulkResponse {
+  /**
+   * Set only for a `place_by_dependencies` request (ADR-1485 D5); null otherwise.
+   * A placement reports here, never in `applied`/`rejected`/`skipped`.
+   */
+  placement: TaskBulkPlacementResult | null;
   applied: BulkAppliedEntry[];
   rejected: BulkRowRejection[];
   skipped: BulkSkippedEntry[];
@@ -1060,6 +1105,48 @@ export function useBulkUpdateTasks(projectId: string | null) {
           queryKey: ['task-history', projectId ?? undefined, entry.id],
         });
       }
+    },
+  });
+}
+
+/**
+ * "Schedule selected…" placement — `place_by_dependencies` on the bulk endpoint
+ * (ADR-1485 D5, #5132). The server writes start floors and queues one
+ * recalculation; the result names what was placed, left undated and refused.
+ * Sends an `Idempotency-Key`, so a request delivered twice is replayed, not
+ * re-applied. `slipReason` is sent only when given: an accept-authority holder
+ * resends with one after a `slip_reason_required` refusal. Invalidates the task
+ * and dependency lists, since chaining creates dependency edges.
+ */
+export function usePlaceTasks(projectId: string | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (args: {
+      taskIds: string[];
+      floorDate: string;
+      unlinked: PlacementUnlinkedChoice;
+      idempotencyKey: string;
+      slipReason?: string;
+    }) => {
+      const res = await apiClient.post<TaskBulkResponse>(
+        `/projects/${projectId}/tasks/bulk/`,
+        {
+          place_by_dependencies: {
+            task_ids: args.taskIds,
+            floor_date: args.floorDate,
+            unlinked: args.unlinked,
+            ...(args.slipReason ? { slip_reason: args.slipReason } : {}),
+          },
+        },
+        { headers: { 'Idempotency-Key': args.idempotencyKey } },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      // `chain_in_list_order` creates dependency edges, which live under their own key.
+      void queryClient.invalidateQueries({ queryKey: ['dependencies', projectId ?? undefined] });
     },
   });
 }

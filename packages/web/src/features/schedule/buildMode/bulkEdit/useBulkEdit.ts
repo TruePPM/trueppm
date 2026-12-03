@@ -147,6 +147,7 @@ export function useBulkEdit({
           // Nothing was sent, so nothing was created and there is nothing to
           // reverse. `false` states the same fact the server would (#3353); the
           // sheet has no Undo of its own, so no affordance reads it.
+          placement: null,
           can_undo: false,
         });
         return;

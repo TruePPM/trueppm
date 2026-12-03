@@ -736,3 +736,46 @@ def test_activating_a_sprint_with_tasks_already_late_announces(
     (payload,) = _risk_webhooks(_no_broker)
     assert [t["task"] for t in payload["tasks"]] == [str(task.pk)]
     assert SprintCommitmentRisk.objects.filter(sprint=planned, task=task).exists()
+
+
+@pytest.mark.django_db
+def test_sprint_payload_carries_the_age_of_the_oldest_pending_request(
+    project: Project, sprint: Sprint, admin: Any, member: Any
+) -> None:
+    """ADR-1485 D8: the sprint band shows the oldest waiting request's age. The list
+    (annotated) and detail paths agree, and a sprint with nothing pending says null."""
+    detail_url = f"/api/v1/sprints/{sprint.pk}/"
+    assert _client(admin).get(detail_url).data["oldest_pending_request_at"] is None
+
+    rows = []
+    for name in ("Old", "New"):
+        task = _task(project, sprint, name, LATE)
+        rows.append(
+            SprintScopeChange.objects.create(
+                task=task,
+                sprint=sprint,
+                subtask_name=name,
+                added_by=member,
+                kind=ScopeChangeKind.SLIP,
+                proposed_finish=LATE,
+            )
+        )
+    old = timezone.now() - timezone.timedelta(days=3)
+    SprintScopeChange.objects.filter(pk=rows[0].pk).update(added_at=old)
+
+    detail = _client(admin).get(detail_url).data["oldest_pending_request_at"]
+    listed = _client(admin).get(f"/api/v1/projects/{project.pk}/sprints/").data
+    results = listed["results"] if isinstance(listed, dict) else listed
+    from_list = next(s for s in results if str(s["id"]) == str(sprint.pk))
+    assert detail == from_list["oldest_pending_request_at"]
+    assert detail.startswith(old.date().isoformat())
+
+    # A request on a task deleted since has nothing left to decide: the age moves on
+    # to the next one, on the list and the detail alike.
+    Task.objects.filter(pk=rows[0].task_id).update(is_deleted=True)
+    detail = _client(admin).get(detail_url).data["oldest_pending_request_at"]
+    listed = _client(admin).get(f"/api/v1/projects/{project.pk}/sprints/").data
+    results = listed["results"] if isinstance(listed, dict) else listed
+    from_list = next(s for s in results if str(s["id"]) == str(sprint.pk))
+    assert detail == from_list["oldest_pending_request_at"]
+    assert not detail.startswith(old.date().isoformat())

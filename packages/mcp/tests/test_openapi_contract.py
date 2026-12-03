@@ -29,6 +29,14 @@ _TRANSPORT_PARAMS = {"page", "page_size"}
 # One value per argument name; enough to make every tool send every param it can.
 _ARG_VALUES: dict[str, Any] = {
     "project_id": "123e4567-e89b-12d3-a456-426614174001",
+    "mode": "evaluate",
+    "moves": [
+        {
+            "task_id": "123e4567-e89b-12d3-a456-426614174002",
+            "start": "2026-03-02",
+            "finish": "2026-03-06",
+        }
+    ],
     "task_id": "123e4567-e89b-12d3-a456-426614174002",
     "sprint_id": "123e4567-e89b-12d3-a456-426614174003",
     "program_id": "123e4567-e89b-12d3-a456-426614174004",
@@ -57,22 +65,33 @@ def _spec() -> dict[str, Any]:
     return spec
 
 
-def _operation_params(spec: dict[str, Any], rel_path: str) -> set[str] | None:
-    """Declared query params of the GET operation matching ``rel_path``, or None."""
+def _operation_params(spec: dict[str, Any], rel_path: str, method: str = "get") -> set[str] | None:
+    """Declared query params of the ``method`` operation matching ``rel_path``, or None.
+
+    ``post`` is the read-only POST a tool may send (the schedule what-if, ADR-1485 D2).
+    """
     for template, item in spec["paths"].items():
         pattern = "/".join(
             "[^/]+" if seg.startswith("{") else re.escape(seg) for seg in template.split("/")
         )
-        if re.fullmatch(pattern, f"{API_PREFIX}/{rel_path}") and "get" in item:
-            return {p["name"] for p in item["get"].get("parameters", []) if p["in"] == "query"}
+        if re.fullmatch(pattern, f"{API_PREFIX}/{rel_path}") and method in item:
+            return {p["name"] for p in item[method].get("parameters", []) if p["in"] == "query"}
     return None
 
 
-async def _sent_requests(settings: Settings) -> tuple[list[tuple[str, set[str]]], list[str]]:
-    seen: list[tuple[str, set[str]]] = []
+async def _sent_requests(
+    settings: Settings,
+) -> tuple[list[tuple[str, set[str], str]], list[str]]:
+    seen: list[tuple[str, set[str], str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append((request.url.path[len(API_PREFIX) + 1 :], set(request.url.params)))
+        seen.append(
+            (
+                request.url.path[len(API_PREFIX) + 1 :],
+                set(request.url.params),
+                request.method.lower(),
+            )
+        )
         return httpx.Response(200, json={"count": 0, "next": None, "previous": None, "results": []})
 
     client = TruePPMClient(settings, transport=httpx.MockTransport(handler))
@@ -96,9 +115,9 @@ async def test_every_query_param_a_tool_sends_is_declared_by_the_api(settings: S
     assert names, "no tools registered"
     assert seen, "no requests captured"
     offenders = []
-    for rel_path, params in seen:
-        declared = _operation_params(spec, rel_path)
-        assert declared is not None, f"no GET operation in openapi.json for {rel_path}"
+    for rel_path, params, method in seen:
+        declared = _operation_params(spec, rel_path, method)
+        assert declared is not None, f"no {method.upper()} operation in openapi.json for {rel_path}"
         undeclared = params - declared - _TRANSPORT_PARAMS
         if undeclared:
             offenders.append((rel_path, sorted(undeclared)))

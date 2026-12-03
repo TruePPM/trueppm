@@ -836,6 +836,16 @@ async def _get_baseline_variance(
     return result
 
 
+async def _get_schedule_whatif(
+    client: TruePPMClient, project_id: str, moves: list[dict[str, Any]], mode: str
+) -> dict[str, Any]:
+    """The server's verdict on proposed task moves (ADR-1485 D2), as sent."""
+    payload = await client.post_read(
+        f"projects/{project_id}/schedule/whatif/", {"mode": mode, "moves": moves}
+    )
+    return dict(payload) if isinstance(payload, Mapping) else {}
+
+
 async def _get_sprint_commitment_status(client: TruePPMClient, sprint_id: str) -> dict[str, Any]:
     """The sprint's at-risk committed tasks and open scope changes (ADR-1485 D3).
 
@@ -1416,6 +1426,40 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         _require_uuid("baseline_id", baseline_id)
         return await _get_baseline_variance(client, project_id, baseline_id, min_days, page)
+
+    @server.tool()
+    async def get_schedule_whatif(
+        project_id: str, moves: list[dict[str, Any]], mode: str = "evaluate"
+    ) -> dict[str, Any]:
+        """What moving tasks would cause, without moving them. Experimental. Read-only.
+
+        ``moves`` is a list of ``{task_id, start, finish}`` (ISO dates), at most 500.
+        ``mode: "evaluate"`` (default) takes the dates as given and runs no CPM;
+        ``"recompute"`` also runs CPM and adds ``recompute``: ``tasks_moved``, the
+        project ``finish`` shift in WORKING days, and the ``critical_path`` tasks
+        that ``joins`` or ``leaves``. Above the server's task ceiling a recompute
+        returns ``verdict: null`` with ``reason``.
+
+        The verdict carries ``commit_mode`` (``apply`` or ``review``) and
+        ``review_reasons``; use them as sent rather than re-deriving them.
+        ``people_load`` is ``count_only`` with no rows when your role may not see
+        per-person load; ``sprint_commitment.slips`` lists committed tasks that would
+        finish after their sprint's end, and ``accept_authority`` is always false for
+        a token, so a slip you cause becomes a request. Nothing is saved.
+
+        Args:
+            project_id: The project's UUID.
+            moves: The proposed spans, one per task.
+            mode: ``evaluate`` or ``recompute``.
+        """
+        _require_uuid("project_id", project_id)
+        if mode not in ("evaluate", "recompute"):
+            raise ValueError('mode must be "evaluate" or "recompute".')
+        if not moves or len(moves) > 500:
+            raise ValueError("moves must hold 1 to 500 entries.")
+        for move in moves:
+            _require_uuid("task_id", str(move.get("task_id", "")) if isinstance(move, dict) else "")
+        return await _get_schedule_whatif(client, project_id, moves, mode)
 
     @server.tool()
     async def get_sprint_commitment_status(sprint_id: str) -> dict[str, Any]:
