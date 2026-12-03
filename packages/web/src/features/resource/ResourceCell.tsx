@@ -6,6 +6,7 @@
  * user can activate the ResourceOverallocationDrawer (rule 89) via click or
  * keyboard (Enter/Space).
  */
+import { OverallocBadge } from '@/components/Overalloc';
 import { useState } from 'react';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import { LOAD_BAR_CLASS, isWeekend } from './resourceUtils';
@@ -54,6 +55,14 @@ export function ResourceCell({
           aria-label={
             isOverallocated ? undefined : `${Math.round(pct)}% load on ${fmtUtcMedium(iso)}`
           }
+        />
+      )}
+
+      {/* Not color alone (rule 464): the bar's critical fill gets the ▲ too. */}
+      {entry?.overallocated && (
+        <OverallocBadge
+          variant="glyph"
+          className="absolute right-0 top-0 text-[0.625rem] leading-none text-semantic-critical"
         />
       )}
 

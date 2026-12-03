@@ -1,3 +1,4 @@
+import { OverallocBadge } from '@/components/Overalloc';
 import { cellColor } from './cellColor';
 
 interface Props {
@@ -39,6 +40,7 @@ export function HeatmapCell({ util, resourceName, weekLabel, onClick }: Props) {
       // do and don't trip the critical border (design spec consistency).
       style={{ backgroundColor: bg, color: fg, border: border ?? '1px solid transparent' }}
     >
+      {util > 100 && <OverallocBadge variant="glyph" className="mr-0.5" />}
       {util > 0 ? `${util}%` : ''}
     </button>
   );

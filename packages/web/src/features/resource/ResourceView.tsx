@@ -10,6 +10,7 @@
  *
  * The active mode is stored in localStorage so it persists per-session.
  */
+import { OverallocBadge } from '@/components/Overalloc';
 import { useState, useRef, useEffect, type ComponentProps } from 'react';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import { ResourceToolbar, type ViewMode } from './ResourceToolbar';
@@ -42,7 +43,6 @@ import { useResolveOverallocation } from '@/hooks/useResolveOverallocation';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useTriggerScheduler } from '@/hooks/useTriggerScheduler';
-
 
 const MODE_STORAGE_KEY = 'trueppm.resources.viewMode';
 
@@ -218,7 +218,9 @@ function TimelinePanel({
     if (data.truncated && !resourceSearch.trim()) return null;
     return (
       <div className="flex items-center justify-center flex-1 text-xs text-neutral-text-secondary">
-        {resourceSearch.trim() ? 'No resources match the filter.' : 'No assignments in this window.'}
+        {resourceSearch.trim()
+          ? 'No resources match the filter.'
+          : 'No assignments in this window.'}
       </div>
     );
   }
@@ -270,7 +272,10 @@ function TimelineStatusBar({
       {/* Legend */}
       <div className="flex items-center gap-3" aria-label="Legend">
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-chip bg-brand-primary inline-block" aria-hidden="true" />
+          <span
+            className="w-2.5 h-2.5 rounded-chip bg-brand-primary inline-block"
+            aria-hidden="true"
+          />
           Normal
         </span>
         <span className="flex items-center gap-1">
@@ -282,11 +287,18 @@ function TimelineStatusBar({
           Partial (&lt;100%)
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-chip bg-semantic-critical inline-block" aria-hidden="true" />
-          Over-allocated
+          <span
+            className="w-2.5 h-2.5 rounded-chip bg-semantic-critical inline-block"
+            aria-hidden="true"
+          />
+          <OverallocBadge variant="glyph" className="text-semantic-critical" />
+          <span>Over-allocated</span>
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-chip bg-neutral-border inline-block" aria-hidden="true" />
+          <span
+            className="w-2.5 h-2.5 rounded-chip bg-neutral-border inline-block"
+            aria-hidden="true"
+          />
           Complete
         </span>
       </div>
@@ -353,15 +365,12 @@ export function ResourceView({
     window_.end,
   );
 
-  const allocationResult = useResourceAllocation(
-    viewMode === 'timeline' ? projectId : undefined,
-    {
-      start: window_.start,
-      end: window_.end,
-      resource: resourceFilter,
-      status: statusFilters.length > 0 ? statusFilters : undefined,
-    },
-  );
+  const allocationResult = useResourceAllocation(viewMode === 'timeline' ? projectId : undefined, {
+    start: window_.start,
+    end: window_.end,
+    resource: resourceFilter,
+    status: statusFilters.length > 0 ? statusFilters : undefined,
+  });
 
   // Wire this to WS assignment_* events when the WS layer is connected to ResourceView
   useInvalidateAllocation(projectId);
@@ -551,12 +560,7 @@ export function ResourceView({
         )}
       </div>
 
-      <div
-        ref={ariaLiveRef}
-        aria-live="polite"
-        aria-atomic="true"
-        className="sr-only"
-      />
+      <div ref={ariaLiveRef} aria-live="polite" aria-atomic="true" className="sr-only" />
 
       <ResourceOverallocationDrawer
         projectId={projectId}

@@ -85,3 +85,13 @@ describe('AllocationSpan — dark-safe label on filled variants (#4669)', () => 
     expect(classes).toContain('dark:text-navy-900');
   });
 });
+
+describe('AllocationSpan — over-allocation mark (#1235)', () => {
+  it('draws the shared glyph on the over variant only', () => {
+    const { unmount } = renderSpan('over');
+    expect(screen.getByTestId('overalloc-glyph')).toHaveTextContent('▲');
+    unmount();
+    renderSpan('normal');
+    expect(screen.queryByTestId('overalloc-glyph')).toBeNull();
+  });
+});

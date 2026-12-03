@@ -8,6 +8,7 @@
  * Overallocation is computed client-side via detectOverallocatedAssignments().
  * Calendar-aware non-working-day exclusion is deferred to a follow-up issue.
  */
+import { OverallocBadge } from '@/components/Overalloc';
 import { WarningIcon } from '@/components/Icons';
 import { useRef, useState } from 'react';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
@@ -216,7 +217,7 @@ export function ResourceAllocationTimeline({
             {hasOverallocation && (
               <button
                 type="button"
-                className="w-2 h-2 rounded-full bg-semantic-critical flex-shrink-0 focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-semantic-critical focus-visible:outline-none"
+                className="-my-1 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-control leading-none text-semantic-critical focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-semantic-critical focus-visible:outline-none"
                 aria-label={`Jump to first overallocation for ${resource.name}`}
                 title={`Jump to first overallocation for ${resource.name}`}
                 onClick={() => {
@@ -225,7 +226,9 @@ export function ResourceAllocationTimeline({
                   );
                   el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
                 }}
-              />
+              >
+                <OverallocBadge variant="glyph" />
+              </button>
             )}
             <span className="tppm-mono">{availDisplay}</span>
             {overRange && (

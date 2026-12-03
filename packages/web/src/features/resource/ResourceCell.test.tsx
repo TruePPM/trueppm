@@ -313,3 +313,13 @@ describe('ResourceCell — load tooltip', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('9.0 h / 8.0 h (113%)');
   });
 });
+
+describe('ResourceCell — over-allocation mark (#1235)', () => {
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('server verdict %s draws %i glyph(s)', (overallocated, count) => {
+    render(<ResourceCell {...defaultProps} entry={{ ...baseEntry, overallocated }} />);
+    expect(screen.queryAllByTestId('overalloc-glyph')).toHaveLength(count);
+  });
+});

@@ -1,4 +1,4 @@
-import { RadioDotIcon, WarningIcon } from '@/components/Icons';
+import { OverallocBadge } from '@/components/Overalloc';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { useMemo } from 'react';
 import { useProgramId } from '@/hooks/useProgramId';
@@ -174,7 +174,7 @@ function ResourceCard({
             className="inline-flex items-center gap-1 text-xs font-semibold text-semantic-critical"
             aria-label={`Over-allocated in ${weekRange}`}
           >
-            <WarningIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />
+            <OverallocBadge variant="glyph" />
             Over-allocated · <span className="tppm-mono">{weekRange}</span>
           </span>
         )}
@@ -196,14 +196,9 @@ function ResourceCard({
                   >
                     <span className="truncate text-neutral-text-primary">
                       {over && (
-                        <span
-                          className="text-semantic-critical mr-1"
-                          aria-label="contributes to over-allocation"
-                        >
-                          <RadioDotIcon
-                            aria-hidden="true"
-                            className="inline-block h-2 w-2 align-[-0.125em]"
-                          />
+                        <span className="text-semantic-critical mr-1">
+                          <OverallocBadge variant="glyph" />
+                          <span className="sr-only">contributes to over-allocation: </span>
                         </span>
                       )}
                       {t.name}

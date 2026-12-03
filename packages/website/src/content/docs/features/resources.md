@@ -140,6 +140,10 @@ You can attach **skill requirements** to a task — the skills (and minimum prof
 work needs. When you assign a resource, TruePPM evaluates the fit and returns it with the
 assignment:
 
+Over-allocation is never signaled by color alone: an over-allocated cell, bar or
+row in the Team heatmap, the allocation timeline and the program Resources tab
+also carries a **▲**.
+
 ![The Team heatmap tab: average utilization, over-allocated and under-utilized counts, and a per-person weekly utilization grid](../../../assets/screenshots/resources-heatmap.webp)
 
 - **Exact** — the resource meets every requirement.
