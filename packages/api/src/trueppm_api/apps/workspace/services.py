@@ -767,36 +767,43 @@ def bulk_create_invites(
     """
     User = get_user_model()
     wanted = [email.upper() for email, _ in rows]
-    members = set(
-        User.objects.annotate(_email=Upper("email"))
-        .filter(_email__in=wanted, is_active=True)
-        .values_list("_email", flat=True)
-    )
-    pending = set(
-        WorkspaceInvite.objects.annotate(_email=Upper("email"))
-        .filter(_email__in=wanted, status=InviteStatus.PENDING)
-        .values_list("_email", flat=True)
-    )
-    workspace = Workspace.load()
     results: list[tuple[str, str, WorkspaceInvite | None]] = []
-    for email, role in rows:
-        key = email.upper()
-        if key in members:
-            results.append((email, BulkInviteOutcome.ALREADY_MEMBER, None))
-            continue
-        if key in pending:
-            results.append((email, BulkInviteOutcome.ALREADY_PENDING, None))
-            continue
-        invite = create_invite(workspace=workspace, email=email, role=role, invited_by=invited_by)
-        record_audit_event(
-            event_type=AuditEventType.INVITE_SENT,
-            actor=invited_by,
-            target_type="invite",
-            target_id=invite.pk,
-            target_label=invite.email,
-            metadata={"role": WorkspaceRole(invite.role).label, "source": "bulk"},
+    with transaction.atomic():
+        # Serialize bulk creation on the workspace singleton BEFORE the pending
+        # check: index 0033 is a plain index, so without this two concurrent
+        # identical POSTs both read "no pending invite" and each insert + mail one.
+        workspace = Workspace.load()
+        Workspace.objects.select_for_update().get(pk=workspace.pk)
+        members = set(
+            User.objects.annotate(_email=Upper("email"))
+            .filter(_email__in=wanted, is_active=True)
+            .values_list("_email", flat=True)
         )
-        results.append((email, BulkInviteOutcome.INVITED, invite))
+        pending = set(
+            WorkspaceInvite.objects.annotate(_email=Upper("email"))
+            .filter(_email__in=wanted, status=InviteStatus.PENDING)
+            .values_list("_email", flat=True)
+        )
+        for email, role in rows:
+            key = email.upper()
+            if key in members:
+                results.append((email, BulkInviteOutcome.ALREADY_MEMBER, None))
+                continue
+            if key in pending:
+                results.append((email, BulkInviteOutcome.ALREADY_PENDING, None))
+                continue
+            invite = create_invite(
+                workspace=workspace, email=email, role=role, invited_by=invited_by
+            )
+            record_audit_event(
+                event_type=AuditEventType.INVITE_SENT,
+                actor=invited_by,
+                target_type="invite",
+                target_id=invite.pk,
+                target_label=invite.email,
+                metadata={"role": WorkspaceRole(invite.role).label, "source": "bulk"},
+            )
+            results.append((email, BulkInviteOutcome.INVITED, invite))
     return results
 
 

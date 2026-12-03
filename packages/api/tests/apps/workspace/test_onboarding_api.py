@@ -350,3 +350,26 @@ def test_load_sample_project_command_marks_onboarding_completed() -> None:
     assert Workspace.load().onboarding_state == "pending"
     call_command("load_sample_project", stdout=StringIO())
     assert Workspace.load().onboarding_state == "completed"
+
+
+@pytest.mark.django_db
+def test_workspace_profile_patch_is_refused_below_admin() -> None:
+    """The setup step's PATCH /workspace/ is gated on the serializer's own role check."""
+    member = _user("onb_member", WorkspaceRole.MEMBER)
+    before = Workspace.load().name
+    resp = _client(member).patch("/api/v1/workspace/", {"name": "Hijacked"}, format="json")
+    assert resp.status_code == 403
+    assert Workspace.load().name == before
+
+
+@pytest.mark.django_db
+def test_profile_and_stage_round_trip_through_the_api(admin: Any) -> None:
+    """Name + methodology saved on step 1, then the stage move, all read back."""
+    c = _client(admin)
+    saved = c.patch("/api/v1/workspace/", {"name": "Acme", "methodology": "AGILE"}, format="json")
+    assert saved.status_code == 200, saved.content
+    assert c.patch(URL, {"stage": "first_project"}, format="json").status_code == 200
+    ws = c.get("/api/v1/workspace/").json()
+    assert (ws["name"], ws["methodology"]) == ("Acme", "AGILE")
+    onboarding = c.get(URL).json()
+    assert (onboarding["state"], onboarding["stage"]) == ("pending", "first_project")

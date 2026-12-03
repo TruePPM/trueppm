@@ -425,3 +425,37 @@ def test_zero_invites_skip_path_completes_onboarding(owner: Any) -> None:
     assert resp.json()["state"] == "completed"
     assert not WorkspaceInvite.objects.exists()
     assert not WorkspaceInviteLink.objects.exists()
+
+
+@pytest.mark.django_db
+def test_bulk_locks_the_workspace_row_before_the_pending_check(owner: Any) -> None:
+    """Concurrent identical bulk POSTs serialize, so one address gets one invite.
+
+    The pending-invite index is a plain index, so the lock must be taken before
+    the pending read or both requests pass the check and each mails the address.
+    """
+    from trueppm_api.apps.workspace import services
+
+    with CaptureQueriesContext(connection) as ctx:
+        services.bulk_create_invites(rows=[("lock@x.io", WorkspaceRole.MEMBER)], invited_by=owner)
+    sqls = [q["sql"] for q in ctx.captured_queries]
+    ws_table = f'"{Workspace._meta.db_table}"'
+    invite_table = f'"{WorkspaceInvite._meta.db_table}"'
+    lock = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and ws_table in q)
+    pending = next(i for i, q in enumerate(sqls) if invite_table in q and "SELECT" in q)
+    assert lock < pending
+
+
+@pytest.mark.django_db
+def test_redeem_takes_the_link_row_lock_before_the_cap_check(owner: Any) -> None:
+    """Redemptions at a cap of one serialize on the link row (FOR UPDATE)."""
+    from trueppm_api.apps.workspace import services
+
+    token = _issue(owner)
+    with CaptureQueriesContext(connection) as ctx:
+        services.redeem_invite_link(token=token, email="cap@x.io")
+    sqls = [q["sql"] for q in ctx.captured_queries]
+    link_table = f'"{WorkspaceInviteLink._meta.db_table}"'
+    first = next(i for i, q in enumerate(sqls) if link_table in q)
+    assert "FOR UPDATE" in sqls[first]
+    assert first == next(i for i, q in enumerate(sqls) if "SELECT" in q and link_table in q)
