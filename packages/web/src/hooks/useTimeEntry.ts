@@ -17,6 +17,8 @@
  * mirrors `useTimesheetCell` (#1435) — the two surfaces share one cache and stay coherent.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AxiosError } from 'axios';
+import { toast } from '@/components/Toast';
 import { apiClient } from '@/api/client';
 import {
   computeTotals,
@@ -32,7 +34,7 @@ import {
   OUTBOX_ENTRY_ID_PREFIX,
 } from '@/lib/pwa/outbox';
 import { browserOffline, queueLogTimeOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
-import { undoQueuedTimeEntry } from '@/lib/pwa/outboxReplay';
+import { OutboxUndoUnavailableError, undoQueuedTimeEntry } from '@/lib/pwa/outboxReplay';
 
 /**
  * Browser-local today as an ISO `YYYY-MM-DD` (the grid's optimistic-total boundary and the
@@ -221,14 +223,24 @@ export function useDeleteTimeEntry() {
 
   return useMutation<void, unknown, DeleteTimeEntryVars, DeleteCtx>({
     mutationFn: async ({ entryId }) => {
-      // Undo of a time entry queued offline: discarded if it has not been sent,
-      // deleted on the server if it already synced; otherwise it throws rather
-      // than report a removal that did not happen.
-      if (isOutboxPlaceholderId(entryId)) {
-        await undoQueuedTimeEntry(entryId);
-        return;
+      try {
+        // Undo of a time entry queued offline: discarded if it has not been sent,
+        // deleted on the server if it already synced; otherwise it throws rather
+        // than report a removal that did not happen.
+        if (isOutboxPlaceholderId(entryId)) {
+          await undoQueuedTimeEntry(entryId);
+          return;
+        }
+        await apiClient.delete(`/me/time-entries/${entryId}/`);
+      } catch (error) {
+        // 404: the entry is already gone, so retrying can never succeed. It is
+        // removed, which is what the user asked for.
+        if (error instanceof AxiosError && error.response?.status === 404) {
+          toast.info('Time entry removed.');
+          return;
+        }
+        throw error;
       }
-      await apiClient.delete(`/me/time-entries/${entryId}/`);
     },
     onMutate: async ({ entryId, entryDate }) => {
       const mondayIso = mondayOf(entryDate);
@@ -238,10 +250,17 @@ export function useDeleteTimeEntry() {
       );
       return { mondayIso, snapshot };
     },
-    onError: (_err, _vars, ctx) => {
+    onError: (err, _vars, ctx) => {
       if (ctx?.snapshot) {
         queryClient.setQueryData(weekTimesheetKey(ctx.mondayIso), ctx.snapshot);
       }
+      // Every caller is an Undo button: without a message the entry reappears and
+      // the user cannot tell why.
+      toast.error(
+        err instanceof OutboxUndoUnavailableError
+          ? err.message
+          : 'Could not remove the entry. Please try again.',
+      );
     },
     onSettled: (_data, _err, _vars, ctx) => {
       if (ctx) void queryClient.invalidateQueries({ queryKey: weekTimesheetKey(ctx.mondayIso) });
