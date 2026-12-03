@@ -11030,6 +11030,10 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
     def get_oldest_pending_request_at(self, obj: Sprint) -> str | None:
         """When the longest-waiting commitment change in this sprint was requested.
 
+        Both kinds count (an injection and a date slip each await a decision), so it
+        can be set while ``pending_count``, which counts injected tasks only, is 0;
+        the caption names both kinds for that reason. Deleted tasks are skipped.
+
         ADR-1485 D8: the sprint band shows the pending count with the age of the
         oldest request, so a change nobody has decided cannot age out of sight.
         Prefers the ``oldest_pending_request_at`` annotation from
@@ -11042,9 +11046,9 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
 
             from trueppm_api.apps.projects.models import ScopeChangeStatus
 
-            annotated = obj.scope_changes.filter(status=ScopeChangeStatus.PENDING).aggregate(
-                oldest=Min("added_at")
-            )["oldest"]
+            annotated = obj.scope_changes.filter(
+                status=ScopeChangeStatus.PENDING, task__is_deleted=False
+            ).aggregate(oldest=Min("added_at"))["oldest"]
         return annotated.isoformat() if annotated else None
 
     def get_wip_count(self, obj: Sprint) -> int:

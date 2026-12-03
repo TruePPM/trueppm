@@ -769,3 +769,13 @@ def test_sprint_payload_carries_the_age_of_the_oldest_pending_request(
     from_list = next(s for s in results if str(s["id"]) == str(sprint.pk))
     assert detail == from_list["oldest_pending_request_at"]
     assert detail.startswith(old.date().isoformat())
+
+    # A request on a task deleted since has nothing left to decide: the age moves on
+    # to the next one, on the list and the detail alike.
+    Task.objects.filter(pk=rows[0].task_id).update(is_deleted=True)
+    detail = _client(admin).get(detail_url).data["oldest_pending_request_at"]
+    listed = _client(admin).get(f"/api/v1/projects/{project.pk}/sprints/").data
+    results = listed["results"] if isinstance(listed, dict) else listed
+    from_list = next(s for s in results if str(s["id"]) == str(sprint.pk))
+    assert detail == from_list["oldest_pending_request_at"]
+    assert not detail.startswith(old.date().isoformat())

@@ -17742,9 +17742,14 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         qs = qs.annotate(
             # ADR-1485 D8: a correlated subquery, not a second joined aggregate, so
             # it cannot fan out the task Counts below.
+            # Every PENDING change of either kind (an injection or a slip): both await
+            # a decision, so neither may age out of sight. A change on a task deleted
+            # since it was requested has no decision left to make, so it is skipped.
             oldest_pending_request_at=db_models.Subquery(
                 SprintScopeChange.objects.filter(
-                    sprint=db_models.OuterRef("pk"), status=ScopeChangeStatus.PENDING
+                    sprint=db_models.OuterRef("pk"),
+                    status=ScopeChangeStatus.PENDING,
+                    task__is_deleted=False,
                 )
                 .order_by("added_at")
                 .values("added_at")[:1]

@@ -163,5 +163,9 @@ describe('oldestRequestCaption', () => {
     expect(oldestRequestCaption('2026-12-10T01:00:00Z', now)).toMatch(/requested today/);
     expect(oldestRequestCaption('2026-12-09T01:00:00Z', now)).toMatch(/waited 1 day for/);
     expect(oldestRequestCaption('2026-12-05T12:00:00Z', now)).toMatch(/waited 5 days for/);
+    // Names both kinds: the age covers slips too, which pending_count does not count.
+    expect(oldestRequestCaption('2026-12-05T12:00:00Z', now)).toMatch(
+      /added scope or a date slip/,
+    );
   });
 });
