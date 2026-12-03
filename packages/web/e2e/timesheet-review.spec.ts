@@ -273,7 +273,9 @@ test.describe('People › Timesheets approval queue (#4812)', () => {
     await expect(ada).toContainText('Submitted');
     await expect(ada).toContainText('Check');
     await expect(page.getByTestId('queue-row-12')).toContainText('Not submitted');
-    await expect(page.getByRole('button', { name: /approve all/i })).toHaveCount(0);
+    // No control approves more than one report: no select-all/row checkboxes, no bulk button.
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /approve (all|selected|every|\d+)/i })).toHaveCount(0);
 
     await ada.click();
     await page.getByRole('button', { name: 'Return with reason' }).click();
@@ -282,7 +284,11 @@ test.describe('People › Timesheets approval queue (#4812)', () => {
     await expect(confirm).toBeDisabled();
     await dialog.getByLabel(/Reason/).fill('Monday is over 10 hours; please check it.');
     await expect(confirm).toBeEnabled();
+    const posted = page.waitForRequest(
+      (req) => req.method() === 'POST' && /\/reports\/11\/timesheets\/[^/]+\/return\/$/.test(req.url()),
+    );
     await confirm.click();
+    expect((await posted).postDataJSON()).toEqual({ reason: 'Monday is over 10 hours; please check it.' });
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByTestId('queue-row-11')).toContainText('Returned');
   });

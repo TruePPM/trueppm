@@ -41,6 +41,8 @@ import {
   addDaysIso,
   buildWeekRows,
   cellAt,
+  cellKeyOf,
+  isNonProjectRow,
   dailyTotals,
   fillAcrossWrites,
   formatWeekRange,
@@ -87,7 +89,7 @@ export function TimesheetPage() {
   // Tasks the user added via the add-row that have no entries yet this week.
   const [extraTasks, setExtraTasks] = useState<CellTaskMeta[]>([]);
   // Server validation reasons for cells whose last save was rejected with a 4xx,
-  // keyed by `${taskId}|${date}`. Shown inline on the cell — never routed through
+  // keyed by `cellKeyOf(row, date)`. Shown inline on the cell — never routed through
   // the global sync badge (#1945).
   const [cellErrors, setCellErrors] = useState<Record<string, string>>({});
 
@@ -128,7 +130,7 @@ export function TimesheetPage() {
       myWorkTaskMeta,
     );
     const base = buildWeekRows(data?.results ?? [], open);
-    const present = new Set(base.map((r) => r.taskId));
+    const present = new Set(base.filter((r) => !isNonProjectRow(r)).map((r) => r.taskId));
     const extras = extraTasks.filter((t) => !present.has(t.taskId)).map(emptyRow);
     return [...base, ...extras];
   }, [data, assignments.data, extraTasks, monday, today]);
@@ -138,7 +140,11 @@ export function TimesheetPage() {
     ? 'Nothing assigned to you this week'
     : `Nothing assigned to you for the week of ${formatWeekRange(monday)}`;
 
-  const existingTaskIds = useMemo(() => new Set(rows.map((r) => r.taskId)), [rows]);
+  // Project rows only: a task whose only row is PTO can still be added as project work.
+  const existingTaskIds = useMemo(
+    () => new Set(rows.filter((r) => !isNonProjectRow(r)).map((r) => r.taskId)),
+    [rows],
+  );
   const dayTotals = useMemo(() => dailyTotals(rows, days), [rows, days]);
   const weekTotal = useMemo(() => weekTotalMinutes(rows), [rows]);
 
@@ -158,6 +164,8 @@ export function TimesheetPage() {
     setExtraTasks([]); // add-row context is per-week
     setCellErrors({}); // inline validation errors are per-week too
     setCopyNote('');
+    // A failed submit belongs to the week it failed on: it must not follow you to the next.
+    submitMutation.reset();
   }
 
   // Day stepper (phone). Stepping past either end of the week moves to the adjacent week.
@@ -180,7 +188,7 @@ export function TimesheetPage() {
 
   function handleCellSave(row: TimesheetRow, date: string, minutes: number) {
     const cell = cellAt(row, date);
-    const cellKey = `${row.taskId}|${date}`;
+    const cellKey = cellKeyOf(row, date);
     // Editing the cell IS the re-validation: clear any prior inline error first, then
     // route a fresh rejection back to this cell rather than the global sync badge (#1945).
     clearCellError(cellKey);
@@ -252,7 +260,7 @@ export function TimesheetPage() {
     try {
       for (const w of fillAcrossWrites(row, days)) {
         if (mondayRef.current !== loopMonday) return;
-        const cellKey = `${row.taskId}|${w.date}`;
+        const cellKey = cellKeyOf(row, w.date);
         clearCellError(cellKey);
         try {
           await cellMutation.mutateAsync({
@@ -312,6 +320,15 @@ export function TimesheetPage() {
         <strong className="font-semibold">Returned by your manager.</strong>{' '}
         {returnReason ? <>&ldquo;{returnReason}&rdquo; </> : null}
         Correct your hours, then resubmit.
+        {submitFailed && (
+          <>
+            {' '}
+            <strong className="font-semibold" data-testid="timesheet-resubmit-failed">
+              <span aria-hidden="true">◆ </span>Not resubmitted.
+            </strong>{' '}
+            Your hours are saved; try again.
+          </>
+        )}
       </Banner>
     );
   } else if (submitFailed) {

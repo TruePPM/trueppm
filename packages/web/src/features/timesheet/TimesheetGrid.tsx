@@ -18,6 +18,7 @@ import {
   isOverDaily,
   isOverFlag,
   NON_PROJECT_LABEL,
+  cellKeyOf,
   rowKeyOf,
   rowTotalMinutes,
   type DayColumn,
@@ -138,7 +139,7 @@ export function TimesheetGrid({
                       !cell.editable ? 'multi-entry' : approved ? 'approved' : submitted ? 'submitted' : undefined
                     }
                     ariaLabel={`${row.taskShortId} ${row.taskName}, ${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
-                    errorText={cellErrors[`${row.taskId}|${d.date}`]}
+                    errorText={cellErrors[cellKeyOf(row, d.date)]}
                     onSave={(minutes) => onCellSave(row, d.date, minutes)}
                   />
                 );

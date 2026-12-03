@@ -9,7 +9,7 @@
  * A cell can be read-only for two distinct reasons, and the guidance must name the *right*
  * remedy for each (#2174): `multi-entry` (≥2 entries — a single number can't split them,
  * so editing moves to My Work) vs `submitted` (the week carries a submission marker — the
- * remedy is *Withdraw* at the top-right, not My Work). Reopening never re-opens a
+ * remedy is *Withdraw* in the week banner, not My Work). Reopening never re-opens a
  * multi-entry cell, so a multi-entry cell keeps its My-Work guidance even when the week is
  * also submitted.
  *
@@ -34,7 +34,7 @@ interface TimesheetCellProps {
   /**
    * Why a `!editable` cell is read-only, so the guidance names the correct remedy (#2174).
    * `multi-entry`: ≥2 entries, edit on My Work. `submitted`: the week carries a submission
-   * marker, reopen it (top-right) to edit here. Ignored when the cell is editable.
+   * marker, withdraw it (banner) to edit here. Ignored when the cell is editable.
    *
    * Named `readOnlyReason`, not `lockReason`: neither reason is an enforced lock, and the
    * old name is what let "the week is locked" spread into the guidance copy.
@@ -80,7 +80,7 @@ function FutureCell({ ariaLabel, surface }: { ariaLabel: string; surface: string
 }
 
 /**
- * The week carries a submission marker — the remedy is *Withdraw* (top-right), NOT My
+ * The week carries a submission marker — the remedy is *Withdraw* (in the banner), NOT My
  * Work (#2174). The marker is not an enforced lock (ADR-0224); read-only here is a UI
  * convention, and the page states that next to the Submitted chip so the inert grid is
  * not read as the server refusing the edit. Empty submitted cells are rendered inert and

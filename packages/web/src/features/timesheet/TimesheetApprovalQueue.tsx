@@ -7,7 +7,8 @@
  * week with a day over 10h carries a check flag that wants a person's eyes on it first.
  * On a phone the rows are cards and the detail follows the list.
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/Button';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { EmptyState } from '@/components/EmptyState';
@@ -18,7 +19,13 @@ import { toast } from '@/components/Toast';
 import { extractValidationMessage } from '@/lib/apiError';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
-import { useMyReports, useReportWeeks, useReviewWeek } from '@/hooks/useTimesheetReview';
+import {
+  reportsKey,
+  reportWeekKey,
+  useMyReports,
+  useReportWeeks,
+  useReviewWeek,
+} from '@/hooks/useTimesheetReview';
 import type { TimesheetPerson, TimesheetReportRow, TimesheetReportWeek } from '@/api/types';
 import { TimesheetStatusChip } from './TimesheetStateTrack';
 import { flaggedDays, nonProjectMinutes, reportDayTotals } from './reviewModel';
@@ -116,6 +123,7 @@ export function TimesheetApprovalQueue() {
               week={week}
               detail={weeks.get(current.user.id)?.data}
               loading={weeks.get(current.user.id)?.isLoading ?? false}
+              failed={weeks.get(current.user.id)?.isError ?? false}
             />
           ) : (
             <p className="m-0 rounded-lg border border-dashed border-p1-hairline p-4 text-sm text-p1-text-2">
@@ -190,12 +198,15 @@ function ReviewDetail({
   week,
   detail,
   loading,
+  failed,
 }: {
   row: TimesheetReportRow;
   week: string;
   detail: TimesheetReportWeek | undefined;
   loading: boolean;
+  failed: boolean;
 }) {
+  const qc = useQueryClient();
   const review = useReviewWeek(week);
   const { formatInstantDate } = useUserDateFormat();
   const [returning, setReturning] = useState(false);
@@ -203,12 +214,40 @@ function ReviewDetail({
   const [error, setError] = useState<string | null>(null);
   const reasonId = useId();
   const name = personName(row.user);
+  // After a review lands the opener (Return with reason / Approve) leaves the DOM, so the
+  // dialog's focus restore has nothing to return to; the heading is the stable landmark.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [focusHeading, setFocusHeading] = useState(0);
+  useEffect(() => {
+    if (focusHeading > 0) headingRef.current?.focus();
+  }, [focusHeading]);
 
   if (row.status === 'draft') {
     return (
       <div className="rounded-lg border border-p1-hairline bg-p1-surface-1 p-4 text-sm text-p1-text-2">
         <h3 className="mb-1 text-base font-semibold text-p1-text-1">{name}</h3>
         Not submitted. A draft week is {name}&rsquo;s own until they submit it.
+      </div>
+    );
+  }
+  if (failed && detail === undefined) {
+    // A 404 (the week was withdrawn, or the reporting line changed, since the list loaded)
+    // or a 5xx: say so and let the manager re-read, rather than a skeleton that never ends.
+    return (
+      <div role="alert" className="rounded-lg border border-p1-hairline bg-p1-surface-1 p-4 text-sm text-p1-text-1">
+        <p className="mb-2">
+          Couldn&rsquo;t load {name}&rsquo;s week. It may have been withdrawn or changed.
+        </p>
+        <Button
+          variant="secondary"
+          className={PAGE_BUTTON}
+          onClick={() => {
+            void qc.invalidateQueries({ queryKey: reportWeekKey(row.user.id, week) });
+            void qc.invalidateQueries({ queryKey: reportsKey(week) });
+          }}
+        >
+          Retry
+        </Button>
       </div>
     );
   }
@@ -227,7 +266,10 @@ function ReviewDetail({
     review.mutate(
       { userId: row.user.id },
       {
-        onSuccess: () => toast.info(`Approved ${name}'s week.`),
+        onSuccess: () => {
+          toast.info(`Approved ${name}'s week.`);
+          setFocusHeading((n) => n + 1);
+        },
         onError: (e) => setError(reviewErrorMessage(e)),
       },
     );
@@ -242,6 +284,7 @@ function ReviewDetail({
           setReturning(false);
           setReason('');
           toast.info(`Returned ${name}'s week.`);
+          setFocusHeading((n) => n + 1);
         },
         onError: (e) => {
           setReturning(false);
@@ -255,7 +298,13 @@ function ReviewDetail({
   return (
     <div data-testid="review-detail" className="flex flex-col gap-3 rounded-lg border border-p1-hairline bg-p1-surface-1 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="m-0 text-base font-semibold text-p1-text-1">{name}</h3>
+        <h3
+          ref={headingRef}
+          tabIndex={-1}
+          className="m-0 text-base font-semibold text-p1-text-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-brand"
+        >
+          {name}
+        </h3>
         <TimesheetStatusChip status={status} />
       </div>
       <p className="m-0 text-xs text-p1-text-2">
@@ -301,7 +350,8 @@ function ReviewDetail({
         </p>
       )}
       {error && (
-        <p role="alert" className="m-0 text-sm text-p1-critical">
+        <p role="alert" className="m-0 text-sm text-p1-risk-text">
+          <span aria-hidden="true">◆ </span>
           {error}
         </p>
       )}

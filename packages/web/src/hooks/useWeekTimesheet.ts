@@ -25,7 +25,7 @@ import {
   type WeeklyEntry,
   type WeeklyResponse,
 } from '@/features/timesheet/weekModel';
-import { addDaysIso } from '@/features/timesheet/weekModel';
+import { addDaysIso, cellKeyOf } from '@/features/timesheet/weekModel';
 
 /** Query key for a week's timesheet, keyed by its Monday ISO date. */
 export const weekTimesheetKey = (mondayIso: string) => ['timesheet', 'week', mondayIso] as const;
@@ -74,7 +74,7 @@ export interface CellEditVars {
 const OPTIMISTIC_PREFIX = 'optimistic-';
 
 /**
- * Creates by `${taskId}|${date}`, resolving to the new entry id (null if the response had none).
+ * Creates by `cellKeyOf(row, date)` (task and category, then date), resolving to the new entry id (null if the response had none).
  * Kept after the POST settles, because a queued second edit can run after it resolves; an entry
  * is dropped on a failed create or a delete, and a newer create for the cell replaces it.
  */
@@ -94,7 +94,7 @@ export function useTimesheetCell(mondayIso: string) {
 
   return useMutation({
     mutationFn: async ({ meta, date, minutes, entryId }: CellEditVars): Promise<void> => {
-      const cellKey = `${meta.taskId}|${date}`;
+      const cellKey = cellKeyOf(meta, date);
       let id = entryId;
       if (id !== null && id.startsWith(OPTIMISTIC_PREFIX)) {
         // A second edit of a cell whose create has not landed (offline, or a fast double edit)

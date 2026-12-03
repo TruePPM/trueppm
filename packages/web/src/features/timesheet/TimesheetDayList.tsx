@@ -15,6 +15,7 @@ import {
   isOverDaily,
   isOverFlag,
   NON_PROJECT_LABEL,
+  cellKeyOf,
   rowKeyOf,
   type DayColumn,
   type TimesheetRow,
@@ -83,7 +84,7 @@ export function TimesheetDayList({
                     !cell.editable ? 'multi-entry' : approved ? 'approved' : submitted ? 'submitted' : undefined
                   }
                   ariaLabel={`${row.taskShortId} ${row.taskName}, ${dayLabel}`}
-                  errorText={cellErrors[`${row.taskId}|${day.date}`]}
+                  errorText={cellErrors[cellKeyOf(row, day.date)]}
                   onSave={(minutes) => onCellSave(row, day.date, minutes)}
                 />
               </div>

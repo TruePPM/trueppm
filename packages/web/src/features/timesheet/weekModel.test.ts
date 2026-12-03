@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  cellKeyOf,
   rowsToCopy,
   fillAcrossWrites,
   addDaysIso,
@@ -295,5 +296,14 @@ describe('non-project grouping and the over-10h flag', () => {
     expect(submissionStatus({ week_start: MON, submitted: false, submitted_at: null, status: 'returned' })).toBe(
       'returned',
     );
+  });
+});
+
+describe('cellKeyOf', () => {
+  it('keeps the project cell and the PTO cell of one task and day apart', () => {
+    expect(cellKeyOf({ taskId: 't1', category: 'task' }, '2026-06-15')).not.toBe(
+      cellKeyOf({ taskId: 't1', category: 'pto' }, '2026-06-15'),
+    );
+    expect(cellKeyOf({ taskId: 't1' }, '2026-06-15')).toBe('t1|2026-06-15');
   });
 });

@@ -46,6 +46,7 @@ function setAssignments(tasks: unknown[], state: Record<string, unknown> = {}) {
 }
 
 const submitMutate = vi.fn();
+const submitReset = vi.fn();
 const cellMutate = vi.fn();
 const cellMutateAsync = vi.fn();
 const refetch = vi.fn();
@@ -108,7 +109,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   cellMutateAsync.mockResolvedValue(undefined);
   mockUseCell.mockReturnValue({ mutate: cellMutate, mutateAsync: cellMutateAsync, isPending: false });
-  mockUseSubmit.mockReturnValue({ mutate: submitMutate, isPending: false });
+  mockUseSubmit.mockReturnValue({ mutate: submitMutate, reset: submitReset, isPending: false });
   const fetchWeek = vi.fn().mockResolvedValue(weekData(false, []));
   mockUseFetchWeek.mockReturnValue(fetchWeek);
   setAssignments([]);
@@ -194,6 +195,7 @@ describe('TimesheetPage', () => {
   it('says the week was not submitted, with Retry, when the submit is refused', () => {
     mockUseSubmit.mockReturnValue({
       mutate: submitMutate,
+      reset: submitReset,
       isPending: false,
       isError: true,
       variables: true,
@@ -203,6 +205,53 @@ describe('TimesheetPage', () => {
     expect(banner).toHaveTextContent(/wasn.t submitted/i);
     fireEvent.click(within(banner).getByRole('button', { name: 'Retry' }));
     expect(submitMutate).toHaveBeenCalledWith(true);
+  });
+
+  it('clears a failed submit when stepping weeks, so it does not follow you to the next', () => {
+    mockUseSubmit.mockReturnValue({
+      mutate: submitMutate,
+      reset: submitReset,
+      isPending: false,
+      isError: true,
+      variables: true,
+    });
+    render(<TimesheetPage />);
+    fireEvent.click(screen.getByRole('button', { name: /next week/i }));
+    expect(submitReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a failed Resubmit inline in the returned banner, with glyph and word', () => {
+    const data = weekData(false, [weekEntry(120)]);
+    data.submission = { ...data.submission, status: 'returned', return_reason: 'Tuesday looks short.' };
+    setWeek({ data });
+    mockUseSubmit.mockReturnValue({
+      mutate: submitMutate,
+      reset: submitReset,
+      isPending: false,
+      isError: true,
+      variables: true,
+    });
+    render(<TimesheetPage />);
+    const banner = screen.getByTestId('timesheet-banner-returned');
+    expect(banner).toHaveTextContent('Tuesday looks short.');
+    expect(within(banner).getByTestId('timesheet-resubmit-failed')).toHaveTextContent('◆ Not resubmitted.');
+    expect(within(banner).getByRole('button', { name: 'Resubmit' })).toBeInTheDocument();
+  });
+
+  it('keeps the project row and the PTO row of one task from sharing a cell error', () => {
+    const rejection = new AxiosError('Request failed with status code 400');
+    rejection.response = { status: 400, data: { minutes: ['Too many.'] } } as AxiosResponse;
+    cellMutate.mockImplementation(
+      (_vars: unknown, opts?: { onError?: (e: unknown) => void }) => opts?.onError?.(rejection),
+    );
+    const pto: WeeklyEntry = { ...weekEntry(60), id: 'e2', category: 'pto' };
+    setWeek({ data: weekData(false, [weekEntry(120), pto]) });
+    render(<TimesheetPage />);
+    const input = screen.getByDisplayValue('2:00');
+    fireEvent.change(input, { target: { value: '3' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    // One rejected cell, one inline error: the PTO cell of the same task and day is clean.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
   it('marks an approved week read-only with no Withdraw', () => {

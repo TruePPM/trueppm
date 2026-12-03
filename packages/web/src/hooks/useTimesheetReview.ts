@@ -8,6 +8,7 @@
  * is invalidated so the row's chip follows.
  */
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 import { apiClient } from '@/api/client';
 import type { TimesheetReportRow, TimesheetReportWeek } from '@/api/types';
 
@@ -77,6 +78,15 @@ export function useReviewWeek(weekIso: string) {
     onSuccess: (week, vars) => {
       qc.setQueryData(reportWeekKey(vars.userId, weekIso), week);
       void qc.invalidateQueries({ queryKey: reportsKey(weekIso) });
+    },
+    onError: (err, vars) => {
+      // A 409 means the week is no longer what the row said (changed, withdrawn, or already
+      // decided): re-read the queue and the detail so the chip is true and Approve is not
+      // offered on a week that cannot be approved.
+      if (axios.isAxiosError(err) && err.response?.status === 409) {
+        void qc.invalidateQueries({ queryKey: reportsKey(weekIso) });
+        void qc.invalidateQueries({ queryKey: reportWeekKey(vars.userId, weekIso) });
+      }
     },
   });
 }

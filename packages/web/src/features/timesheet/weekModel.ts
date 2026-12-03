@@ -145,6 +145,14 @@ export function rowKeyOf(row: Pick<TimesheetRow, 'taskId' | 'category'>): string
   return isNonProjectRow(row) ? `${row.category}:${row.taskId}` : row.taskId;
 }
 
+/**
+ * A cell's identity within a week: the row's key plus the date, so the project row and the
+ * PTO row of one task never share an inline error or an in-flight create.
+ */
+export function cellKeyOf(row: Pick<TimesheetRow, 'taskId' | 'category'>, date: string): string {
+  return `${rowKeyOf(row)}|${date}`;
+}
+
 /** Split rows into the project group and the Non-project group, each in its given order. */
 export function groupRows(rows: TimesheetRow[]): { project: TimesheetRow[]; nonProject: TimesheetRow[] } {
   return {
