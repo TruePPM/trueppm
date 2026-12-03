@@ -54,7 +54,7 @@
  *                  first place and sees the change on their next load, see the handler below)
  *   retro_item_created / retro_item_updated / retro_item_deleted / retro_item_moved → invalidate retro-board (ADR-0117)
  *   slip_conflict_acknowledged / slip_conflicts_updated → invalidate slip-conflicts (ADR-0120 D4, issue 1359)
- *   assignment_created / assignment_updated / assignment_deleted / roster_changed → invalidate tasks + resource pool
+ *   assignment_created / assignment_updated / assignment_deleted / roster_changed → invalidate tasks + resource pool + project-overview + project-cost
  *   member_added / member_role_changed / member_removed → invalidate members
  *   team_member_changed → invalidate team-members[teamId] (facet/role reassign, ADR-0078)
  *   board_config_updated → invalidate boardConfig
@@ -168,6 +168,7 @@ type InvalidateKey =
   | 'board-activity'
   | 'standup'
   | 'project-overview'
+  | 'project-cost'
   | 'project-attention'
   | 'project-my-tasks'
   | 'cp-tasks'
@@ -207,6 +208,7 @@ type ScheduleInvalidateFn = (...keys: InvalidateKey[]) => void;
  */
 const OVERVIEW_KEYS = [
   'project-overview',
+  'project-cost',
   'project-attention',
   'project-my-tasks',
   'cp-tasks',
@@ -1145,6 +1147,9 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
     // same TaskResource rows, so a collaborator's pool is stale until it refetches too.
     // scheduleInvalidate coalesces, and only mounted observers refetch (staleTime 30s).
     scheduleInvalidate('project-resource-pool');
+    // The Overview's cost read counts assigned people (#5103) and its over-allocated
+    // count is built from the same assignments.
+    scheduleInvalidate('project-cost', 'project-overview');
   });
 
   // --- Membership events ---

@@ -130,10 +130,12 @@ def test_assigned_person_without_rate_counts_but_non_human_does_not(
     erin = h.user("erin")
     h.assign(scenario["t3"], h.resource("Erin", erin, None))  # a person, unrated
     h.assign(scenario["t3"], h.resource("Crane", None, None))  # equipment, unrated
+    h.assign(scenario["t3"], scenario["ra"])  # Alice also logged time: counted once
     cost = project_cost_facts([p.pk])[p.pk]
     assert cost.missing_rate_count == 1
     assert [m.name for m in cost.missing] == ["Erin"]
-    # Alice and Bob logged time, Erin is assigned; the crane is not a person.
+    # Alice (logged and assigned) and Bob logged time, Erin is assigned; the crane
+    # is not a person.
     assert len(cost.people) == 3
 
 

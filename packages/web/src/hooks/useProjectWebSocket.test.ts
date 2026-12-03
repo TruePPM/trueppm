@@ -4079,12 +4079,13 @@ describe('useProjectWebSocket — Overview rollup invalidation (#2912)', () => {
   const originalWebSocket = globalThis.WebSocket;
   let qc: QueryClient;
 
-  // The five server-computed keys the Overview page reads. `monte-carlo-latest` was
+  // The server-computed keys the Overview page reads. `monte-carlo-latest` was
   // deliberately absent until #3140, on the grounds that a task edit would re-fetch an
   // identical row; the payload now carries a per-response staleness discriminant, so
   // the row differs and the forecast bar's Rerun action depends on it being refreshed.
   const OVERVIEW_KEYS = [
     'project-overview',
+    'project-cost',
     'project-attention',
     'project-my-tasks',
     'cp-tasks',
@@ -4149,6 +4150,17 @@ describe('useProjectWebSocket — Overview rollup invalidation (#2912)', () => {
     flushDebounce();
 
     expectOverviewInvalidated(invalidateSpy);
+  });
+
+  it('refreshes cost and the Overview on assignment_created (#5103)', () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatch('assignment_created');
+    flushDebounce();
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-cost', 'proj-1'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-overview', 'proj-1'] });
   });
 
   it('refreshes the Overview rollups when a CPM recompute lands', () => {
