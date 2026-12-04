@@ -44,6 +44,7 @@ those edits are recorded from 0.5. `resource_rate_changed`,
 | `project_restored` | A soft-deleted project is restored from Trash | The project | — |
 | `template_published` | A project is published as a workspace template | The template | — |
 | `workspace_settings_changed` | Workspace General settings are saved | The workspace | `fields` (the names of the fields that changed) |
+| `workspace_capability_changed` *(0.5)* | An Owner/Admin turns a [workspace area](/administration/workspace-areas/) on or off | The workspace | `key` (the area), `enabled` (the new value), `reason` (empty when none was given) |
 | `workspace_export_triggered` | A workspace export is started | The export job | — |
 | `invite_sent` *(0.4)* | An Owner/Admin invites an email address | The invite | `role` |
 | `invite_accepted` *(0.4)* | An invited person joins the workspace | The invite | `role`, `invited_by`, `invited_by_id`, `invited_at` |

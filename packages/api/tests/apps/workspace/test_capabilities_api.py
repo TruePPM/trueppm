@@ -149,8 +149,36 @@ def test_a_token_cannot_flip_a_switch(admin: Any, field: str) -> None:
 
 def test_a_token_can_still_change_other_settings(admin: Any) -> None:
     """The refusal is scoped to the switches, not the whole settings route."""
+    assert Workspace.load().timezone != "Europe/Berlin"
     resp = _bearer(admin).patch(URL, {"timezone": "Europe/Berlin"}, format="json")
-    assert "API tokens cannot turn workspace areas" not in str(resp.data)
+    assert resp.status_code == 200, resp.data
+    assert Workspace.load().timezone == "Europe/Berlin"
+
+
+def test_a_token_cannot_turn_agents_back_on(admin: Any) -> None:
+    """The self-unlock case: MCP is off and a token asks for it back."""
+    Workspace.objects.filter(singleton_key=1).update(mcp_enabled=False)
+    resp = _bearer(admin).patch(URL, {"mcp_enabled": True}, format="json")
+    assert resp.status_code == 403, resp.data
+    assert "API tokens cannot turn workspace areas" in str(resp.data)
+    assert Workspace.load().mcp_enabled is False
+    assert not AuditEvent.objects.filter(event_type=AuditEventType.CAPABILITY_CHANGED).exists()
+
+
+def test_a_busy_area_does_not_erase_another_areas_last_change(admin: Any) -> None:
+    client = _session(admin)
+    assert client.patch(URL, {"resources_enabled": False}, format="json").status_code == 200
+    before = _caps(client.get(URL).data)["resources"]
+    for i in range(51):
+        AuditEvent.objects.create(
+            event_type=AuditEventType.CAPABILITY_CHANGED,
+            actor_label=f"flip-{i}",
+            metadata={"key": "agile", "enabled": bool(i % 2), "reason": ""},
+        )
+    caps = _caps(client.get(URL).data)
+    assert before["changed_at"] is not None
+    assert caps["resources"] == before
+    assert caps["agile"]["changed_by"] == "flip-50"
 
 
 def _active_sprint() -> None:

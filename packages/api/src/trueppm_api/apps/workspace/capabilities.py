@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db.models.fields.json import KeyTextTransform
+
 from trueppm_api.apps.workspace.models import AuditEvent, AuditEventType, Workspace
 
 #: Area key -> the ``Workspace`` column that stores it. Order is the order
@@ -61,18 +63,22 @@ def capabilities_payload(workspace: Workspace) -> list[dict[str, Any]]:
     """``capabilities[]`` for ``GET /workspace/``: one entry per area.
 
     ``changed_by``/``changed_at`` come from the latest ``CAPABILITY_CHANGED`` audit
-    row for that key, so they are ``null`` for an area nobody has switched. One
-    bounded query reads them; the switch values are columns on the row already loaded.
+    row for that key, so they are ``null`` for an area nobody has switched. One query
+    returns at most one row per area (``DISTINCT ON``), so an area flipped many times
+    cannot push another's last change out of a window; the switch values are columns
+    on the row already loaded.
     """
 
-    latest: dict[str, AuditEvent] = {}
-    recent = AuditEvent.objects.filter(event_type=AuditEventType.CAPABILITY_CHANGED).order_by(
-        "-created_at"
-    )[:50]
-    for row in recent:
-        key = (row.metadata or {}).get("key")
-        if isinstance(key, str) and key not in latest:
-            latest[key] = row
+    rows = (
+        AuditEvent.objects.filter(
+            event_type=AuditEventType.CAPABILITY_CHANGED,
+            metadata__key__in=list(CAPABILITY_FIELDS),
+        )
+        .annotate(area=KeyTextTransform("key", "metadata"))
+        .order_by("area", "-created_at")
+        .distinct("area")
+    )
+    latest: dict[str, AuditEvent] = {row.metadata["key"]: row for row in rows}
     out: list[dict[str, Any]] = []
     for key, field in CAPABILITY_FIELDS.items():
         event = latest.get(key)

@@ -19,10 +19,26 @@ changes something.
 
 | Area | Key | What turning it off does |
 |---|---|---|
-| Agile | `agile` | Hides Backlog, Sprints and Board in every project. |
-| Resources | `resources` | Hides the Team (resources) view in every project. |
-| Time & cost | `time_cost` | Hides time and cost surfaces. |
+| Agile | `agile` | Marks Backlog, Sprints and Board off in every project's resolved views. |
+| Resources | `resources` | Marks the Team (resources) view off in every project's resolved views. |
+| Time & cost | `time_cost` | Records the switch. **Hides nothing yet.** |
 | Agents | `agents` | **Refuses every MCP token.** This is the existing `mcp_enabled` switch. |
+
+"Resolved views" means the answer of `GET /api/v1/projects/{id}/views/` and what
+reads it: the project header and **Customize views** dialog of the
+[new interface](/features/interface/) (shell v2, behind the `shell_v2` flag). The
+default interface does not read it, so its navigation does not change.
+
+:::note[Not built yet]
+- A page explaining that an area is off, and why, will be what a link into an off area
+  opens. Today a direct link to a hidden view still opens the view.
+- Settings rows for Agile, Resources and Time & cost will let an Admin change them in
+  the web app. Until then they are changed only through the API (see below), including
+  when the Customize views dialog says "Ask an admin". Agents already has its toggle
+  under **Workspace settings → Agents**.
+- Hiding in workspace navigation and in the ⌘K palette will follow.
+- Time & cost will hide time and cost surfaces. Today its switch hides nothing.
+:::
 
 ## Hidden is not the same as blocked
 
@@ -32,8 +48,6 @@ Agile, Resources and Time & cost only **hide** an area. They are not access cont
 - The area's data is kept. Turning it back on brings everything back.
 - The area's API keeps working. Integrations and scripts that read or write sprints,
   resources or time entries are not affected.
-- A link into an off area opens a page that says the area is off and why. It never
-  shows a blank page or a 404.
 
 Agents is different. It is enforced by the server: while it is off, every MCP token is
 refused, including a person's own `mcp:read` token. That stays true until agent actor
@@ -42,8 +56,9 @@ kinds arrive (#1063). People signed in to the web app are not affected.
 ## Who can change a switch
 
 - Only a workspace **Admin** or **Owner**.
-- Only from a signed-in session. An API token of any scope is refused with `403`, and
-  the refusal is recorded in the agent action log. A token that could turn Agents back
+- Only as a signed-in person. `PATCH /api/v1/workspace/` takes the access token (JWT)
+  issued at sign-in. An API token of any scope is refused with `403`, and the refusal
+  is recorded in the agent action log. A token that could turn Agents back
   on would unlock itself, so a person has to make this change.
 - Turning **Agile** off while any sprint is active needs a typed confirmation: send
   `confirm_text` set to the workspace's exact name. Without it the server answers
@@ -72,9 +87,11 @@ reason.
 }
 ```
 
-Every workspace member can read it. To change a switch, `PATCH /api/v1/workspace/`
-with `agile_enabled`, `resources_enabled`, `time_cost_enabled` or `mcp_enabled`, plus
-an optional `capability_reason`.
+Every workspace member can read it. To change a switch, a workspace Admin sends
+`PATCH /api/v1/workspace/`, authenticated with a sign-in access token (JWT), with
+`agile_enabled`, `resources_enabled`, `time_cost_enabled` or `mcp_enabled`, plus an
+optional `capability_reason`. For Agile, Resources and Time & cost this is the only
+way to change them today.
 
 `GET /api/v1/projects/{id}/views/` reports each view owned by an off area as
 `source: "capability"` and `binding: "enforced"`. A person's own "show this view"

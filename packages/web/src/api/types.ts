@@ -744,10 +744,6 @@ export type AttachmentsOverridePolicy = 'inherit' | 'suggest' | 'enforce';
 /** Cascade policy for the workspace task-duration-change-percent default (ADR-0151, issue 1254). */
 export type TaskDurationChangePercentOverridePolicy = 'inherit' | 'suggest' | 'enforce';
 
-/**
- * Workspace-level settings returned by GET /workspace/ and accepted by PATCH
- * /workspace/. `subdomain` is read-only on the wire and never sent in PATCH.
- */
 /** A workspace area a workspace Admin can turn off for everyone (ADR-1460). */
 export type WorkspaceCapabilityKey = 'agile' | 'resources' | 'time_cost' | 'agents';
 
@@ -761,6 +757,10 @@ export interface WorkspaceCapability {
   changed_at: string | null;
 }
 
+/**
+ * Workspace-level settings returned by GET /workspace/ and accepted by PATCH
+ * /workspace/. `subdomain` is read-only on the wire and never sent in PATCH.
+ */
 export interface WorkspaceSettings {
   name: string;
   /** Read-only — set at workspace creation; never sent in PATCH. */
