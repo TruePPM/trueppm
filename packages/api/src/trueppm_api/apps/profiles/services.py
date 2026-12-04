@@ -1197,8 +1197,10 @@ def _lock_existing_projects(project_ids: set[Any]) -> set[Any]:
 
     table = connection.ops.quote_name(Project._meta.db_table)
     with connection.cursor() as cursor:
+        # The only interpolation is the quoted model table name; ids are bound params.
+        # nosemgrep: sqlalchemy-execute-raw-query
         cursor.execute(
-            f"SELECT id FROM {table} WHERE id = ANY(%s) FOR KEY SHARE",  # nosec B608 # nosemgrep
+            f"SELECT id FROM {table} WHERE id = ANY(%s) FOR KEY SHARE",  # nosec B608
             [list(project_ids)],
         )
         return {row[0] for row in cursor.fetchall()}

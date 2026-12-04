@@ -19,7 +19,7 @@ def _clamp_negative_label_positions(apps: Any, schema_editor: Any) -> None:
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0195_expense"),
+        ("projects", "0196_task_milestone_link_on"),
     ]
 
     operations = [
