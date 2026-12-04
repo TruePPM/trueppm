@@ -29,6 +29,11 @@
 # JSON, so a suppressed advisory never reaches this gate. This gate only decides
 # *severity banding* for the advisories that survive suppression.
 #
+# Merged-result semantics (#5258): in an MR pipeline the lockfiles this gate sees are
+# the MERGE's, not the branch's. scripts/osv-merged-lockfiles.sh swaps every lockfile
+# the MR does not change for the target branch's copy before the scan, so an advisory
+# main already fixed no longer reds an unrelated MR. This script is unchanged by that.
+#
 # Fail-safe: a missing or unparseable results file means the scan itself did not
 # complete — that must block, not silently pass.
 #

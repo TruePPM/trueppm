@@ -71,7 +71,7 @@ this way.
   declined ([ADR-1430](/architecture/decisions/), 2026-11-25 addendum): it would turn a
   read into a queued job every caller has to poll.
 
-### Program-scoped Monte Carlo is not exposed — stretch goal for 0.5
+### Program-scoped Monte Carlo is not exposed — stretch goal for 0.6
 
 The program schedule view computes a **program-true critical path** across member
 projects, but only deterministically. There is no program-scoped Monte Carlo
@@ -87,7 +87,7 @@ What remains after that is the API surface, which is why this entry is separate.
   it. Ask for a what-if at program scope over MCP and the tool cannot answer.
 - **Workaround:** run Monte Carlo per member project and reason about the
   combination manually — this understates joint risk and is not a substitute.
-- **Stretch goal for 0.5, not committed** — [#2467](https://gitlab.com/trueppm/trueppm/-/issues/2467). It lands only if there is time.
+- **Stretch goal for 0.6, not committed** — [#2467](https://gitlab.com/trueppm/trueppm/-/issues/2467). It lands only if there is time.
 
 ### The risk register does not affect the forecast — planned for 0.6
 

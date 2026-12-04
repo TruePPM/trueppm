@@ -1048,7 +1048,10 @@ release it is scheduled for:
   held for those columns only, not for every task. The floor that remains is one
   forward chunk (8M cells, about 130 MB of start and finish offsets) plus the
   project's own graph; the under-250 MB target and `MC_TASK_CAP` are tracked in
-  [#4953](https://gitlab.com/trueppm/trueppm/-/issues/4953).
+  [#4953](https://gitlab.com/trueppm/trueppm/-/issues/4953). From 0.5 the sprint
+  backlog and throughput forecasts will still clamp at a fixed horizon, so their
+  P80/P95 is a lower bound whenever `horizon_saturated` is true
+  ([#5239](https://gitlab.com/trueppm/trueppm/-/issues/5239)).
 
 **Committed for 0.5.** 0.5 will run a hardening pass over the engine
 ([#3988](https://gitlab.com/trueppm/trueppm/-/issues/3988)) rather than ship

@@ -1004,7 +1004,7 @@ lint:repo-static:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   timeout: 15m
   before_script:
-    - apk add --no-cache bash git grep sed gawk coreutils findutils python3 diffutils
+    - apk add --no-cache bash git grep sed gawk coreutils findutils python3 diffutils py3-yaml
   script:
     - bash scripts/ci/step.sh lint:pairings python3 scripts/check-pairings.py --self-test
     - bash scripts/ci/step.sh lint:pairings python3 scripts/check-pairings.py
@@ -1095,6 +1095,10 @@ lint:repo-static:
     - bash scripts/ci/step.sh lint:api-scheduler-lock bash scripts/check-api-scheduler-lock.sh
     - bash scripts/ci/step.sh lint:nul-bytes bash scripts/check-nul-bytes.sh --self-test
     - bash scripts/ci/step.sh lint:nul-bytes bash scripts/check-nul-bytes.sh
+    # A folded (`>`) scalar keeps the newline before a MORE-indented line, so a `&& ...`
+    # continuation reached sh as a line of its own (web:schedule-bench, #5258).
+    - bash scripts/ci/step.sh lint:ci-script-continuations python3 scripts/check-ci-script-continuations.py --self-test
+    - bash scripts/ci/step.sh lint:ci-script-continuations python3 scripts/check-ci-script-continuations.py
     - bash scripts/ci/step.sh --finish
 
 suppressions:check:
@@ -3580,9 +3584,27 @@ scheduler:fuzz-deep:
   # derive ~17 min (test_derive_oracle, test_milestone_end_of_day_cap),
   # monte-carlo ~13 min (test_monte_carlo_chunking, _finish_reading), `other`
   # keeps ~15 min plus its tail. No example count was lowered.
+  #
+  # `oracle` was split by property NAME into `oracle` and `oracle-2` (#5258), as
+  # `contract` was: 11 of 14 scheduled runs were killed at the 50-min timeout,
+  # and a run that found real counterexamples (#5229) reported nothing because a
+  # killed job prints no failure summary. Read off the one run that finished
+  # (pipeline 3136157066, 2848s, 17 python properties timed, the rust ones
+  # skipped there): `*_engine_matches_reference*` cost ~20 min (the large sparse
+  # network alone ~11 min) and the remaining properties ~28 min, shrinking
+  # included. `oracle` takes `-k engine_matches_reference` and `oracle-2` takes
+  # its exact negation, so a property added to the file lands in exactly one of
+  # the two whatever it is named, and `other` still ignores the whole file.
+  #
+  # A timeout now REPORTS (#5258). pytest runs under `timeout --signal=INT`,
+  # 5 minutes inside the job's 50m limit: SIGINT makes pytest stop, print its
+  # failure summary and write the Hypothesis database, where the job-level kill
+  # printed nothing. Exit 124 (or 137 if --kill-after had to fire) is mapped to a
+  # FAILURE with a message naming the cause, never to success, and the example
+  # budget is unchanged. When it fires, split the shard again.
   parallel:
     matrix:
-      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, invariants, derive, monte-carlo, other]
+      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-2, invariants, derive, monte-carlo, other]
   timeout: 50m
   # Persist Hypothesis's example database across scheduled runs so the search
   # accumulates a shrinking corpus of interesting inputs rather than starting
@@ -3619,7 +3641,8 @@ scheduler:fuzz-deep:
         contract)          set -- tests/test_contract_fuzz.py -k conforms ;;
         contract-semantic) set -- tests/test_contract_fuzz.py -k "not conforms" ;;
         milestone)         set -- tests/test_milestone_instant.py ;;
-        oracle)            set -- tests/test_cpm_oracle.py ;;
+        oracle)            set -- tests/test_cpm_oracle.py -k engine_matches_reference ;;
+        oracle-2)          set -- tests/test_cpm_oracle.py -k "not engine_matches_reference" ;;
         invariants)        set -- tests/test_cpm_invariants.py ;;
         derive)            set -- tests/test_derive_oracle.py tests/test_milestone_end_of_day_cap.py ;;
         monte-carlo)       set -- tests/test_monte_carlo_chunking.py tests/test_monte_carlo_finish_reading.py ;;
@@ -3627,7 +3650,11 @@ scheduler:fuzz-deep:
         *)                 echo "unknown FUZZ_SHARD '$FUZZ_SHARD'"; exit 1 ;;
       esac
       rc=0
-      pytest -m fuzz -p no:cacheprovider --no-cov --durations=0 "$@" || rc=$?
+      timeout --signal=INT --kill-after=60 45m pytest -m fuzz -p no:cacheprovider --no-cov --durations=0 "$@" || rc=$?
+      if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+        echo "fuzz-deep shard $FUZZ_SHARD hit its wall-clock budget (45m) - split it (see the comment above the matrix). This is a FAILURE: the properties that had not finished were not checked."
+        rc=1
+      fi
       if [ "$rc" -eq 5 ] && [ "$FUZZ_SHARD" = other ]; then
         echo "No fuzz properties outside the named shards."
         rc=0
@@ -4350,8 +4377,8 @@ web:schedule-bench:
     - npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
     - >
       timeout 60 sh -c
-      'until curl -sf http://127.0.0.1:8000/api/v1/health/ > /dev/null
-       && curl -sf http://127.0.0.1:4173/ > /dev/null; do sleep 1; done'
+      'until curl -sf http://127.0.0.1:8000/api/v1/health/ > /dev/null &&
+       curl -sf http://127.0.0.1:4173/ > /dev/null; do sleep 1; done'
   script:
     - BENCH_PASSWORD="$INTEGRATION_USER_PASSWORD" npx playwright test -c playwright.bench.config.ts
     - BENCH_PAYLOAD=full BENCH_PASSWORD="$INTEGRATION_USER_PASSWORD" npx playwright test -c playwright.bench.config.ts
@@ -5958,7 +5985,8 @@ security:osv:
   # packages/mcp joined at #2603, and was the same omission twice over: it ships
   # to PyPI as `trueppm-mcp`, so it was a PUBLISHED artifact with no dependency
   # scanning at all. If you are reading this list wondering whether a package is
-  # covered, the answer is only "yes" if its lockfile appears in -L below.
+  # covered, the answer is only "yes" if its lockfile is in scripts/osv-merged-lockfiles.sh
+  # (--list feeds the -L arguments below).
   #
   # packages/mobile joined late (#2477) and is the cautionary tale for this list:
   # it had committed a lockfile since its first commit but was never added here,
@@ -5989,11 +6017,27 @@ security:osv:
   # gate is for the "this band shouldn't block at all" case the blanket
   # exit-non-zero conflated with it.
   #
+  # Merged-result semantics (#5258). In an MR pipeline a lockfile the MR does NOT
+  # change is replaced by the target branch's copy before the scan, because a merge
+  # keeps the target's copy: five MRs went red on a HIGH that main had already
+  # fixed (dompurify 3.4.17 vs 3.5.1, 2026-12-04) though none touched a lockfile.
+  # A lockfile the MR changes is scanned as the branch has it, so it still owns its
+  # advisories, and the osv-scanner.toml files stay at the branch version so an MR
+  # that adds a suppression sees it applied. If the fetch or merge-base fails the
+  # branch is scanned as before and the log says why; the scan is never skipped.
+  # Main, tag and schedule pipelines are unchanged. scripts/osv-merged-lockfiles.sh
+  # owns the lockfile list (it feeds -L below), prints one line per lockfile
+  # saying which copy was scanned, and carries a --self-test run here first.
+  # Add a new package's lockfile to that script's list, not to this job.
+  #
   # Pinned binary download (the official image is distroless / shell-less, which
   # GitLab's script runner can't use); the linux build is a static Go binary.
   stage: security
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   needs: []
+  variables:
+    # Full history so the merge base with the MR target is reachable (#5258).
+    GIT_DEPTH: "0"
   # Run on EVERY MR and branch pipeline, not just when a lockfile changes (#2358).
   # OSV advisories are database-driven: a HIGH can be freshly published against a
   # version we already ship (#2357 — react-router@7.16.0 GHSA-chx6-hx7r-mcp5), with
@@ -6014,27 +6058,26 @@ security:osv:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
   before_script:
-    # jq: the severity gate classifies OSV's JSON output by CVSS band.
-    - apk add --no-cache wget jq
+    # jq: the severity gate classifies OSV's JSON output by CVSS band. git + bash: the
+    # merged-lockfile swap (#5258).
+    - apk add --no-cache wget jq git bash
     # Not checksum-verified: wget exits non-zero on 4xx/5xx and each script line is its own
     # step, so a failed download aborts the job before chmod; an error page is never made executable.
     - wget -q -O /usr/local/bin/osv-scanner "https://github.com/google/osv-scanner/releases/download/v2.3.8/osv-scanner_linux_amd64"
     - chmod +x /usr/local/bin/osv-scanner
   script:
+    - bash scripts/osv-merged-lockfiles.sh --self-test
+    # Swap untouched lockfiles for the target's copy (MR pipelines only); see above.
+    - bash scripts/osv-merged-lockfiles.sh
     # Per-directory osv-scanner.toml files are auto-discovered next to each
     # lockfile (do NOT pass --config, which would force a single global file and
     # break the per-package scoping that keeps a web regression from being masked
     # by a website ignore). `|| true`: the scanner exits non-zero on any finding;
     # the severity verdict is delegated to the gate (see the note above).
-    - osv-scanner scan source
-        -L packages/web/package-lock.json
-        -L packages/website/package-lock.json
-        -L packages/mobile/package-lock.json
-        -L packages/wasm-scheduler/Cargo.lock
-        -L packages/api/uv.lock
-        -L packages/scheduler/uv.lock
-        -L packages/mcp/uv.lock
-        --format json --output-file osv-results.json || true
+    - |
+      set --
+      for f in $(bash scripts/osv-merged-lockfiles.sh --list); do set -- "$@" -L "$f"; done
+      osv-scanner scan source "$@" --format json --output-file osv-results.json || true
     - sh scripts/osv-severity-gate.sh osv-results.json
 
 security:scorecard:

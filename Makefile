@@ -619,6 +619,12 @@ nul-bytes-check: ## Fail if a tracked text=set file contains a literal NUL byte 
 	@# filesystem walk; python3 does the byte scan. ~1s, no network.
 	@bash scripts/check-nul-bytes.sh
 
+ci-script-continuations-check: ## Run the lint:ci-script-continuations check (in the lint:repo-static CI job) locally (#5258)
+	@# A `&&`/`||` line after a complete line, once YAML has folded the scalar, is a
+	@# shell syntax error that glab ci lint does not see (web:schedule-bench).
+	@python3 scripts/check-ci-script-continuations.py --self-test >/dev/null
+	@python3 scripts/check-ci-script-continuations.py
+
 ci-api-tag-check: ## Fail if CI_API_TAG / CI_SCHEDULER_TAG no longer match their image inputs (#3275, #4791)
 	@# A fixed image tag whose contents change is invisible to every runner that
 	@# already cached it — three digests ran one commit and api:type-check
@@ -951,6 +957,7 @@ pre-push-checks: playwright-pins-check
 pre-push-checks: image-digest-parity-check
 pre-push-checks: nginx-location-parity-check
 pre-push-checks: nul-bytes-check
+pre-push-checks: ci-script-continuations-check
 pre-push-checks: api-scheduler-lock-check
 pre-push-checks: ci-api-tag-check
 pre-push-checks: image-pip-check
