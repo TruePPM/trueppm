@@ -61,6 +61,33 @@ class _IdempotentReplay(Exception):
         super().__init__("idempotent replay")
 
 
+#: What a NUL is stored as in a cached response body. U+FFFD is Unicode's own
+#: "a character was here that could not be represented" mark.
+_NUL_REPLACEMENT = "\ufffd"
+
+
+def _jsonb_safe(value: Any) -> Any:
+    """Return ``value`` with every NUL in a string (key or value) replaced.
+
+    PostgreSQL ``jsonb`` cannot hold ``\\u0000``, so saving a body that carries one
+    raises ``DataError`` and turns a write that already succeeded into a 500 (#5257).
+    A response can carry one without the view doing anything wrong: a write that
+    names the request keys it ignored echoes a client-supplied key verbatim.
+
+    Replacing rather than refusing to store is deliberate. Not storing deletes the
+    claim, so a retry with the same key re-runs a write that has committed, which
+    is the one thing an idempotency key exists to prevent. A replay that shows
+    U+FFFD where the original response showed a NUL is the smaller harm.
+    """
+    if isinstance(value, str):
+        return value.replace("\x00", _NUL_REPLACEMENT) if "\x00" in value else value
+    if isinstance(value, list):
+        return [_jsonb_safe(item) for item in value]
+    if isinstance(value, dict):
+        return {_jsonb_safe(key): _jsonb_safe(item) for key, item in value.items()}
+    return value
+
+
 class IdempotencyMixin:
     """Adds ``Idempotency-Key`` replay/store semantics to a DRF view.
 
@@ -216,7 +243,7 @@ class IdempotencyMixin:
             return _NOT_STORABLE
         if not rendered:
             return None  # e.g. 204 No Content — DRF renders None as empty bytes
-        return json.loads(rendered)
+        return _jsonb_safe(json.loads(rendered))
 
     @staticmethod
     def _compute_request_hash(request: Request) -> str:

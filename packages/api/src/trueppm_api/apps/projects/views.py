@@ -18641,7 +18641,17 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 # Postgres rejects FOR UPDATE on the nullable side of an outer
                 # join. The service reads target_milestone_id (no join) and
                 # assigns the bound object in-memory for the response serializer.
-                Sprint.objects.select_for_update()
+                #
+                # ``of=("self",)`` and ``no_key=True`` (#5257): a plain FOR UPDATE
+                # here also locked the joined project row, and FOR UPDATE on the
+                # sprint conflicts with the FOR KEY SHARE that any task write
+                # pointing at this sprint takes after its sync-cursor draw has
+                # locked the project. That is a project/sprint ABBA pair, and the
+                # nightly fuzz hit it as a deadlock 500. The project is locked
+                # later by this write's own cursor draw (sprint, then project, the
+                # order the sprint-state lockers use), and FOR NO KEY UPDATE still
+                # serializes against activate, cancel, close and another bind.
+                Sprint.objects.select_for_update(no_key=True, of=("self",))
                 .select_related("project")
                 .filter(pk=pk, is_deleted=False)
                 .first()
@@ -18698,7 +18708,17 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 # Postgres rejects FOR UPDATE on the nullable side of an outer
                 # join. The service reads target_milestone_id (no join) and
                 # assigns the bound object in-memory for the response serializer.
-                Sprint.objects.select_for_update()
+                #
+                # ``of=("self",)`` and ``no_key=True`` (#5257): a plain FOR UPDATE
+                # here also locked the joined project row, and FOR UPDATE on the
+                # sprint conflicts with the FOR KEY SHARE that any task write
+                # pointing at this sprint takes after its sync-cursor draw has
+                # locked the project. That is a project/sprint ABBA pair, and the
+                # nightly fuzz hit it as a deadlock 500. The project is locked
+                # later by this write's own cursor draw (sprint, then project, the
+                # order the sprint-state lockers use), and FOR NO KEY UPDATE still
+                # serializes against activate, cancel, close and another bind.
+                Sprint.objects.select_for_update(no_key=True, of=("self",))
                 .select_related("project")
                 .filter(pk=pk, is_deleted=False)
                 .first()

@@ -73215,7 +73215,7 @@
             },
             "Label": {
                 "type": "object",
-                "description": "Read/write serializer for the project-scoped label catalog (ADR-0400).\n\n``color`` is validated against the fixed ``LabelColor`` enum by the choices\nfield. ``name`` is normalized (trimmed) and checked for case-insensitive\nuniqueness within the project so a clean 400 is returned instead of a raw\nIntegrityError on the ``uniq_label_name_per_project`` constraint. ``project``\nand ``created_by`` are stamped by the viewset, never client-supplied.\n\n``task_count`` is the number of non-deleted tasks carrying the label, fed by\nthe ``task_count`` annotation on ``LabelViewSet.get_queryset`` (a single\n``Count`` — no N+1). ``default=0`` keeps it safe on bare-instance write paths\n(create/update serialize the un-annotated saved instance), so the field is\nmeaningful on list/retrieve where the annotation is present.",
+                "description": "Read/write serializer for the project-scoped label catalog (ADR-0400).\n\n``color`` is validated against the fixed ``LabelColor`` enum by the choices\nfield. ``name`` is normalized (trimmed) and checked for case-insensitive\nuniqueness within the project so a clean 400 is returned instead of a raw\nIntegrityError on the ``uniq_label_name_per_project`` constraint. ``project``\nand ``created_by`` are stamped by the viewset, never client-supplied.\n\n``task_count`` is the number of non-deleted tasks carrying the label, fed by\nthe ``task_count`` annotation on ``LabelViewSet.get_queryset`` (a single\n``Count`` — no N+1). ``default=0`` keeps it safe on bare-instance write paths\n(create/update serialize the un-annotated saved instance), so the field is\nmeaningful on list/retrieve where the annotation is present.\n\n``position`` is bounded at 0 although the column is a signed ``SmallIntegerField``:\nthe seed document declares ``minimum: 0`` for it, so a negative position made\n``GET /projects/{id}/export/`` emit a document that violates its own response\nschema and that the importer refuses.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -73232,7 +73232,7 @@
                     "position": {
                         "type": "integer",
                         "maximum": 32767,
-                        "minimum": -32768
+                        "minimum": 0
                     },
                     "server_version": {
                         "type": "integer",
@@ -73313,7 +73313,7 @@
             },
             "LabelRequest": {
                 "type": "object",
-                "description": "Read/write serializer for the project-scoped label catalog (ADR-0400).\n\n``color`` is validated against the fixed ``LabelColor`` enum by the choices\nfield. ``name`` is normalized (trimmed) and checked for case-insensitive\nuniqueness within the project so a clean 400 is returned instead of a raw\nIntegrityError on the ``uniq_label_name_per_project`` constraint. ``project``\nand ``created_by`` are stamped by the viewset, never client-supplied.\n\n``task_count`` is the number of non-deleted tasks carrying the label, fed by\nthe ``task_count`` annotation on ``LabelViewSet.get_queryset`` (a single\n``Count`` — no N+1). ``default=0`` keeps it safe on bare-instance write paths\n(create/update serialize the un-annotated saved instance), so the field is\nmeaningful on list/retrieve where the annotation is present.",
+                "description": "Read/write serializer for the project-scoped label catalog (ADR-0400).\n\n``color`` is validated against the fixed ``LabelColor`` enum by the choices\nfield. ``name`` is normalized (trimmed) and checked for case-insensitive\nuniqueness within the project so a clean 400 is returned instead of a raw\nIntegrityError on the ``uniq_label_name_per_project`` constraint. ``project``\nand ``created_by`` are stamped by the viewset, never client-supplied.\n\n``task_count`` is the number of non-deleted tasks carrying the label, fed by\nthe ``task_count`` annotation on ``LabelViewSet.get_queryset`` (a single\n``Count`` — no N+1). ``default=0`` keeps it safe on bare-instance write paths\n(create/update serialize the un-annotated saved instance), so the field is\nmeaningful on list/retrieve where the annotation is present.\n\n``position`` is bounded at 0 although the column is a signed ``SmallIntegerField``:\nthe seed document declares ``minimum: 0`` for it, so a negative position made\n``GET /projects/{id}/export/`` emit a document that violates its own response\nschema and that the importer refuses.",
                 "properties": {
                     "name": {
                         "type": "string",
@@ -73326,7 +73326,7 @@
                     "position": {
                         "type": "integer",
                         "maximum": 32767,
-                        "minimum": -32768
+                        "minimum": 0
                     }
                 },
                 "required": [
@@ -78820,7 +78820,7 @@
             },
             "PatchedLabelRequest": {
                 "type": "object",
-                "description": "Read/write serializer for the project-scoped label catalog (ADR-0400).\n\n``color`` is validated against the fixed ``LabelColor`` enum by the choices\nfield. ``name`` is normalized (trimmed) and checked for case-insensitive\nuniqueness within the project so a clean 400 is returned instead of a raw\nIntegrityError on the ``uniq_label_name_per_project`` constraint. ``project``\nand ``created_by`` are stamped by the viewset, never client-supplied.\n\n``task_count`` is the number of non-deleted tasks carrying the label, fed by\nthe ``task_count`` annotation on ``LabelViewSet.get_queryset`` (a single\n``Count`` — no N+1). ``default=0`` keeps it safe on bare-instance write paths\n(create/update serialize the un-annotated saved instance), so the field is\nmeaningful on list/retrieve where the annotation is present.",
+                "description": "Read/write serializer for the project-scoped label catalog (ADR-0400).\n\n``color`` is validated against the fixed ``LabelColor`` enum by the choices\nfield. ``name`` is normalized (trimmed) and checked for case-insensitive\nuniqueness within the project so a clean 400 is returned instead of a raw\nIntegrityError on the ``uniq_label_name_per_project`` constraint. ``project``\nand ``created_by`` are stamped by the viewset, never client-supplied.\n\n``task_count`` is the number of non-deleted tasks carrying the label, fed by\nthe ``task_count`` annotation on ``LabelViewSet.get_queryset`` (a single\n``Count`` — no N+1). ``default=0`` keeps it safe on bare-instance write paths\n(create/update serialize the un-annotated saved instance), so the field is\nmeaningful on list/retrieve where the annotation is present.\n\n``position`` is bounded at 0 although the column is a signed ``SmallIntegerField``:\nthe seed document declares ``minimum: 0`` for it, so a negative position made\n``GET /projects/{id}/export/`` emit a document that violates its own response\nschema and that the importer refuses.",
                 "properties": {
                     "name": {
                         "type": "string",
@@ -78833,7 +78833,7 @@
                     "position": {
                         "type": "integer",
                         "maximum": 32767,
-                        "minimum": -32768
+                        "minimum": 0
                     }
                 }
             },
