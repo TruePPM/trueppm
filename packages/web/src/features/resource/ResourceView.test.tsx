@@ -1,4 +1,4 @@
-import { screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { ROLE_SCHEDULER, ROLE_MEMBER } from '@/lib/roles';
@@ -337,6 +337,15 @@ describe('ResourceView persisted view mode', () => {
 });
 
 describe('ResourceView timeline mode', () => {
+  it('carries the over-allocation glyph on the Over-allocated legend entry only (#1235)', () => {
+    allocationSuccess(allocation([allocResource()]));
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    const over = screen.getByText('Over-allocated', { selector: 'span' }).parentElement!;
+    expect(within(over).getByTestId('overalloc-glyph')).toHaveTextContent('▲');
+    const complete = within(over.parentElement!).getByText('Complete', { selector: 'span' });
+    expect(within(complete).queryByTestId('overalloc-glyph')).toBeNull();
+  });
+
   it('summarises a single resource with singular nouns', () => {
     allocationSuccess(allocation([allocResource()]));
     renderWithProviders(<ResourceView projectId="proj-1" />);

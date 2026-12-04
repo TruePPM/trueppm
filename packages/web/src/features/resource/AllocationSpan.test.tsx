@@ -3,7 +3,7 @@
  * stripe overlay, which moved off a hardcoded rgba(0,0,0,…) fill onto the
  * mode-aware --allocation-partial-stripe token (issue #1914).
  */
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AllocationSpan } from './AllocationSpan';
 import { partialAllocationStripeStyle } from './resourceUtils';
@@ -83,5 +83,46 @@ describe('AllocationSpan — dark-safe label on filled variants (#4669)', () => 
     const classes = screen.getByRole('button').className.split(' ');
     expect(classes).toContain('text-white');
     expect(classes).toContain('dark:text-navy-900');
+  });
+});
+
+describe('AllocationSpan — over-allocation mark (#1235)', () => {
+  it('draws the shared glyph on the over variant only', () => {
+    const { unmount } = renderSpan('over');
+    expect(screen.getByTestId('overalloc-glyph')).toHaveTextContent('▲');
+    unmount();
+    renderSpan('normal');
+    expect(screen.queryByTestId('overalloc-glyph')).toBeNull();
+  });
+});
+
+describe('AllocationSpan — short bars are never color alone (#1235)', () => {
+  function renderShort(variant: 'normal' | 'over', widthFraction: number) {
+    return render(
+      <AllocationSpan
+        task={makeTask()}
+        variant={variant}
+        leftFraction={0.1}
+        widthFraction={widthFraction}
+        containerWidth={600}
+        onEdit={vi.fn()}
+      />,
+    );
+  }
+
+  // 30px and 3px: both under the 48px label threshold.
+  it.each([0.05, 0.005])('keeps the glyph on an over bar at width fraction %f', (fraction) => {
+    renderShort('over', fraction);
+    const btn = screen.getByRole('button');
+    expect(within(btn).getByTestId('overalloc-glyph')).toBeInTheDocument();
+    expect(btn).not.toHaveTextContent('Draft SOW');
+    // Padding would clip the lone glyph; the 12px floor keeps room for it.
+    expect(btn.className.split(' ')).toEqual(expect.arrayContaining(['min-w-3', 'justify-center']));
+    expect(btn.className.split(' ')).not.toContain('px-1.5');
+  });
+
+  it('draws no glyph on a short normal bar', () => {
+    renderShort('normal', 0.05);
+    expect(screen.queryByTestId('overalloc-glyph')).toBeNull();
   });
 });

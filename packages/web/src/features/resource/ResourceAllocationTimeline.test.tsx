@@ -352,6 +352,7 @@ describe('ResourceAllocationTimeline — row header', () => {
       screen.queryByRole('button', { name: /Jump to first overallocation/ }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/overallocated ·/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('overalloc-glyph')).toBeNull();
   });
 
   it('shows the jump dot and the overallocated week range for a loaded resource', () => {
@@ -366,9 +367,10 @@ describe('ResourceAllocationTimeline — row header', () => {
         }),
       ]),
     });
-    expect(
-      screen.getByRole('button', { name: 'Jump to first overallocation for Ada Lovelace' }),
-    ).toBeInTheDocument();
+    const jump = screen.getByRole('button', {
+      name: 'Jump to first overallocation for Ada Lovelace',
+    });
+    expect(within(jump).getByTestId('overalloc-glyph')).toHaveTextContent('▲');
     // 2026-04-06 → 2026-04-10 is ISO week 15.
     expect(screen.getByText('· overallocated · W15')).toBeInTheDocument();
   });

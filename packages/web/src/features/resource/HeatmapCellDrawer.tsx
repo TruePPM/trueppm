@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { OverallocBadge } from '@/components/Overalloc';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { apiClient } from '@/api/client';
 import { CloseIcon } from '@/components/Icons';
@@ -136,11 +137,7 @@ export function HeatmapCellDrawer({
               {weekNum} · {formatDateRange(weekStart, weekEnd)}
             </p>
           </div>
-          {isOverAllocated && (
-            <span className="shrink-0 text-xs font-medium px-2 py-0.5 rounded border border-semantic-critical/80 bg-semantic-critical-bg text-semantic-critical tppm-mono">
-              {utilPct}% over
-            </span>
-          )}
+          {isOverAllocated && <OverallocBadge value={`${utilPct}% over`} className="shrink-0" />}
           <button
             type="button"
             onClick={onClose}

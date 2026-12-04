@@ -17,6 +17,14 @@ describe('OverallocBadge', () => {
     expect(marker).toHaveTextContent('▲');
     expect(marker).toHaveAttribute('aria-hidden', 'true');
   });
+
+  it('glyph is the bare decorative glyph and takes the caller color', () => {
+    render(<OverallocBadge variant="glyph" className="text-semantic-critical" value="120%" />);
+    const glyph = screen.getByTestId('overalloc-glyph');
+    expect(glyph).toHaveTextContent(/^▲$/);
+    expect(glyph).toHaveAttribute('aria-hidden', 'true');
+    expect(glyph).toHaveClass('text-semantic-critical');
+  });
 });
 
 describe('OverallocBanner', () => {

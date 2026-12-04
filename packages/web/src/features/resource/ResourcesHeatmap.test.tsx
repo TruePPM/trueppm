@@ -157,7 +157,9 @@ describe('ResourcesHeatmap', () => {
     it('passes the utilization of the clicked cell through to the drawer', async () => {
       renderHeatmap({ resources: [resource({ util: [80, 130] })] });
       await userEvent.click(
-        within(grid()).getByRole('button', { name: 'Anna Khoury, W19, 130% utilized' }),
+        within(grid()).getByRole('button', {
+          name: 'Anna Khoury, W19, 130% utilized, over-allocated',
+        }),
       );
       expect(await screen.findByText('130% over')).toBeInTheDocument();
     });
@@ -190,14 +192,14 @@ describe('ResourcesHeatmap', () => {
       renderHeatmap({ resources: [resource({ util: [80, 130] })] });
       const [row] = mobileRows();
       expect(row).toHaveAttribute('aria-label', 'Anna Khoury, over-allocated, peak 130% in W19');
-      expect(row.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+      expect(within(row).getByTestId('overalloc-glyph')).toHaveTextContent('▲');
     });
 
     it('omits the over-allocation wording and glyph while within capacity', () => {
       renderHeatmap({ resources: [resource({ util: [80, 40] })] });
       const [row] = mobileRows();
       expect(row).toHaveAttribute('aria-label', 'Anna Khoury, peak 80% in W18');
-      expect(row.querySelector('svg')).toBeNull();
+      expect(within(row).queryByTestId('overalloc-glyph')).toBeNull();
     });
 
     it('opens the drawer on the peak week for an over-allocated resource', async () => {

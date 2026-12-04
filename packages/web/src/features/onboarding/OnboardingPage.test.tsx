@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OnboardingPage } from './OnboardingPage';
 
@@ -14,11 +14,11 @@ vi.mock('@/api/client', () => ({
   },
 }));
 
-const mockNavigate = vi.fn();
-vi.mock('react-router', async () => {
-  const actual = await vi.importActual<typeof import('react-router')>('react-router');
-  return { ...actual, useNavigate: () => mockNavigate };
-});
+let pathname = '';
+function LocationProbe() {
+  pathname = useLocation().pathname;
+  return null;
+}
 
 const WORKSPACE = {
   name: 'Acme',
@@ -46,7 +46,8 @@ function setup(stage: string, state = 'pending') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/onboarding']}>
+        <LocationProbe />
         <OnboardingPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -125,7 +126,7 @@ describe('OnboardingPage', () => {
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith('/workspace/onboarding/', { state: 'completed' }),
     );
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }));
+    await waitFor(() => expect(pathname).toBe('/'));
   });
 
   it('Back moves the stage back; it is disabled on the first stage', async () => {
@@ -145,7 +146,7 @@ describe('OnboardingPage', () => {
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith('/workspace/onboarding/', { state: 'dismissed' }),
     );
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }));
+    await waitFor(() => expect(pathname).toBe('/'));
   });
 
   it('renders nothing of setup for a dismissed workspace', async () => {

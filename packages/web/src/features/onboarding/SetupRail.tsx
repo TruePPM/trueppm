@@ -1,10 +1,13 @@
 import type { OnboardingStage } from '@/api/types';
+import { Logo } from '@/features/shell/Logo';
 import { ONBOARDING_STAGES, progressPercent, stageIndex, stepState } from './onboardingStages';
 
 /**
  * The persistent dark setup rail (first-run onboarding, Variation B). The rail is
  * dark in BOTH themes on purpose: it is chrome furniture like the Gantt surface,
  * so it uses the `gantt-*` inverse tokens rather than the theme-following neutrals.
+ * The same reason puts the reversed brand lockup here in both themes, over the
+ * faint `tppm-rail-grid` texture (#5248).
  */
 export function SetupRail({ stage }: { stage: OnboardingStage }) {
   const current = stageIndex(stage);
@@ -12,10 +15,12 @@ export function SetupRail({ stage }: { stage: OnboardingStage }) {
   return (
     <aside
       aria-label="Setup progress"
-      className="hidden lg:flex lg:w-[360px] shrink-0 flex-col justify-between bg-gantt-surface text-gantt-text-primary p-10"
+      className="tppm-rail-grid hidden lg:flex lg:w-[360px] shrink-0 flex-col justify-between bg-gantt-surface text-gantt-text-primary p-10"
     >
       <div>
-        <p className="font-display text-lg font-bold tracking-tight">TruePPM</p>
+        <div className="flex">
+          <Logo reversed />
+        </div>
         {/* A styled paragraph, not a heading: the rail precedes the page's h1 in
             DOM order, and an h2 there would put the outline out of order. */}
         <p className="mt-10 font-display text-3xl font-bold leading-tight">

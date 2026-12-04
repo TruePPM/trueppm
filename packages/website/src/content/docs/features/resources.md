@@ -176,6 +176,14 @@ share a working day are 80% allocated, not 240%. Two consequences are worth know
   the program contention view — which has no filters yet — points you at a member
   project's Resources view instead.
 
+:::note[Ships in 0.5]
+Over-allocation is never signaled by color alone: an over-allocated cell, bar or
+row in the Utilization grid, the Team heatmap and its cell drawer, the allocation
+timeline and the program Resources tab also carries a **▲**. So do the warning
+shown after you assign someone and the over-allocated chip on a task. In 0.4 some
+of these views mark it with a color or a dot alone.
+:::
+
 ## Team utilization on the project Overview
 
 The project Overview carries a **Team utilization** KPI card: this week's committed

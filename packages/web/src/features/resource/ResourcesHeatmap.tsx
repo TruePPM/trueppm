@@ -1,5 +1,5 @@
 import { UtilizationHelp } from './UtilizationHelp';
-import { WarningIcon } from '@/components/Icons';
+import { OverallocBadge } from '@/components/Overalloc';
 import { useState } from 'react';
 import type { HeatmapResource } from '@/hooks/useResourceHeatmap';
 import { HeatmapCell } from './HeatmapCell';
@@ -16,7 +16,7 @@ interface DrawerState {
 
 interface Props {
   projectId: string;
-  weeks: string[];      // ISO week labels e.g. ["2026-W18", ...]
+  weeks: string[]; // ISO week labels e.g. ["2026-W18", ...]
   resources: HeatmapResource[];
 }
 
@@ -81,9 +81,7 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
   const drawerWeekLabel = drawer ? weeks[drawer.weekIndex] : '';
   const drawerWeekStart = drawer ? isoWeekToMonday(drawerWeekLabel) : '';
   const drawerWeekEnd = drawer ? isoWeekToSunday(drawerWeekLabel) : '';
-  const drawerResource = drawer
-    ? resources.find((r) => r.id === drawer.resourceId)
-    : null;
+  const drawerResource = drawer ? resources.find((r) => r.id === drawer.resourceId) : null;
 
   return (
     <>
@@ -112,11 +110,7 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
           {weeks.map((w) => {
             const wNum = w.includes('-W') ? `W${w.split('-W')[1]}` : w;
             return (
-              <div
-                key={w}
-                role="columnheader"
-                className="flex items-center justify-center px-1"
-              >
+              <div key={w} role="columnheader" className="flex items-center justify-center px-1">
                 <span className="text-xs font-semibold uppercase tracking-[.06em] text-neutral-text-secondary tppm-mono">
                   {wNum}
                 </span>
@@ -134,10 +128,7 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
             style={{ gridTemplateColumns: `260px repeat(${weeks.length}, minmax(56px, 1fr))` }}
           >
             {/* Resource identity cell */}
-            <div
-              role="rowheader"
-              className="flex items-center gap-2.5 px-[14px] h-[52px]"
-            >
+            <div role="rowheader" className="flex items-center gap-2.5 px-[14px] h-[52px]">
               <div
                 className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold text-white shrink-0"
                 style={{ backgroundColor: resource.color }}
@@ -215,19 +206,15 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
                 {resource.util.slice(0, 8).map((u, i) => {
                   const { bg } = cellColor(u);
                   return (
-                    <div
-                      key={i}
-                      className="w-4 h-4 rounded-chip"
-                      style={{ backgroundColor: bg }}
-                    />
+                    <div key={i} className="w-4 h-4 rounded-chip" style={{ backgroundColor: bg }} />
                   );
                 })}
               </div>
 
               {peakUtil > 100 && (
-                <WarningIcon
-                  aria-hidden="true"
-                  className="ml-1 h-3 w-3 shrink-0 text-semantic-critical"
+                <OverallocBadge
+                  variant="glyph"
+                  className="ml-1 shrink-0 text-xs text-semantic-critical"
                 />
               )}
             </button>

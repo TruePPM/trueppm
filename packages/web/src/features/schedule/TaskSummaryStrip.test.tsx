@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { TaskSummaryStrip } from './TaskSummaryStrip';
 import type { Task } from '@/types';
 
@@ -65,7 +65,13 @@ describe('TaskSummaryStrip', () => {
   it('shows an over-allocation note with an accessible reason', () => {
     render(<TaskSummaryStrip task={makeTask({ assigneeIsOverallocated: true })} />);
     expect(screen.getByText('over-allocated')).toBeInTheDocument();
-    expect(screen.getByRole('note', { name: /Jane Smith is over-allocated/ })).toBeInTheDocument();
+    const note = screen.getByRole('note', { name: /Jane Smith is over-allocated/ });
+    expect(within(note).getByTestId('overalloc-glyph')).toHaveTextContent('▲');
+  });
+
+  it('draws no over-allocation glyph for an owner within capacity', () => {
+    render(<TaskSummaryStrip task={makeTask({ assigneeIsOverallocated: false })} />);
+    expect(screen.queryByTestId('overalloc-glyph')).toBeNull();
   });
 
   it('does not name a fixed 1.0 threshold in the over-allocation tooltip', () => {

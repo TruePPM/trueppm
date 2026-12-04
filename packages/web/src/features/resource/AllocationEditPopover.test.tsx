@@ -185,6 +185,7 @@ describe('AllocationEditPopover — pre-save overallocation warning', () => {
     await user.type(input, '150');
 
     expect(screen.getByText('150% exceeds 100% availability.')).toBeInTheDocument();
+    expect(screen.getByTestId('overalloc-glyph')).toBeInTheDocument();
   });
 
   it('renders the warning against a part-time max_units', async () => {
@@ -205,6 +206,11 @@ describe('AllocationEditPopover — pre-save overallocation warning', () => {
     await user.type(input, '100');
 
     expect(screen.queryByText(/exceeds/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('overalloc-glyph')).not.toBeInTheDocument();
+
+    await user.clear(input);
+    await user.type(input, '80');
+    expect(screen.queryByTestId('overalloc-glyph')).not.toBeInTheDocument();
   });
 
   it('does not warn while the value is invalid (no units to compare)', async () => {

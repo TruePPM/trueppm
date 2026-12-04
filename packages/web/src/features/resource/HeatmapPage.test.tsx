@@ -369,7 +369,7 @@ describe('HeatmapPage — heatmap section', () => {
     const grid = screen.getByRole('grid', { name: 'Resource utilization heatmap' });
     expect(within(grid).getByText('Alice Adams')).toBeInTheDocument();
     expect(
-      within(grid).getByRole('button', { name: 'Alice Adams, W19, 120% utilized' }),
+      within(grid).getByRole('button', { name: 'Alice Adams, W19, 120% utilized, over-allocated' }),
     ).toBeInTheDocument();
   });
 

@@ -528,6 +528,16 @@
 }
 
 @layer utilities {
+  /* Faint 32px grid on the onboarding setup rail (#5248). Reversed ink at 5%,
+     so it stays texture and never competes with the rail's text. Decorative:
+     the rail is dark in both themes, so there is no light variant. */
+  .tppm-rail-grid {
+    background-image:
+      linear-gradient(to right, rgb(233 237 243 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(233 237 243 / 0.05) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
   /* JetBrains Mono with tabular numerals — apply to all numeric values:
      KPIs, percentages, dates, durations, counts, build hashes.             */
   .tppm-mono {

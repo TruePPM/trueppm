@@ -434,7 +434,17 @@ export function DensityDetailedIcon({ className, ...rest }: IconProps) {
  * sage arrow holds in both modes. Below ~24px the arrowhead degrades — use the
  * favicon build instead. Geometry mirrors brand/assets/mark.svg (64×64).
  */
-export function LogoMark({ size = 24, className, ...rest }: IconProps & { size?: number }) {
+export function LogoMark({
+  size = 24,
+  className,
+  reversed = false,
+  ...rest
+}: IconProps & {
+  size?: number;
+  /** Pale nodes in both themes, for a surface that is dark in light mode too. */
+  reversed?: boolean;
+}) {
+  const node = reversed ? 'fill-reversed' : 'fill-navy-700 dark:fill-reversed';
   return (
     <svg
       width={size}
@@ -457,8 +467,8 @@ export function LogoMark({ size = 24, className, ...rest }: IconProps & { size?:
       />
       <polygon points="42,23 39.67,36.44 28.53,24.96" className="fill-sage-500" />
       {/* navy nodes — reverse to pale on dark */}
-      <circle cx="15" cy="49" r="7" className="fill-navy-700 dark:fill-reversed" />
-      <circle cx="49" cy="16" r="9.5" className="fill-navy-700 dark:fill-reversed" />
+      <circle cx="15" cy="49" r="7" className={node} />
+      <circle cx="49" cy="16" r="9.5" className={node} />
     </svg>
   );
 }

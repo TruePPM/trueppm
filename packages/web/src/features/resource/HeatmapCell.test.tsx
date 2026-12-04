@@ -43,3 +43,23 @@ describe('HeatmapCell', () => {
     expect(btn.style.backgroundColor).toContain('185, 28, 28');
   });
 });
+
+describe('HeatmapCell — over-allocation mark (#1235)', () => {
+  it('says over-allocated in the accessible name at 101% and not at 100%', () => {
+    const { unmount } = render(
+      <HeatmapCell util={101} resourceName="A" weekLabel="2026-W18" onClick={vi.fn()} />,
+    );
+    expect(screen.getByRole('button')).toHaveAccessibleName('A, W18, 101% utilized, over-allocated');
+    unmount();
+    render(<HeatmapCell util={100} resourceName="A" weekLabel="2026-W18" onClick={vi.fn()} />);
+    expect(screen.getByRole('button')).toHaveAccessibleName('A, W18, 100% utilized');
+  });
+
+  it.each([
+    [101, 1],
+    [100, 0],
+  ])('at %i%% draws %i glyph(s)', (util, count) => {
+    render(<HeatmapCell util={util} resourceName="A" weekLabel="2026-W18" onClick={vi.fn()} />);
+    expect(screen.queryAllByTestId('overalloc-glyph')).toHaveLength(count);
+  });
+});

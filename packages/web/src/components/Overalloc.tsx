@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
  * The over-allocation visual language, built once (#1235, rule 120): a ▲ glyph
  * **and** the critical color, never color alone. Every surface that says "this
  * person is over capacity" — the board card's assignee chips, the People capacity
- * view, the Resource Manager home — renders one of these two primitives rather
+ * view, the Resource Manager home, the project and program resource views —
+ * renders one of these two primitives rather
  * than its own red dot or tinted pill.
  *
  * Neither primitive decides whether someone is over-allocated. The caller passes
@@ -18,14 +19,17 @@ export interface OverallocBadgeProps {
   /**
    * `marker` is the glyph alone, pinned to the corner of an avatar (the caller
    * owns the accessible name, on the avatar). `chip` is the glyph plus a value.
+   * `glyph` is the glyph alone, inline and in the current text color, for a
+   * surface that already states the verdict in words (a table cell, a bar, a
+   * row); the caller sets the color and owns the accessible name.
    */
-  variant?: 'marker' | 'chip';
-  /** The value the chip shows, e.g. `1.4×` or `120%`. Ignored by `marker`. */
+  variant?: 'marker' | 'chip' | 'glyph';
+  /** The value the chip shows, e.g. `1.4×` or `120%`. Ignored by `marker` and `glyph`. */
   value?: ReactNode;
   className?: string;
 }
 
-/** A single over-allocation mark: the corner marker or a glyph + value chip. */
+/** A single over-allocation mark: corner marker, bare glyph, or glyph + value chip. */
 export function OverallocBadge({ variant = 'chip', value, className = '' }: OverallocBadgeProps) {
   if (variant === 'marker') {
     return (
@@ -34,6 +38,13 @@ export function OverallocBadge({ variant = 'chip', value, className = '' }: Over
         data-testid="overalloc-marker"
         className={`absolute -top-1.5 -right-1.5 text-[0.625rem] leading-none text-semantic-critical ${className}`}
       >
+        {GLYPH}
+      </span>
+    );
+  }
+  if (variant === 'glyph') {
+    return (
+      <span aria-hidden="true" data-testid="overalloc-glyph" className={className}>
         {GLYPH}
       </span>
     );

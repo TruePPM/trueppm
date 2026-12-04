@@ -1,4 +1,5 @@
 import { CloseIcon, WarningIcon } from '@/components/Icons';
+import { OverallocBadge } from '@/components/Overalloc';
 import { useEffect, useRef, useState } from 'react';
 import { useTaskAssignments } from '@/hooks/useTaskAssignments';
 import {
@@ -174,7 +175,16 @@ function AssignmentWarningBanner({ warning, onDismiss, dismissLabel }: Assignmen
       className="mt-2 flex items-start gap-2 rounded-card border border-semantic-at-risk/40
         bg-transparent px-3 py-2 text-xs text-semantic-at-risk"
     >
-      <WarningIcon className="mt-0.5 shrink-0 inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />
+      {/* Rule 464: an over-allocation advisory carries the shared ▲; the banner keeps
+          its at-risk tone, and the server's detail text states the verdict. */}
+      {warning.code === 'resource_overallocated' ? (
+        <OverallocBadge variant="glyph" className="shrink-0 leading-4" />
+      ) : (
+        <WarningIcon
+          className="mt-0.5 shrink-0 inline-block h-3 w-3 align-[-0.125em]"
+          aria-hidden="true"
+        />
+      )}
       <p className="flex-1">{warning.detail}</p>
       <button
         type="button"
