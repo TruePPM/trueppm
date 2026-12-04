@@ -310,6 +310,31 @@ test.describe('Timeline golden path', () => {
     await expect(page.getByText(/· overallocated · W/i, { exact: false })).toBeVisible();
   });
 
+  test('jump-to-overallocation button has a 44x44 hit area inside its row', async ({ page }) => {
+    const button = page.getByRole('button', { name: 'Jump to first overallocation for Alice Kim' });
+    // The enlargement is a pseudo-element, which boundingBox() ignores, so
+    // probe with elementFromPoint at the corners of a 44x44 square instead.
+    const probe = await button.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const row = el.closest('.border-b')!.getBoundingClientRect();
+      // Offsets of the ::after box from the button: 10px each side, 16px up, 4px down.
+      const left = box.left - 10;
+      const top = box.top - 16;
+      const corners = [
+        [left + 1, top + 1],
+        [left + 43, top + 1],
+        [left + 1, top + 43],
+        [left + 43, top + 43],
+      ];
+      return {
+        hits: corners.map(([x, y]) => el.contains(document.elementFromPoint(x, y))),
+        insideRow: top >= row.top && top + 44 <= row.bottom + 0.5,
+      };
+    });
+    expect(probe.hits).toEqual([true, true, true, true]);
+    expect(probe.insideRow).toBe(true);
+  });
+
   test('status bar shows resource and assignment counts', async ({ page }) => {
     const bar = page.getByLabel('Resource timeline summary');
     await expect(bar).toBeVisible();

@@ -217,7 +217,7 @@ export function ResourceAllocationTimeline({
             {hasOverallocation && (
               <button
                 type="button"
-                className="-my-1 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-control leading-none text-semantic-critical focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-semantic-critical focus-visible:outline-none"
+                className="relative -my-1 after:absolute after:-inset-x-2.5 after:-top-4 after:-bottom-1 inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-control leading-none text-semantic-critical focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-semantic-critical focus-visible:outline-none"
                 aria-label={`Jump to first overallocation for ${resource.name}`}
                 title={`Jump to first overallocation for ${resource.name}`}
                 onClick={() => {
