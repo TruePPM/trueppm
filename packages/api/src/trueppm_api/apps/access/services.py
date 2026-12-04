@@ -121,6 +121,18 @@ def lock_projects_for_delete(projects: QuerySet[Project]) -> None:
     first, the lock makes the writer wait for the delete, and when the delete
     commits the writer's locked re-read no longer returns the project. The pk order
     keeps two deleters with overlapping sets from deadlocking each other.
+
+    One interleaving is accepted rather than prevented, so do not "fix" it by
+    moving this lock: a writer that already holds a child-row lock and then
+    UPDATEs the project (a task save drawing the project's sync cursor, or a
+    sprint lock followed by task saves) can now deadlock with a delete that holds
+    the project ``FOR UPDATE``, where before the delete failed its deferred FK
+    check instead. PostgreSQL aborts one side with ``deadlock detected``. That is
+    acceptable because the callers delete only projects no request can write to
+    (a ``?force=true`` destroy requires an archived project, and archived projects
+    reject writes; the retention purge takes only projects soft-deleted past the
+    window), ``purge_workspace`` is a reset that already conflicted with every
+    concurrent writer, and the retention task retries.
     """
     list(projects.select_for_update().order_by("pk").values_list("pk", flat=True))
 

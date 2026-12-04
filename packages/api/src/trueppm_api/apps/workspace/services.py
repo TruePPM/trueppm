@@ -448,8 +448,11 @@ def purge_workspace() -> None:
 
         for grant in RateEditorGrant.objects.select_related("user"):
             revoke_rate_editor_grant(grant.user)
-        # Lock every project before any of its children go, as hard_delete_projects
-        # does, so a concurrent writer pinning a project waits for the reset (#5257).
+        # Lock every project, as hard_delete_projects does, so a concurrent writer
+        # pinning a project waits for the reset (#5257). GroupProject rows are
+        # already gone above; the lock precedes the project-scoped deletes below,
+        # and Project.objects.all().delete()'s cascade revisits every remaining
+        # child in a fresh READ COMMITTED snapshot taken after the lock.
         lock_projects_for_delete(Project.objects.all())
         # PROTECT memberships must precede their parents.
         ProjectMembership.objects.all().delete()
