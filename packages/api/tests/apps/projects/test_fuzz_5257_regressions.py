@@ -386,3 +386,75 @@ def test_commitment_risk_detection_locks_the_sprint_no_key_and_alone(project: Pr
     with CaptureQueriesContext(connection) as ctx:
         _detect_for_sprint(sprint)
     _assert_sprint_only_no_key_lock(ctx)
+
+
+# ---------------------------------------------------------------------------
+# A NUL inside a jsonb value: the exception handler's 400
+# ---------------------------------------------------------------------------
+
+_NUL_BODY = {"detail": "Text values must not contain NUL (0x00) characters."}
+
+
+@pytest.mark.django_db
+def test_a_nul_in_a_writable_json_field_is_a_400_not_a_500(
+    client: APIClient, project: Project, owner: Any
+) -> None:
+    """``BoardSavedView.config`` is a JSONField whose facet lists take any string.
+
+    Django serializes it with ``json.dumps``, which escapes the NUL, so the text
+    check never fires and PostgreSQL refuses the value while parsing the jsonb.
+    """
+    from trueppm_api.apps.projects.models import BoardSavedView
+
+    view = BoardSavedView.objects.create(project=project, name="V", config={}, created_by=owner)
+    client.raise_request_exception = False  # the pre-fix failure is a 500, not a raise
+    resp = client.patch(
+        f"/api/v1/projects/{project.pk}/board-views/{view.pk}/",
+        {"config": {"filter_labels": ["a\x00b"]}},
+        format="json",
+    )
+    assert resp.status_code == 400, resp.content[:500]
+    assert resp.json() == _NUL_BODY
+    view.refresh_from_db()
+    assert view.config == {}
+
+
+class _DriverError(Exception):
+    """Stands in for the psycopg error Django chains as ``DataError.__cause__``."""
+
+    def __init__(self, sqlstate: str, detail: str) -> None:
+        from types import SimpleNamespace
+
+        super().__init__("unsupported Unicode escape sequence")
+        self.sqlstate = sqlstate
+        self.diag = SimpleNamespace(message_detail=detail)
+
+
+def _data_error(sqlstate: str, detail: str) -> Exception:
+    from django.db import DataError
+
+    exc = DataError("unsupported Unicode escape sequence")
+    exc.__cause__ = _DriverError(sqlstate, detail)
+    return exc
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "detail", "mapped"),
+    [
+        ("22P05", "\\u0000 cannot be converted to text.", True),
+        # Same SQLSTATE, a different refusal: not a NUL, so still a 500.
+        ("22P05", "Unicode escape value could not be translated to the server's encoding.", False),
+        # Same detail text under another SQLSTATE is not the jsonb parser's refusal.
+        ("22023", "\\u0000 cannot be converted to text.", False),
+    ],
+)
+def test_the_jsonb_nul_match_is_narrow(sqlstate: str, detail: str, mapped: bool) -> None:
+    from trueppm_api.core.exception_handlers import trueppm_exception_handler
+
+    response = trueppm_exception_handler(_data_error(sqlstate, detail), {})
+    if mapped:
+        assert response is not None
+        assert response.status_code == 400
+        assert str(response.data["detail"]) == _NUL_BODY["detail"]
+    else:
+        assert response is None

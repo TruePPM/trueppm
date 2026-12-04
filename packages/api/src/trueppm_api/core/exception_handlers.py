@@ -240,6 +240,27 @@ def _attach_refusal(response: Response | None, context: dict[str, Any]) -> Respo
 _NUL_ERROR_MARKER = "cannot contain nul (0x00)"
 _NUL_DETAIL = "Text values must not contain NUL (0x00) characters."
 
+#: PostgreSQL's refusal of a NUL inside a ``jsonb`` value (#5257). The text check
+#: above never sees it: Django serializes a JSONField with ``json.dumps``, which
+#: escapes the byte as ``\\u0000``, so the driver sends valid text and the server
+#: refuses it while parsing the JSON, as ``untranslatable_character`` (SQLSTATE
+#: 22P05) with this detail. The match is on that SQLSTATE plus that detail, not
+#: on ``DataError`` at large: any other data error is still a 500 worth seeing.
+_JSONB_NUL_SQLSTATE = "22P05"
+_JSONB_NUL_DETAIL_PREFIX = "\\u0000 cannot be converted to text"
+
+
+def _is_jsonb_nul_error(exc: Exception) -> bool:
+    """Whether ``exc`` is PostgreSQL refusing a ``\\u0000`` escape in a jsonb value."""
+    if not isinstance(exc, DataError):
+        return False
+    cause = exc.__cause__
+    if getattr(cause, "sqlstate", None) != _JSONB_NUL_SQLSTATE:
+        return False
+    detail = getattr(getattr(cause, "diag", None), "message_detail", None) or ""
+    return detail.startswith(_JSONB_NUL_DETAIL_PREFIX)
+
+
 #: ``UnicodeEncodeError.reason`` for a lone surrogate. JSON's ``\\ud800`` escape
 #: decodes to one, and it fails only when the driver encodes it for the database.
 _SURROGATE_REASON = "surrogates not allowed"
@@ -255,7 +276,9 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
     """
     if _is_malformed_uuid_error(exc):
         exc = NotFound() if _path_has_malformed_uuid(context) else DRFValidationError()
-    elif isinstance(exc, DataError) and _NUL_ERROR_MARKER in str(exc).lower():
+    elif (
+        isinstance(exc, DataError) and _NUL_ERROR_MARKER in str(exc).lower()
+    ) or _is_jsonb_nul_error(exc):
         # As a DRF exception it also marks the request's transaction for rollback.
         exc = DRFValidationError({"detail": _NUL_DETAIL})
     elif isinstance(exc, UnicodeEncodeError) and exc.reason == _SURROGATE_REASON:
