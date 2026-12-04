@@ -128,6 +128,43 @@ def test_export_never_emits_a_negative_label_position(client: APIClient, project
     assert blocks["Later"]["position"] == 3
 
 
+@pytest.mark.django_db
+def test_negative_label_position_repair_resets_to_zero_and_reaches_the_sync_delta(
+    project: Project,
+) -> None:
+    """The one-time repair the 0196 migration runs (tested through its frozen helper).
+
+    Rows written before the write path was bounded still hold a negative position,
+    which the read paths serve against ``minimum: 0``. The repair resets them and
+    draws a fresh sync cursor, because a bulk ``update()`` skips ``save()``.
+    """
+    from trueppm_api.apps.projects.backfill import frozen_clamp_negative_label_positions
+
+    legacy = Label.objects.create(project=project, name="Legacy", color="teal")
+    gone = Label.objects.create(project=project, name="Gone", color="rose")
+    fine = Label.objects.create(project=project, name="Fine", color="blue", position=4)
+    Label.objects.filter(pk=legacy.pk).update(position=-50)
+    Label.objects.filter(pk=gone.pk).update(position=-1, is_deleted=True)
+    before = {lb.pk: (lb.server_version, lb.sync_seq) for lb in Label.objects.all()}
+    cursor_before = Project.objects.get(pk=project.pk).last_sync_version
+
+    assert frozen_clamp_negative_label_positions(Label, Project) == 2
+
+    cursor_after = Project.objects.get(pk=project.pk).last_sync_version
+    assert cursor_after == cursor_before + 1
+    for label in (legacy, gone):
+        label.refresh_from_db()
+        assert label.position == 0
+        assert label.server_version == before[label.pk][0] + 1
+        assert label.sync_seq == cursor_after > before[label.pk][1]
+    fine.refresh_from_db()
+    assert (fine.position, fine.server_version, fine.sync_seq) == (4, *before[fine.pk])
+
+    # Idempotent: nothing left to change, and no cursor is drawn for nothing.
+    assert frozen_clamp_negative_label_positions(Label, Project) == 0
+    assert Project.objects.get(pk=project.pk).last_sync_version == cursor_after
+
+
 # ---------------------------------------------------------------------------
 # Idempotency store: a NUL in the response body
 # ---------------------------------------------------------------------------

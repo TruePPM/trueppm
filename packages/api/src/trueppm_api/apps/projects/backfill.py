@@ -624,3 +624,40 @@ def frozen_rollup_phase_statuses(task_model: Any, project_model: Any) -> int:
     if total:
         logger.info("rolled up status on %d phase(s)", total)
     return total
+
+
+def frozen_clamp_negative_label_positions(label_model: Any, project_model: Any) -> int:
+    """Set every negative ``Label.position`` to 0, the default (#5257).
+
+    The label write path accepted a negative position until #5257 bounded it at 0,
+    so rows written before then can still hold one. The read paths (label list,
+    the nested task-label serializer, the sync pull) serve the stored value against
+    a schema that now says ``minimum: 0``, and the web reorder PATCHes a neighbor's
+    current position, so a negative one would be refused with a 400.
+
+    Like ``frozen_rollup_phase_statuses``, it bumps ``server_version`` and draws one
+    ``sync_seq`` per affected project from ``Project.last_sync_version``: a bulk
+    ``update()`` skips ``save()``, and without a fresh cursor the corrected rows
+    would never reach an offline client's delta pull. Soft-deleted labels are
+    repaired too, so a tombstone never carries the out-of-range value. Label has
+    no ``HistoricalRecords``, so no history row is owed. Idempotent: a second run
+    finds nothing to change and draws no cursor.
+    """
+    project_ids = list(
+        label_model.objects.filter(position__lt=0)
+        .values_list("project_id", flat=True)
+        .distinct()
+        .order_by()
+    )
+    total = 0
+    for project_id in project_ids:
+        project_model.objects.filter(pk=project_id).update(
+            last_sync_version=F("last_sync_version") + 1
+        )
+        seq = project_model.objects.values_list("last_sync_version", flat=True).get(pk=project_id)
+        total += label_model.objects.filter(project_id=project_id, position__lt=0).update(
+            position=0, server_version=F("server_version") + 1, sync_seq=seq
+        )
+    if total:
+        logger.info("reset %d negative label position(s) to 0", total)
+    return total
