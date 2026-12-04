@@ -71,9 +71,9 @@ REASON_BUDGET_EXHAUSTED = "budget_exhausted"  # AC >= BAC: TCPI's denominator is
 #: The computing function and response contract named in the ``provenance`` block, so a
 #: figure someone quotes can be traced to the code and shape that produced it.
 COST_COMPUTED_BY = "trueppm_api.apps.projects.cost.project_cost_facts"
-# Still "1" under ADR-1447: the cost summary has not shipped in a release, so no figure
-# was ever quoted under the unweighted basis. Bump it on the first change after it ships.
-COST_CONTRACT_VERSION = "1"
+# "2" since ADR-1462: expenses joined the contract (``actual_cost`` = labor ``actual``
+# plus expenses to date), and the EVM figures that use actual cost include them.
+COST_CONTRACT_VERSION = "2"
 
 #: One-sentence derivation per published cost field, served on the cost summary so an
 #: agent (or a PM) can say *why* a number is what it is rather than restate it.
@@ -83,9 +83,23 @@ COST_DEFINITIONS: dict[str, str] = {
         "the total planned cost, not the money remaining."
     ),
     "actual": (
-        "Sum over everyone who logged time on this project's tasks of hours x the "
-        "current hourly rate of their resource. PTO, admin and training time, and "
-        "time on other projects, are not included. Changing a rate re-costs past hours."
+        "Labor cost: the sum over everyone who logged time on this project's tasks of "
+        "hours x the current hourly rate of their resource. PTO, admin and training "
+        "time, and time on other projects, are not included. Changing a rate re-costs "
+        "past hours. Expenses are not included here; see actual_cost."
+    ),
+    "expenses_to_date": (
+        "Non-labor spend so far: the sum of every expense occurrence dated today or "
+        "earlier. A recurring expense counts once per week, month or quarter from its "
+        "start."
+    ),
+    "expenses_at_completion": (
+        "Non-labor spend in total: every expense occurrence, past and future, "
+        "including recurring occurrences up to each expense's end date."
+    ),
+    "actual_cost": (
+        "Actual cost (AC) for earned value: actual (labor) + expenses_to_date. "
+        "cost_variance, budget_utilization, cpi, eac, etc and tcpi all use this."
     ),
     "percent_complete": (
         "The percent complete earned value is computed from: each leaf work task's "
@@ -107,30 +121,30 @@ COST_DEFINITIONS: dict[str, str] = {
         "Unavailable (no_planned_duration) when no leaf work task has a duration."
     ),
     "cost_variance": (
-        "earned_value - actual. Negative means over budget. Unavailable when earned_value is."
+        "earned_value - actual_cost. Negative means over budget. Unavailable when earned_value is."
     ),
     "budget_utilization": (
-        "actual / budget (AC / BAC): the share of the budget spent so far. 1.0 means the "
+        "actual_cost / budget (AC / BAC): the share of the budget spent so far. 1.0 means the "
         "whole budget has been spent. It is not the cost performance index: it ignores "
         "how much work the money bought (see cpi). At program level it is total actual "
         "cost / total budget, a ratio of sums, not an average of project ratios."
     ),
     "cpi": (
-        "Cost performance index: earned_value / actual. Above 1.0 the work done cost "
-        "less than budgeted; below 1.0 it cost more. Unavailable when actual is 0."
+        "Cost performance index: earned_value / actual_cost. Above 1.0 the work done cost "
+        "less than budgeted; below 1.0 it cost more. Unavailable when actual_cost is 0."
     ),
     "eac": (
         "Estimate at completion, typical-variance variant: budget / cpi, i.e. the cost "
         "efficiency so far is assumed to continue for the rest of the work. Unavailable "
         "when cpi is unavailable or earned_value is 0 (the forecast would be infinite)."
     ),
-    "etc": "Estimate to complete: eac - actual. The forecast cost of the remaining work.",
+    "etc": "Estimate to complete: eac - actual_cost. The forecast cost of the remaining work.",
     "vac": "Variance at completion: budget - eac. Negative means a forecast overrun.",
     "tcpi": (
-        "To-complete performance index: (budget - earned_value) / (budget - actual), the "
+        "To-complete performance index: (budget - earned_value) / (budget - actual_cost), the "
         "cost efficiency the remaining work must achieve to finish exactly on budget. "
         "Above 1.0 means the rest must be done more cheaply than so far. Unavailable "
-        "when actual is at or above budget."
+        "when actual_cost is at or above budget."
     ),
     "cost_computable": (
         "True when every person in scope (anyone who logged time here or is assigned "
@@ -187,6 +201,11 @@ class ProjectCost:
     lines: list[CostLine] = field(default_factory=list)
     missing: list[MissingRate] = field(default_factory=list)
     as_of: datetime.datetime = field(default_factory=timezone.now)
+    #: Non-labor spend (ADR-1462): expense occurrences on or before today, and all of
+    #: them. Zero when the project has no expenses.
+    expenses_to_date: Decimal = Decimal("0.00")
+    expenses_at_completion: Decimal = Decimal("0.00")
+    expense_occurrences: list[Any] = field(default_factory=list)
 
     @property
     def has_budget(self) -> bool:
@@ -196,6 +215,15 @@ class ProjectCost:
     def actual(self) -> Decimal:
         """Priced AC — the sum of each line's already-rounded cost, so lines add up."""
         return sum((c for c in (ln.cost for ln in self.lines) if c is not None), Decimal("0.00"))
+
+    @property
+    def actual_cost(self) -> Decimal:
+        """EVM actual cost (AC): labor ``actual`` plus ``expenses_to_date`` (ADR-1462).
+
+        ``actual`` stays labor only, so the per-person lines still add up to it and the
+        rate re-cost preview shows labor alone. Every EVM figure uses this total.
+        """
+        return self.actual + self.expenses_to_date
 
     @property
     def logged_minutes(self) -> int:
@@ -250,14 +278,14 @@ class ProjectCost:
         ev = self.earned_value
         if self.unavailable_reason() is not None or ev is None:
             return None
-        return ev - self.actual
+        return ev - self.actual_cost
 
     @property
     def budget_utilization(self) -> float | None:
         if self.utilization_reason() is not None:
             return None
         assert self.budget is not None
-        return round(float(self.actual / self.budget), 4)
+        return round(float(self.actual_cost / self.budget), 4)
 
     # -- Forecast measures (#4852). Each returns (value, reason); exactly one is None.
 
@@ -272,9 +300,9 @@ class ProjectCost:
         ev = self.earned_value
         if ev is None:  # unreachable: the gate includes earned_value_reason(); for the type
             return None, self.earned_value_reason() or REASON_NO_BUDGET
-        if self.actual <= 0:
+        if self.actual_cost <= 0:
             return None, REASON_NO_ACTUAL_COST
-        return round(float(ev / self.actual), 4), None
+        return round(float(ev / self.actual_cost), 4), None
 
     def eac_result(self) -> tuple[Decimal | None, str | None]:
         """EAC = BAC / CPI = BAC x AC / EV, computed in Decimal (no float round-trip)."""
@@ -285,11 +313,11 @@ class ProjectCost:
         assert ev is not None and self.budget is not None
         if ev <= 0:
             return None, REASON_NO_EARNED_VALUE
-        return money(self.budget * self.actual / ev), None
+        return money(self.budget * self.actual_cost / ev), None
 
     def etc_result(self) -> tuple[Decimal | None, str | None]:
         eac, reason = self.eac_result()
-        return (None, reason) if eac is None else (eac - self.actual, None)
+        return (None, reason) if eac is None else (eac - self.actual_cost, None)
 
     def vac_result(self) -> tuple[Decimal | None, str | None]:
         eac, reason = self.eac_result()
@@ -305,7 +333,7 @@ class ProjectCost:
             return None, reason
         ev = self.earned_value
         assert ev is not None and self.budget is not None
-        remaining_budget = money(self.budget) - self.actual
+        remaining_budget = money(self.budget) - self.actual_cost
         if remaining_budget <= 0:
             return None, REASON_BUDGET_EXHAUSTED
         return round(float((money(self.budget) - ev) / remaining_budget), 4), None
@@ -626,7 +654,19 @@ def project_cost_facts(
     for cost in out.values():
         cost.lines.sort(key=lambda ln: (ln.name, str(ln.resource_id), str(ln.user_id)))
         cost.missing.sort(key=lambda m: (m.name, str(m.resource_id), str(m.user_id)))
+    _add_expenses(out)
     return out
+
+
+def _add_expenses(out: dict[Any, ProjectCost]) -> None:
+    """Fill each project's expense totals (ADR-1462). One query for all projects."""
+    from trueppm_api.apps.projects.expenses import project_expense_totals
+
+    for pid, totals in project_expense_totals(list(out)).items():
+        cost = out[pid]
+        cost.expenses_to_date = money(totals.to_date)
+        cost.expenses_at_completion = money(totals.at_completion)
+        cost.expense_occurrences = totals.occurrences
 
 
 def kpi_entry(value: Any, reason: str | None, **extra: Any) -> dict[str, Any]:
@@ -687,10 +727,16 @@ def cost_provenance(cost: ProjectCost) -> dict[str, Any]:
                 "current duration (ADR-1447). Phases, subtasks and zero-duration tasks "
                 "are excluded; no baseline is used, so re-estimating a task re-weights it."
             ),
+            "expense_source": ("computed occurrences, Workspace.currency, soft-deleted excluded"),
             "eac_method": "typical_variance",
             "eac_formula": "budget / cpi",
         },
         "figures": {
+            # Always returned, never withheld, so always "computed". Unpriced labor
+            # leaves actual_cost partial; cost_computable says so.
+            "actual_cost": status(None),
+            "expenses_to_date": status(None),
+            "expenses_at_completion": status(None),
             "earned_value": status(cost.earned_value_reason()),
             "cost_variance": status(reason),
             "budget_utilization": status(util_reason),
@@ -703,8 +749,31 @@ def cost_provenance(cost: ProjectCost) -> dict[str, Any]:
     }
 
 
-def project_cost_payload(cost: ProjectCost, currency: str) -> dict[str, Any]:
-    """Serialize one :class:`ProjectCost` for ``GET /projects/{id}/cost/`` (ADR-1324 §6)."""
+def project_cost_payload(
+    cost: ProjectCost, currency: str, *, explain: bool = False
+) -> dict[str, Any]:
+    """Serialize one :class:`ProjectCost` for ``GET /projects/{id}/cost/`` (ADR-1324 §6).
+
+    ``explain`` adds ``expense_occurrences``, the dated amounts the two expense totals
+    sum, so a reader or an agent can check them (ADR-1462).
+    """
+    payload = _project_cost_payload(cost, currency)
+    payload.update(
+        {
+            "expenses_to_date": cost.expenses_to_date,
+            "expenses_at_completion": cost.expenses_at_completion,
+            "actual_cost": cost.actual_cost,
+        }
+    )
+    if explain:
+        payload["expense_occurrences"] = [
+            {"expense_id": str(o.expense_id), "date": o.date, "amount": o.amount}
+            for o in cost.expense_occurrences
+        ]
+    return payload
+
+
+def _project_cost_payload(cost: ProjectCost, currency: str) -> dict[str, Any]:
     reason = cost.unavailable_reason()
     cv = cost.cost_variance
     return {
@@ -802,7 +871,7 @@ def program_cost_kpis(costs: Collection[ProjectCost], currency: str) -> dict[str
     else:
         cv_entry = kpi_entry(None, cv_reason, **detail)
     if util_reason is None:
-        total_ac = sum((c.actual for c in costs), Decimal("0"))
+        total_ac = sum((c.actual_cost for c in costs), Decimal("0"))
         total_bac = sum((c.budget or Decimal("0") for c in costs), Decimal("0"))
         util_entry = kpi_entry(round(float(total_ac / total_bac), 4), None, unit="ratio", **detail)
     else:

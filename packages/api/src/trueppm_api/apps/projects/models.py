@@ -10976,3 +10976,71 @@ class StructuralOperation(models.Model):
 
     def __str__(self) -> str:
         return f"StructuralOperation({self.id}, {self.kind}, {self.status})"
+
+
+class ExpenseCategory(models.TextChoices):
+    """What a non-labor expense pays for (ADR-1462). An open enum (ADR-1291): new values
+    may be added later, so a client must show an unknown value rather than fail on it."""
+
+    RENTAL = "rental", "Rental"
+    CLOUD = "cloud", "Cloud"
+    LICENSE = "license", "License"
+    AGENT_TOKENS = "agent_tokens", "Agent tokens"
+    TRAVEL = "travel", "Travel"
+    OTHER = "other", "Other"
+
+
+class ExpenseKind(models.TextChoices):
+    ONE_TIME = "one_time", "One-time"
+    RECURRING = "recurring", "Recurring"
+
+
+class ExpenseCadence(models.TextChoices):
+    WEEKLY = "weekly", "Weekly"
+    MONTHLY = "monthly", "Monthly"
+    QUARTERLY = "quarterly", "Quarterly"
+
+
+class Expense(models.Model):
+    """A non-labor cost on a project: a rental, a cloud bill, a license (ADR-1462).
+
+    A one-time expense has a ``date``. A recurring one has ``start``, ``end`` and a
+    ``cadence``, and its occurrences are computed when cost is read, never stored, so
+    editing a recurring expense cannot leave stale occurrence rows behind
+    (``projects/expenses.py``). There is no currency field: every amount is in
+    ``Workspace.currency`` (ADR-1324, no FX). Soft-deleted rows stop counting in cost.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey("Project", on_delete=models.CASCADE, related_name="expenses")
+    task = models.ForeignKey(
+        "Task", on_delete=models.SET_NULL, null=True, blank=True, related_name="expenses"
+    )
+    category = models.CharField(max_length=32, choices=ExpenseCategory.choices)
+    kind = models.CharField(max_length=16, choices=ExpenseKind.choices)
+    amount = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(0)])
+    date = models.DateField(null=True, blank=True)
+    start = models.DateField(null=True, blank=True)
+    end = models.DateField(null=True, blank=True)
+    cadence = models.CharField(
+        max_length=16, choices=ExpenseCadence.choices, blank=True, default=""
+    )
+    note = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    is_deleted = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["project", "created_at"]
+        indexes = [
+            models.Index(fields=["project", "is_deleted"], name="expense_project_live_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gte=0), name="expense_amount_non_negative"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Expense({self.id}, {self.category}, {self.amount})"

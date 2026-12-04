@@ -2620,6 +2620,10 @@ SPECTACULAR_SETTINGS = {
             "name": "resources",
             "description": "Resources, skills, allocation, utilization and assignments.",
         },
+        {
+            "name": "grants",
+            "description": "Narrow grants that widen one permission, such as Rate editor.",
+        },
         {"name": "calendars", "description": "Working calendars, exceptions and recurrence rules."},
         {"name": "teams", "description": "Teams and team membership."},
         {"name": "members", "description": "Project and program membership management."},

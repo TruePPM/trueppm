@@ -953,6 +953,8 @@ class AuditEventType(models.TextChoices):
     # what; its metadata carries the before/after rate, which is why it lives in this
     # Admin-only log rather than in a team-readable feed.
     RESOURCE_RATE_CHANGED = "resource_rate_changed", "Resource rate changed"
+    RATE_EDITOR_GRANTED = "rate_editor_granted", "Rate editor granted"
+    RATE_EDITOR_REVOKED = "rate_editor_revoked", "Rate editor revoked"
     # #2927. An administrator emailed a member a single-use set-password link — the
     # recovery path for an account that has no local credential (an SSO-only member
     # whose provider was removed). It is a credential-issuing action taken on someone

@@ -1124,7 +1124,10 @@ class ResourceViewSet(
         if getattr(self, "action", None) in self.token_refused_actions:
             # ai-review check 3 (ADR-1324): a rate change silently re-costs history,
             # so it is a human-session act — an API/agent token may not make it.
-            return [IsAuthenticated(), IsNotTokenAuthenticated(), IsWorkspaceAdminStrict()]
+            # ADR-1462: a Rate editor grant holder may also preview and set rates.
+            from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminOrRateEditor
+
+            return [IsAuthenticated(), IsNotTokenAuthenticated(), IsWorkspaceAdminOrRateEditor()]
         if getattr(self, "action", None) in self._WORKSPACE_ADMIN_ACTIONS:
             return [IsAuthenticated(), IsWorkspaceAdminStrict()]
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
@@ -1398,7 +1401,8 @@ class ResourceViewSet(
         the save produces — same function, the proposed rate passed as an override.
         Changing a rate re-costs every past time entry for the resource: there is one
         current rate, with no history. Saving writes a ``resource_rate_changed`` audit
-        row. Workspace ADMIN+, human session only.
+        row. Workspace ADMIN+ or a Rate editor, human session only. Only a workspace
+        admin gets the per-project ``projects`` rows.
         """
         # Deactivated resources too (unfiltered manager, like ``restore``): a
         # departed person's past hours still cost what they cost (ADR-1324 §2), so an
@@ -1411,6 +1415,7 @@ class ResourceViewSet(
             body.validated_data["cost_rate"],
             actor=request.user,
             dry_run=body.validated_data["dry_run"],
+            include_projects=IsWorkspaceAdminStrict().has_permission(request, self),
         )
         return Response(ResourceRateResponseSerializer(result).data)
 

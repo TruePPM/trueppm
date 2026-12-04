@@ -31,6 +31,11 @@ Project labels (`/api/v1/projects/{project_pk}/labels/`), task label assignment 
 | DELETE | `/api/v1/projects/{id}/` | Soft-delete |
 | GET | `/api/v1/projects/{id}/status-summary/` | Health and recency summary for the shell — see [Status summary](#status-summary) |
 | GET | `/api/v1/projects/{id}/cost/` | Budget, actual cost (hours × rate), earned value, cost variance, budget utilization (spend against budget, not a CPI), and CPI, EAC, ETC, VAC and TCPI with a reason when unavailable, a `provenance` block, per-person lines and definitions — **Project Manager or Owner** (ships in 0.5; see [Cost model](/features/cost-model/#the-project-cost-breakdown)) |
+| GET | `/api/v1/projects/{project_pk}/expenses/` | List the project's non-labor expenses. Any project member; `amount` and `note` are returned only to a **Project Manager or Owner** (ships in 0.5; see [Expenses](/features/cost-model/#expenses)) |
+| POST | `/api/v1/projects/{project_pk}/expenses/` | Record a one-time or recurring expense — **Project Manager or Owner, signed-in session only** (an API token gets `403`) |
+| GET | `/api/v1/projects/{project_pk}/expenses/{id}/` | Retrieve one expense (same field rule as the list) |
+| PATCH | `/api/v1/projects/{project_pk}/expenses/{id}/` | Update an expense — **Project Manager or Owner, signed-in session only** |
+| DELETE | `/api/v1/projects/{project_pk}/expenses/{id}/` | Soft-delete an expense, so it stops counting in cost — **Project Manager or Owner, signed-in session only** |
 | GET | `/api/v1/projects/health-summary/` | One health row per project the caller is a member of: `id`, `name`, `health_band`, `health_band_source`, `at_risk_count`, `critical_count`. Same `health_band` and `health_band_source` rules as the status summary below |
 
 ### Project detail

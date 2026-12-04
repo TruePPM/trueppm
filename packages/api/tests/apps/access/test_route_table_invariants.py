@@ -1496,6 +1496,7 @@ HAS_PERMISSION_DECIDES: dict[str, str] = {
     "IsWorkspaceOwner": "workspace role decided in has_permission",
     "IsWorkspaceAuditViewer": "workspace role decided in has_permission",
     "IsWorkspaceAdminStrict": "workspace role decided in has_permission",
+    "IsWorkspaceAdminOrRateEditor": "workspace role or Rate editor grant, in has_permission",
 }
 
 #: The classes the exclusion rule is expected to yield today. Pinned so a fourth is a
@@ -1764,6 +1765,8 @@ _RESIDUAL_OBJECT_HOP_SAFE_ARGS: frozenset[str] = frozenset(
 #:   safe: unreachable by this path, and would resolve even if it were not.
 _GET_OBJECT_AUDITED_CLASSES: frozenset[str] = frozenset(
     {
+        # Expense.project is a non-nullable FK to Project (ADR-1462).
+        "ExpenseViewSet",
         "ProjectMembershipViewSet",
         "UserDefinedMentionGroupViewSet",
         "CascadeClassificationOperationViewSet",

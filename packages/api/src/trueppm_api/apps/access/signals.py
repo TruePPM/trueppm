@@ -37,6 +37,7 @@ from django.dispatch import receiver
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.permissions import role_can_subscribe_live
+from trueppm_api.apps.access.services import revoke_rate_editor_grant
 from trueppm_api.apps.sync.broadcast import evict_project_connection
 
 
@@ -177,4 +178,8 @@ def _evict_on_account_deactivation(sender: type, instance: Any, **kwargs: Any) -
     if not was_active:
         return  # already inactive — an unrelated save, not the transition
 
+    # Any other deactivation path (Django admin, shell, enterprise provisioning) must
+    # drop the Rate editor grant too (ADR-1462). The workspace views revoke first,
+    # with an actor, so this finds nothing for them.
+    revoke_rate_editor_grant(instance)
     evict_all_live_project_sockets(instance.pk)

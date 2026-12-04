@@ -5654,6 +5654,395 @@
                 "security": []
             }
         },
+        "/api/v1/grants/rate-editor/": {
+            "get": {
+                "operationId": "v1_grants_rate_editor_list",
+                "description": "List, give and take away Rate editor grants. Workspace Admin, session only.",
+                "parameters": [
+                    {
+                        "name": "ordering",
+                        "required": false,
+                        "in": "query",
+                        "description": "Which field to use when ordering the results.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "grants"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedRateEditorGrantList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "List rate editor"
+            },
+            "post": {
+                "operationId": "v1_grants_rate_editor_create",
+                "description": "List, give and take away Rate editor grants. Workspace Admin, session only.",
+                "tags": [
+                    "grants"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RateEditorGrantRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RateEditorGrantRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RateEditorGrantRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RateEditorGrant"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "summary": "Create rate editor"
+            }
+        },
+        "/api/v1/grants/rate-editor/{id}/": {
+            "get": {
+                "operationId": "v1_grants_rate_editor_retrieve",
+                "description": "List, give and take away Rate editor grants. Workspace Admin, session only.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "grants"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RateEditorGrant"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve rate editor"
+            },
+            "delete": {
+                "operationId": "v1_grants_rate_editor_destroy",
+                "description": "List, give and take away Rate editor grants. Workspace Admin, session only.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "grants"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Delete rate editor"
+            }
+        },
         "/api/v1/health/": {
             "get": {
                 "operationId": "v1_health_retrieve",
@@ -24319,6 +24708,14 @@
                 "summary": "Project cost: budget, actual cost, earned value",
                 "parameters": [
                     {
+                        "in": "query",
+                        "name": "explain",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "1 adds expense_occurrences, the dated amounts behind the totals."
+                    },
+                    {
                         "in": "path",
                         "name": "id",
                         "schema": {
@@ -32592,6 +32989,602 @@
                         }
                     }
                 }
+            }
+        },
+        "/api/v1/projects/{project_pk}/expenses/": {
+            "get": {
+                "operationId": "v1_projects_expenses_list",
+                "description": "List, create, read, update and soft-delete a project's expenses (ADR-1462).\n\nReads: any project member, with amounts for Admin and above only. Writes: project\nAdmin and above, signed-in session only, and refused on an archived project.",
+                "parameters": [
+                    {
+                        "name": "ordering",
+                        "required": false,
+                        "in": "query",
+                        "description": "Which field to use when ordering the results.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedExpenseList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "List expenses"
+            },
+            "post": {
+                "operationId": "v1_projects_expenses_create",
+                "description": "List, create, read, update and soft-delete a project's expenses (ADR-1462).\n\nReads: any project member, with amounts for Admin and above only. Writes: project\nAdmin and above, signed-in session only, and refused on an archived project.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExpenseRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExpenseRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExpenseRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Expense"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Create expens"
+            }
+        },
+        "/api/v1/projects/{project_pk}/expenses/{id}/": {
+            "get": {
+                "operationId": "v1_projects_expenses_retrieve",
+                "description": "List, create, read, update and soft-delete a project's expenses (ADR-1462).\n\nReads: any project member, with amounts for Admin and above only. Writes: project\nAdmin and above, signed-in session only, and refused on an archived project.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Expense"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve expens"
+            },
+            "patch": {
+                "operationId": "v1_projects_expenses_partial_update",
+                "description": "List, create, read, update and soft-delete a project's expenses (ADR-1462).\n\nReads: any project member, with amounts for Admin and above only. Writes: project\nAdmin and above, signed-in session only, and refused on an archived project.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedExpenseRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedExpenseRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedExpenseRequest"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Expense"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Partially update expens"
+            },
+            "delete": {
+                "operationId": "v1_projects_expenses_destroy",
+                "description": "List, create, read, update and soft-delete a project's expenses (ADR-1462).\n\nReads: any project member, with amounts for Admin and above only. Writes: project\nAdmin and above, signed-in session only, and refused on an archived project.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials or sign-in configuration requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or workspace exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Delete expens"
             }
         },
         "/api/v1/projects/{project_pk}/export/msproject.xml": {
@@ -47661,7 +48654,7 @@
         "/api/v1/resources/{id}/rate/": {
             "post": {
                 "operationId": "v1_resources_rate_create",
-                "description": "Preview (``dry_run: true``, the default) or save a resource's rate (ADR-1324 §5).\n\nOne endpoint for both so the preview a workspace admin approves is the re-cost\nthe save produces — same function, the proposed rate passed as an override.\nChanging a rate re-costs every past time entry for the resource: there is one\ncurrent rate, with no history. Saving writes a ``resource_rate_changed`` audit\nrow. Workspace ADMIN+, human session only.",
+                "description": "Preview (``dry_run: true``, the default) or save a resource's rate (ADR-1324 §5).\n\nOne endpoint for both so the preview a workspace admin approves is the re-cost\nthe save produces — same function, the proposed rate passed as an override.\nChanging a rate re-costs every past time entry for the resource: there is one\ncurrent rate, with no history. Saving writes a ``resource_rate_changed`` audit\nrow. Workspace ADMIN+ or a Rate editor, human session only. Only a workspace\nadmin gets the per-project ``projects`` rows.",
                 "summary": "Preview or set a resource's hourly cost rate",
                 "parameters": [
                     {
@@ -59317,6 +60310,8 @@
                                 "project_created",
                                 "project_deleted",
                                 "project_restored",
+                                "rate_editor_granted",
+                                "rate_editor_revoked",
                                 "resource_rate_changed",
                                 "sso_account_linked",
                                 "sso_provider_created",
@@ -67258,6 +68253,16 @@
                 "description": "* `no_commitment` - no_commitment\n* `no_snapshots` - no_snapshots",
                 "x-trueppm-enum": "open"
             },
+            "CadenceEnum": {
+                "enum": [
+                    "weekly",
+                    "monthly",
+                    "quarterly"
+                ],
+                "type": "string",
+                "description": "* `weekly` - Weekly\n* `monthly` - Monthly\n* `quarterly` - Quarterly",
+                "x-trueppm-enum": "open"
+            },
             "CadenceTypeEnum": {
                 "enum": [
                     "weekly",
@@ -70087,6 +71092,187 @@
                 "type": "string",
                 "description": "* `human` - Human\n* `agent` - Agent",
                 "x-trueppm-enum": "open"
+            },
+            "Expense": {
+                "type": "object",
+                "description": "One expense. ``amount`` and ``note`` are left out below project Admin.\n\nA one-time expense needs ``date``. A recurring one needs ``start``, ``end`` and\n``cadence``, and its occurrences are computed when cost is read. Amounts are in\nthe workspace currency; there is no currency field.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "category": {
+                        "$ref": "#/components/schemas/ExpenseCategoryEnum"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ExpenseKindEnum"
+                    },
+                    "amount": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "cadence": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/CadenceEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "category",
+                    "created_at",
+                    "id",
+                    "kind",
+                    "project",
+                    "updated_at"
+                ]
+            },
+            "ExpenseCategoryEnum": {
+                "enum": [
+                    "rental",
+                    "cloud",
+                    "license",
+                    "agent_tokens",
+                    "travel",
+                    "other"
+                ],
+                "type": "string",
+                "description": "* `rental` - Rental\n* `cloud` - Cloud\n* `license` - License\n* `agent_tokens` - Agent tokens\n* `travel` - Travel\n* `other` - Other",
+                "x-trueppm-enum": "open"
+            },
+            "ExpenseKindEnum": {
+                "enum": [
+                    "one_time",
+                    "recurring"
+                ],
+                "type": "string",
+                "description": "* `one_time` - One-time\n* `recurring` - Recurring",
+                "x-trueppm-enum": "open"
+            },
+            "ExpenseOccurrence": {
+                "type": "object",
+                "description": "One dated amount of an expense (ADR-1462). Computed, never stored.",
+                "properties": {
+                    "expense_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "amount": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "amount",
+                    "date",
+                    "expense_id"
+                ]
+            },
+            "ExpenseRequest": {
+                "type": "object",
+                "description": "One expense. ``amount`` and ``note`` are left out below project Admin.\n\nA one-time expense needs ``date``. A recurring one needs ``start``, ``end`` and\n``cadence``, and its occurrences are computed when cost is read. Amounts are in\nthe workspace currency; there is no currency field.",
+                "properties": {
+                    "task": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "category": {
+                        "$ref": "#/components/schemas/ExpenseCategoryEnum"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ExpenseKindEnum"
+                    },
+                    "amount": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "cadence": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/CadenceEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "note": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "category",
+                    "kind"
+                ]
             },
             "ExportEncryptionModeEnum": {
                 "enum": [
@@ -75623,6 +76809,37 @@
                     }
                 }
             },
+            "PaginatedExpenseList": {
+                "type": "object",
+                "required": [
+                    "count",
+                    "results"
+                ],
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "example": 123
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=4"
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=2"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Expense"
+                        }
+                    }
+                }
+            },
             "PaginatedExternalWorkItemList": {
                 "type": "object",
                 "required": [
@@ -76177,6 +77394,37 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/ProjectTemplate"
+                        }
+                    }
+                }
+            },
+            "PaginatedRateEditorGrantList": {
+                "type": "object",
+                "required": [
+                    "count",
+                    "results"
+                ],
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "example": 123
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=4"
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=2"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RateEditorGrant"
                         }
                     }
                 }
@@ -77430,6 +78678,56 @@
                         "maximum": 36525,
                         "minimum": -36525,
                         "description": "Lag in calendar days (positive = delay, negative = lead)"
+                    }
+                }
+            },
+            "PatchedExpenseRequest": {
+                "type": "object",
+                "description": "One expense. ``amount`` and ``note`` are left out below project Admin.\n\nA one-time expense needs ``date``. A recurring one needs ``start``, ``end`` and\n``cadence``, and its occurrences are computed when cost is read. Amounts are in\nthe workspace currency; there is no currency field.",
+                "properties": {
+                    "task": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "category": {
+                        "$ref": "#/components/schemas/ExpenseCategoryEnum"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ExpenseKindEnum"
+                    },
+                    "amount": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,12}(?:\\.\\d{0,2})?$"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "cadence": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/CadenceEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "note": {
+                        "type": "string"
                     }
                 }
             },
@@ -83974,7 +85272,7 @@
             },
             "ProjectCost": {
                 "type": "object",
-                "description": "Response for ``GET /api/v1/projects/{id}/cost/`` (ADR-1324 §6).\n\nAmounts are decimal strings in ``currency`` (one workspace currency, no FX).\n``actual`` sums each line's rounded ``cost``, so the lines add up to it exactly.\n``cost_computable`` is false when anyone in scope lacks a rate, in which case\n``actual`` is the priced part only and the KPIs report ``missing_rates``.",
+                "description": "Response for ``GET /api/v1/projects/{id}/cost/`` (ADR-1324 §6).\n\nAmounts are decimal strings in ``currency`` (one workspace currency, no FX).\n``actual`` sums each line's rounded ``cost``, so the lines add up to it exactly.\n``cost_computable`` is false when anyone in scope lacks a rate, in which case\n``actual`` is the priced part only and the KPIs report ``missing_rates``.\n``actual`` is labor only; ``actual_cost`` adds ``expenses_to_date`` and is the AC\nevery EVM figure uses (ADR-1462).",
                 "properties": {
                     "project_id": {
                         "type": "string",
@@ -84122,6 +85420,32 @@
                         },
                         "readOnly": true
                     },
+                    "expenses_to_date": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "expenses_at_completion": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "actual_cost": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "expense_occurrences": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExpenseOccurrence"
+                        },
+                        "readOnly": true,
+                        "description": "Only with ?explain=1: the dated amounts the expense totals sum."
+                    },
                     "definitions": {
                         "type": "object",
                         "additionalProperties": {
@@ -84132,6 +85456,7 @@
                 },
                 "required": [
                     "actual",
+                    "actual_cost",
                     "as_of",
                     "budget",
                     "budget_utilization",
@@ -84143,6 +85468,8 @@
                     "eac",
                     "earned_value",
                     "etc",
+                    "expenses_at_completion",
+                    "expenses_to_date",
                     "lines",
                     "logged_hours",
                     "missing_rate_count",
@@ -88436,6 +89763,57 @@
                 "description": "* `ramping` - Ramping up\n* `full` - Full\n* `winding_down` - Winding down",
                 "x-trueppm-enum": "open"
             },
+            "RateEditorGrant": {
+                "type": "object",
+                "description": "One Rate editor grant. ``scope_all`` is always true until capacity pools exist.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "user": {
+                        "type": "integer"
+                    },
+                    "username": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "scope_all": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "granted_by": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "granted_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "granted_at",
+                    "granted_by",
+                    "id",
+                    "scope_all",
+                    "user",
+                    "username"
+                ]
+            },
+            "RateEditorGrantRequest": {
+                "type": "object",
+                "description": "One Rate editor grant. ``scope_all`` is always true until capacity pools exist.",
+                "properties": {
+                    "user": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "user"
+                ]
+            },
             "ReadyzResponse": {
                 "type": "object",
                 "properties": {
@@ -88835,7 +90213,7 @@
                         "pattern": "^-?\\d{0,10}(?:\\.\\d{0,2})?$",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Hourly cost in the workspace currency, or null when unrated. Present only for workspace Admins; set it with POST /resources/{id}/rate/."
+                        "description": "Hourly cost in the workspace currency, or null when unrated. Present only for workspace Admins and Rate editors (ADR-1462); set it with POST /resources/{id}/rate/."
                     },
                     "skills": {
                         "type": "array",
@@ -89012,7 +90390,7 @@
             },
             "ResourceRateResponse": {
                 "type": "object",
-                "description": "Response for ``POST /resources/{id}/rate/`` — identical for preview and save.\n\nChanging a rate re-costs every past time entry for the resource (one current rate,\nno history), so ``projects`` lists each project whose actual cost moves. The\npreview's numbers equal the save's by construction (ADR-1324 §5).",
+                "description": "Response for ``POST /resources/{id}/rate/`` — identical for preview and save.\n\nChanging a rate re-costs every past time entry for the resource (one current rate,\nno history). For a workspace admin, ``projects`` lists each project the re-cost\ncovers; the field is absent for a Rate editor, who gets only the resource's\n``total_hours`` and ``total_delta`` (ADR-1462 §5). The preview's numbers equal the\nsave's by construction (ADR-1324 §5).",
                 "properties": {
                     "resource_id": {
                         "type": "string",
@@ -89051,7 +90429,7 @@
                         "items": {
                             "$ref": "#/components/schemas/ResourceRateProject"
                         },
-                        "readOnly": true
+                        "description": "Per-project re-cost. Present for workspace Admins and Owners only."
                     },
                     "total_hours": {
                         "type": "string",
@@ -89072,7 +90450,6 @@
                     "cost_rate_before",
                     "currency",
                     "dry_run",
-                    "projects",
                     "resource_id",
                     "total_delta",
                     "total_hours"
@@ -105843,6 +107220,10 @@
         {
             "name": "resources",
             "description": "Resources, skills, allocation, utilization and assignments."
+        },
+        {
+            "name": "grants",
+            "description": "Narrow grants that widen one permission, such as Rate editor."
         },
         {
             "name": "calendars",

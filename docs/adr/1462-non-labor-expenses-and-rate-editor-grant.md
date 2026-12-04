@@ -2,13 +2,27 @@
 
 ## Status
 
-Proposed (2026-11-22)
+Accepted (2026-12-03)
 
-> **Implementation status (2026-11-22):** design only. Verified on `main`: there is no
-> expense, budget-ledger or grant model. `Resource.cost_rate` is read only by workspace
-> admins (`resources/serializers.py`, popped for non-admins) and written only through
-> `POST /resources/{id}/rate/`. That endpoint uses `IsNotTokenAuthenticated` and writes an
-> `AuditEvent` of type `RESOURCE_RATE_CHANGED` (ADR-1324 §4).
+> **Implementation status (2026-12-03):** the API part of #4905 and #4849 is implemented; both issues stay open.
+> - `Expense` (`projects.0195`), with `projects/expenses.py` computing occurrences and
+>   `projects/expense_views.py` serving `/projects/{id}/expenses/`. Writes live in the
+>   viewset (`perform_create` / soft-delete `perform_destroy`), not a separate
+>   `cost_services.py`. The cost summary gains `expenses_to_date`,
+>   `expenses_at_completion`, `actual_cost` (labor `actual` + expenses to date, the AC
+>   every EVM figure uses) and, with `?explain=1`, `expense_occurrences`. `actual` stays
+>   labor only.
+> - `RateEditorGrant` (`access.0023`) at `/grants/rate-editor/`, audited as
+>   `rate_editor_granted` / `rate_editor_revoked` (`workspace.0036`). The rate preview
+>   and save return the per-project `projects` rows to a workspace admin only; a Rate
+>   editor gets the resource's `total_hours` and `total_delta`, with no project name or
+>   whole-project total (§5). Adding expenses changed what AC means, so the cost
+>   `provenance.contract_version` is `2` (superseding ADR-1447's "stays 1"). Capacity pools
+>   (ADR-1461) do not exist yet, so every grant is `scope_all`; the `pools` M2M lands
+>   with ADR-1461.
+> - Not yet built: `expense.*` and grant webhook events, refused-token `AgentAction`
+>   rows beyond the existing `IsNotTokenAuthenticated` refusal marker, and the web UI
+>   for expenses and the grant.
 
 ## Context
 
@@ -43,6 +57,10 @@ Pass 4 (canvas section 3) shows expenses beside labor, and a grant in Roles & gr
 4. **`RateEditorGrant`** (app `access`, core layer) holds `user`, `scope_all` or `pools` (M2M `CapacityPool`, ADR-1461), `granted_by` and `granted_at`.
    - It is a **grant, not a role**, so the five-role matrix is unchanged.
    - Grant writes require `IsWorkspaceAdminStrict` and write an `AuditEvent`.
+   - **Revoke on off-boarding or a move to Guest.** Deactivating or removing a workspace member, changing their status to Guest, deactivating the account by any other `User.save()` path, or resetting the workspace deletes the grant and writes `rate_editor_revoked` in the same transaction (`access.services.revoke_rate_editor_grant`). Reactivation does not restore it.
+   - **A user hard delete is the exception to the audit row.** Hard-deleting the account cascades the grant away without a `rate_editor_revoked` row.
+   - **The read check ignores the grant** while the workspace membership is Guest or deactivated, so a write that bypasses the services, or a grant racing the move to Guest, widens nothing.
+   - **No guests.** Granting a workspace Guest is refused with `400`.
 5. **The grant widens ADR-1324's rate gate, and widens nothing else.** A grantee reads and writes `cost_rate` only for resources in their pools, through the **same** `POST /resources/{id}/rate/` endpoint, with the same preview-then-save, the same `IsNotTokenAuthenticated`, and the same audit event. Agent tokens still can't write rates.
    - The grantee does **not** gain budget, expense or project-admin visibility.
    - Every other rate path stays as it is: serializer omission, WS broadcast, exports, MCP and errors.
@@ -100,5 +118,5 @@ Pass 4 (canvas section 3) shows expenses beside labor, and a grant in Roles & gr
 - Cited: `overview/the-oss-enterprise-line.md`.
 
 ### On Acceptance
-- [ ] Sweep `--adr 1462` (#4905, #4849, #2557) and record the count. #2557's deferral is now answered here, so correct its body.
+- [ ] Sweep `--adr 1462` (#4905, #4849, #2557) and record the count. #2557's slice A is answered here; its slice B (burn rate, usage-priced agents, cost-axis Monte Carlo) stays open at 1.0.
 - [x] `enterprise-check`, 2026-11-22. Verdict above.

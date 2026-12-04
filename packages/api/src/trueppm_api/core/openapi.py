@@ -429,7 +429,8 @@ def postprocess_openapi(
 #: receives it. Keyed ``(component, field)``; each entry names its gate.
 ROLE_OMITTED_RESPONSE_FIELDS: frozenset[tuple[str, str]] = frozenset(
     {
-        # ADR-1324 §4: workspace ADMIN only (ResourceSerializer.to_representation).
+        # ADR-1324 §4, ADR-1462: workspace ADMIN or Rate editor
+        # (ResourceSerializer.to_representation).
         ("Resource", "cost_rate"),
         # #3838: HR data, workspace ADMIN or the row's own user (like ``email``).
         ("Resource", "employee_id"),

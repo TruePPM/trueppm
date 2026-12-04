@@ -18,7 +18,12 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
-from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.access.models import (
+    ProgramMembership,
+    ProjectMembership,
+    RateEditorGrant,
+    Role,
+)
 from trueppm_api.apps.projects.models import Methodology, Program, Project
 
 # Shared detail copy for "this user cannot be the transfer target" (#4575).
@@ -988,3 +993,39 @@ def _revoke_live_invite_links(user: Any, *, actor: Any) -> None:
             target_id=link_id,
             metadata={"reason": "security_sweep"},
         )
+
+
+def revoke_rate_editor_grant(user: Any, *, actor: Any = None) -> bool:
+    """Delete ``user``'s Rate editor grant, if any, and audit it (ADR-1462).
+
+    The one path every off-boarding uses, so reactivating an account never brings the
+    grant back: a workspace admin has to give it again. The delete and its
+    ``rate_editor_revoked`` row commit together, inside the caller's transaction.
+
+    Args:
+        user: The account losing the grant.
+        actor: Who caused it, or ``None`` when no request is behind the change.
+
+    Returns:
+        True when a grant was deleted.
+    """
+    from trueppm_api.apps.workspace.models import AuditEventType
+    from trueppm_api.apps.workspace.services import record_audit_event
+
+    with transaction.atomic():
+        grant = RateEditorGrant.objects.select_for_update().filter(user_id=user.pk).first()
+        if grant is None:
+            return False
+        grant_id = grant.pk
+        grant.delete()
+        # ``holds_rate_editor_grant`` memoizes on the user object.
+        user.__dict__.pop("_rate_editor_grant_cache", None)
+        record_audit_event(
+            event_type=AuditEventType.RATE_EDITOR_REVOKED,
+            actor=actor,
+            target_type="rate_editor_grant",
+            target_id=grant_id,
+            target_label=user.get_username(),
+            metadata={"user_id": user.pk},
+        )
+    return True

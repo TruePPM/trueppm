@@ -197,8 +197,9 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
     missing_skills = MissingSkillSerializer(many=True, required=False, read_only=True)
     # Hourly cost rate in the workspace currency (ADR-1324, #754). Read-only here: the
     # one write path is ``POST /resources/{id}/rate/``, whose dry-run preview and save
-    # share one computation. A salary proxy — present only for a workspace ADMIN+
-    # caller (to_representation); there is deliberately no ``is_me`` carve-out.
+    # share one computation. A salary proxy — present only for a workspace ADMIN+ or
+    # Rate editor caller (to_representation); there is deliberately no ``is_me``
+    # carve-out.
     cost_rate = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -207,7 +208,8 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         required=False,
         help_text=(
             "Hourly cost in the workspace currency, or null when unrated. Present only "
-            "for workspace Admins; set it with POST /resources/{id}/rate/."
+            "for workspace Admins and Rate editors (ADR-1462); set it with "
+            "POST /resources/{id}/rate/."
         ),
     )
 
@@ -248,6 +250,13 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         # ``user_id`` is the sole identity test. Email is a mutable string, so an
         # unlinked resource (``user`` null) is never "me" even when its email matches.
         return obj.user_id is not None and obj.user_id == request.user.pk
+
+    def _caller_is_rate_editor(self) -> bool:
+        """True when the caller holds the Rate editor grant in a session (ADR-1462)."""
+        from trueppm_api.apps.workspace.permissions import is_rate_editor
+
+        request = self.context.get("request")
+        return request is not None and is_rate_editor(request)
 
     def _caller_is_workspace_admin(self) -> bool:
         """Return True if the requesting user holds workspace ADMIN or above.
@@ -299,7 +308,10 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         # the person's own data, and a stored workspace role is the only principal
         # that is not self-grantable (#3569). Nested ``resource_detail`` on the roster
         # serializer inherits this because it reuses this class with the same context.
-        if "cost_rate" in data and not self._caller_is_workspace_admin():
+        # ADR-1462: a Rate editor grant holder also reads it, in a signed-in session.
+        if "cost_rate" in data and not (
+            self._caller_is_workspace_admin() or self._caller_is_rate_editor()
+        ):
             data.pop("cost_rate")
         # ``employee_id`` is HR data like ``email``: same read floor, same self-view carve-out.
         if "email" not in data and "employee_id" not in data:
@@ -597,8 +609,10 @@ class ResourceRateResponseSerializer(serializers.Serializer[dict[str, Any]]):
     """Response for ``POST /resources/{id}/rate/`` — identical for preview and save.
 
     Changing a rate re-costs every past time entry for the resource (one current rate,
-    no history), so ``projects`` lists each project whose actual cost moves. The
-    preview's numbers equal the save's by construction (ADR-1324 §5).
+    no history). For a workspace admin, ``projects`` lists each project the re-cost
+    covers; the field is absent for a Rate editor, who gets only the resource's
+    ``total_hours`` and ``total_delta`` (ADR-1462 §5). The preview's numbers equal the
+    save's by construction (ADR-1324 §5).
     """
 
     resource_id = serializers.UUIDField(read_only=True)
@@ -611,6 +625,12 @@ class ResourceRateResponseSerializer(serializers.Serializer[dict[str, Any]]):
     )
     dry_run = serializers.BooleanField(read_only=True)
     as_of = serializers.DateTimeField(read_only=True)
-    projects = ResourceRateProjectSerializer(many=True, read_only=True)
+    # Not ``read_only``: that would publish it as required, and it is omitted for a
+    # caller who is not a workspace admin.
+    projects = ResourceRateProjectSerializer(
+        many=True,
+        required=False,
+        help_text="Per-project re-cost. Present for workspace Admins and Owners only.",
+    )
     total_hours = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     total_delta = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)

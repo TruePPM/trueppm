@@ -36,6 +36,7 @@ from trueppm_api.apps.projects.ceremony_views import (
 )
 from trueppm_api.apps.projects.cost_views import ProjectCostView
 from trueppm_api.apps.projects.decisions_views import ProjectDecisionsPolicyView
+from trueppm_api.apps.projects.expense_views import ExpenseViewSet
 from trueppm_api.apps.projects.key_views import KeySuggestionView, ResolveView
 from trueppm_api.apps.projects.my_commitment_requests_views import MyCommitmentRequestsView
 from trueppm_api.apps.projects.people_load_views import MePeopleLoadView
@@ -351,6 +352,17 @@ urlpatterns = [
         "projects/<pk>/cost/",
         ProjectCostView.as_view(),
         name="project-cost",
+    ),
+    # Non-labor expenses (ADR-1462) — any member reads, Admin+ writes, amounts Admin+.
+    path(
+        "projects/<uuid:project_pk>/expenses/",
+        ExpenseViewSet.as_view({"get": "list", "post": "create"}),
+        name="project-expenses-list",
+    ),
+    path(
+        "projects/<uuid:project_pk>/expenses/<uuid:pk>/",
+        ExpenseViewSet.as_view({"get": "retrieve", "patch": "partial_update", "delete": "destroy"}),
+        name="project-expenses-detail",
     ),
     path(
         "projects/<pk>/attention/",

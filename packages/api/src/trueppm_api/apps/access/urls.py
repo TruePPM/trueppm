@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.urls import path
 
+from trueppm_api.apps.access.rate_editor_views import RateEditorGrantViewSet
 from trueppm_api.apps.access.views import (
     ExternalStakeholderViewSet,
     MeView,
@@ -94,6 +95,17 @@ _program_external_stakeholder_detail = ExternalStakeholderViewSet.as_view(
 )
 
 urlpatterns = [
+    # Rate editor grants (ADR-1462) — workspace Admin, session only.
+    path(
+        "grants/rate-editor/",
+        RateEditorGrantViewSet.as_view({"get": "list", "post": "create"}),
+        name="rate-editor-grants-list",
+    ),
+    path(
+        "grants/rate-editor/<uuid:pk>/",
+        RateEditorGrantViewSet.as_view({"get": "retrieve", "delete": "destroy"}),
+        name="rate-editor-grants-detail",
+    ),
     path("auth/me/", MeView.as_view(), name="auth-me"),
     path("auth/me/profile/", MyProfileView.as_view(), name="auth-me-profile"),
     path("auth/me/pinned/", MyPinnedView.as_view(), name="auth-me-pinned"),

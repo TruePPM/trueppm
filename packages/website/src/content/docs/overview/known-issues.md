@@ -132,7 +132,9 @@ relationship for a human to read; it does not reach the engine.
   `projects/cost.py` exists, but nothing in the scheduler's Monte Carlo prices a
   sampled duration yet). The Monte Carlo is planned to report a P80 cost beside the
   P80 date. That cost comes from duration uncertainty priced at resource rates, not
-  from risk-register impacts, which stay schedule-only. Non-labor direct costs follow later
+  from risk-register impacts, which stay schedule-only. Recorded expenses (rentals, cloud,
+  licenses, agent token bills) are added to actual cost in 0.5 but are not simulated;
+  burn-rate and usage-priced costs follow later
   ([#2557](https://gitlab.com/trueppm/trueppm/-/issues/2557)). Risk impact on scope,
   quality, safety, and compliance is recorded but deliberately never simulated or
   folded into a combined score.

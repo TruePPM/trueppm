@@ -677,6 +677,13 @@ def _revoke_offboarded_credentials(target: Any, *, actor: Any = None) -> None:
     revoke_personal_durable_grants(target, actor=actor)
 
 
+def _revoke_rate_editor(target: Any, *, actor: Any) -> None:
+    """Take the Rate editor grant from an off-boarded or guest member (ADR-1462)."""
+    from trueppm_api.apps.access.services import revoke_rate_editor_grant
+
+    revoke_rate_editor_grant(target, actor=actor)
+
+
 def _apply_member_status_change(
     *, membership: WorkspaceMembership, new_status: Any, target: Any, actor: Any = None
 ) -> Any:
@@ -697,6 +704,11 @@ def _apply_member_status_change(
     # Sync the Django account active flag so a deactivated member cannot
     # authenticate, and reactivation restores login.
     target.is_active = new_status != MemberStatus.DEACTIVATED
+    if new_status in (MemberStatus.DEACTIVATED, MemberStatus.GUEST):
+        # A guest may not hold the grant either (ADR-1462). Before the save, so the
+        # audit row names the admin: the account signal would otherwise revoke a
+        # deactivation's grant with no actor.
+        _revoke_rate_editor(target, actor=actor)
     target.save(update_fields=["is_active"])
     if new_status == MemberStatus.DEACTIVATED:
         # Deactivation only — the reactivation branch deliberately has no inverse
@@ -885,6 +897,7 @@ class WorkspaceMemberDetailView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
             membership.status = MemberStatus.DEACTIVATED
             membership.save()
             target.is_active = False
+            _revoke_rate_editor(target, actor=request.user)
             target.save(update_fields=["is_active"])
             # Removal is a deactivation here, so it must cut off the same long-lived
             # credentials the PATCH deactivate path does (#2832) — otherwise "remove

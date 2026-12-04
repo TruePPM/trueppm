@@ -406,7 +406,8 @@ def test_cost_facts_query_count_is_independent_of_project_count(
         h.resource(f"X{i}", u, "1.00")
         h.log(h.task(p), u, 60)
         pids.append(p.pk)
-    with django_assert_max_num_queries(6):
+    # 6 for labor cost, plus 1 for every project's expenses (ADR-1462).
+    with django_assert_max_num_queries(7):
         out = project_cost_facts(pids)
     assert len(out) == 5
 
@@ -515,7 +516,7 @@ def test_cost_endpoint_forecasts_and_provenance(scenario: dict[str, Any]) -> Non
     assert "not the cost performance index" in d["definitions"]["budget_utilization"]
     prov = d["provenance"]
     assert prov["computed_by"].endswith("project_cost_facts")
-    assert prov["contract_version"] == "1"
+    assert prov["contract_version"] == "2"
     assert prov["as_of"] == d["as_of"]
     assert (
         prov["inputs"]["percent_complete_source"] == "duration_weighted_leaf_task_percent_complete"
@@ -523,6 +524,9 @@ def test_cost_endpoint_forecasts_and_provenance(scenario: dict[str, Any]) -> Non
     assert prov["inputs"]["rate_source"] == "current_resource_rate"
     assert prov["inputs"]["eac_method"] == "typical_variance"
     assert set(prov["figures"]) == {
+        "actual_cost",
+        "expenses_to_date",
+        "expenses_at_completion",
         "earned_value",
         "cost_variance",
         "budget_utilization",

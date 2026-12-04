@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -108,6 +108,14 @@ class CostProvenanceSerializer(serializers.Serializer[dict[str, Any]]):
     figures = serializers.DictField(child=CostFigureProvenanceSerializer(), read_only=True)
 
 
+class ExpenseOccurrenceSerializer(serializers.Serializer[dict[str, Any]]):
+    """One dated amount of an expense (ADR-1462). Computed, never stored."""
+
+    expense_id = serializers.UUIDField(read_only=True)
+    date = serializers.DateField(read_only=True)
+    amount = _money()
+
+
 class ProjectCostSerializer(serializers.Serializer[dict[str, Any]]):
     """Response for ``GET /api/v1/projects/{id}/cost/`` (ADR-1324 §6).
 
@@ -115,6 +123,8 @@ class ProjectCostSerializer(serializers.Serializer[dict[str, Any]]):
     ``actual`` sums each line's rounded ``cost``, so the lines add up to it exactly.
     ``cost_computable`` is false when anyone in scope lacks a rate, in which case
     ``actual`` is the priced part only and the KPIs report ``missing_rates``.
+    ``actual`` is labor only; ``actual_cost`` adds ``expenses_to_date`` and is the AC
+    every EVM figure uses (ADR-1462).
     """
 
     project_id = serializers.UUIDField(read_only=True)
@@ -149,6 +159,15 @@ class ProjectCostSerializer(serializers.Serializer[dict[str, Any]]):
     priced_hours = _money()
     unpriced_hours = _money()
     lines = CostLineSerializer(many=True, read_only=True)
+    expenses_to_date = _money()
+    expenses_at_completion = _money()
+    actual_cost = _money()
+    expense_occurrences = ExpenseOccurrenceSerializer(
+        many=True,
+        read_only=True,
+        required=False,
+        help_text="Only with ?explain=1: the dated amounts the expense totals sum.",
+    )
     definitions = serializers.DictField(child=serializers.CharField(), read_only=True)
 
 
@@ -170,6 +189,14 @@ class ProjectCostView(McpReadableViewMixin, APIView):
 
     @extend_schema(
         summary="Project cost: budget, actual cost, earned value",
+        parameters=[
+            OpenApiParameter(
+                "explain",
+                bool,
+                required=False,
+                description="1 adds expense_occurrences, the dated amounts behind the totals.",
+            )
+        ],
         responses={200: ProjectCostSerializer},
     )
     def get(self, request: Request, pk: str) -> Response:
@@ -180,5 +207,6 @@ class ProjectCostView(McpReadableViewMixin, APIView):
         project = get_object_or_404(Project, pk=pk, is_deleted=False)
         self.check_object_permissions(request, project)
         cost = project_cost_facts([project.pk])[project.pk]
-        payload = project_cost_payload(cost, Workspace.load().currency)
+        explain = request.query_params.get("explain") in {"1", "true"}
+        payload = project_cost_payload(cost, Workspace.load().currency, explain=explain)
         return Response(ProjectCostSerializer(payload).data)

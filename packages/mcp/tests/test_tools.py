@@ -704,6 +704,21 @@ async def test_program_health_keeps_cost_kpis_including_false_and_restricted(
     assert result == {"kpis": kpis}
 
 
+@pytest.mark.parametrize(("explain", "query"), [(False, ""), (True, "1")])
+async def test_get_project_cost_explain_asks_for_the_expense_occurrences(
+    settings: Settings, explain: bool, query: str
+) -> None:
+    seen: list[str] = []
+
+    def _route(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.params.get("explain", ""))
+        return httpx.Response(200, json=_COST_PAYLOAD)
+
+    async with _client(settings, {"projects/p-1/cost/": _route}) as client:
+        await _get_project_cost(client, "p-1", explain)
+    assert seen == [query]
+
+
 async def test_get_project_cost_not_found_stays_an_error(settings: Settings) -> None:
     """A 404 is not mapped to cost_restricted; that would leak the existence oracle."""
     routes: Routes = {"projects/p-1/cost/": httpx.Response(404, json={"detail": "Not found."})}

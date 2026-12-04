@@ -25,7 +25,8 @@ When 0.5 lands, the budget, rates and currency are set through the API, as shown
 | Input | Where it lives | Who can set it | Who can see it |
 |---|---|---|---|
 | **Budget** (budget at completion, BAC) | Project | Project Manager (project Admin) or Owner | Project Manager or Owner |
-| **Hourly rate** | Resource | Workspace Admin or Owner | Workspace Admin or Owner. A Project Manager also sees the rate of each person who logged time on their project, in that project's cost breakdown. |
+| **Expenses** (non-labor spend) | Project | Project Manager or Owner | Amounts: Project Manager or Owner. Everyone else on the project sees that an expense exists, but not its amount or note |
+| **Hourly rate** | Resource | Workspace Admin or Owner, or a [Rate editor](#rate-editors) | Workspace Admin or Owner, or a Rate editor. A Project Manager also sees the rate of each person who logged time on their project, in that project's cost breakdown. |
 | **Currency** | Workspace settings | Workspace Admin or Owner | Everyone |
 
 A rate is a stand-in for what a person costs the organization, so it is **never** shown to a Member or a Viewer. That holds everywhere a rate or a cost figure could travel: the resource catalog, the project roster, the project's activity history, exports, share links, agent (MCP) reads, and the program rollup. In the program rollup, the cost KPIs show a number only to someone who is Program Manager or Owner on the program **and** Project Manager or Owner on every project in it. Everyone else sees **Restricted to managers of every project**.
@@ -38,7 +39,7 @@ That is deliberate, and it is why every rate change goes through a preview first
 
 A rate of `0` is a real rate, for a volunteer or a donated resource, and counts as set. A resource with **no** rate is unrated.
 
-Rates belong to resources, not user accounts, so equipment and other non-human resources can carry one too. Only people log time, so only people produce cost. Non-labor costs such as equipment, cloud spend and agent spend are planned for a later release.
+Rates belong to resources, not user accounts, so equipment and other non-human resources can carry one too. Only people log time, so only people produce labor cost. Spend that is not someone's time, such as equipment rental, cloud bills and agent token bills, is recorded as an [expense](#expenses).
 
 ### One currency, no conversion
 
@@ -48,7 +49,8 @@ All amounts are in the workspace currency. Set it with the `currency` field on `
 
 | Figure | Formula |
 |---|---|
-| **Actual cost (AC)** | For each person who logged time on the project: hours × the current hourly rate of their resource, summed |
+| **Labor cost** (`actual`) | For each person who logged time on the project: hours × the current hourly rate of their resource, summed |
+| **Actual cost (AC)** (`actual_cost`) | Labor cost + expenses to date. Every figure below uses this |
 | **Percent complete** | Each task's percent complete weighted by its duration: Σ(percent × duration) ÷ Σ(duration), over the project's leaf tasks (see [What earned value means](#what-earned-value-means)) |
 | **Earned value (EV)** | budget × percent complete ÷ 100 |
 | **Cost variance (CV)** | EV − AC. **Negative means over budget** |
@@ -100,7 +102,7 @@ A forecast is never shown as `0` or infinity when it cannot be computed. It repo
 | `no_earned_value` | EAC, ETC, VAC | Cost with no progress gives CPI 0, so EAC would be infinite |
 | `budget_exhausted` | TCPI | Actual cost has reached the budget, so the denominator is 0 |
 
-The `provenance` block names what computed each figure: the computing function, a contract version, the rate source (the resource's **current** rate, with no rate history, so a rate change re-costs past hours and `as_of` is the only datum saying when a figure was true), the percent-complete basis (each leaf task's percent complete weighted by its **current duration**, with phases, subtasks and zero-duration tasks left out), the EAC method, and for each figure whether it was `computed` or `restricted` with its reason. Rate-change history is not recorded, by design: a resource has one current rate (see [One rate per resource, no history](#one-rate-per-resource-no-history)). The program rollup's cost KPIs do not carry this block: they already report `available`/`reason` per KPI with the missing-budget and missing-rate counts, and their inputs are the per-project figures described here.
+The `provenance` block names what computed each figure: the computing function, a contract version (`2` since expenses joined actual cost), where expense amounts come from (computed occurrences in the workspace currency, soft-deleted expenses excluded), the rate source (the resource's **current** rate, with no rate history, so a rate change re-costs past hours and `as_of` is the only datum saying when a figure was true), the percent-complete basis (each leaf task's percent complete weighted by its **current duration**, with phases, subtasks and zero-duration tasks left out), the EAC method, and for each figure whether it was `computed` or `restricted` with its reason. Rate-change history is not recorded, by design: a resource has one current rate (see [One rate per resource, no history](#one-rate-per-resource-no-history)). The program rollup's cost KPIs do not carry this block: they already report `available`/`reason` per KPI with the missing-budget and missing-rate counts, and their inputs are the per-project figures described here.
 
 Example: a project has a budget of 10,000 and three 1-day tasks at 50 %, 100 % and 0 %, so it is 50 % complete and EV is 5,000. Two people have logged 11.5 h at 100/h and 0.75 h at 80.50/h, so AC is 1,150.00 + 60.38 = 1,210.38. CV is 5,000 − 1,210.38 = **3,789.62** (under budget), and utilization is **12 %**.
 
@@ -140,6 +142,7 @@ Project Managers can read a project's cost at `GET /api/v1/projects/{id}/cost/`.
 - the people with no rate
 - logged, priced and unpriced hours
 - one line per person: hours, rate and cost
+- `expenses_to_date`, `expenses_at_completion` and `actual_cost` (see [Expenses](#expenses)); add `?explain=1` to also get `expense_occurrences`, the dated amounts behind the two expense totals
 - a one-sentence definition of every figure
 
 Amounts are decimal strings in the workspace currency.
@@ -151,15 +154,49 @@ Workspace admins set rates with `POST /api/v1/resources/{id}/rate/`, with a body
 - with `dry_run: true` (the default), it returns what every affected project's actual cost **would** become, without saving anything;
 - with `dry_run: false`, it saves the rate and returns the same shape, recomputed from the saved data.
 
-The preview and the save use the same computation, so the numbers you approve are the numbers you get. Each affected project shows its hours, actual cost before and after, the change, and whether its cost is computable before and after. Set `cost_rate` to `null` to clear a rate.
+The preview and the save use the same computation, so the numbers you approve are the numbers you get. Both return the resource's `total_hours` and `total_delta`. A workspace admin also gets a `projects` list, where each affected project shows its name, hours, actual cost before and after, the change, and whether its cost is computable before and after. A [Rate editor](#rate-editors) gets no `projects` list. Set `cost_rate` to `null` to clear a rate.
 
 Saving records a **Resource rate changed** entry in the workspace audit log, with the old and new rate. Saving the rate a resource already has records nothing.
 
 A rate can only be changed from a signed-in session, not with an API token, because a change re-costs history. Sending `cost_rate` on `PATCH /api/v1/resources/{id}/` is rejected with a pointer to this endpoint.
 
+### Rate editors
+
+A workspace admin can let someone set rates without making them a workspace admin, for example the resource manager who knows what each person costs. That person becomes a **Rate editor**:
+
+- `POST /api/v1/grants/rate-editor/` with `{"user": <user id>}` gives the grant. `GET` lists grants, and `DELETE /api/v1/grants/rate-editor/{id}/` takes one away.
+- Only a workspace admin, from a signed-in session, can give or take away the grant. Each change records **Rate editor granted** or **Rate editor revoked** in the workspace audit log.
+- A guest cannot be given the grant: the request is refused with `400`.
+- Deactivating or removing the member, changing their status to guest, or deactivating their account takes the grant away and records **Rate editor revoked**. Making them active again does not bring it back; a workspace admin has to give it again.
+- A Rate editor can preview and save rates with `POST /api/v1/resources/{id}/rate/` and sees `cost_rate` in the resource catalog. Their rate changes are recorded under their name.
+- A Rate editor's preview and save return the old and new rate, `total_hours` (this resource's logged hours across projects) and `total_delta` (the change in the cost of those hours). They have no `projects` list, so they name no project and give no project's labor cost. If the resource has logged time on one project only, the totals are that resource's figures on that project.
+- The grant gives nothing else: no budgets, no expenses, no project cost breakdown, and no project admin rights. It also does not work through an API token or the MCP server.
+- In this release a grant covers every resource in the workspace. Limiting a grant to some resources comes with capacity pools.
+
+## Expenses
+
+An expense is money a project spends that is not someone's time: an equipment rental, a cloud bill, a software license, travel, or an agent's token bill. Expenses are added to actual cost, so earned value, cost variance, budget utilization and the forecasts include them.
+
+| Field | Meaning |
+|---|---|
+| `category` | `rental`, `cloud`, `license`, `agent_tokens`, `travel` or `other`. More categories may be added later, so show an unknown one as it is |
+| `kind` | `one_time` or `recurring` |
+| `amount` | The amount each time it is spent, in the workspace currency. 0 or more |
+| `date` | For a one-time expense: the day it is spent |
+| `start`, `end`, `cadence` | For a recurring expense: it is spent on `start`, then every `weekly`, `monthly` or `quarterly` step, up to and including `end`. A monthly expense that starts on the 31st falls on the last day of shorter months |
+| `task` | Optional: a task on this project the expense belongs to |
+| `note` | Optional text |
+
+Each date an expense is spent is computed when cost is read and never stored, so editing a recurring expense updates every date at once. The cost breakdown reports:
+
+- `expenses_to_date`: everything spent on or before today. This is part of actual cost.
+- `expenses_at_completion`: everything, including future dates.
+
+Project Managers and Owners manage expenses at `/api/v1/projects/{id}/expenses/` (`GET`, `POST`) and `/api/v1/projects/{id}/expenses/{expense_id}/` (`GET`, `PATCH`, `DELETE`). Deleting an expense stops it counting; it is not shown again. Writing an expense needs a signed-in session: an API or agent token cannot. Members and Viewers can list expenses but get no `amount` or `note`.
+
 ## Reading cost from an MCP client
 
-An assistant connected through the [MCP server](/features/mcp-server/) reads the same breakdown with the read-only `get_project_cost` tool. It returns the payload described above, including `definitions`, `cost_computable` and `missing_rate_count`.
+An assistant connected through the [MCP server](/features/mcp-server/) reads the same breakdown with the read-only `get_project_cost` tool. It returns the payload described above, including `definitions`, `cost_computable`, `missing_rate_count`, `actual_cost` and the expense totals. Pass `explain` to also get `expense_occurrences`.
 
 Below Project Manager the tool answers `cost_restricted` with a reason and no figure; it never returns a budget, rate or cost value, and it is not an error.
 

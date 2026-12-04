@@ -439,6 +439,12 @@ def purge_workspace() -> None:
         Group.objects.all().delete()
         WorkspaceInvite.objects.all().delete()
         WorkspaceMembership.objects.all().delete()
+        # Accounts survive the reset; their Rate editor grants must not (ADR-1462).
+        from trueppm_api.apps.access.models import RateEditorGrant
+        from trueppm_api.apps.access.services import revoke_rate_editor_grant
+
+        for grant in RateEditorGrant.objects.select_related("user"):
+            revoke_rate_editor_grant(grant.user)
         # PROTECT memberships must precede their parents.
         ProjectMembership.objects.all().delete()
         ProgramMembership.objects.all().delete()

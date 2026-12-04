@@ -266,6 +266,14 @@ See [ADR-0034's 2026-09-28 amendment](/architecture/decisions/) for why these
 moved off Django's `is_staff`/`IsAdminUser` (a similar-looking but distinct and
 previously-undocumented axis) onto `IsWorkspaceOperator`.
 
+## Rate editor grant
+
+:::note[Ships in 0.5]
+The Rate editor grant ships in 0.5. In the current release resources carry no rate.
+:::
+
+The Rate editor grant is not a sixth role. A workspace Admin will be able to give it to a user so that person can preview and set resource hourly rates without being a workspace Admin. It gives no budget, expense or project-admin access, and each grant and revocation is recorded in the [audit log](/administration/audit-log/). A guest will not be able to receive it, and deactivating or removing the member, changing their status to Guest, or deactivating their account will delete it and record the revocation; making them active again will not restore it. See [Rate editors](/features/cost-model/#rate-editors) for the endpoints and for what a Rate editor sees.
+
 ## IDOR prevention
 
 All querysets are scoped to projects the requesting user is a member of via `ProjectScopedViewSet`. Non-members receive an empty queryset rather than a 403, preventing information leakage about object existence.
