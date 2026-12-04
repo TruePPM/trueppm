@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("workspace", "0035_invite_link"),
+        ("workspace", "0036_alter_auditevent_event_type"),
     ]
 
     operations = [
@@ -69,6 +69,8 @@ class Migration(migrations.Migration):
                     ("sso_provider_test_connection", "SSO provider connection tested"),
                     ("sso_account_linked", "SSO account linked"),
                     ("resource_rate_changed", "Resource rate changed"),
+                    ("rate_editor_granted", "Rate editor granted"),
+                    ("rate_editor_revoked", "Rate editor revoked"),
                     ("member_set_password_link_sent", "Member set-password link sent"),
                 ],
                 db_index=True,
