@@ -1023,7 +1023,12 @@ class _Exporter:
             slug = allocator.take(label.name)
             slug_by_label[label.pk] = slug
             block: dict[str, Any] = {"slug": slug, "name": label.name, "color": label.color}
-            if label.position:
+            # The seed schema bounds ``position`` at 0, and so does the label write
+            # path since #5257. A row written before that bound can still hold a
+            # negative value; it exports as the default 0 (omitted) so the document
+            # stays valid against its own schema and re-imports, rather than
+            # producing an export the importer refuses.
+            if label.position > 0:
                 block["position"] = label.position
             blocks.append(block)
         # Index each task's labels in (position, name) order — the pill-row order —

@@ -83,6 +83,7 @@ from rest_framework.test import APIRequestFactory
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.access.permissions import DEFAULT_PROJECT_URL_KWARG
 from trueppm_api.apps.projects.models import Program, Project
+from trueppm_api.apps.sync.models import ProgramSyncSequence
 
 # The module-scoped fixtures below build committed rows through ``django_db_setup`` but
 # no test takes the ``db`` fixture, and pytest-django only creates the test database for
@@ -364,6 +365,37 @@ def _sweep_fixture_rows(user_model: Any) -> None:
     user_model.objects.filter(username__startswith=_FIXTURE_USER_PREFIX).delete()
 
 
+def _program_sequence_snapshot() -> tuple[int, int] | None:
+    """The installation-wide program sync sequence as it stands, or None if unseeded."""
+    return (
+        ProgramSyncSequence.objects.filter(pk=ProgramSyncSequence.SINGLETON_PK)
+        .values_list("value", "tombstone_floor")
+        .first()
+    )
+
+
+def _restore_program_sequence(snapshot: tuple[int, int] | None) -> None:
+    """Put the program sync sequence back to ``snapshot`` after the committed fixture.
+
+    Deleting the fixture rows does not undo what creating them did to the
+    installation-wide ``ProgramSyncSequence`` (ADR-0747): every ``Program`` and
+    ``ProgramMembership`` save draws from that one committed counter, and the hard
+    delete raises its tombstone floor. Left alone, the counter stays at 6 for the
+    rest of the session, and every later test that reads the program checkpoint on
+    what it believes is an empty installation sees it. That is what failed the
+    nightly unsharded run on ``test_program_sync_pull.test_user_with_no_programs``
+    (``assert 6 == 0``, #5257) while the MR shards, which never put the two files in
+    one session, stayed green.
+    """
+    if snapshot is None:
+        ProgramSyncSequence.objects.filter(pk=ProgramSyncSequence.SINGLETON_PK).delete()
+        return
+    value, floor = snapshot
+    ProgramSyncSequence.objects.filter(pk=ProgramSyncSequence.SINGLETON_PK).update(
+        value=value, tombstone_floor=floor
+    )
+
+
 @pytest.fixture(scope="module")
 def _principals(django_db_setup: Any, django_db_blocker: Any) -> Any:
     """Seven principals against one project and one program.
@@ -381,6 +413,7 @@ def _principals(django_db_setup: Any, django_db_blocker: Any) -> Any:
     with django_db_blocker.unblock():
         user_model = get_user_model()
         _sweep_fixture_rows(user_model)
+        sequence_before = _program_sequence_snapshot()
         project = Project.objects.create(name=_FIXTURE_NAME, start_date=datetime.date(2026, 1, 1))
         program = Program.objects.create(name=_FIXTURE_NAME)
         users: dict[str, Any] = {"anon": AnonymousUser()}
@@ -400,8 +433,13 @@ def _principals(django_db_setup: Any, django_db_blocker: Any) -> Any:
         )
         yield {"users": users, "project": project, "program": program}
         # Module-scoped fixtures escape the per-test transaction, so the rows have to
-        # be removed by hand or they leak into every later test in the session.
+        # be removed by hand or they leak into every later test in the session. The
+        # program sync counter they advanced is committed state too, so it is rolled
+        # back with them, and the restore is checked so a new leak fails here, in the
+        # file that caused it, rather than in whichever program-sync test runs next.
         _sweep_fixture_rows(user_model)
+        _restore_program_sequence(sequence_before)
+        assert _program_sequence_snapshot() == sequence_before
 
 
 def _url_kwargs(path: str, cls: type, project: Project, program: Program) -> dict[str, Any]:

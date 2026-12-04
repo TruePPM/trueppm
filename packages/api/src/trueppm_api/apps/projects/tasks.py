@@ -310,7 +310,17 @@ def close_sprint(self: object, request_id: str) -> None:
             # double-snapshotting completed_* or applying carry-over twice.
             from trueppm_api.apps.projects.models import Sprint
 
-            sprint = Sprint.objects.select_for_update().get(pk=req.sprint_id)
+            #
+            # FOR NO KEY UPDATE, not FOR UPDATE (#5257): this transaction saves the
+            # sprint and then draws sync cursors (project row) for every carried
+            # task, while a concurrent task write holds the project from its own
+            # cursor draw and then takes FOR KEY SHARE on this sprint at FK check.
+            # FOR UPDATE conflicts with KEY SHARE, closing that ABBA cycle; NO KEY
+            # UPDATE does not, and still conflicts with itself, so two closes (and
+            # a close against activate, cancel or a milestone bind) stay serialized.
+            sprint = Sprint.objects.select_for_update(no_key=True, of=("self",)).get(
+                pk=req.sprint_id
+            )
 
             if _finalize_non_closable_sprint(req, sprint):
                 return

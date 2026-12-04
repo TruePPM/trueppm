@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from typing import Any, TypeVar
 
 from django.conf import settings
-from django.db import DatabaseError, IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Max, QuerySet
 from django.utils import timezone
 
@@ -1179,6 +1179,33 @@ def _live_member_project_ids(user: Any) -> QuerySet[Any]:
     ).values_list("project_id", flat=True)
 
 
+def _lock_existing_projects(project_ids: set[Any]) -> set[Any]:
+    """Take ``FOR KEY SHARE`` on ``project_ids`` and return those that still exist.
+
+    Must run inside a transaction: the lock is what stops a concurrent hard delete
+    from removing a project this transaction is about to reference. That holds only
+    because the hard delete locks the project before it removes any child row
+    (``access.services.lock_projects_for_delete``); a delete that skipped that lock
+    could remove this user's view-state row first and then fail or deadlock. The ORM's
+    ``select_for_update(no_key=True)`` would take ``FOR NO KEY UPDATE``, which also
+    blocks ordinary project updates for no benefit, so the weakest lock that blocks a
+    DELETE is spelled out here.
+    """
+    if not project_ids:
+        return set()
+    from trueppm_api.apps.projects.models import Project
+
+    table = connection.ops.quote_name(Project._meta.db_table)
+    with connection.cursor() as cursor:
+        # The only interpolation is the quoted model table name; ids are bound params.
+        # nosemgrep: sqlalchemy-execute-raw-query
+        cursor.execute(
+            f"SELECT id FROM {table} WHERE id = ANY(%s) FOR KEY SHARE",  # nosec B608
+            [list(project_ids)],
+        )
+        return {row[0] for row in cursor.fetchall()}
+
+
 def effective_hidden_views(user: Any, stored: list[str]) -> list[str]:
     """The deprecated ``hidden_views`` read (ADR-1478 §6.2): user-sourced hides only.
 
@@ -1222,8 +1249,21 @@ def fan_out_hidden_views(user: Any, keys: list[str]) -> None:
 
     wanted = set(keys)
     now = timezone.now().isoformat()
-    project_ids = set(_live_member_project_ids(user))
     with transaction.atomic():
+        # Read the membership set and pin its projects inside the transaction. The
+        # FK on ``ProjectViewState.project`` is checked at COMMIT (Django declares it
+        # DEFERRABLE INITIALLY DEFERRED), so a project hard-deleted between the
+        # membership read and the commit failed the whole PATCH with an
+        # IntegrityError, a 500, after every statement had succeeded (#5257). The
+        # KEY SHARE lock is the one that FK check itself takes. A hard delete that
+        # already committed is absent from the locked set, so the insert never names
+        # it. One still in flight holds FOR UPDATE on the project from its first
+        # statement (``access.services.lock_projects_for_delete``), so this lock
+        # waits for it and the re-read after that commit skips the deleted project.
+        # Without that lock on the delete side, the insert could land after the
+        # collector removed the project's view-state rows, and the delete would then
+        # fail its own FK check or deadlock against this transaction.
+        project_ids = _lock_existing_projects(set(_live_member_project_ids(user)))
         # Insert the missing rows empty first, then lock and rewrite every row. Rows
         # inserted with their hides after a locked read would lose them to a first
         # resolve that created the same row in between: ``ignore_conflicts`` skips the

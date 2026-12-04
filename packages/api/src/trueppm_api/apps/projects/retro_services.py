@@ -64,7 +64,11 @@ def lock_project_before_items(project_id: Any) -> None:
     full order is target sprint, then project, then items. The sprint-state
     lockers draw a cursor after their sprint lock, so they run sprint then project:
     activate and cancel (``SprintViewSet``) lock a PLANNED sprint and then
-    ``save()`` it, and ``close_sprint`` locks the ACTIVE sprint and then saves it.
+    ``save()`` it (activate also locks the project explicitly, right after the
+    sprint), and ``close_sprint`` locks the ACTIVE sprint and then saves it. Every
+    one of them locks the sprint ``FOR NO KEY UPDATE`` (#5257): a task write holds
+    the project and then takes ``FOR KEY SHARE`` on its sprint, which a sprint-level
+    ``FOR UPDATE`` would block, closing a project, sprint cycle.
     A carryover that took the project first and the sprint second would deadlock
     against a cancel or activate of its target sprint. See
     ``_lock_carryover_target_sprint``.
@@ -87,8 +91,9 @@ def _lock_carryover_target_sprint(sprint_pk: Any) -> Sprint:
     a carryover targets, after it already holds the project lock. Each moved task's
     foreign key takes ``FOR KEY SHARE`` on that sprint, which ``FOR UPDATE`` would
     block, closing a sprint, project, sprint cycle. ``FOR NO KEY UPDATE`` still
-    conflicts with the ``FOR UPDATE`` that activate, cancel and close take, so the
-    state check stays serialized against them.
+    conflicts with the ``FOR NO KEY UPDATE`` that activate, cancel, close and a
+    milestone bind take (they moved off ``FOR UPDATE`` for the same reason in
+    #5257), so the state check stays serialized against them.
 
     ``tests/apps/projects/test_retro_lock_order.py`` models the real paths' lock
     sequence by hand rather than driving them; a future Task ``post_save`` receiver

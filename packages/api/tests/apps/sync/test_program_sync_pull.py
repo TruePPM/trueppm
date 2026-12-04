@@ -296,6 +296,10 @@ def test_user_with_no_programs(db: object) -> None:
     body = c.get(URL).json()
     assert body["changes"]["programs"]["updated"] == []
     assert body["changes"]["program_memberships"]["updated"] == []
+    # The checkpoint is the installation-wide program sequence (ADR-0747), not a
+    # per-caller maximum, so 0 holds only because no program write has committed in
+    # this database. A non-zero value here means an earlier test committed program
+    # rows outside its transaction and did not roll the sequence back (#5257).
     assert body["timestamp"] == 0
     assert body["next_cursor"] is None
 

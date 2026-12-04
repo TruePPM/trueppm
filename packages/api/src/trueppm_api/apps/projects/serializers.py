@@ -4638,6 +4638,11 @@ class LabelSerializer(serializers.ModelSerializer[Label]):
     ``Count`` — no N+1). ``default=0`` keeps it safe on bare-instance write paths
     (create/update serialize the un-annotated saved instance), so the field is
     meaningful on list/retrieve where the annotation is present.
+
+    ``position`` is bounded at 0 although the column is a signed ``SmallIntegerField``:
+    the seed document declares ``minimum: 0`` for it, so a negative position made
+    ``GET /projects/{id}/export/`` emit a document that violates its own response
+    schema and that the importer refuses.
     """
 
     task_count = serializers.IntegerField(read_only=True, default=0)
@@ -4646,6 +4651,7 @@ class LabelSerializer(serializers.ModelSerializer[Label]):
         model = Label
         fields = ["id", "name", "color", "position", "server_version", "created_at", "task_count"]
         read_only_fields = ["id", "server_version", "created_at", "task_count"]
+        extra_kwargs = {"position": {"min_value": 0}}
 
     def validate_name(self, value: str) -> str:
         cleaned = value.strip()

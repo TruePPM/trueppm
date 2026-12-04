@@ -247,8 +247,8 @@ class Command(BaseCommand):
         thing: ``Project.program`` is nullable, so the projects survive as
         orphans and the next seed stacks on top of them — every subsequent
         measurement then runs against more data than its label claims.
-        Memberships are cleared first because ``ProjectMembership.project`` is
-        ``on_delete=PROTECT``; tasks and dependencies cascade from Project.
+        ``hard_delete_projects`` clears the ``on_delete=PROTECT`` memberships first;
+        tasks and dependencies cascade from Project.
         """
         program = Program.objects.filter(code=CAPACITY_PROGRAM_CODE).first()
         if program is None:
@@ -260,11 +260,12 @@ class Command(BaseCommand):
             self.stdout.write("reset: capacity program had no projects")
             return
 
-        ProjectMembership.objects.filter(project_id__in=project_ids).delete()
-        deleted, _ = Project.objects.filter(pk__in=project_ids).delete()
-        self.stdout.write(
-            f"reset: removed {len(project_ids)} prior capacity project(s) ({deleted} rows)"
-        )
+        # hard_delete_projects locks the projects before removing their children and
+        # purges the PROTECT-ing memberships, in one transaction (#5257).
+        from trueppm_api.apps.access.services import hard_delete_projects
+
+        deleted = hard_delete_projects(project_ids, broadcast=True)
+        self.stdout.write(f"reset: removed {deleted} prior capacity project(s)")
 
         # A reset that quietly under-deletes invalidates every number that
         # follows, so prove it rather than assume it.

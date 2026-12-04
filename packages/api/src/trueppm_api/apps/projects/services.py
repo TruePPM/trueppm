@@ -208,7 +208,10 @@ def enqueue_sprint_close(
         # cannot race another inserting request. Nested atomic() is a savepoint
         # under ATOMIC_REQUESTS; select_for_update requires a transaction, and
         # this makes the function correct when called outside one too.
-        Sprint.objects.select_for_update().filter(pk=sprint_id).first()
+        # FOR NO KEY UPDATE (#5257) still serializes two enqueues (the mode
+        # conflicts with itself) without blocking the FOR KEY SHARE a concurrent
+        # task write takes on this sprint after locking the project.
+        Sprint.objects.select_for_update(no_key=True, of=("self",)).filter(pk=sprint_id).first()
 
         existing = SprintCloseRequest.live_for_sprint(sprint_id).order_by("requested_at").first()
         if existing is not None:

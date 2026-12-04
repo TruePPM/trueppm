@@ -18288,8 +18288,16 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         if pk is None:  # pragma: no cover - pk from URL route
             return Response({"detail": _NOT_FOUND_DETAIL}, status=status.HTTP_404_NOT_FOUND)
         with transaction.atomic():
+            # Sprint, then project, in two statements (#5257). The old single
+            # ``FOR UPDATE`` over the sprint joined to its project took both rows at
+            # once, and FOR UPDATE on the sprint conflicts with the FOR KEY SHARE a
+            # task write takes on it at FK check while that write already holds the
+            # project from its sync-cursor draw: an ABBA deadlock. FOR NO KEY UPDATE
+            # does not conflict with KEY SHARE, and still conflicts with itself, so
+            # activate, cancel, close and a milestone bind stay serialized on the
+            # sprint row.
             sprint = (
-                Sprint.objects.select_for_update()
+                Sprint.objects.select_for_update(no_key=True, of=("self",))
                 .select_related("project")
                 .filter(pk=pk, is_deleted=False)
                 .first()
@@ -18306,6 +18314,18 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            # The project lock is what keeps the single-active-sprint check below
+            # race-free: two activations of different sprints in one project lock
+            # different sprint rows, so without it both could read "no active
+            # sprint" and both commit ACTIVE. The joined lock used to provide this
+            # implicitly; it is now explicit, after the sprint, which is the order
+            # every sprint-state locker uses (``lock_project_before_items``). NO KEY
+            # UPDATE is the mode this transaction's own cursor draw takes anyway.
+            list(
+                Project.objects.select_for_update(no_key=True, of=("self",))
+                .filter(pk=sprint.project_id)
+                .values("pk")
+            )
             existing_active = (
                 Sprint.objects.filter(
                     project_id=sprint.project_id,
@@ -18563,7 +18583,14 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         if pk is None:  # pragma: no cover - pk from URL route
             return Response({"detail": _NOT_FOUND_DETAIL}, status=status.HTTP_404_NOT_FOUND)
         with transaction.atomic():
-            sprint = Sprint.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
+            # FOR NO KEY UPDATE, not FOR UPDATE (#5257): see ``activate``. The save
+            # below changes no key column, and the mode still serializes cancel
+            # against activate, close and a milestone bind on this row.
+            sprint = (
+                Sprint.objects.select_for_update(no_key=True, of=("self",))
+                .filter(pk=pk, is_deleted=False)
+                .first()
+            )
             if sprint is None:
                 return Response({"detail": _NOT_FOUND_DETAIL}, status=status.HTTP_404_NOT_FOUND)
             self.check_object_permissions(request, sprint)
@@ -18641,7 +18668,20 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 # Postgres rejects FOR UPDATE on the nullable side of an outer
                 # join. The service reads target_milestone_id (no join) and
                 # assigns the bound object in-memory for the response serializer.
-                Sprint.objects.select_for_update()
+                #
+                # ``of=("self",)`` and ``no_key=True`` (#5257): a plain FOR UPDATE
+                # here also locked the joined project row, and FOR UPDATE on the
+                # sprint conflicts with the FOR KEY SHARE that any task write
+                # pointing at this sprint takes after its sync-cursor draw has
+                # locked the project. That is a project/sprint ABBA pair, and the
+                # nightly fuzz hit it as a deadlock 500. The project is locked
+                # later by this write's own cursor draw: sprint, then project, in
+                # separate statements, the order every sprint-state locker uses
+                # (activate locks the project explicitly right after the sprint;
+                # cancel and close reach it through their cursor draw). FOR NO KEY
+                # UPDATE still serializes against activate, cancel, close and
+                # another bind, which all take the same mode on this row.
+                Sprint.objects.select_for_update(no_key=True, of=("self",))
                 .select_related("project")
                 .filter(pk=pk, is_deleted=False)
                 .first()
@@ -18698,7 +18738,20 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 # Postgres rejects FOR UPDATE on the nullable side of an outer
                 # join. The service reads target_milestone_id (no join) and
                 # assigns the bound object in-memory for the response serializer.
-                Sprint.objects.select_for_update()
+                #
+                # ``of=("self",)`` and ``no_key=True`` (#5257): a plain FOR UPDATE
+                # here also locked the joined project row, and FOR UPDATE on the
+                # sprint conflicts with the FOR KEY SHARE that any task write
+                # pointing at this sprint takes after its sync-cursor draw has
+                # locked the project. That is a project/sprint ABBA pair, and the
+                # nightly fuzz hit it as a deadlock 500. The project is locked
+                # later by this write's own cursor draw: sprint, then project, in
+                # separate statements, the order every sprint-state locker uses
+                # (activate locks the project explicitly right after the sprint;
+                # cancel and close reach it through their cursor draw). FOR NO KEY
+                # UPDATE still serializes against activate, cancel, close and
+                # another bind, which all take the same mode on this row.
+                Sprint.objects.select_for_update(no_key=True, of=("self",))
                 .select_related("project")
                 .filter(pk=pk, is_deleted=False)
                 .first()
