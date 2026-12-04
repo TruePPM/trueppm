@@ -23,6 +23,7 @@ from trueppm_api.apps.profiles.models import UserProfile
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
     SCOPE_LEGACY_FULL,
+    SCOPE_MCP_READ,
     ApiToken,
     Calendar,
     Project,
@@ -39,6 +40,9 @@ from trueppm_api.apps.workspace.models import (
 
 User = get_user_model()
 URL = "/api/v1/workspace/"
+#: The route the MCP tool ``get_workspace_capabilities`` reads. ``GET /workspace/``
+#: takes only a full-access token, so an ``mcp:read`` token got 401 there.
+CAP_URL = "/api/v1/workspace/capabilities/"
 
 
 def _user(name: str, role: str) -> Any:
@@ -63,7 +67,7 @@ def _session(user: Any) -> APIClient:
     return client
 
 
-def _bearer(owner: Any) -> APIClient:
+def _bearer(owner: Any, scope: str = SCOPE_LEGACY_FULL) -> APIClient:
     raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
     ApiToken.objects.create(
         owner=owner,
@@ -71,7 +75,7 @@ def _bearer(owner: Any) -> APIClient:
         token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
         token_hash=sha256_hex(raw),
         created_by=owner,
-        scopes=[SCOPE_LEGACY_FULL],
+        scopes=[scope],
         expires_at=timezone.now() + timedelta(days=30),
     )
     client = APIClient()
@@ -125,12 +129,30 @@ def test_admin_turns_an_area_off_with_an_audited_reason(admin: Any) -> None:
     assert cap["enabled"] is False
     assert cap["changed_by"] == event.actor_label
     assert cap["changed_at"] is not None
+    assert _caps(_session(admin).get(CAP_URL).data)["resources"]["changed_by"] == (
+        event.actor_label
+    )
 
 
 def test_a_no_op_write_records_no_switch_change(admin: Any) -> None:
     resp = _session(admin).patch(URL, {"agile_enabled": True}, format="json")
     assert resp.status_code == 200
     assert not AuditEvent.objects.filter(event_type=AuditEventType.CAPABILITY_CHANGED).exists()
+
+
+@pytest.mark.parametrize("field", ["agile_enabled", "mcp_enabled"])
+def test_a_token_sending_an_unchanged_switch_is_still_refused(admin: Any, field: str) -> None:
+    """The rule is "a token may not send a switch field", not "may not change one".
+
+    A script that GETs the settings and PATCHes the whole object back must leave the
+    switch fields out; the docs say so.
+    """
+    resp = _bearer(admin).patch(URL, {field: True, "timezone": "Europe/Berlin"}, format="json")
+    assert resp.status_code == 403, resp.data
+    assert "API tokens cannot turn workspace areas" in str(resp.data)
+    ws = Workspace.load()
+    assert getattr(ws, field) is True
+    assert ws.timezone != "Europe/Berlin"
 
 
 @pytest.mark.parametrize("field", ["agile_enabled", "mcp_enabled"])
@@ -244,3 +266,68 @@ def test_an_off_area_is_enforced_in_resolved_views_and_its_api_keeps_working(
 
     # Hide-only (ADR-0162): the area's own API still answers.
     assert client.get(f"/api/v1/projects/{project.pk}/sprints/").status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# GET /workspace/capabilities/ — the agent-readable copy of the switches
+# ---------------------------------------------------------------------------
+
+
+def test_an_mcp_read_token_reads_the_capabilities(member: Any) -> None:
+    """trueppm-mcp only starts with an ``mcp:read`` token, so this is the tool's path."""
+    resp = _bearer(member, SCOPE_MCP_READ).get(CAP_URL)
+    assert resp.status_code == 200, resp.data
+    assert [c["key"] for c in resp.data["capabilities"]] == [
+        "agile",
+        "resources",
+        "time_cost",
+        "agents",
+    ]
+    assert resp.data["capabilities"][0]["changed_by"] is None
+
+
+def test_a_member_session_reads_the_capabilities(member: Any) -> None:
+    resp = _session(member).get(CAP_URL)
+    assert resp.status_code == 200, resp.data
+    assert set(resp.data) == {"capabilities"}
+    assert all(c["enabled"] for c in resp.data["capabilities"])
+
+
+def test_the_capabilities_route_refuses_agents_while_agents_is_off(member: Any) -> None:
+    Workspace.objects.filter(singleton_key=1).update(mcp_enabled=False)
+    resp = _bearer(member, SCOPE_MCP_READ).get(CAP_URL)
+    assert resp.status_code == 403, resp.data
+    # A person still sees the switch, off.
+    assert _caps(_session(member).get(CAP_URL).data)["agents"]["enabled"] is False
+
+
+def test_the_capabilities_route_is_read_only(admin: Any) -> None:
+    resp = _session(admin).patch(CAP_URL, {"agile_enabled": False}, format="json")
+    assert resp.status_code == 405
+    assert Workspace.load().agile_enabled is True
+
+
+@pytest.mark.parametrize("url", [URL, CAP_URL])
+def test_only_a_signed_in_admin_sees_who_flipped_a_switch(
+    admin: Any, member: Any, url: str
+) -> None:
+    """``changed_by`` falls back to the admin's email; the audit log is admin-only."""
+    admin.email = "cap-admin@example.com"
+    admin.save()
+    assert _session(admin).patch(URL, {"agile_enabled": False}, format="json").status_code == 200
+    event = AuditEvent.objects.get(event_type=AuditEventType.CAPABILITY_CHANGED)
+    assert event.actor_label == "cap-admin@example.com"
+
+    assert _caps(_session(admin).get(url).data)["agile"]["changed_by"] == "cap-admin@example.com"
+    hidden = [
+        _session(member).get(url),
+        _bearer(admin).get(url),  # an admin's own token: scripts do not need the name
+    ]
+    if url == CAP_URL:
+        hidden.append(_bearer(member, SCOPE_MCP_READ).get(url))
+    for resp in hidden:
+        assert resp.status_code == 200, resp.data
+        agile = _caps(resp.data)["agile"]
+        assert agile["changed_by"] is None
+        assert agile["changed_at"] is not None
+        assert "cap-admin@example.com" not in str(resp.data)

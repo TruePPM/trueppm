@@ -60,6 +60,10 @@ kinds arrive (#1063). People signed in to the web app are not affected.
   issued at sign-in. An API token of any scope is refused with `403`, and the refusal
   is recorded in the agent action log. A token that could turn Agents back
   on would unlock itself, so a person has to make this change.
+- The rule is about the fields, not the values. A token that sends a switch field is
+  refused even if the value is unchanged, so a script that writes settings with a
+  token must leave `agile_enabled`, `resources_enabled`, `time_cost_enabled` and
+  `mcp_enabled` out of the request.
 - Turning **Agile** off while any sprint is active needs a typed confirmation: send
   `confirm_text` set to the workspace's exact name. Without it the server answers
   `400` with `code: "confirm_required"` and `active_sprint_count`.
@@ -70,7 +74,8 @@ reason.
 
 ## API
 
-`GET /api/v1/workspace/` returns `capabilities`, one entry per area:
+`GET /api/v1/workspace/` and `GET /api/v1/workspace/capabilities/` both return
+`capabilities`, one entry per area. The second route returns only this list:
 
 ```json
 {
@@ -87,7 +92,15 @@ reason.
 }
 ```
 
-Every workspace member can read it. To change a switch, a workspace Admin sends
+Every workspace member can read it. `changed_by` names who made the last change, and
+it is shown only to a workspace Admin who is signed in. Everyone else, and every API
+token (an Admin's own included), gets `null`, because the name can be the Admin's
+email and the audit log is for Admins only. `changed_at` is shown to everyone.
+
+`GET /api/v1/workspace/capabilities/` also accepts an MCP (`mcp:read`) token, which
+`GET /api/v1/workspace/` does not. It refuses MCP tokens while Agents is off.
+
+To change a switch, a workspace Admin sends
 `PATCH /api/v1/workspace/`, authenticated with a sign-in access token (JWT), with
 `agile_enabled`, `resources_enabled`, `time_cost_enabled` or `mcp_enabled`, plus an
 optional `capability_reason`. For Agile, Resources and Time & cost this is the only
@@ -97,4 +110,5 @@ way to change them today.
 `source: "capability"` and `binding: "enforced"`. A person's own "show this view"
 setting cannot override it.
 
-MCP clients read the same switches with the `get_workspace_capabilities` tool.
+MCP clients read the same switches with the `get_workspace_capabilities` tool, which
+calls `GET /api/v1/workspace/capabilities/`.

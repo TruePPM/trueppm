@@ -59,11 +59,31 @@ def off_view_keys(workspace: Workspace) -> frozenset[str]:
     return frozenset(keys)
 
 
-def capabilities_payload(workspace: Workspace) -> list[dict[str, Any]]:
-    """``capabilities[]`` for ``GET /workspace/``: one entry per area.
+def may_see_capability_actor(request: Any) -> bool:
+    """Whether ``request`` may see ``changed_by`` on a switch (ADR-1460).
+
+    ``changed_by`` is the audit row's ``actor_label``, which falls back to the admin's
+    email. The audit log itself is admin-only, so the name is shown only to a
+    workspace Admin signed in as a person. Every API token gets ``null``, an admin's
+    own included: a token is handed to scripts and agents, which do not need the name.
+    No request (an internal caller) also gets ``null``: withholding is the safe default.
+    """
+
+    from trueppm_api.apps.projects.models import ApiToken
+    from trueppm_api.apps.workspace.permissions import is_workspace_admin
+
+    if request is None or isinstance(getattr(request, "auth", None), ApiToken):
+        return False
+    return is_workspace_admin(request.user)
+
+
+def capabilities_payload(workspace: Workspace, *, show_actor: bool) -> list[dict[str, Any]]:
+    """``capabilities[]`` for ``GET /workspace/`` and ``GET /workspace/capabilities/``.
 
     ``changed_by``/``changed_at`` come from the latest ``CAPABILITY_CHANGED`` audit
-    row for that key, so they are ``null`` for an area nobody has switched. One query
+    row for that key, so they are ``null`` for an area nobody has switched.
+    ``changed_by`` is also ``null`` unless ``show_actor`` (see
+    :func:`may_see_capability_actor`); ``changed_at`` is shown to everyone. One query
     returns at most one row per area (``DISTINCT ON``), so an area flipped many times
     cannot push another's last change out of a window; the switch values are columns
     on the row already loaded.
@@ -87,7 +107,9 @@ def capabilities_payload(workspace: Workspace) -> list[dict[str, Any]]:
                 "key": key,
                 "enabled": bool(getattr(workspace, field)),
                 "enforced": key in ENFORCED_CAPABILITIES,
-                "changed_by": (event.actor_label or None) if event is not None else None,
+                "changed_by": (
+                    (event.actor_label or None) if event is not None and show_actor else None
+                ),
                 "changed_at": event.created_at if event is not None else None,
             }
         )

@@ -60397,6 +60397,58 @@
                 }
             }
         },
+        "/api/v1/workspace/capabilities/": {
+            "get": {
+                "operationId": "v1_workspace_capabilities_retrieve",
+                "description": "GET /api/v1/workspace/capabilities/ — which workspace areas are on (ADR-1460).\n\nThe agent-readable copy of ``capabilities[]``. ``GET /workspace/`` takes only a\nfull-access token, and trueppm-mcp runs on an ``mcp:read`` token, so the MCP tool\n``get_workspace_capabilities`` reads this route instead. It returns the switch list\nand no other workspace setting, so opening it to agents opens nothing else. The\nMCP guards refuse every agent token while Agents (``mcp_enabled``) is off.",
+                "summary": "List the workspace area switches",
+                "tags": [
+                    "workspace"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceCapabilities"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/workspace/email-settings/": {
             "get": {
                 "operationId": "v1_workspace_email_settings_retrieve",
@@ -105983,6 +106035,21 @@
                 "description": "* `pending` - Pending\n* `running` - Running\n* `sleeping` - Sleeping\n* `completed` - Completed\n* `failed` - Failed\n* `canceled` - Canceled",
                 "x-trueppm-enum": "open"
             },
+            "WorkspaceCapabilities": {
+                "type": "object",
+                "description": "GET /api/v1/workspace/capabilities/ — the area switches and nothing else.",
+                "properties": {
+                    "capabilities": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WorkspaceCapability"
+                        }
+                    }
+                },
+                "required": [
+                    "capabilities"
+                ]
+            },
             "WorkspaceCapability": {
                 "type": "object",
                 "description": "One workspace area switch in ``capabilities[]`` (ADR-1460).",
@@ -105999,7 +106066,8 @@
                     },
                     "changed_by": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Who last flipped the switch. Shown only to a workspace Admin signed in as a person; null for everyone else and for every API token."
                     },
                     "changed_at": {
                         "type": "string",

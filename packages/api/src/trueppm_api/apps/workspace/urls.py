@@ -15,6 +15,7 @@ from trueppm_api.apps.workspace.views import (
     InviteLinkRedeemView,
     TransferOwnershipView,
     WorkspaceAuditEventListView,
+    WorkspaceCapabilitiesView,
     WorkspaceExportDetailView,
     WorkspaceExportDownloadView,
     WorkspaceExportView,
@@ -35,6 +36,12 @@ from trueppm_api.apps.workspace.views import (
 urlpatterns = [
     # #517 — General settings (singleton); DELETE = hard delete (#641, ADR-0174)
     path("workspace/", WorkspaceSettingsView.as_view(), name="workspace-settings"),
+    # ADR-1460 — the area switches alone; MCP-readable (mcp:read tokens)
+    path(
+        "workspace/capabilities/",
+        WorkspaceCapabilitiesView.as_view(),
+        name="workspace-capabilities",
+    ),
     # First-run onboarding state; ADMIN+ on every method
     path(
         "workspace/onboarding/",

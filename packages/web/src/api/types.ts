@@ -747,12 +747,13 @@ export type TaskDurationChangePercentOverridePolicy = 'inherit' | 'suggest' | 'e
 /** A workspace area a workspace Admin can turn off for everyone (ADR-1460). */
 export type WorkspaceCapabilityKey = 'agile' | 'resources' | 'time_cost' | 'agents';
 
-/** One entry of ``GET /workspace/``'s ``capabilities[]`` (ADR-1460). */
+/** One entry of ``capabilities[]`` on ``GET /workspace/`` and ``/workspace/capabilities/`` (ADR-1460). */
 export interface WorkspaceCapability {
   key: WorkspaceCapabilityKey;
   enabled: boolean;
   /** True only for ``agents``: the server refuses MCP tokens while it is off. */
   enforced: boolean;
+  /** Who last flipped it. Only a signed-in workspace Admin gets a name; else ``null``. */
   changed_by: string | null;
   changed_at: string | null;
 }

@@ -15,7 +15,11 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from trueppm_api.apps.access.models import Role
-from trueppm_api.apps.workspace.capabilities import CAPABILITY_FIELDS, capabilities_payload
+from trueppm_api.apps.workspace.capabilities import (
+    CAPABILITY_FIELDS,
+    capabilities_payload,
+    may_see_capability_actor,
+)
 from trueppm_api.apps.workspace.models import (
     _MONTH_NAMES,
     AuditEvent,
@@ -94,8 +98,18 @@ class WorkspaceCapabilitySerializer(serializers.Serializer[Any]):
         help_text="True only for agents: the server refuses MCP tokens while it is off. "
         "The other areas are hidden, not refused."
     )
-    changed_by = serializers.CharField(allow_null=True)
+    changed_by = serializers.CharField(
+        allow_null=True,
+        help_text="Who last flipped the switch. Shown only to a workspace Admin signed in "
+        "as a person; null for everyone else and for every API token.",
+    )
     changed_at = serializers.DateTimeField(allow_null=True)
+
+
+class WorkspaceCapabilitiesSerializer(serializers.Serializer[Any]):
+    """GET /api/v1/workspace/capabilities/ — the area switches and nothing else."""
+
+    capabilities = WorkspaceCapabilitySerializer(many=True)
 
 
 class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
@@ -122,8 +136,8 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
     # callers below workspace ADMIN, since this route is readable by every member.
     guest_count = serializers.SerializerMethodField()
     # The four area switches as one list (ADR-1460): ``{key, enabled, enforced,
-    # changed_by, changed_at}``. Readable by every member, because the web and MCP
-    # clients of every member need it to hide off areas.
+    # changed_by, changed_at}``. Readable by every member, because the web client of
+    # every member needs it to hide off areas. ``changed_by`` is Admin-only.
     capabilities = serializers.SerializerMethodField()
     # Optional why for a switch change, stored on the audit row (ADR-1460 AI-review).
     capability_reason = serializers.CharField(
@@ -288,8 +302,10 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
 
     @extend_schema_field(WorkspaceCapabilitySerializer(many=True))
     def get_capabilities(self, obj: Workspace) -> list[dict[str, Any]]:
-        """Each area switch with who changed it last (ADR-1460)."""
-        return capabilities_payload(obj)
+        """Each area switch; who changed it last only for a workspace Admin (ADR-1460)."""
+        return capabilities_payload(
+            obj, show_actor=may_see_capability_actor(self.context.get("request"))
+        )
 
     @extend_schema_field(serializers.IntegerField())
     def get_guest_count(self, obj: Workspace) -> int:

@@ -38,6 +38,8 @@ from rest_framework.views import APIView
 from trueppm_api.apps.access.models import project_role_label
 from trueppm_api.apps.access.permissions import (
     IsNotTokenAuthenticated,
+    McpReadableViewMixin,
+    McpScope,
     SessionOnlyWritesMixin,
     refuse_token_capability_change,
 )
@@ -47,7 +49,12 @@ from trueppm_api.apps.projects.config_notice import (
     notify_workspace_surface_changes,
 )
 from trueppm_api.apps.workspace import services
-from trueppm_api.apps.workspace.capabilities import CAPABILITY_FIELDS, CAPABILITY_WRITE_FIELDS
+from trueppm_api.apps.workspace.capabilities import (
+    CAPABILITY_FIELDS,
+    CAPABILITY_WRITE_FIELDS,
+    capabilities_payload,
+    may_see_capability_actor,
+)
 from trueppm_api.apps.workspace.models import (
     AuditEvent,
     AuditEventType,
@@ -68,6 +75,7 @@ from trueppm_api.apps.workspace.permissions import (
     IsWorkspaceAdmin,
     IsWorkspaceAdminStrict,
     IsWorkspaceAuditViewer,
+    IsWorkspaceMember,
     IsWorkspaceOwner,
     _workspace_membership_role,
     request_is_workspace_owner,
@@ -86,6 +94,7 @@ from trueppm_api.apps.workspace.serializers import (
     OnboardingPatchSerializer,
     OnboardingSerializer,
     TransferOwnershipSerializer,
+    WorkspaceCapabilitiesSerializer,
     WorkspaceExportJobSerializer,
     WorkspaceInviteBulkResponseSerializer,
     WorkspaceInviteBulkSerializer,
@@ -496,6 +505,32 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
 # ---------------------------------------------------------------------------
 # #518 — Members
 # ---------------------------------------------------------------------------
+
+
+class WorkspaceCapabilitiesView(McpReadableViewMixin, APIView):
+    """GET /api/v1/workspace/capabilities/ — which workspace areas are on (ADR-1460).
+
+    The agent-readable copy of ``capabilities[]``. ``GET /workspace/`` takes only a
+    full-access token, and trueppm-mcp runs on an ``mcp:read`` token, so the MCP tool
+    ``get_workspace_capabilities`` reads this route instead. It returns the switch list
+    and no other workspace setting, so opening it to agents opens nothing else. The
+    MCP guards refuse every agent token while Agents (``mcp_enabled``) is off.
+    """
+
+    # ADR-0678: workspace-wide switches, no project rows to withhold.
+    mcp_scope = McpScope.NO_PROJECT_DATA
+
+    permission_classes = [IsAuthenticated, IsWorkspaceMember]
+
+    @extend_schema(
+        summary="List the workspace area switches",
+        responses={200: WorkspaceCapabilitiesSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        payload = capabilities_payload(
+            Workspace.load(), show_actor=may_see_capability_actor(request)
+        )
+        return Response(WorkspaceCapabilitiesSerializer({"capabilities": payload}).data)
 
 
 class WorkspaceOnboardingView(SessionOnlyWritesMixin, IdempotencyMixin, APIView):
