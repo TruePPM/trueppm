@@ -441,10 +441,16 @@ def purge_workspace() -> None:
         WorkspaceMembership.objects.all().delete()
         # Accounts survive the reset; their Rate editor grants must not (ADR-1462).
         from trueppm_api.apps.access.models import RateEditorGrant
-        from trueppm_api.apps.access.services import revoke_rate_editor_grant
+        from trueppm_api.apps.access.services import (
+            lock_projects_for_delete,
+            revoke_rate_editor_grant,
+        )
 
         for grant in RateEditorGrant.objects.select_related("user"):
             revoke_rate_editor_grant(grant.user)
+        # Lock every project before any of its children go, as hard_delete_projects
+        # does, so a concurrent writer pinning a project waits for the reset (#5257).
+        lock_projects_for_delete(Project.objects.all())
         # PROTECT memberships must precede their parents.
         ProjectMembership.objects.all().delete()
         ProgramMembership.objects.all().delete()

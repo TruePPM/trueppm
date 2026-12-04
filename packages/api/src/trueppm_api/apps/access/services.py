@@ -16,6 +16,7 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from trueppm_api.apps.access.models import (
@@ -108,6 +109,22 @@ def _purge_protecting_children(model: type[models.Model], pks: Sequence[Any]) ->
         rel.related_model._base_manager.filter(**{f"{rel.field.name}__in": pks}).delete()
 
 
+def lock_projects_for_delete(projects: QuerySet[Project]) -> None:
+    """Take ``FOR UPDATE`` on ``projects``, in pk order, before deleting them.
+
+    Must run inside the deleting transaction, before any child row is removed.
+    Django's collector deletes children first and the project row last, so without
+    this lock a writer that pins a project with ``FOR KEY SHARE`` (the per-project
+    view-state fan-out in ``profiles.services``) can slip in between: it inserts a
+    child row the collector has already passed, and the delete then either fails its
+    deferred FK check at COMMIT or deadlocks against that writer (#5257). Taken
+    first, the lock makes the writer wait for the delete, and when the delete
+    commits the writer's locked re-read no longer returns the project. The pk order
+    keeps two deleters with overlapping sets from deadlocking each other.
+    """
+    list(projects.select_for_update().order_by("pk").values_list("pk", flat=True))
+
+
 @transaction.atomic
 def hard_delete_projects(project_ids: Sequence[Any], *, broadcast: bool = False) -> int:
     """Permanently delete projects and the rows whose ``PROTECT`` FKs block them.
@@ -129,6 +146,7 @@ def hard_delete_projects(project_ids: Sequence[Any], *, broadcast: bool = False)
     if not project_ids:
         return 0
     ids = [str(pid) for pid in project_ids]
+    lock_projects_for_delete(Project.objects.filter(pk__in=ids))
     _purge_protecting_children(Project, ids)
     _, by_model = Project.objects.filter(pk__in=ids).delete()
     deleted = int(by_model.get(Project._meta.label, 0))
