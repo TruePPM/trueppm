@@ -294,6 +294,9 @@ _EXPECTED_FIELD_ORDER: dict[str, list[str]] = {
         "live_day_end_on",
         # Appended (ADR-1474, #4819) for the same reason.
         "zero_remaining",
+        # Appended (#5089), the closed-milestone link-instant hand-back pair.
+        "live_link_on",
+        "milestone_link_on",
     ],
     "TaskSensitivity": ["task_id", "index"],
     "TargetForecast": ["task_id", "percentiles", "distribution"],

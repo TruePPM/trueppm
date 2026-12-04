@@ -8596,6 +8596,11 @@ def clear_uncommitted_cpm_output(
     if any(f.name == "milestone_at_day_end" for f in task_model._meta.get_fields()):
         carries_output |= Q(milestone_at_day_end=True)
         cleared["milestone_at_day_end"] = False
+    # ``milestone_link_on`` (#5089) is the engine's link-instant hand-back; a row
+    # that carries no output must not hand back a stale one. Guarded the same way.
+    if any(f.name == "milestone_link_on" for f in task_model._meta.get_fields()):
+        carries_output |= Q(milestone_link_on__isnull=False)
+        cleared["milestone_link_on"] = None
 
     qs = task_model.objects.filter(outside_committed).filter(carries_output)
     if project_ids is not None:

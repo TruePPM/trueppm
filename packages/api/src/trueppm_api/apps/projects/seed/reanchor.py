@@ -145,6 +145,11 @@ def _shift_specs() -> tuple[DateShift, ...]:
                 "recurrence_occurrence_date",
                 "seeded_at",
                 "edited_at",
+                # CPM writes this one but also reads it back: on a closed
+                # milestone it is the engine's ``live_link_on`` input (#5089), so
+                # it must move with the recorded day it was derived from, or the
+                # recalc clamps a stale midnight instead of the milestone's own.
+                "milestone_link_on",
             ),
             _tasks,
         ),

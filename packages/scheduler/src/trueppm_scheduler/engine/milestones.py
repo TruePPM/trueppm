@@ -1184,8 +1184,28 @@ def _closed_milestone_link(
     cal_for: Callable[[str], Calendar],
     recorded: date,
     start_floor: date | None,
+    handed_back: date | None = None,
 ) -> _Instant:
-    """The instant a milestone closed at the start of ``recorded`` links from (#4690).
+    """The instant a milestone closed at the start of ``recorded`` links from (#4690, #5089).
+
+    With a hand-back (``handed_back``, the ``live_link_on`` the caller's previous
+    run returned as ``milestone_link_on``) no predecessor is read (#5089): the
+    milestone links from that midnight, clamped into the midnights that are the same
+    working-time point as the start of ``recorded`` — the recorded day and the
+    non-working run before it (:func:`_earliest_equivalent_midnight`) — so the pin
+    and the hand-back alone decide every successor, and a lag edit or a recorded
+    finish change on a completed predecessor moves none of them. Signed off on the
+    day it was shown, the hand-back is the live midnight and is kept, which is
+    #4690's guarantee. Signed off on another day it is clamped: a later sign-off
+    links from the earliest equivalent midnight, an earlier one from the start of
+    its recorded day. On the project-start day it is not clamped below, since the
+    project start only bounds where a milestone is shown (#4225,
+    :func:`_equivalent_link`). The clamp is read-time only: the forward pass returns
+    the hand-back unchanged as ``milestone_link_on``, so a clamp that a moved
+    project start forced is undone when the start moves back, and a signed-off
+    milestone's successors stay a function of its pin, the hand-back and the
+    current project start alone. Everything below is the reading without a
+    hand-back.
 
     Closing records the *day* a milestone happened, but its live link instant is a
     raw midnight that can fall before that day's start: ``A -FS+1d-> M`` with ``A``
@@ -1220,6 +1240,13 @@ def _closed_milestone_link(
     test below, so it leaves the start of the recorded day: a later actual finish
     on a predecessor never moves a successor earlier.
     """
+    if handed_back is not None:
+        lowest = (
+            handed_back
+            if start_floor is not None and recorded == start_floor
+            else _earliest_equivalent_midnight(recorded, cal)
+        )
+        return min(max(handed_back, lowest), recorded), True
     if any(not _is_complete(task_map[p]) for p in g.predecessors(node_id)):
         return recorded, True
     _, _, link = _place_milestone(

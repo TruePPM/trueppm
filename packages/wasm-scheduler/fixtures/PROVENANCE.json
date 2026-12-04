@@ -341,6 +341,11 @@
       "issue": "#4915",
       "evidence": "REGEN_EXPECTED from the Python engine, then every M/B row checked against the dates hand-computed in the input fixture's name (Mon-Fri calendar; M at the start of Thu 03-05 on rows 1-2, B Thu 03-05; at the end of it on rows 3-8, B Fri 03-06; row 9, signed off Mon 03-02 at the start of the day, M and B Mon 03-02); row 9 checked to fail on the engine just before #5017 (B Tue 03-03); the Rust engine reproduces the bytes"
     },
+    "expected/progress_closed_milestone_link_instant_handed_back.json": {
+      "provenance": "hand-verified",
+      "issue": "#5089",
+      "evidence": "REGEN_EXPECTED from the Python engine, then every M/B row checked against the dates hand-computed in the input fixture's names (Mon-Fri calendar; M closed at the start of Mon 03-09 on every row; FS+2 calendar-day lag from the handed-back midnight clamped into Sat, Sun or Mon 00:00: B Mon 03-09 from Sat, Tue 03-10 from Sun, Wed 03-11 from Mon); rows 2-3 and 5 are the lag and recorded-finish edits that moved B before #5089; the Rust engine reproduces the bytes"
+    },
     "expected/progress_closed_milestone_link_instant_exception.json": {
       "provenance": "hand-verified",
       "issue": "#5017",
@@ -1155,6 +1160,11 @@
       "provenance": "hand-verified",
       "issue": "#4915",
       "evidence": "the issue's multi-predecessor shapes (FS-1/SS+1/SS+2 milestone predecessors open or closed late; mixed work predecessors) and its FF+2/SS+2/SF+2 hand-back shape, with and without live_day_end_on; row 9 is the close-late FF-3 case the faithful-history sweep found against the engine just before #5017; expected dates derived by hand in the fixture name"
+    },
+    "progress_closed_milestone_link_instant_handed_back.json": {
+      "provenance": "hand-verified",
+      "issue": "#5089",
+      "evidence": "the #5089 repro (A Fri, FS+0/+1d into M closed Mon, M FS+2d to B) with a live_link_on hand-back, plus recorded-finish edits and out-of-window hand-backs; expected dates derived by hand in the task names"
     },
     "progress_closed_milestone_link_instant_exception.json": {
       "provenance": "hand-verified",

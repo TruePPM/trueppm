@@ -83,7 +83,7 @@ interface UseDragCpmOptions {
   /**
    * The project's `start_date`, sent to the worker at gesture start. It gates
    * the completed-no-actuals data-date cap (#4539, #5045) the way the server's
-   * `_floor_above_start` does; null/undefined skips that cap.
+   * `_data_date_floor` does (#5184); null/undefined skips that cap.
    */
   projectStart?: string | null;
 }

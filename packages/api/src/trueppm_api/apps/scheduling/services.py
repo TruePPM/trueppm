@@ -847,6 +847,20 @@ def compute_velocity_suggestions(sprint_id: str | uuid.UUID) -> int:
     return touched
 
 
+def _is_closed_milestone(t: Any) -> bool:
+    """Whether the engine reads ``live_link_on`` on ``t`` (#5089).
+
+    The engine reads the hand-back only on a zero-duration task that is complete
+    (an ``actual_finish``, or ``percent_complete`` at 100, as the engine's
+    ``_is_complete``) and has a recorded day (``actual_finish`` or ``actual_start``).
+    """
+    if not t.is_milestone:
+        return False
+    if t.actual_finish is None and t.actual_start is None:
+        return False
+    return t.actual_finish is not None or (t.percent_complete or 0) >= 100
+
+
 def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any]:
     """Convert Django ``Task`` rows into scheduler ``Task`` dataclasses.
 
@@ -942,6 +956,16 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
             live_day_end_on=(
                 t.early_finish if (t.is_milestone and t.milestone_at_day_end) else None
             ),
+            # The midnight the last run linked this milestone from (#5089), handed
+            # back so a signed-off milestone's lagged successors depend on its pin
+            # and this alone, not on edits to its completed predecessors. Passed
+            # only on a closed milestone (complete, with a recorded day), the only
+            # place either engine reads it: the engine document feeds input_hash
+            # and the Monte Carlo seed, so passing it on an open milestone would
+            # change both for every project with a milestone, with no edit, at
+            # the first recalc after the upgrade. The write-back persists it on
+            # every milestone, so the value is there on the run that signs it off.
+            live_link_on=(t.milestone_link_on if _is_closed_milestone(t) else None),
         )
         for t in db_tasks
     ]

@@ -836,8 +836,10 @@ function applyDrag(
  * the data date, it is laid back to finish on the data date (the working day
  * before it when that is not a working day), keeping its full duration. Work
  * that is complete finished by the data date. The gate is the server's
- * `_floor_above_start`: a data date that snaps to at or before the project start
- * caps nothing. Returns the capped start, or null when the cap does not apply.
+ * `_data_date_floor`: a data date on or before the project start, compared as a
+ * calendar date, caps nothing; one after it caps even when it snaps to the
+ * project start's first working day (#5184). Returns the capped start, or null
+ * when the cap does not apply.
  *
  * Only a task this preview re-places can need it — every other completed task
  * keeps the dates the server already capped. A completed milestone is left out:
@@ -854,8 +856,9 @@ function completedNoActualsCap(
   if (!task.isComplete || task.isPinned || task.instantMs !== null) return null;
   if (!statusDate || !projectStart) return null;
   const statusMs = toMs(statusDate);
-  const startBaseMs = nextWorkingDay(toMs(projectStart));
-  if (nextWorkingDay(statusMs) <= startBaseMs) return null;
+  const projectStartMs = toMs(projectStart);
+  if (statusMs <= projectStartMs) return null;
+  const startBaseMs = nextWorkingDay(projectStartMs);
   // The server lays the span out from max(project start, SNET) before capping it.
   const laidOutMs = Math.max(startMs, startBaseMs);
   if (finishFromStart(laidOutMs, task.durationDays) <= statusMs) return null;

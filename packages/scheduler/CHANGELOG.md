@@ -197,6 +197,41 @@ change between releases. Pin an exact version (e.g.
 
 ### Fixed
 
+- A signed-off milestone's lagged successors no longer move when a completed
+  predecessor's lag or recorded finish changes, for a caller that hands back the
+  link instant (#5089). New `Task.milestone_link_on` (computed: the midnight a
+  milestone's successors measure from) and `Task.live_link_on` (input: the
+  previous run's `milestone_link_on`). On a milestone closed at the start of its
+  recorded day the hand-back is used, clamped into that day and the non-working
+  run before it, and no predecessor is read; `milestone_link_on` returns the
+  hand-back unchanged, so a clamp a moved project start forced is undone when the
+  start moves back. Both fields are omitted from
+  `Task.to_dict()` when unset, so an existing document's hash is unchanged.
+  Without a hand-back the #4690 reading is unchanged. Rust/WASM engine in step.
+- **A data date after the project start floors work even on the start's own day
+  ([#5184](https://gitlab.com/trueppm/trueppm/-/issues/5184)).** The data date is now
+  compared with `Project.start_date` as a calendar date, before snapping. One after the
+  start holds every live task on or after its next working day on the task's own
+  calendar, an SF-linked task and a milestone's link instant included, and caps
+  completed work with no recorded actuals there (#4539). 0.4.0 compared after snapping,
+  so a data date that snapped to the project-start floor's own day (the days between
+  the start and the data date not being working days on that calendar) was dropped: an
+  SF-linked task could be laid out before the data date, and a completed task with no
+  actuals after it. Results can move after upgrading: SF-linked work later, completed
+  work and its successors earlier. A data date on or before the start still floors
+  nothing (#4635). `monte_carlo()` and `derive_value()` apply the same rule.
+
+- **A milestone shown at the project start no longer reads a day of free float that
+  slipping it does not have ([#5227](https://gitlab.com/trueppm/trueppm/-/issues/5227)).**
+  A milestone a lead links from before the project start is shown at the start of the
+  first working day, and slipped a working day it is at the start of the next one. When
+  a successor milestone already sat at that midnight as the end of the day before, held
+  there by another link, the slip flips the successor to the start of the next day, so
+  it moves; free float read the tie with the edge of the instant the milestone links
+  from (the end of a day) instead of the edge it is shown at, and reported one more day
+  than the forward pass gives. Both engines now read it with the shown edge, which is
+  what the reference oracle already did.
+
 - **Each task draws from its own random stream, so unrelated tasks no longer move
   each other's draws ([#5020](https://gitlab.com/trueppm/trueppm/-/issues/5020)).**
   `monte_carlo()` drew every task's durations from one seeded stream in turn, so a

@@ -107,11 +107,16 @@ a task with mixed SF and FS/SS/FF links, or a lead, the same way is **unverified
 (#4319). :func:`monte_carlo` widens its working-day index backwards to hold the same
 placements (:func:`_mc_pre_start_pad_days`).
 
-**A data date at or before the project start floors nothing, and neither does such
-an SNET outside an SF-linked task (#4635).** Each is raised to the project-start
-floor (:func:`_floor_above_start`), and where that floor does not bind — a
-milestone's link instant (#4225), a completed milestone's link, and for the data
-date an SF-linked task too — a floor raised to it is no floor at all. Leaving them
+**A data date on or before the project start floors nothing, and neither does an
+SNET at or before the project-start floor outside an SF-linked task (#4635).** The
+data date is compared with the project start as a calendar date
+(:func:`_data_date_floor`); the SNET after snapping (:func:`_floor_above_start`).
+Where the project-start floor does not bind — a milestone's link instant (#4225), a
+completed milestone's link, and for the data date an SF-linked task too — such a
+bound is no floor at all. A data date *after* the project start floors every live
+task even when it snaps to the project-start floor's own day (#5184): remaining work
+cannot be forecast into the past, so an SF-linked task is held on it and completed
+work with no actuals is capped at it. Leaving them
 verbatim made a sub-start bound pull work *earlier* than no bound: a free milestone
 measured its outgoing lags from the earlier day, and because the API passes today as
 the data date when none is set, every future-start project lost up to (start -
@@ -145,9 +150,13 @@ lag (#2534) a successor counts from it. The instant is re-read from the complete
 predecessors (:func:`_closed_milestone_link`), so a completed predecessor's change
 can move a lagged successor in the same direction as the change (a later finish or
 a longer lag later, an earlier finish or a shorter lag earlier) — an accepted
-exception to the pin; a pin-only link instant is #5089. While any predecessor is still
-open the milestone links from the start of its recorded day, as before, so closing
-it ahead of open work can still move a lagged successor (#4740). Recording an
+exception to the pin, unless the caller hands back the midnight its previous run
+linked from (``live_link_on``, #5089): then no predecessor is read, and the hand-back
+is clamped into the recorded day's equivalent midnights for its successors and returned
+unchanged as ``milestone_link_on``. Without a hand-back, while any predecessor is
+still open the milestone links from the start of its recorded day, as before, so
+closing it ahead of open work can still move a lagged successor (#4740); with a
+hand-back it keeps its live link there too. Recording an
 ``actual_start`` or a ``planned_start`` on the day a live milestone is shown, or a
 data date falling on or snapping to it, moves nothing: a floor links a milestone
 from the later of its link and the floor's earliest equivalent midnight, so a link

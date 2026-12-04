@@ -27,7 +27,6 @@ from trueppm_scheduler.engine.calendar_math import (
 )
 from trueppm_scheduler.engine.digraph import _DiGraph
 from trueppm_scheduler.engine.forward import (
-    _floor_above_start,
     _forward_pass,
 )
 from trueppm_scheduler.engine.milestones import (
@@ -379,7 +378,7 @@ def _mc_es_floors(
     other task carries its project-start offset explicitly, and an SF-linked task keeps
     just its actual start and SNET, read wherever they fall on the index — before the
     project start included, as ``schedule()`` reads them — and its data date only
-    when it falls after the start (:func:`_floor_above_start`, #4635).
+    when it falls after the start (:func:`_data_date_floor`, #4635, #5184).
     """
 
     def _snap_offset(d: date, tid: str) -> float:
@@ -397,20 +396,16 @@ def _mc_es_floors(
             _raise_mc_index_overrun()
         return 0.0 if snapped < index[0] else float(len(index) - 1)
 
-    def _above_start(d: date, tid: str) -> bool:
-        cal = cal_of[tid]
-        return _floor_above_start(d, cal, _next_working_day(project.start_date, cal)) is not None
-
     es_floor: dict[str, float] = {}
     status_date = project.status_date
     for t in task_map.values():
         if t.id in sf_linked:
-            # A data date at or before the project start is no floor here, exactly
-            # as in _calendar_floors; the SNET is kept verbatim (#4635).
+            # A data date on or before the project start is no floor here, exactly
+            # as in _calendar_floors; the SNET is kept verbatim (#4635, #5184).
             floor = 0.0
             if t.planned_start is not None:
                 floor = _snap_offset(t.planned_start, t.id)
-            if status_date is not None and not _is_complete(t) and _above_start(status_date, t.id):
+            if status_date is not None and not _is_complete(t) and status_date > project.start_date:
                 floor = max(floor, _snap_offset(status_date, t.id))
             if t.actual_start is not None and not _is_complete(t):
                 floor = max(floor, _snap_offset(t.actual_start, t.id))
@@ -533,12 +528,12 @@ def _mc_verbatim_actuals(
         offset_of = offset_of_by_cal[cal_key]
         last = float(len(wd_index_by_cal[cal_key]) - 1)
         if t.id in sf_linked:
-            # Sub-start data date left out, as in _mc_es_floors (#4635).
-            start_base = _next_working_day(project.start_date, cal)
+            # A data date on or before the start is left out, as in _mc_es_floors
+            # (#4635, #5184).
             other = 0.0
             if t.planned_start is not None:
                 other = _snapped_offset(t.planned_start, cal, offset_of, last)
-            if status_date is not None and _floor_above_start(status_date, cal, start_base):
+            if status_date is not None and status_date > project.start_date:
                 other = max(other, _snapped_offset(status_date, cal, offset_of, last))
             out[t.id] = (actual.toordinal(), _snapped_offset(actual, cal, offset_of, last), other)
             continue

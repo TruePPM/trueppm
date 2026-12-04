@@ -239,6 +239,7 @@ const OUT_OF_SCOPE: Record<string, string> = {
   // (`wasm:test` / `scheduler:snapshot-regression` assert it).
   progress_closed_milestone_edge_is_the_pin: 'adapter: does not thread actuals/status date',
   progress_closed_milestone_link_instant_exception: 'adapter: does not thread actuals/status date',
+  progress_closed_milestone_link_instant_handed_back: 'adapter: does not thread actuals/status date',
   // #4915. Several open, on-time and late predecessors behind a signed-off milestone;
   // excluded for the same reason: the fixture feeds actual_finish and live_day_end_on.
   progress_closed_milestone_several_predecessors: 'adapter: does not thread actuals/status date',

@@ -88,6 +88,14 @@ def build_scheduler_project(django_project: Project) -> SchedulerProject:
             # reads it only on a completed milestone; it is ignored on any other
             # task, and None is always safe.
             live_day_end_on=t.early_finish if t.milestone_at_day_end else None,
+            # Hand back the midnight the previous run linked the milestone from
+            # (scheduler 0.5). Pass it only on a closed milestone, the only place
+            # the engine reads it, so an open one's input_hash does not change.
+            live_link_on=(
+                t.milestone_link_on
+                if not t.duration and t.actual_finish is not None
+                else None
+            ),
         )
         for t in db_tasks
     ]
@@ -121,7 +129,7 @@ def build_scheduler_project(django_project: Project) -> SchedulerProject:
 _RESULT_FIELDS = [
     "early_start", "early_finish", "late_start", "late_finish",
     "total_float", "free_float", "is_critical",
-    "scheduled_start", "milestone_at_day_end",
+    "scheduled_start", "milestone_at_day_end", "milestone_link_on",
 ]
 
 
@@ -157,6 +165,18 @@ Three of the persisted outputs are not decoration:
   working time, so two shown days must never be diffed as a slip. Persist it with
   `early_finish`, and `build_scheduler_project()` hands it back on the next run
   through `live_day_end_on`.
+- `milestone_link_on` (scheduler 0.5) is the midnight a milestone's successors
+  measure their lags from. Persist it on every milestone, including open ones, so
+  it exists on the run that signs the milestone off, and hand it back through
+  `live_link_on` once the milestone is closed. Without it, editing a completed
+  predecessor's lag or recorded finish can move the lagged successors of a
+  signed-off milestone by up to two working days. The engine returns the
+  hand-back unchanged, so the column is stable once the milestone is closed.
+
+:::note[Ships in 0.5]
+`live_link_on` and `milestone_link_on` are added in the 0.5 scheduler. The 0.4
+scheduler has neither field and rejects neither: leave them out on 0.4.
+:::
 
 ## 2. Call the scheduler from a Celery task
 

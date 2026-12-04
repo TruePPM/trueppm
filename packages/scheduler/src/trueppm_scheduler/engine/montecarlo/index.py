@@ -31,6 +31,7 @@ from trueppm_scheduler.engine.errors import (
     InvalidScheduleInput,
 )
 from trueppm_scheduler.engine.forward import (
+    _data_date_floor,
     _floor_above_start,
     _pinned_placement,
     _sf_linked,
@@ -688,16 +689,17 @@ def _milestone_hard_floors(
     """A live milestone's hard floors — the ``hard`` half of :data:`_MilestoneFloors`.
 
     The data date and SNET snapped to the milestone's own working days — the data
-    date only when after the project-start floor, and the SNET too unless the
-    milestone is ``sf_linked`` (:func:`_floor_above_start`, :func:`_early_start_floors`,
-    #4635) — and the recorded actual start verbatim. One definition, because two
-    readers must agree on it: :func:`_mc_milestone_floors` places the link instant from these, and
+    date only when after the project start (:func:`_data_date_floor`, #4635, #5184),
+    and the SNET only when after the project-start floor unless the milestone is
+    ``sf_linked`` (:func:`_floor_above_start`, :func:`_early_start_floors`) — and the
+    recorded actual start verbatim. One definition, because two readers must agree on
+    it: :func:`_mc_milestone_floors` places the link instant from these, and
     :func:`_mc_pre_start_pad_days` bounds that instant from below with them (#4510) —
     a pad bound computed from a different set could sit above the instant it bounds.
     """
     start_base = _next_working_day(project_start, cal)
     hard: list[date] = []
-    if status_date is not None and (df := _floor_above_start(status_date, cal, start_base)):
+    if (df := _data_date_floor(status_date, project_start, cal)) is not None:
         hard.append(df)
     if task.actual_start is not None:
         hard.append(task.actual_start)

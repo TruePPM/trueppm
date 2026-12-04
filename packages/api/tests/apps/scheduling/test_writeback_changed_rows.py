@@ -63,8 +63,18 @@ def _chain(length: int) -> tuple[Project, list[Task]]:
 
 
 def test_every_write_field_is_snapshotted() -> None:
-    """A write column missing from the comparison would never be persisted on its own."""
-    assert set(sched_tasks._CPM_WRITE_FIELDS) <= set(sched_tasks._CPM_DELTA_FIELDS)
+    """A write column missing from the comparison would never be persisted on its own.
+
+    ``milestone_link_on`` (#5089) is the one exception: the engine's link-instant
+    hand-back is read by no client, so it stays out of the delta and
+    ``_apply_cpm_results`` compares it on its own (``link_only_tasks``), which
+    ``test_milestone_link_hand_back.py::test_a_link_only_change_is_written_but_not_shipped``
+    pins. Any other new write column must still be a delta field.
+    """
+    assert set(sched_tasks._CPM_WRITE_FIELDS) - {"milestone_link_on"} <= set(
+        sched_tasks._CPM_DELTA_FIELDS
+    )
+    assert "milestone_link_on" not in sched_tasks._CPM_DELTA_FIELDS
     assert "duration" in sched_tasks._CPM_DELTA_FIELDS  # summary duration (#3530)
 
 

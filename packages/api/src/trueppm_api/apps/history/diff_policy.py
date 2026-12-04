@@ -68,6 +68,7 @@ HISTORY_DIFF_ENGINE_AND_SYNC: frozenset[str] = frozenset(
         "is_critical",
         "scheduled_start",
         "milestone_at_day_end",
+        "milestone_link_on",
         "server_version",
         "sync_seq",
         "deleted_version",

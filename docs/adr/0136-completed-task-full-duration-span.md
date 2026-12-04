@@ -34,6 +34,45 @@ Accepted — refines ADR-0132 (Data-Date-Aware Forecasting) and amends ADR-0023
 > its day can count from an earlier equivalent midnight read from completed predecessors
 > (#4690), so successors can move in the same direction as the change; a pin-only link instant is #5089.
 > *Note, 2026-11-28: this originally read "later, never earlier", which was wrong. A shorter lag or an earlier finish moves them earlier. The #5089 decision is unchanged.*
+> *Amendment, 2026-12-03 (#5089): the exception is closed for a caller that hands back
+> the link instant. A new engine output, `Task.milestone_link_on` (the midnight a
+> milestone's successors measure from), is handed back on the next run as the input
+> `Task.live_link_on`, the way `milestone_at_day_end` is handed back as
+> `live_day_end_on`. On a milestone closed at the start of its recorded day the engine
+> then links from that midnight, clamped into the recorded day and the non-working run
+> before it (not clamped below on the project-start day), and reads no predecessor: a
+> lag or recorded-finish edit on completed work moves no successor, and signing off on
+> the shown day keeps the live midnight (#4690). With no hand-back the #4690 reading
+> stays, so library callers that do not persist output see no change. Chosen over an
+> engine-only rule (always the earliest equivalent midnight, or always the recorded
+> day) because each of those moves a lagged successor at sign-off on the shown day,
+> which is #4690 itself.*
+>
+> *Amendment, 2026-12-03 (#5089, review round): three refinements.* (1) **The
+> hand-back is returned unchanged.** The clamp is applied where the hand-back is read,
+> and the engine's `milestone_link_on` for a closed milestone that read one is the
+> hand-back as given. Writing the clamped value back made a clamp outlive the input
+> that forced it: on the project-start day the hand-back is not clamped below (#4225),
+> so `P0 (0d) -FF-3-> M (closed Mon 03-02, the project start) -SF+0-> B` keeps B on
+> Thu 02-26; moving the project start to Mon 02-23 clamps it up to Sat 02-28 (B Fri
+> 02-27), and with the clamped value persisted, moving the start back left B on Fri
+> 02-27 for good. Returned unchanged, the round trip restores B. Chosen over bounding
+> the project-start day below by its earliest equivalent midnight, which would move B
+> at an on-time sign-off (the #4690 regression), and over a project-start-specific
+> exception, since the pass-through covers every clamp with one rule. (2) **The API
+> passes `live_link_on` only for a closed milestone** (complete, with a recorded day),
+> the only place either engine reads it, and persists `milestone_link_on` on every
+> milestone so the value exists on the run that signs it off. The engine document
+> feeds the answer stamp's `input_hash` and the Monte Carlo seed: a project with no
+> closed milestone keeps both across the upgrade; one with a closed milestone gets
+> new ones once. A row whose only change is `milestone_link_on` is written but takes
+> no `sync_seq` and ships in no real-time delta (no client reads it), so the first
+> recalculation's fill of the column is silent. (3) **Preview and offline differ.**
+> The Rust engine reads the hand-back but does not return `milestone_link_on`, and
+> the web client's drag preview and offline recompute never pass `live_link_on`, so
+> they use the reading without a hand-back and can place a lagged successor of a
+> signed-off milestone up to two working days from the server's date until the
+> server reconciles — the preview/offline stand-in ADR-0599 permits.*
 > See the dated bullet under Decision → Rules.
 
 > **The conformance-fixture constraint below is superseded by shipped practice** (verified
@@ -151,7 +190,7 @@ Rules:
   the server reconciles. *Amendment 2026-12-01 (#5045):* the drag preview now mirrors
   the cap for a dragged completed task with no actuals, with the project start threaded
   into the preview engine for the gate; a completed milestone still previews uncapped
-  until the server reconciles (tracked in #5232). *Amendment 2026-12-02 (#5043):* a completed task with an `actual_start` but no `actual_finish` is capped the same way, keeping its recorded start: only the finish moves back to the data date (so its span is shorter than its duration, as it would be with an `actual_finish` recorded there), because laying the full duration back from the cap would move a recorded actual. An `actual_start` after the cap is left uncapped. The Python engine, the Monte Carlo pass (which reads the deterministic placement), derive and the Rust/WASM engine apply it; the drag preview needs nothing, since it never moves a task with a recorded actual. (Superseded rule, before #4343: "positioned by its
+  until the server reconciles (tracked in #5232). *Amendment 2026-12-02 (#5043):* a completed task with an `actual_start` but no `actual_finish` is capped the same way, keeping its recorded start: only the finish moves back to the data date (so its span is shorter than its duration, as it would be with an `actual_finish` recorded there), because laying the full duration back from the cap would move a recorded actual. An `actual_start` after the cap is left uncapped. The Python engine, the Monte Carlo pass (which reads the deterministic placement), derive and the Rust/WASM engine apply it; the drag preview needs nothing, since it never moves a task with a recorded actual. *Amendment 2026-12-03 (#5184):* "a data date at or before the project start caps nothing" compares the two as calendar dates. A data date after the project start caps both cases above even when it snaps to the project start's first working day on the task's calendar; comparing after snapping dropped it there, and a completed task with no actuals was laid out after the data date, slipping its successors further than an `actual_finish` on the data date would, which is the outcome this amendment's rule exists to prevent. The engines, derive and the drag preview apply the calendar-date gate. (Superseded rule, before #4343: "positioned by its
   FS/SS predecessor constraints, `planned_start`, and project start". The forward pass
   applied it while the backward pass did not, which is the defect #4343 fixed.)
 - **A completed milestone with no actuals stays an instant.** Pinning takes a

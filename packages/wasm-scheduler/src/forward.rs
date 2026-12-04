@@ -228,8 +228,9 @@ pub(crate) fn start_reading(
 ///
 /// The project-start floor (`start_floor`) only bounds where the milestone is
 /// *shown* (#4225); `floors` holds the others (data date, SNET, a recorded actual
-/// start), which bind `link` too — a data date only when after the project start, and
-/// an SNET likewise unless the milestone is SF-linked (`floor_above_start`, #4635).
+/// start), which bind `link` too — a data date only when after the project start
+/// (`data_date_floor`, #4635, #5184), and an SNET only when after the project-start
+/// floor unless the milestone is SF-linked (`floor_above_start`, #4635).
 /// Every successor carries the project-start floor
 /// itself, so a milestone held at it by that floor alone has nothing to add
 /// downstream — measuring a successor's lag from the floored instant made
@@ -401,9 +402,10 @@ type StartFloors = (NaiveDate, NaiveDate, Option<NaiveDate>);
 /// calendar address (mirroring the Python pass's `id(cal)` memo, #1824) so the
 /// snap runs once per calendar rather than once per task — a sparse calendar's
 /// snap walk is not free. The third element is the data-date floor on its own
-/// (`None` without a status date, or one at or before the project start —
-/// `floor_above_start`, #4635): what an SF-linked task, which the project start
-/// does not floor, is held at (#4218). Mirrors the Python `_calendar_floors`.
+/// (`None` without a status date, or one on or before the project start —
+/// `data_date_floor`, #4635): what an SF-linked task, which the project start
+/// does not floor, is held at (#4218), even when it snaps to the project-start
+/// floor's own day (#5184). Mirrors the Python `_calendar_floors`.
 fn start_floors_for(
     memo: &mut HashMap<*const Calendar, StartFloors>,
     node_cal: &Calendar,
@@ -414,27 +416,24 @@ fn start_floors_for(
         Entry::Occupied(e) => Ok(*e.get()),
         Entry::Vacant(e) => {
             let base = next_working_day(project_start, node_cal)?;
-            // A status date at or before project start is already covered by the
-            // project-start floor, so it is no data-date floor at all (#4635).
-            let data_floor = match status_date {
-                Some(sd) => floor_above_start(sd, node_cal, base)?,
-                None => None,
-            };
+            // A status date on or before project start is no data-date floor at
+            // all (#4635); one after it is, even on the start's own day (#5184).
+            let data_floor = data_date_floor(status_date, project_start, node_cal)?;
             let floored = data_floor.unwrap_or(base);
             Ok(*e.insert((base, floored, data_floor)))
         }
     }
 }
 
-/// `floor` (a data date or SNET) snapped to `cal`, or `None` at or before `start_base`.
+/// An SNET `floor` snapped to `cal`, or `None` at or before `start_base`.
 ///
 /// Raised to the project-start floor, a bound at or before it *is* that floor, so it
 /// is dropped: every task that takes the project-start floor already has it, and the
-/// places that leave it out must not get it back through it (#4635). The data date
-/// is dropped for every task, an SF-linked one (#4218) included; an SNET for a
-/// milestone's link instant (#4225) and a completed milestone's link, but kept
-/// verbatim on an SF-linked task, where it can only hold the task later. Compared
-/// after snapping. Mirrors the Python `_floor_above_start`.
+/// places that leave it out must not get it back through it (#4635). An SNET is
+/// dropped for a milestone's link instant (#4225) and a completed milestone's link,
+/// but kept verbatim on an SF-linked task, where it can only hold the task later.
+/// Compared after snapping. The data date does not use this test
+/// (`data_date_floor`, #5184). Mirrors the Python `_floor_above_start`.
 fn floor_above_start(
     floor: NaiveDate,
     cal: &Calendar,
@@ -442,6 +441,26 @@ fn floor_above_start(
 ) -> Result<Option<NaiveDate>, String> {
     let snapped = next_working_day(floor, cal)?;
     Ok((snapped > start_base).then_some(snapped))
+}
+
+/// The data date snapped to `cal`, or `None` when it floors nothing.
+///
+/// A data date floors live work when it falls *after* the project start, compared
+/// as calendar dates before any snapping, and then it holds every live task — an
+/// SF-linked one and a milestone's link instant included — on or after its next
+/// working day on the task's own calendar, even when that day is the project-start
+/// floor's own (#5184): remaining work cannot be forecast into the past. One on or
+/// before the project start is no floor at all (#4635), so a status date on the
+/// start is the same as none. Mirrors the Python `_data_date_floor`.
+fn data_date_floor(
+    status_date: Option<NaiveDate>,
+    project_start: NaiveDate,
+    cal: &Calendar,
+) -> Result<Option<NaiveDate>, String> {
+    match status_date {
+        Some(sd) if sd > project_start => Ok(Some(next_working_day(sd, cal)?)),
+        _ => Ok(None),
+    }
 }
 
 /// Pull ES/EF forward to satisfy the FF/SF constraints, if any bind.
@@ -521,6 +540,8 @@ pub fn forward_pass(
     let mut floors_by_cal: HashMap<*const Calendar, StartFloors> = HashMap::new();
     let mut instants: Vec<Option<Instant>> = vec![None; tasks.len()];
     let mut links: Vec<Option<Instant>> = vec![None; tasks.len()];
+    // The hand-back each closed milestone read, returned unchanged (#5089).
+    let mut handed: Vec<Option<NaiveDate>> = vec![None; tasks.len()];
 
     for &idx in topo_order {
         let i = idx.index();
@@ -535,7 +556,9 @@ pub fn forward_pass(
         // reset first so an input carrying a previous run's value cannot leak.
         tasks[i].milestone_at_day_end = false;
 
-        if let Some((es, ef)) = pinned_placement(&tasks[i], node_cal, start_base, status_date)? {
+        // Only a data date that floors live work caps completed work (#4635, #5184).
+        let cap_date = data_floor.and(status_date);
+        if let Some((es, ef)) = pinned_placement(&tasks[i], node_cal, start_base, cap_date)? {
             // A completed milestone stays an instant (#4343, #4433). With actuals
             // recorded, the sign-off pin is authoritative (ADR-0136, #5017): its
             // edge is read from the milestone alone — the end of the recorded day
@@ -560,10 +583,14 @@ pub fn forward_pass(
                         &links,
                         day,
                         start_floor,
+                        tasks[i].live_link_on,
                     )?)
                 }
                 _ => None,
             };
+            if closed_link.is_some() {
+                handed[i] = tasks[i].live_link_on;
+            }
             let t = &mut tasks[i];
             t.early_start = Some(es);
             t.early_finish = Some(ef);
@@ -690,6 +717,20 @@ pub fn forward_pass(
         task.early_finish = Some(ef);
         task.scheduled_start = Some(compute_scheduled_start(task, node_cal)?);
     }
+    // The midnight each milestone's successors measure from, for a caller to hand
+    // back as `live_link_on` once it is signed off (#5089): a link instant's date
+    // is that midnight, its flag only the edge it is shown on. A closed milestone
+    // that read a hand-back returns it as given, not clamped: the clamp is applied
+    // where it is read, so a clamp forced by an input that is later reverted (a
+    // project start moved off the recorded day and back) does not outlive it.
+    // Mirrors the Python `forward_pass`.
+    for ((t, link), hb) in tasks.iter_mut().zip(links.iter()).zip(handed.iter()) {
+        t.milestone_link_on = if t.duration_days() == 0 {
+            hb.or(link.map(|l| l.0))
+        } else {
+            None
+        };
+    }
     Ok(MilestoneInstants {
         shown: instants,
         links,
@@ -768,7 +809,9 @@ fn compute_scheduled_start(task: &Task, calendar: &Calendar) -> Result<NaiveDate
 /// work finished by the data date, so recording no actuals must never slip the
 /// schedule further than an `actual_finish` on the data date would. The SNET
 /// yields to the cap, the full duration is kept (so a long span can start before
-/// the project start), and a data date at or before the project start caps nothing.
+/// the project start). The caller passes `status_date` only when it floors live
+/// work (`data_date_floor`): one on or before the project start caps nothing
+/// (#4635), one after it caps even on the start's own day (#5184).
 /// A task with a recorded `actual_start` but no `actual_finish` is capped too,
 /// keeping its recorded start so only its finish moves back (actuals are truth).
 ///
@@ -809,7 +852,7 @@ fn pinned_placement(
         // finish cannot move before the start.
         let ef = finish_from_start(a, full_days, calendar)?;
         return Ok(Some(
-            match completed_finish_cap(ef, status_date, calendar, start_base)? {
+            match completed_finish_cap(ef, status_date, calendar)? {
                 Some(cap) if cap >= a => (a, cap),
                 _ => (a, ef),
             },
@@ -821,7 +864,7 @@ fn pinned_placement(
         None => start_base,
     };
     let ef = finish_from_start(es, full_days, calendar)?;
-    if let Some(capped) = completed_finish_cap(ef, status_date, calendar, start_base)? {
+    if let Some(capped) = completed_finish_cap(ef, status_date, calendar)? {
         return Ok(Some((
             start_from_finish(capped, full_days, calendar)?,
             capped,
@@ -834,19 +877,16 @@ fn pinned_placement(
 ///
 /// Complete work finished by the data date, so a pinned span finishing after
 /// `status_date` ends on it instead (the working day before it when the data
-/// date is not a working day). A data date at or before the project start caps
-/// nothing, as it floors nothing (`floor_above_start`, #4635). Mirrors the
+/// date is not a working day). `status_date` is the data date only when it floors
+/// live work (`data_date_floor`, #4635, #5184), `None` otherwise. Mirrors the
 /// Python `_completed_finish_cap`.
 fn completed_finish_cap(
     finish: NaiveDate,
     status_date: Option<NaiveDate>,
     calendar: &Calendar,
-    start_base: NaiveDate,
 ) -> Result<Option<NaiveDate>, String> {
     match status_date {
-        Some(sd) if finish > sd && floor_above_start(sd, calendar, start_base)?.is_some() => {
-            Ok(Some(prev_working_day(sd, calendar)?))
-        }
+        Some(sd) if finish > sd => Ok(Some(prev_working_day(sd, calendar)?)),
         _ => Ok(None),
     }
 }
@@ -888,6 +928,15 @@ fn live_milestone_edge(task: &Task, recorded: NaiveDate) -> bool {
 /// after the recorded day can only lose the earlier-midnight test, so a later
 /// actual finish never moves a successor earlier. Mirrors the Python
 /// `_closed_milestone_link`.
+///
+/// With a hand-back (`handed_back`, the task's `live_link_on`, #5089) no
+/// predecessor is read: the milestone links from that midnight, clamped into the
+/// recorded day and the non-working run before it (not below it on the
+/// project-start day, #4225), so a lag or recorded-finish edit on a completed
+/// predecessor moves none of its successors, and signing off on the shown day
+/// keeps the live midnight (#4690). The clamp is read-time only: `forward_pass`
+/// returns the hand-back unchanged as `milestone_link_on`, so a clamp a moved
+/// project start forced is undone when the start moves back.
 #[allow(clippy::too_many_arguments)]
 fn closed_milestone_link(
     idx: NodeIndex,
@@ -898,7 +947,16 @@ fn closed_milestone_link(
     links: &[Option<Instant>],
     recorded: NaiveDate,
     start_floor: Option<NaiveDate>,
+    handed_back: Option<NaiveDate>,
 ) -> Result<Instant, String> {
+    if let Some(hb) = handed_back {
+        let lowest = if start_floor == Some(recorded) {
+            hb
+        } else {
+            earliest_equivalent_midnight(recorded, cals.for_node(idx.index()))?
+        };
+        return Ok((hb.max(lowest).min(recorded), true));
+    }
     let open_work = pg
         .graph
         .edges_directed(idx, Direction::Incoming)

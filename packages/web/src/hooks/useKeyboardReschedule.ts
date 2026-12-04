@@ -85,8 +85,8 @@ export interface UseKeyboardRescheduleOptions {
   calendar?: PreviewCalendar | null;
   /**
    * The project's `start_date`. Gates the completed-no-actuals data-date cap
-   * (#4539, #5045) the way the server's `_floor_above_start` does;
-   * null/undefined skips that cap.
+   * (#4539, #5045) the way the server's `_data_date_floor` does
+   * (#5184); null/undefined skips that cap.
    */
   projectStart?: string | null;
   /**

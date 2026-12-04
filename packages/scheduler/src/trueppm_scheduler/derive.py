@@ -46,7 +46,6 @@ from trueppm_scheduler.engine import (
     _effective_duration_days,
     _finish_from_start,
     _float_late_instant,
-    _floor_above_start,
     _free_start_ref,
     _held_at_actual_start,
     _inheriting_paths,
@@ -78,6 +77,7 @@ from trueppm_scheduler.engine import (
     schedule,
 )
 from trueppm_scheduler.engine.calendar_math import _elapsed_working_days
+from trueppm_scheduler.engine.forward import _data_date_floor
 from trueppm_scheduler.models import (
     Calendar,
     Dependency,
@@ -441,11 +441,11 @@ def _completed_forward_contribs(
                 )
             )
         latest = max(c.imposed_date for c in anchors if c.imposed_date is not None)
-        # Same gate as the engine: a data date at or before the project start caps
-        # nothing (#4635).
+        # Same gate as the engine: a data date on or before the project start caps
+        # nothing (#4635); one after it caps even on the start's own day (#5184).
         capped = (
             status_date is not None
-            and _next_working_day(status_date, cal) > start_base
+            and status_date > project_start
             and _finish_from_start(latest, task.duration.days, cal) > status_date
         )
         if capped and status_date is not None:
@@ -779,8 +779,8 @@ def _forward_floor_contribs(
 
     ``include_project_start`` is false for a task with an SF link, whose
     project-start floor is ``min(project start, SF placement)`` and never binds
-    (#4218, #4220). Such a task takes no data date at or before the project start
-    either (``engine._floor_above_start``, #4635), so none is offered: a candidate the
+    (#4218, #4220). Such a task takes no data date on or before the project start
+    either (``engine._data_date_floor``, #4635, #5184), so none is offered: a candidate the
     engine never considered would read as a floor it ignored. Its SNET is offered
     wherever it falls, as the engine keeps it verbatim on an SF-linked task.
 
@@ -794,7 +794,7 @@ def _forward_floor_contribs(
     start_base = _next_working_day(project_start, cal)
 
     def offered(floor: date) -> bool:
-        return include_project_start or _floor_above_start(floor, cal, start_base) is not None
+        return include_project_start or _data_date_floor(floor, project_start, cal) is not None
 
     if include_project_start:
         contribs.append(
@@ -1498,10 +1498,6 @@ def _milestone_context(
         )
 
     own = instants.get(task.id)
-    # A link out of this milestone, or out of a milestone predecessor, is measured
-    # from its link instant: shown at the project-start floor, measured from below
-    # it (engine._place_milestone, #4225).
-    own_link = link_instants.get(task.id, own)
 
     def late_refs(succ: Task, dep_type: DependencyType, lag: timedelta) -> tuple[date, date]:
         late = late_instants.get(succ.id)
@@ -1538,7 +1534,9 @@ def _milestone_context(
         # top of the free-float instant a lagged milestone successor is measured
         # at (#4180). The two never both act on the same instant: #4180 only
         # advances one that reads as start of day, and #4183's tie bound only
-        # adjusts one that reads as end of day.
+        # adjusts one that reads as end of day. The tie is read with this
+        # milestone's shown reading, the edge it keeps as it slips from its shown
+        # instant, not its link instant's (engine._free_float_days, #5227).
         succ_cal = cal_of(succ.id)
         _, finish_ref = _milestone_refs(early)
         raw = instants.get(succ.id)
@@ -1547,7 +1545,7 @@ def _milestone_context(
             (early, raw[1]),
             dep_type,
             lag,
-            own_link if _reads_instant(task, dep_type) else None,
+            own if _reads_instant(task, dep_type) else None,
             succ_cal,
         )
         return start_ref, finish_ref

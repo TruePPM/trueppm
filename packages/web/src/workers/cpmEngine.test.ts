@@ -164,6 +164,18 @@ describe('runCpmForwardPass — completed-no-actuals data-date cap (#4539, #5045
     expect(a?.earlyStart).toBe('2025-01-20');
   });
 
+  it('caps at a data date after the project start that snaps to its first working day (#5184)', () => {
+    // Start Sat 4 Jan and data date Sun 5 Jan both snap to Mon 6 Jan, but the data
+    // date is after the start, so it caps: finish Fri 3 Jan, full 3 days back to Wed 1.
+    const a = run('2025-01-20', '2025-01-05', '2025-01-04');
+    expect(a?.earlyFinish).toBe('2025-01-03');
+    expect(a?.earlyStart).toBe('2025-01-01');
+  });
+
+  it('caps nothing when the data date is the project start itself (#4635)', () => {
+    expect(run('2025-01-20', '2025-01-06', '2025-01-06')?.earlyStart).toBe('2025-01-20');
+  });
+
   it('previews a drop before the project start at the project start, as the server lays it out', () => {
     const a = run('2024-12-30', '2025-01-15', '2025-01-06');
     expect(a?.earlyStart).toBe('2025-01-06');

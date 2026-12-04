@@ -1341,7 +1341,9 @@ load-bearing.
 
 Deliberately the same set the write-back persists, so "this row changed", "this row
 needs to be written" (#4096) and "this row needs to ship in the delta" are the same
-question. ``planned_start`` also rides
+question — with one exception, ``milestone_link_on`` (#5089): the engine's
+link-instant hand-back is persisted but read by no client, so a row whose only change
+is there is written and not shipped (:func:`_apply_cpm_results`). ``planned_start`` also rides
 in the payload but is a user-owned field the CPM write-back never touches, so it
 cannot make a row moved.
 """
@@ -1484,10 +1486,22 @@ def _apply_cpm_results(
     db_tasks: Iterable[Any],
     result_map: dict[str, Any],
     summary_durations: Mapping[str, int],
-) -> tuple[list[Any], dict[str, tuple[Any, Any, Any, Any]], list[Any], dict[str, bool], set[str]]:
+) -> tuple[
+    list[Any], dict[str, tuple[Any, Any, Any, Any]], list[Any], dict[str, bool], set[str], list[Any]
+]:
     """Write engine CPM results onto Task rows in memory.
 
-    Returns ``(tasks_to_update, old_cpm_dates, moved_tasks, old_day_end, float_only_ids)``.
+    Returns ``(tasks_to_update, old_cpm_dates, moved_tasks, old_day_end, float_only_ids,
+    link_only_tasks)``.
+
+    ``link_only_tasks`` are the rows whose only change is ``milestone_link_on``
+    (#5089), the engine's link-instant hand-back. They must be written, or a stale
+    hand-back would let a completed predecessor's edit move a signed-off milestone's
+    successors, but they ship in no delta and take no ``sync_seq``: the column is on
+    no serializer and in no sync payload, so a client has nothing to learn from
+    them. Kept out of ``moved_tasks`` for that reason; this also keeps the one-time
+    fill of the column on every milestone, at the first recalc after the upgrade,
+    from bumping every milestone's ``sync_seq`` and broadcasting it.
 
     ``float_only_ids`` is the subset of ``moved_tasks`` (by ``str(id)``) whose change is
     confined to :data:`_CPM_FLOAT_FIELDS` — late dates and float that re-anchored on a
@@ -1529,6 +1543,7 @@ def _apply_cpm_results(
     old_day_end: dict[str, bool] = {}
     moved_tasks: list[Any] = []
     float_only_ids: set[str] = set()
+    link_only_tasks: list[Any] = []
     for db_task in db_tasks:
         # One `str(UUID)` for the row, reused by all three lookups below. Same
         # rationale as the `attrgetter` snapshot above: this loop runs once per task
@@ -1565,6 +1580,14 @@ def _apply_cpm_results(
         # #4079: which edge of its shown day a milestone sits on; always False for
         # work and for a summary's synthetic row.
         db_task.milestone_at_day_end = bool(getattr(sched, "milestone_at_day_end", False))
+        # #5089: the midnight a milestone links from, handed back next recalc as
+        # ``live_link_on``. It can change while no bar or float does (a floor
+        # holding the milestone on its shown day), so it is compared on its own
+        # below: a stale hand-back would let a completed predecessor's edit move a
+        # signed-off milestone's successors. Not a delta field (see the return
+        # value's ``link_only_tasks``).
+        old_link_on = db_task.milestone_link_on
+        db_task.milestone_link_on = getattr(sched, "milestone_link_on", None)
         # Belt-and-suspenders: milestones are single-point gates. Even if the
         # boundary normalisation is bypassed, a milestone's finish must equal its
         # start so client-facing rows never render a date range.
@@ -1599,7 +1622,16 @@ def _apply_cpm_results(
             # Slice only on the moved path, so the unmoved majority pays nothing.
             if after[:_N_BAR_FIELDS] == before[:_N_BAR_FIELDS]:
                 float_only_ids.add(task_key)
-    return tasks_to_update, old_cpm_dates, moved_tasks, old_day_end, float_only_ids
+        elif db_task.milestone_link_on != old_link_on:
+            link_only_tasks.append(db_task)
+    return (
+        tasks_to_update,
+        old_cpm_dates,
+        moved_tasks,
+        old_day_end,
+        float_only_ids,
+        link_only_tasks,
+    )
 
 
 _CPM_WRITE_FIELDS: tuple[str, ...] = (
@@ -1612,6 +1644,7 @@ _CPM_WRITE_FIELDS: tuple[str, ...] = (
     "is_critical",
     "scheduled_start",
     "milestone_at_day_end",
+    "milestone_link_on",
 )
 """Columns the CPM write-back persists on every row it writes, both passes.
 
@@ -1690,16 +1723,23 @@ def _bulk_write_cpm_results(
     summary_durations: Mapping[str, int],
     moved_tasks: list[Any],
     float_only_ids: set[str] | None = None,
+    link_only_tasks: Sequence[Any] = (),
 ) -> None:
     """Persist ``_apply_cpm_results``' in-memory mutations, without clobbering user input.
 
     Only ``moved_tasks`` — the rows where a column in :data:`_CPM_DELTA_FIELDS`
-    (every column written here, plus summary ``duration``) differs from what the pass
-    loaded — are written (#4096). Rewriting every scheduled row held N row locks and
-    left N dead tuples for an edit that changed none of them, and every other writer
-    in the project queued behind the write-back. A new persisted CPM column must
-    be added to :data:`_CPM_DELTA_FIELDS` as well, or a change to it alone is never
-    written; ``test_every_write_field_is_snapshotted`` holds the two together.
+    (every column written here except ``milestone_link_on``, plus summary
+    ``duration``) differs from what the pass loaded — and ``link_only_tasks`` — the
+    rows whose only change is ``milestone_link_on`` (#5089) — are written (#4096).
+    Rewriting every scheduled row held N row locks and left N dead tuples for an edit
+    that changed none of them, and every other writer in the project queued behind
+    the write-back. A new persisted CPM column must be added to
+    :data:`_CPM_DELTA_FIELDS` as well, or a change to it alone is never written —
+    unless, like ``milestone_link_on``, it is compared on its own in
+    :func:`_apply_cpm_results` because no client reads it;
+    ``test_every_write_field_is_snapshotted`` holds the two together and names that
+    one exception. ``link_only_tasks`` take part in step 1 only: they ship in no
+    delta and are re-read for none.
 
     Must be called inside the write-back's ``transaction.atomic()``, and before the
     ``task_dates_updated`` delta is built from ``moved_tasks``. Three steps:
@@ -1724,7 +1764,7 @@ def _bulk_write_cpm_results(
        as *full* delta rows are re-read (:func:`_plan_cpm_delta`): a truncated project
        ships none, and a split delta's float-only rows carry no user-owned field.
     """
-    _bulk_update_in_batches(task_model.objects, moved_tasks, _CPM_WRITE_FIELDS)
+    _bulk_update_in_batches(task_model.objects, [*moved_tasks, *link_only_tasks], _CPM_WRITE_FIELDS)
 
     candidates = [t for t in moved_tasks if str(t.id) in summary_durations]
     written_summary_ids: set[str] = set()
@@ -2144,9 +2184,14 @@ def _run_schedule(
     # each task's dates before the overwrite so the shift-events helper can tell
     # which tasks actually moved (ADR-0207); moved_tasks is that same moved subset
     # as a list, and is what the ADR-0091 delta broadcast ships (#2573).
-    tasks_to_update, old_cpm_dates, moved_tasks, old_day_end, float_only_ids = _apply_cpm_results(
-        db_tasks, result_map, summary_durations
-    )
+    (
+        tasks_to_update,
+        old_cpm_dates,
+        moved_tasks,
+        old_day_end,
+        float_only_ids,
+        link_only_tasks,
+    ) = _apply_cpm_results(db_tasks, result_map, summary_durations)
 
     # ADR-0752 §7: the suppression only makes sense once there is a prior
     # schedule to have moved *from*. A project's very first-ever CPM pass
@@ -2230,7 +2275,9 @@ def _run_schedule(
 
     with transaction.atomic():
         # Leaf `duration` is excluded on purpose (#4371): see _CPM_WRITE_FIELDS.
-        _bulk_write_cpm_results(Task, summary_durations, moved_tasks, float_only_ids)
+        _bulk_write_cpm_results(
+            Task, summary_durations, moved_tasks, float_only_ids, link_only_tasks
+        )
         # ADR-1477 §4/§6: stamp open changeset entries and tell downstream
         # assignees, in this write transaction. Every run, even one that re-dated
         # nothing. No new task, no new dispatch.
@@ -3000,6 +3047,8 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
     moved_tasks: list[Task] = []
     # Of those, the ones whose only change is late dates / float (#2598).
     float_only_ids: set[str] = set()
+    # Rows whose only change is the link-instant hand-back: written, not shipped (#5089).
+    link_only_tasks: list[Task] = []
     # Driving-link flags across every member project (#2095), persisted alongside
     # the task write-back below. Empty when the program has no schedulable result.
     program_db_deps: list[Dependency] = []
@@ -3024,9 +3073,14 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
         # incremental subgraph writes are a later optimization). Shared helper with
         # _run_schedule, so field assignment — milestone single-point normalisation
         # and summary working-day duration included — can never drift.
-        tasks_to_update, old_cpm_dates, moved_tasks, old_day_end, float_only_ids = (
-            _apply_cpm_results(graph.db_task_by_id.values(), result_map, summary_durations)
-        )
+        (
+            tasks_to_update,
+            old_cpm_dates,
+            moved_tasks,
+            old_day_end,
+            float_only_ids,
+            link_only_tasks,
+        ) = _apply_cpm_results(graph.db_task_by_id.values(), result_map, summary_durations)
 
         # Driving-link flags across the program (#2095), same shared helper as the
         # single-project path; summary-level edges stay non-driving.
@@ -3092,7 +3146,9 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
         # Same split as the single-project pass: leaf `duration` is never
         # written back, so a concurrent edit anywhere in the program survives
         # (#4371). See _CPM_WRITE_FIELDS.
-        _bulk_write_cpm_results(Task, summary_durations, moved_tasks, float_only_ids)
+        _bulk_write_cpm_results(
+            Task, summary_durations, moved_tasks, float_only_ids, link_only_tasks
+        )
         # ADR-1477 §4/§6, as in the single-project pass: every member, every run.
         stamp_finish_after(
             member_ids,

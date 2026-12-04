@@ -315,6 +315,9 @@ _HISTORY_EXCLUDED_TASK = [
     "scheduled_start",
     # milestone_at_day_end (#4079) is CPM output for the same reason.
     "milestone_at_day_end",
+    # milestone_link_on (#5089) is CPM output too: the engine's link-instant
+    # hand-back, never a user edit.
+    "milestone_link_on",
     # Seed provenance (ADR-0786 §6). edited_at is excluded for a hard reason, not
     # to save space: it changes on *every* human write by construction, so tracking
     # it would name it in every ADR-0217 field-level merge header and make it a
@@ -4283,6 +4286,23 @@ class Task(VersionedModel):
             "CPM output: True when a zero-duration milestone sits at the END of its "
             "early_start day (it follows work), False when it sits at the start of "
             "that day or the task is not a milestone. Read-only engine output."
+        ),
+    )
+    # The midnight a zero-duration milestone's successors measure from (#5089),
+    # persisted so the next recalc hands it back as the engine's ``live_link_on``.
+    # Once the milestone is signed off at the start of its recorded day that
+    # hand-back alone picks the midnight a calendar-day lag out of it counts from;
+    # without it the engine re-reads it from the completed predecessors, and an
+    # edit to one of them moved the milestone's lagged successors. Null on work and
+    # on a row never scheduled; written by the CPM write-back only, and not on the
+    # serializer: it is an engine hand-back, not a date anyone reads.
+    milestone_link_on = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "CPM output: for a milestone, the date of the midnight its successors' "
+            "links measure from, handed back to the engine on the next recalc. "
+            "Read-only engine output."
         ),
     )
 

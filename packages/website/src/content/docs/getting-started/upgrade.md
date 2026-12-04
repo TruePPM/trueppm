@@ -138,6 +138,34 @@ holds a project or program, so your Admins will not be routed into it. An empty
 install will see setup on its next Admin sign-in. See
 [First-run setup on an upgraded install](/administration/workspace-settings/#first-run-setup-on-an-upgraded-install).
 
+### Schedules: some dates move once after the upgrade
+
+:::note[Ships in 0.5]
+This describes scheduling changes in 0.5. On 0.4 none of these dates move.
+:::
+
+The first recalculation after the upgrade can move a few dates, with no edit, in
+projects that use a status date or signed-off milestones:
+
+- **SF-linked work can move later.** A status date after the project start now
+  holds work that is not finished on or after the status date even when the
+  status date and the project start fall on the same working day on the task's
+  calendar ([#5184](https://gitlab.com/trueppm/trueppm/-/issues/5184)). Before,
+  a start-to-finish linked task could be laid out before the status date.
+- **Completed work recorded without actual dates, and its successors, can move
+  earlier.** In the same situation such work is now laid out to finish by the
+  status date, as it already was on any other day, so its successors no longer
+  slip past it.
+- **Signed-off milestones keep their lagged successors put.** Each milestone now
+  stores the midnight its successors measure their lags from, and a signed-off
+  milestone hands it back to the scheduler
+  ([#5089](https://gitlab.com/trueppm/trueppm/-/issues/5089)), so editing a
+  completed predecessor no longer moves them. The first recalculation of each
+  project writes the new value on every milestone (it is not sent to clients).
+  For a project with a signed-off milestone, the answer stamp's `input_hash` and
+  the Monte Carlo seed change once, so P50/P80/P95 can shift slightly on the
+  next run.
+
 ### Helm: the Ingress body ceiling is now tight by default
 
 :::note[Ships in 0.5]
