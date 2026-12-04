@@ -22,6 +22,10 @@ activate/cancel and ``close_sprint`` paths; they do not drive that code. A futur
 Task ``post_save`` receiver that UPDATEs the target Sprint row would reintroduce the
 close deadlock while these tests stay green. The project soft-delete cascade locks the
 project's sprints before it draws its cursor, so it runs in the same order (#4959).
+
+One race does drive real code: the cancel action against a task write that holds the
+project and then takes FOR KEY SHARE on the sprint, the deadlock the nightly fuzz hit
+before the sprint-state lockers moved to FOR NO KEY UPDATE (#5257).
 """
 
 from __future__ import annotations
@@ -292,11 +296,12 @@ def test_negative_control_carryover_item_first_order_deadlocks(
 
 
 def _cancel_holder(target: Sprint) -> Callable[[Callable[[], None]], str]:
-    """The cancel action's lock sequence: sprint row, then its save's cursor draw."""
+    """The cancel action's lock sequence: sprint row (FOR NO KEY UPDATE, #5257), then
+    its save's cursor draw."""
 
     def holder(gate: Callable[[], None]) -> str:
         with transaction.atomic():
-            sprint = Sprint.objects.select_for_update().get(pk=target.pk)
+            sprint = Sprint.objects.select_for_update(no_key=True, of=("self",)).get(pk=target.pk)
             gate()
             sprint.state = SprintState.CANCELLED
             sprint.save(update_fields=["state"])
@@ -335,15 +340,80 @@ def test_negative_control_carryover_project_before_sprint_deadlocks(
     assert _deadlocked(results), f"expected a Postgres deadlock, got {results}"
 
 
-def _close_carry_holder(
-    active: Sprint, carried: Task, target: Sprint
+def _task_write_into_sprint_holder(
+    task: Task, target: Sprint
 ) -> Callable[[Callable[[], None]], str]:
-    """close_sprint's sequence: active sprint row, its save's cursor, then move a task
-    into ``carry_over_to`` (whose foreign key takes FOR KEY SHARE on the target)."""
+    """A task write: its cursor draw locks the project, then its sprint FK takes FOR KEY
+    SHARE on ``target``. The first half of the ABBA pair the nightly fuzz hit (#5257)."""
 
     def holder(gate: Callable[[], None]) -> str:
         with transaction.atomic():
-            sprint = Sprint.objects.select_for_update().get(pk=active.pk)
+            row = Task.objects.get(pk=task.pk)
+            row.save()
+            gate()
+            row.sprint_id = target.pk
+            row.save()
+        return "ok"
+
+    return holder
+
+
+@pytest.mark.django_db(transaction=True)
+def test_real_cancel_does_not_deadlock_with_a_task_write_into_its_sprint(
+    scenario: tuple[Project, Sprint, Task, RetroActionItem, Any],
+) -> None:
+    """Drives the real cancel action, not a model of it (#5257).
+
+    The task write holds the project; cancel locks the sprint and blocks on the
+    project at its cursor draw; the task write then takes FOR KEY SHARE on the
+    sprint. Under the old FOR UPDATE that wait closed the cycle.
+    """
+    project = scenario[0]
+    target = _planned(project)
+    task = Task.objects.create(project=project, name="W", duration=1)
+    owner = User.objects.create_user(username="lock5257-owner", password="pw")
+    ProjectMembership.objects.create(project=project, user=owner, role=Role.OWNER)
+
+    def cancel() -> int:
+        client = APIClient()
+        client.force_authenticate(user=owner)
+        return client.post(f"/api/v1/sprints/{target.pk}/cancel/", {}, format="json").status_code
+
+    results = _hold_and_contend(_task_write_into_sprint_holder(task, target), cancel)
+    assert results["contender_blocked"] is True
+    assert results["holder"] == "ok", results
+    assert results["contender"] == 200, results
+
+
+@pytest.mark.django_db(transaction=True)
+def test_negative_control_for_update_cancel_deadlocks_with_a_task_write(
+    scenario: tuple[Project, Sprint, Task, RetroActionItem, Any],
+) -> None:
+    project = scenario[0]
+    target = _planned(project)
+    task = Task.objects.create(project=project, name="W", duration=1)
+
+    def old_cancel() -> str:
+        with transaction.atomic():
+            sprint = Sprint.objects.select_for_update().get(pk=target.pk)
+            sprint.state = SprintState.CANCELLED
+            sprint.save(update_fields=["state"])
+        return "ok"
+
+    results = _hold_and_contend(_task_write_into_sprint_holder(task, target), old_cancel)
+    assert _deadlocked(results), f"expected a Postgres deadlock, got {results}"
+
+
+def _close_carry_holder(
+    active: Sprint, carried: Task, target: Sprint
+) -> Callable[[Callable[[], None]], str]:
+    """close_sprint's sequence: active sprint row (FOR NO KEY UPDATE, #5257), its
+    save's cursor, then move a task into ``carry_over_to`` (whose foreign key takes
+    FOR KEY SHARE on the target)."""
+
+    def holder(gate: Callable[[], None]) -> str:
+        with transaction.atomic():
+            sprint = Sprint.objects.select_for_update(no_key=True, of=("self",)).get(pk=active.pk)
             sprint.save()
             gate()
             moved = Task.objects.get(pk=carried.pk)
