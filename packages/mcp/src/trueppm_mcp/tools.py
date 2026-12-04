@@ -652,7 +652,9 @@ async def _get_monte_carlo_forecast(client: TruePPMClient, project_id: str) -> d
     return result
 
 
-async def _get_project_cost(client: TruePPMClient, project_id: str) -> dict[str, Any]:
+async def _get_project_cost(
+    client: TruePPMClient, project_id: str, explain: bool = False
+) -> dict[str, Any]:
     """The project's cost summary, or a structured ``cost_restricted`` result.
 
     The endpoint is project Admin+ only (ADR-1324 section 4): a Member or Viewer is
@@ -674,7 +676,9 @@ async def _get_project_cost(client: TruePPMClient, project_id: str) -> dict[str,
     survive.
     """
     try:
-        data = await client.get(f"projects/{project_id}/cost/")
+        data = await client.get(
+            f"projects/{project_id}/cost/", params={"explain": "1"} if explain else None
+        )
     except ApiError as exc:
         if exc.status_code != HTTPStatus.FORBIDDEN:
             raise
@@ -1186,7 +1190,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         return await _get_monte_carlo_forecast(client, project_id)
 
     @server.tool()
-    async def get_project_cost(project_id: str) -> dict[str, Any]:
+    async def get_project_cost(project_id: str, explain: bool = False) -> dict[str, Any]:
         """A project's cost: budget, actual cost, earned value, variance, CPI/EAC/ETC/VAC/TCPI.
 
         Read-only; recomputed server-side on every call. Amounts are decimal strings
@@ -1194,7 +1198,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         (a one-sentence meaning for every number); do not recompute them.
 
         Check ``cost_computable`` before quoting a total: when false, one or more
-        people in scope have no hourly rate, ``actual`` covers only the priced part,
+        people in scope have no hourly rate, the labor figures cover only the priced part,
         and each KPI reports ``available: false`` with a ``reason`` (``no_budget``,
         ``missing_rates``, ``no_planned_duration``, or for the forecasts
         ``no_actual_cost``, ``no_earned_value``, ``budget_exhausted``) instead of a value.
@@ -1206,6 +1210,13 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``missing_rate_count`` and ``missing_rate_resources`` say who is unrated.
         ``lines`` holds one row per person (hours, rate, cost).
 
+        ``actual`` is labor only, so ``lines`` add up to it. Quote ``actual_cost`` as
+        the project's actual cost: it is ``actual`` plus ``expenses_to_date``, and is
+        what every earned-value figure (CPI, EAC and the rest) uses.
+        ``expenses_to_date`` is non-labor spend dated on or before today;
+        ``expenses_at_completion`` also counts future dates. Pass ``explain=true`` for
+        ``expense_occurrences``, the dated amounts behind both totals.
+
         Cost is visible to project Admins and Owners only. Any other caller gets
         ``{"cost_restricted": true, "reason": ...}`` with no figures. That is a normal
         answer, not a failure: report that cost is restricted for the caller's role
@@ -1215,9 +1226,10 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Args:
             project_id: The project's UUID.
+            explain: Also return ``expense_occurrences``. Defaults to false.
         """
         _require_uuid("project_id", project_id)
-        return await _get_project_cost(client, project_id)
+        return await _get_project_cost(client, project_id, explain)
 
     @server.tool()
     async def whatif(

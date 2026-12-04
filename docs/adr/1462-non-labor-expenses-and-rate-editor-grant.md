@@ -4,16 +4,19 @@
 
 Accepted (2026-12-03)
 
-> **Implementation status (2026-12-03):** implemented for the API in #4905 and #4849.
+> **Implementation status (2026-12-03):** the API part of #4905 and #4849 is implemented; both issues stay open.
 > - `Expense` (`projects.0195`), with `projects/expenses.py` computing occurrences and
 >   `projects/expense_views.py` serving `/projects/{id}/expenses/`. Writes live in the
 >   viewset (`perform_create` / soft-delete `perform_destroy`), not a separate
 >   `cost_services.py`. The cost summary gains `expenses_to_date`,
 >   `expenses_at_completion`, `actual_cost` (labor `actual` + expenses to date, the AC
 >   every EVM figure uses) and, with `?explain=1`, `expense_occurrences`. `actual` stays
->   labor only, so the rate re-cost preview a Rate editor sees carries no expense amount.
+>   labor only.
 > - `RateEditorGrant` (`access.0023`) at `/grants/rate-editor/`, audited as
->   `rate_editor_granted` / `rate_editor_revoked` (`workspace.0036`). Capacity pools
+>   `rate_editor_granted` / `rate_editor_revoked` (`workspace.0036`). The rate preview
+>   and save return the per-project `projects` rows to a workspace admin only; a Rate
+>   editor gets the resource's `total_hours` and `total_delta`, with no project name or
+>   whole-project total (§5). Capacity pools
 >   (ADR-1461) do not exist yet, so every grant is `scope_all`; the `pools` M2M lands
 >   with ADR-1461.
 > - Not yet built: `expense.*` and grant webhook events, refused-token `AgentAction`

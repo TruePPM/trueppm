@@ -48654,7 +48654,7 @@
         "/api/v1/resources/{id}/rate/": {
             "post": {
                 "operationId": "v1_resources_rate_create",
-                "description": "Preview (``dry_run: true``, the default) or save a resource's rate (ADR-1324 §5).\n\nOne endpoint for both so the preview a workspace admin approves is the re-cost\nthe save produces — same function, the proposed rate passed as an override.\nChanging a rate re-costs every past time entry for the resource: there is one\ncurrent rate, with no history. Saving writes a ``resource_rate_changed`` audit\nrow. Workspace ADMIN+, human session only.",
+                "description": "Preview (``dry_run: true``, the default) or save a resource's rate (ADR-1324 §5).\n\nOne endpoint for both so the preview a workspace admin approves is the re-cost\nthe save produces — same function, the proposed rate passed as an override.\nChanging a rate re-costs every past time entry for the resource: there is one\ncurrent rate, with no history. Saving writes a ``resource_rate_changed`` audit\nrow. Workspace ADMIN+ or a Rate editor, human session only. Only a workspace\nadmin gets the per-project ``projects`` rows.",
                 "summary": "Preview or set a resource's hourly cost rate",
                 "parameters": [
                     {
@@ -90390,7 +90390,7 @@
             },
             "ResourceRateResponse": {
                 "type": "object",
-                "description": "Response for ``POST /resources/{id}/rate/`` — identical for preview and save.\n\nChanging a rate re-costs every past time entry for the resource (one current rate,\nno history), so ``projects`` lists each project whose actual cost moves. The\npreview's numbers equal the save's by construction (ADR-1324 §5).",
+                "description": "Response for ``POST /resources/{id}/rate/`` — identical for preview and save.\n\nChanging a rate re-costs every past time entry for the resource (one current rate,\nno history). For a workspace admin, ``projects`` lists each project the re-cost\ncovers; the field is absent for a Rate editor, who gets only the resource's\n``total_hours`` and ``total_delta`` (ADR-1462 §5). The preview's numbers equal the\nsave's by construction (ADR-1324 §5).",
                 "properties": {
                     "resource_id": {
                         "type": "string",
@@ -90429,7 +90429,7 @@
                         "items": {
                             "$ref": "#/components/schemas/ResourceRateProject"
                         },
-                        "readOnly": true
+                        "description": "Per-project re-cost. Present for workspace Admins and Owners only."
                     },
                     "total_hours": {
                         "type": "string",
@@ -90450,7 +90450,6 @@
                     "cost_rate_before",
                     "currency",
                     "dry_run",
-                    "projects",
                     "resource_id",
                     "total_delta",
                     "total_hours"

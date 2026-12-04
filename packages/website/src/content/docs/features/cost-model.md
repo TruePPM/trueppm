@@ -154,7 +154,7 @@ Workspace admins set rates with `POST /api/v1/resources/{id}/rate/`, with a body
 - with `dry_run: true` (the default), it returns what every affected project's actual cost **would** become, without saving anything;
 - with `dry_run: false`, it saves the rate and returns the same shape, recomputed from the saved data.
 
-The preview and the save use the same computation, so the numbers you approve are the numbers you get. Each affected project shows its hours, actual cost before and after, the change, and whether its cost is computable before and after. Set `cost_rate` to `null` to clear a rate.
+The preview and the save use the same computation, so the numbers you approve are the numbers you get. Both return the resource's `total_hours` and `total_delta`. A workspace admin also gets a `projects` list, where each affected project shows its name, hours, actual cost before and after, the change, and whether its cost is computable before and after. A [Rate editor](#rate-editors) gets no `projects` list. Set `cost_rate` to `null` to clear a rate.
 
 Saving records a **Resource rate changed** entry in the workspace audit log, with the old and new rate. Saving the rate a resource already has records nothing.
 
@@ -166,11 +166,10 @@ A workspace admin can let someone set rates without making them a workspace admi
 
 - `POST /api/v1/grants/rate-editor/` with `{"user": <user id>}` gives the grant. `GET` lists grants, and `DELETE /api/v1/grants/rate-editor/{id}/` takes one away.
 - Only a workspace admin, from a signed-in session, can give or take away the grant. Each change records **Rate editor granted** or **Rate editor revoked** in the workspace audit log.
-- A Rate editor can preview and save rates with `POST /api/v1/resources/{id}/rate/`, exactly as a workspace admin does, and sees `cost_rate` in the resource catalog. Their rate changes are recorded under their name.
+- A Rate editor can preview and save rates with `POST /api/v1/resources/{id}/rate/` and sees `cost_rate` in the resource catalog. Their rate changes are recorded under their name.
+- A Rate editor's preview and save return the old and new rate, `total_hours` (this resource's logged hours across projects) and `total_delta` (the change in the cost of those hours). They have no `projects` list, so they name no project and give no project's labor cost. If the resource has logged time on one project only, the totals are that resource's figures on that project.
 - The grant gives nothing else: no budgets, no expenses, no project cost breakdown, and no project admin rights. It also does not work through an API token or the MCP server.
 - In this release a grant covers every resource in the workspace. Limiting a grant to some resources comes with capacity pools.
-
-The preview shows each affected project's labor cost before and after, so a Rate editor can see those totals for the projects their rate change touches.
 
 ## Expenses
 
@@ -191,13 +190,11 @@ Each date an expense is spent is computed when cost is read and never stored, so
 - `expenses_to_date`: everything spent on or before today. This is part of actual cost.
 - `expenses_at_completion`: everything, including future dates.
 
-Monte Carlo cost forecasts treat expenses to date as a fixed amount; they do not simulate them.
-
 Project Managers and Owners manage expenses at `/api/v1/projects/{id}/expenses/` (`GET`, `POST`) and `/api/v1/projects/{id}/expenses/{expense_id}/` (`GET`, `PATCH`, `DELETE`). Deleting an expense stops it counting; it is not shown again. Writing an expense needs a signed-in session: an API or agent token cannot. Members and Viewers can list expenses but get no `amount` or `note`.
 
 ## Reading cost from an MCP client
 
-An assistant connected through the [MCP server](/features/mcp-server/) reads the same breakdown with the read-only `get_project_cost` tool. It returns the payload described above, including `definitions`, `cost_computable`, `missing_rate_count` and the expense totals.
+An assistant connected through the [MCP server](/features/mcp-server/) reads the same breakdown with the read-only `get_project_cost` tool. It returns the payload described above, including `definitions`, `cost_computable`, `missing_rate_count`, `actual_cost` and the expense totals. Pass `explain` to also get `expense_occurrences`.
 
 Below Project Manager the tool answers `cost_restricted` with a reason and no figure; it never returns a budget, rate or cost value, and it is not an error.
 

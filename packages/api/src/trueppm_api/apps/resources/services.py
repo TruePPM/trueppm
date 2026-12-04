@@ -509,6 +509,7 @@ def set_resource_rate(
     *,
     actor: Any,
     dry_run: bool,
+    include_projects: bool,
 ) -> dict[str, Any]:
     """Preview or apply a resource's hourly rate; return the re-cost (ADR-1324 §5).
 
@@ -519,6 +520,10 @@ def set_resource_rate(
     saves, writes the audit row, and recomputes "after" from the database. Both
     return the same shape. Changing a rate re-costs every past entry — there is one
     current rate and no history (enterprise#45 owns rate cards).
+
+    ``include_projects`` has no default on purpose: the per-project rows name each
+    project and its whole labor cost, so only a workspace admin may get them. A Rate
+    editor gets this resource's totals and no ``projects`` key (ADR-1462 §5).
 
     No broadcast: the rate is not board state, and every cost read recomputes on GET.
     An unchanged rate saves nothing and writes no audit row.
@@ -578,14 +583,16 @@ def set_resource_rate(
                 "cost_computable_after": a.cost_computable,
             }
         )
-    return {
+    result: dict[str, Any] = {
         "resource_id": str(resource.pk),
         "currency": Workspace.load().currency,
         "cost_rate_before": before_rate,
         "cost_rate_after": rate,
         "dry_run": dry_run,
         "as_of": timezone.now(),
-        "projects": projects,
         "total_hours": money(Decimal(total_minutes) / 60),
         "total_delta": total_delta,
     }
+    if include_projects:
+        result["projects"] = projects
+    return result

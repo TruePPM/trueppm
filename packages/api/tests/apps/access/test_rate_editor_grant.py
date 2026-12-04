@@ -155,3 +155,67 @@ def test_workspace_admin_token_cannot_manage_grants(world: dict[str, Any]) -> No
     resp = c.post("/api/v1/grants/rate-editor/", {"user": world["other"].pk}, format="json")
     assert resp.status_code in (401, 403)
     assert not RateEditorGrant.objects.filter(user=world["other"]).exists()
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_rate_response_gives_a_grantee_no_project_identity_or_total(
+    world: dict[str, Any], dry_run: bool
+) -> None:
+    """ADR-1462 §5: the grantee is on no project, so the re-cost must name none."""
+    p, r = world["p"], world["r"]
+    h.log(h.task(p, "Build"), world["member"], 120)
+
+    grantee = _rate(h.client(world["grantee"]), r, "150.00", dry_run=dry_run)
+    assert grantee.status_code == 200, grantee.json()
+    body = grantee.json()
+    assert set(body) == {
+        "resource_id",
+        "currency",
+        "cost_rate_before",
+        "cost_rate_after",
+        "dry_run",
+        "as_of",
+        "total_hours",
+        "total_delta",
+    }
+    assert body["total_hours"] == "2.00"
+    assert body["total_delta"] == "53.10"
+    for leaked in (p.name, str(p.pk), "actual_before", "actual_after"):
+        assert leaked not in str(body), leaked
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_rate_response_keeps_the_per_project_rows_for_a_workspace_admin(
+    world: dict[str, Any], dry_run: bool
+) -> None:
+    p, r = world["p"], world["r"]
+    h.log(h.task(p, "Build"), world["member"], 120)
+
+    resp = _rate(h.client(world["wsadmin"]), r, "150.00", dry_run=dry_run)
+    assert resp.status_code == 200, resp.json()
+    [row] = resp.json()["projects"]
+    assert row["project_id"] == str(p.pk)
+    assert row["name"] == p.name
+    assert row["actual_before"] == "246.90"
+    assert row["actual_after"] == "300.00"
+
+
+def test_roster_resource_detail_carries_no_rate_for_a_non_grantee(world: dict[str, Any]) -> None:
+    url = f"/api/v1/project-resources/?project={world['p'].pk}"
+
+    def details(who: str) -> list[dict[str, Any]]:
+        resp = h.client(world[who]).get(url)
+        assert resp.status_code == 200, who
+        data = resp.json()
+        rows = data["results"] if isinstance(data, dict) else data
+        return [row["resource_detail"] for row in rows]
+
+    for who in ("padmin", "powner", "member", "viewer"):
+        found = details(who)
+        assert len(found) == 1, who
+        assert "cost_rate" not in found[0], who
+        assert RATE not in str(found), who
+    assert details("other") == []
+    # Positive control: the same nested field does carry the rate for a grantee.
+    h.member(world["p"], world["grantee"], Role.MEMBER)
+    assert details("grantee")[0]["cost_rate"] == RATE

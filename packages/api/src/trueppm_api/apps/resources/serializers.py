@@ -607,8 +607,10 @@ class ResourceRateResponseSerializer(serializers.Serializer[dict[str, Any]]):
     """Response for ``POST /resources/{id}/rate/`` — identical for preview and save.
 
     Changing a rate re-costs every past time entry for the resource (one current rate,
-    no history), so ``projects`` lists each project whose actual cost moves. The
-    preview's numbers equal the save's by construction (ADR-1324 §5).
+    no history). For a workspace admin, ``projects`` lists each project the re-cost
+    covers; the field is absent for a Rate editor, who gets only the resource's
+    ``total_hours`` and ``total_delta`` (ADR-1462 §5). The preview's numbers equal the
+    save's by construction (ADR-1324 §5).
     """
 
     resource_id = serializers.UUIDField(read_only=True)
@@ -621,6 +623,12 @@ class ResourceRateResponseSerializer(serializers.Serializer[dict[str, Any]]):
     )
     dry_run = serializers.BooleanField(read_only=True)
     as_of = serializers.DateTimeField(read_only=True)
-    projects = ResourceRateProjectSerializer(many=True, read_only=True)
+    # Not ``read_only``: that would publish it as required, and it is omitted for a
+    # caller who is not a workspace admin.
+    projects = ResourceRateProjectSerializer(
+        many=True,
+        required=False,
+        help_text="Per-project re-cost. Present for workspace Admins and Owners only.",
+    )
     total_hours = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     total_delta = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
