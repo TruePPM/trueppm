@@ -516,7 +516,7 @@ def test_cost_endpoint_forecasts_and_provenance(scenario: dict[str, Any]) -> Non
     assert "not the cost performance index" in d["definitions"]["budget_utilization"]
     prov = d["provenance"]
     assert prov["computed_by"].endswith("project_cost_facts")
-    assert prov["contract_version"] == "1"
+    assert prov["contract_version"] == "2"
     assert prov["as_of"] == d["as_of"]
     assert (
         prov["inputs"]["percent_complete_source"] == "duration_weighted_leaf_task_percent_complete"
@@ -524,6 +524,9 @@ def test_cost_endpoint_forecasts_and_provenance(scenario: dict[str, Any]) -> Non
     assert prov["inputs"]["rate_source"] == "current_resource_rate"
     assert prov["inputs"]["eac_method"] == "typical_variance"
     assert set(prov["figures"]) == {
+        "actual_cost",
+        "expenses_to_date",
+        "expenses_at_completion",
         "earned_value",
         "cost_variance",
         "budget_utilization",

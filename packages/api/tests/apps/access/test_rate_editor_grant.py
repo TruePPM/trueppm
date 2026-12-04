@@ -16,9 +16,16 @@ from rest_framework.test import APIClient
 from tests.apps.projects import cost_helpers as h
 from trueppm_api.apps.access.models import RateEditorGrant, Role
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
-from trueppm_api.apps.projects.models import SCOPE_MCP_READ, ApiToken
+from trueppm_api.apps.projects.models import SCOPE_API_FULL, SCOPE_MCP_READ, ApiToken
 from trueppm_api.apps.resources.models import ProjectResource
-from trueppm_api.apps.workspace.models import AuditEvent, AuditEventType
+from trueppm_api.apps.workspace.models import (
+    AuditEvent,
+    AuditEventType,
+    MemberStatus,
+    Workspace,
+    WorkspaceMembership,
+)
+from trueppm_api.apps.workspace.services import purge_workspace
 
 pytestmark = pytest.mark.django_db
 
@@ -58,12 +65,12 @@ def _rate(c: APIClient, r: Any, rate: str, *, dry_run: bool) -> Any:
     )
 
 
-def _bearer(u: Any) -> APIClient:
+def _bearer(u: Any, scope: str = SCOPE_MCP_READ) -> APIClient:
     raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
     ApiToken.objects.create(
         owner=u,
         name="mcp",
-        scopes=[SCOPE_MCP_READ],
+        scopes=[scope],
         token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
         token_hash=sha256_hex(raw),
         created_by=u,
@@ -95,11 +102,17 @@ def test_nobody_else_below_workspace_admin_can_set_a_rate(world: dict[str, Any])
 
 
 def test_grantee_token_cannot_set_or_read_a_rate(world: dict[str, Any]) -> None:
-    c = _bearer(world["grantee"])
+    # Full scope, so the catalog read succeeds: an mcp:read token is refused with 401
+    # there, which would prove nothing about the field.
+    c = _bearer(world["grantee"], SCOPE_API_FULL)
     assert _rate(c, world["r"], "1.00", dry_run=False).status_code in (401, 403)
     resp = c.get(f"/api/v1/resources/{world['r'].pk}/")
-    if resp.status_code == 200:
-        assert "cost_rate" not in resp.json()
+    assert resp.status_code == 200, resp.content
+    assert "cost_rate" not in resp.json()
+    listed = c.get("/api/v1/resources/")
+    assert listed.status_code == 200, listed.content
+    rows = listed.json()["results"]
+    assert rows and all("cost_rate" not in row for row in rows)
     world["r"].refresh_from_db()
     assert world["r"].cost_rate == Decimal(RATE)
 
@@ -219,3 +232,63 @@ def test_roster_resource_detail_carries_no_rate_for_a_non_grantee(world: dict[st
     # Positive control: the same nested field does carry the rate for a grantee.
     h.member(world["p"], world["grantee"], Role.MEMBER)
     assert details("grantee")[0]["cost_rate"] == RATE
+
+
+def _revoked_rows(user: Any) -> list[AuditEvent]:
+    return [
+        e
+        for e in AuditEvent.objects.filter(event_type=AuditEventType.RATE_EDITOR_REVOKED)
+        if e.metadata["user_id"] == user.pk
+    ]
+
+
+def _assert_grant_gone_after_reactivation(world: dict[str, Any], actor: Any) -> None:
+    grantee = world["grantee"]
+    admin = h.client(world["wsadmin"])
+    url = f"/api/v1/workspace/members/{grantee.pk}/"
+    assert admin.patch(url, {"status": "active"}, format="json").status_code == 200
+    grantee = type(grantee).objects.get(pk=grantee.pk)
+    assert grantee.is_active
+    body = h.client(grantee).get(f"/api/v1/resources/{world['r'].pk}/")
+    assert body.status_code == 200
+    assert "cost_rate" not in body.json()
+    [event] = _revoked_rows(grantee)
+    assert event.actor_id == (actor.pk if actor is not None else None)
+
+
+@pytest.mark.parametrize("how", ["patch", "delete"])
+def test_offboarding_a_member_revokes_the_grant_for_good(world: dict[str, Any], how: str) -> None:
+    admin = h.client(world["wsadmin"])
+    url = f"/api/v1/workspace/members/{world['grantee'].pk}/"
+    if how == "patch":
+        assert admin.patch(url, {"status": "deactivated"}, format="json").status_code == 200
+    else:
+        assert admin.delete(url).status_code == 204
+    assert not RateEditorGrant.objects.filter(user=world["grantee"]).exists()
+    _assert_grant_gone_after_reactivation(world, world["wsadmin"])
+
+
+def test_deactivating_the_account_directly_revokes_the_grant(world: dict[str, Any]) -> None:
+    grantee = world["grantee"]
+    grantee.is_active = False
+    grantee.save(update_fields=["is_active"])
+    assert not RateEditorGrant.objects.filter(user=grantee).exists()
+    _assert_grant_gone_after_reactivation(world, None)
+
+
+def test_workspace_reset_revokes_every_grant(world: dict[str, Any]) -> None:
+    purge_workspace()
+    assert not RateEditorGrant.objects.exists()
+
+
+def test_a_guest_cannot_be_given_the_grant(world: dict[str, Any]) -> None:
+    guest = h.user("guest")
+    WorkspaceMembership.objects.create(
+        workspace=Workspace.load(), user=guest, status=MemberStatus.GUEST
+    )
+    resp = h.client(world["wsadmin"]).post(
+        "/api/v1/grants/rate-editor/", {"user": guest.pk}, format="json"
+    )
+    assert resp.status_code == 400, resp.content
+    assert "guest" in str(resp.json()["user"]).lower()
+    assert not RateEditorGrant.objects.filter(user=guest).exists()

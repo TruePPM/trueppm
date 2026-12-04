@@ -23,6 +23,7 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from trueppm_api.apps.access.models import RateEditorGrant
 from trueppm_api.apps.access.permissions import IsNotTokenAuthenticated
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.workspace.models import MemberStatus, WorkspaceMembership
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict
 
 
@@ -45,6 +46,11 @@ class RateEditorGrantSerializer(serializers.ModelSerializer[RateEditorGrant]):
             raise serializers.ValidationError("This user already holds the Rate editor grant.")
         if not user.is_active:
             raise serializers.ValidationError("This user is deactivated.")
+        # Guest is a membership status, not a role tier.
+        if WorkspaceMembership.objects.filter(
+            user=user, status=MemberStatus.GUEST, is_deleted=False
+        ).exists():
+            raise serializers.ValidationError("A guest cannot hold the Rate editor grant.")
         return user
 
 

@@ -73,7 +73,7 @@ REASON_BUDGET_EXHAUSTED = "budget_exhausted"  # AC >= BAC: TCPI's denominator is
 COST_COMPUTED_BY = "trueppm_api.apps.projects.cost.project_cost_facts"
 # Still "1" under ADR-1447: the cost summary has not shipped in a release, so no figure
 # was ever quoted under the unweighted basis. Bump it on the first change after it ships.
-COST_CONTRACT_VERSION = "1"
+COST_CONTRACT_VERSION = "2"
 
 #: One-sentence derivation per published cost field, served on the cost summary so an
 #: agent (or a PM) can say *why* a number is what it is rather than restate it.
@@ -91,8 +91,7 @@ COST_DEFINITIONS: dict[str, str] = {
     "expenses_to_date": (
         "Non-labor spend so far: the sum of every expense occurrence dated today or "
         "earlier. A recurring expense counts once per week, month or quarter from its "
-        "start. Monte Carlo cost forecasts treat this as a fixed amount and do not "
-        "simulate it."
+        "start."
     ),
     "expenses_at_completion": (
         "Non-labor spend in total: every expense occurrence, past and future, "
@@ -728,10 +727,16 @@ def cost_provenance(cost: ProjectCost) -> dict[str, Any]:
                 "current duration (ADR-1447). Phases, subtasks and zero-duration tasks "
                 "are excluded; no baseline is used, so re-estimating a task re-weights it."
             ),
+            "expense_source": ("computed occurrences, Workspace.currency, soft-deleted excluded"),
             "eac_method": "typical_variance",
             "eac_formula": "budget / cpi",
         },
         "figures": {
+            # Always returned, never withheld, so always "computed". Unpriced labor
+            # leaves actual_cost partial; cost_computable says so.
+            "actual_cost": status(None),
+            "expenses_to_date": status(None),
+            "expenses_at_completion": status(None),
             "earned_value": status(cost.earned_value_reason()),
             "cost_variance": status(reason),
             "budget_utilization": status(util_reason),

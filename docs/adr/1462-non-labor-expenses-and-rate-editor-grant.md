@@ -16,7 +16,8 @@ Accepted (2026-12-03)
 >   `rate_editor_granted` / `rate_editor_revoked` (`workspace.0036`). The rate preview
 >   and save return the per-project `projects` rows to a workspace admin only; a Rate
 >   editor gets the resource's `total_hours` and `total_delta`, with no project name or
->   whole-project total (§5). Capacity pools
+>   whole-project total (§5). Adding expenses changed what AC means, so the cost
+>   `provenance.contract_version` is `2` (superseding ADR-1447's "stays 1"). Capacity pools
 >   (ADR-1461) do not exist yet, so every grant is `scope_all`; the `pools` M2M lands
 >   with ADR-1461.
 > - Not yet built: `expense.*` and grant webhook events, refused-token `AgentAction`
@@ -56,6 +57,8 @@ Pass 4 (canvas section 3) shows expenses beside labor, and a grant in Roles & gr
 4. **`RateEditorGrant`** (app `access`, core layer) holds `user`, `scope_all` or `pools` (M2M `CapacityPool`, ADR-1461), `granted_by` and `granted_at`.
    - It is a **grant, not a role**, so the five-role matrix is unchanged.
    - Grant writes require `IsWorkspaceAdminStrict` and write an `AuditEvent`.
+   - **Revoke on off-boarding.** Deactivating or removing a workspace member, deactivating the account by any other `User.save()` path, or resetting the workspace deletes the grant and writes `rate_editor_revoked` in the same transaction (`access.services.revoke_rate_editor_grant`). Reactivation does not restore it.
+   - **No guests.** Granting a workspace Guest is refused with `400`.
 5. **The grant widens ADR-1324's rate gate, and widens nothing else.** A grantee reads and writes `cost_rate` only for resources in their pools, through the **same** `POST /resources/{id}/rate/` endpoint, with the same preview-then-save, the same `IsNotTokenAuthenticated`, and the same audit event. Agent tokens still can't write rates.
    - The grantee does **not** gain budget, expense or project-admin visibility.
    - Every other rate path stays as it is: serializer omission, WS broadcast, exports, MCP and errors.

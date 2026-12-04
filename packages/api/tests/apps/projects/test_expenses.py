@@ -135,6 +135,13 @@ def test_cost_summary_carries_expense_fields_and_explain(world: dict[str, Any]) 
     assert body["actual_cost"] == "140.00"
     assert "expense_occurrences" not in body
     assert "expenses_to_date" in body["definitions"]
+    prov = body["provenance"]
+    assert prov["contract_version"] == "2"
+    assert prov["inputs"]["expense_source"] == (
+        "computed occurrences, Workspace.currency, soft-deleted excluded"
+    )
+    for figure in ("actual_cost", "expenses_to_date", "expenses_at_completion"):
+        assert prov["figures"][figure] == {"status": "computed"}, figure
     explained = c.get(f"/api/v1/projects/{p.pk}/cost/?explain=1").json()
     assert explained["expense_occurrences"] == [
         {"expense_id": str(e.pk), "date": "2020-02-02", "amount": "40.00"}

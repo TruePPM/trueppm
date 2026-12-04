@@ -197,8 +197,9 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
     missing_skills = MissingSkillSerializer(many=True, required=False, read_only=True)
     # Hourly cost rate in the workspace currency (ADR-1324, #754). Read-only here: the
     # one write path is ``POST /resources/{id}/rate/``, whose dry-run preview and save
-    # share one computation. A salary proxy — present only for a workspace ADMIN+
-    # caller (to_representation); there is deliberately no ``is_me`` carve-out.
+    # share one computation. A salary proxy — present only for a workspace ADMIN+ or
+    # Rate editor caller (to_representation); there is deliberately no ``is_me``
+    # carve-out.
     cost_rate = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -207,7 +208,8 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         required=False,
         help_text=(
             "Hourly cost in the workspace currency, or null when unrated. Present only "
-            "for workspace Admins; set it with POST /resources/{id}/rate/."
+            "for workspace Admins and Rate editors (ADR-1462); set it with "
+            "POST /resources/{id}/rate/."
         ),
     )
 

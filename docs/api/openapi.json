@@ -90213,7 +90213,7 @@
                         "pattern": "^-?\\d{0,10}(?:\\.\\d{0,2})?$",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Hourly cost in the workspace currency, or null when unrated. Present only for workspace Admins; set it with POST /resources/{id}/rate/."
+                        "description": "Hourly cost in the workspace currency, or null when unrated. Present only for workspace Admins and Rate editors (ADR-1462); set it with POST /resources/{id}/rate/."
                     },
                     "skills": {
                         "type": "array",
