@@ -622,8 +622,9 @@ nul-bytes-check: ## Fail if a tracked text=set file contains a literal NUL byte 
 ci-script-continuations-check: ## Run the lint:ci-script-continuations check (in the lint:repo-static CI job) locally (#5258)
 	@# A `&&`/`||` line after a complete line, once YAML has folded the scalar, is a
 	@# shell syntax error that glab ci lint does not see (web:schedule-bench).
-	@python3 scripts/check-ci-script-continuations.py --self-test >/dev/null
-	@python3 scripts/check-ci-script-continuations.py
+	@# Needs PyYAML: the api venv has it, the CI job installs py3-yaml.
+	@PY=$$([ -x packages/api/.venv/bin/python ] && echo packages/api/.venv/bin/python || echo python3); \
+	  $$PY scripts/check-ci-script-continuations.py --self-test >/dev/null && $$PY scripts/check-ci-script-continuations.py
 
 ci-api-tag-check: ## Fail if CI_API_TAG / CI_SCHEDULER_TAG no longer match their image inputs (#3275, #4791)
 	@# A fixed image tag whose contents change is invisible to every runner that
