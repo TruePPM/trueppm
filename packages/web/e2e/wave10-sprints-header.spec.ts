@@ -46,6 +46,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'C0FF',
   short_id_display: 'SP-C0FF',
+  qualified_id: 'SP-C0FF',
   name: 'Telemetry & FAT prep',
   goal: 'Close out telemetry firmware channel sweep and prep FAT review.',
   start_date: '2026-04-01',
@@ -74,6 +75,7 @@ const CLOSED_SPRINT = {
   ...ACTIVE_SPRINT,
   id: 'sp-closed',
   short_id_display: 'SP-A1B2',
+  qualified_id: 'SP-A1B2',
   name: 'Mainboard bringup',
   start_date: '2026-03-01',
   finish_date: '2026-03-14',
@@ -85,6 +87,7 @@ const PLANNED_SPRINT = {
   ...ACTIVE_SPRINT,
   id: 'sp-planned',
   short_id_display: 'SP-D33D',
+  qualified_id: 'SP-D33D',
   name: 'Pilot deployment',
   start_date: '2026-04-15',
   finish_date: '2026-04-28',
@@ -134,26 +137,46 @@ async function setupCommon(page: import('@playwright/test').Page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        task_count: 0, health_band: 'on_track', monte_carlo_p80: null,
-        at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-        last_saved: null, recalculated_at: null,
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     }),
   );
   await page.route('**/api/v1/edition/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ edition: 'community' }),
+    }),
   );
   await page.route('**/api/v1/auth/me/', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' }),
+      body: JSON.stringify({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
     }),
   );
   // Trailing ** so the glob also matches useCurrentUserRole's
   // /members/?self=true query (drives the SCHEDULER+ inline-edit gate).
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'mem-1', role: 300 }]) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 'mem-1', role: 300 }]),
+    }),
   );
   // Sprints view fires queries for burndown / capacity / velocity / backlog.
   // Stub them all with empty payloads so this spec stays focused on the header.
@@ -170,8 +193,16 @@ async function setupCommon(page: import('@playwright/test').Page) {
       contentType: 'application/json',
       body: JSON.stringify({
         members: [],
-        totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 },
-        working_days: 0, hours_per_day: 8,
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
+        working_days: 0,
+        hours_per_day: 8,
       }),
     }),
   );
@@ -180,9 +211,13 @@ async function setupCommon(page: import('@playwright/test').Page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-        forecast_range_low: null, forecast_range_high: null,
-        rolling_avg_tasks: null, rolling_stdev_tasks: null,
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
       }),
     }),
   );
@@ -279,7 +314,9 @@ async function setupCommon(page: import('@playwright/test').Page) {
 }
 
 test.describe('Wave 10 — Sprints view header', () => {
-  test('renders the active sprint header, goal card, milestone card, and timeline', async ({ page }) => {
+  test('renders the active sprint header, goal card, milestone card, and timeline', async ({
+    page,
+  }) => {
     await setupCommon(page);
     await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (route) =>
       route.fulfill({

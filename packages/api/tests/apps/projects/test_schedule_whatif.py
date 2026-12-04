@@ -43,6 +43,7 @@ from trueppm_api.apps.projects.models import (
     Sprint,
     SprintState,
     Task,
+    format_qualified_task_ref,
 )
 from trueppm_api.apps.projects.schedule_whatif import cache_version as whatif_cache_version
 from trueppm_api.apps.projects.utilization import aggregate_utilization_weekly
@@ -585,6 +586,7 @@ class TestCommitClassification:
         assert body["verdict"]["constraints_added"] == [
             {
                 "task_id": str(task.pk),
+                "qualified_id": format_qualified_task_ref(task),
                 "type": "start_no_earlier_than",
                 "date": (MONDAY + timedelta(days=1)).isoformat(),
                 "previous_date": None,
@@ -634,6 +636,7 @@ class TestCommitClassification:
         assert verdict["review_reasons"] == ["commitment_slip"]
         slip = verdict["sprint_commitment"]["slips"][0]
         assert slip["task_id"] == str(task.pk)
+        assert slip["qualified_id"] == format_qualified_task_ref(task)
         assert slip["sprint_finish"] == (MONDAY + timedelta(days=4)).isoformat()
         assert slip["proposed_finish"] == NEXT_MONDAY.isoformat()
         assert verdict["sprint_commitment"]["accept_authority"] is True
@@ -665,6 +668,14 @@ class TestCommitClassification:
         assert set(recompute["recompute"]["critical_path"]["leaves"]) == {str(a.pk), str(b.pk)}
         assert recompute["recompute"]["finish"]["delta_working_days"] > 0
         assert str(side.pk) in recompute["recompute"]["moved_task_ids"]
+        result = recompute["recompute"]
+        assert result["critical_path"]["joins_qualified_ids"] == [format_qualified_task_ref(side)]
+        assert set(result["critical_path"]["leaves_qualified_ids"]) == {
+            format_qualified_task_ref(a),
+            format_qualified_task_ref(b),
+        }
+        assert len(result["moved_task_qualified_ids"]) == len(result["moved_task_ids"])
+        assert all(result["moved_task_qualified_ids"])
 
     @override_settings(WHATIF_RECOMPUTE_MAX_TASKS=1)
     def test_recompute_ceiling(self, client: APIClient, viewer: Any, cal: Calendar) -> None:

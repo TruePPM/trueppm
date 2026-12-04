@@ -1658,6 +1658,7 @@ def incoming_carryover(sprint: Any) -> dict[str, Any]:
         Sprint,
         SprintState,
         TaskStatus,
+        format_qualified_ref,
         format_short_id_display,
     )
 
@@ -1679,6 +1680,9 @@ def incoming_carryover(sprint: Any) -> dict[str, Any]:
         .select_related("task")
         .order_by("task_short_id")
     )
+    # The prior sprint and every outcome row share this sprint's project, so one
+    # key prefixes them all (a snapshot row has no live task to read it from).
+    code = sprint.project.code
     tasks: list[dict[str, Any]] = []
     for o in outcomes:
         live = o.task if (o.task is not None and not o.task.is_deleted) else None
@@ -1690,6 +1694,9 @@ def incoming_carryover(sprint: Any) -> dict[str, Any]:
                 # directly (`t.short_id` in IncomingCarryoverCard) — the same
                 # leak #2430 fixed on board cards, never applied here.
                 "short_id_display": format_short_id_display(o.task_short_id, "T"),
+                "qualified_id": format_qualified_ref(
+                    code, format_short_id_display(o.task_short_id, "T")
+                ),
                 "name": o.task_title,
                 "story_points": o.story_points,
                 "pulled_in_to_current": bool(live is not None and live.sprint_id == sprint.pk),
@@ -1701,6 +1708,9 @@ def incoming_carryover(sprint: Any) -> dict[str, Any]:
             # #2671: was a naive f"SP-{prior.short_id}" that never decoded the
             # hex object_sequence — the same bug the Sprint serializer had.
             "short_id_display": format_short_id_display(prior.short_id, "SP"),
+            "qualified_id": format_qualified_ref(
+                code, format_short_id_display(prior.short_id, "SP")
+            ),
             "name": prior.name,
             "start_date": prior.start_date.isoformat(),
             "finish_date": prior.finish_date.isoformat(),

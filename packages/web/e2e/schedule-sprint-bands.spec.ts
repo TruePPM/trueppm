@@ -112,6 +112,7 @@ const SPRINTS = [
     server_version: 1,
     short_id: 'SP01',
     short_id_display: 'SP-01',
+    qualified_id: 'SP-01',
     name: 'Sprint 4',
     goal: 'Land the control loop',
     notes: '',
@@ -151,7 +152,12 @@ test.describe('Sprint windows on the schedule canvas (#2738)', () => {
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ count: SPRINTS.length, next: null, previous: null, results: SPRINTS }),
+        body: JSON.stringify({
+          count: SPRINTS.length,
+          next: null,
+          previous: null,
+          results: SPRINTS,
+        }),
       }),
     );
     // Was a bare 1280, where #3076's fit ladder now collapses the zoom stepper
@@ -262,9 +268,7 @@ test.describe('Sprint windows on the schedule canvas (#2738)', () => {
     await page.getByRole('button', { name: /^Display/ }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Sprint windows' }).click();
     await page.keyboard.press('Escape');
-    await expect
-      .poll(async () => (await header.boundingBox())?.height)
-      .toBe(46);
+    await expect.poll(async () => (await header.boundingBox())?.height).toBe(46);
   });
 
   test('the hidden-window choice survives a reload', async ({ page }) => {
@@ -313,6 +317,7 @@ test.describe('An empty sprint window is announced, without a new tab stop (#306
     id: 'e2e-sprint-0000-0000-0000-000000003060',
     short_id: 'SP02',
     short_id_display: 'SP-02',
+    qualified_id: 'SP-02',
     name: 'Sprint 5',
     goal: '',
     start_date: '2026-05-04',

@@ -37,6 +37,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'C0FF',
   short_id_display: 'SP-C0FF',
+  qualified_id: 'SP-C0FF',
   name: 'Telemetry & FAT prep',
   goal: 'Close out telemetry firmware sweep.',
   notes: '',

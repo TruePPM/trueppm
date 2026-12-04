@@ -9,13 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import { Button } from '@/components/Button';
-import {
-  CalendarIcon,
-  GanttIcon,
-  PlusIcon,
-  SearchIcon,
-  WarningIcon,
-} from '@/components/Icons';
+import { CalendarIcon, GanttIcon, PlusIcon, SearchIcon, WarningIcon } from '@/components/Icons';
 import {
   isSprintAlreadyBound,
   useMilestoneCandidates,
@@ -163,8 +157,7 @@ export function PromoteMilestoneDialog({
 
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const busy = promote.isPending || unbind.isPending;
-  const canSubmit =
-    !busy && !offline && (mode === 'create' || selectedId != null);
+  const canSubmit = !busy && !offline && (mode === 'create' || selectedId != null);
 
   const filteredCandidates = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -401,7 +394,7 @@ function DialogHeader({
         <p className="text-xs text-neutral-text-secondary leading-relaxed">
           {showConflictCopy
             ? `A ${itl.lower} commitment advances one milestone at a time. Rebinding is recorded in the ${itl.lower} history.`
-            : `Link ${sprint.short_id_display}'s commitment to a schedule milestone so its velocity reforecasts the CPM finish — no copy-paste between tools.`}
+            : `Link ${sprint.qualified_id}'s commitment to a schedule milestone so its velocity reforecasts the CPM finish — no copy-paste between tools.`}
         </p>
       </div>
       <div className="flex items-center gap-1 shrink-0">
@@ -425,7 +418,9 @@ function DialogHeader({
             hover:text-neutral-text-primary
             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
         >
-          <span aria-hidden="true" className="text-lg leading-none">×</span>
+          <span aria-hidden="true" className="text-lg leading-none">
+            ×
+          </span>
         </button>
       </div>
     </div>
@@ -508,8 +503,8 @@ function DialogBody({
             className="flex items-center gap-2 rounded-card bg-semantic-at-risk-bg px-3 py-2 text-xs text-semantic-at-risk"
           >
             <WarningIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-            Rebinding moves the reforecast off the current milestone. The old milestone
-            reverts to its CPM-only forecast.
+            Rebinding moves the reforecast off the current milestone. The old milestone reverts to
+            its CPM-only forecast.
           </p>
         )}
 
@@ -556,12 +551,7 @@ function DialogBody({
       {/* Right — live reforecast preview (variant B, ≥ lg only) */}
       {showPreview && (
         <div className="hidden lg:flex flex-col gap-3 border-l border-neutral-border bg-neutral-surface-sunken p-5">
-          <ReforecastPreviewPanel
-            preview={preview}
-            hasTarget={hasTarget}
-            mode={mode}
-            label={itl}
-          />
+          <ReforecastPreviewPanel preview={preview} hasTarget={hasTarget} mode={mode} label={itl} />
         </div>
       )}
     </div>
@@ -714,8 +704,8 @@ function CreateModeBody({
         </span>
       </label>
       <p className="text-xs text-neutral-text-secondary leading-relaxed">
-        Defaults to the {iterationLower}’s goal and finish date — edit either here, or move
-        the milestone in the Schedule view later.
+        Defaults to the {iterationLower}’s goal and finish date — edit either here, or move the
+        milestone in the Schedule view later.
       </p>
     </div>
   );
@@ -764,7 +754,10 @@ function BindModeBody({
           Schedule milestone
         </span>
         <span className="flex items-center gap-2 rounded-control border border-neutral-border bg-neutral-surface px-3 h-9 focus-within:ring-2 focus-within:ring-brand-primary focus-within:ring-offset-1">
-          <SearchIcon className="h-3.5 w-3.5 shrink-0 text-neutral-text-secondary" aria-hidden="true" />
+          <SearchIcon
+            className="h-3.5 w-3.5 shrink-0 text-neutral-text-secondary"
+            aria-hidden="true"
+          />
           <input
             type="text"
             value={search}
@@ -863,8 +856,8 @@ function ReforecastPreviewPanel({
         </p>
       ) : !preview ? (
         <p className="text-xs text-neutral-text-secondary leading-relaxed">
-          This {label.lower}’s velocity reforecasts the milestone finish as a range when the
-          {' '}{label.lower} closes. The range is recorded in the {label.lower} history.
+          This {label.lower}’s velocity reforecasts the milestone finish as a range when the{' '}
+          {label.lower} closes. The range is recorded in the {label.lower} history.
         </p>
       ) : (
         <>
@@ -881,7 +874,9 @@ function ReforecastPreviewPanel({
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-neutral-text-primary">With this {label.lower}’s pace</span>
+                  <span className="font-medium text-neutral-text-primary">
+                    With this {label.lower}’s pace
+                  </span>
                   <span
                     className={`tppm-mono font-bold ${hit ? 'text-semantic-on-track' : 'text-semantic-at-risk'}`}
                   >
@@ -903,13 +898,13 @@ function ReforecastPreviewPanel({
               <span className="tppm-mono font-medium text-neutral-text-primary">
                 {preview.teamPaceLow}–{preview.teamPaceHigh} pts
               </span>{' '}
-              per {label.lower} feeds this milestone’s forecast. Projection — the committed
-              range is set on close.
+              per {label.lower} feeds this milestone’s forecast. Projection — the committed range is
+              set on close.
             </p>
           ) : (
             <p className="text-xs text-neutral-text-secondary leading-relaxed">
-              Not enough closed {label.lowerPlural} yet for a team-pace band — the range is set
-              on close as velocity accrues.
+              Not enough closed {label.lowerPlural} yet for a team-pace band — the range is set on
+              close as velocity accrues.
             </p>
           )}
 
@@ -927,8 +922,7 @@ function ReforecastPreviewPanel({
 
 /** Signed day delta between two ISO dates, e.g. "−2d" / "+3d". */
 function deltaLabel(fromIso: string, toIso: string): string {
-  const ms =
-    new Date(toIso + 'T00:00:00Z').getTime() - new Date(fromIso + 'T00:00:00Z').getTime();
+  const ms = new Date(toIso + 'T00:00:00Z').getTime() - new Date(fromIso + 'T00:00:00Z').getTime();
   const days = Math.round(ms / 86_400_000);
   if (days === 0) return '0d';
   return days > 0 ? `+${days}d` : `${days}d`;
@@ -942,8 +936,7 @@ function PercentileBar({ preview }: { preview: ReforecastPreview }) {
   const min = Math.min(...dates);
   const max = Math.max(...dates);
   const span = Math.max(1, max - min);
-  const pct = (iso: string) =>
-    ((new Date(iso + 'T00:00:00Z').getTime() - min) / span) * 100;
+  const pct = (iso: string) => ((new Date(iso + 'T00:00:00Z').getTime() - min) / span) * 100;
 
   const p50 = pct(preview.p50);
   const p80 = pct(preview.p80);
@@ -976,10 +969,7 @@ function PercentileBar({ preview }: { preview: ReforecastPreview }) {
           style={{ left: `${p50}%`, right: `${100 - p95}%` }}
         />
         {/* P80 marker */}
-        <div
-          className={`absolute top-2 h-4 w-0.5 ${markerClass}`}
-          style={{ left: `${p80}%` }}
-        />
+        <div className={`absolute top-2 h-4 w-0.5 ${markerClass}`} style={{ left: `${p80}%` }} />
         <span
           className={`absolute -top-0.5 tppm-mono text-xs font-bold ${labelClass} -translate-x-1/2`}
           style={{ left: `${p80}%` }}
@@ -993,9 +983,15 @@ function PercentileBar({ preview }: { preview: ReforecastPreview }) {
         />
       </div>
       <div className="flex justify-between tppm-mono text-xs text-neutral-text-disabled">
-        <span>{earlyLabel} {formatShortDate(preview.p50)}</span>
-        <span>{likelyLabel} {formatShortDate(preview.p80)}</span>
-        <span>{lateLabel} {formatShortDate(preview.p95)}</span>
+        <span>
+          {earlyLabel} {formatShortDate(preview.p50)}
+        </span>
+        <span>
+          {likelyLabel} {formatShortDate(preview.p80)}
+        </span>
+        <span>
+          {lateLabel} {formatShortDate(preview.p95)}
+        </span>
       </div>
       {!simulated && (
         // Visible caption (not a title tooltip — rules 22a/121); text-xs is the
@@ -1029,12 +1025,15 @@ function ConflictBody({
     <>
       <div className="flex flex-col gap-4 p-5">
         <div className="flex items-start gap-3 rounded-card border border-semantic-at-risk/80 bg-semantic-at-risk-bg p-3">
-          <WarningIcon className="mt-0.5 h-4 w-4 shrink-0 text-semantic-at-risk" aria-hidden="true" />
+          <WarningIcon
+            className="mt-0.5 h-4 w-4 shrink-0 text-semantic-at-risk"
+            aria-hidden="true"
+          />
           <p className="text-xs leading-relaxed text-neutral-text-primary">
-            {sprint.short_id_display} is bound to{' '}
+            {sprint.qualified_id} is bound to{' '}
             <span className="font-semibold">{detail?.name ?? 'a milestone'}</span>. Rebinding moves
-            the velocity reforecast to a new target and reverts the old milestone to its
-            CPM-only forecast. The change is recorded in the {iterationLower} history.
+            the velocity reforecast to a new target and reverts the old milestone to its CPM-only
+            forecast. The change is recorded in the {iterationLower} history.
           </p>
         </div>
 

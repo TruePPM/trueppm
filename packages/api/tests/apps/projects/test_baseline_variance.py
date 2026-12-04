@@ -24,6 +24,7 @@ from trueppm_api.apps.projects.models import (
     Dependency,
     Project,
     Task,
+    format_qualified_task_ref,
 )
 
 User = get_user_model()
@@ -346,6 +347,8 @@ def test_summary_rolls_up_the_moved_tasks(
     assert summary["finish_slip_working_days_total"] == 2 + 5
     top = summary["top_slip"]
     assert top["task_name"] == "Later"
+    later = Task.objects.select_related("project").get(pk=top["task_id"])
+    assert top["task_qualified_id"] == format_qualified_task_ref(later)
     assert top["finish_delta_working_days"] == 5
     assert (top["baseline_finish"], top["current_finish"]) == (str(_d(4)), str(_d(11)))
     # The baseline finished Fri 3/6; the plan now finishes Wed 3/13: 5 working days.

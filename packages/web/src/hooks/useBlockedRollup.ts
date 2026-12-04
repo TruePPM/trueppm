@@ -14,6 +14,7 @@ import { apiClient } from '@/api/client';
 export interface BlockedRow {
   task_id: string;
   task_short_id: string;
+  task_qualified_id: string;
   title: string;
   assignee: { id: string; username: string } | null;
   /** null when no structured type was recorded (a bare "paused" flag). */
@@ -22,7 +23,7 @@ export interface BlockedRow {
   blocked_age_seconds: number | null;
   blocked_by: { id: string; username: string } | null;
   /** Soft "waiting on" link — NOT a CPM dependency. */
-  blocking_task: { id: string; short_id: string; title: string } | null;
+  blocking_task: { id: string; short_id: string; qualified_id: string; title: string } | null;
 }
 
 export interface BlockedRollup {

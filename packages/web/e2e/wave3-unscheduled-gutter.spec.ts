@@ -143,7 +143,10 @@ const FIXTURE_API_TASKS_ALL_SCHEDULED = [
   },
 ];
 
-async function setupRoutes(page: import('@playwright/test').Page, tasks: Record<string, unknown>[] = FIXTURE_API_TASKS) {
+async function setupRoutes(
+  page: import('@playwright/test').Page,
+  tasks: Record<string, unknown>[] = FIXTURE_API_TASKS,
+) {
   await page.addInitScript(() => {
     // Clear any persisted collapsed state so tests start with gutter expanded
     localStorage.removeItem('trueppm.gantt.unscheduledGutter.collapsed');
@@ -252,7 +255,10 @@ async function setupRoutes(page: import('@playwright/test').Page, tasks: Record<
   );
 }
 
-async function gotoSchedule(page: import('@playwright/test').Page, tasks: Record<string, unknown>[] = FIXTURE_API_TASKS) {
+async function gotoSchedule(
+  page: import('@playwright/test').Page,
+  tasks: Record<string, unknown>[] = FIXTURE_API_TASKS,
+) {
   await setupRoutes(page, tasks);
   // Gate on the project DETAIL read, not only on the treegrid. The treegrid
   // renders off the list-seeded cache before that read lands, so it says
@@ -292,7 +298,7 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ id: 'u1', email: 'pm@example.com'}),
+      body: JSON.stringify({ id: 'u1', email: 'pm@example.com' }),
     }),
   );
 });
@@ -329,9 +335,7 @@ test.describe('Unscheduled gutter — header (#213)', () => {
     await expect(page.getByText('(0)', { exact: true })).toHaveCount(0);
     // The caption is deleted copy — it must not return by any route, including
     // the toggle that used to disclose it.
-    await expect(
-      page.getByText('All To Do and Backlog tasks have planned dates'),
-    ).toHaveCount(0);
+    await expect(page.getByText('All To Do and Backlog tasks have planned dates')).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: /(expand|collapse) unscheduled tasks/i }),
     ).toHaveCount(0);
@@ -342,9 +346,7 @@ test.describe('Unscheduled gutter — header (#213)', () => {
    * counting, not a caption that describes them. The `Schedule N…` button
    * beside it is a DIFFERENT act (it opens the bulk-edit sheet) and both stay.
    */
-  test('the count is a control that walks the outline to an unscheduled row', async ({
-    page,
-  }) => {
+  test('the count is a control that walks the outline to an unscheduled row', async ({ page }) => {
     await gotoSchedule(page);
 
     const walk = page.getByRole('button', {
@@ -605,6 +607,7 @@ const FIXTURE_PLANNED_SPRINT = {
   server_version: 1,
   short_id: 'SP-S3',
   short_id_display: 'SP-S3',
+  qualified_id: 'SP-S3',
   name: 'Build Sprint 3',
   goal: '',
   notes: '',

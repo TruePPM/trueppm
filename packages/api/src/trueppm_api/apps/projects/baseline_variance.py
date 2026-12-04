@@ -21,7 +21,13 @@ from trueppm_api.apps.scheduling.finish_reading import (
     working_time_end_day,
 )
 
-from .models import Baseline, BaselineTask, Task
+from .models import (
+    Baseline,
+    BaselineTask,
+    Task,
+    format_qualified_ref,
+    format_short_id_display,
+)
 
 
 @dataclass(frozen=True)
@@ -108,7 +114,8 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
 
     A task is listed when the absolute start **or** finish delta is at least
     ``min_days``; ``min_days=0`` lists every task present on both sides,
-    including those with no dates to compare. Two queries, whatever the size, plus
+    including those with no dates to compare. Two queries, whatever the size (when
+    ``baseline.project`` is not loaded, one more), plus
     one when a task finishing on the baseline's last day has been deleted since.
     """
     snapshot = {
@@ -120,6 +127,7 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
     live = list(
         Task.objects.filter(project_id=baseline.project_id, is_deleted=False).only(
             "id",
+            "short_id",
             "name",
             "is_milestone",
             "milestone_at_day_end",
@@ -130,6 +138,7 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
         )
     )
     count = _memoized_count(calendar)
+    code = baseline.project.code
     summary_ids = _summary_task_ids(live)
     rows: list[dict[str, Any]] = []
     added = 0
@@ -162,6 +171,9 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
         rows.append(
             {
                 "task_id": str(task.pk),
+                "task_qualified_id": format_qualified_ref(
+                    code, format_short_id_display(task.short_id, "T")
+                ),
                 "task_name": task.name,
                 "is_milestone": task.is_milestone,
                 "baseline_start": base["start"],
@@ -222,6 +234,7 @@ def _rollup(rows: list[dict[str, Any]], summary_ids: set[str], min_days: int) ->
             if top is None:
                 top = {
                     "task_id": row["task_id"],
+                    "task_qualified_id": row["task_qualified_id"],
                     "task_name": row["task_name"],
                     "baseline_finish": row["baseline_finish"],
                     "current_finish": row["current_finish"],

@@ -40,6 +40,7 @@ function unboundSprint(): object {
     server_version: 1,
     short_id: 'C0DE',
     short_id_display: 'SP-12',
+    qualified_id: 'SP-12',
     name: 'Telemetry & FAT prep',
     goal: 'Close out telemetry firmware channel sweep and prep FAT review.',
     notes: '',
@@ -84,7 +85,11 @@ async function setupCommon(page: Page) {
     }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROJECT_DETAIL) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(PROJECT_DETAIL),
+    }),
   );
   await page.route('**/api/v1/projects/*/presence/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
@@ -94,28 +99,52 @@ async function setupCommon(page: Page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        task_count: 0, health_band: 'on_track', monte_carlo_p80: null,
-        at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-        last_saved: null, recalculated_at: null,
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     }),
   );
   await page.route('**/api/v1/edition/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ edition: 'community' }),
+    }),
   );
   await page.route('**/api/v1/auth/me/', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' }),
+      body: JSON.stringify({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
     }),
   );
   // role 300 (ADMIN) → clears the SCHEDULER gate on the promote affordance.
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'mem-1', role: 300 }]) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 'mem-1', role: 300 }]),
+    }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/burndown\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sprint: unboundSprint(), snapshots: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sprint: unboundSprint(), snapshots: [] }),
+    }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/capacity\//, (route) =>
     route.fulfill({
@@ -123,8 +152,16 @@ async function setupCommon(page: Page) {
       contentType: 'application/json',
       body: JSON.stringify({
         members: [],
-        totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 },
-        working_days: 0, hours_per_day: 8,
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
+        working_days: 0,
+        hours_per_day: 8,
       }),
     }),
   );
@@ -133,9 +170,14 @@ async function setupCommon(page: Page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-        forecast_range_low: null, forecast_range_high: null,
-        rolling_avg_tasks: null, rolling_stdev_tasks: null, team_velocity_per_day: null,
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
+        team_velocity_per_day: null,
       }),
     }),
   );
@@ -164,10 +206,18 @@ async function setupCommon(page: Page) {
     }),
   );
   await page.route(/\/api\/v1\/tasks\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route(/\/api\/v1\/dependencies\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/retro\//, (route) =>
     route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"None"}' }),
@@ -196,9 +246,18 @@ test.describe('Promote to milestone (DA-02 / ADR-0106)', () => {
       const bound = {
         ...unboundSprint(),
         target_milestone: 'task-new',
-        target_milestone_detail: { id: 'task-new', name: 'Customer Beta Gate', wbs_path: '1.3.1', finish: '2026-07-15' },
+        target_milestone_detail: {
+          id: 'task-new',
+          name: 'Customer Beta Gate',
+          wbs_path: '1.3.1',
+          finish: '2026-07-15',
+        },
       };
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(bound) });
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(bound),
+      });
     });
 
     await page.goto(BASE_URL);

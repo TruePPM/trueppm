@@ -26065,7 +26065,7 @@
                                 }
                             }
                         },
-                        "description": "What-if forecast. Keys: task_id; applied ({base_duration_days, duration_delta_days, new_duration_days}); current and whatif (each {p50, p80, p95, their *_at_day_start readings, cpm_finish (ISO-8601 or null), cpm_finish_at_day_start, critical_path ([task_id])}); critical_path_changed (bool — did the set of critical tasks change); delta_vs_current ({p50, p80, p95, cpm_finish} signed calendar-day shifts, positive = later/worse, null when a date is missing; every field is measured in working time (#4178, #4204), so a finish that only moves from the end of a Friday to the start of the next Monday is 0); runs (the iteration count actually simulated per leg — may be below MC_SIMULATION_CAP when n_simulations is omitted on a large project, #2839); seed (fixed RNG seed shared by both runs so the delta isolates the change); cpm_status_date and mc_status_date (ADR-0132/#2638, floor armed on the CPM path by ADR-0752 §4) — the resolved data dates (project.status_date, or today when unset) fed to the deterministic and Monte Carlo passes respectively, shared by both current and whatif since this view runs both in one call; this view never persists, so these are the only provenance a caller gets for how the forecast was computed."
+                        "description": "What-if forecast. Keys: task_id; applied ({base_duration_days, duration_delta_days, new_duration_days}); current and whatif (each {p50, p80, p95, their *_at_day_start readings, cpm_finish (ISO-8601 or null), cpm_finish_at_day_start, critical_path ([task_id]), critical_path_qualified_ids}); critical_path_changed (bool — did the set of critical tasks change); delta_vs_current ({p50, p80, p95, cpm_finish} signed calendar-day shifts, positive = later/worse, null when a date is missing; every field is measured in working time (#4178, #4204), so a finish that only moves from the end of a Friday to the start of the next Monday is 0); runs (the iteration count actually simulated per leg — may be below MC_SIMULATION_CAP when n_simulations is omitted on a large project, #2839); seed (fixed RNG seed shared by both runs so the delta isolates the change); cpm_status_date and mc_status_date (ADR-0132/#2638, floor armed on the CPM path by ADR-0752 §4) — the resolved data dates (project.status_date, or today when unset) fed to the deterministic and Monte Carlo passes respectively, shared by both current and whatif since this view runs both in one call; this view never persists, so these are the only provenance a caller gets for how the forecast was computed."
                     },
                     "400": {
                         "content": {
@@ -67769,6 +67769,9 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "task_qualified_id": {
+                        "type": "string"
+                    },
                     "task_name": {
                         "type": "string"
                     },
@@ -67827,7 +67830,8 @@
                     "is_milestone",
                     "start_delta_working_days",
                     "task_id",
-                    "task_name"
+                    "task_name",
+                    "task_qualified_id"
                 ]
             },
             "BaselineVarianceSummary": {
@@ -67913,6 +67917,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "title": {
                         "type": "string",
                         "readOnly": true
@@ -67969,6 +67977,7 @@
                     "blocker_type",
                     "blocking_task",
                     "task_id",
+                    "task_qualified_id",
                     "task_short_id",
                     "title"
                 ]
@@ -70559,6 +70568,16 @@
                         ],
                         "nullable": true,
                         "readOnly": true
+                    },
+                    "predecessor_qualified_id": {
+                        "type": "string",
+                        "description": "How a person cites the predecessor, project key first (``PLAT-T-10``).",
+                        "readOnly": true
+                    },
+                    "successor_qualified_id": {
+                        "type": "string",
+                        "description": "How a person cites the successor, project key first (``PLAT-T-10``).",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -70569,8 +70588,10 @@
                     "pending_acceptance",
                     "predecessor",
                     "predecessor_card",
+                    "predecessor_qualified_id",
                     "successor",
-                    "successor_card"
+                    "successor_card",
+                    "successor_qualified_id"
                 ]
             },
             "DependencyRequest": {
@@ -70784,6 +70805,11 @@
                     "task_id": {
                         "type": "string"
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "How a person cites the task, project key first (PLAT-T-10, ADR-1237); the form GET /api/v1/resolve/ accepts back as ref. The bare T-10 form when the project has no key."
+                    },
                     "name": {
                         "type": "string"
                     },
@@ -70844,6 +70870,7 @@
                     "is_critical",
                     "is_project_finish",
                     "name",
+                    "qualified_id",
                     "sprint",
                     "status",
                     "task_id",
@@ -72916,6 +72943,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "name": {
                         "type": "string",
                         "readOnly": true
@@ -72935,6 +72966,7 @@
                     "finish_date",
                     "id",
                     "name",
+                    "qualified_id",
                     "short_id_display",
                     "start_date"
                 ]
@@ -72957,6 +72989,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "name": {
                         "type": "string",
                         "readOnly": true
@@ -72975,6 +73011,7 @@
                     "id",
                     "name",
                     "pulled_in_to_current",
+                    "qualified_id",
                     "short_id",
                     "short_id_display",
                     "story_points"
@@ -75617,12 +75654,20 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "critical_path_qualified_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The citable reference of each `critical_path` task, in the same order."
                     }
                 },
                 "required": [
                     "cpm_finish",
                     "cpm_finish_at_day_start",
                     "critical_path",
+                    "critical_path_qualified_ids",
                     "p50",
                     "p50_at_day_start",
                     "p80",
@@ -75636,6 +75681,9 @@
                 "description": "Non-mutating Monte Carlo what-if result (#993).\n\nPerturbs exactly one committed task's duration and recomputes both the\ndeterministic CPM pass and a seeded Monte Carlo simulation in memory,\nwithout persisting anything — see the view docstring for the\nnon-persistence guarantee.",
                 "properties": {
                     "task_id": {
+                        "type": "string"
+                    },
+                    "qualified_id": {
                         "type": "string"
                     },
                     "applied": {
@@ -75683,6 +75731,7 @@
                     "delta_vs_current",
                     "mc_status_date",
                     "n_simulations",
+                    "qualified_id",
                     "runs",
                     "seed",
                     "task_id",
@@ -91499,6 +91548,10 @@
                     "task_id": {
                         "type": "string"
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "The task's citable reference."
+                    },
                     "task_name": {
                         "type": "string"
                     },
@@ -91542,6 +91595,7 @@
                     "contributions",
                     "is_critical",
                     "pass",
+                    "qualified_id",
                     "quantity",
                     "task_id",
                     "task_name",
@@ -91582,6 +91636,11 @@
                     "source_task_id": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "source_qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The source task's citable reference, e.g. `PLAT-T-10`."
                     },
                     "source_task_name": {
                         "type": "string",
@@ -91627,6 +91686,7 @@
                     "kind",
                     "lag_days",
                     "slack_days",
+                    "source_qualified_id",
                     "source_task_id",
                     "source_task_name"
                 ]
@@ -91662,6 +91722,27 @@
                 "type": "string",
                 "description": "* `project_start` - project_start\n* `data_date` - data_date\n* `planned_start_snet` - planned_start_snet\n* `actual_start` - actual_start\n* `actual_finish` - actual_finish\n* `predecessor_fs` - predecessor_fs\n* `predecessor_ss` - predecessor_ss\n* `predecessor_ff` - predecessor_ff\n* `predecessor_sf` - predecessor_sf\n* `project_finish` - project_finish\n* `successor_fs` - successor_fs\n* `successor_ss` - successor_ss\n* `successor_ff` - successor_ff\n* `successor_sf` - successor_sf\n* `early_start` - early_start\n* `early_finish` - early_finish\n* `late_start` - late_start\n* `successor_free_slack` - successor_free_slack\n* `total_float` - total_float\n* `duration_from_early_start` - duration_from_early_start\n* `early_finish_pullback` - early_finish_pullback\n* `duration_from_late_finish` - duration_from_late_finish\n* `duration_from_late_start` - duration_from_late_start\n* `late_window_floor` - late_window_floor\n* `full_duration_backoff` - full_duration_backoff",
                 "x-trueppm-enum": "open"
+            },
+            "ScheduleDerivationDriver": {
+                "type": "object",
+                "description": "A sensitivity driver as the derivation read serves it: also citable (ADR-1237).",
+                "properties": {
+                    "task_id": {
+                        "type": "string"
+                    },
+                    "index": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "qualified_id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "index",
+                    "qualified_id",
+                    "task_id"
+                ]
             },
             "ScheduleDerivationResponse": {
                 "oneOf": [
@@ -91936,7 +92017,7 @@
                     "drivers": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/MonteCarloSensitivity"
+                            "$ref": "#/components/schemas/ScheduleDerivationDriver"
                         }
                     },
                     "n_simulations": {
@@ -104501,6 +104582,9 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "task_qualified_id": {
+                        "type": "string"
+                    },
                     "task_name": {
                         "type": "string"
                     },
@@ -104537,7 +104621,8 @@
                     "derivation_ref",
                     "finish_delta_working_days",
                     "task_id",
-                    "task_name"
+                    "task_name",
+                    "task_qualified_id"
                 ]
             },
             "TransferOwnershipRequest": {
@@ -105489,6 +105574,9 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "qualified_id": {
+                        "type": "string"
+                    },
                     "type": {
                         "$ref": "#/components/schemas/WhatIfConstraintTypeEnum"
                     },
@@ -105505,6 +105593,7 @@
                 "required": [
                     "date",
                     "previous_date",
+                    "qualified_id",
                     "task_id",
                     "type"
                 ]
@@ -105527,17 +105616,33 @@
                             "format": "uuid"
                         }
                     },
+                    "joins_qualified_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Same order as `joins`."
+                    },
                     "leaves": {
                         "type": "array",
                         "items": {
                             "type": "string",
                             "format": "uuid"
                         }
+                    },
+                    "leaves_qualified_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Same order as `leaves`."
                     }
                 },
                 "required": [
                     "joins",
-                    "leaves"
+                    "joins_qualified_ids",
+                    "leaves",
+                    "leaves_qualified_ids"
                 ]
             },
             "WhatIfFinish": {
@@ -105658,6 +105763,13 @@
                             "format": "uuid"
                         }
                     },
+                    "moved_task_qualified_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Same order as `moved_task_ids`."
+                    },
                     "finish": {
                         "$ref": "#/components/schemas/WhatIfFinish"
                     },
@@ -105669,6 +105781,7 @@
                     "critical_path",
                     "finish",
                     "moved_task_ids",
+                    "moved_task_qualified_ids",
                     "tasks_moved"
                 ]
             },
@@ -105678,6 +105791,9 @@
                     "task_id": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "qualified_id": {
+                        "type": "string"
                     },
                     "sprint_id": {
                         "type": "string",
@@ -105700,6 +105816,7 @@
                 "required": [
                     "current_finish",
                     "proposed_finish",
+                    "qualified_id",
                     "sprint_finish",
                     "sprint_id",
                     "task_id"
@@ -106608,6 +106725,9 @@
                     "short_id_display": {
                         "type": "string"
                     },
+                    "qualified_id": {
+                        "type": "string"
+                    },
                     "start_date": {
                         "type": "string",
                         "format": "date"
@@ -106638,6 +106758,7 @@
                     "finish_date",
                     "id",
                     "name",
+                    "qualified_id",
                     "remaining_points",
                     "short_id_display",
                     "start_date",
@@ -106696,7 +106817,7 @@
             },
             "_BlockingTaskRef": {
                 "type": "object",
-                "description": "``{id, short_id, title}`` soft link used by the blocked-task roll-ups (#1134, #3652).",
+                "description": "Soft ``blocking_task`` link used by the blocked-task roll-ups (#1134, #3652).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -106707,6 +106828,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "title": {
                         "type": "string",
                         "readOnly": true
@@ -106714,6 +106839,7 @@
                 },
                 "required": [
                     "id",
+                    "qualified_id",
                     "short_id",
                     "title"
                 ]

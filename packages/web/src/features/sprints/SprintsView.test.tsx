@@ -55,9 +55,9 @@ interface QueryMock<T> {
   isError?: boolean;
   refetch?: () => void;
 }
-const useSprintCapacityMock = vi.fn<
-  (sprintId?: string | null) => QueryMock<SprintCapacity>
->(() => ({ data: undefined }));
+const useSprintCapacityMock = vi.fn<(sprintId?: string | null) => QueryMock<SprintCapacity>>(
+  () => ({ data: undefined }),
+);
 const useProjectVelocityMock = vi.fn<() => QueryMock<ProjectVelocity>>(() => ({
   data: undefined,
 }));
@@ -271,6 +271,7 @@ function makeTeamEntry(id: string, name: string): MyActiveSprintEntry {
       id: `${id}-s`,
       name: `${name} sprint`,
       short_id_display: 'SP-9Z9Z',
+      qualified_id: 'SP-9Z9Z',
       start_date: '2026-04-01',
       finish_date: '2026-04-14',
       day: 3,
@@ -821,7 +822,15 @@ describe('SprintsView — surfaces, lifecycle, and gates', () => {
     const userEvent = (await import('@testing-library/user-event')).default;
     const activateMutate = vi.fn((_id: string, opts: { onSuccess?: (data: unknown) => void }) =>
       opts.onSuccess?.({
-        warnings: [{ type: 'over_capacity', member_id: 'r1', member_name: 'Alice', committed_hours: 60, available_hours: 40 }],
+        warnings: [
+          {
+            type: 'over_capacity',
+            member_id: 'r1',
+            member_name: 'Alice',
+            committed_hours: 60,
+            available_hours: 40,
+          },
+        ],
       }),
     );
     useSprintMutationsMock.mockReturnValue({
@@ -1049,10 +1058,34 @@ describe('SprintsView — surfaces, lifecycle, and gates', () => {
     const activateMutate = vi.fn((_id: string, opts: { onSuccess?: (data: unknown) => void }) =>
       opts.onSuccess?.({
         warnings: [
-          { type: 'over_capacity', member_id: 'r1', member_name: 'Alice', committed_hours: 60, available_hours: 40 },
-          { type: 'over_capacity', member_id: 'r2', member_name: 'Bob', committed_hours: 60, available_hours: 40 },
-          { type: 'over_capacity', member_id: 'r3', member_name: 'Cara', committed_hours: 60, available_hours: 40 },
-          { type: 'over_capacity', member_id: 'r4', member_name: 'Dan', committed_hours: 60, available_hours: 40 },
+          {
+            type: 'over_capacity',
+            member_id: 'r1',
+            member_name: 'Alice',
+            committed_hours: 60,
+            available_hours: 40,
+          },
+          {
+            type: 'over_capacity',
+            member_id: 'r2',
+            member_name: 'Bob',
+            committed_hours: 60,
+            available_hours: 40,
+          },
+          {
+            type: 'over_capacity',
+            member_id: 'r3',
+            member_name: 'Cara',
+            committed_hours: 60,
+            available_hours: 40,
+          },
+          {
+            type: 'over_capacity',
+            member_id: 'r4',
+            member_name: 'Dan',
+            committed_hours: 60,
+            available_hours: 40,
+          },
         ],
       }),
     );

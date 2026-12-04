@@ -108,7 +108,11 @@ For the common case of a `MITIGATING` risk that has no tracked work yet, **Creat
 
 ## Short IDs
 
-Every risk receives a project-scoped short ID (e.g. `R-00000003`) that shares the same counter as tasks. Short IDs appear in the risk drawer header, comments, and audit logs.
+Every risk gets a short ID that counts up within its project, such as `R-007`. Risks have their own counter, separate from tasks. When the project has a [project key](/administration/project-settings/#project-key), the ID can also be written with the key in front, such as `PLAT-R-007`. That longer form names the risk across projects, and you can paste it into the `⌘K` palette to open it.
+
+:::note[Ships in 0.5]
+Starting in 0.5, the register's **ID** column will show the longer form, `PLAT-R-007`, so a row you copy still says which project it came from. In the current release the column shows the short form, `R-007`.
+:::
 
 ## Import and export
 

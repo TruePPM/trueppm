@@ -19,6 +19,7 @@ const TODAY = new Date(2027, 2, 10);
 
 function node(p: Partial<DrivingChainNode> & { task_id: string; name: string }): DrivingChainNode {
   return {
+    qualified_id: null,
     status: 'IN_PROGRESS',
     direction: 'upstream',
     hops: 1,

@@ -10,7 +10,13 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Dependency, Project, Task
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Dependency,
+    Project,
+    Task,
+    format_qualified_task_ref,
+)
 from trueppm_api.apps.scheduling.serializers import (
     ScheduleCpmDerivationSerializer,
     ScheduleMonteCarloDerivationSerializer,
@@ -107,6 +113,11 @@ class TestScheduleDerivationCpm:
         assert data["binding"]["kind"] == "predecessor_fs"
         assert data["binding"]["source_task_id"] == str(chain["A"].id)
         assert data["binding"]["source_task_name"] == "Design"
+        for key in ("A", "B"):
+            chain[key].refresh_from_db()
+        assert data["binding"]["source_qualified_id"] == format_qualified_task_ref(chain["A"])
+        assert data["qualified_id"] == format_qualified_task_ref(chain["B"])
+        assert "-T-" in data["qualified_id"] or data["qualified_id"].startswith("T-")
         assert data["binding"]["dep_type"] == "FS"
         # Every candidate the engine weighed is present, binding flagged.
         assert any(c["is_binding"] for c in data["contributions"])

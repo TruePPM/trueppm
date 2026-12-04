@@ -310,7 +310,7 @@ function Header({
       <div className="flex-1 min-w-0">
         <p className="flex items-baseline gap-2 truncate">
           <span className="tppm-mono text-sm font-semibold text-neutral-text-primary">
-            {sprint.short_id_display}
+            {sprint.qualified_id}
           </span>
           <span className="text-neutral-text-secondary">·</span>
           <span className="text-sm font-medium text-neutral-text-primary truncate">

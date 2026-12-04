@@ -52,6 +52,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'C0FF',
   short_id_display: 'SP-C0FF',
+  qualified_id: 'SP-C0FF',
   name: 'Telemetry & FAT prep',
   goal: 'Close out telemetry firmware sweep.',
   start_date: '2026-04-01',
@@ -447,7 +448,8 @@ test.describe('#3211 — the duration unit picker stays inside its cell', () => 
     await page.goto(BASE_URL);
 
     const drawer = await openDrawer(page);
-    const durationCell = drawer.getByRole('group', { name: 'Float' })
+    const durationCell = drawer
+      .getByRole('group', { name: 'Float' })
       .locator('xpath=preceding-sibling::div[1]');
     const picker = drawer.getByRole('radiogroup', { name: 'Duration unit' });
 
@@ -529,10 +531,12 @@ async function pickerFit(picker: ReturnType<Page['getByRole']>) {
     if (!row) throw new Error('picker has no parent row');
     const cs = getComputedStyle(row);
     const content =
-      row.clientWidth -
-      Number.parseFloat(cs.paddingLeft) -
-      Number.parseFloat(cs.paddingRight);
-    return { picker: el.getBoundingClientRect().width, content, slack: content - el.getBoundingClientRect().width };
+      row.clientWidth - Number.parseFloat(cs.paddingLeft) - Number.parseFloat(cs.paddingRight);
+    return {
+      picker: el.getBoundingClientRect().width,
+      content,
+      slack: content - el.getBoundingClientRect().width,
+    };
   });
 }
 
@@ -731,7 +735,7 @@ test.describe('#3212 — the picker fits the phone bottom sheet too', () => {
 test.describe('#3212 — a mouse keeps the compact picker', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test('each radio is the row model\'s fine height, square', async ({ page }) => {
+  test("each radio is the row model's fine height, square", async ({ page }) => {
     await setup(page);
     await page.goto(BASE_URL);
 
@@ -754,7 +758,6 @@ test.describe('#3212 — a mouse keeps the compact picker', () => {
     );
   });
 });
-
 
 /**
  * The Float cell grew a second value (#3344), and web rule 366 says a control's

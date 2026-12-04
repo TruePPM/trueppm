@@ -56,10 +56,29 @@ export interface GoalQuality {
  * the whole group, exactly as the previous single literal did.
  */
 const MEASURABLE_TERMS = [
-  'so that', 'so', 'can', 'without', 'proven', 'prove', 'demo', 'demos',
-  'demonstrate', 'ready', 'pass', 'passes', 'passed', 'verified', 'verify',
-  'live', 'end[- ]to[- ]end', 'under', 'within', 'complete', 'completed',
-  'signed[- ]?off', 'met',
+  'so that',
+  'so',
+  'can',
+  'without',
+  'proven',
+  'prove',
+  'demo',
+  'demos',
+  'demonstrate',
+  'ready',
+  'pass',
+  'passes',
+  'passed',
+  'verified',
+  'verify',
+  'live',
+  'end[- ]to[- ]end',
+  'under',
+  'within',
+  'complete',
+  'completed',
+  'signed[- ]?off',
+  'met',
 ];
 const MEASURABLE_TERMS_RE = new RegExp(String.raw`\b(${MEASURABLE_TERMS.join('|')})\b`);
 
@@ -72,8 +91,7 @@ export function evaluateSprintGoal(raw: string): GoalQuality {
   // ambiguous and backtrack super-linearly (S5852). A list marker is indented
   // with spaces/tabs on its own line, never across a newline, so this is
   // behavior-equivalent.
-  const hasBullets =
-    /(?:^|\n)[^\S\n]*[-*•]/.test(raw) || /(?:^|\n)[^\S\n]*\d+[.)]/.test(raw);
+  const hasBullets = /(?:^|\n)[^\S\n]*[-*•]/.test(raw) || /(?:^|\n)[^\S\n]*\d+[.)]/.test(raw);
   const andCount = (lower.match(/\band\b/g) ?? []).length;
   const sentenceBreaks = (text.match(/[.;]/g) ?? []).length;
   const outcome = !hasBullets && andCount <= 1 && text.length >= 12;
@@ -156,9 +174,9 @@ export function SprintGoalCard({ sprint, projectId, canEdit = false, heading }: 
         </h2>
         <span
           className="tppm-mono text-xs px-2 py-0.5 rounded border border-neutral-border text-neutral-text-secondary"
-          aria-label={`${itl.singular} id ${sprint.short_id_display}`}
+          aria-label={`${itl.singular} id ${sprint.qualified_id}`}
         >
-          {sprint.short_id_display}
+          {sprint.qualified_id}
         </span>
         <div className="flex-1" />
         {canEdit && !editing && (

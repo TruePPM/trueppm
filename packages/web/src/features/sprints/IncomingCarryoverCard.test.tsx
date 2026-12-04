@@ -17,6 +17,7 @@ function setData(data: IncomingCarryover | undefined, isLoading = false) {
 const priorSprint = {
   id: 'prev',
   short_id_display: 'SP-PREV',
+  qualified_id: 'SP-PREV',
   name: 'Sprint 11',
   start_date: '2026-03-18',
   finish_date: '2026-03-31',
@@ -45,9 +46,30 @@ describe('IncomingCarryoverCard', () => {
     setData({
       prior_sprint: priorSprint,
       tasks: [
-        { id: 't1', short_id: 'T-1', name: 'Pulled in', story_points: 3, pulled_in_to_current: true },
-        { id: 't2', short_id: 'T-2', name: 'Also pulled', story_points: 5, pulled_in_to_current: true },
-        { id: null, short_id: 'T-3', name: 'Left behind', story_points: 8, pulled_in_to_current: false },
+        {
+          id: 't1',
+          short_id: 'T-1',
+          qualified_id: 'T-1',
+          name: 'Pulled in',
+          story_points: 3,
+          pulled_in_to_current: true,
+        },
+        {
+          id: 't2',
+          short_id: 'T-2',
+          qualified_id: 'T-2',
+          name: 'Also pulled',
+          story_points: 5,
+          pulled_in_to_current: true,
+        },
+        {
+          id: null,
+          short_id: 'T-3',
+          qualified_id: 'T-3',
+          name: 'Left behind',
+          story_points: 8,
+          pulled_in_to_current: false,
+        },
       ],
     });
     render(<IncomingCarryoverCard sprintId="sp-1" currentSprintShortId="SP-NEXT" />);

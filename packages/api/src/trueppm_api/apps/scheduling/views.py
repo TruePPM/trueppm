@@ -64,6 +64,7 @@ from trueppm_api.apps.projects.models import (
     EstimationMode,
     Project,
     Task,
+    qualified_task_refs,
     three_point_estimates_ordered,
 )
 from trueppm_api.apps.scheduling.calendars import compose_project_calendar
@@ -1771,7 +1772,8 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                     "What-if forecast. Keys: task_id; applied ({base_duration_days, "
                     "duration_delta_days, new_duration_days}); current and whatif (each "
                     "{p50, p80, p95, their *_at_day_start readings, cpm_finish (ISO-8601 or "
-                    "null), cpm_finish_at_day_start, critical_path ([task_id])}); "
+                    "null), cpm_finish_at_day_start, critical_path ([task_id]), "
+                    "critical_path_qualified_ids}); "
                     "critical_path_changed (bool — did the set of critical tasks change); "
                     "delta_vs_current ({p50, p80, p95, cpm_finish} signed calendar-day shifts, "
                     "positive = later/worse, null when a date is missing; every field is measured "
@@ -2062,9 +2064,11 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
 
         current = _leg(baseline_mc, baseline_cpm)
         whatif = _leg(perturbed_mc, perturbed_cpm)
+        qualified_id = _qualify_whatif_legs(project, task_id, (current, whatif))
         return Response(
             {
                 "task_id": task_id,
+                "qualified_id": qualified_id,
                 "applied": {
                     "base_duration_days": base_duration_days,
                     "duration_delta_days": delta_days,
@@ -3003,6 +3007,26 @@ _CPM_DERIVATION_QUANTITIES = frozenset(
 _MC_DERIVATION_QUANTITIES = frozenset({"p50", "p80", "p95"})
 
 
+def _qualified_drivers(
+    project: Project, drivers: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """Copies of the sensitivity drivers, each with its ``qualified_id`` (ADR-1237).
+
+    Copies, because the input is the cached forecast result.
+    """
+    rows = drivers or []
+    refs = qualified_task_refs(project, {d["task_id"] for d in rows})
+    return [{**d, "qualified_id": refs.get(d["task_id"], "")} for d in rows]
+
+
+def _qualify_whatif_legs(project: Project, task_id: str, legs: tuple[dict[str, Any], ...]) -> str:
+    """Name each leg's critical path, and return the perturbed task's reference."""
+    refs = qualified_task_refs(project, {task_id}.union(*(leg["critical_path"] for leg in legs)))
+    for leg in legs:
+        leg["critical_path_qualified_ids"] = [refs.get(t, "") for t in leg["critical_path"]]
+    return refs.get(task_id, "")
+
+
 def _build_cpm_sched_project(project: Project, pk: str) -> Any:
     """Assemble the scheduler ``Project`` for a deterministic CPM derivation run.
 
@@ -3269,7 +3293,19 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
                 {"detail": _DATE_RANGE_EXCEEDED_DETAIL},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        return Response(derivation.to_dict())
+        payload = derivation.to_dict()
+        # The engine names tasks by id; add the reference a person cites (ADR-1237).
+        contributions = [*payload["contributions"], payload["binding"]]
+        refs = qualified_task_refs(
+            project,
+            {payload["task_id"]}
+            | {c["source_task_id"] for c in contributions if c and c["source_task_id"]},
+        )
+        payload["qualified_id"] = refs.get(payload["task_id"], "")
+        for c in contributions:
+            if c:
+                c["source_qualified_id"] = refs.get(c["source_task_id"])
+        return Response(payload)
 
     def _monte_carlo_derivation(self, project: Project, quantity: str) -> Response:
         """Derive a Monte Carlo percentile from the latest run (#987).
@@ -3310,7 +3346,7 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
                     "value_at_day_start": cached.get(f"{quantity}_at_day_start"),
                     "cpm_finish_at_day_start": cached.get("cpm_finish_at_day_start"),
                     "delta_vs_cpm_days": (cached.get("delta_vs_cpm") or {}).get(quantity),
-                    "drivers": cached.get("sensitivity", []),
+                    "drivers": _qualified_drivers(project, cached.get("sensitivity", [])),
                     "runs": cached.get("runs"),
                     "n_simulations": cached.get("n_simulations", cached.get("runs")),
                     "last_run_at": cached.get("last_run_at"),
@@ -3346,7 +3382,7 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
                 ),
                 # ADR-0140 tornado: the tasks whose duration variance drives the
                 # finish — the honest "why" behind a probabilistic date.
-                "drivers": dist.get("sensitivity", []),
+                "drivers": _qualified_drivers(project, dist.get("sensitivity", [])),
                 "runs": latest.n_simulations,
                 "n_simulations": latest.n_simulations,
                 "last_run_at": latest.taken_at.isoformat(),
@@ -3540,6 +3576,7 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
                 near_critical_threshold_days=threshold,
                 depth=depth,
                 node_cap=NODE_CAP,
+                project_code=project.code,
             )
             payload = {
                 **base,

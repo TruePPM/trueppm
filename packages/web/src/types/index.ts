@@ -856,6 +856,9 @@ export interface ApiSprint {
   short_id: string;
   /** Pre-formatted display id, e.g. ``SP-A1B2``. */
   short_id_display: string;
+  /** Project-qualified reference, e.g. ``PLAT-SP-3`` (ADR-1237); the compact form when
+   *  the project has no key. What a person cites and what `/resolve/` accepts. */
+  qualified_id: string;
   name: string;
   goal: string;
   /** Long-form PM annotations (ADR-0048). Empty string when unset. */

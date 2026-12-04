@@ -798,6 +798,7 @@ const FIXTURE_VARIANCE = {
     finish_slip_working_days_total: 9,
     top_slip: {
       task_id: 't1',
+      task_qualified_id: 'PLAT-T-1',
       task_name: 'Foundation work',
       baseline_finish: '2026-04-03',
       current_finish: '2026-04-10',

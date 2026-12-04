@@ -89,6 +89,7 @@ class WhatIfPeopleLoadSerializer(serializers.Serializer[dict[str, Any]]):
 
 class WhatIfSlipSerializer(serializers.Serializer[dict[str, Any]]):
     task_id = serializers.UUIDField()
+    qualified_id = serializers.CharField()
     sprint_id = serializers.UUIDField()
     sprint_finish = serializers.DateField()
     current_finish = serializers.DateField(allow_null=True)
@@ -107,6 +108,7 @@ class WhatIfCommitmentSerializer(serializers.Serializer[dict[str, Any]]):
 
 class WhatIfConstraintSerializer(serializers.Serializer[dict[str, Any]]):
     task_id = serializers.UUIDField()
+    qualified_id = serializers.CharField()
     type = serializers.ChoiceField(choices=["start_no_earlier_than"])
     date = serializers.DateField()
     previous_date = serializers.DateField(allow_null=True)
@@ -122,12 +124,21 @@ class WhatIfFinishSerializer(serializers.Serializer[dict[str, Any]]):
 
 class WhatIfCriticalPathSerializer(serializers.Serializer[dict[str, Any]]):
     joins = serializers.ListField(child=serializers.UUIDField())
+    joins_qualified_ids = serializers.ListField(
+        child=serializers.CharField(), help_text="Same order as `joins`."
+    )
     leaves = serializers.ListField(child=serializers.UUIDField())
+    leaves_qualified_ids = serializers.ListField(
+        child=serializers.CharField(), help_text="Same order as `leaves`."
+    )
 
 
 class WhatIfRecomputeSerializer(serializers.Serializer[dict[str, Any]]):
     tasks_moved = serializers.IntegerField(help_text="Tasks whose CPM dates change.")
     moved_task_ids = serializers.ListField(child=serializers.UUIDField())
+    moved_task_qualified_ids = serializers.ListField(
+        child=serializers.CharField(), help_text="Same order as `moved_task_ids`."
+    )
     finish = WhatIfFinishSerializer()
     critical_path = WhatIfCriticalPathSerializer()
 

@@ -51,6 +51,7 @@ const PLANNED_SPRINT = {
   server_version: 1,
   short_id: 'D00D',
   short_id_display: 'SP-D00D',
+  qualified_id: 'PLAT-SP-D00D',
   name: 'Next iteration planning',
   goal: '',
   start_date: '2026-04-15',
@@ -429,7 +430,7 @@ test.describe('Sprint story picker — read-only demo (#4115)', () => {
     const backlog = page.getByRole('region', { name: /Sprint Backlog/i });
     await backlog.getByRole('button', { name: 'Pull from backlog →', exact: true }).click();
 
-    const dialog = page.getByRole('dialog', { name: /Pull stories into SP-D00D/i });
+    const dialog = page.getByRole('dialog', { name: /Pull stories into PLAT-SP-D00D/i });
     await expect(dialog.getByTestId('story-picker-demo-note')).toContainText(
       'Not available in the read-only demo.',
     );
@@ -452,7 +453,7 @@ test.describe('Sprint story picker (#2670, #2914)', () => {
     await expect(backlog).toBeVisible();
     await backlog.getByRole('button', { name: 'Pull from backlog →', exact: true }).click();
 
-    const dialog = page.getByRole('dialog', { name: /Pull stories into SP-D00D/i });
+    const dialog = page.getByRole('dialog', { name: /Pull stories into PLAT-SP-D00D/i });
     await expect(dialog).toBeVisible();
 
     // Ready-first, Ready-only by default: both ready stories show, the unrefined
@@ -468,7 +469,7 @@ test.describe('Sprint story picker (#2670, #2914)', () => {
     await dialog.getByRole('button', { name: /Commit 1 story/i }).click();
 
     await expect(dialog).not.toBeVisible();
-    await expect(page.getByText(/Pulled 1 story into SP-D00D/i)).toBeVisible();
+    await expect(page.getByText(/Pulled 1 story into PLAT-SP-D00D/i)).toBeVisible();
     // ONE batch carrying the selection — not one PATCH per story (#2914).
     expect(batches).toEqual([
       [{ op: 'update', id: 'story-ready-a', data: { sprint: 'sp-planned' } }],
@@ -504,7 +505,7 @@ test.describe('Sprint story picker (#2670, #2914)', () => {
     const backlogRegion = page.getByRole('region', { name: /Sprint Backlog/i });
     await backlogRegion.getByRole('button', { name: 'Pull from backlog →', exact: true }).click();
 
-    const dialog = page.getByRole('dialog', { name: /Pull stories into SP-D00D/i });
+    const dialog = page.getByRole('dialog', { name: /Pull stories into PLAT-SP-D00D/i });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Ready story A' }).click();
     await dialog.getByRole('button', { name: 'Ready story B' }).click();
@@ -514,7 +515,7 @@ test.describe('Sprint story picker (#2670, #2914)', () => {
     // name, and the server's own reason — none of which a toast could carry.
     const result = dialog.getByTestId('story-picker-result');
     await expect(result).toBeVisible();
-    await expect(result).toContainText('Committed 1 of 2 stories to SP-D00D.');
+    await expect(result).toContainText('Committed 1 of 2 stories to PLAT-SP-D00D.');
     await expect(result).toContainText('1 not committed');
     await expect(result).toContainText('Ready story B');
     await expect(result).toContainText('You may not edit this task.');
@@ -522,7 +523,7 @@ test.describe('Sprint story picker (#2670, #2914)', () => {
     // The retry re-sends the rejected row ONLY — never the one that already landed.
     await dialog.getByRole('button', { name: /Retry 1 story/i }).click();
     await expect(dialog).not.toBeVisible();
-    await expect(page.getByText(/Pulled 1 story into SP-D00D/i)).toBeVisible();
+    await expect(page.getByText(/Pulled 1 story into PLAT-SP-D00D/i)).toBeVisible();
     expect(batches).toEqual([
       [
         { op: 'update', id: 'story-ready-a', data: { sprint: 'sp-planned' } },
@@ -544,7 +545,7 @@ test.describe('Sprint story picker (#2670, #2914)', () => {
     const backlog = page.getByRole('region', { name: /Sprint Backlog/i });
     await backlog.getByRole('button', { name: 'Pull from backlog →', exact: true }).click();
 
-    const dialog = page.getByRole('dialog', { name: /Pull stories into SP-D00D/i });
+    const dialog = page.getByRole('dialog', { name: /Pull stories into PLAT-SP-D00D/i });
     await expect(dialog).toBeVisible();
 
     // Reveal the not-ready story — dimmed, with its blocker reasons spelled out.

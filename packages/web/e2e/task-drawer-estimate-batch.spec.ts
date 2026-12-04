@@ -60,6 +60,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'C0FF',
   short_id_display: 'SP-C0FF',
+  qualified_id: 'SP-C0FF',
   name: 'Telemetry & FAT prep',
   goal: 'Close out telemetry firmware sweep.',
   start_date: '2026-04-01',
@@ -373,9 +374,7 @@ test.describe('#1985 — three-point estimates batch behind the drawer Save bar'
     // carries the same copy for AT, so scope to the visible span to avoid a
     // strict-mode collision.
     await expect(drawer.getByRole('button', { name: 'Save' })).toBeVisible();
-    await expect(
-      drawer.locator('span', { hasText: 'Unsaved changes: Estimates' }),
-    ).toBeVisible();
+    await expect(drawer.locator('span', { hasText: 'Unsaved changes: Estimates' })).toBeVisible();
     // The changed field carries the "•" unsaved marker (title="Unsaved").
     await expect(drawer.getByTitle('Unsaved')).toBeVisible();
 
@@ -479,7 +478,9 @@ test.describe('#1985 — three-point estimates batch behind the drawer Save bar'
   // shows the amber "Unestimated" chip right above a filled `ESTIMATES` section.
   // The chip's explanation used to be screen-reader-only; it must now be
   // reachable via the shared Tooltip on hover and on keyboard focus.
-  test('the header "Unestimated" chip explains itself on hover and focus (#2662)', async ({ page }) => {
+  test('the header "Unestimated" chip explains itself on hover and focus (#2662)', async ({
+    page,
+  }) => {
     await setup(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(BASE_URL);

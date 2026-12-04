@@ -24,6 +24,7 @@ from trueppm_api.apps.projects.models import (
     Sprint,
     SprintState,
     Task,
+    format_qualified_task_ref,
 )
 from trueppm_api.apps.scheduling.models import MonteCarloRun, ProjectForecastSnapshot
 from trueppm_api.apps.scheduling.views import mc_latest_cache_key
@@ -157,6 +158,11 @@ class TestWhatIfHappyPath:
         assert r.status_code == 200, r.data
         body = r.data
         assert body["task_id"] == str(long_task.pk)
+        long_task.refresh_from_db()
+        assert body["qualified_id"] == format_qualified_task_ref(long_task)
+        leg = body["current"]
+        position = leg["critical_path"].index(str(long_task.pk))
+        assert leg["critical_path_qualified_ids"][position] == body["qualified_id"]
         assert body["applied"] == {
             "base_duration_days": 10,
             "duration_delta_days": 5,

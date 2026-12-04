@@ -91,6 +91,7 @@ async function setup(page: Page) {
             id: 'sp-1',
             short_id: 'A1',
             short_id_display: 'SP-A1',
+            qualified_id: 'SP-A1',
             name: 'Sprint 14',
             goal: 'Checkout polish',
             start_date: '2026-06-15',
@@ -167,9 +168,7 @@ async function setup(page: Page) {
     ),
   );
   await page.route('**/api/v1/programs/', (route) => route.fulfill(json(paginated([]))));
-  await page.route('**/api/v1/workspace/', (route) =>
-    route.fulfill(json({ name: 'E2E', })),
-  );
+  await page.route('**/api/v1/workspace/', (route) => route.fulfill(json({ name: 'E2E' })));
 }
 
 /** Wait for the board to paint, then assert the first N cards of To Do are fully on screen. */

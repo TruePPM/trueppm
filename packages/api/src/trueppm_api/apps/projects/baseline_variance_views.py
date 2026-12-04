@@ -46,6 +46,7 @@ class BaselineVarianceRowSerializer(serializers.Serializer[dict[str, Any]]):
     """One task's movement against the baseline. Positive deltas mean later."""
 
     task_id = serializers.UUIDField()
+    task_qualified_id = serializers.CharField()
     task_name = serializers.CharField()
     is_milestone = serializers.BooleanField()
     baseline_start = serializers.DateField(allow_null=True)
@@ -62,6 +63,7 @@ class TopSlipSerializer(serializers.Serializer[dict[str, Any]]):
     """The leaf task whose finish slipped most, with the provenance of its current finish."""
 
     task_id = serializers.UUIDField()
+    task_qualified_id = serializers.CharField()
     task_name = serializers.CharField()
     baseline_finish = serializers.DateField(allow_null=True)
     current_finish = serializers.DateField(allow_null=True)
@@ -190,6 +192,7 @@ class BaselineVarianceView(McpReadableViewMixin, APIView):
         baseline = get_object_or_404(
             Baseline, pk=baseline_pk, project_id=project.pk, is_deleted=False
         )
+        baseline.project = project  # the key that qualifies each row, already loaded
         min_days = _min_days(request.query_params.get("min_days"))
         calendar = project_sched_calendars([project.pk])[str(project.pk)]
         variance = baseline_variance(baseline, calendar, min_days=min_days)

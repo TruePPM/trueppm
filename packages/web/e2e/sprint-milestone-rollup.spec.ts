@@ -45,6 +45,7 @@ function makeSprint(rollup: RollupShape, scopeChanged = false): object {
     server_version: 1,
     short_id: 'C0FF',
     short_id_display: 'SP-C0FF',
+    qualified_id: 'SP-C0FF',
     name: 'Telemetry & FAT prep',
     goal: 'Close out telemetry firmware channel sweep and prep FAT review.',
     notes: '',
@@ -116,9 +117,15 @@ async function setupCommon(page: import('@playwright/test').Page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        task_count: 0, health_band: 'on_track', monte_carlo_p80: null,
-        at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-        last_saved: null, recalculated_at: null,
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     }),
   );
@@ -134,8 +141,11 @@ async function setupCommon(page: import('@playwright/test').Page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        id: 'e2e-user', username: 'e2e', display_name: 'E2E',
-        initials: 'E', email: 'e2e@example.com',
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
       }),
     }),
   );
@@ -159,8 +169,16 @@ async function setupCommon(page: import('@playwright/test').Page) {
       contentType: 'application/json',
       body: JSON.stringify({
         members: [],
-        totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 },
-        working_days: 0, hours_per_day: 8,
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
+        working_days: 0,
+        hours_per_day: 8,
       }),
     }),
   );
@@ -169,9 +187,13 @@ async function setupCommon(page: import('@playwright/test').Page) {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-        forecast_range_low: null, forecast_range_high: null,
-        rolling_avg_tasks: null, rolling_stdev_tasks: null,
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
       }),
     }),
   );
@@ -474,7 +496,12 @@ test.describe('Sprint → milestone rollup card (ADR-0074)', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          velocity: { sprints: [], rolling_avg_points: 25, forecast_range_low: 20, forecast_range_high: 30 },
+          velocity: {
+            sprints: [],
+            rolling_avg_points: 25,
+            forecast_range_low: 20,
+            forecast_range_high: 30,
+          },
           remaining_committed_points: 34,
           sprints_to_complete_low: 2,
           sprints_to_complete_high: 3,
@@ -531,6 +558,8 @@ test.describe('Sprint → milestone rollup card (ADR-0074)', () => {
     await expect(bridge.getByText(/\+3d later/)).toBeVisible();
     await expect(bridge.getByText(/since Sprint 6/)).toBeVisible();
     // "If velocity holds" projection.
-    await expect(bridge.getByText(/If velocity holds, ~2–3 more sprints to clear 34 pts\./)).toBeVisible();
+    await expect(
+      bridge.getByText(/If velocity holds, ~2–3 more sprints to clear 34 pts\./),
+    ).toBeVisible();
   });
 });

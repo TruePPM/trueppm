@@ -69,10 +69,10 @@ function RiskTableRow({
           : 'hover:bg-neutral-surface-raised',
       ].join(' ')}
     >
-      {/* ID — server-formatted (#929); the client no longer
-        derives it from the raw short_id. */}
-      <td className="px-4 text-xs text-neutral-text-secondary tppm-mono">
-        {risk.short_id_display}
+      {/* ID — server-formatted (#929) and project-qualified (`PLAT-R-007`,
+        ADR-1237), so a row can be quoted outside this project. */}
+      <td className="px-4 text-xs text-neutral-text-secondary tppm-mono whitespace-nowrap">
+        {risk.qualified_id}
       </td>
 
       {/* Risk — title (the real button: keyboard/AT entry point) + status

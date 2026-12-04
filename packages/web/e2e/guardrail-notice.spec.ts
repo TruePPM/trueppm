@@ -67,6 +67,7 @@ const SPRINT = {
   server_version: 1,
   short_id: 'SP-G1',
   short_id_display: 'SP-G1',
+  qualified_id: 'SP-G1',
   name: 'Sprint 7',
   goal: '',
   notes: '',
@@ -157,9 +158,10 @@ async function setup(page: Page, opts: SetupOptions = {}) {
         );
       }
       assignedSprint = body.sprint ?? null;
-      const warnings = settingSprint && patch === 'warn'
-        ? [{ rule: 'task_outside_sprint_window', detail: WARN_DETAIL }]
-        : [];
+      const warnings =
+        settingSprint && patch === 'warn'
+          ? [{ rule: 'task_outside_sprint_window', detail: WARN_DETAIL }]
+          : [];
       return r.fulfill(json({ ...base, warnings }));
     }
     return r.fulfill(page200(TASKS.map((t) => ({ ...t, sprint: assignedSprint }))));

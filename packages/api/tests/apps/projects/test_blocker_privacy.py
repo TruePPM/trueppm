@@ -355,3 +355,29 @@ def test_the_mention_annotation_is_never_honored_for_a_different_viewer(
 
     assert can_read_blocker_reason(task, mentioned) is True
     assert can_read_blocker_reason(task, bystander) is False
+
+
+@pytest.mark.django_db
+def test_rollup_row_cites_both_tasks_by_qualified_id() -> None:
+    """#3888: a roll-up row names the blocked and blocking task as PLAT-T-…."""
+    from trueppm_api.apps.projects.blocker_services import project_blocked_rollup
+    from trueppm_api.apps.projects.models import format_short_id_display
+
+    project = Project.objects.create(name="Keyed", start_date=date(2026, 3, 2), code="PLAT")
+    blocking = Task.objects.create(project=project, name="Blocking", duration=1)
+    task = Task.objects.create(
+        project=project,
+        name="Blocked",
+        duration=1,
+        blocked_reason="waiting",
+        blocking_task=blocking,
+    )
+
+    row = project_blocked_rollup(project)["blocked"][0]
+
+    task.refresh_from_db()
+    blocking.refresh_from_db()
+    assert row["task_qualified_id"] == "PLAT-" + format_short_id_display(task.short_id, "T")
+    assert row["blocking_task"]["qualified_id"] == "PLAT-" + format_short_id_display(
+        blocking.short_id, "T"
+    )

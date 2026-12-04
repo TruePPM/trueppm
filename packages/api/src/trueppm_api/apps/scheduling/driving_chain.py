@@ -16,6 +16,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
+from trueppm_api.apps.projects.models import format_qualified_ref, format_short_id_display
 from trueppm_api.apps.projects.near_critical_threshold import float_band
 
 DEFAULT_DEPTH = 25
@@ -152,6 +153,7 @@ def build_driving_chain(
     near_critical_threshold_days: int,
     depth: int = DEFAULT_DEPTH,
     node_cap: int = NODE_CAP,
+    project_code: str = "",
 ) -> dict[str, Any]:
     """Walk the driving chain through ``task_id`` in both directions.
 
@@ -176,6 +178,8 @@ def build_driving_chain(
             node_cap // 2)`` slots; upstream gets the rest, and downstream fills any
             slots upstream leaves unused. When both ``depth`` and ``node_cap`` bind,
             ``truncated_reason`` reports ``node_cap``.
+        project_code: The project's key. Every task in the network belongs to this
+            one project, so it prefixes each node's ``qualified_id``.
 
     Returns:
         ``{nodes, edges, truncated, truncated_reason, total_links,
@@ -264,6 +268,13 @@ def build_driving_chain(
         nodes.append(
             {
                 "task_id": nid,
+                # How a person cites the task (``PLAT-T-10``, ADR-1237); the form
+                # /resolve/ accepts back. Null for a synthetic node with no row.
+                "qualified_id": (
+                    format_qualified_ref(project_code, format_short_id_display(db.short_id, "T"))
+                    if db is not None
+                    else None
+                ),
                 "name": st.name,
                 "status": getattr(db, "status", None),
                 "direction": direction,

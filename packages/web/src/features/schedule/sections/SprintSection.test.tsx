@@ -86,6 +86,7 @@ const activeSprint: ApiSprint = {
   server_version: 1,
   short_id: 'SP-1',
   short_id_display: 'SP-1',
+  qualified_id: 'PLAT-SP-1',
   name: 'Sprint 1',
   goal: '',
   notes: '',

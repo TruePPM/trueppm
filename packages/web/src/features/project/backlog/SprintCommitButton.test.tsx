@@ -29,7 +29,7 @@ function makeStory(over: Partial<Task>): Task {
 // short_id_display is server-decoded (#2671) — always `SP-<int>`, never a
 // value with a letter like the old 'SP-A1' fixture (a shape the real,
 // now-fixed serializer can never produce).
-const PLANNED = { id: 'sp-1', short_id_display: 'SP-3' };
+const PLANNED = { id: 'sp-1', short_id_display: 'SP-3', qualified_id: 'SP-3' };
 
 function renderBtn(props: Partial<ComponentProps<typeof SprintCommitButton>> = {}) {
   const client = new QueryClient();

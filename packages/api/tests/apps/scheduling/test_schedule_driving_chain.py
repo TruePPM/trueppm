@@ -20,6 +20,7 @@ from trueppm_api.apps.projects.models import (
     SprintState,
     Task,
     TaskStatus,
+    format_short_id_display,
 )
 from trueppm_api.apps.scheduling.serializers import ScheduleDrivingChainSerializer
 from trueppm_api.apps.workspace.models import Workspace
@@ -113,6 +114,29 @@ class TestDrivingChainAuth:
 
 @pytest.mark.django_db
 class TestDrivingChain:
+    def test_each_node_carries_its_qualified_id(
+        self, viewer_client: APIClient, project: Project, chain: dict[str, Task]
+    ) -> None:
+        # #3888: a node is citable as PLAT-T-10, the form /resolve/ accepts back,
+        # so an MCP client quoting the chain need not quote a UUID.
+        Project.objects.filter(pk=project.pk).update(code="PLAT")
+        res = viewer_client.get(url(project.pk), {"task_id": str(chain["B"].pk)})
+        assert res.status_code == 200
+        by_name = {n["name"]: n for n in res.json()["nodes"]}
+        for name, task in chain.items():
+            task.refresh_from_db()
+            expected = "PLAT-" + format_short_id_display(task.short_id, "T")
+            assert by_name[name]["qualified_id"] == expected
+
+    def test_qualified_id_falls_back_to_bare_form_without_a_key(
+        self, viewer_client: APIClient, project: Project, chain: dict[str, Task]
+    ) -> None:
+        Project.objects.filter(pk=project.pk).update(code="")
+        res = viewer_client.get(url(project.pk), {"task_id": str(chain["B"].pk)})
+        node = next(n for n in res.json()["nodes"] if n["name"] == "B")
+        chain["B"].refresh_from_db()
+        assert node["qualified_id"] == format_short_id_display(chain["B"].short_id, "T")
+
     def test_walks_both_directions_with_provenance(
         self, viewer_client: APIClient, project: Project, chain: dict[str, Task]
     ) -> None:

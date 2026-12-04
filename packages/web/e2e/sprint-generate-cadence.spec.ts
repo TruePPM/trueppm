@@ -42,6 +42,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'A1',
   short_id_display: 'SP-A1',
+  qualified_id: 'SP-A1',
   name: 'Active sprint',
   goal: '',
   start_date: '2026-04-01',
@@ -346,8 +347,7 @@ test.describe('Sprint cadence generator', () => {
 
     const previewRequest = page.waitForRequest(
       (req) =>
-        req.url().includes(`/projects/${PROJECT_ID}/sprints/generate/`) &&
-        req.method() === 'POST',
+        req.url().includes(`/projects/${PROJECT_ID}/sprints/generate/`) && req.method() === 'POST',
     );
 
     const dialog = await openPreview(page, 2);
@@ -373,9 +373,7 @@ test.describe('Sprint cadence generator', () => {
     expect(committed.first_sprint_capacity_points).toBeUndefined();
   });
 
-  test('shows the suggested capacity as an opt-in with its bounding sentence', async ({
-    page,
-  }) => {
+  test('shows the suggested capacity as an opt-in with its bounding sentence', async ({ page }) => {
     const sink: { commits: GenerateBody[] } = { commits: [] };
     await setupCommon(page);
     await setupGenerateRoute(page, sink);
@@ -393,9 +391,7 @@ test.describe('Sprint cadence generator', () => {
     expect(sink.commits[0].first_sprint_capacity_points).toBe(24);
   });
 
-  test('a second run creates nothing — generation is idempotent on name', async ({
-    page,
-  }) => {
+  test('a second run creates nothing — generation is idempotent on name', async ({ page }) => {
     const sink: { commits: GenerateBody[] } = { commits: [] };
     await setupCommon(page);
     await setupGenerateRoute(page, sink);
@@ -405,9 +401,7 @@ test.describe('Sprint cadence generator', () => {
     await expect(first).toBeHidden();
 
     const second = await openPreview(page, 2);
-    await expect(
-      second.getByText(/already exist and will be left alone/i),
-    ).toBeVisible();
+    await expect(second.getByText(/already exist and will be left alone/i)).toBeVisible();
     // Nothing left to create, so the commit button is unavailable.
     await expect(second.getByRole('button', { name: /^Generate 0 /i })).toBeDisabled();
     expect(sink.commits).toHaveLength(1);
@@ -432,18 +426,15 @@ test.describe('Sprint cadence generator', () => {
 
   test('surfaces a server rejection without closing the wizard', async ({ page }) => {
     await setupCommon(page);
-    await page.route(
-      `**/api/v1/projects/${PROJECT_ID}/sprints/generate/`,
-      async (route) => {
-        await route.fulfill({
-          status: 400,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            detail: "This project's calendar has no working day.",
-          }),
-        });
-      },
-    );
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/generate/`, async (route) => {
+      await route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          detail: "This project's calendar has no working day.",
+        }),
+      });
+    });
 
     await page.goto(BASE_URL);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

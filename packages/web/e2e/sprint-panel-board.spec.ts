@@ -34,6 +34,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'BEEF',
   short_id_display: 'SP-BEEF',
+  qualified_id: 'PLAT-SP-BEEF',
   name: 'Iteration 14',
   goal: 'Land the new sprint panel on the Board',
   notes: '',
@@ -203,7 +204,7 @@ test.describe('Board sprint panel (#482 / ADR-0073)', () => {
     await page.goto(BASE_URL);
     const panel = page.getByRole('region', { name: /active sprint summary/i });
     await expect(panel).toBeVisible({ timeout: 10_000 });
-    await expect(panel.getByText('SP-BEEF')).toBeVisible();
+    await expect(panel.getByText('PLAT-SP-BEEF')).toBeVisible();
     await expect(
       panel.getByText('Land the new sprint panel on the Board'),
     ).toBeVisible();

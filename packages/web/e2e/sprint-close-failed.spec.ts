@@ -45,6 +45,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'A1',
   short_id_display: 'SP-A1',
+  qualified_id: 'SP-A1',
   name: 'Sprint Alpha',
   goal: 'In progress',
   notes: '',
@@ -103,7 +104,15 @@ async function setupCommon(page: Page) {
 
   await page.route('**/api/v1/edition/', (r) => r.fulfill(json({ edition: 'community' })));
   await page.route('**/api/v1/auth/me/', (r) =>
-    r.fulfill(json({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' })),
+    r.fulfill(
+      json({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
+    ),
   );
   await page.route('**/api/v1/projects/', (r) =>
     r.fulfill(json({ count: 1, next: null, previous: null, results: [PROJECT] })),
@@ -118,45 +127,76 @@ async function setupCommon(page: Page) {
   });
   await page.route(`**/api/v1/projects/${PROJECT_ID}/presence/`, (r) => r.fulfill(json([])));
   await page.route(`**/api/v1/projects/${PROJECT_ID}/status-summary/`, (r) =>
-    r.fulfill(json({
-      task_count: 2, health_band: 'on_track', monte_carlo_p80: null,
-      at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-      last_saved: null, recalculated_at: null,
-    })),
+    r.fulfill(
+      json({
+        task_count: 2,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
+      }),
+    ),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/burndown\//, (r) =>
     r.fulfill(json({ sprint: ACTIVE_SPRINT, snapshots: [] })),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/capacity\//, (r) =>
-    r.fulfill(json({
-      members: [], totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 },
-      working_days: 0, hours_per_day: 8,
-    })),
+    r.fulfill(
+      json({
+        members: [],
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
+        working_days: 0,
+        hours_per_day: 8,
+      }),
+    ),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (r) =>
-    r.fulfill(json({
-      sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-      forecast_range_low: null, forecast_range_high: null,
-      rolling_avg_tasks: null, rolling_stdev_tasks: null,
-    })),
+    r.fulfill(
+      json({
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
+      }),
+    ),
   );
   // Retro board reads (ADR-0117) — the panel mounts for ACTIVE/COMPLETED and
   // fires these on mount; give them real shapes so the surface renders.
-  await page.route(/\/api\/v1\/sprints\/.*\/retro\//, (r) => r.fulfill(json({ detail: 'None' }, 404)));
+  await page.route(/\/api\/v1\/sprints\/.*\/retro\//, (r) =>
+    r.fulfill(json({ detail: 'None' }, 404)),
+  );
   await page.route(/\/api\/v1\/sprints\/.*\/retrospective\/prior\//, (r) =>
     r.fulfill(json({ detail: 'None' }, 404)),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/retro-board\//, (r) =>
-    r.fulfill(json({
-      columns: [
-        { key: 'went_well', label: 'What went well' },
-        { key: 'to_improve', label: 'What to improve' },
-        { key: 'ideas', label: 'Ideas & discussion' },
-      ],
-      items: [],
-    })),
+    r.fulfill(
+      json({
+        columns: [
+          { key: 'went_well', label: 'What went well' },
+          { key: 'to_improve', label: 'What to improve' },
+          { key: 'ideas', label: 'Ideas & discussion' },
+        ],
+        items: [],
+      }),
+    ),
   );
-  await page.route(/\/api\/v1\/sprints\/.*\/pulse-trend\//, (r) => r.fulfill(json({ gated: true })));
+  await page.route(/\/api\/v1\/sprints\/.*\/pulse-trend\//, (r) =>
+    r.fulfill(json({ gated: true })),
+  );
   await page.route(/\/api\/v1\/sprints\/.*\/pulse\//, (r) => r.fulfill({ status: 204, body: '' }));
   await page.route('**/api/v1/me/active-sprints/', (r) => r.fulfill(json([])));
   await page.route('**/api/v1/project-resources/**', (r) =>
@@ -175,7 +215,6 @@ async function setupCommon(page: Page) {
     r.fulfill(json({ prior_sprint: null, tasks: [] })),
   );
 }
-
 
 /** A close-request row as the read route serves it. */
 function closeRequest(overrides: Record<string, unknown> = {}) {
@@ -205,9 +244,7 @@ async function mockClose(page: Page, state: Record<string, unknown>) {
   // Registered BEFORE the generic /sprints/ routes below would match — the
   // close-request read is what the surface branches on, so it must never fall
   // through to the catch-all's list shape.
-  await page.route(/\/api\/v1\/sprints\/sp-active\/close-request\//, (r) =>
-    r.fulfill(json(state)),
-  );
+  await page.route(/\/api\/v1\/sprints\/sp-active\/close-request\//, (r) => r.fulfill(json(state)));
   await page.route(/\/api\/v1\/sprints\/sp-active\/close\//, (r) =>
     r.fulfill(json({ queued: true, request_id: 'req-2992' }, 202)),
   );
