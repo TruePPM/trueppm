@@ -71,8 +71,8 @@ REASON_BUDGET_EXHAUSTED = "budget_exhausted"  # AC >= BAC: TCPI's denominator is
 #: The computing function and response contract named in the ``provenance`` block, so a
 #: figure someone quotes can be traced to the code and shape that produced it.
 COST_COMPUTED_BY = "trueppm_api.apps.projects.cost.project_cost_facts"
-# Still "1" under ADR-1447: the cost summary has not shipped in a release, so no figure
-# was ever quoted under the unweighted basis. Bump it on the first change after it ships.
+# "2" since ADR-1462: expenses joined the contract (``actual_cost`` = labor ``actual``
+# plus expenses to date), and the EVM figures that use actual cost include them.
 COST_CONTRACT_VERSION = "2"
 
 #: One-sentence derivation per published cost field, served on the cost summary so an

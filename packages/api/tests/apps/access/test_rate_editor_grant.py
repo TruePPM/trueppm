@@ -294,6 +294,29 @@ def test_deactivating_the_account_directly_revokes_the_grant(world: dict[str, An
 def test_workspace_reset_revokes_every_grant(world: dict[str, Any]) -> None:
     purge_workspace()
     assert not RateEditorGrant.objects.exists()
+    [event] = _revoked_rows(world["grantee"])
+    assert event.actor_id is None
+
+
+def test_a_grant_left_on_a_guest_is_ignored(world: dict[str, Any]) -> None:
+    """A write that bypasses the services keeps the row; it must widen nothing."""
+    grantee = world["grantee"]
+    url = f"/api/v1/resources/{world['r'].pk}/"
+    membership, _ = WorkspaceMembership.objects.get_or_create(
+        workspace=Workspace.load(), user=grantee
+    )
+    assert h.client(grantee).get(url).json()["cost_rate"] == RATE
+    WorkspaceMembership.objects.filter(pk=membership.pk).update(status=MemberStatus.GUEST)
+    assert RateEditorGrant.objects.filter(user=grantee).exists()
+
+    fresh = type(grantee).objects.get(pk=grantee.pk)
+    body = h.client(fresh).get(url)
+    assert body.status_code == 200, body.content
+    assert "cost_rate" not in body.json()
+    resp = _rate(h.client(fresh), world["r"], "1.00", dry_run=False)
+    assert resp.status_code == 403, resp.content
+    world["r"].refresh_from_db()
+    assert world["r"].cost_rate == Decimal(RATE)
 
 
 def test_a_guest_cannot_be_given_the_grant(world: dict[str, Any]) -> None:

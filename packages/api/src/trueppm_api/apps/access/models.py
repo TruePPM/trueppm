@@ -6,6 +6,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import Exists, OuterRef
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -651,6 +652,12 @@ class RateEditorGrant(models.Model):
 def holds_rate_editor_grant(user: object) -> bool:
     """True when ``user`` holds a :class:`RateEditorGrant` (ADR-1462).
 
+    A grant is ignored while the user's workspace membership is Guest or deactivated.
+    The services revoke it on those transitions, but a write that bypasses them
+    (Django admin, shell, enterprise provisioning) or a grant that races the move to
+    Guest leaves the row behind, so the read checks too. A user with no membership row
+    is an implicit active member.
+
     Memoized on the user object for the request, since the resource catalog asks
     once per row.
     """
@@ -658,6 +665,16 @@ def holds_rate_editor_grant(user: object) -> bool:
         return False
     cached = getattr(user, "_rate_editor_grant_cache", None)
     if cached is None:
-        cached = RateEditorGrant.objects.filter(user_id=user.pk).exists()  # type: ignore[attr-defined]
+        from trueppm_api.apps.workspace.models import MemberStatus, WorkspaceMembership
+
+        # One query: the status check is a NOT EXISTS subquery of the grant lookup.
+        inactive = WorkspaceMembership.objects.filter(user_id=OuterRef("user_id")).exclude(
+            status=MemberStatus.ACTIVE
+        )
+        cached = (
+            RateEditorGrant.objects.filter(user_id=user.pk)  # type: ignore[attr-defined]
+            .exclude(Exists(inactive))
+            .exists()
+        )
         user._rate_editor_grant_cache = cached  # type: ignore[attr-defined]
     return bool(cached)
