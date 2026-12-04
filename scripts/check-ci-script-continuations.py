@@ -23,6 +23,8 @@ Needs PyYAML (alpine: py3-yaml).
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import re
 import sys
 import tempfile
@@ -97,7 +99,9 @@ def _self_test() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "ci.yml"
         path.write_text(bad_folded)
-        if main(["--file", str(path)]) != 1:
+        with contextlib.redirect_stderr(io.StringIO()):
+            rc = main(["--file", str(path)])
+        if rc != 1:
             print("self-test FAIL: main() did not exit 1 on a bad file")
             failed += 1
     return 1 if failed else 0
