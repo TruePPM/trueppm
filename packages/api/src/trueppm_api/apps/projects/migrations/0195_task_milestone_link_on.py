@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0192_project_schedule_failed_at"),
+        ("projects", "0194_historicaltask_sync_checkpoint"),
     ]
 
     operations = [
