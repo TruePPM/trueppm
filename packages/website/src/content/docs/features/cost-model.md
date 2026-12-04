@@ -167,7 +167,7 @@ A workspace admin can let someone set rates without making them a workspace admi
 - `POST /api/v1/grants/rate-editor/` with `{"user": <user id>}` gives the grant. `GET` lists grants, and `DELETE /api/v1/grants/rate-editor/{id}/` takes one away.
 - Only a workspace admin, from a signed-in session, can give or take away the grant. Each change records **Rate editor granted** or **Rate editor revoked** in the workspace audit log.
 - A guest cannot be given the grant: the request is refused with `400`.
-- Deactivating or removing the member (or deactivating their account) takes the grant away and records **Rate editor revoked**. Reactivating them does not bring it back; a workspace admin has to give it again.
+- Deactivating or removing the member, changing their status to guest, or deactivating their account takes the grant away and records **Rate editor revoked**. Making them active again does not bring it back; a workspace admin has to give it again.
 - A Rate editor can preview and save rates with `POST /api/v1/resources/{id}/rate/` and sees `cost_rate` in the resource catalog. Their rate changes are recorded under their name.
 - A Rate editor's preview and save return the old and new rate, `total_hours` (this resource's logged hours across projects) and `total_delta` (the change in the cost of those hours). They have no `projects` list, so they name no project and give no project's labor cost. If the resource has logged time on one project only, the totals are that resource's figures on that project.
 - The grant gives nothing else: no budgets, no expenses, no project cost breakdown, and no project admin rights. It also does not work through an API token or the MCP server.

@@ -59,7 +59,7 @@ those edits are recorded from 0.5. `resource_rate_changed`,
 | `member_set_password_link_sent` *(0.5)* | An Owner/Admin emails a member with no password a one-time set-password link, whether or not the email is delivered | The member | `user_id`, `delivered` |
 | `resource_rate_changed` *(0.5)* | A resource's hourly cost rate is changed, which re-costs that resource's past time entries | The resource | `cost_rate_before`, `cost_rate_after`, `projects_recosted` |
 | `rate_editor_granted` *(0.5)* | A workspace Admin makes a user a [Rate editor](/administration/rbac/#rate-editor-grant) | The grant | `user_id`, `scope_all` |
-| `rate_editor_revoked` *(0.5)* | A workspace Admin takes a Rate editor grant away, or its holder is deactivated or removed | The grant | `user_id` |
+| `rate_editor_revoked` *(0.5)* | A workspace Admin takes a Rate editor grant away, or its holder is deactivated, removed or made a guest | The grant | `user_id` |
 
 :::note[Why `invite_accepted` exists alongside `member_added`]
 They look redundant and are not. The invite-accept endpoint is **unauthenticated** —

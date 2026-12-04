@@ -678,7 +678,7 @@ def _revoke_offboarded_credentials(target: Any, *, actor: Any = None) -> None:
 
 
 def _revoke_rate_editor(target: Any, *, actor: Any) -> None:
-    """Take the Rate editor grant from a member being off-boarded (ADR-1462)."""
+    """Take the Rate editor grant from an off-boarded or guest member (ADR-1462)."""
     from trueppm_api.apps.access.services import revoke_rate_editor_grant
 
     revoke_rate_editor_grant(target, actor=actor)
@@ -704,9 +704,10 @@ def _apply_member_status_change(
     # Sync the Django account active flag so a deactivated member cannot
     # authenticate, and reactivation restores login.
     target.is_active = new_status != MemberStatus.DEACTIVATED
-    if new_status == MemberStatus.DEACTIVATED:
-        # Before the save, so the audit row names the admin: the account signal
-        # would otherwise revoke it with no actor.
+    if new_status in (MemberStatus.DEACTIVATED, MemberStatus.GUEST):
+        # A guest may not hold the grant either (ADR-1462). Before the save, so the
+        # audit row names the admin: the account signal would otherwise revoke a
+        # deactivation's grant with no actor.
         _revoke_rate_editor(target, actor=actor)
     target.save(update_fields=["is_active"])
     if new_status == MemberStatus.DEACTIVATED:

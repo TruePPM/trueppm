@@ -272,7 +272,7 @@ previously-undocumented axis) onto `IsWorkspaceOperator`.
 The Rate editor grant ships in 0.5. In the current release resources carry no rate.
 :::
 
-The Rate editor grant is not a sixth role. A workspace Admin will be able to give it to a user so that person can preview and set resource hourly rates without being a workspace Admin. It gives no budget, expense or project-admin access, and each grant and revocation is recorded in the [audit log](/administration/audit-log/). A guest will not be able to receive it, and deactivating or removing the member (or deactivating their account) will delete it and record the revocation; reactivation will not restore it. See [Rate editors](/features/cost-model/#rate-editors) for the endpoints and for what a Rate editor sees.
+The Rate editor grant is not a sixth role. A workspace Admin will be able to give it to a user so that person can preview and set resource hourly rates without being a workspace Admin. It gives no budget, expense or project-admin access, and each grant and revocation is recorded in the [audit log](/administration/audit-log/). A guest will not be able to receive it, and deactivating or removing the member, changing their status to Guest, or deactivating their account will delete it and record the revocation; making them active again will not restore it. See [Rate editors](/features/cost-model/#rate-editors) for the endpoints and for what a Rate editor sees.
 
 ## IDOR prevention
 

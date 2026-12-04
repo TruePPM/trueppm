@@ -268,6 +268,21 @@ def test_offboarding_a_member_revokes_the_grant_for_good(world: dict[str, Any], 
     _assert_grant_gone_after_reactivation(world, world["wsadmin"])
 
 
+def test_moving_a_member_to_guest_revokes_the_grant_for_good(world: dict[str, Any]) -> None:
+    grantee = world["grantee"]
+    url = f"/api/v1/workspace/members/{grantee.pk}/"
+    resp = h.client(world["wsadmin"]).patch(url, {"status": "guest"}, format="json")
+    assert resp.status_code == 200, resp.content
+    assert not RateEditorGrant.objects.filter(user=grantee).exists()
+    [event] = _revoked_rows(grantee)
+    assert event.actor_id == world["wsadmin"].pk
+    fresh = type(grantee).objects.get(pk=grantee.pk)
+    body = h.client(fresh).get(f"/api/v1/resources/{world['r'].pk}/")
+    assert body.status_code == 200, body.content
+    assert "cost_rate" not in body.json()
+    _assert_grant_gone_after_reactivation(world, world["wsadmin"])
+
+
 def test_deactivating_the_account_directly_revokes_the_grant(world: dict[str, Any]) -> None:
     grantee = world["grantee"]
     grantee.is_active = False
