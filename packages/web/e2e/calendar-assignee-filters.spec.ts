@@ -46,6 +46,7 @@ const SPRINT = {
   server_version: 1,
   short_id: '3',
   short_id_display: 'SP-3',
+  qualified_id: 'SP-3',
   name: 'Sprint 3',
   goal: '',
   notes: '',

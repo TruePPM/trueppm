@@ -22,7 +22,12 @@ const PROJECT_FIXTURE = {
   agile_features: true,
   methodology: 'AGILE' as const,
 };
-const PROJECT_DETAIL = { ...PROJECT_FIXTURE, server_version: 1, calendar: null, estimation_mode: 'open' };
+const PROJECT_DETAIL = {
+  ...PROJECT_FIXTURE,
+  server_version: 1,
+  calendar: null,
+  estimation_mode: 'open',
+};
 
 function sprintFixture(slips: number) {
   return {
@@ -30,6 +35,7 @@ function sprintFixture(slips: number) {
     server_version: 1,
     short_id: 'C250',
     short_id_display: 'SP-C250',
+    qualified_id: 'SP-C250',
     name: 'Iteration 9',
     goal: 'Hold the line',
     notes: '',
@@ -134,7 +140,9 @@ async function setupBoard(page: Page, slips: number, role = 300) {
     tasks: [],
     members: [{ id: 'mem-1', role }],
   });
-  await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) => route.fulfill(json(PROJECT_DETAIL)));
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) =>
+    route.fulfill(json(PROJECT_DETAIL)),
+  );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (route) =>
     route.fulfill(json([{ id: 'mem-1', role }])),
   );
@@ -147,9 +155,14 @@ async function setupBoard(page: Page, slips: number, role = 300) {
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (route) =>
     route.fulfill(
       json({
-        sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-        forecast_range_low: null, forecast_range_high: null, rolling_avg_tasks: null,
-        rolling_stdev_tasks: null, team_velocity_per_day: null,
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
+        team_velocity_per_day: null,
       }),
     ),
   );
@@ -170,9 +183,15 @@ async function setupMyWork(page: Page) {
   await page.route('**/api/v1/auth/me/', (route) =>
     route.fulfill(
       json({
-        id: 'e2e-user', username: 'priya', display_name: 'Priya', initials: 'P',
-        email: 'priya@example.com', max_project_role: 300, workspace_role: null,
-        can_access_admin_settings: false, default_landing: 'my_work',
+        id: 'e2e-user',
+        username: 'priya',
+        display_name: 'Priya',
+        initials: 'P',
+        email: 'priya@example.com',
+        max_project_role: 300,
+        workspace_role: null,
+        can_access_admin_settings: false,
+        default_landing: 'my_work',
         landing: { intent: 'my_work', path: '/me/work', resolved_by: 'preference' },
       }),
     ),
@@ -190,9 +209,14 @@ async function setupMyWork(page: Page) {
 }
 
 test.describe('My Work: waiting on your decision (#5250)', () => {
-  test('lists pending slips with the oldest age; Accept POSTs and the list drains', async ({ page }) => {
+  test('lists pending slips with the oldest age; Accept POSTs and the list drains', async ({
+    page,
+  }) => {
     await setupMyWork(page);
-    const state = await mockRequests(page, [slipRow('r1', 'Wire payments', 5), slipRow('r2', 'Cut login', 2)]);
+    const state = await mockRequests(page, [
+      slipRow('r1', 'Wire payments', 5),
+      slipRow('r2', 'Cut login', 2),
+    ]);
     await page.goto('/me/work');
 
     const panel = page.getByRole('region', { name: 'Waiting on your decision' });
@@ -216,7 +240,9 @@ test.describe('My Work: waiting on your decision (#5250)', () => {
     await setupMyWork(page);
     await mockRequests(page, []);
     await page.goto('/me/work');
-    await expect(page.getByRole('heading', { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: /Good (morning|afternoon|evening)/ }),
+    ).toBeVisible();
     await expect(page.getByRole('region', { name: 'Waiting on your decision' })).toHaveCount(0);
   });
 
@@ -250,7 +276,9 @@ test.describe('My Work: waiting on your decision (#5250)', () => {
       route.fulfill(json({ detail: 'down' }, 500)),
     );
     await page.goto('/me/work');
-    await expect(page.getByText("Couldn't load the commitment changes waiting on you.")).toBeVisible();
+    await expect(
+      page.getByText("Couldn't load the commitment changes waiting on you."),
+    ).toBeVisible();
   });
 
   test('offline: Accept and Decline are disabled with the reason, and nothing is queued', async ({
@@ -267,7 +295,9 @@ test.describe('My Work: waiting on your decision (#5250)', () => {
     await expect(panel.getByText(/Deciding needs a connection/)).toBeVisible();
     const accept = panel.getByRole('button', { name: 'Accept date change for Wire payments' });
     await expect(accept).toHaveAttribute('aria-disabled', 'true');
-    await expect(panel.getByRole('button', { name: 'Decline date change for Wire payments' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(
+      panel.getByRole('button', { name: 'Decline date change for Wire payments' }),
+    ).toHaveAttribute('aria-disabled', 'true');
     await accept.click({ force: true });
     expect(state.decisions).toEqual([]);
     await context.setOffline(false);
@@ -280,7 +310,9 @@ test.describe('Sprint band: pending date slips (#5250)', () => {
     const state = await mockRequests(page, [slipRow('r1', 'Wire payments', 4)]);
     await page.goto(BOARD_URL);
 
-    await expect(page.getByTestId('sprint-slip-count')).toHaveText('1 date slip pending a decision');
+    await expect(page.getByTestId('sprint-slip-count')).toHaveText(
+      '1 date slip pending a decision',
+    );
     await page.getByRole('button', { name: 'Review pending date slips' }).click();
     await page.getByRole('button', { name: 'Decline date change for Wire payments' }).click();
     await expect.poll(() => state.decisions).toEqual(['reject:r1']);
@@ -291,7 +323,9 @@ test.describe('Sprint band: pending date slips (#5250)', () => {
     await setupBoard(page, 2, 100);
     await mockRequests(page, []);
     await page.goto(BOARD_URL);
-    await expect(page.getByTestId('sprint-slip-count')).toHaveText('2 date slips pending a decision');
+    await expect(page.getByTestId('sprint-slip-count')).toHaveText(
+      '2 date slips pending a decision',
+    );
     await expect(page.getByRole('button', { name: 'Review pending date slips' })).toHaveCount(0);
   });
 

@@ -1255,6 +1255,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Includes a compact ``why`` — how far the P80 finish shifts and whether the
         critical path changed — so the delta is explained by default. Call
         ``get_schedule_derivation`` for the driver breakdown behind the forecast.
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``): the perturbed task carries
+        it, and each leg's ``critical_path_qualified_ids`` matches ``critical_path``.
 
         Args:
             project_id: The project's UUID.
@@ -1288,6 +1290,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         calendar-snap contribution, and which CPM pass (forward/backward/float)
         set it. Computed from the engine's own pass data — never guessed — so an
         agent can explain *why* a date, float, or forecast percentile is what it is.
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``): the task and each driver
+        carry it, and each contribution carries ``source_qualified_id``.
 
         Read-only. Use it to answer "why is this task's early start this date?" or
         "what drives the P80 finish?" with a citable reason.
@@ -1431,6 +1435,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``cause`` as sent; a null ``cause`` means
         the server has none. Rows are latest finish slip first, 50 per page;
         ``truncated: true`` means there is a next ``page``. Read-only.
+        Cite tasks by ``task_qualified_id`` (``PLAT-T-10``), on each row and on
+        ``top_slip``.
 
         Args:
             project_id: The project's UUID.
@@ -1455,6 +1461,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         project ``finish`` shift in WORKING days, and the ``critical_path`` tasks
         that ``joins`` or ``leaves``. Above the server's task ceiling a recompute
         returns ``verdict: null`` with ``reason``.
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``) on each slip and added
+        constraint; ``moved_task_qualified_ids``, ``joins_qualified_ids`` and
+        ``leaves_qualified_ids`` match their id lists in order.
 
         The verdict carries ``commit_mode`` (``apply`` or ``review``) and
         ``review_reasons``; use them as sent rather than re-deriving them.

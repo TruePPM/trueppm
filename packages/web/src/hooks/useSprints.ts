@@ -653,6 +653,7 @@ export interface IncomingCarryoverTask {
   /** Live task id, or null when the task was hard-deleted after close. */
   id: string | null;
   short_id: string;
+  qualified_id: string;
   name: string;
   story_points: number | null;
   /** True when this task is now committed to the current PLANNED sprint. */
@@ -663,6 +664,7 @@ export interface IncomingCarryover {
   prior_sprint: {
     id: string;
     short_id_display: string;
+    qualified_id: string;
     name: string;
     start_date: string;
     finish_date: string;

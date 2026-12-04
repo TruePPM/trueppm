@@ -27,17 +27,24 @@ const ROWS: BlockedRow[] = [
   {
     task_id: 't1',
     task_short_id: 'T-1',
+    task_qualified_id: 'PLAT-T-1',
     title: 'Pour foundation',
     assignee: { id: 'u1', username: 'priya' },
     blocker_type: 'vendor',
     blocked_since: '2026-06-08T00:00:00Z',
     blocked_age_seconds: 6 * 86400, // 6 days → critical band
     blocked_by: { id: 'u2', username: 'alex' },
-    blocking_task: { id: 't9', short_id: 'T-9', title: 'Permit approval' },
+    blocking_task: {
+      id: 't9',
+      short_id: 'T-9',
+      qualified_id: 'PLAT-T-9',
+      title: 'Permit approval',
+    },
   },
   {
     task_id: 't2',
     task_short_id: 'T-2',
+    task_qualified_id: 'PLAT-T-2',
     title: 'Staging deploy',
     assignee: null,
     blocker_type: null, // no type → "paused"
@@ -64,7 +71,10 @@ describe('BlockedRollupPanel — project scope', () => {
     expect(screen.getByText('priya')).toBeInTheDocument();
     // Soft "waiting on" wrapper (issue 1156) — framed as informational, not a CPM edge.
     const softWrapper = screen.getByText(/waiting on/i);
-    expect(softWrapper).toHaveAttribute('title', expect.stringMatching(/does not affect the schedule/i));
+    expect(softWrapper).toHaveAttribute(
+      'title',
+      expect.stringMatching(/does not affect the schedule/i),
+    );
   });
 
   it('links the row title and the waiting-on reference into the task drawer (#2159)', () => {
@@ -76,7 +86,7 @@ describe('BlockedRollupPanel — project scope', () => {
       'href',
       '/projects/p1/tasks/t1',
     );
-    expect(screen.getByRole('link', { name: 'Waiting on T-9. View task.' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Waiting on PLAT-T-9. View task.' })).toHaveAttribute(
       'href',
       '/projects/p1/tasks/t9',
     );

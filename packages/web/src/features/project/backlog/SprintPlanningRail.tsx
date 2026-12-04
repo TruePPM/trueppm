@@ -46,7 +46,7 @@ export function SprintPlanningRail({
             Planning
           </h2>
           <span className="tppm-mono text-xs text-neutral-text-secondary">
-            {plannedSprint.short_id_display}
+            {plannedSprint.qualified_id}
           </span>
           <span className="rounded-chip border border-neutral-border px-1.5 py-px text-xs font-medium text-neutral-text-secondary">
             Planned

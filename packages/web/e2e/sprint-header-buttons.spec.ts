@@ -35,6 +35,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'A1',
   short_id_display: 'SP-A1',
+  qualified_id: 'SP-A1',
   name: 'Sprint Alpha',
   goal: 'In progress',
   notes: '',
@@ -60,6 +61,7 @@ const PLANNED_SPRINT = {
   id: 'sp-planned',
   short_id: 'P1',
   short_id_display: 'SP-P1',
+  qualified_id: 'SP-P1',
   name: 'Sprint Bravo',
   state: 'PLANNED',
   // Within 3 days → "Activate →" appears.
@@ -105,22 +107,38 @@ const PROJECT_RESOURCES = [
     project: PROJECT_ID,
     resource: 'r1',
     resource_detail: {
-      id: 'r1', name: 'Alice', email: 'e2e@example.com',
-      job_role: '', max_units: '1.00', calendar: null, skills: [],
+      id: 'r1',
+      name: 'Alice',
+      email: 'e2e@example.com',
+      job_role: '',
+      max_units: '1.00',
+      calendar: null,
+      skills: [],
       is_me: true,
     },
-    role_title: '', units_override: null, effective_max_units: '1.00', notes: '',
+    role_title: '',
+    units_override: null,
+    effective_max_units: '1.00',
+    notes: '',
   },
   {
     id: 'pr-2',
     project: PROJECT_ID,
     resource: 'r2',
     resource_detail: {
-      id: 'r2', name: 'Bob', email: 'bob@example.com',
-      job_role: '', max_units: '1.00', calendar: null, skills: [],
+      id: 'r2',
+      name: 'Bob',
+      email: 'bob@example.com',
+      job_role: '',
+      max_units: '1.00',
+      calendar: null,
+      skills: [],
       is_me: false,
     },
-    role_title: '', units_override: null, effective_max_units: '1.00', notes: '',
+    role_title: '',
+    units_override: null,
+    effective_max_units: '1.00',
+    notes: '',
   },
 ];
 
@@ -136,7 +154,9 @@ async function setupCommon(page: import('@playwright/test').Page) {
   });
 
   const json = (body: unknown, status = 200) => ({
-    status, contentType: 'application/json', body: JSON.stringify(body),
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
   });
 
   // Catch-all FIRST so an unmocked endpoint returns a typed 404 instead of
@@ -160,7 +180,15 @@ async function setupCommon(page: import('@playwright/test').Page) {
 
   await page.route('**/api/v1/edition/', (r) => r.fulfill(json({ edition: 'community' })));
   await page.route('**/api/v1/auth/me/', (r) =>
-    r.fulfill(json({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' })),
+    r.fulfill(
+      json({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
+    ),
   );
   await page.route('**/api/v1/projects/', (r) =>
     r.fulfill(json({ count: 1, next: null, previous: null, results: [PROJECT] })),
@@ -175,29 +203,56 @@ async function setupCommon(page: import('@playwright/test').Page) {
   });
   await page.route(`**/api/v1/projects/${PROJECT_ID}/presence/`, (r) => r.fulfill(json([])));
   await page.route(`**/api/v1/projects/${PROJECT_ID}/status-summary/`, (r) =>
-    r.fulfill(json({
-      task_count: 2, health_band: 'on_track', monte_carlo_p80: null,
-      at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-      last_saved: null, recalculated_at: null,
-    })),
+    r.fulfill(
+      json({
+        task_count: 2,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
+      }),
+    ),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/burndown\//, (r) =>
     r.fulfill(json({ sprint: ACTIVE_SPRINT, snapshots: [] })),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/capacity\//, (r) =>
-    r.fulfill(json({
-      members: [], totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 },
-      working_days: 0, hours_per_day: 8,
-    })),
+    r.fulfill(
+      json({
+        members: [],
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
+        working_days: 0,
+        hours_per_day: 8,
+      }),
+    ),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (r) =>
-    r.fulfill(json({
-      sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-      forecast_range_low: null, forecast_range_high: null,
-      rolling_avg_tasks: null, rolling_stdev_tasks: null,
-    })),
+    r.fulfill(
+      json({
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
+      }),
+    ),
   );
-  await page.route(/\/api\/v1\/sprints\/.*\/retro\//, (r) => r.fulfill(json({ detail: 'None' }, 404)));
+  await page.route(/\/api\/v1\/sprints\/.*\/retro\//, (r) =>
+    r.fulfill(json({ detail: 'None' }, 404)),
+  );
   await page.route(/\/api\/v1\/sprints\/.*\/retrospective\/prior\//, (r) =>
     r.fulfill(json({ detail: 'None' }, 404)),
   );
@@ -205,20 +260,31 @@ async function setupCommon(page: import('@playwright/test').Page) {
   // these on mount; give them safe defaults so they don't hit the network and add
   // churn to the initial render (empty board, no own pulse, GATED trend → private wall).
   await page.route(/\/api\/v1\/sprints\/.*\/retro-board\//, (r) =>
-    r.fulfill(json({
-      columns: [
-        { key: 'went_well', label: 'What went well' },
-        { key: 'to_improve', label: 'What to improve' },
-        { key: 'ideas', label: 'Ideas & discussion' },
-      ],
-      items: [],
-    })),
+    r.fulfill(
+      json({
+        columns: [
+          { key: 'went_well', label: 'What went well' },
+          { key: 'to_improve', label: 'What to improve' },
+          { key: 'ideas', label: 'Ideas & discussion' },
+        ],
+        items: [],
+      }),
+    ),
   );
-  await page.route(/\/api\/v1\/sprints\/.*\/pulse-trend\//, (r) => r.fulfill(json({ gated: true })));
+  await page.route(/\/api\/v1\/sprints\/.*\/pulse-trend\//, (r) =>
+    r.fulfill(json({ gated: true })),
+  );
   await page.route(/\/api\/v1\/sprints\/.*\/pulse\//, (r) => r.fulfill({ status: 204, body: '' }));
   await page.route('**/api/v1/me/active-sprints/', (r) => r.fulfill(json([])));
   await page.route('**/api/v1/project-resources/**', (r) =>
-    r.fulfill(json({ count: PROJECT_RESOURCES.length, next: null, previous: null, results: PROJECT_RESOURCES })),
+    r.fulfill(
+      json({
+        count: PROJECT_RESOURCES.length,
+        next: null,
+        previous: null,
+        results: PROJECT_RESOURCES,
+      }),
+    ),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/blocked\//, (r) =>
     r.fulfill(json({ sprint_id: ACTIVE_SPRINT.id, count: 0, blocked: [], truncated: false })),
@@ -233,19 +299,28 @@ test.describe('Sprint header buttons (#299)', () => {
     await setupCommon(page);
     await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
+        status: 200,
+        contentType: 'application/json',
         body: JSON.stringify({ count: 1, next: null, previous: null, results: [ACTIVE_SPRINT] }),
       }),
     );
     await page.route(/\/api\/v1\/tasks\//, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ count: BACKLOG_TASKS.length, next: null, previous: null, results: BACKLOG_TASKS }),
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: BACKLOG_TASKS.length,
+          next: null,
+          previous: null,
+          results: BACKLOG_TASKS,
+        }),
       }),
     );
 
     await page.goto(ROUTE);
-    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({
+      timeout: 10_000,
+    });
     await expect(page.getByText('Alice task')).toBeVisible();
     await expect(page.getByText('Bob task')).toBeVisible();
 
@@ -262,26 +337,36 @@ test.describe('Sprint header buttons (#299)', () => {
     await setupCommon(page);
     await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ count: 2, next: null, previous: null, results: [ACTIVE_SPRINT, PLANNED_SPRINT] }),
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: 2,
+          next: null,
+          previous: null,
+          results: [ACTIVE_SPRINT, PLANNED_SPRINT],
+        }),
       }),
     );
     await page.route(/\/api\/v1\/tasks\//, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
+        status: 200,
+        contentType: 'application/json',
         body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
       }),
     );
     await page.route(/\/api\/v1\/sprints\/sp-active\/close\//, (r) => {
       closeBody = r.request().postDataJSON() as { carry_over_to: string };
       return r.fulfill({
-        status: 202, contentType: 'application/json',
+        status: 202,
+        contentType: 'application/json',
         body: JSON.stringify({ queued: true, request_id: 'req-1' }),
       });
     });
 
     await page.goto(ROUTE);
-    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({
+      timeout: 10_000,
+    });
 
     await page.getByRole('button', { name: /Close active sprint/ }).click();
     const dialog = page.getByRole('dialog', { name: /Close Sprint Alpha/ });
@@ -300,27 +385,42 @@ test.describe('Sprint header buttons (#299)', () => {
     await setupCommon(page);
     await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ count: 2, next: null, previous: null, results: [ACTIVE_SPRINT, PLANNED_SPRINT] }),
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: 2,
+          next: null,
+          previous: null,
+          results: [ACTIVE_SPRINT, PLANNED_SPRINT],
+        }),
       }),
     );
     // Two carry-eligible tasks (IN_PROGRESS, NOT_STARTED) on the active sprint —
     // the toast count is computed from these four statuses at confirm time.
     await page.route(/\/api\/v1\/tasks\//, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ count: BACKLOG_TASKS.length, next: null, previous: null, results: BACKLOG_TASKS }),
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: BACKLOG_TASKS.length,
+          next: null,
+          previous: null,
+          results: BACKLOG_TASKS,
+        }),
       }),
     );
     await page.route(/\/api\/v1\/sprints\/sp-active\/close\//, (r) =>
       r.fulfill({
-        status: 202, contentType: 'application/json',
+        status: 202,
+        contentType: 'application/json',
         body: JSON.stringify({ queued: true, request_id: 'req-1' }),
       }),
     );
 
     await page.goto(ROUTE);
-    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({
+      timeout: 10_000,
+    });
 
     await page.getByRole('button', { name: /Close active sprint/ }).click();
     const dialog = page.getByRole('dialog', { name: /Close Sprint Alpha/ });
@@ -348,13 +448,20 @@ test.describe('Sprint header buttons (#299)', () => {
     await setupCommon(page);
     await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ count: 2, next: null, previous: null, results: [ACTIVE_SPRINT, PLANNED_SPRINT] }),
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: 2,
+          next: null,
+          previous: null,
+          results: [ACTIVE_SPRINT, PLANNED_SPRINT],
+        }),
       }),
     );
     await page.route(/\/api\/v1\/tasks\//, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
+        status: 200,
+        contentType: 'application/json',
         body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
       }),
     );
@@ -366,7 +473,9 @@ test.describe('Sprint header buttons (#299)', () => {
     );
 
     await page.goto(ROUTE);
-    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({
+      timeout: 10_000,
+    });
 
     await page.getByRole('button', { name: /Close active sprint/ }).click();
     const dialog = page.getByRole('dialog', { name: /Close Sprint Alpha/ });
@@ -382,7 +491,9 @@ test.describe('Sprint header buttons (#299)', () => {
     await expect(page.getByText("Couldn't close the sprint — try again.")).toBeVisible();
   });
 
-  test('Activate → on the last planned card activates it and the board reflects the ACTIVE transition', async ({ page }) => {
+  test('Activate → on the last planned card activates it and the board reflects the ACTIVE transition', async ({
+    page,
+  }) => {
     let activateCalled = false;
     await setupCommon(page);
     // Stateful sprints list — mirrors the live invalidate-then-refetch after
@@ -394,13 +505,20 @@ test.describe('Sprint header buttons (#299)', () => {
     let sprintsList: Array<Record<string, unknown>> = [ACTIVE_SPRINT, PLANNED_SPRINT];
     await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ count: sprintsList.length, next: null, previous: null, results: sprintsList }),
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: sprintsList.length,
+          next: null,
+          previous: null,
+          results: sprintsList,
+        }),
       }),
     );
     await page.route(/\/api\/v1\/tasks\//, (r) =>
       r.fulfill({
-        status: 200, contentType: 'application/json',
+        status: 200,
+        contentType: 'application/json',
         body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
       }),
     );
@@ -411,19 +529,29 @@ test.describe('Sprint header buttons (#299)', () => {
         { ...PLANNED_SPRINT, state: 'ACTIVE', activated_at: '2026-04-15T00:00:00Z' },
       ];
       return r.fulfill({
-        status: 200, contentType: 'application/json',
+        status: 200,
+        contentType: 'application/json',
         body: JSON.stringify({
           ...PLANNED_SPRINT,
           state: 'ACTIVE',
           warnings: [
-            { type: 'over_capacity', member_id: 'r1', member_name: 'Alice', committed_hours: 52, available_hours: 40, suggested_commitment_points: 6 },
+            {
+              type: 'over_capacity',
+              member_id: 'r1',
+              member_name: 'Alice',
+              committed_hours: 52,
+              available_hours: 40,
+              suggested_commitment_points: 6,
+            },
           ],
         }),
       });
     });
 
     await page.goto(ROUTE);
-    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: /Sprint Alpha/ })).toBeVisible({
+      timeout: 10_000,
+    });
 
     const activate = page.getByRole('button', { name: 'Activate →' });
     await expect(activate).toBeVisible();
@@ -439,6 +567,8 @@ test.describe('Sprint header buttons (#299)', () => {
     // (The transient capacity-warning banner is intentionally cleared by
     // SprintsView when the active sprint rolls over, so it is not asserted here —
     // it only ever "persisted" under the old body-blind mock that never flipped.)
-    await expect(page.getByRole('button', { name: 'Activate →' })).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'Activate →' })).toHaveCount(0, {
+      timeout: 10_000,
+    });
   });
 });

@@ -46,6 +46,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'C0FF',
   short_id_display: 'SP-C0FF',
+  qualified_id: 'SP-C0FF',
   name: 'Telemetry & FAT prep',
   goal: 'Close out telemetry firmware channel sweep.',
   start_date: '2026-04-01',
@@ -90,21 +91,35 @@ async function setup(page: import('@playwright/test').Page) {
   await page.route('**/api/v1/projects/', (route) =>
     route.fulfill(json({ count: 1, next: null, previous: null, results: FIXTURE_PROJECTS })),
   );
-  await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) => route.fulfill(json(PROJECT_DETAIL)));
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) =>
+    route.fulfill(json(PROJECT_DETAIL)),
+  );
   await page.route('**/api/v1/projects/*/presence/', (route) => route.fulfill(json([])));
   await page.route('**/api/v1/projects/*/status-summary/', (route) =>
     route.fulfill(
       json({
-        task_count: 0, health_band: 'on_track', monte_carlo_p80: null,
-        at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-        last_saved: null, recalculated_at: null,
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     ),
   );
   await page.route('**/api/v1/edition/', (route) => route.fulfill(json({ edition: 'community' })));
   await page.route('**/api/v1/auth/me/', (route) =>
     route.fulfill(
-      json({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' }),
+      json({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
     ),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (route) =>
@@ -117,17 +132,29 @@ async function setup(page: import('@playwright/test').Page) {
     route.fulfill(
       json({
         members: [],
-        totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 },
-        working_days: 0, hours_per_day: 8,
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
+        working_days: 0,
+        hours_per_day: 8,
       }),
     ),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (route) =>
     route.fulfill(
       json({
-        sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-        forecast_range_low: null, forecast_range_high: null,
-        rolling_avg_tasks: null, rolling_stdev_tasks: null,
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
       }),
     ),
   );

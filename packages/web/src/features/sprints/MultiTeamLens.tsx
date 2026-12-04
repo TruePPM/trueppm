@@ -22,10 +22,7 @@ const CAPACITY_COLOR: Record<MyActiveSprintEntry['capacity_label'], string> = {
  */
 export function MultiTeamLens({ entries }: Props) {
   return (
-    <section
-      aria-labelledby="multi-team-lens-heading"
-      className="px-6 py-4 flex flex-col gap-3"
-    >
+    <section aria-labelledby="multi-team-lens-heading" className="px-6 py-4 flex flex-col gap-3">
       <header className="flex items-baseline justify-between gap-3">
         <h2
           id="multi-team-lens-heading"
@@ -67,12 +64,8 @@ export function MultiTeamLens({ entries }: Props) {
 
 function TeamCard({ entry }: { entry: MyActiveSprintEntry }) {
   const trend = entry.sprint.trend_pts;
-  const trendColor =
-    trend >= 0 ? 'text-semantic-on-track' : 'text-semantic-at-risk';
-  const trendLabel =
-    trend >= 0
-      ? `${trend} pts ahead`
-      : `${Math.abs(trend)} pts behind`;
+  const trendColor = trend >= 0 ? 'text-semantic-on-track' : 'text-semantic-at-risk';
+  const trendLabel = trend >= 0 ? `${trend} pts ahead` : `${Math.abs(trend)} pts behind`;
   const velocity = entry.velocity;
   // ADR-0104 §2.1: the server nulls this project's band when the reader is above
   // its velocity audience. Both states are three nulls on the wire, so branch on
@@ -81,9 +74,7 @@ function TeamCard({ entry }: { entry: MyActiveSprintEntry }) {
   // not having shared it (#2895).
   const suppressed = velocity.velocity_suppressed;
   const showForecast =
-    !suppressed &&
-    velocity.forecast_range_low !== null &&
-    velocity.forecast_range_high !== null;
+    !suppressed && velocity.forecast_range_low !== null && velocity.forecast_range_high !== null;
 
   return (
     <li>
@@ -97,23 +88,15 @@ function TeamCard({ entry }: { entry: MyActiveSprintEntry }) {
             {entry.project_name}
           </p>
           <span className="tppm-mono text-xs text-neutral-text-secondary shrink-0">
-            {entry.sprint.short_id_display}
+            {entry.sprint.qualified_id}
           </span>
         </div>
 
-        <p className="mt-1 text-xs text-neutral-text-secondary truncate">
-          {entry.sprint.name}
-        </p>
+        <p className="mt-1 text-xs text-neutral-text-secondary truncate">{entry.sprint.name}</p>
 
         <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
-          <Stat
-            label="Day"
-            value={`${entry.sprint.day}/${entry.sprint.total}`}
-          />
-          <Stat
-            label="Remaining"
-            value={`${entry.sprint.remaining_points} pts`}
-          />
+          <Stat label="Day" value={`${entry.sprint.day}/${entry.sprint.total}`} />
+          <Stat label="Remaining" value={`${entry.sprint.remaining_points} pts`} />
           <Stat
             label="Capacity"
             value={`${Math.round(entry.capacity_ratio * 100)}%`}
@@ -132,14 +115,8 @@ function TeamCard({ entry }: { entry: MyActiveSprintEntry }) {
               pts
             </span>
           ) : suppressed ? (
-            <span
-              className="text-neutral-text-secondary"
-              data-testid="lens-velocity-suppressed"
-            >
-              <LockIcon
-                className="inline-block h-3 w-3 align-[-0.125em] mr-1"
-                aria-hidden="true"
-              />
+            <span className="text-neutral-text-secondary" data-testid="lens-velocity-suppressed">
+              <LockIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
               Team-private
             </span>
           ) : (
@@ -163,9 +140,7 @@ function Stat({
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="uppercase tracking-wide text-neutral-text-disabled">{label}</dt>
-      <dd className={`tppm-mono ${valueClassName ?? 'text-neutral-text-primary'}`}>
-        {value}
-      </dd>
+      <dd className={`tppm-mono ${valueClassName ?? 'text-neutral-text-primary'}`}>{value}</dd>
     </div>
   );
 }

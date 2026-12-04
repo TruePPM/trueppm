@@ -30,6 +30,7 @@ const PLANNED_SPRINT = {
   server_version: 1,
   short_id: 'D33D',
   short_id_display: 'SP-D33D',
+  qualified_id: 'SP-D33D',
   name: 'Pilot',
   goal: 'Pilot the runbook.',
   start_date: '2026-04-15',
@@ -96,14 +97,29 @@ async function setup(page: Page) {
   await page.route('**/api/v1/projects/*/status-summary/', (r) =>
     r.fulfill(
       json({
-        task_count: 0, health_band: 'on_track', monte_carlo_p80: null, at_risk_count: 0,
-        critical_count: 0, at_risk_tasks: [], critical_tasks: [], last_saved: null, recalculated_at: null,
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     ),
   );
   await page.route('**/api/v1/edition/', (r) => r.fulfill(json({ edition: 'community' })));
   await page.route('**/api/v1/auth/me/', (r) =>
-    r.fulfill(json({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@x.co' })),
+    r.fulfill(
+      json({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@x.co',
+      }),
+    ),
   );
   // role 300 = ADMIN → canManageScope true → the user is a facilitator.
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (r) =>
@@ -113,13 +129,37 @@ async function setup(page: Page) {
     r.fulfill(json({ count: 1, next: null, previous: null, results: [PLANNED_SPRINT] })),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/capacity\//, (r) =>
-    r.fulfill(json({ members: [], totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 }, working_days: 10, hours_per_day: 8 })),
+    r.fulfill(
+      json({
+        members: [],
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
+        working_days: 10,
+        hours_per_day: 8,
+      }),
+    ),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/incoming_carryover\//, (r) =>
     r.fulfill(json({ prior_sprint: null, tasks: [] })),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (r) =>
-    r.fulfill(json({ sprints: [], rolling_avg_points: null, rolling_stdev_points: null, forecast_range_low: null, forecast_range_high: null, rolling_avg_tasks: null, rolling_stdev_tasks: null })),
+    r.fulfill(
+      json({
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
+      }),
+    ),
   );
   // One handler that returns the planned backlog (the unestimated candidate) for the
   // sprint-scoped query and empty for everything else — robust to query-param order.
@@ -127,7 +167,9 @@ async function setup(page: Page) {
     const tasks = r.request().url().includes('sprint=') ? BACKLOG_TASKS : [];
     return r.fulfill(json({ count: tasks.length, next: null, previous: null, results: tasks }));
   });
-  await page.route(/\/api\/v1\/sprints\/.*\/retro\//, (r) => r.fulfill(json({ detail: 'None' }, 404)));
+  await page.route(/\/api\/v1\/sprints\/.*\/retro\//, (r) =>
+    r.fulfill(json({ detail: 'None' }, 404)),
+  );
   await page.route(/\/api\/v1\/projects\/.*\/retrospective\/carryover\//, (r) =>
     r.fulfill(json({ items: [] })),
   );
@@ -147,7 +189,11 @@ async function setup(page: Page) {
     my_vote: null as { value: number | null; comment: string } | null,
     vote_count: 0,
     participant_count: 3,
-    votes: [] as { voter: { id: string; display_name: string }; value: number | null; comment: string }[],
+    votes: [] as {
+      voter: { id: string; display_name: string };
+      value: number | null;
+      comment: string;
+    }[],
   };
   let live = true; // a round is in progress from the start
 
@@ -218,7 +264,9 @@ test.describe('Estimation poker — golden path', () => {
     await setup(page);
     await page.goto(BASE_URL);
     const card = page.getByRole('region', { name: 'Estimation poker' });
-    await expect(card.getByRole('radiogroup', { name: 'Your estimate' })).toBeVisible({ timeout: 10_000 });
+    await expect(card.getByRole('radiogroup', { name: 'Your estimate' })).toBeVisible({
+      timeout: 10_000,
+    });
     await expect(card.getByRole('radio', { name: 'Unsure' })).toBeVisible();
   });
 });

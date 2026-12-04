@@ -196,6 +196,7 @@ from trueppm_api.apps.projects.models import (
     TaskStatus,
     TaskType,
     cross_project_edge_rows,
+    format_qualified_ref,
     format_short_id_display,
     resync_container_declarations,
     resync_structural_parent_after_delete,
@@ -20569,6 +20570,10 @@ class MeActiveSprintsView(APIView):
                         # just never applied here. Route through the shared
                         # decoder instead of re-deriving it.
                         "short_id_display": format_short_id_display(sprint.short_id, "SP"),
+                        "qualified_id": format_qualified_ref(
+                            sprint.project.code,
+                            format_short_id_display(sprint.short_id, "SP"),
+                        ),
                         "start_date": sprint.start_date.isoformat(),
                         "finish_date": sprint.finish_date.isoformat(),
                         "day": day,

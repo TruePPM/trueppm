@@ -262,6 +262,7 @@ def sprint_commitment(
     ``accept_authority`` says whether the commit would apply directly (with a reason)
     or become a pending request: never for an API token, as the guard decides.
     """
+    from .models import format_qualified_task_ref
     from .services import detect_commitment_slip
 
     slips = []
@@ -278,6 +279,7 @@ def sprint_commitment(
         slips.append(
             {
                 "task_id": move.task_id,
+                "qualified_id": format_qualified_task_ref(task),
                 "sprint_id": str(proposal["sprint"].pk),
                 "sprint_finish": proposal["sprint"].finish_date,
                 "current_finish": proposal["current_finish"],
@@ -293,6 +295,8 @@ def constraints_added(tasks: dict[str, Any], moves: Sequence[Move]) -> list[dict
     A canvas reschedule writes ``planned_start``, the engine's SNET floor; a move that
     leaves it where it is adds nothing.
     """
+    from .models import format_qualified_task_ref
+
     added = []
     for move in moves:
         previous = tasks[move.task_id].planned_start
@@ -300,6 +304,7 @@ def constraints_added(tasks: dict[str, Any], moves: Sequence[Move]) -> list[dict
             added.append(
                 {
                     "task_id": move.task_id,
+                    "qualified_id": format_qualified_task_ref(tasks[move.task_id]),
                     "type": "start_no_earlier_than",
                     "date": move.start,
                     "previous_date": previous,
@@ -354,7 +359,12 @@ def recompute(
     from trueppm_api.apps.scheduling.views import _build_sched_deps
 
     from .baseline_variance import _finish_delta, _memoized_count
-    from .models import EstimationMode, Task
+    from .models import (
+        EstimationMode,
+        Task,
+        format_qualified_ref,
+        format_short_id_display,
+    )
 
     db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
     if len(db_tasks) > settings.WHATIF_RECOMPUTE_MAX_TASKS:
@@ -416,17 +426,25 @@ def recompute(
             _memoized_count(sched_calendar),
         )
     current_cp, moved_cp = set(current_result.critical_path), set(moved_result.critical_path)
+    refs = {
+        str(t.pk): format_qualified_ref(project.code, format_short_id_display(t.short_id, "T"))
+        for t in db_tasks
+    }
+    joins, leaves = sorted(moved_cp - current_cp), sorted(current_cp - moved_cp)
     return {
         "tasks_moved": len(changed),
         "moved_task_ids": changed,
+        "moved_task_qualified_ids": [refs.get(t, "") for t in changed],
         "finish": {
             "current": current_finish[0] if current_finish else None,
             "whatif": moved_finish[0] if moved_finish else None,
             "delta_working_days": delta_days,
         },
         "critical_path": {
-            "joins": sorted(moved_cp - current_cp),
-            "leaves": sorted(current_cp - moved_cp),
+            "joins": joins,
+            "joins_qualified_ids": [refs.get(t, "") for t in joins],
+            "leaves": leaves,
+            "leaves_qualified_ids": [refs.get(t, "") for t in leaves],
         },
         "_engine_inputs": moved_project.to_dict(),
     }
@@ -581,7 +599,7 @@ def cache_key(
     digest = hashlib.sha256(body.encode()).hexdigest()
     who = f"{request.user.pk}:{'t' if _is_token_request(request) else 's'}"
     version = cache_version(project)
-    return f"schedule-whatif:v3:{project.pk}:{version}:{who}:{access.digest()}:{mode}:{digest}"
+    return f"schedule-whatif:v4:{project.pk}:{version}:{who}:{access.digest()}:{mode}:{digest}"
 
 
 def compute_verdict(

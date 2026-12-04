@@ -90,6 +90,7 @@ test.describe('Calendar v2 fidelity polish (issue 1230)', () => {
     server_version: 1,
     short_id: '1',
     short_id_display: 'SP-1',
+    qualified_id: 'SP-1',
     name: 'Sprint 1',
     goal: '',
     notes: '',

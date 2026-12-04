@@ -137,7 +137,13 @@ export function SprintTimelineStrip({
               <span className="tppm-mono">{iterationWeeks}-week</span> {itl.lowerPlural}
             </>
           ) : null}
-          {milestoneName ? <> toward <strong className="font-medium text-neutral-text-primary">{milestoneName}</strong></> : null}
+          {milestoneName ? (
+            <>
+              {' '}
+              toward{' '}
+              <strong className="font-medium text-neutral-text-primary">{milestoneName}</strong>
+            </>
+          ) : null}
         </span>
         <span className="text-neutral-text-secondary italic">
           one active {itl.lower} per project
@@ -196,7 +202,7 @@ function SprintCard({
     <article
       {...rest}
       className={`relative shrink-0 w-56 rounded-card border p-3 flex flex-col gap-2 ${tone} ${ring}`}
-      aria-label={`${sprint.short_id_display} ${sprint.name}, ${variant}`}
+      aria-label={`${sprint.qualified_id} ${sprint.name}, ${variant}`}
       aria-current={isSelected || undefined}
     >
       {/* Full-card overlay button = the selector. Sits above the (non-interactive)
@@ -206,7 +212,7 @@ function SprintCard({
         <button
           type="button"
           onClick={() => onSelect(sprint.id)}
-          aria-label={`Review ${sprint.short_id_display} ${sprint.name}`}
+          aria-label={`Review ${sprint.qualified_id} ${sprint.name}`}
           className="absolute inset-0 z-10 rounded-card
             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
         />
@@ -240,7 +246,8 @@ function SprintCard({
               // the ⚠ glyph + "+N over" text carry the signal; text uses the AA-dark
               // at-risk token, the brand amber stays a fill (the bar overflow segment).
               <span className="font-medium text-semantic-at-risk inline-flex items-center gap-0.5">
-                <WarningIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />+{completed - committed} over
+                <WarningIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />
+                +{completed - committed} over
               </span>
             )}
           </p>

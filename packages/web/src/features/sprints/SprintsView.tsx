@@ -1637,7 +1637,7 @@ function PlannedSprintSurface({
         />
         <IncomingCarryoverCard
           sprintId={plannedSprint.id}
-          currentSprintShortId={plannedSprint.short_id_display}
+          currentSprintShortId={plannedSprint.qualified_id}
         />
         {/* The disclosure renders in every query state, not only on `data`: a
             slot that appears when the fetch lands reflows the column its ghosting

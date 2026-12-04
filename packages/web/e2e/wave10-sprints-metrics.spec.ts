@@ -39,6 +39,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'C0FF',
   short_id_display: 'SP-C0FF',
+  qualified_id: 'SP-C0FF',
   name: 'Telemetry & FAT prep',
   goal: 'Close out telemetry firmware sweep.',
   start_date: '2026-04-01',
@@ -61,10 +62,42 @@ const ACTIVE_SPRINT = {
 const BURNDOWN_PAYLOAD = {
   sprint: ACTIVE_SPRINT,
   snapshots: [
-    { snapshot_date: '2026-04-01', remaining_points: 40, remaining_task_count: 18, completed_points: 0, completed_task_count: 0, scope_change_points: 0, scope_change_task_count: 0 },
-    { snapshot_date: '2026-04-02', remaining_points: 36, remaining_task_count: 17, completed_points: 4, completed_task_count: 1, scope_change_points: 0, scope_change_task_count: 0 },
-    { snapshot_date: '2026-04-03', remaining_points: 30, remaining_task_count: 15, completed_points: 10, completed_task_count: 3, scope_change_points: 0, scope_change_task_count: 0 },
-    { snapshot_date: '2026-04-05', remaining_points: 33, remaining_task_count: 16, completed_points: 11, completed_task_count: 3, scope_change_points: 4, scope_change_task_count: 1 },
+    {
+      snapshot_date: '2026-04-01',
+      remaining_points: 40,
+      remaining_task_count: 18,
+      completed_points: 0,
+      completed_task_count: 0,
+      scope_change_points: 0,
+      scope_change_task_count: 0,
+    },
+    {
+      snapshot_date: '2026-04-02',
+      remaining_points: 36,
+      remaining_task_count: 17,
+      completed_points: 4,
+      completed_task_count: 1,
+      scope_change_points: 0,
+      scope_change_task_count: 0,
+    },
+    {
+      snapshot_date: '2026-04-03',
+      remaining_points: 30,
+      remaining_task_count: 15,
+      completed_points: 10,
+      completed_task_count: 3,
+      scope_change_points: 0,
+      scope_change_task_count: 0,
+    },
+    {
+      snapshot_date: '2026-04-05',
+      remaining_points: 33,
+      remaining_task_count: 16,
+      completed_points: 11,
+      completed_task_count: 3,
+      scope_change_points: 4,
+      scope_change_task_count: 1,
+    },
   ],
   burn_status: 'on_track',
   trend_points: 0,
@@ -73,8 +106,24 @@ const BURNDOWN_PAYLOAD = {
 
 const CAPACITY_PAYLOAD = {
   members: [
-    { member_id: 'r1', member_name: 'Aisha Khan', initials: 'AK', committed_hours: 60, available_hours: 80, ratio: 0.75, is_over: false },
-    { member_id: 'r2', member_name: 'Ben Lee', initials: 'BL', committed_hours: 100, available_hours: 80, ratio: 1.25, is_over: true },
+    {
+      member_id: 'r1',
+      member_name: 'Aisha Khan',
+      initials: 'AK',
+      committed_hours: 60,
+      available_hours: 80,
+      ratio: 0.75,
+      is_over: false,
+    },
+    {
+      member_id: 'r2',
+      member_name: 'Ben Lee',
+      initials: 'BL',
+      committed_hours: 100,
+      available_hours: 80,
+      ratio: 1.25,
+      is_over: true,
+    },
   ],
   totals: {
     committed_hours: 160,
@@ -90,8 +139,28 @@ const CAPACITY_PAYLOAD = {
 
 const VELOCITY_PAYLOAD = {
   sprints: [
-    { id: 's1', name: 'Sprint 1', start_date: '2026-01-01', finish_date: '2026-01-14', committed_points: 30, completed_points: 28, committed_task_count: 12, completed_task_count: 11, exclude_from_velocity: false },
-    { id: 's2', name: 'Sprint 2', start_date: '2026-01-15', finish_date: '2026-01-28', committed_points: 35, completed_points: 32, committed_task_count: 14, completed_task_count: 13, exclude_from_velocity: false },
+    {
+      id: 's1',
+      name: 'Sprint 1',
+      start_date: '2026-01-01',
+      finish_date: '2026-01-14',
+      committed_points: 30,
+      completed_points: 28,
+      committed_task_count: 12,
+      completed_task_count: 11,
+      exclude_from_velocity: false,
+    },
+    {
+      id: 's2',
+      name: 'Sprint 2',
+      start_date: '2026-01-15',
+      finish_date: '2026-01-28',
+      committed_points: 35,
+      completed_points: 32,
+      committed_task_count: 14,
+      completed_task_count: 13,
+      exclude_from_velocity: false,
+    },
   ],
   excluded_count: 0,
   rolling_avg_points: 30,
@@ -161,13 +230,25 @@ async function setupCommon(
     }),
   );
   await page.route(`**/api/v1/sprints/${ACTIVE_SPRINT.id}/burndown/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BURNDOWN_PAYLOAD) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(BURNDOWN_PAYLOAD),
+    }),
   );
   await page.route(`**/api/v1/sprints/${ACTIVE_SPRINT.id}/capacity/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CAPACITY_PAYLOAD) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(CAPACITY_PAYLOAD),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(velocityPayload) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(velocityPayload),
+    }),
   );
   // Sprint backlog (#229) is rendered by SprintsView and queries /tasks/ —
   // an unmocked call falls through to the real backend and triggers an auth
@@ -194,29 +275,51 @@ async function setupCommon(
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        task_count: 0, health_band: 'on_track', monte_carlo_p80: null,
-        at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-        last_saved: null, recalculated_at: null,
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     }),
   );
   await page.route('**/api/v1/edition/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ edition: 'community' }),
+    }),
   );
   await page.route('**/api/v1/auth/me/', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' }),
+      body: JSON.stringify({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
     }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'mem-1', role: 300 }]) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 'mem-1', role: 300 }]),
+    }),
   );
 }
 
 test.describe('Wave 10 — Sprints metrics row', () => {
-  test('renders burndown, capacity, and velocity panels for the active sprint', async ({ page }) => {
+  test('renders burndown, capacity, and velocity panels for the active sprint', async ({
+    page,
+  }) => {
     await setupCommon(page);
 
     await page.goto(BASE_URL);

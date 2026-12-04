@@ -27,6 +27,7 @@ from trueppm_api.apps.projects.models import (
     SprintState,
     Task,
     TaskStatus,
+    format_qualified_ref,
 )
 from trueppm_api.apps.projects.services import (
     capacity_summaries_for_sprints,
@@ -207,6 +208,8 @@ def test_sprint_short_id_display_decodes_the_hex_sequence(
     resp = _client(alice).get("/api/v1/me/active-sprints/")
     assert resp.status_code == 200
     assert resp.data[0]["sprint"]["short_id_display"] == "SP-10"
+    p1.refresh_from_db()
+    assert resp.data[0]["sprint"]["qualified_id"] == format_qualified_ref(p1.code, "SP-10")
 
 
 @pytest.mark.django_db

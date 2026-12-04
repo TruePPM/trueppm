@@ -35,6 +35,7 @@ const CLOSED_SPRINT = {
   server_version: 1,
   short_id: 'C1',
   short_id_display: 'SP-C1',
+  qualified_id: 'SP-C1',
   name: 'Closed sprint',
   goal: 'Ship the wedge',
   start_date: '2026-04-01',
@@ -178,7 +179,14 @@ async function setup(page: import('@playwright/test').Page) {
     route.fulfill(
       json({
         members: [],
-        totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 },
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
         working_days: 0,
         hours_per_day: 8,
       }),
@@ -225,7 +233,13 @@ async function setup(page: import('@playwright/test').Page) {
   );
   await page.route('**/api/v1/auth/me/', (route) =>
     route.fulfill(
-      json({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' }),
+      json({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
     ),
   );
   // useCurrentUserRole hits /members/?self=true — use `members/**` so the glob

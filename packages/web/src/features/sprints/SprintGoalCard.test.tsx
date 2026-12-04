@@ -32,7 +32,7 @@ describe('SprintGoalCard — banner (read) state', () => {
   it('renders the goal text and SP-id chip', () => {
     renderCard();
     expect(screen.getByText(/Close out telemetry firmware/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Sprint id SP-A1B2/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Sprint id PLAT-SP-A1B2/)).toBeInTheDocument();
   });
 
   it('shows date range and tasks count', () => {

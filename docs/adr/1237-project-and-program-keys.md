@@ -18,12 +18,22 @@ Accepted (2026-09-26)
 > rows that match on the key. Both lookups send the raw string to `/resolve/`; neither
 > parses a reference.
 >
-> **#3888 closed the rest (2026-12-03).** The risk register's ID column, the board's
-> sprint panel and the story picker show `qualified_id` (`PLAT-R-007`, `PLAT-SP-3`).
-> Driving-chain nodes carry `qualified_id`, and dependency rows carry
-> `predecessor_qualified_id` / `successor_qualified_id`, so the MCP
-> `get_schedule_driving_chain` and `list_dependencies` tools can cite tasks without a
-> UUID. **Rename UX:** the Settings → General key field *is* the rename flow for 0.5.
+> **#3888 progress (2026-12-03).** These now show or carry `qualified_id`: the risk
+> register's ID column and the risk matrix hover title (the badge keeps the bare number);
+> the board's sprint panel, story picker, sprint goal card, timeline labels, promote
+> milestone dialog, multi-team lens, planning rail, commit button, backlog table,
+> incoming carryover card and blocked-task list. On the API: driving-chain nodes,
+> dependency rows (`predecessor_qualified_id` / `successor_qualified_id`), the schedule
+> derivation, baseline variance, schedule what-if and Monte Carlo what-if payloads, and
+> the incoming-carryover, blocked-task and active-sprints rows, so the MCP tools over
+> them can cite tasks without a UUID. **Still open:** some surfaces still show a compact
+> or stored short id with no key: the sprint close outcome, daily delta and carry-over
+> lane; the retro rows on My Work; the timer chip and timesheet; the risk board popover,
+> risk task picker and backlog epic header; and decision links. Public anonymous share
+> pages keep the short form on purpose. Not every MCP payload that names a task was
+> audited.
+>
+> **Rename UX:** the Settings → General key field *is* the rename flow for 0.5.
 > It keeps the project `PATCH`'s existing gate (Threat model, T / E), keeps old keys as
 > aliases, and allows 10 retired keys per object. No separate rename dialog ships; one
 > would need its own issue.

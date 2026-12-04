@@ -11,9 +11,28 @@ describe('SprintTimelineStrip', () => {
   it('renders cards for closed, active, and planned sprints', () => {
     render(
       <SprintTimelineStrip
-        closed={[makeSprint({ id: 'c1', short_id_display: 'SP-C1', state: 'COMPLETED' })]}
-        active={makeSprint({ id: 'a1', short_id_display: 'SP-A1', state: 'ACTIVE' })}
-        planned={[makeSprint({ id: 'p1', short_id_display: 'SP-P1', state: 'PLANNED' })]}
+        closed={[
+          makeSprint({
+            id: 'c1',
+            short_id_display: 'SP-C1',
+            qualified_id: 'PLAT-SP-C1',
+            state: 'COMPLETED',
+          }),
+        ]}
+        active={makeSprint({
+          id: 'a1',
+          short_id_display: 'SP-A1',
+          qualified_id: 'PLAT-SP-A1',
+          state: 'ACTIVE',
+        })}
+        planned={[
+          makeSprint({
+            id: 'p1',
+            short_id_display: 'SP-P1',
+            qualified_id: 'PLAT-SP-P1',
+            state: 'PLANNED',
+          }),
+        ]}
         onPlanNext={noop}
       />,
     );
@@ -102,7 +121,9 @@ describe('SprintTimelineStrip', () => {
     expect(screen.getByText(/\+1 over/)).toBeInTheDocument();
     // The bar scales to the completed total so the overage is visible, and the
     // accessible name names the overage rather than reading "done".
-    const bar = screen.getByRole('progressbar', { name: /27 of 26 points committed, 1 over commitment/i });
+    const bar = screen.getByRole('progressbar', {
+      name: /27 of 26 points committed, 1 over commitment/i,
+    });
     expect(bar).toHaveAttribute('aria-valuemax', '27');
     expect(bar).toHaveAttribute('aria-valuenow', '27');
   });
@@ -133,7 +154,9 @@ describe('SprintTimelineStrip', () => {
       <SprintTimelineStrip
         closed={[]}
         active={null}
-        planned={[makeSprint({ id: 'p-ready', state: 'PLANNED', start_date: start, finish_date: finish })]}
+        planned={[
+          makeSprint({ id: 'p-ready', state: 'PLANNED', start_date: start, finish_date: finish }),
+        ]}
         onPlanNext={noop}
         onActivate={noop}
         onEditPlanned={noop}
@@ -151,7 +174,9 @@ describe('SprintTimelineStrip', () => {
       <SprintTimelineStrip
         closed={[]}
         active={null}
-        planned={[makeSprint({ id: 'p-future', state: 'PLANNED', start_date: start, finish_date: finish })]}
+        planned={[
+          makeSprint({ id: 'p-future', state: 'PLANNED', start_date: start, finish_date: finish }),
+        ]}
         onPlanNext={noop}
         onActivate={noop}
         onEditPlanned={noop}
@@ -170,7 +195,9 @@ describe('SprintTimelineStrip', () => {
       <SprintTimelineStrip
         closed={[]}
         active={null}
-        planned={[makeSprint({ id: 'p-ready', state: 'PLANNED', start_date: start, finish_date: finish })]}
+        planned={[
+          makeSprint({ id: 'p-ready', state: 'PLANNED', start_date: start, finish_date: finish }),
+        ]}
         onPlanNext={noop}
         onActivate={onActivate}
         onEditPlanned={noop}
@@ -189,7 +216,9 @@ describe('SprintTimelineStrip', () => {
       <SprintTimelineStrip
         closed={[]}
         active={null}
-        planned={[makeSprint({ id: 'p-future', state: 'PLANNED', start_date: start, finish_date: finish })]}
+        planned={[
+          makeSprint({ id: 'p-future', state: 'PLANNED', start_date: start, finish_date: finish }),
+        ]}
         onPlanNext={noop}
         onActivate={noop}
         onEditPlanned={onEdit}

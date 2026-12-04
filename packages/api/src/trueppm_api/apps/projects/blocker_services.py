@@ -299,18 +299,21 @@ def _coarse_age_label(age_seconds: int | None) -> str:
 
 
 def _blocking_task_payload(task: Task) -> dict[str, Any] | None:
-    """Serialize the soft ``blocking_task`` link as ``{id, short_id, title}`` or ``None``.
+    """Serialize the soft ``blocking_task`` link, or ``None`` when there is none.
 
     Uses the already-``select_related`` ``blocking_task`` to avoid an N+1 across a
     roll-up list. The short_id is rendered with the ``T-`` prefix to match the rest
     of the task surfaces.
     """
+    from trueppm_api.apps.projects.models import format_qualified_task_ref
+
     bt = task.blocking_task
     if bt is None:
         return None
     return {
         "id": str(bt.pk),
         "short_id": f"T-{bt.short_id}" if bt.short_id else "",
+        "qualified_id": format_qualified_task_ref(bt),
         "title": bt.name,
     }
 
@@ -324,9 +327,12 @@ def _blocked_row(task: Task) -> dict[str, Any]:
     task drawer, gated by :func:`can_read_blocker_reason`. Omitting it here is the
     simplest correct way to guarantee the roll-up can never leak it.
     """
+    from trueppm_api.apps.projects.models import format_qualified_task_ref
+
     return {
         "task_id": str(task.pk),
         "task_short_id": f"T-{task.short_id}" if task.short_id else "",
+        "task_qualified_id": format_qualified_task_ref(task),
         "title": task.name,
         "assignee": (
             {"id": str(task.assignee_id), "username": task.assignee.username}
@@ -416,7 +422,9 @@ def _blocked_queryset(
     qs = (
         base_qs.exclude(blocked_reason="")
         .filter(is_deleted=False)
-        .select_related("assignee", "blocked_by", "blocking_task")
+        .select_related(
+            "project", "assignee", "blocked_by", "blocking_task", "blocking_task__project"
+        )
         .order_by("blocked_since", "id")
     )
     if blocker_type:

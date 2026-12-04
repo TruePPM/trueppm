@@ -12,6 +12,8 @@ export interface SprintBacklogAssignee {
 export interface SprintBacklogTask {
   id: string;
   short_id: string;
+  /** Citable reference, e.g. ``PLAT-T-10`` (ADR-1237). */
+  qualified_id?: string;
   name: string;
   wbs_path: string | null;
   status: TaskStatus;
@@ -24,6 +26,7 @@ interface ApiSprintTask {
   id: string;
   short_id?: string;
   short_id_display?: string;
+  qualified_id?: string;
   name: string;
   wbs_path: string | null;
   status: TaskStatus;
@@ -53,8 +56,8 @@ export function useSprintBacklog(
       );
       const rows: SprintBacklogTask[] = res.data.results.map((t) => ({
         id: t.id,
-        short_id:
-          t.short_id_display ?? (t.short_id ? `T-${t.short_id}` : `T-${t.id.slice(0, 6)}`),
+        short_id: t.short_id_display ?? (t.short_id ? `T-${t.short_id}` : `T-${t.id.slice(0, 6)}`),
+        qualified_id: t.qualified_id,
         name: t.name,
         wbs_path: t.wbs_path,
         status: t.status,

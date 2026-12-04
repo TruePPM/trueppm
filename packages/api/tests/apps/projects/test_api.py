@@ -1793,6 +1793,27 @@ class TestCrossProjectDependency:
         row = next(d for d in listed.data["results"] if d["id"] == r.data["id"])
         assert row["predecessor_qualified_id"] == r.data["predecessor_qualified_id"]
 
+    def test_cross_project_edge_qualifies_each_end_by_its_own_key(
+        self, client: APIClient, user: object, calendar: Calendar
+    ) -> None:
+        # #3888: the successor end carries its own project's key, not the predecessor's.
+        pred, succ, _ = self._program_pair(
+            calendar, user, pred_role=Role.SCHEDULER, succ_role=Role.SCHEDULER
+        )
+        Project.objects.filter(pk=pred.project_id).update(code="PLAT")
+        Project.objects.filter(pk=succ.project_id).update(code="OPS")
+        r = self._post_edge(client, pred, succ)
+        assert r.status_code == 201, r.data
+        pred.refresh_from_db()
+        succ.refresh_from_db()
+        assert r.data["predecessor_qualified_id"] == "PLAT-" + format_short_id_display(
+            pred.short_id, "T"
+        )
+        assert r.data["successor_qualified_id"] == "OPS-" + format_short_id_display(
+            succ.short_id, "T"
+        )
+        assert r.data["successor_qualified_id"].startswith("OPS-T-")
+
     # -- D2: update-path consent (repoint cannot bypass the gate) ------------
 
     def test_repoint_into_cross_project_requires_consent(

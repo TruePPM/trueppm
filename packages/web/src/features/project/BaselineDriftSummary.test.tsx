@@ -40,6 +40,7 @@ function variance(summary: Partial<ApiBaselineVariance['summary']> = {}): ApiBas
       finish_slip_working_days_total: 7,
       top_slip: {
         task_id: 't-9',
+        task_qualified_id: 'PLAT-T-1',
         task_name: 'Pour foundation',
         baseline_finish: '2026-03-06',
         current_finish: '2026-03-13',

@@ -11,20 +11,27 @@ import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 const PROJECT_ID = 'e2e-blkrollup-0000-0000-0000-000000001134';
 
 const FIXTURE_PROJECTS = [
-  { id: PROJECT_ID, name: 'Rollup Project', description: '', start_date: '2026-04-01', calendar: 'default' },
+  {
+    id: PROJECT_ID,
+    name: 'Rollup Project',
+    description: '',
+    start_date: '2026-04-01',
+    calendar: 'default',
+  },
 ];
 
 const BLOCKED_ROWS = [
   {
     task_id: 't1',
     task_short_id: 'T-1',
+    task_qualified_id: 'T-1',
     title: 'Pour foundation',
     assignee: { id: 'u1', username: 'priya' },
     blocker_type: 'vendor',
     blocked_since: '2026-06-08T00:00:00Z',
     blocked_age_seconds: 6 * 86400,
     blocked_by: { id: 'u2', username: 'alex' },
-    blocking_task: { id: 't9', short_id: 'T-9', title: 'Permit approval' },
+    blocking_task: { id: 't9', short_id: 'T-9', qualified_id: 'T-9', title: 'Permit approval' },
     // No `reason` field: the server's `_blocked_row()` builder never emits one
     // (ADR-0124 §4), and since #3679 that is a declared schema fact — this row
     // shape is checked against `BlockedTaskRowSerializer` by the e2e schema
@@ -60,7 +67,9 @@ test.describe('Blocked roll-up panel (ADR-0124)', () => {
     });
   });
 
-  test('lists blocked tasks with type, age, assignee, and soft link — no reason', async ({ page }) => {
+  test('lists blocked tasks with type, age, assignee, and soft link — no reason', async ({
+    page,
+  }) => {
     await stubBlocked(page, 1, BLOCKED_ROWS);
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 

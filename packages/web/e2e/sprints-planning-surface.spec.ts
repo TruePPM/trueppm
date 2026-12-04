@@ -32,6 +32,7 @@ const PLANNED_SPRINT = {
   server_version: 1,
   short_id: 'D33D',
   short_id_display: 'SP-D33D',
+  qualified_id: 'SP-D33D',
   name: 'Pilot deployment',
   goal: 'Pilot the deployment runbook end to end so the FAT demo is unblocked.',
   start_date: '2026-04-15',
@@ -74,19 +75,41 @@ const INCOMING_CARRYOVER = {
   prior_sprint: {
     id: 'sp-prev',
     short_id_display: 'SP-PREV',
+    qualified_id: 'SP-PREV',
     name: 'Sprint 11',
     start_date: '2026-04-01',
     finish_date: '2026-04-14',
   },
   tasks: [
-    { id: 't-9', short_id: 'T-9', name: 'Flaky telemetry retry', story_points: 3, pulled_in_to_current: true },
-    { id: null, short_id: 'T-8', name: 'Deferred calibration', story_points: 5, pulled_in_to_current: false },
+    {
+      id: 't-9',
+      short_id: 'T-9',
+      qualified_id: 'T-9',
+      name: 'Flaky telemetry retry',
+      story_points: 3,
+      pulled_in_to_current: true,
+    },
+    {
+      id: null,
+      short_id: 'T-8',
+      qualified_id: 'T-8',
+      name: 'Deferred calibration',
+      story_points: 5,
+      pulled_in_to_current: false,
+    },
   ],
 };
 
 const EMPTY_CAPACITY = {
   members: [],
-  totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 },
+  totals: {
+    committed_hours: 0,
+    available_hours: 0,
+    ratio: 0,
+    buffer_hours: 0,
+    label: 'on_track',
+    pto_days: 0,
+  },
   working_days: 10,
   hours_per_day: 8,
 };
@@ -128,7 +151,11 @@ async function setup(
     }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROJECT_DETAIL) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(PROJECT_DETAIL),
+    }),
   );
   await page.route('**/api/v1/projects/*/presence/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
@@ -138,23 +165,44 @@ async function setup(
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        task_count: 0, health_band: 'on_track', monte_carlo_p80: null, at_risk_count: 0,
-        critical_count: 0, at_risk_tasks: [], critical_tasks: [], last_saved: null, recalculated_at: null,
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     }),
   );
   await page.route('**/api/v1/edition/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ edition: 'community' }),
+    }),
   );
   await page.route('**/api/v1/auth/me/', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' }),
+      body: JSON.stringify({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
     }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'mem-1', role: 300 }]) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 'mem-1', role: 300 }]),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (route) =>
     route.fulfill({
@@ -164,19 +212,31 @@ async function setup(
     }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/capacity\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(EMPTY_CAPACITY) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(EMPTY_CAPACITY),
+    }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/incoming_carryover\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(carryover) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(carryover),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-        forecast_range_low: null, forecast_range_high: null,
-        rolling_avg_tasks: null, rolling_stdev_tasks: null,
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
       }),
     }),
   );
@@ -185,14 +245,23 @@ async function setup(
   // being registered last, takes precedence (Playwright matches routes in
   // reverse registration order — last match wins).
   await page.route(/\/api\/v1\/tasks\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   // Sprint-scoped backlog tasks (the planned backlog + draft-points numerator).
   await page.route(/\/api\/v1\/tasks\/\?.*sprint=sp-planned/, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ count: BACKLOG_TASKS.length, next: null, previous: null, results: BACKLOG_TASKS }),
+      body: JSON.stringify({
+        count: BACKLOG_TASKS.length,
+        next: null,
+        previous: null,
+        results: BACKLOG_TASKS,
+      }),
     }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/retro\//, (route) =>
@@ -218,7 +287,9 @@ test.describe('Sprint planning surface (#495)', () => {
 
     const milestone = page.getByRole('region', { name: /Advancing to Milestone/i });
     await expect(milestone.getByText('FAT review')).toBeVisible();
-    await expect(milestone.getByText(/predecessor task land in this sprint/i)).toContainText('1 of 1');
+    await expect(milestone.getByText(/predecessor task land in this sprint/i)).toContainText(
+      '1 of 1',
+    );
 
     // Capacity preflight points chip + footer (#864): 18 of 24 → 75%, 6 free.
     const capacity = page.getByRole('region', { name: /Capacity Preflight/i });
@@ -232,7 +303,9 @@ test.describe('Sprint planning surface (#495)', () => {
     await expect(carryover.getByText(/3\s*pts rolled into\s*SP-D33D/)).toBeVisible();
   });
 
-  test('omits the points chip and carryover card when there is nothing to show', async ({ page }) => {
+  test('omits the points chip and carryover card when there is nothing to show', async ({
+    page,
+  }) => {
     await setup(page, {
       sprint: { ...PLANNED_SPRINT, capacity_points: null },
       carryover: { prior_sprint: null, tasks: [] },

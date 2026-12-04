@@ -145,7 +145,10 @@ export function SprintBacklogTable({
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
           >
             Open in board{' '}
-            <ExternalLinkIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" />
+            <ExternalLinkIcon
+              aria-hidden="true"
+              className="inline-block h-3 w-3 align-[-0.125em]"
+            />
           </Link>
         </div>
       </header>
@@ -317,8 +320,8 @@ function BacklogGroup({ sprintId, group, onRemoveTask, onOpenTask, iterationLowe
               key={t.id}
               className="border-b border-neutral-border/60 hover:bg-neutral-surface-raised group/row"
             >
-              <td className="px-3 py-2 align-top w-20 text-xs tppm-mono text-neutral-text-secondary">
-                T-{t.short_id || t.id.slice(0, 6)}
+              <td className="px-3 py-2 align-top w-20 whitespace-nowrap text-xs tppm-mono text-neutral-text-secondary">
+                {t.qualified_id ?? t.short_id}
               </td>
               <td className="px-3 py-2 align-top">
                 {onOpenTask ? (

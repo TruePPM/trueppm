@@ -329,6 +329,10 @@ class ScheduleDerivationContributionSerializer(serializers.Serializer[dict[str, 
 
     kind = serializers.ChoiceField(choices=SCHEDULE_CONTRIBUTION_KIND_CHOICES)
     source_task_id = serializers.CharField(allow_null=True)
+    source_qualified_id = serializers.CharField(
+        allow_null=True,
+        help_text="The source task's citable reference, e.g. `PLAT-T-10`.",
+    )
     source_task_name = serializers.CharField(allow_null=True)
     dep_type = serializers.ChoiceField(choices=DEPENDENCY_TYPE_CHOICES, allow_null=True)
     lag_days = serializers.IntegerField(allow_null=True)
@@ -362,6 +366,7 @@ class ScheduleCpmDerivationSerializer(serializers.Serializer[dict[str, Any]]):
     """
 
     task_id = serializers.CharField()
+    qualified_id = serializers.CharField(help_text="The task's citable reference.")
     task_name = serializers.CharField()
     quantity = serializers.ChoiceField(choices=[q.value for q in CpmDerivationQuantity])
     value = ScheduleDerivationValueField(allow_null=True)
@@ -377,6 +382,12 @@ class ScheduleCpmDerivationSerializer(serializers.Serializer[dict[str, Any]]):
 ScheduleCpmDerivationSerializer._declared_fields["pass"] = serializers.ChoiceField(
     choices=SCHEDULE_DERIVATION_PASS_CHOICES
 )
+
+
+class ScheduleDerivationDriverSerializer(MonteCarloSensitivitySerializer):
+    """A sensitivity driver as the derivation read serves it: also citable (ADR-1237)."""
+
+    qualified_id = serializers.CharField()
 
 
 class ScheduleMonteCarloDerivationSerializer(ForecastStalenessFieldsSerializer):
@@ -399,7 +410,7 @@ class ScheduleMonteCarloDerivationSerializer(ForecastStalenessFieldsSerializer):
         allow_null=True,
         help_text=f"The percentile minus the deterministic CPM finish. {_WORKING_TIME_DELTA_HELP}",
     )
-    drivers = MonteCarloSensitivitySerializer(many=True)
+    drivers = ScheduleDerivationDriverSerializer(many=True)
     n_simulations = serializers.IntegerField(help_text=_SIMULATION_COUNT_HELP)
     runs = DeprecatedSimulationCountField()
     last_run_at = serializers.DateTimeField()
@@ -555,6 +566,10 @@ class MonteCarloWhatIfLegSerializer(serializers.Serializer[dict[str, Any]]):
         allow_null=True, help_text=_AT_DAY_START_HELP
     )
     critical_path = serializers.ListField(child=serializers.CharField())
+    critical_path_qualified_ids = serializers.ListField(
+        child=serializers.CharField(),
+        help_text="The citable reference of each `critical_path` task, in the same order.",
+    )
 
 
 class MonteCarloWhatIfDeltaSerializer(serializers.Serializer[dict[str, Any]]):
@@ -588,6 +603,7 @@ class MonteCarloWhatIfResponseSerializer(serializers.Serializer[dict[str, Any]])
     """
 
     task_id = serializers.CharField()
+    qualified_id = serializers.CharField()
     applied = MonteCarloWhatIfAppliedSerializer()
     current = MonteCarloWhatIfLegSerializer()
     whatif = MonteCarloWhatIfLegSerializer()

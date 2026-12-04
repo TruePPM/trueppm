@@ -37,6 +37,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'BEEF',
   short_id_display: 'SP-BEEF',
+  qualified_id: 'SP-BEEF',
   name: 'Iteration 14',
   goal: 'Ship the approve-gate',
   notes: '',
@@ -60,17 +61,37 @@ const ACTIVE_SPRINT = {
 };
 
 const PHASE = {
-  id: 'ph1', wbs_path: '1', name: 'Delivery', early_start: '2026-04-01',
-  early_finish: '2026-04-14', planned_start: '2026-04-01', duration: 14,
-  percent_complete: 0, is_critical: false, is_milestone: false, is_summary: true,
-  parent_id: null, status: 'IN_PROGRESS', total_float: null,
+  id: 'ph1',
+  wbs_path: '1',
+  name: 'Delivery',
+  early_start: '2026-04-01',
+  early_finish: '2026-04-14',
+  planned_start: '2026-04-01',
+  duration: 14,
+  percent_complete: 0,
+  is_critical: false,
+  is_milestone: false,
+  is_summary: true,
+  parent_id: null,
+  status: 'IN_PROGRESS',
+  total_float: null,
 };
 
 const PENDING_TASK = {
-  id: 'tk-pending', wbs_path: '1.1', name: 'Urgent hotfix', early_start: '2026-04-05',
-  early_finish: '2026-04-07', planned_start: '2026-04-05', duration: 2,
-  percent_complete: 0, is_critical: false, is_milestone: false, is_summary: false,
-  parent_id: 'ph1', status: 'NOT_STARTED', total_float: null,
+  id: 'tk-pending',
+  wbs_path: '1.1',
+  name: 'Urgent hotfix',
+  early_start: '2026-04-05',
+  early_finish: '2026-04-07',
+  planned_start: '2026-04-05',
+  duration: 2,
+  percent_complete: 0,
+  is_critical: false,
+  is_milestone: false,
+  is_summary: false,
+  parent_id: 'ph1',
+  status: 'NOT_STARTED',
+  total_float: null,
   sprint: ACTIVE_SPRINT.id,
   sprint_pending: true,
   sprint_scope_changes: [
@@ -96,10 +117,18 @@ async function setupRoutes(page: import('@playwright/test').Page) {
     members: [{ id: 'mem-1', role: 300 }],
   });
   await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROJECT_DETAIL) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(PROJECT_DETAIL),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'mem-1', role: 300 }]) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 'mem-1', role: 300 }]),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/**`, (route) =>
     route.fulfill({
@@ -109,16 +138,25 @@ async function setupRoutes(page: import('@playwright/test').Page) {
     }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/burndown\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-        forecast_range_low: null, forecast_range_high: null, rolling_avg_tasks: null,
-        rolling_stdev_tasks: null, team_velocity_per_day: null,
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
+        team_velocity_per_day: null,
       }),
     }),
   );
@@ -128,7 +166,9 @@ async function setupRoutes(page: import('@playwright/test').Page) {
 }
 
 test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
-  test('golden path: banner Review → panel → accept POSTs the accept endpoint', async ({ page }) => {
+  test('golden path: banner Review → panel → accept POSTs the accept endpoint', async ({
+    page,
+  }) => {
     await setupRoutes(page);
 
     let acceptHit = false;
@@ -138,9 +178,14 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          id: 'sc-1', task: 'tk-pending', sprint: 'sp-active',
-          item_name: 'Urgent hotfix', status: 'accepted', goal_impact: false,
-          added_at: '2026-04-05T09:00:00Z', pending_count: 0,
+          id: 'sc-1',
+          task: 'tk-pending',
+          sprint: 'sp-active',
+          item_name: 'Urgent hotfix',
+          status: 'accepted',
+          goal_impact: false,
+          added_at: '2026-04-05T09:00:00Z',
+          pending_count: 0,
         }),
       });
     });
@@ -200,7 +245,9 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     await chip.first().click();
     const note = page.getByRole('note', { name: /Pending acceptance — explanation/ });
     await expect(note).toBeVisible();
-    await expect(note).toContainText(/won't count toward the committed plan until someone on the team/i);
+    await expect(note).toContainText(
+      /won't count toward the committed plan until someone on the team/i,
+    );
     // No accept/reject capability is granted to the Member — only "Got it".
     await expect(note.getByRole('button')).toHaveText('Got it');
 
@@ -268,7 +315,9 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          count: 1, next: null, previous: null,
+          count: 1,
+          next: null,
+          previous: null,
           results: [{ ...ACTIVE_SPRINT, pending_count: 0 }],
         }),
       }),

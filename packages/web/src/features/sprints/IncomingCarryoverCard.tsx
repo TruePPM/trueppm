@@ -42,7 +42,7 @@ export function IncomingCarryoverCard({ sprintId, currentSprintShortId }: Props)
           id="incoming-carryover-heading"
           className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary"
         >
-          Carry over from {prior_sprint.short_id_display}
+          Carry over from {prior_sprint.qualified_id}
         </h2>
         <span
           className="tppm-mono text-xs px-2 py-0.5 rounded-full bg-semantic-at-risk-bg text-semantic-at-risk"
@@ -76,9 +76,12 @@ export function IncomingCarryoverCard({ sprintId, currentSprintShortId }: Props)
               {t.pulled_in_to_current && <CheckIcon className="h-2.5 w-2.5" />}
             </span>
             <span className="tppm-mono text-xs text-neutral-text-secondary shrink-0">
-              {t.short_id}
+              {t.qualified_id}
             </span>
-            <span className="flex-1 min-w-0 text-sm text-neutral-text-primary truncate" title={t.name}>
+            <span
+              className="flex-1 min-w-0 text-sm text-neutral-text-primary truncate"
+              title={t.name}
+            >
               {t.name}
             </span>
             <span className="tppm-mono text-xs text-neutral-text-disabled shrink-0">
@@ -89,8 +92,7 @@ export function IncomingCarryoverCard({ sprintId, currentSprintShortId }: Props)
       </ul>
 
       <p className="px-3 py-2 text-xs text-neutral-text-secondary border-t border-neutral-border">
-        <span className="tppm-mono">{rolledPoints}</span> pts rolled into{' '}
-        {currentSprintShortId}.
+        <span className="tppm-mono">{rolledPoints}</span> pts rolled into {currentSprintShortId}.
       </p>
     </section>
   );

@@ -94,6 +94,7 @@ function sprintFixture(id: string, name: string, state: string) {
     server_version: 1,
     short_id: name.replace(/\s/g, ''),
     short_id_display: `SP-${name.replace(/\s/g, '')}`,
+    qualified_id: `SP-${name.replace(/\s/g, '')}`,
     name,
     goal: '',
     notes: '',

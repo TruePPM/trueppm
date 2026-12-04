@@ -82,7 +82,10 @@ export function BlockedRollupPanel(props: Props) {
         <span className="tppm-mono text-xs text-neutral-text-secondary">({count})</span>
         {isSprint && count > 0 && (
           <span className="text-xs text-neutral-text-secondary">
-            <WarningIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+            <WarningIcon
+              className="inline-block h-3 w-3 align-[-0.125em] mr-1"
+              aria-hidden="true"
+            />
             {`${impedimentCount} impediment${impedimentCount === 1 ? '' : 's'} · ${pausedCount} paused`}
           </span>
         )}
@@ -118,7 +121,11 @@ export function BlockedRollupPanel(props: Props) {
           {query.isLoading ? (
             <ul role="status" className="space-y-1 px-2 py-1" aria-label="Loading blocked tasks">
               {[1, 2].map((i) => (
-                <li key={i} className="h-10 motion-safe:animate-pulse rounded bg-neutral-surface-sunken" aria-hidden="true" />
+                <li
+                  key={i}
+                  className="h-10 motion-safe:animate-pulse rounded bg-neutral-surface-sunken"
+                  aria-hidden="true"
+                />
               ))}
             </ul>
           ) : count === 0 ? (
@@ -168,9 +175,9 @@ function BlockedRowItem({ row, projectId }: { row: BlockedRow; projectId: string
           hover:text-brand-primary
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >
-        {row.task_short_id && (
+        {(row.task_qualified_id || row.task_short_id) && (
           <span className="tppm-mono mr-1.5 text-xs text-neutral-text-secondary">
-            {row.task_short_id}
+            {row.task_qualified_id || row.task_short_id}
           </span>
         )}
         {row.title}
@@ -181,7 +188,11 @@ function BlockedRowItem({ row, projectId }: { row: BlockedRow; projectId: string
             {typeLabel}
           </span>
         )}
-        {age && <span className={`tppm-mono text-xs ${ageColorClass(row.blocked_age_seconds)}`}>{age}</span>}
+        {age && (
+          <span className={`tppm-mono text-xs ${ageColorClass(row.blocked_age_seconds)}`}>
+            {age}
+          </span>
+        )}
         {row.assignee && (
           <span className="text-xs text-neutral-text-secondary">{row.assignee.username}</span>
         )}
@@ -201,11 +212,11 @@ function BlockedRowItem({ row, projectId }: { row: BlockedRow; projectId: string
               // Explicit accessible name — in a screen-reader links list the bare
               // short-id ("T-9") loses the "waiting on" context that only reads in
               // linear order, so name the destination as one action (#2159).
-              aria-label={`Waiting on ${row.blocking_task.short_id || 'a task'}. View task.`}
+              aria-label={`Waiting on ${row.blocking_task.qualified_id || 'a task'}. View task.`}
               className="rounded-control underline-offset-2 hover:text-brand-primary hover:underline
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
-              {row.blocking_task.short_id || 'a task'}
+              {row.blocking_task.qualified_id || 'a task'}
             </Link>
           </span>
         )}

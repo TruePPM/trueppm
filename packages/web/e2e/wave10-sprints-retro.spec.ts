@@ -16,28 +16,63 @@ const PROJECT_ID = 'e2e-sprints-retro-00000000-0000-0000-0000-000000000060';
 const BASE_URL = `/projects/${PROJECT_ID}/sprints`;
 
 const FIXTURE_PROJECTS = [
-  { id: PROJECT_ID, name: 'Retro Project', description: '', start_date: '2026-04-01', calendar: 'default', methodology: 'AGILE' },
+  {
+    id: PROJECT_ID,
+    name: 'Retro Project',
+    description: '',
+    start_date: '2026-04-01',
+    calendar: 'default',
+    methodology: 'AGILE',
+  },
 ];
 
 const PROJECT_DETAIL = {
-  id: PROJECT_ID, server_version: 1, name: 'Retro Project',
-  description: '', start_date: '2026-04-01', calendar: null,
-  estimation_mode: 'open', agile_features: true, methodology: 'AGILE',
+  id: PROJECT_ID,
+  server_version: 1,
+  name: 'Retro Project',
+  description: '',
+  start_date: '2026-04-01',
+  calendar: null,
+  estimation_mode: 'open',
+  agile_features: true,
+  methodology: 'AGILE',
 };
 
 const ACTIVE_SPRINT = {
-  id: 'sp-active', server_version: 1, short_id: 'A1', short_id_display: 'SP-A1',
-  name: 'Active sprint', goal: '', start_date: '2026-04-01', finish_date: '2026-04-14',
+  id: 'sp-active',
+  server_version: 1,
+  short_id: 'A1',
+  short_id_display: 'SP-A1',
+  qualified_id: 'SP-A1',
+  name: 'Active sprint',
+  goal: '',
+  start_date: '2026-04-01',
+  finish_date: '2026-04-14',
   state: 'ACTIVE',
-  target_milestone: null, target_milestone_detail: null,
-  committed_points: 20, committed_task_count: 0,
-  completed_points: 0, completed_task_count: 0,
-  completion_ratio_points: 0, completion_ratio_tasks: 0,
-  activated_at: '2026-04-01T00:00:00Z', closed_at: null,
-  created_at: '2026-04-01T00:00:00Z', updated_at: '2026-04-01T00:00:00Z',
+  target_milestone: null,
+  target_milestone_detail: null,
+  committed_points: 20,
+  committed_task_count: 0,
+  completed_points: 0,
+  completed_task_count: 0,
+  completion_ratio_points: 0,
+  completion_ratio_tasks: 0,
+  activated_at: '2026-04-01T00:00:00Z',
+  closed_at: null,
+  created_at: '2026-04-01T00:00:00Z',
+  updated_at: '2026-04-01T00:00:00Z',
 };
 
-const PLANNED_SPRINT = { ...ACTIVE_SPRINT, id: 'sp-next', short_id_display: 'SP-N1', name: 'Next sprint', state: 'PLANNED', start_date: '2026-04-15', finish_date: '2026-04-28' };
+const PLANNED_SPRINT = {
+  ...ACTIVE_SPRINT,
+  id: 'sp-next',
+  short_id_display: 'SP-N1',
+  qualified_id: 'SP-N1',
+  name: 'Next sprint',
+  state: 'PLANNED',
+  start_date: '2026-04-15',
+  finish_date: '2026-04-28',
+};
 
 const SAVED_RETRO = {
   kind: 'full',
@@ -61,10 +96,7 @@ const SAVED_RETRO = {
   ],
 };
 
-async function setupCommon(
-  page: import('@playwright/test').Page,
-  retroPayload: unknown,
-) {
+async function setupCommon(page: import('@playwright/test').Page, retroPayload: unknown) {
   await page.addInitScript(() => {
     localStorage.setItem(
       'trueppm-auth',
@@ -81,32 +113,78 @@ async function setupCommon(
   await setupCatchAll(page);
 
   await page.route('**/api/v1/projects/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 1, next: null, previous: null, results: FIXTURE_PROJECTS }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 1, next: null, previous: null, results: FIXTURE_PROJECTS }),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROJECT_DETAIL) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(PROJECT_DETAIL),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 2, next: null, previous: null, results: [ACTIVE_SPRINT, PLANNED_SPRINT] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        count: 2,
+        next: null,
+        previous: null,
+        results: [ACTIVE_SPRINT, PLANNED_SPRINT],
+      }),
+    }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/burndown\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }),
+    }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/capacity\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-      members: [], totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 },
-      working_days: 0, hours_per_day: 8,
-    }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        members: [],
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
+        working_days: 0,
+        hours_per_day: 8,
+      }),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-      sprints: [], rolling_avg_points: null, rolling_stdev_points: null,
-      forecast_range_low: null, forecast_range_high: null,
-      rolling_avg_tasks: null, rolling_stdev_tasks: null,
-    }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        sprints: [],
+        rolling_avg_points: null,
+        rolling_stdev_points: null,
+        forecast_range_low: null,
+        forecast_range_high: null,
+        rolling_avg_tasks: null,
+        rolling_stdev_tasks: null,
+      }),
+    }),
   );
   await page.route(/\/api\/v1\/tasks\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route('**/api/v1/me/active-sprints/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
@@ -116,7 +194,11 @@ async function setupCommon(
     const url = route.request().url();
     // Prior-retro endpoint: empty 404 in this fixture (no prior sprint).
     if (url.includes('/retrospective/prior/')) {
-      return route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"None"}' });
+      return route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: '{"detail":"None"}',
+      });
     }
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as { notes?: string; action_items?: unknown[] };
@@ -146,29 +228,65 @@ async function setupCommon(
       });
     }
     if (retroPayload === null) {
-      return route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"None"}' });
+      return route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: '{"detail":"None"}',
+      });
     }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(retroPayload) });
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(retroPayload),
+    });
   });
 
   await page.route('**/api/v1/projects/*/presence/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
   );
   await page.route('**/api/v1/projects/*/status-summary/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-      task_count: 0, health_band: 'on_track', monte_carlo_p80: null,
-      at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-      last_saved: null, recalculated_at: null,
-    }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
+      }),
+    }),
   );
   await page.route('**/api/v1/edition/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ edition: 'community' }),
+    }),
   );
   await page.route('**/api/v1/auth/me/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'mem-1', role: 300 }]) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 'mem-1', role: 300 }]),
+    }),
   );
   // Live retro board + pulse (ADR-0117). Default fixture: empty board, no own
   // pulse response, and a GATED trend (this fixture's user is role 300 / PM) so
@@ -176,31 +294,59 @@ async function setupCommon(
   await page.route(/\/api\/v1\/sprints\/.*\/retro-board\//, (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as { column: string; text: string };
-      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({
-        id: `bi-${Date.now()}`, retro: 'retro-1', column: body.column, text: body.text,
-        author: 1, author_username: 'e2e', position: 1, color: '',
-        converted_action_item_id: null, created_at: '2026-04-15T00:00:00Z', updated_at: '2026-04-15T00:00:00Z',
-      }) });
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: `bi-${Date.now()}`,
+          retro: 'retro-1',
+          column: body.column,
+          text: body.text,
+          author: 1,
+          author_username: 'e2e',
+          position: 1,
+          color: '',
+          converted_action_item_id: null,
+          created_at: '2026-04-15T00:00:00Z',
+          updated_at: '2026-04-15T00:00:00Z',
+        }),
+      });
     }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-      columns: [
-        { key: 'went_well', label: 'What went well' },
-        { key: 'to_improve', label: 'What to improve' },
-        { key: 'ideas', label: 'Ideas & discussion' },
-      ],
-      items: [],
-    }) });
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        columns: [
+          { key: 'went_well', label: 'What went well' },
+          { key: 'to_improve', label: 'What to improve' },
+          { key: 'ideas', label: 'Ideas & discussion' },
+        ],
+        items: [],
+      }),
+    });
   });
   await page.route(/\/api\/v1\/sprints\/.*\/pulse-trend\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ gated: true }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ gated: true }),
+    }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/pulse\//, (route) => {
     if (route.request().method() === 'PUT') {
       const b = route.request().postDataJSON() as Record<string, number | null>;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        id: 'pr-1', retro: 'retro-1', mood: b.mood, energy: b.energy, confidence: b.confidence ?? null,
-        updated_at: '2026-04-15T00:00:00Z',
-      }) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'pr-1',
+          retro: 'retro-1',
+          mood: b.mood,
+          energy: b.energy,
+          confidence: b.confidence ?? null,
+          updated_at: '2026-04-15T00:00:00Z',
+        }),
+      });
     }
     return route.fulfill({ status: 204, body: '' });
   });
@@ -213,8 +359,7 @@ test.describe('Wave 10 — Sprint retrospective panel', () => {
     await setupCommon(page, null);
 
     const postPromise = page.waitForRequest(
-      (req) =>
-        req.url().includes('/api/v1/sprints/sp-active/retro/') && req.method() === 'POST',
+      (req) => req.url().includes('/api/v1/sprints/sp-active/retro/') && req.method() === 'POST',
     );
 
     await page.goto(BASE_URL);

@@ -27,6 +27,7 @@ from trueppm_api.apps.projects.models import (
     Task,
     TaskStatus,
     TaskType,
+    format_qualified_ref,
 )
 
 User = get_user_model()
@@ -1798,6 +1799,14 @@ def test_incoming_carryover_lists_prior_unfinished_with_pulled_flag(
     assert by_id["T-1"]["pulled_in_to_current"] is True
     assert by_id["T-2"]["pulled_in_to_current"] is False
     assert by_id["T-2"]["id"] is None  # hard-deleted task → denormalized row survives
+    code = Project.objects.get(pk=planned.project_id).code
+    assert body["prior_sprint"]["qualified_id"] == format_qualified_ref(
+        code, body["prior_sprint"]["short_id_display"]
+    )
+    # A hard-deleted task's row is still qualified, from the sprint's project.
+    assert by_id["T-2"]["qualified_id"] == format_qualified_ref(
+        code, by_id["T-2"]["short_id_display"]
+    )
 
 
 def test_incoming_carryover_empty_when_no_prior_sprint(

@@ -12,7 +12,7 @@ import { CheckIcon } from '@/components/Icons';
 /** Minimal planned-sprint reference the commit toggle needs. */
 export interface PlannedSprintRef {
   id: string;
-  short_id_display: string;
+  qualified_id: string;
 }
 
 interface Props {
@@ -78,7 +78,11 @@ export function SprintCommitButton({ story, projectId, plannedSprint, canManage 
   };
   // Per-row pending indicator: a paused mutation is an offline write waiting in
   // the in-memory queue (guarded by PendingWritesGuard), distinct from in-flight.
-  const pendingLabel = updateTask.isPaused ? 'Waiting to sync' : updateTask.isPending ? 'Saving…' : null;
+  const pendingLabel = updateTask.isPaused
+    ? 'Waiting to sync'
+    : updateTask.isPending
+      ? 'Saving…'
+      : null;
 
   return (
     <Button
@@ -88,8 +92,8 @@ export function SprintCommitButton({ story, projectId, plannedSprint, canManage 
       disabled={updateTask.isPending}
       aria-label={
         inSprint
-          ? `Remove ${story.name} from ${plannedSprint.short_id_display}`
-          : `Add ${story.name} to ${plannedSprint.short_id_display}`
+          ? `Remove ${story.name} from ${plannedSprint.qualified_id}`
+          : `Add ${story.name} to ${plannedSprint.qualified_id}`
       }
     >
       {pendingLabel ? (

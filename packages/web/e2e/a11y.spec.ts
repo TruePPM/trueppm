@@ -834,6 +834,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'A11Y1',
   short_id_display: 'SP-A11Y1',
+  qualified_id: 'SP-A11Y1',
   name: 'Sprint A11Y',
   goal: 'Ship the widened axe gate.',
   start_date: '2026-09-01',
@@ -859,6 +860,7 @@ const RISKS = [
   {
     id: 'risk-a11y-1',
     short_id_display: 'R-1',
+    qualified_id: 'R-1',
     title: 'Vendor API rate limits under sprint load',
     status: 'MITIGATING',
     probability: 3,
@@ -872,6 +874,7 @@ const RISKS = [
   {
     id: 'risk-a11y-2',
     short_id_display: 'R-2',
+    qualified_id: 'R-2',
     title: 'Unclear data-retention requirement from legal',
     status: 'OPEN',
     probability: 2,
@@ -957,9 +960,7 @@ test.describe('accessibility @a11y — expanded route coverage (#3482)', () => {
     await setupShell(page);
   });
 
-  test('Workspace Settings has no critical/serious WCAG violations', async ({
-    page,
-  }, testInfo) => {
+  test('Workspace Settings has no critical/serious WCAG violations', async ({ page }, testInfo) => {
     // RequireWorkspaceAdmin gates on `/auth/me`'s `workspace_role`
     // (useWorkspaceAdminStatus) — the shell's DEFAULT_USER fixture carries no
     // numeric role, which resolves to the 'unknown' verdict and renders
@@ -1157,7 +1158,11 @@ test.describe('accessibility @a11y — expanded route coverage (#3482)', () => {
     // Registers the program detail object the page header reads.
     await setupProgramMembers(page);
     await page.route(`**/api/v1/programs/${PROGRAM_ID}/backlog-items/**`, (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+      }),
     );
 
     await page.goto(`/programs/${PROGRAM_ID}/backlog`);

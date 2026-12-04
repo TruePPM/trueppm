@@ -225,7 +225,10 @@ answer like "PLAT-T-10 is on the critical path" is something you can paste into 
 app's `⌘K` palette or back into `resolve_reference`. Each `get_schedule_driving_chain`
 node carries its own `qualified_id`, and each `list_dependencies` row names both ends as
 `predecessor_qualified_id` and `successor_qualified_id`, so the assistant can cite those
-tasks without a UUID too.
+tasks without a UUID too. `get_schedule_derivation` (`qualified_id`,
+`source_qualified_id`), `get_baseline_variance` (`task_qualified_id`),
+`get_schedule_whatif` and `whatif` (`qualified_id`, plus a `…_qualified_ids` list beside
+each list of task ids) do the same for the tasks they name.
 
 ## Example prompts
 

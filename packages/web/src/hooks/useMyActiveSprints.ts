@@ -8,6 +8,7 @@ export interface MyActiveSprintEntry {
     id: string;
     name: string;
     short_id_display: string;
+    qualified_id: string;
     start_date: string;
     finish_date: string;
     day: number;

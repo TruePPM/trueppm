@@ -39,6 +39,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'C0FF',
   short_id_display: 'SP-C0FF',
+  qualified_id: 'SP-C0FF',
   name: 'Telemetry & FAT prep',
   goal: 'Close out telemetry firmware sweep.',
   start_date: '2026-04-01',
@@ -66,6 +67,7 @@ const PLANNED_SPRINT = {
   server_version: 1,
   short_id: 'D00D',
   short_id_display: 'SP-D00D',
+  qualified_id: 'SP-D00D',
   name: 'Next iteration planning',
   goal: '',
   start_date: '2026-04-15',
@@ -876,7 +878,10 @@ test.describe('Wave 10 — Planned sprint backlog handoff (#2670, formerly #1347
 
     // With no committed tasks the empty-state CTA also opens the picker, alongside
     // the "+ Add task" affordance — not a Link to a separate page.
-    const emptyStateButton = backlog.getByRole('button', { name: 'Pull from backlog', exact: true });
+    const emptyStateButton = backlog.getByRole('button', {
+      name: 'Pull from backlog',
+      exact: true,
+    });
     await expect(emptyStateButton).toBeVisible();
 
     // Opens the picker in place — no navigation away from the Sprints page. The

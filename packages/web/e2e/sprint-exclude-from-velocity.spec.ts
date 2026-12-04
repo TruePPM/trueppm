@@ -28,6 +28,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'C0FF',
   short_id_display: 'SP-C0FF',
+  qualified_id: 'SP-C0FF',
   name: 'Telemetry sweep',
   goal: 'Close out telemetry firmware sweep.',
   start_date: '2026-04-01',
@@ -52,9 +53,39 @@ const ACTIVE_SPRINT = {
 
 const VELOCITY_PAYLOAD = {
   sprints: [
-    { id: 's0', name: 'Sprint 0', start_date: '2026-01-01', finish_date: '2026-01-14', committed_points: 10, completed_points: 3, committed_task_count: 4, completed_task_count: 1, exclude_from_velocity: true },
-    { id: 's1', name: 'Sprint 1', start_date: '2026-01-15', finish_date: '2026-01-28', committed_points: 30, completed_points: 28, committed_task_count: 12, completed_task_count: 11, exclude_from_velocity: false },
-    { id: 's2', name: 'Sprint 2', start_date: '2026-01-29', finish_date: '2026-02-11', committed_points: 30, completed_points: 32, committed_task_count: 12, completed_task_count: 13, exclude_from_velocity: false },
+    {
+      id: 's0',
+      name: 'Sprint 0',
+      start_date: '2026-01-01',
+      finish_date: '2026-01-14',
+      committed_points: 10,
+      completed_points: 3,
+      committed_task_count: 4,
+      completed_task_count: 1,
+      exclude_from_velocity: true,
+    },
+    {
+      id: 's1',
+      name: 'Sprint 1',
+      start_date: '2026-01-15',
+      finish_date: '2026-01-28',
+      committed_points: 30,
+      completed_points: 28,
+      committed_task_count: 12,
+      completed_task_count: 11,
+      exclude_from_velocity: false,
+    },
+    {
+      id: 's2',
+      name: 'Sprint 2',
+      start_date: '2026-01-29',
+      finish_date: '2026-02-11',
+      committed_points: 30,
+      completed_points: 32,
+      committed_task_count: 12,
+      completed_task_count: 13,
+      exclude_from_velocity: false,
+    },
   ],
   rolling_avg_points: 30,
   rolling_stdev_points: 2.83,
@@ -76,25 +107,65 @@ async function setupCommon(page: import('@playwright/test').Page) {
   await setupCatchAll(page);
 
   await page.route('**/api/v1/projects/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 1, next: null, previous: null, results: [PROJECT_DETAIL] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 1, next: null, previous: null, results: [PROJECT_DETAIL] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROJECT_DETAIL) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(PROJECT_DETAIL),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 1, next: null, previous: null, results: [ACTIVE_SPRINT] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 1, next: null, previous: null, results: [ACTIVE_SPRINT] }),
+    }),
   );
   await page.route(`**/api/v1/sprints/${ACTIVE_SPRINT.id}/burndown/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sprint: ACTIVE_SPRINT, snapshots: [] }),
+    }),
   );
   await page.route(`**/api/v1/sprints/${ACTIVE_SPRINT.id}/capacity/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ members: [], totals: { committed_hours: 0, available_hours: 0, ratio: 0, buffer_hours: 0, label: 'on_track', pto_days: 0 }, working_days: 10, hours_per_day: 8 }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        members: [],
+        totals: {
+          committed_hours: 0,
+          available_hours: 0,
+          ratio: 0,
+          buffer_hours: 0,
+          label: 'on_track',
+          pto_days: 0,
+        },
+        working_days: 10,
+        hours_per_day: 8,
+      }),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/velocity/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(VELOCITY_PAYLOAD) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(VELOCITY_PAYLOAD),
+    }),
   );
   await page.route(/\/api\/v1\/tasks\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route(/\/api\/v1\/sprints\/.*\/retro\//, (route) =>
     route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"None"}' }),
@@ -106,19 +177,51 @@ async function setupCommon(page: import('@playwright/test').Page) {
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
   );
   await page.route('**/api/v1/projects/*/status-summary/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ task_count: 0, health_band: 'on_track', monte_carlo_p80: null, at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [], last_saved: null, recalculated_at: null }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        task_count: 0,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
+      }),
+    }),
   );
   await page.route('**/api/v1/edition/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ edition: 'community' }),
+    }),
   );
   await page.route('**/api/v1/auth/me/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'e2e-user', username: 'e2e', display_name: 'E2E', initials: 'E', email: 'e2e@example.com' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'e2e-user',
+        username: 'e2e',
+        display_name: 'E2E',
+        initials: 'E',
+        email: 'e2e@example.com',
+      }),
+    }),
   );
   // Scheduler-equivalent role (300 = ADMIN ≥ SCHEDULER 200) so the toggle is
   // editable. useCurrentUserRole calls /members/?self=true — a regex is required
   // so the query string still matches (a trailing-slash glob would miss it).
   await page.route(/\/api\/v1\/projects\/[^/]+\/members\//, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'mem-1', role: 300 }]) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 'mem-1', role: 300 }]),
+    }),
   );
 }
 
@@ -130,7 +233,9 @@ test.describe('Sprint exclude_from_velocity (#1092)', () => {
     // The toggle lives in the sprint overflow menu (#4963), not the page body.
     await expect(page.getByRole('switch', { name: /from velocity/i })).toHaveCount(0);
     await page.getByRole('button', { name: /Sprint options/i }).click();
-    await expect(page.getByRole('menuitemcheckbox', { name: /Exclude Telemetry sweep from velocity/i })).toHaveAttribute('aria-checked', 'false');
+    await expect(
+      page.getByRole('menuitemcheckbox', { name: /Exclude Telemetry sweep from velocity/i }),
+    ).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
 
     // The velocity panel surfaces the plain-language "N excluded" callout.
@@ -149,16 +254,26 @@ test.describe('Sprint exclude_from_velocity (#1092)', () => {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ ...ACTIVE_SPRINT, exclude_from_velocity: true, server_version: 2 }),
+          body: JSON.stringify({
+            ...ACTIVE_SPRINT,
+            exclude_from_velocity: true,
+            server_version: 2,
+          }),
         });
         return;
       }
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ACTIVE_SPRINT) });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(ACTIVE_SPRINT),
+      });
     });
 
     await page.goto(BASE_URL);
     await page.getByRole('button', { name: /Sprint options/i }).click();
-    const toggle = page.getByRole('menuitemcheckbox', { name: /Exclude Telemetry sweep from velocity/i });
+    const toggle = page.getByRole('menuitemcheckbox', {
+      name: /Exclude Telemetry sweep from velocity/i,
+    });
     await expect(toggle).toBeVisible();
     await toggle.click();
 

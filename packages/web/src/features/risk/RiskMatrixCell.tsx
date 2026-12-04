@@ -5,8 +5,8 @@ function cellBgClass(probability: number, impact: number): string {
   const severity = probability * impact;
   if (severity >= 20) return 'bg-risk-zone-critical';
   if (severity >= 12) return 'bg-risk-zone-high';
-  if (severity >= 6)  return 'bg-risk-zone-medium';
-  if (severity >= 2)  return 'bg-risk-zone-low';
+  if (severity >= 6) return 'bg-risk-zone-medium';
+  if (severity >= 2) return 'bg-risk-zone-low';
   return 'bg-risk-zone-minimal';
 }
 
@@ -14,8 +14,8 @@ function cellBgClass(probability: number, impact: number): string {
 function badgeBgClass(severity: number): string {
   if (severity >= 20) return 'bg-semantic-critical text-semantic-on-critical';
   if (severity >= 12) return 'bg-brand-accent-dark text-white dark:text-navy-900';
-  if (severity >= 6)  return 'bg-brand-accent text-navy-900';
-  if (severity >= 2)  return 'bg-semantic-on-track text-white dark:text-navy-900';
+  if (severity >= 6) return 'bg-brand-accent text-navy-900';
+  if (severity >= 2) return 'bg-semantic-on-track text-white dark:text-navy-900';
   return 'bg-neutral-border text-neutral-text-secondary';
 }
 
@@ -87,7 +87,8 @@ export function RiskMatrixCell({
             'w-[26px] h-[26px] rounded-full shrink-0 text-xs font-semibold tppm-mono',
             badgeBgClass(r.severity),
           ].join(' ')}
-          title={r.title}
+          // The badge has room for the number only; the full citable id is on hover.
+          title={`${r.qualified_id} ${r.title}`}
           aria-hidden="true"
         >
           {badgeLabel(r.short_id_display)}

@@ -11816,10 +11816,11 @@ class _BlockedUserRefSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class _BlockingTaskRefSerializer(serializers.Serializer[dict[str, Any]]):
-    """``{id, short_id, title}`` soft link used by the blocked-task roll-ups (#1134, #3652)."""
+    """Soft ``blocking_task`` link used by the blocked-task roll-ups (#1134, #3652)."""
 
     id = serializers.UUIDField(read_only=True)
     short_id = serializers.CharField(read_only=True)
+    qualified_id = serializers.CharField(read_only=True)
     title = serializers.CharField(read_only=True)
 
 
@@ -11833,6 +11834,7 @@ class BlockedTaskRowSerializer(serializers.Serializer[dict[str, Any]]):
 
     task_id = serializers.UUIDField(read_only=True)
     task_short_id = serializers.CharField(read_only=True)
+    task_qualified_id = serializers.CharField(read_only=True)
     title = serializers.CharField(read_only=True)
     assignee = _BlockedUserRefSerializer(read_only=True, allow_null=True)
     blocker_type = serializers.CharField(read_only=True, allow_null=True)
@@ -11860,6 +11862,7 @@ class IncomingCarryoverTaskSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.UUIDField(read_only=True, allow_null=True)
     short_id = serializers.CharField(read_only=True)
     short_id_display = serializers.CharField(read_only=True)
+    qualified_id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     story_points = serializers.IntegerField(read_only=True, allow_null=True)
     pulled_in_to_current = serializers.BooleanField(read_only=True)
@@ -11870,6 +11873,7 @@ class IncomingCarryoverPriorSprintSerializer(serializers.Serializer[dict[str, An
 
     id = serializers.UUIDField(read_only=True)
     short_id_display = serializers.CharField(read_only=True)
+    qualified_id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     start_date = serializers.DateField(read_only=True)
     finish_date = serializers.DateField(read_only=True)
@@ -13319,6 +13323,7 @@ class _ActiveSprintCardSprintSerializer(serializers.Serializer[Any]):
     id = serializers.UUIDField()
     name = serializers.CharField()
     short_id_display = serializers.CharField()
+    qualified_id = serializers.CharField()
     start_date = serializers.DateField()
     finish_date = serializers.DateField()
     day = serializers.IntegerField()

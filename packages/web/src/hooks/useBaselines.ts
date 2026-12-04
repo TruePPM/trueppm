@@ -213,6 +213,7 @@ export interface ApiDerivationRef {
 
 export interface ApiBaselineTopSlip {
   task_id: string;
+  task_qualified_id: string;
   task_name: string;
   baseline_finish: string | null;
   current_finish: string | null;

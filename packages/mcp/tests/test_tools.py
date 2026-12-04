@@ -797,7 +797,12 @@ async def test_get_schedule_derivation_returns_why(settings: Settings) -> None:
                 "quantity": "early_start",
                 "value": "2026-03-06",
                 "pass": "forward",
-                "binding": {"kind": "predecessor_fs", "source_task_id": "t-1"},
+                "qualified_id": "PLAT-T-2",
+                "binding": {
+                    "kind": "predecessor_fs",
+                    "source_task_id": "t-1",
+                    "source_qualified_id": "PLAT-T-1",
+                },
                 "contributions": [{"kind": "predecessor_fs", "is_binding": True}],
             }
         )
@@ -805,6 +810,8 @@ async def test_get_schedule_derivation_returns_why(settings: Settings) -> None:
     async with _client(settings, routes) as client:
         result = await _get_schedule_derivation(client, "p-1", "t-2", "early_start")
     assert result["binding"]["kind"] == "predecessor_fs"
+    assert result["qualified_id"] == "PLAT-T-2"
+    assert result["binding"]["source_qualified_id"] == "PLAT-T-1"
     assert result["pass"] == "forward"
 
 
@@ -1755,13 +1762,21 @@ async def test_get_baseline_variance_keeps_counts_and_nulls(settings: Settings) 
                 "previous": None,
                 "added": 2,
                 "removed": 0,
-                "results": [{"task_id": "t-1", "finish_delta_working_days": 3, "cause": None}],
+                "results": [
+                    {
+                        "task_id": "t-1",
+                        "task_qualified_id": "PLAT-T-1",
+                        "finish_delta_working_days": 3,
+                        "cause": None,
+                    }
+                ],
                 "summary": {"tasks_moved": 51, "top_slip": None},
             },
         )
 
     async with TruePPMClient(settings, transport=httpx.MockTransport(handler)) as client:
         result = await _get_baseline_variance(client, "p-1", "b-1", min_days=2)
+    assert result["results"][0]["task_qualified_id"] == "PLAT-T-1"
 
     # The rollup reaches the agent unchanged (#2704).
     assert result["summary"] == {"tasks_moved": 51, "top_slip": None}

@@ -12,6 +12,7 @@ function entry(overrides: Partial<MyActiveSprintEntry> = {}): MyActiveSprintEntr
       id: 'sp-1',
       name: 'Telemetry sweep',
       short_id_display: 'SP-A1B2',
+      qualified_id: 'SP-A1B2',
       start_date: '2026-04-01',
       finish_date: '2026-04-14',
       day: 7,
@@ -82,25 +83,19 @@ describe('MultiTeamLens', () => {
   });
 
   it('colours capacity by label band', () => {
-    renderWithRouter(
-      <MultiTeamLens entries={[entry({ capacity_label: 'over_capacity' })]} />,
-    );
+    renderWithRouter(<MultiTeamLens entries={[entry({ capacity_label: 'over_capacity' })]} />);
     const capacity = screen.getByText('85%');
     expect(capacity.className).toMatch(/text-semantic-critical/);
   });
 
   it('renders an empty-state status when no entries are returned', () => {
     renderWithRouter(<MultiTeamLens entries={[]} />);
-    expect(
-      screen.getByText(/No active assignments across your teams/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No active assignments across your teams/i)).toBeInTheDocument();
   });
 
   it('cards deep-link to the specific sprint in the project Sprints view', () => {
     renderWithRouter(
-      <MultiTeamLens
-        entries={[entry({ project_id: 'proj-xyz', project_name: 'Gamma' })]}
-      />,
+      <MultiTeamLens entries={[entry({ project_id: 'proj-xyz', project_name: 'Gamma' })]} />,
     );
     const link = screen.getByRole('link', { name: /Gamma/i });
     // Carries the sprint id so the view selects it directly (#2046).

@@ -51,6 +51,7 @@ const ACTIVE_SPRINT = {
   server_version: 1,
   short_id: 'A1',
   short_id_display: 'SP-A1',
+  qualified_id: 'SP-A1',
   name: 'Active sprint',
   goal: '',
   start_date: '2026-04-01',
