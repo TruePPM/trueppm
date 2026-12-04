@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OnboardingPage } from './OnboardingPage';
 import { filledInviteRows, newInviteRow } from './InviteTeamStep';
@@ -23,11 +23,11 @@ vi.mock('@/hooks/useIsWorkspaceOwner', () => ({
   useIsWorkspaceOwner: () => isOwner,
 }));
 
-const mockNavigate = vi.fn();
-vi.mock('react-router', async () => {
-  const actual = await vi.importActual<typeof import('react-router')>('react-router');
-  return { ...actual, useNavigate: () => mockNavigate };
-});
+let pathname = '';
+function LocationProbe() {
+  pathname = useLocation().pathname;
+  return null;
+}
 
 const NO_LINK = {
   active: false,
@@ -73,7 +73,8 @@ function setup(opts: { link?: typeof NO_LINK; bulkStatus?: number } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/onboarding']}>
+        <LocationProbe />
         <OnboardingPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -95,7 +96,7 @@ describe('InviteTeamStep (onboarding step 3)', () => {
     await user.type(screen.getByRole('textbox', { name: 'Email 2' }), ' ');
     await user.click(screen.getByRole('button', { name: '+ Add another' }));
     await user.click(screen.getByRole('button', { name: 'Open my workspace' }));
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }));
+    await waitFor(() => expect(pathname).toBe('/'));
     expect(post).toHaveBeenCalledWith('/workspace/invites/bulk/', {
       invites: [
         { email: 'ana@x.io', role: 100 },
@@ -120,7 +121,7 @@ describe('InviteTeamStep (onboarding step 3)', () => {
     setup();
     await user.type(await screen.findByRole('textbox', { name: 'Email 1' }), 'ana@x.io');
     await user.click(screen.getByRole('button', { name: 'Skip for now' }));
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }));
+    await waitFor(() => expect(pathname).toBe('/'));
     expect(post).not.toHaveBeenCalled();
     expect(patch).toHaveBeenCalledWith('/workspace/onboarding/', { state: 'completed' });
   });
@@ -132,7 +133,7 @@ describe('InviteTeamStep (onboarding step 3)', () => {
     await user.click(screen.getByRole('button', { name: 'Open my workspace' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('role below your own');
     expect(patch).not.toHaveBeenCalled();
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(pathname).toBe('/onboarding');
   });
 
   it('creates a link on request and shows it with the token in the fragment', async () => {

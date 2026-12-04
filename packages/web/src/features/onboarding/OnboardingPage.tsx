@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Navigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { Button } from '@/components/Button';
@@ -21,6 +21,11 @@ import { useUpdateOnboarding, useWorkspaceOnboarding } from './useWorkspaceOnboa
 import { ONBOARDING_STAGES, nextStage, previousStage, stageIndex } from './onboardingStages';
 
 /**
+ * The ONE way out of this page: every exit, including the footer and header
+ * buttons, only writes the new state and lets this render. A button that also
+ * navigated would run after the `/auth/me/` refetch, land back on `/` after
+ * `RootRedirect` had already moved on, and strand the admin there.
+ *
  * Leave setup for `/` without a redirect loop. `/auth/me/` is cached for five
  * minutes, so when setup was finished or dismissed elsewhere (or the admin lost
  * the role) the cached `onboarding_required: true` would bounce `/` straight
@@ -46,7 +51,6 @@ const FOOTER_BUTTON = 'min-h-[44px] min-w-[44px] px-5 text-sm';
  * reports and a reload resumes on the same stage.
  */
 export function OnboardingPage() {
-  const navigate = useNavigate();
   const onboarding = useWorkspaceOnboarding();
   const settings = useWorkspaceSettings();
   const saveSettings = useUpdateWorkspaceSettings();
@@ -117,7 +121,6 @@ export function OnboardingPage() {
         await moveTo(next);
       } else {
         await update.mutateAsync({ state: 'completed' });
-        void navigate('/', { replace: true });
       }
     } catch {
       setFailed('We couldn’t save that. Your answers are still here — try again.');
@@ -129,7 +132,6 @@ export function OnboardingPage() {
     setFailed(null);
     try {
       await update.mutateAsync({ state: 'completed' });
-      void navigate('/', { replace: true });
     } catch {
       setFailed('We couldn’t save that. Try again.');
     }
@@ -149,7 +151,6 @@ export function OnboardingPage() {
     setFailed(null);
     try {
       await update.mutateAsync({ state: 'dismissed' });
-      void navigate('/', { replace: true });
     } catch {
       setFailed('We couldn’t save that. Try again.');
     }
