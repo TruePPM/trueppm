@@ -626,6 +626,10 @@ ci-script-continuations-check: ## Run the lint:ci-script-continuations check (in
 	@PY=$$([ -x packages/api/.venv/bin/python ] && echo packages/api/.venv/bin/python || echo python3); \
 	  $$PY scripts/check-ci-script-continuations.py --self-test >/dev/null && $$PY scripts/check-ci-script-continuations.py
 
+fuzz-deep-run-check: ## Self-test scheduler:fuzz-deep's timeout-to-failure mapping (in lint:repo-static) locally (#5258)
+	@# Needs GNU timeout (coreutils); prints SKIP without it, CI always runs it.
+	@sh scripts/fuzz-deep-run.sh --self-test
+
 ci-api-tag-check: ## Fail if CI_API_TAG / CI_SCHEDULER_TAG no longer match their image inputs (#3275, #4791)
 	@# A fixed image tag whose contents change is invisible to every runner that
 	@# already cached it — three digests ran one commit and api:type-check
@@ -958,7 +962,7 @@ pre-push-checks: playwright-pins-check
 pre-push-checks: image-digest-parity-check
 pre-push-checks: nginx-location-parity-check
 pre-push-checks: nul-bytes-check
-pre-push-checks: ci-script-continuations-check
+pre-push-checks: ci-script-continuations-check fuzz-deep-run-check
 pre-push-checks: api-scheduler-lock-check
 pre-push-checks: ci-api-tag-check
 pre-push-checks: image-pip-check

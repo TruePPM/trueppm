@@ -51,8 +51,10 @@ swap() {
   if [ -n "${CI_PROJECT_DIR:-}" ]; then
     git config --global --add safe.directory "$CI_PROJECT_DIR" 2>/dev/null || true
   fi
-  if ! git fetch --quiet origin "+refs/heads/$target:refs/remotes/origin/$target" 2>/dev/null; then
-    fallback "could not fetch origin/$target"
+  local fetch_err
+  if ! fetch_err="$(git fetch --quiet origin "+refs/heads/$target:refs/remotes/origin/$target" 2>&1)"; then
+    # First line only: enough to tell auth from network from a missing ref.
+    fallback "could not fetch origin/$target: $(sed -n 1p <<<"$fetch_err" | cut -c1-200)"
     return 0
   fi
   local base
@@ -88,13 +90,13 @@ self_test() {
     cd "$work" || exit 1
     git config user.email t@example.com && git config user.name t
     git checkout -q -b main
-    printf 'old\n' > untouched.lock && printf 'old\n' > touched.lock
+    printf 'old\n' > untouched.lock && printf 'old\n' > touched.lock && printf 'old\n' > gone.lock
     git add . && git commit -q -m base && git push -q origin main
     git checkout -q -b mr
     printf 'branch-edit\n' > touched.lock
     git commit -q -am "mr change" && git push -q origin mr
     git checkout -q main
-    printf 'fixed-on-main\n' > untouched.lock && printf 'fixed-on-main\n' > touched.lock
+    printf 'fixed-on-main\n' > untouched.lock && printf 'fixed-on-main\n' > touched.lock && git rm -q gone.lock
     git commit -q -am "main fixes both" && git push -q origin main
     git checkout -q mr
   ) || { echo "self-test: fixture setup failed"; rm -rf "$root"; return 1; }
@@ -119,11 +121,28 @@ self_test() {
   out="$(run no-such-branch)"; echo "$out"
   check "fetch failure scans the branch copy" untouched.lock "old"
   check "fetch failure keeps the touched branch copy" touched.lock "branch-edit"
-  case "$out" in *"could not fetch"*) echo "self-test ok: failure says why";; *) echo "self-test FAIL: failure reason not printed"; fail=1;; esac
+  case "$out" in *"could not fetch origin/no-such-branch: "?*) echo "self-test ok: failure says why";; *) echo "self-test FAIL: failure reason not printed"; fail=1;; esac
 
   out="$(cd "$work" && OSV_LOCKFILES="untouched.lock" CI_PIPELINE_SOURCE=push bash "$SELF" 2>&1)"
   check "non-MR pipeline leaves files alone" untouched.lock "old"
   case "$out" in *"not a merge-request pipeline"*) echo "self-test ok: non-MR is a no-op";; *) echo "self-test FAIL: non-MR not reported"; fail=1;; esac
+
+  # A lockfile the MR does not change and the target no longer has: keep the branch copy.
+  git -C "$work" checkout -q -f mr 2>/dev/null
+  out="$(cd "$work" && OSV_LOCKFILES="gone.lock" CI_PIPELINE_SOURCE=merge_request_event \
+    CI_MERGE_REQUEST_TARGET_BRANCH_NAME=main bash "$SELF" 2>&1)"; echo "$out"
+  check "lockfile absent on the target keeps the branch copy" gone.lock "old"
+  case "$out" in *"gone.lock -> branch (absent on origin/main)"*) echo "self-test ok: absence is reported";; *) echo "self-test FAIL: absence not reported"; fail=1;; esac
+
+  # A --depth=1 clone has no merge base with the target: fall back and say why.
+  local shallow="$root/shallow"
+  git clone -q --depth=1 --branch mr "file://$origin" "$shallow" 2>/dev/null
+  printf 'shallow-old\n' > "$shallow/untouched.lock"
+  out="$(cd "$shallow" && OSV_LOCKFILES="untouched.lock" CI_PIPELINE_SOURCE=merge_request_event \
+    CI_MERGE_REQUEST_TARGET_BRANCH_NAME=main bash "$SELF" 2>&1)"; echo "$out"
+  got="$(cat "$shallow/untouched.lock")"
+  if [ "$got" = "shallow-old" ]; then echo "self-test ok: shallow clone keeps the branch copy"; else echo "self-test FAIL: shallow clone changed untouched.lock to '$got'"; fail=1; fi
+  case "$out" in *"no merge base between origin/main and HEAD"*) echo "self-test ok: shallow clone says why";; *) echo "self-test FAIL: shallow clone reason not printed"; fail=1;; esac
 
   rm -rf "$root"
   return "$fail"

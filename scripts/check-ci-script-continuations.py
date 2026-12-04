@@ -14,8 +14,11 @@ operator that expects more (`&&`, `||`, `|`, `{`, `(`, `then`, `do`, `else`).
 Anything else is a bare line break between a command and its continuation.
 
 Usage:
-    python3 scripts/check-ci-script-continuations.py [--file .gitlab-ci.yml]
+    python3 scripts/check-ci-script-continuations.py [--file PATH ...]
     python3 scripts/check-ci-script-continuations.py --self-test
+
+With no --file it scans `.gitlab-ci.yml` plus every `.gitlab/ci/*.yml` it
+includes (a glob, so a new include is covered without editing this script).
 
 Needs PyYAML (alpine: py3-yaml).
 """
@@ -73,6 +76,11 @@ def find_violations(text: str) -> list[str]:
     return found
 
 
+def default_files(root: Path = Path()) -> list[Path]:
+    """The root pipeline file plus every file it `include:`s from `.gitlab/ci/`."""
+    return [root / ".gitlab-ci.yml", *sorted((root / ".gitlab" / "ci").glob("*.yml"))]
+
+
 def _self_test() -> int:
     bad_folded = "job:\n  script:\n    - >\n      timeout 60 sh -c\n      'until a\n       && b; do x; done'\n"
     good_folded = "job:\n  script:\n    - >\n      timeout 60 sh -c\n      'until a &&\n      b; do x; done'\n"
@@ -104,17 +112,50 @@ def _self_test() -> int:
         if rc != 1:
             print("self-test FAIL: main() did not exit 1 on a bad file")
             failed += 1
+        # The default scan must reach the included files, not just the root file.
+        root = Path(tmp) / "repo"
+        (root / ".gitlab" / "ci").mkdir(parents=True)
+        (root / ".gitlab-ci.yml").write_text("job:\n  script:\n    - a\n")
+        (root / ".gitlab" / "ci" / "inc.yml").write_text(bad_folded)
+        with contextlib.redirect_stderr(io.StringIO()):
+            rc = main(["--root", str(root)])
+        if rc != 1:
+            print(
+                "self-test FAIL: a bad file under .gitlab/ci/ was not scanned by default"
+            )
+            failed += 1
+        else:
+            print("self-test ok: default scan covers .gitlab/ci/*.yml")
+        (root / ".gitlab" / "ci" / "inc.yml").write_text(good_folded)
+        with (
+            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            rc = main(["--root", str(root)])
+        if rc != 0:
+            print("self-test FAIL: a clean tree under --root was rejected")
+            failed += 1
     return 1 if failed else 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--file", default=".gitlab-ci.yml")
+    parser.add_argument(
+        "--file", action="append", help="scan only this file (repeatable)"
+    )
+    parser.add_argument(
+        "--root", default=".", help="repo root for the default file set"
+    )
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
         return _self_test()
-    violations = find_violations(Path(args.file).read_text())
+    files = (
+        [Path(f) for f in args.file] if args.file else default_files(Path(args.root))
+    )
+    violations: list[str] = []
+    for path in files:
+        violations += [f"{path}: {m}" for m in find_violations(path.read_text())]
     for message in violations:
         print(f"ERROR: {message}", file=sys.stderr)
     if violations:
@@ -124,7 +165,8 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    print(f"{args.file}: no script line starts with && or || after a complete line")
+    scanned = ", ".join(str(f) for f in files)
+    print(f"{scanned}: no script line starts with && or || after a complete line")
     return 0
 
 
