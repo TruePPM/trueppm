@@ -417,6 +417,15 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['projects'] });
   });
 
+  it('refreshes project-cost on project_updated so a budget edit moves cost variance (#5103)', () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatchEvent('project_updated');
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-cost', 'proj-1'] });
+  });
+
   it('re-running the effect does not accumulate handlers (#3050)', () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });

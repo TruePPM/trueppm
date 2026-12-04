@@ -32,6 +32,7 @@
  *     project_archived / project_unarchived / project_transferred
  *                     → invalidate project + projects + shellStats (the shell health
  *                       chip prints the server band, which reads Project.health, #3501)
+ *                       + project-cost (budget is an input to cost variance, #5103)
  *   comment_created → invalidate riskComments (risk comments only — task comments use task_comment_*)
  *   task_comment_created / task_comment_updated / task_comment_deleted / task_comment_reaction_added / task_comment_reaction_removed / task_comment_ack_changed → invalidate task-comments[taskId]
  *   task_attachment_created / task_attachment_deleted → invalidate task-attachments[taskId]
@@ -1267,6 +1268,9 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
       // filed to remove, back through the write path. (Historical: this sat in one
       // handler because `on()` was last-write-wins until #3050; it is additive now.)
       void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
+      // Budget is the main input to cost variance, so a peer's budget edit
+      // (a `project_updated`) must refetch the Overview cost rollup (#5103).
+      void queryClient.invalidateQueries({ queryKey: ['project-cost', projectIdRef.current] });
     },
   );
 }
