@@ -85,8 +85,8 @@ esac
 FAKE
   chmod +x "$fake"
   fail=0
-  t() { # name want_rc want_budget_msg(yes|no|oom) shard mode
-    out="$(FUZZ_DEEP_CMD="$fake" FUZZ_DEEP_TIMEOUT="$tmo" FUZZ_DEEP_KILL_AFTER=5 FUZZ_SHARD="$4" FAKE_MODE="$5" sh "$SELF" 1s 2>&1)"
+  t() { # name want_rc want_budget_msg(yes|no|oom) shard mode [budget=1s]
+    out="$(FUZZ_DEEP_CMD="$fake" FUZZ_DEEP_TIMEOUT="$tmo" FUZZ_DEEP_KILL_AFTER=5 FUZZ_SHARD="$4" FAKE_MODE="$5" sh "$SELF" "${6:-1s}" 2>&1)"
     got=$?
     case "$3" in
       yes) want_msg="hit its wall-clock budget" ;;
@@ -107,7 +107,9 @@ FAKE
   t "a command that exits 1 fails without the budget message" 1 no contract fail
   t "exit 5 is a failure for a named shard" 5 no contract five
   t "exit 5 is success for the other shard" 0 no other five
-  t "a SIGKILL before the budget is reported as OOM, not a timeout" 1 oom contract oom
+  # Elapsed is measured in whole seconds, so a kill that straddles a second boundary reads 1.
+  # A 5s budget keeps elapsed (0 or 1) strictly below it; 1s made this a ~1-3% false red.
+  t "a SIGKILL before the budget is reported as OOM, not a timeout" 1 oom contract oom 5s
   # The timeout itself must not be mistaken for success even on the `other` shard.
   t "a timeout on the other shard still fails" 1 yes other hang
   rm -rf "$dir"
