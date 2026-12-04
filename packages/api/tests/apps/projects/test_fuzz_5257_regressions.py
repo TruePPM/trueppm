@@ -9,7 +9,9 @@ Each case pins one finding at its root rather than at the response:
 * ``PATCH /auth/me/profile/`` fanned ``hidden_views`` out to a project that a
   concurrent hard delete removed, and the deferred FK check failed the commit;
 * ``promote-to-milestone`` locked the sprint ``FOR UPDATE`` together with its
-  project, an ABBA pair against any task write pointing at the sprint.
+  project, an ABBA pair against any task write pointing at the sprint; activate,
+  cancel, the close enqueue, the close worker and commitment-risk detection took
+  the same ``FOR UPDATE`` on the sprint and are pinned alongside it.
 
 The two concurrency findings cannot be raced deterministically in one test
 connection, so each is pinned on the mechanism: the stale read the race produces,
@@ -202,11 +204,20 @@ def test_hidden_views_fan_out_skips_a_project_deleted_after_the_membership_read(
 
 
 def _sprint_lock_sql(ctx: CaptureQueriesContext) -> list[str]:
-    return [
-        q["sql"]
-        for q in ctx.captured_queries
-        if '"projects_sprint"' in q["sql"] and " FOR " in q["sql"]
-    ]
+    """Locking queries that read FROM the sprint table or name it in the lock clause.
+
+    A query that only joins the sprint and locks another table (``FOR UPDATE OF
+    "projects_sprintscopechange"``) does not lock the sprint row and is skipped.
+    """
+    out = []
+    for q in ctx.captured_queries:
+        sql = q["sql"]
+        if " FOR " not in sql:
+            continue
+        clause = sql.rsplit(" FOR ", 1)[1]
+        if 'FROM "projects_sprint"' in sql or '"projects_sprint"' in clause:
+            out.append(sql)
+    return out
 
 
 @pytest.mark.django_db
@@ -237,3 +248,104 @@ def test_milestone_binding_locks_only_the_sprint_and_without_blocking_fk_checks(
     first = locks[0]
     assert 'FOR NO KEY UPDATE OF "projects_sprint"' in first, first
     assert '"projects_project"' not in first.split(" FOR ", 1)[1], first
+
+
+def _assert_sprint_only_no_key_lock(ctx: CaptureQueriesContext) -> None:
+    locks = _sprint_lock_sql(ctx)
+    assert locks, "the path no longer locks the sprint at all"
+    for sql in locks:
+        clause = sql.rsplit(" FOR ", 1)[1]
+        assert clause.startswith('NO KEY UPDATE OF "projects_sprint"'), sql
+        assert '"projects_project"' not in clause, sql
+
+
+def _sprint(project: Project, state: str, name: str = "S") -> Sprint:
+    return Sprint.objects.create(
+        project=project,
+        name=name,
+        goal="Goal",
+        start_date=date(2026, 4, 1),
+        finish_date=date(2026, 4, 14),
+        state=state,
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("action", "state", "expected"),
+    [
+        ("activate", SprintState.PLANNED, 200),
+        ("cancel", SprintState.PLANNED, 200),
+        ("close", SprintState.ACTIVE, 202),
+    ],
+)
+def test_sprint_state_actions_lock_the_sprint_no_key_and_alone(
+    client: APIClient, project: Project, action: str, state: str, expected: int
+) -> None:
+    """Activate, cancel and the close enqueue take FOR NO KEY UPDATE on the sprint only.
+
+    FOR UPDATE on the sprint blocked the FOR KEY SHARE a task write takes on it while
+    that write holds the project from its sync-cursor draw; the sprint locker then
+    drew the same cursor (ABBA). NO KEY UPDATE conflicts with itself, so these stay
+    serialized against one another.
+    """
+    sprint = _sprint(project, state)
+    with CaptureQueriesContext(connection) as ctx:
+        resp = client.post(f"/api/v1/sprints/{sprint.pk}/{action}/", {}, format="json")
+    assert resp.status_code == expected, resp.data
+    _assert_sprint_only_no_key_lock(ctx)
+
+
+@pytest.mark.django_db
+def test_activate_locks_the_project_after_the_sprint(client: APIClient, project: Project) -> None:
+    """The project lock keeps the single-active-sprint check race-free, sprint first."""
+    sprint = _sprint(project, SprintState.PLANNED)
+    with CaptureQueriesContext(connection) as ctx:
+        resp = client.post(f"/api/v1/sprints/{sprint.pk}/activate/", {}, format="json")
+    assert resp.status_code == 200, resp.data
+    sqls = [q["sql"] for q in ctx.captured_queries]
+    sprint_at = next(i for i, q in enumerate(sqls) if 'FOR NO KEY UPDATE OF "projects_sprint"' in q)
+    project_at = next(
+        i for i, q in enumerate(sqls) if 'FOR NO KEY UPDATE OF "projects_project"' in q
+    )
+    assert sprint_at < project_at
+
+
+@pytest.mark.django_db
+def test_activate_still_refuses_a_second_active_sprint(client: APIClient, project: Project) -> None:
+    _sprint(project, SprintState.ACTIVE, name="Live")
+    planned = _sprint(project, SprintState.PLANNED, name="Next")
+    resp = client.post(f"/api/v1/sprints/{planned.pk}/activate/", {}, format="json")
+    assert resp.status_code == 409, resp.data
+
+
+@pytest.mark.django_db
+def test_close_worker_locks_the_sprint_no_key_and_alone(
+    project: Project, owner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import MagicMock
+
+    from trueppm_api.apps.projects.models import SprintCloseRequest
+    from trueppm_api.apps.projects.tasks import close_sprint
+    from trueppm_api.core import idempotent
+
+    # The task's per-request Redis lock is not what this pins; stand it in.
+    monkeypatch.setattr(idempotent.valkey, "client", lambda *_a, **_k: MagicMock())
+
+    sprint = _sprint(project, SprintState.ACTIVE)
+    req = SprintCloseRequest.objects.create(sprint=sprint, requested_by=owner)
+    with CaptureQueriesContext(connection) as ctx:
+        close_sprint.run(str(req.id))
+    sprint.refresh_from_db()
+    assert sprint.state == SprintState.COMPLETED
+    _assert_sprint_only_no_key_lock(ctx)
+
+
+@pytest.mark.django_db
+def test_commitment_risk_detection_locks_the_sprint_no_key_and_alone(project: Project) -> None:
+    from trueppm_api.apps.projects.commitment_risk import _detect_for_sprint
+
+    sprint = _sprint(project, SprintState.ACTIVE)
+    with CaptureQueriesContext(connection) as ctx:
+        _detect_for_sprint(sprint)
+    _assert_sprint_only_no_key_lock(ctx)

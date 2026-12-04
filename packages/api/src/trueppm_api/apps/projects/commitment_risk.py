@@ -238,7 +238,10 @@ def _detect_for_sprint(sprint: Any) -> int:
         # transaction commits, and every write below, including the dedupe rows, is
         # in it, so a second detection waits here and then reads the first one's
         # rows: it cannot see a task as new that the first already announced.
-        Sprint.objects.select_for_update().filter(pk=sprint.pk).first()
+        # FOR NO KEY UPDATE (#5257): it conflicts with itself, which is all the
+        # serialization needs, and unlike FOR UPDATE it does not block the FOR KEY
+        # SHARE a task write takes on this sprint while holding the project row.
+        Sprint.objects.select_for_update(no_key=True, of=("self",)).filter(pk=sprint.pk).first()
         # Re-read the sprint under the lock: a close or cancel that committed while
         # this run waited means there is no commitment left to be at risk against.
         sprint = (
