@@ -114,6 +114,21 @@ async function open(page: Page, opts: { initial: unknown[]; postStatus?: number 
   await page.route(`**/api/v1/projects/${PID}/monte-carlo/latest/`, (r) =>
     r.fulfill(json({ detail: 'No simulation result available.' }, 404)),
   );
+  await page.route(`**/api/v1/projects/${PID}/cost/`, (r) =>
+    r.fulfill(
+      json({
+        currency: 'USD',
+        as_of: '2026-11-20T09:12:00Z',
+        cost_variance: { available: false, reason: 'no_budget' },
+        missing_rate_count: 0,
+        cost_people_count: 0,
+        definitions: {},
+      }),
+    ),
+  );
+  await page.route(`**/api/v1/projects/${PID}/baselines/`, (r) =>
+    r.fulfill(json({ count: 0, next: null, previous: null, results: [] })),
+  );
   await page.route(`**/api/v1/projects/${PID}/status-updates/**`, async (r) => {
     const url = new URL(r.request().url());
     if (url.pathname.endsWith('/pdf/')) {

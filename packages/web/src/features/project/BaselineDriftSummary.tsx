@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 
+import { SectionHeading } from '@/components/page2/PageTitle';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import {
   useBaselines,
@@ -21,48 +22,74 @@ import { fmtUtcMedium } from '@/lib/formatUtcDate';
  * (rule 120), and every count of days names its unit (rule 445). No health hue:
  * drift is a measurement, and the Overview's health band already owns the verdict.
  */
-export function BaselineDriftSummary({ projectId }: { projectId: string }) {
+export function BaselineDriftSummary({
+  projectId,
+  shellV2 = false,
+}: {
+  projectId: string;
+  /** Head the panel like its siblings on the shell v2 Overview (#2704). */
+  shellV2?: boolean;
+}) {
   const baselines = useBaselines(projectId);
   const active = baselines.data?.find((b) => b.is_active) ?? null;
   const variance = useBaselineVariance(projectId, active?.id);
 
+  const against = variance.data && (
+    <span
+      className="text-xs text-neutral-text-secondary truncate max-w-full"
+      title={variance.data.baseline_name}
+    >
+      vs {variance.data.baseline_name}
+    </span>
+  );
+  const body = (
+    <DriftBody
+      projectId={projectId}
+      baselinesLoading={baselines.isLoading}
+      baselinesError={baselines.isError}
+      hasActive={active !== null}
+      varianceLoading={variance.isLoading}
+      varianceError={variance.isError}
+      summary={variance.data?.summary}
+      hasCpmDates={variance.data?.has_cpm_dates ?? true}
+      added={variance.data?.added ?? 0}
+      removed={variance.data?.removed ?? 0}
+      retry={() => {
+        void (baselines.isError ? baselines.refetch() : variance.refetch());
+      }}
+    />
+  );
+
   return (
     <section
       aria-labelledby="baseline-drift-heading"
-      className="flex flex-col gap-3 p-5 rounded-card border border-neutral-border bg-neutral-surface-raised"
+      className={
+        shellV2
+          ? 'flex flex-col gap-2'
+          : 'flex flex-col gap-3 p-5 rounded-card border border-neutral-border bg-neutral-surface-raised'
+      }
       data-testid="baseline-drift-summary"
     >
       <div className="flex items-baseline justify-between gap-3 flex-wrap">
-        <h2
-          id="baseline-drift-heading"
-          className="text-sm font-semibold text-neutral-text-secondary uppercase tracking-wide"
-        >
-          Baseline drift
-        </h2>
-        {variance.data && (
-          <span
-            className="text-xs text-neutral-text-secondary truncate max-w-full"
-            title={variance.data.baseline_name}
+        {shellV2 ? (
+          <SectionHeading id="baseline-drift-heading">Baseline drift</SectionHeading>
+        ) : (
+          <h2
+            id="baseline-drift-heading"
+            className="text-sm font-semibold text-neutral-text-secondary uppercase tracking-wide"
           >
-            vs {variance.data.baseline_name}
-          </span>
+            Baseline drift
+          </h2>
         )}
+        {against}
       </div>
-      <DriftBody
-        projectId={projectId}
-        baselinesLoading={baselines.isLoading}
-        baselinesError={baselines.isError}
-        hasActive={active !== null}
-        varianceLoading={variance.isLoading}
-        varianceError={variance.isError}
-        summary={variance.data?.summary}
-        hasCpmDates={variance.data?.has_cpm_dates ?? true}
-        added={variance.data?.added ?? 0}
-        removed={variance.data?.removed ?? 0}
-        retry={() => {
-          void (baselines.isError ? baselines.refetch() : variance.refetch());
-        }}
-      />
+      {shellV2 ? (
+        <div className="flex flex-col gap-3 rounded-card border border-neutral-border bg-neutral-surface-raised p-4">
+          {body}
+        </div>
+      ) : (
+        body
+      )}
     </section>
   );
 }

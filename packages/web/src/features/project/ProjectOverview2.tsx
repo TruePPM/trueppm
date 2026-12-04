@@ -11,6 +11,8 @@ import { TYPE } from '@/components/page2/typeScale';
 import { SCurveChart, forecastToSCurveProps } from '@/features/charts';
 import { useEffect, useState } from 'react';
 import type { ScheduleDrivingChain } from '@/api/types';
+import { BaselineDriftSummary } from '@/features/project/BaselineDriftSummary';
+import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
 import type { ChangelogEntry, ChangeType } from '@/features/project/activity/useProjectChangelog';
 import {
   isDrivingChain,
@@ -498,6 +500,98 @@ function ChangesSince({
   );
 }
 
+/** The slice of `GET /projects/:id/cost/` this page reads (Admin and above only). */
+export interface Overview2Cost {
+  currency: string;
+  as_of: string;
+  cost_variance: { available: boolean; value?: string; reason?: string };
+  missing_rate_count: number;
+  cost_people_count: number;
+  definitions?: MetricDefinitions;
+}
+
+/** The one input the server's reason names as missing, in the page's words. */
+export function costMissingText(cost: Overview2Cost): string {
+  const total = cost.cost_people_count;
+  switch (cost.cost_variance.reason) {
+    case 'missing_rates':
+      return `no cost rates are set for ${cost.missing_rate_count} of ${total} ${
+        total === 1 ? 'person' : 'people'
+      }`;
+    case 'no_budget':
+      return 'no budget is set';
+    case 'no_planned_duration':
+      return 'no task has a planned duration';
+    default:
+      return 'cost data is incomplete';
+  }
+}
+
+function formatVariance(value: string, currency: string): string {
+  const amount = Math.abs(Number(value));
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
+  } catch {
+    return `${amount} ${currency}`;
+  }
+}
+
+/**
+ * Cost variance, from the project cost read (#5103). Mounted only for Admin and
+ * above, the endpoint's own gate: anyone else gets no line at all rather than a
+ * claim about rates they cannot see.
+ */
+function CostVariance({ projectId }: { projectId: string }) {
+  const q = useQuery<Overview2Cost>({
+    queryKey: ['project-cost', projectId],
+    queryFn: async () => (await apiClient.get<Overview2Cost>(`/projects/${projectId}/cost/`)).data,
+  });
+  if (q.isError) {
+    return (
+      <QueryErrorState
+        variant="inline"
+        message="Cost didn’t load"
+        onRetry={() => void q.refetch()}
+      />
+    );
+  }
+  const cost = q.data;
+  if (!cost) return null;
+  const cv = cost.cost_variance;
+  if (cv.available && cv.value != null) {
+    const n = Number(cv.value);
+    return (
+      <div data-testid="overview2-cost-variance">
+        <Tile
+          term="Cost variance"
+          definition={cost.definitions?.cost_variance}
+          asOf={cost.as_of}
+          value={formatVariance(cv.value, cost.currency)}
+          sub={n < 0 ? 'over budget' : n > 0 ? 'under budget' : 'on budget'}
+        />
+      </div>
+    );
+  }
+  return (
+    <NotComputable
+      label="Cost variance"
+      missing={costMissingText(cost)}
+      fix={
+        cv.reason === 'missing_rates' ? (
+          // TODO(#4810): the People rates editor is not built yet.
+          <Link className="text-p1-brand underline" to={`/projects/${projectId}/resources`}>
+            Set rates in People
+          </Link>
+        ) : cv.reason === 'no_planned_duration' ? (
+          <Link className="text-p1-brand underline" to={`/projects/${projectId}/schedule`}>
+            Add durations in Schedule
+          </Link>
+        ) : null
+      }
+    />
+  );
+}
+
 export function ProjectOverview2({ projectId }: { projectId: string }) {
   const overview = useOverview2(projectId);
   const forecast = useMonteCarloResult(projectId);
@@ -506,6 +600,12 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
   const shellStats = useShellStats().data;
   const projectQuery = useProject(projectId);
   const archived = projectQuery.data?.is_archived === true;
+  // Same gate as the current Overview (#1765): drift is a CPM artifact, so it
+  // follows the Schedule tab and is absent on an Agile project.
+  const showBaselineDrift = isTabVisibleForMethodology(
+    'schedule',
+    projectQuery.data?.effective_methodology ?? 'HYBRID',
+  );
   const base = `/projects/${projectId}`;
   const o = overview.data;
   const mc = forecast.data;
@@ -554,19 +654,6 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
       )}
     </div>
   ) : null;
-  const costLine = (
-    // TODO(#4810): cost_computable is not served yet; until it is, the line stays and the rates link is aspirational.
-    <NotComputable
-      label="Cost variance"
-      missing="no cost rates are set"
-      fix={
-        <Link className="text-p1-brand underline" to={`${base}/resources`}>
-          Set rates in People
-        </Link>
-      }
-    />
-  );
-
   return (
     <PageFrame width="contained" header={<PageTitle visuallyHidden>Overview</PageTitle>}>
       <div className="flex flex-col gap-6 py-4" data-testid="overview2">
@@ -615,7 +702,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
           o && (
             <>
               {tiles}
-              {costLine}
+              {role != null && role >= ROLE_ADMIN && <CostVariance projectId={projectId} />}
               {o.next_milestone && (
                 <section aria-labelledby="ov2-ms-h" className="flex flex-col gap-2">
                   <SectionHeading id="ov2-ms-h">Milestones</SectionHeading>
@@ -664,6 +751,8 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
             </>
           )
         )}
+
+        {showBaselineDrift && <BaselineDriftSummary projectId={projectId} shellV2 />}
 
         <StatusUpdatesSection
           projectId={projectId}

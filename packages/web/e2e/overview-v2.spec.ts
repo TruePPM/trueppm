@@ -118,6 +118,45 @@ const CHAIN = {
   },
 };
 
+const BASELINE_ID = 'e2e-baseline-00000000-0000-0000-0000-000000005103';
+
+const COST = {
+  project_id: PID,
+  currency: 'USD',
+  as_of: '2026-11-20T09:12:00Z',
+  cost_variance: { available: false, reason: 'missing_rates' },
+  cost_computable: false,
+  missing_rate_count: 9,
+  cost_people_count: 12,
+  definitions: { cost_variance: 'Server cost variance sentence.' },
+};
+
+const VARIANCE = {
+  count: 0,
+  next: null,
+  previous: null,
+  results: [],
+  baseline_id: BASELINE_ID,
+  baseline_name: 'Approved plan',
+  has_cpm_dates: true,
+  min_days: 1,
+  added: 0,
+  removed: 0,
+  as_of: '2026-11-20T09:12:00Z',
+  summary: {
+    tasks_moved: 4,
+    tasks_finishing_later: 3,
+    tasks_finishing_earlier: 1,
+    finish_slip_working_days_total: 9,
+    top_slip: null,
+    project_finish: {
+      baseline_finish: '2026-11-23',
+      current_finish: '2026-11-30',
+      delta_working_days: 5,
+    },
+  },
+};
+
 const MC = {
   project_id: PID,
   n_simulations: 5000,
@@ -141,7 +180,7 @@ const MC = {
 
 type Forecast = 'ready' | 'none' | 'error' | 'stale';
 
-async function open(page: Page, forecast: Forecast) {
+async function open(page: Page, forecast: Forecast, { baseline = true } = {}) {
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
@@ -172,6 +211,33 @@ async function open(page: Page, forecast: Forecast) {
     r.fulfill(json([{ id: 'self', role: 300 }])),
   );
   await page.route(`**/api/v1/projects/${PID}/overview/`, (r) => r.fulfill(json(OVERVIEW)));
+  await page.route(`**/api/v1/projects/${PID}/cost/`, (r) => r.fulfill(json(COST)));
+  await page.route(`**/api/v1/projects/${PID}/baselines/`, (r) =>
+    r.fulfill(
+      json({
+        count: baseline ? 1 : 0,
+        next: null,
+        previous: null,
+        results: baseline
+          ? [
+              {
+                id: BASELINE_ID,
+                project: PID,
+                name: 'Approved plan',
+                created_by: 1,
+                created_at: '2026-03-01T00:00:00Z',
+                is_active: true,
+                has_cpm_dates: true,
+                task_count: 20,
+              },
+            ]
+          : [],
+      }),
+    ),
+  );
+  await page.route(`**/api/v1/projects/${PID}/baselines/${BASELINE_ID}/variance/**`, (r) =>
+    r.fulfill(json(VARIANCE)),
+  );
   await page.route(`**/api/v1/projects/${PID}/monte-carlo/latest/`, (r) =>
     forecast === 'ready'
       ? r.fulfill(json(MC))
@@ -279,8 +345,19 @@ test.describe('shell v2 project overview', () => {
     );
     await expect(page.getByTestId('overview2-lead-footer')).toContainText('5,000 runs');
     await expect(page.getByTestId('overview2-tile')).toHaveCount(4);
-    await expect(page.getByTestId('not-computable')).toContainText('Cost variance');
+    await expect(page.getByTestId('not-computable')).toContainText(
+      'no cost rates are set for 9 of 12 people',
+    );
     await expect(page.getByRole('link', { name: 'Why this date?' })).toBeVisible();
+    const drift = page.getByRole('region', { name: 'Baseline drift' });
+    await expect(drift).toContainText('4 tasks moved');
+    await expect(drift).toContainText('5 working days later than the baseline');
+  });
+
+  test('no active baseline: the drift panel points to the Schedule (#2704)', async ({ page }) => {
+    await open(page, 'ready', { baseline: false });
+    const drift = page.getByRole('region', { name: 'Baseline drift' });
+    await expect(drift).toContainText('No active baseline');
   });
 
   test('empty state when there is no forecast', async ({ page }) => {
@@ -385,6 +462,8 @@ test.describe('shell v2 project overview screenshots (#5148)', () => {
     await expect(page.getByTestId('overview2-tile')).toHaveCount(4);
     await expect(page.getByTestId('overview2-milestone-facts')).toContainText('Float');
     await expect(page.getByTestId('status-updates-empty')).toBeVisible();
+    await expect(page.getByTestId('not-computable')).toContainText('9 of 12 people');
+    await expect(page.getByTestId('baseline-drift-summary')).toContainText('4 tasks moved');
     await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/);
     await page.evaluate(() => document.fonts.ready);
   }
