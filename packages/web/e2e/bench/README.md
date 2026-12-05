@@ -19,6 +19,16 @@ export TRUEPPM_CAPACITY_PASSWORD=$(python3 -c 'import secrets; print(secrets.tok
 python manage.py seed_capacity --projects 1 --tasks 10000 --edge-ratio 1.2 \
   --member-email ci@trueppm.test
 
+# Run CPM once (a Celery worker does not see a bulk seed). Unscheduled tasks all sit at
+# the seed's January 2026 start, and the timeline then opens with no bar in view.
+python manage.py shell -c "from trueppm_api.apps.projects.models import Project; \
+  from trueppm_api.apps.scheduling.tasks import recalculate_schedule; \
+  recalculate_schedule.apply(args=[str(Project.objects.get(name='Capacity project 1').pk)], throw=True)"
+
+# Start the API with CSRF_TRUSTED_ORIGINS=http://127.0.0.1:4173 (the preview origin).
+# `vite preview` rewrites Host when it proxies /api, so without it the API refuses the
+# session refresh as cross-site and the Schedule never draws.
+
 cd ../web && npm run build
 API_URL=http://127.0.0.1:8000 npx vite preview --host 127.0.0.1 --port 4173 &
 
@@ -34,6 +44,12 @@ between seeds (the 10k/50k/100k project names in `sizing.md` are `Bench <N>`).
 Results land in `test-results/bench/schedule-<project>-<payload>.json`, with the OS,
 CPU, core count, RAM and browser version recorded in every file. A figure without
 that block is not publishable (the lesson of #3829).
+
+A run that never reaches first bar writes `failure-<payload>.log` (the measured page's
+console, page errors, failed and 4xx/5xx requests) and `failure-<payload>.png` next to
+the results, and a refused session refresh fails at once rather than after the 10-minute
+wait. Playwright's own output goes to `test-results/bench-playwright/`, so the second
+run of a pair does not delete the first run's results.
 
 ## Payload modes
 

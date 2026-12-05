@@ -18,6 +18,10 @@ const DRY_ORIGIN = `http://127.0.0.1:${previewPort()}`;
  */
 export default defineConfig({
   testDir: './e2e/bench',
+  // Playwright empties outputDir at the start of every run. BENCH_OUT defaults to
+  // test-results/bench, so the default outputDir (test-results) would delete the
+  // slim run's result files when the job's full-payload run starts (#5263).
+  outputDir: './test-results/bench-playwright',
   testMatch: '**/*.bench.ts',
   fullyParallel: false,
   workers: 1,

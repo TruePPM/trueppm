@@ -40,6 +40,9 @@ import {
  *   BENCH_EMAIL / BENCH_PASSWORD   login (defaults to the CI integration user)
  *   BENCH_OUT           result directory (default test-results/bench)
  *
+ * A wait that never reaches first bar writes `failure-<payload>.log` (console,
+ * page errors, failed and 4xx/5xx requests) and `.png` into BENCH_OUT (#5263).
+ *
  * Signals, all taken from outside the app so no production code changes:
  *   first bar   first rAF tick on which the bars canvas has a non-transparent pixel
  *   interactive first moment after first bar with a 1 s window free of long tasks
@@ -200,6 +203,20 @@ test.describe('Schedule scale benchmark', () => {
       run = await ctx.newPage();
     }
 
+    // What the measured page said and was refused, kept for a failed wait (#5263).
+    const diagnostics: string[] = [];
+    const note = (line: string): void => {
+      if (diagnostics.length < 500) diagnostics.push(line);
+    };
+    run.on('console', (m) => note(`console.${m.type()}: ${m.text()}`));
+    run.on('pageerror', (e) => note(`pageerror: ${e.stack ?? e.message}`));
+    run.on('requestfailed', (r) =>
+      note(`requestfailed: ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`),
+    );
+    run.on('response', (r) => {
+      if (r.status() >= 400) note(`http ${r.status()}: ${r.request().method()} ${r.url()}`);
+    });
+
     // Bootstrap and full-walk traffic are counted apart: the slim route's bytes
     // and the full walk's bytes are the two halves of the #3119 decision.
     const traffic = {
@@ -288,10 +305,42 @@ test.describe('Schedule scale benchmark', () => {
 
     const navStart = Date.now();
     await run.goto(`/projects/${projectId}/schedule`, { waitUntil: 'commit' });
-    await run.waitForFunction(() => window.__bench.firstBarMs !== null, undefined, {
-      timeout: 10 * 60_000,
-      polling: 250,
-    });
+    // The measured page restores its session from the refresh cookie. A refused
+    // refresh means no bar can ever appear (the app keeps its shell up, with no
+    // redirect to /login), so fail on it at once instead of waiting out the timeout.
+    const refused = run
+      .waitForEvent('response', {
+        predicate: (r) =>
+          r.url().includes('/api/v1/auth/token/refresh/') && [401, 403].includes(r.status()),
+        timeout: 0,
+      })
+      .then((r) => {
+        throw new Error(
+          `the measured page's session refresh was refused (${r.status()}). Behind the vite ` +
+            'preview proxy the API needs CSRF_TRUSTED_ORIGINS to name BENCH_BASE_URL.',
+        );
+      });
+    // Losing the race leaves it to reject when the context closes; that is not an error.
+    refused.catch(() => undefined);
+    try {
+      await Promise.race([
+        run.waitForFunction(() => window.__bench.firstBarMs !== null, undefined, {
+          timeout: 10 * 60_000,
+          polling: 250,
+        }),
+        refused,
+      ]);
+    } catch (error) {
+      mkdirSync(OUT_DIR, { recursive: true });
+      const base = path.join(OUT_DIR, `failure-${PAYLOAD}`);
+      writeFileSync(`${base}.log`, [`url: ${run.url()}`, ...diagnostics, ''].join('\n'));
+      // Best effort: a page with a wedged main thread cannot be captured.
+      await run
+        .screenshot({ path: `${base}.png`, timeout: 30_000 })
+        .catch((e: unknown) => console.log(`screenshot failed: ${String(e)}`));
+      console.log(diagnostics.slice(-30).join('\n'));
+      throw error;
+    }
     const wallToFirstBarMs = Date.now() - navStart;
 
     // Interactive: a full second with no long task after the first bar.
