@@ -2607,6 +2607,10 @@ class ProgramViewSet(
             program=program, is_sample=True, is_deleted=False
         ).exists()
         if not is_sample:
+            # A delete committing after get_object() leaves no sample project to
+            # find either, so "not sample data" is only true of a live row (#5260).
+            if not Program.objects.filter(pk=program.pk, is_deleted=False).exists():
+                return _program_gone_response()
             return Response(
                 {"detail": "This program is not sample data."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -2638,7 +2642,11 @@ class ProgramViewSet(
 
         instance = self.get_object()
         program_id = str(instance.pk)
-        delete_program_cascade(instance.pk, actor=request.user)
+        try:
+            delete_program_cascade(instance.pk, actor=request.user)
+        except Program.DoesNotExist:
+            # Another delete committed between get_object() and the row lock (#5260).
+            return _program_gone_response()
         # delete_program_cascade detaches projects (program=NULL) — emit a single
         # program-level event rather than fanning out per-project; clients
         # already invalidate project queries on program_deleted.
@@ -3018,6 +3026,9 @@ class ProgramViewSet(
 
         try:
             sub_programs = split_program(program=program, splits=splits, actor=request.user)
+        except Program.DoesNotExist:
+            # Deleted between get_object() and the row lock (#5260).
+            return _program_gone_response()
         except DjangoValidationError as exc:
             # False positive: surfaces the service's own curated validation
             # message (the offending project id is the caller's own input).

@@ -574,10 +574,11 @@ def split_program(
     Raises:
         ValidationError: if a referenced project is not a live member of this
             program, or if a project appears in more than one split.
+        Program.DoesNotExist: if the program is missing or already soft-deleted.
     """
     # Lock the parent row so a concurrent project-assign / delete cannot land
     # between validation and reassignment (mirrors delete_program_cascade).
-    program = Program.objects.select_for_update().get(pk=program.pk)
+    program = Program.objects.select_for_update().get(pk=program.pk, is_deleted=False)
 
     member_project_ids = {
         str(pk)

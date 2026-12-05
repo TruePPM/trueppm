@@ -540,12 +540,16 @@ def shift_sample_dates(program: Program, *, actor: Any = None) -> ShiftReport:
         NoAnchorRecorded: the program is a sample loaded before #3481 and carries
             no anchor, so no drift is computable. The caller reloads instead.
         ProgramNoLongerExists: a concurrent delete (teardown, sample reload or
-            program delete) committed between the caller's read and the row lock.
+            program delete) committed after the caller's read.
     """
     from trueppm_api.apps.scheduling.models import ScheduleRequestReason
     from trueppm_api.apps.scheduling.services import enqueue_recalculate
 
     if not Project.objects.filter(program=program, is_sample=True, is_deleted=False).exists():
+        # A delete committing after the caller's read leaves no sample project to
+        # find either; that is a gone program, not a real one (#5260).
+        if not Program.objects.filter(pk=program.pk, is_deleted=False).exists():
+            raise ProgramNoLongerExists("This program no longer exists.")
         raise NotASampleProgram("This program is not sample data.")
     if program.sample_anchor_date is None:
         raise NoAnchorRecorded(
