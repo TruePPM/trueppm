@@ -125,17 +125,42 @@ def _subtree(rows: dict[str, _FeedRow], root: str) -> set[str]:
         found |= more
 
 
-def test_returning_tasks_to_the_backlog_never_breaks_a_schedule() -> None:
+def _random_program(rng: random.Random) -> tuple[dict[str, _FeedRow], list[tuple[str, str, str]]]:
+    """Two random projects merged as the program recalculation merges them, linked across."""
+    rows: dict[str, _FeedRow] = {}
+    edges: list[tuple[str, str, str]] = []
+    for prefix in ("p", "q"):
+        own_rows, own_edges = _random_feed(rng)
+        for tid, row in own_rows.items():
+            row.parent = f"{prefix}{row.parent}" if row.parent is not None else None
+            rows[f"{prefix}{tid}"] = row
+        edges += [(f"{prefix}{p}", f"{prefix}{s}", t) for p, s, t in own_edges]
+    p_ids = [t for t in rows if t.startswith("p")]
+    q_ids = [t for t in rows if t.startswith("q")]
+    pairs = {
+        (rng.choice(p_ids), rng.choice(q_ids))[:: rng.choice([1, -1])]: rng.choice(
+            ["FS", "SS", "FF", "SF"]
+        )
+        for _ in range(rng.randint(1, 3))
+    }
+    taken = {(p, s) for p, s, _t in edges}
+    edges += [(p, s, t) for (p, s), t in pairs.items() if (p, s) not in taken]
+    return rows, edges
+
+
+@pytest.mark.parametrize("merged", [False, True], ids=["project", "program"])
+def test_returning_tasks_to_the_backlog_never_breaks_a_schedule(merged: bool) -> None:
     """Why sprint close has no check: the rows left are a subset of what scheduled before.
 
     A task that stops being a summary expands to itself, where it used to expand to
     tasks under it. Mapping it back onto one of those turns any loop or collision after
-    the change into one that was already there before it.
+    the change into one that was already there before it. ``merged`` runs it over two
+    projects joined by links, as the program recalculation reads them.
     """
     rng = random.Random(5046)
     schedulable = broken = 0
     for _ in range(4_000):
-        rows, edges = _random_feed(rng)
+        rows, edges = _random_program(rng) if merged else _random_feed(rng)
         before = _both_views(rows, edges)
         for row in rows.values():
             if row.status == TaskStatus.NOT_STARTED and rng.random() < 0.5:
