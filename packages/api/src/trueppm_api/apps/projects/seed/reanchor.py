@@ -64,6 +64,10 @@ class NoAnchorRecorded(ValueError):
     """The program is a sample but predates #3481 and carries no anchor date."""
 
 
+class ProgramNoLongerExists(Exception):
+    """The program was deleted after the caller read it and before it was locked."""
+
+
 @dataclass(frozen=True)
 class DateShift:
     """One model's contribution to a sample date shift.
@@ -535,6 +539,8 @@ def shift_sample_dates(program: Program, *, actor: Any = None) -> ShiftReport:
             not, and any non-view caller would reopen the hole.
         NoAnchorRecorded: the program is a sample loaded before #3481 and carries
             no anchor, so no drift is computable. The caller reloads instead.
+        ProgramNoLongerExists: a concurrent delete (teardown, sample reload or
+            program delete) committed between the caller's read and the row lock.
     """
     from trueppm_api.apps.scheduling.models import ScheduleRequestReason
     from trueppm_api.apps.scheduling.services import enqueue_recalculate
@@ -555,8 +561,12 @@ def shift_sample_dates(program: Program, *, actor: Any = None) -> ShiftReport:
 
     with transaction.atomic():
         # Re-read the anchor under a row lock: two owners pressing the button at
-        # once must not both compute the same delta and apply it twice.
-        locked = Program.objects.select_for_update().get(pk=program.pk)
+        # once must not both compute the same delta and apply it twice. The caller's
+        # instance was read without a lock, so the row may be gone (or trashed) by
+        # the time this one is granted (#5260).
+        locked = Program.objects.select_for_update().filter(pk=program.pk, is_deleted=False).first()
+        if locked is None:
+            raise ProgramNoLongerExists("This program no longer exists.")
         anchor = locked.sample_anchor_date
         if anchor is None:  # pragma: no cover — re-checked under the lock
             raise NoAnchorRecorded("No anchor recorded.")

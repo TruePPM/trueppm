@@ -28,6 +28,7 @@ from trueppm_api.apps.projects.models import Program, Project
 from trueppm_api.apps.projects.seed.reanchor import (
     NoAnchorRecorded,
     NotASampleProgram,
+    ProgramNoLongerExists,
     shift_sample_dates,
     whole_week_delta,
 )
@@ -80,6 +81,11 @@ class Command(BaseCommand):
     def _shift(self, program: Program, label: str) -> None:
         try:
             report = shift_sample_dates(program)
+        except ProgramNoLongerExists:
+            # Deleted while an all-programs run was in progress: skip it, so the
+            # remaining samples are still shifted.
+            self.stdout.write(self.style.WARNING(f"  {label}: deleted during this run; skipped."))
+            return
         except NotASampleProgram as exc:
             # Only reachable via --program: the default query already filters
             # to programs holding a sample project.

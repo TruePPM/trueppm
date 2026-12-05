@@ -832,6 +832,17 @@ _BASELINE_ROLLUP_ROW_FIELDS: tuple[str, ...] = (
 )
 
 
+def _program_gone_response() -> Response:
+    """404 for a program deleted between ``get_object()`` and the action's row lock.
+
+    Same body as ``get_object()``'s own miss, so losing the race is
+    indistinguishable from arriving after the delete.
+    """
+    return Response(
+        {"detail": "No Program matches the given query."}, status=status.HTTP_404_NOT_FOUND
+    )
+
+
 class ProgramViewSet(
     DetailLookupIgnoresSearchMixin[Program],
     McpReadableViewMixin,
@@ -2518,12 +2529,15 @@ class ProgramViewSet(
         from trueppm_api.apps.projects.seed.reanchor import (
             NoAnchorRecorded,
             NotASampleProgram,
+            ProgramNoLongerExists,
             shift_sample_dates,
         )
 
         program = self.get_object()
         try:
             report = shift_sample_dates(program, actor=request.user)
+        except ProgramNoLongerExists:
+            return _program_gone_response()
         except NotASampleProgram as exc:
             # A plain Response, never a raised APIException: DRF's exception
             # handler calls set_rollback() for every APIException, and under
@@ -2601,7 +2615,13 @@ class ProgramViewSet(
         with transaction.atomic():
             # Lock the program row so a concurrent member-add / project-assign
             # can't resurrect a PROTECTed reference mid-teardown.
-            Program.objects.select_for_update().filter(pk=program.pk).first()
+            # The row can be gone (or trashed) once the lock is granted: answer 404,
+            # as a request arriving a moment later would (#5260).
+            locked = (
+                Program.objects.select_for_update().filter(pk=program.pk, is_deleted=False).first()
+            )
+            if locked is None:
+                return _program_gone_response()
             # hard_delete_program resolves the PROTECT-ing children from _meta rather
             # than listing them here — the hand-written list this replaced covered
             # memberships but not mention groups, so teardown 500'd on any sample
