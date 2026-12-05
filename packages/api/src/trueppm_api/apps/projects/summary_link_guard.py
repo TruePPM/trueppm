@@ -1056,7 +1056,7 @@ def task_delete_block(task: Task, parent: Task | None) -> SummaryStartLinkBlock 
 
     Taking rows out of the feed cannot by itself make it unschedulable: the tasks and
     links that remain, and what each link expands onto, are a subset of what already
-    scheduled (pinned in ``test_recalc_transition_guard``). One delete does more than
+    scheduled (pinned in ``test_recalc_guard_removals``). One delete does more than
     that. An accidental container that loses its last child gets its own status back
     (``resync_structural_parent_after_delete``), so a container the phase rollup had
     parked in the backlog re-enters the schedule, and the parent above it can become a
