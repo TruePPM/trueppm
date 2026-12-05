@@ -3594,9 +3594,24 @@ scheduler:fuzz-deep:
   # (pipeline 3136157066, 2848s, 17 python properties timed, the rust ones
   # skipped there): `*_engine_matches_reference*` cost ~20 min (the large sparse
   # network alone ~11 min) and the remaining properties ~28 min, shrinking
-  # included. `oracle` takes `-k engine_matches_reference` and `oracle-2` takes
-  # its exact negation, so a property added to the file lands in exactly one of
-  # the two whatever it is named, and `other` still ignores the whole file.
+  # included. `oracle` takes `-k engine_matches_reference` and the other oracle
+  # shards take its negation (split again below), so a property added to the file
+  # lands in exactly one shard whatever it is named, and `other` still ignores
+  # the whole file.
+  #
+  # `oracle-2` was split again (#5262), still by property name: it took 36m on a
+  # green run and was cut off at 45m on the slower runner. Read off --durations
+  # (pipelines 3157295542 and 3156916079, 2026-12-05; the slower runner is ~1.5x
+  # the faster), `oracle-3` takes the progress and perturbation properties
+  # (`progress or perturbation or percent_only or forecast`: ~19 min, ~29 on the
+  # slower runner) and `oracle-2` takes the exact negation within the non-reference
+  # half (~18 / ~27 min), so a new property still lands in exactly one shard.
+  # `floor-float` took test_sub_start_floor.py and test_total_float_shown_span.py
+  # out of `other` (#5262), which had reached 34-42m: ~20 min (~23 slower), and
+  # `other` keeps ~15 (~19, plus up to ~5 more because the slow sample stopped
+  # test_monte_carlo_samples early on a failure). A new shard's cache key starts
+  # empty and seeds from the fallback, so its first run starts cold; pinned
+  # @example cases do not depend on the corpus. No example count was lowered.
   #
   # A timeout now REPORTS (#5258). pytest runs under `timeout --signal=INT`,
   # 5 minutes inside the job's 50m limit: SIGINT makes pytest stop, print its
@@ -3606,7 +3621,7 @@ scheduler:fuzz-deep:
   # budget is unchanged. When it fires, split the shard again.
   parallel:
     matrix:
-      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-2, invariants, derive, monte-carlo, other]
+      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-2, oracle-3, invariants, derive, monte-carlo, floor-float, other]
   timeout: 50m
   # Persist Hypothesis's example database across scheduled runs so the search
   # accumulates a shrinking corpus of interesting inputs rather than starting
@@ -3644,11 +3659,13 @@ scheduler:fuzz-deep:
         contract-semantic) set -- tests/test_contract_fuzz.py -k "not conforms" ;;
         milestone)         set -- tests/test_milestone_instant.py ;;
         oracle)            set -- tests/test_cpm_oracle.py -k engine_matches_reference ;;
-        oracle-2)          set -- tests/test_cpm_oracle.py -k "not engine_matches_reference" ;;
+        oracle-2)          set -- tests/test_cpm_oracle.py -k "not engine_matches_reference and not (progress or perturbation or percent_only or forecast)" ;;
+        oracle-3)          set -- tests/test_cpm_oracle.py -k "not engine_matches_reference and (progress or perturbation or percent_only or forecast)" ;;
         invariants)        set -- tests/test_cpm_invariants.py ;;
         derive)            set -- tests/test_derive_oracle.py tests/test_milestone_end_of_day_cap.py ;;
         monte-carlo)       set -- tests/test_monte_carlo_chunking.py tests/test_monte_carlo_finish_reading.py ;;
-        other)             set -- --ignore=tests/test_contract_fuzz.py --ignore=tests/test_milestone_instant.py --ignore=tests/test_cpm_oracle.py --ignore=tests/test_cpm_invariants.py --ignore=tests/test_derive_oracle.py --ignore=tests/test_milestone_end_of_day_cap.py --ignore=tests/test_monte_carlo_chunking.py --ignore=tests/test_monte_carlo_finish_reading.py ;;
+        floor-float)       set -- tests/test_sub_start_floor.py tests/test_total_float_shown_span.py ;;
+        other)             set -- --ignore=tests/test_contract_fuzz.py --ignore=tests/test_milestone_instant.py --ignore=tests/test_cpm_oracle.py --ignore=tests/test_cpm_invariants.py --ignore=tests/test_derive_oracle.py --ignore=tests/test_milestone_end_of_day_cap.py --ignore=tests/test_monte_carlo_chunking.py --ignore=tests/test_monte_carlo_finish_reading.py --ignore=tests/test_sub_start_floor.py --ignore=tests/test_total_float_shown_span.py ;;
         *)                 echo "unknown FUZZ_SHARD '$FUZZ_SHARD'"; exit 1 ;;
       esac
       # Runs pytest under the 45m budget and maps a timeout to a failure and
