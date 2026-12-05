@@ -511,14 +511,22 @@ def _mc_verbatim_actuals(
     constant edge (:func:`_completed_edge_constraints`).
 
     A working-day actual is left out: its snap is the identity and nothing diverges.
-    ``other_floor`` mirrors :func:`_mc_es_floors`, project-start floor included for
-    every task that is not ``sf_linked`` (#4218).
+    So is one on or before the project start, but only for a task that takes the
+    project-start floor, which binds over it. An ``sf_linked`` task (#4218) does not,
+    and ``schedule()`` shows such a milestone on its pre-start actual day itself, so
+    it stays in the map (#5261). ``other_floor`` mirrors :func:`_mc_es_floors`,
+    project-start floor included for every task that is not ``sf_linked``.
     """
     out: dict[str, _VerbatimActual] = {}
     status_date = project.status_date
     for t in task_map.values():
         actual = t.actual_start
-        if actual is None or actual <= project.start_date or _is_complete(t):
+        if actual is None or _is_complete(t):
+            continue
+        if actual <= project.start_date and t.id not in sf_linked:
+            # The project-start floor binds over it. An SF-linked task takes no such
+            # floor and reads its actual wherever it falls, so a non-working one
+            # before the start still needs its verbatim date (#5261).
             continue
         cal = cal_of[t.id]
         snapped = _next_working_day(actual, cal)

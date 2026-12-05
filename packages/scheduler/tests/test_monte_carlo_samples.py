@@ -7,9 +7,9 @@ from datetime import date, timedelta
 
 import numpy as np
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 
-from tests.test_contract_fuzz import _plausible_projects
+from tests.test_contract_fuzz import _plausible_projects, _sf_prestart_weekend_milestone_5261
 from trueppm_scheduler import (
     Calendar,
     DeliveryMode,
@@ -178,6 +178,7 @@ def test_early_finish_matches_cpm_on_non_working_and_pre_index_dates(task: Task)
 
 
 @pytest.mark.fuzz
+@example(project=_sf_prestart_weekend_milestone_5261())
 @given(project=_plausible_projects() | _plausible_projects(per_task_calendars=True))
 def test_early_finish_matches_cpm_on_deterministic_projects(project: Project) -> None:
     # Strip every source of uncertainty, so each run is exactly the CPM pass.

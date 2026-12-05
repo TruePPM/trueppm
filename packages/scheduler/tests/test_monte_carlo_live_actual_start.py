@@ -428,6 +428,87 @@ def test_completed_task_finished_after_start_but_before_index_origin_4430() -> N
 
 
 # ---------------------------------------------------------------------------
+# #5261: every task's own finish, across the non-working-actual class
+# ---------------------------------------------------------------------------
+
+#: Sat 2025-11-01, four months before START: non-working on Mon-Fri and Mon-Thu.
+_SAT_PRE = date(2025, 11, 1)
+#: Sat 2026-03-07, inside the plan.
+_SAT_POST = date(2026, 3, 7)
+_CALENDARS = {
+    "fourday": Calendar(working_days=0b0001111),
+    "seven": Calendar(working_days=0b1111111),
+}
+
+#: ``(actual_start, actual_finish)`` of the linked task. Completed rows are 100%.
+_ACTUALS = {
+    "start-sat-pre": (_SAT_PRE, None),
+    "start-sat-post": (_SAT_POST, None),
+    "start-mon-pre": (date(2025, 11, 3), None),  # control: a working-day actual
+    "finish-sat-pre": (date(2025, 10, 27), _SAT_PRE),
+    "finish-sun-post": (START, date(2026, 3, 8)),
+}
+
+
+def _assert_every_task_matches_cpm(project: Project) -> None:
+    """Each task's sampled early finish and its target P50/P80/P95 are its CPM finish.
+
+    The project-level reading (:func:`_assert_mc_matches_cpm`) cannot see #5261: the
+    milestone that disagreed sits months before the start, so the finish is
+    elsewhere. Only the per-task readings (``return_samples``, ``targets``) show it.
+    """
+    expected = {t.id: t.early_finish for t in schedule(project).tasks}
+    mc = monte_carlo(project, runs=4, seed=3, return_samples=True, targets=list(expected))
+    assert mc.samples is not None and mc.targets is not None
+    for col, tid in enumerate(mc.samples.task_ids):
+        got = {date.fromordinal(int(x)) for x in mc.samples.early_finish[:, col]}
+        assert got == {expected[tid]}, f"samples {tid}: {sorted(got)} != CPM {expected[tid]}"
+    for tid, forecast in mc.targets.items():
+        assert forecast.p50 == forecast.p80 == forecast.p95 == expected[tid], (
+            f"target {tid}: {forecast.p50} != CPM {expected[tid]}"
+        )
+    assert mc.p50 == mc.p80 == mc.p95 == max(expected.values())
+
+
+@pytest.mark.parametrize("calendar_id", [None, "fourday", "seven"])
+@pytest.mark.parametrize("actuals", list(_ACTUALS), ids=list(_ACTUALS))
+@pytest.mark.parametrize("days", [0, 3], ids=["milestone", "3-day"])
+@pytest.mark.parametrize("kind", list(DependencyType), ids=lambda k: k.value)
+def test_non_working_actual_class_matches_cpm_task_by_task_5261(
+    kind: DependencyType, days: int, actuals: str, calendar_id: str | None
+) -> None:
+    """FS/SS/SF/FF x {0, n days} x non-working {actual_start, actual_finish} x calendar.
+
+    The swept class of #5261 (and #4175, #4696 before it). ``P`` is in progress
+    from a pre-start actual start, so a link from it binds before the plan; ``X``
+    carries the actual under test, on the project calendar or its own. Each row
+    also tries a lead, no lag and a lag, and an FS, SS and SF successor ``Y`` that
+    reads ``X``'s instant. On the pre-#5261 engine the SF x milestone x
+    ``start-sat-pre`` rows on the Mon-Fri and Mon-Thu calendars failed: an
+    SF-linked milestone takes no project-start floor, so its pre-start Saturday
+    actual is what ``schedule()`` shows, and Monte Carlo had left every actual on
+    or before the start out of its verbatim map and snapped it to the Monday.
+    """
+    actual_start, actual_finish = _ACTUALS[actuals]
+    for lag in (-2, 0, 2):
+        for successor in (None, DependencyType.FS, DependencyType.SS, DependencyType.SF):
+            x = _work(
+                "X",
+                days,
+                actual_start=actual_start,
+                actual_finish=actual_finish,
+                percent_complete=100.0 if actual_finish is not None else 0.0,
+                calendar_id=calendar_id,
+            )
+            tasks = [_work("P", 1, actual_start=date(2025, 9, 1)), x]
+            deps = [_dep("P", "X", kind, lag)]
+            if successor is not None:
+                tasks.append(_ms("Y"))
+                deps.append(_dep("X", "Y", successor, 1))
+            _assert_every_task_matches_cpm(_project(tasks, deps, calendars=_CALENDARS))
+
+
+# ---------------------------------------------------------------------------
 # Property: deterministic projects with progress simulate to the CPM finish
 # ---------------------------------------------------------------------------
 

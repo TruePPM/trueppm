@@ -598,6 +598,41 @@ _FOURDAY_GAP_FS_4691 = _fourday_gap_4691(6, 6, DependencyType.FS)
 _FOURDAY_GAP_SS_4691 = _fourday_gap_4691(9, 4, DependencyType.SS)
 
 
+def _sf_prestart_weekend_milestone_5261() -> Project:
+    """The nightly fuzz-deep shrink of #5261 (hypothesis 6.170.17), defaults omitted.
+
+    ``t2`` is a live milestone recorded as started on Sat 2025-11-01, four months
+    before the start, and SF-linked from ``t1``, so no project-start floor lifts it:
+    ``schedule()`` shows it on the Saturday. Monte Carlo left a pre-start actual out
+    of its verbatim map, snapped it to Mon 11-03 and reported that for ``t2``'s
+    samples and target. A fresh object per call: one property strips estimates.
+    """
+    return Project(
+        id="p",
+        name="p",
+        start_date=_PLAUSIBLE_ANCHOR,
+        tasks=[
+            Task(id="t0", name="t", duration=timedelta(0)),
+            Task(id="t1", name="t", duration=timedelta(days=1), actual_start=date(2025, 9, 1)),
+            Task(id="t2", name="t", duration=timedelta(0), actual_start=date(2025, 11, 1)),
+            Task(id="t3", name="t", duration=timedelta(0)),
+            Task(id="t4", name="t", duration=timedelta(0)),
+            Task(id="t5", name="t", duration=timedelta(0)),
+        ],
+        dependencies=[
+            Dependency("t0", "t1", dep_type=DependencyType.FS),
+            Dependency("t1", "t3", dep_type=DependencyType.FS),
+            Dependency("t1", "t2", dep_type=DependencyType.SF),
+        ],
+        calendar=Calendar(working_days=0b0011111),
+        calendars={
+            "fourday": Calendar(working_days=0b0001111),
+            "mondays": Calendar(working_days=0b0000001),
+            "seven": Calendar(working_days=0b1111111),
+        },
+    )
+
+
 @example(project=_SS_FS_JOIN_4173)
 @example(project=_FOURDAY_GAP_FS_4691)
 @given(project=_plausible_projects() | _plausible_projects(per_task_calendars=True))
@@ -1476,6 +1511,7 @@ def test_targets_never_later_than_project_and_change_nothing_else(project: Proje
     _check_targets(project, runs=24)
 
 
+@example(project=_sf_prestart_weekend_milestone_5261())
 @given(project=_per_task_calendar_projects())
 def test_zero_variance_target_equals_its_cpm_early_finish(project: Project) -> None:
     """With no estimates every target's P50 == P80 == P95 == its own ``early_finish`` (#4135).
