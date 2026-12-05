@@ -832,6 +832,34 @@ _BASELINE_ROLLUP_ROW_FIELDS: tuple[str, ...] = (
 )
 
 
+def _program_gone_response() -> Response:
+    """404 for a program deleted between ``get_object()`` and the action's row lock.
+
+    Same body as ``get_object()``'s own miss, so losing the race is
+    indistinguishable from arriving after the delete.
+    """
+    return Response(
+        {"detail": "No Program matches the given query."}, status=status.HTTP_404_NOT_FOUND
+    )
+
+
+def _lock_live_program(program_id: uuid.UUID) -> Program | None:
+    """Lock a program row that is still live; ``None`` if it was deleted (#5260).
+
+    Needs an open transaction (``ATOMIC_REQUESTS`` supplies it). The lock is
+    ``FOR NO KEY UPDATE`` on purpose: a member add holds a membership row lock and
+    then inserts a row referencing the program (``FOR KEY SHARE``), while
+    sponsorship transfer takes this lock and then that membership row. A plain
+    ``FOR UPDATE`` would conflict with the key share and let the two deadlock. It
+    still conflicts with both the soft and the hard delete.
+    """
+    return (
+        Program.objects.select_for_update(no_key=True)
+        .filter(pk=program_id, is_deleted=False)
+        .first()
+    )
+
+
 class ProgramViewSet(
     DetailLookupIgnoresSearchMixin[Program],
     McpReadableViewMixin,
@@ -2518,12 +2546,15 @@ class ProgramViewSet(
         from trueppm_api.apps.projects.seed.reanchor import (
             NoAnchorRecorded,
             NotASampleProgram,
+            ProgramNoLongerExists,
             shift_sample_dates,
         )
 
         program = self.get_object()
         try:
             report = shift_sample_dates(program, actor=request.user)
+        except ProgramNoLongerExists:
+            return _program_gone_response()
         except NotASampleProgram as exc:
             # A plain Response, never a raised APIException: DRF's exception
             # handler calls set_rollback() for every APIException, and under
@@ -2593,6 +2624,10 @@ class ProgramViewSet(
             program=program, is_sample=True, is_deleted=False
         ).exists()
         if not is_sample:
+            # A delete committing after get_object() leaves no sample project to
+            # find either, so "not sample data" is only true of a live row (#5260).
+            if not Program.objects.filter(pk=program.pk, is_deleted=False).exists():
+                return _program_gone_response()
             return Response(
                 {"detail": "This program is not sample data."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -2601,7 +2636,13 @@ class ProgramViewSet(
         with transaction.atomic():
             # Lock the program row so a concurrent member-add / project-assign
             # can't resurrect a PROTECTed reference mid-teardown.
-            Program.objects.select_for_update().filter(pk=program.pk).first()
+            # The row can be gone (or trashed) once the lock is granted: answer 404,
+            # as a request arriving a moment later would (#5260).
+            locked = (
+                Program.objects.select_for_update().filter(pk=program.pk, is_deleted=False).first()
+            )
+            if locked is None:
+                return _program_gone_response()
             # hard_delete_program resolves the PROTECT-ing children from _meta rather
             # than listing them here — the hand-written list this replaced covered
             # memberships but not mention groups, so teardown 500'd on any sample
@@ -2618,7 +2659,11 @@ class ProgramViewSet(
 
         instance = self.get_object()
         program_id = str(instance.pk)
-        delete_program_cascade(instance.pk, actor=request.user)
+        try:
+            delete_program_cascade(instance.pk, actor=request.user)
+        except Program.DoesNotExist:
+            # Another delete committed between get_object() and the row lock (#5260).
+            return _program_gone_response()
         # delete_program_cascade detaches projects (program=NULL) — emit a single
         # program-level event rather than fanning out per-project; clients
         # already invalidate project queries on program_deleted.
@@ -2787,7 +2832,9 @@ class ProgramViewSet(
         """
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        program = self.get_object()
+        program = _lock_live_program(self.get_object().pk)
+        if program is None:
+            return _program_gone_response()
         if not program.is_closed:
             program.is_closed = True
             program.closed_at = timezone.now()
@@ -2813,7 +2860,9 @@ class ProgramViewSet(
         """Reopen a closed program. Owner only (#530)."""
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        program = self.get_object()
+        program = _lock_live_program(self.get_object().pk)
+        if program is None:
+            return _program_gone_response()
         if program.is_closed:
             program.is_closed = False
             program.closed_at = None
@@ -2856,7 +2905,9 @@ class ProgramViewSet(
 
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        program = self.get_object()
+        program = _lock_live_program(self.get_object().pk)
+        if program is None:
+            return _program_gone_response()
         # A non-object JSON body (list, string) has no ``.get`` — treat it as
         # empty so the ``new_owner_user_id is required`` branch returns 400
         # rather than raising AttributeError (500).
@@ -2998,6 +3049,9 @@ class ProgramViewSet(
 
         try:
             sub_programs = split_program(program=program, splits=splits, actor=request.user)
+        except Program.DoesNotExist:
+            # Deleted between get_object() and the row lock (#5260).
+            return _program_gone_response()
         except DjangoValidationError as exc:
             # False positive: surfaces the service's own curated validation
             # message (the offending project id is the caller's own input).

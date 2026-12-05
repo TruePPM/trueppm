@@ -28,6 +28,7 @@ from trueppm_api.apps.projects.models import Program, Project
 from trueppm_api.apps.projects.seed.reanchor import (
     NoAnchorRecorded,
     NotASampleProgram,
+    ProgramNoLongerExists,
     shift_sample_dates,
     whole_week_delta,
 )
@@ -80,6 +81,11 @@ class Command(BaseCommand):
     def _shift(self, program: Program, label: str) -> None:
         try:
             report = shift_sample_dates(program)
+        except ProgramNoLongerExists:
+            # Deleted while an all-programs run was in progress: skip it, so the
+            # remaining samples are still shifted.
+            self.stdout.write(self.style.WARNING(f"  {label}: deleted during this run; skipped."))
+            return
         except NotASampleProgram as exc:
             # Only reachable via --program: the default query already filters
             # to programs holding a sample project.
@@ -106,7 +112,9 @@ class Command(BaseCommand):
 
     def _resolve_programs(self, program_id: str | None) -> list[Program]:
         if program_id:
-            program = Program.objects.filter(pk=program_id).first()
+            # A trashed id is an error, not a skip: a CronJob pinned to one would
+            # otherwise succeed forever.
+            program = Program.objects.filter(pk=program_id, is_deleted=False).first()
             if program is None:
                 raise CommandError(f"No program with id {program_id!r}.")
             return [program]
