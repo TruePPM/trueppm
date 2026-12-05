@@ -112,7 +112,9 @@ class Command(BaseCommand):
 
     def _resolve_programs(self, program_id: str | None) -> list[Program]:
         if program_id:
-            program = Program.objects.filter(pk=program_id).first()
+            # A trashed id is an error, not a skip: a CronJob pinned to one would
+            # otherwise succeed forever.
+            program = Program.objects.filter(pk=program_id, is_deleted=False).first()
             if program is None:
                 raise CommandError(f"No program with id {program_id!r}.")
             return [program]

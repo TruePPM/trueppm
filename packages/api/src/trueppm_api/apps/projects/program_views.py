@@ -843,6 +843,23 @@ def _program_gone_response() -> Response:
     )
 
 
+def _lock_live_program(program_id: uuid.UUID) -> Program | None:
+    """Lock a program row that is still live; ``None`` if it was deleted (#5260).
+
+    Needs an open transaction (``ATOMIC_REQUESTS`` supplies it). The lock is
+    ``FOR NO KEY UPDATE`` on purpose: a member add holds a membership row lock and
+    then inserts a row referencing the program (``FOR KEY SHARE``), while
+    sponsorship transfer takes this lock and then that membership row. A plain
+    ``FOR UPDATE`` would conflict with the key share and let the two deadlock. It
+    still conflicts with both the soft and the hard delete.
+    """
+    return (
+        Program.objects.select_for_update(no_key=True)
+        .filter(pk=program_id, is_deleted=False)
+        .first()
+    )
+
+
 class ProgramViewSet(
     DetailLookupIgnoresSearchMixin[Program],
     McpReadableViewMixin,
@@ -2815,7 +2832,9 @@ class ProgramViewSet(
         """
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        program = self.get_object()
+        program = _lock_live_program(self.get_object().pk)
+        if program is None:
+            return _program_gone_response()
         if not program.is_closed:
             program.is_closed = True
             program.closed_at = timezone.now()
@@ -2841,7 +2860,9 @@ class ProgramViewSet(
         """Reopen a closed program. Owner only (#530)."""
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        program = self.get_object()
+        program = _lock_live_program(self.get_object().pk)
+        if program is None:
+            return _program_gone_response()
         if program.is_closed:
             program.is_closed = False
             program.closed_at = None
@@ -2884,7 +2905,9 @@ class ProgramViewSet(
 
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        program = self.get_object()
+        program = _lock_live_program(self.get_object().pk)
+        if program is None:
+            return _program_gone_response()
         # A non-object JSON body (list, string) has no ``.get`` — treat it as
         # empty so the ``new_owner_user_id is required`` branch returns 400
         # rather than raising AttributeError (500).
