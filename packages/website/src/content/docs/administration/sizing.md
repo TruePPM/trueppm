@@ -669,7 +669,7 @@ The slim bootstrap ([#3382](https://gitlab.com/trueppm/trueppm/-/issues/3382)) i
 
 ### How to run the browser benchmark
 
-Follow `packages/web/e2e/bench/README.md`. In short: seed with `seed_capacity --tasks N --edge-ratio 1.2`, serve a production build with `vite preview`, then run the harness twice per size:
+Follow `packages/web/e2e/bench/README.md`. In short: seed with `seed_capacity --tasks N --edge-ratio 1.2`, run the CPM engine on that project once, start the API with `CSRF_TRUSTED_ORIGINS` set to the preview origin, serve a production build with `vite preview`, then run the harness twice per size:
 
 ```bash
 BENCH_PROJECT_NAME="Capacity project 1" BENCH_PASSWORD=<password> \

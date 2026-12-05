@@ -4364,6 +4364,12 @@ web:schedule-bench:
     BENCH_TASKS: "10000"
     BENCH_PAYLOAD: "slim"
     BENCH_BASE_URL: "http://127.0.0.1:4173"
+    # `vite preview` proxies /api with changeOrigin, so Django sees Host
+    # 127.0.0.1:8000 against an Origin of :4173 and the #3556 cross-site check
+    # refuses the session refresh. The measured page is a fresh one that restores
+    # its session by that refresh, so without this no bar ever paints (#5263).
+    # Must equal BENCH_BASE_URL (web:e2e-integration does the same for :5173).
+    CSRF_TRUSTED_ORIGINS: "http://127.0.0.1:4173"
     BENCH_PROJECT_NAME: "Capacity project 1"
   before_script:
     - *retry-fn
@@ -4379,6 +4385,16 @@ web:schedule-bench:
       --tasks "$BENCH_TASKS"
       --edge-ratio 1.2
       --member-email "$INTEGRATION_USER_EMAIL"
+    # Schedule the fixture once: no worker runs here, and unscheduled tasks all sit
+    # at the project's fixed January 2026 start, so once today is past them the
+    # timeline opens with no bar in view and first bar never fires (#5263).
+    - >
+      python manage.py shell -c
+      "from trueppm_api.apps.projects.models import Project, Task;
+      from trueppm_api.apps.scheduling.tasks import recalculate_schedule;
+      p = Project.objects.get(name='$BENCH_PROJECT_NAME');
+      recalculate_schedule.apply(args=[str(p.pk)], throw=True);
+      assert not Task.objects.filter(project=p, early_start=None).exists(), 'CPM did not run'"
     - >
       PYTHONPATH=src uvicorn trueppm_api.asgi:application
       --host 127.0.0.1 --port 8000 &
@@ -4397,6 +4413,7 @@ web:schedule-bench:
     when: always
     paths:
       - packages/web/test-results/bench/
+      - packages/web/test-results/bench-playwright/
     expire_in: 30 days
 
 wasm:check:
