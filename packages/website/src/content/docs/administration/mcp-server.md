@@ -405,6 +405,11 @@ program or workspace scope today, use the API directly:
 or above).
 :::
 
+From 0.5 the workspace switch is also the **Agents** area in
+[Workspace areas](/administration/workspace-areas/). Only a signed-in person can
+change it there: an API token that sends `mcp_enabled` to `PATCH /api/v1/workspace/`
+is refused with `403`, so a token cannot turn agent access back on for itself.
+
 From 0.5, the same control exists at all three scopes, each under its own
 **Agents** section:
 

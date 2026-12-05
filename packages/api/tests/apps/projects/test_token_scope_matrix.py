@@ -114,6 +114,8 @@ def _bearer(raw: str) -> APIClient:
 _WRAPPED_READS = [
     "/api/v1/tasks/?project={project}",
     "/api/v1/projects/",
+    # Workspace-wide and project-free (McpScope.NO_PROJECT_DATA): ADR-1460.
+    "/api/v1/workspace/capabilities/",
 ]
 
 _UNSAFE_CASES = [

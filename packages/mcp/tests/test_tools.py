@@ -48,6 +48,7 @@ from trueppm_mcp.tools import (
     _get_sprint_commitment_status,
     _get_sprint_velocity,
     _get_task,
+    _get_workspace_capabilities,
     _list_baseline_decisions,
     _list_baselines,
     _list_calendars,
@@ -1696,6 +1697,51 @@ async def test_get_project_views_explains_each_hidden_view(settings: Settings) -
         "lens": "scrum_master",
     }
     assert result["lens"] == "scrum_master"
+
+
+async def test_get_workspace_capabilities_lists_the_off_areas(settings: Settings) -> None:
+    payload = {
+        "name": "Acme",
+        "capabilities": [
+            {
+                "key": "agile",
+                "enabled": False,
+                "enforced": False,
+                "changed_by": None,
+                "changed_at": "2026-12-03T10:00:00Z",
+            },
+            {
+                "key": "resources",
+                "enabled": True,
+                "enforced": False,
+                "changed_by": None,
+                "changed_at": None,
+            },
+            {
+                "key": "agents",
+                "enabled": True,
+                "enforced": True,
+                "changed_by": None,
+                "changed_at": None,
+            },
+        ],
+    }
+    # The MCP-readable route, not ``workspace/``: that one takes only a full-access
+    # token, and this server runs on an ``mcp:read`` one.
+    routes: Routes = {"workspace/capabilities/": _json(payload)}
+    async with _client(settings, routes) as client:
+        result = await _get_workspace_capabilities(client)
+    assert result["off"] == ["agile"]
+    assert result["capabilities"][0]["changed_at"] == "2026-12-03T10:00:00Z"
+
+
+async def test_get_workspace_capabilities_tolerates_a_payload_without_the_list(
+    settings: Settings,
+) -> None:
+    routes: Routes = {"workspace/capabilities/": _json({})}
+    async with _client(settings, routes) as client:
+        result = await _get_workspace_capabilities(client)
+    assert result == {"capabilities": [], "off": []}
 
 
 async def test_list_dependencies_filters_by_project(settings: Settings) -> None:

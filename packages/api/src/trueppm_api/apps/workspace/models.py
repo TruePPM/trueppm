@@ -388,6 +388,17 @@ class Workspace(models.Model):
     # governance lever — already works through the AND.
     mcp_enabled = models.BooleanField(default=True)
 
+    # Workspace area switches (ADR-1460, #4888). Each hides a whole domain area
+    # (navigation, the command palette, notification rows) and shows the AreaOff page
+    # on a link into it. They are NOT an authorization boundary: roles still decide
+    # access and the area's API keeps reading and writing (ADR-0162). Agents is the
+    # fourth switch and is ``mcp_enabled`` above, the one that is enforced.
+    # ``db_default`` keeps a rolling update safe: an old pod inserting a row without
+    # the column still gets "on" (migration rule 8).
+    agile_enabled = models.BooleanField(default=True, db_default=True)
+    resources_enabled = models.BooleanField(default=True, db_default=True)
+    time_cost_enabled = models.BooleanField(default=True, db_default=True)
+
     # In-product feedback / report-a-bug link (#2392).
     #
     # A LINK, never a beacon: nothing is transmitted by rendering the control or
@@ -896,6 +907,10 @@ class AuditEventType(models.TextChoices):
     # Admin-gated; neither was legible afterwards.
     TEMPLATE_PUBLISHED = "template_published", "Template published"
     SETTINGS_CHANGED = "workspace_settings_changed", "Workspace settings changed"
+    # ADR-1460, #4888: a workspace area switch turned on or off. metadata carries
+    # ``key``, ``enabled`` and the optional ``reason``; ``GET /workspace/`` reads the
+    # latest row per key for ``changed_by``/``changed_at``.
+    CAPABILITY_CHANGED = "workspace_capability_changed", "Workspace area turned on or off"
     EXPORT_TRIGGERED = "workspace_export_triggered", "Workspace export triggered"
     # #2911. An invite is the account-provisioning path, and it was the one
     # administrative action that erased its own record: the admin list filters to

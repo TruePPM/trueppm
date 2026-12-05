@@ -766,14 +766,18 @@ def is_allocation_manager(user: Any, workspace: Any = None) -> bool:
 
 
 def _workspace_off_views(project: Any) -> frozenset[str]:
-    """Views the workspace turned off (#4888): ``source: capability, binding: enforced``.
+    """Views the workspace turned off: ``source: capability, binding: enforced``.
 
-    The server-side area switch is not built yet (#4888), so nothing is off and the
-    resolver degrades to the other sources, as ADR-1478 §3 allows.
+    Reads the workspace area switches (ADR-1460): an off area's views resolve as
+    enforced whatever the user, seed or methodology says; a user entry cannot show
+    them. One singleton read per resolve.
     """
 
+    from trueppm_api.apps.workspace.capabilities import off_view_keys
+    from trueppm_api.apps.workspace.models import Workspace
+
     del project
-    return frozenset()  # TODO(#4888): read the workspace's disabled areas.
+    return off_view_keys(Workspace.load())
 
 
 def _methodology_hidden(methodology: str) -> frozenset[str]:

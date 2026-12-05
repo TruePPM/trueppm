@@ -63,6 +63,7 @@ const WS: WorkspaceSettings = {
   calendar: null,
   calendarOverridePolicy: 'suggest',
   logoUrl: null,
+  capabilities: [],
 };
 
 vi.mock('../hooks/useWorkspaceSettings', () => ({

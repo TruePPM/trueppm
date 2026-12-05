@@ -60059,7 +60059,7 @@
             },
             "patch": {
                 "operationId": "v1_workspace_partial_update",
-                "description": "GET/PATCH /api/v1/workspace/ — singleton workspace config (#517).\n\nRead for any active member; PATCH requires workspace ADMIN+.",
+                "description": "Update workspace settings (workspace Admin). The area switches (``agile_enabled``, ``resources_enabled``, ``time_cost_enabled``, ``mcp_enabled``) also need a signed-in session: an API token that sends one is refused with 403. Turning ``agile_enabled`` off while a sprint is active needs ``confirm_text`` set to the workspace's exact name, or the answer is 400 ``code: confirm_required`` with ``active_sprint_count`` (ADR-1460).",
                 "tags": [
                     "workspace"
                 ],
@@ -60320,6 +60320,7 @@
                                 "sso_provider_updated",
                                 "sso_secret_rotated",
                                 "template_published",
+                                "workspace_capability_changed",
                                 "workspace_export_triggered",
                                 "workspace_settings_changed"
                             ],
@@ -60372,6 +60373,58 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/AuditEventCursorPage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/workspace/capabilities/": {
+            "get": {
+                "operationId": "v1_workspace_capabilities_retrieve",
+                "description": "GET /api/v1/workspace/capabilities/ — which workspace areas are on (ADR-1460).\n\nThe agent-readable copy of ``capabilities[]``. ``GET /workspace/`` takes only a\nfull-access token, and trueppm-mcp runs on an ``mcp:read`` token, so the MCP tool\n``get_workspace_capabilities`` reads this route instead. It returns the switch list\nand no other workspace setting, so opening it to agents opens nothing else. The\nMCP guards refuse every agent token while Agents (``mcp_enabled``) is off.",
+                "summary": "List the workspace area switches",
+                "tags": [
+                    "workspace"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceCapabilities"
                                 }
                             }
                         },
@@ -80859,6 +80912,24 @@
                     },
                     "mcp_enabled": {
                         "type": "boolean"
+                    },
+                    "agile_enabled": {
+                        "type": "boolean"
+                    },
+                    "resources_enabled": {
+                        "type": "boolean"
+                    },
+                    "time_cost_enabled": {
+                        "type": "boolean"
+                    },
+                    "capability_reason": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "maxLength": 500
+                    },
+                    "confirm_text": {
+                        "type": "string",
+                        "writeOnly": true
                     },
                     "calendar": {
                         "type": "string",
@@ -105964,6 +106035,65 @@
                 "description": "* `pending` - Pending\n* `running` - Running\n* `sleeping` - Sleeping\n* `completed` - Completed\n* `failed` - Failed\n* `canceled` - Canceled",
                 "x-trueppm-enum": "open"
             },
+            "WorkspaceCapabilities": {
+                "type": "object",
+                "description": "GET /api/v1/workspace/capabilities/ — the area switches and nothing else.",
+                "properties": {
+                    "capabilities": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WorkspaceCapability"
+                        }
+                    }
+                },
+                "required": [
+                    "capabilities"
+                ]
+            },
+            "WorkspaceCapability": {
+                "type": "object",
+                "description": "One workspace area switch in ``capabilities[]`` (ADR-1460).",
+                "properties": {
+                    "key": {
+                        "$ref": "#/components/schemas/WorkspaceCapabilityKeyEnum"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "enforced": {
+                        "type": "boolean",
+                        "description": "True only for agents: the server refuses MCP tokens while it is off. The other areas are hidden, not refused."
+                    },
+                    "changed_by": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Who last flipped the switch. Shown only to a workspace Admin signed in as a person; null for everyone else and for every API token."
+                    },
+                    "changed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "changed_at",
+                    "changed_by",
+                    "enabled",
+                    "enforced",
+                    "key"
+                ]
+            },
+            "WorkspaceCapabilityKeyEnum": {
+                "enum": [
+                    "agile",
+                    "resources",
+                    "time_cost",
+                    "agents"
+                ],
+                "type": "string",
+                "description": "* `agile` - agile\n* `resources` - resources\n* `time_cost` - time_cost\n* `agents` - agents",
+                "x-trueppm-enum": "open"
+            },
             "WorkspaceEmailHealth": {
                 "type": "object",
                 "description": "Response of ``GET .../workspace/email-settings/health/`` (``HealthResult``, #3448).",
@@ -106671,6 +106801,22 @@
                     "mcp_enabled": {
                         "type": "boolean"
                     },
+                    "agile_enabled": {
+                        "type": "boolean"
+                    },
+                    "resources_enabled": {
+                        "type": "boolean"
+                    },
+                    "time_cost_enabled": {
+                        "type": "boolean"
+                    },
+                    "capabilities": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WorkspaceCapability"
+                        },
+                        "readOnly": true
+                    },
                     "calendar": {
                         "type": "string",
                         "format": "uuid",
@@ -106712,6 +106858,7 @@
                     }
                 },
                 "required": [
+                    "capabilities",
                     "fiscal_year_start_display",
                     "logo_url",
                     "subdomain"

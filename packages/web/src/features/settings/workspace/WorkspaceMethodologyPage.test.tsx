@@ -63,6 +63,7 @@ const WS: WorkspaceSettings = {
   calendar: null,
   calendarOverridePolicy: 'suggest',
   logoUrl: null,
+  capabilities: [],
 };
 
 function renderPage() {
@@ -168,9 +169,7 @@ describe('WorkspaceMethodologyPage', () => {
       expect(
         screen.getByRole('img', { name: /Program and project override policy: Suggest/i }),
       ).toBeInTheDocument();
-      expect(
-        screen.getByRole('img', { name: /Default estimation scale:/i }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: /Default estimation scale:/i })).toBeInTheDocument();
     });
 
     it('never arms the save bar, so no PATCH can be issued', () => {

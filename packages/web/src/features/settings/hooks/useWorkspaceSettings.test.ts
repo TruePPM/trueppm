@@ -85,6 +85,7 @@ const EXPECTED: WorkspaceSettings = {
   calendar: 'cal-1',
   calendarOverridePolicy: 'suggest',
   logoUrl: '/api/v1/workspace/logo/?v=1700000000',
+  capabilities: [],
 };
 
 function makeWrapper() {

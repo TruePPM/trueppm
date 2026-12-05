@@ -15,6 +15,11 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from trueppm_api.apps.access.models import Role
+from trueppm_api.apps.workspace.capabilities import (
+    CAPABILITY_FIELDS,
+    capabilities_payload,
+    may_see_capability_actor,
+)
 from trueppm_api.apps.workspace.models import (
     _MONTH_NAMES,
     AuditEvent,
@@ -84,6 +89,29 @@ def color_for(user_id: Any) -> str:
 # ---------------------------------------------------------------------------
 
 
+class WorkspaceCapabilitySerializer(serializers.Serializer[Any]):
+    """One workspace area switch in ``capabilities[]`` (ADR-1460)."""
+
+    key = serializers.ChoiceField(choices=list(CAPABILITY_FIELDS))
+    enabled = serializers.BooleanField()
+    enforced = serializers.BooleanField(
+        help_text="True only for agents: the server refuses MCP tokens while it is off. "
+        "The other areas are hidden, not refused."
+    )
+    changed_by = serializers.CharField(
+        allow_null=True,
+        help_text="Who last flipped the switch. Shown only to a workspace Admin signed in "
+        "as a person; null for everyone else and for every API token.",
+    )
+    changed_at = serializers.DateTimeField(allow_null=True)
+
+
+class WorkspaceCapabilitiesSerializer(serializers.Serializer[Any]):
+    """GET /api/v1/workspace/capabilities/ — the area switches and nothing else."""
+
+    capabilities = WorkspaceCapabilitySerializer(many=True)
+
+
 class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
     """GET/PATCH /api/v1/workspace/. ``subdomain`` is read-only (#517).
 
@@ -107,6 +135,17 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
     # could drift from them. Read-only; ``to_representation`` withholds it from
     # callers below workspace ADMIN, since this route is readable by every member.
     guest_count = serializers.SerializerMethodField()
+    # The four area switches as one list (ADR-1460): ``{key, enabled, enforced,
+    # changed_by, changed_at}``. Readable by every member, because the web client of
+    # every member needs it to hide off areas. ``changed_by`` is Admin-only.
+    capabilities = serializers.SerializerMethodField()
+    # Optional why for a switch change, stored on the audit row (ADR-1460 AI-review).
+    capability_reason = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, max_length=500
+    )
+    # Typed confirmation for turning Agile off while a sprint is active: the
+    # workspace's exact name (ADR-1460 §3). Ignored otherwise.
+    confirm_text = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
         model = Workspace
@@ -183,6 +222,15 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
             # back ON for a team is exactly the "consent in name only" objection this
             # control answers (#2415).
             "mcp_enabled",
+            # Workspace area switches (ADR-1460, #4888). Hide-only: they hide the
+            # area for everyone and never change what the API allows. A token may
+            # not write any of these, nor ``mcp_enabled`` (WorkspaceSettingsView).
+            "agile_enabled",
+            "resources_enabled",
+            "time_cost_enabled",
+            "capabilities",
+            "capability_reason",
+            "confirm_text",
             # Workspace-wide default working calendar (ADR-0441, #1987) — the root of
             # the Project → Program → Workspace → system-default chain. Nullable: NULL =
             # fall through to the system default (Mon-Fri/8h/UTC). calendar_override_policy
@@ -251,6 +299,13 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
         if request is None or not is_workspace_admin(request.user):
             data.pop("guest_count", None)
         return data
+
+    @extend_schema_field(WorkspaceCapabilitySerializer(many=True))
+    def get_capabilities(self, obj: Workspace) -> list[dict[str, Any]]:
+        """Each area switch; who changed it last only for a workspace Admin (ADR-1460)."""
+        return capabilities_payload(
+            obj, show_actor=may_see_capability_actor(self.context.get("request"))
+        )
 
     @extend_schema_field(serializers.IntegerField())
     def get_guest_count(self, obj: Workspace) -> int:

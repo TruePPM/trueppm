@@ -164,6 +164,7 @@ async def test_server_registers_read_tool_surface(settings: Settings) -> None:
         "get_release_forecast",
         "get_project_history",
         "get_project_views",
+        "get_workspace_capabilities",
         "list_dependencies",
         "list_baselines",
         "get_baseline_variance",

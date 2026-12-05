@@ -12,6 +12,7 @@ import type {
   ProgramMethodology,
   PublicSharingOverridePolicy,
   TaskDurationChangePercentOverridePolicy,
+  WorkspaceCapability,
   WorkspaceSettings,
 } from '@/api/types';
 
@@ -52,6 +53,8 @@ interface WorkspaceSettingsRaw {
   allowed_attachment_types: string[];
   attachments_override_policy: AttachmentsOverridePolicy;
   mcp_enabled?: boolean;
+  /** Workspace area switches (ADR-1460). Absent on a pre-0.5 server. */
+  capabilities?: WorkspaceCapability[];
   calendar: string | null;
   calendar_override_policy: CalendarOverridePolicy;
   logo_url: string | null;
@@ -86,6 +89,8 @@ function mapSettings(raw: WorkspaceSettingsRaw): WorkspaceSettings {
     methodology: raw.methodology,
     methodologyOverridePolicy: raw.methodology_override_policy,
     attachmentsEnabled: raw.attachments_enabled,
+    // ADR-1460 §4: fail open. A server that sends no switches has every area on.
+    capabilities: raw.capabilities ?? [],
     // #2392. Optional on the wire so a pre-0.4 server does not break the page;
     // absent reads as "enabled with the built-in tracker", which is the default.
     feedbackEnabled: raw.feedback_enabled ?? true,

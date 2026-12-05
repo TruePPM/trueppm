@@ -374,6 +374,7 @@
 -++++++  GET api/v1/users/search/::get
 -++++++  GET api/v1/workspace/::get
 -------  GET api/v1/workspace/audit-events/::get
+-++++++  GET api/v1/workspace/capabilities/::get
 -------  GET api/v1/workspace/email-settings/::get
 -------  GET api/v1/workspace/email-settings/health/::get
 -------  GET api/v1/workspace/export/::get
