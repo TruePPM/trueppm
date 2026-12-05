@@ -197,6 +197,15 @@ change between releases. Pin an exact version (e.g.
 
 ### Fixed
 
+- **A Monte Carlo milestone reads its pre-start non-working actual start verbatim
+  under an SF link ([#5261](https://gitlab.com/trueppm/trueppm/-/issues/5261)).**
+  A live milestone that is the successor of an SF link takes no project-start floor,
+  so `schedule()` shows one recorded as started on a Saturday before the project
+  start on that Saturday. `monte_carlo()` left any actual on or before the start out
+  of its verbatim-date map and snapped it to the Monday, so that milestone's
+  `return_samples` early finish and its `targets` P50/P80/P95 were the Monday on a
+  project with no uncertainty. The project percentiles were unaffected. The Rust/WASM
+  engine does not simulate Monte Carlo, so it has no counterpart.
 - A signed-off milestone's lagged successors no longer move when a completed
   predecessor's lag or recorded finish changes, for a caller that hands back the
   link instant (#5089). New `Task.milestone_link_on` (computed: the midnight a
