@@ -164,9 +164,12 @@ any other expansion rule, rejects. Three questions were settled last:
   holds for the stored statuses, for the statuses after the phase rollup, and for the
   program's merged graph. `test_recalc_guard_removals.py` pins it.
 - **Task delete is checked only when it also puts a task back.** The same argument
-  covers the removal. The exception is an accidental container losing its last child:
-  it gets its parked `own_status` back, so it can re-enter the feed and make the phase
-  above it a summary. Indent, outdent and reparent can empty one too and model it. Bulk
+  covers the removal. The exception is a parent losing its last non-subtask child: it
+  becomes a leaf read by its own stored status, not the rollup of its children (an
+  accidental container first gets its parked `own_status` back), so it can re-enter the
+  feed and make the phase above it a summary. A stored status can be out of date, so
+  the guard reads the graph for every such delete, not only under a parent stored in
+  the backlog; one `exists()` query decides it, and any other delete reads nothing. Indent, outdent and reparent can empty one too and model it. Bulk
   delete and the paste, import and seed undos run no such restore.
 - **The program's merged graph is checked** by every write that uses the guard, and by
   a same-project dependency write, when the project has a cross-project link. It is

@@ -8085,9 +8085,10 @@ class TaskViewSet(
         project_id = str(instance.project_id)
         task_id = str(instance.pk)
         parent = structural_parent(instance)
-        # #5046: emptying an accidental container gives it back its own status, which can
-        # put it, and the phase above it, back into the schedule. Refuse, unwritten, when
-        # the recalculation could not survive that.
+        # #5046: emptying a parent makes it a leaf read by its own status (an accidental
+        # container gets that status back), which can put it, and the phase above it,
+        # back into the schedule. Refuse, unwritten, when the recalculation could not
+        # survive that.
         block = task_delete_block(instance, parent)
         if block is not None:
             raise UnschedulableChange(block)

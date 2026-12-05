@@ -1057,20 +1057,40 @@ def task_delete_block(task: Task, parent: Task | None) -> SummaryStartLinkBlock 
     Taking rows out of the feed cannot by itself make it unschedulable: the tasks and
     links that remain, and what each link expands onto, are a subset of what already
     scheduled (pinned in ``test_recalc_guard_removals``). One delete does more than
-    that. An accidental container that loses its last child gets its own status back
-    (``resync_structural_parent_after_delete``), so a container the phase rollup had
-    parked in the backlog re-enters the schedule, and the parent above it can become a
-    summary that an FF/SF link into it forbids. Only that delete reads the graph; every
-    other one costs no query here.
-    """
-    from trueppm_api.apps.projects.models import TaskStatus
+    that: the one that takes the parent's last non-subtask child. The parent becomes a
+    leaf again, read by its own stored status (an accidental container first gets its
+    ``own_status`` back, ``resync_structural_parent_after_delete``), where the phase
+    rollup had read it as the status of its children. A parent the rollup parked in the
+    backlog can so re-enter the schedule, and the phase above it can become a summary
+    that an FF/SF link into it forbids. The stored status can say that while the rollup
+    does not, when it is out of date, so the stored value of neither task decides it.
 
-    if (
-        parent is None
-        or not parent.auto_container
-        or parent.status != TaskStatus.BACKLOG
-        or parent.own_status in (None, TaskStatus.BACKLOG)
-    ):
+    Only that delete reads the graph. Any other costs no query here, and a delete under
+    a parent one ``exists()`` query.
+    """
+    from django.db.models import BooleanField
+    from django.db.models.expressions import RawSQL
+
+    from trueppm_api.apps.projects.models import Task
+
+    if parent is None or task.is_subtask or parent.wbs_path is None:
+        return None
+    keeps_a_child = (
+        Task.objects.filter(project_id=parent.project_id, is_deleted=False, is_subtask=False)
+        .annotate(
+            # Parameterized ltree match on the direct children; the ORM cannot spell it.
+            # nosemgrep: avoid-raw-sql
+            _is_direct_child=RawSQL(
+                "wbs_path ~ (%s || '.*{1}')::lquery",
+                [str(parent.wbs_path)],
+                output_field=BooleanField(),
+            )
+        )
+        .filter(_is_direct_child=True)
+        .exclude(pk=task.pk)
+        .exists()
+    )
+    if keeps_a_child:
         return None
     return recalc_transition_block(task.project_id, remove=[task.pk])
 

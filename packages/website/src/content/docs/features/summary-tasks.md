@@ -205,11 +205,12 @@ will count. The message will name only tasks in the project you are editing. A l
 between two tasks of one project will be refused too when it closes a loop through
 another project. A program whose schedule already fails will not be refused.
 
-Deleting a task will be refused in one case. A task that became a parent by gaining a
-subtask gets its own status back when it loses its last one. If that puts it back in
-the schedule, the phase above it becomes a summary, and a Finish-to-Finish link into
-that phase would stop the recalculation. Moving that last subtask elsewhere will be
-refused the same way. Delete will answer `400` with `code: "unschedulable_change"`, and
+Deleting a task will be refused in one case. A parent that loses its last subtask is
+scheduled by its own status again instead of its subtasks' (a task that became a parent
+by gaining a subtask gets back the status it had before). If that puts it back in the
+schedule, the phase above it becomes a summary, and a Finish-to-Finish link into that
+phase would stop the recalculation. Moving the last subtask out of a task that became a
+parent by gaining it will be refused the same way. Delete will answer `400` with `code: "unschedulable_change"`, and
 a mobile sync upload will report the row as a conflict. Retype or delete the link
 first. Every other delete, and returning unfinished tasks to the backlog when a sprint
 closes, only takes tasks out of the schedule, which cannot break it, so neither is
