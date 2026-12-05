@@ -2,8 +2,9 @@
 
 Both take tasks out of the set the recalculation schedules. The property tests pin why
 that cannot by itself break a schedule, which is why sprint close has no check. One
-delete also puts a task back in: emptying an accidental container gives it its own
-status back. That delete is guarded, and so are the moves that empty one.
+delete also puts a task back in: emptying a parent makes it a leaf read by its own
+status (an accidental container gets that status back first). That delete is guarded,
+and so are the moves that empty an accidental container.
 """
 
 from __future__ import annotations

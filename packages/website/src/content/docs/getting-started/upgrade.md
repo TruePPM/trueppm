@@ -370,8 +370,9 @@ items. After the upgrade, committing one of those children while the link is in 
 will be refused with `code: "unschedulable_change"`, and the task will keep its old
 status: retype or delete the link first. Links with another project's tasks will be
 checked the same way. So will a loop that runs through other projects of the program,
-and a delete or move that empties a task which became a parent by gaining a subtask,
-when getting its own status back would stop the recalculation.
+a delete that empties a parent, and a move that empties a task which became a parent
+by gaining a subtask, when scheduling that parent by its own status again would stop
+the recalculation.
 
 ### Webhooks with no signing secret will be deactivated (`webhooks.0018`)
 
