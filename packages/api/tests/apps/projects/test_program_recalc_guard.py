@@ -365,3 +365,73 @@ def test_the_program_is_read_only_when_a_link_leaves_the_project(
     with CaptureQueriesContext(connection) as linked:
         assert recalc_transition_block(mine.pk, changes={a.pk: {"status": "BACKLOG"}}) is None
     assert len(linked) == 6
+
+
+# ---------------------------------------------------------------------------
+# Bulk link writes
+# ---------------------------------------------------------------------------
+
+
+def _bulk_link(client: APIClient, project: Project, pred: Task, succ: Task) -> Any:
+    response, _ = _send(
+        client,
+        "post",
+        f"/api/v1/projects/{project.pk}/tasks/bulk/",
+        {
+            "operations": [{"op": "update", "id": str(pred.pk), "data": {"name": pred.name}}],
+            "dependencies": {"created": [{"predecessor": str(pred.pk), "successor": str(succ.pk)}]},
+        },
+    )
+    return response
+
+
+def test_a_bulk_same_project_link_that_closes_a_loop_through_another_project_is_refused(
+    program: Program, mine: Project, theirs: Project, client: APIClient
+) -> None:
+    """``tasks/bulk`` refuses ``A -> B`` when ``B -> X -> A`` runs through another project.
+
+    The batch guard reads only this project's links, so it is the per-row
+    ``DependencySerializer`` validation, which checks a same-project link against the
+    merged program graph, that refuses the row, the same way the REST endpoint does.
+    """
+    a, b = _task(mine, "A", "1"), _task(mine, "B", "2")
+    outside = _task(theirs, "Secret outside", "1")
+    _link(b, outside)
+    _link(outside, a)
+    response = _bulk_link(client, mine, a, b)
+    assert response.status_code == 207, response.content
+    assert response.data["dependencies"]["applied"] == []
+    rejected = response.data["dependencies"]["rejected"]
+    assert [row["code"] for row in rejected] == ["cyclic_dependency"]
+    # The task in the project the caller cannot read is a blank placeholder.
+    assert str(outside.pk) not in rejected[0]["offending"]
+    assert "Secret" not in str(response.content)
+    assert not Dependency.objects.filter(predecessor=a, successor=b).exists()
+    _gather(program)
+
+
+def test_the_same_bulk_link_without_the_outside_link_is_applied(
+    program: Program, mine: Project, theirs: Project, client: APIClient
+) -> None:
+    a, b = _task(mine, "A", "1"), _task(mine, "B", "2")
+    outside = _task(theirs, "Secret outside", "1")
+    _link(b, outside)
+    response = _bulk_link(client, mine, a, b)
+    assert response.status_code == 207, response.content
+    assert response.data["dependencies"]["rejected"] == []
+    assert Dependency.objects.filter(predecessor=a, successor=b, is_deleted=False).exists()
+    _gather(program)
+
+
+def test_a_bulk_link_is_not_blamed_for_a_loop_already_in_the_program(
+    mine: Project, theirs: Project, client: APIClient
+) -> None:
+    a, b = _task(mine, "A", "1"), _task(mine, "B", "2")
+    x, y = _task(theirs, "X", "1"), _task(theirs, "Y", "2")
+    _link(a, x)
+    _link(x, y)
+    _link(y, x)
+    response = _bulk_link(client, mine, a, b)
+    assert response.status_code == 207, response.content
+    assert response.data["dependencies"]["rejected"] == []
+    assert Dependency.objects.filter(predecessor=a, successor=b, is_deleted=False).exists()

@@ -202,8 +202,8 @@ Any of these writes will also be refused when it would break only the program's
 schedule: a loop, or two links of different types on one pair of tasks, that runs
 through other projects of the program. Links awaiting acceptance and draft projects
 will count. The message will name only tasks in the project you are editing. A link
-between two tasks of one project will be refused too when it closes a loop through
-another project. A program whose schedule already fails will not be refused.
+between two tasks of one project, created through the dependencies API or a
+`tasks/bulk` batch, will be refused too when it closes a loop through another project. A program whose schedule already fails will not be refused.
 
 Deleting a task will be refused in one case. A parent that loses its last subtask is
 scheduled by its own status again instead of its subtasks' (a task that became a parent
