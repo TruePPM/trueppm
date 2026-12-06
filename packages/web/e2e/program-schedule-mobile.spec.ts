@@ -212,6 +212,6 @@ test.describe('Program schedule on a phone', () => {
       }),
     );
     await page.goto(`/programs/${PROGRAM_ID}/schedule`);
-    await expect(page.getByText('No program schedule yet')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No program schedule yet' })).toBeVisible();
   });
 });
