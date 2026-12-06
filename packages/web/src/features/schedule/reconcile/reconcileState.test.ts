@@ -67,6 +67,32 @@ describe('reconcileState — the marker lifecycle', () => {
     });
   });
 
+  it('diverged → diverged: a row that moves again restamps `since` and keeps `expected` (#4947)', () => {
+    const first = reconcile(
+      withPreview(),
+      [{ taskId: 'task-1', field: 'finish', value: '2026-10-16' }],
+      T0 + 1000,
+    );
+    const again = reconcile(
+      first,
+      [{ taskId: 'task-1', field: 'finish', value: '2026-10-20' }],
+      T0 + 5000,
+    );
+    expect(again[KEY]).toMatchObject({
+      status: 'diverged',
+      expected: '2026-10-13',
+      actual: '2026-10-20',
+      since: T0 + 5000,
+    });
+    // An unchanged observation is still a skip: it must not restamp.
+    const same = reconcile(
+      again,
+      [{ taskId: 'task-1', field: 'finish', value: '2026-10-20' }],
+      T0 + 9000,
+    );
+    expect(same[KEY]?.since).toBe(T0 + 5000);
+  });
+
   it('diverged → acknowledged: acknowledge evicts the entry', () => {
     let entries = reconcile(
       withPreview(),
@@ -229,5 +255,24 @@ describe('reconcileState — derived reads', () => {
     entries = reject(entries, 'refused', 'start', 'Read-only.');
 
     expect(reviewableTaskIds(entries)).toEqual(new Set(['moved', 'refused']));
+  });
+});
+
+describe('cascade re-move restamps since (#4947)', () => {
+  it('a later run moving a listed cascade row again carries the new time', () => {
+    const first = reconcile(
+      {},
+      [{ taskId: 't', field: 'finish', value: '2026-01-05', previous: '2026-01-01' }],
+      100,
+    );
+    expect(first['t:finish'].since).toBe(100);
+    const second = reconcile(
+      first,
+      [{ taskId: 't', field: 'finish', value: '2026-01-09', previous: '2026-01-05' }],
+      900,
+    );
+    expect(second['t:finish'].since).toBe(900);
+    // §D1: still one move away from what the planner last saw.
+    expect(second['t:finish'].expected).toBe('2026-01-01');
   });
 });

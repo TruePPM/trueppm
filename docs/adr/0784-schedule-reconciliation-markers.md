@@ -229,9 +229,20 @@ caused them; that is the same follow-up as D5.
 > includes rows whose late dates or float alone changed, and on a critical-path
 > edit that is every row while a handful of bars move (#2598). The polite
 > announcement states the run once, on arrival. A run arriving after the panel
-> was dismissed re-opens it; itemized rows after a dismissal do not yet (#4947). Itemizing the run is still server work: #2598's
+> was dismissed re-opens it; itemized rows after a dismissal do not yet (#4947; but see the 2026-12-06 status note below). Itemizing the run is still server work: #2598's
 > option 1 (split the delta so the bar-moving fields always ship) would let
 > `previous` survive and make this statement unnecessary for the common case.
+
+> **Status, 2026-12-06:** superseded for #4947. A row that moves again after the
+> panel was dismissed (cascade → cascade or diverged → diverged) restamps its
+> `since` and re-opens the panel. Two paths record the run statement with the
+> "Some changes are not listed." line when a re-read moves dates nothing
+> itemized: a `resync_required` (or seq-gap) refetch, and any task poll that
+> lands while the socket is not `live` (`snapshotIsTheOnlyNews` in
+> `useScheduleReconciliation.ts`). The second includes the socket-`refused`
+> Viewer, who never gets frames and only polls (every 5 minutes,
+> `REFUSED_POLL_INTERVAL_MS`), so for that role it is the normal path, not a
+> fallback.
 
 ### D7 — The review strip is a sibling of the forecast bar, not part of it
 

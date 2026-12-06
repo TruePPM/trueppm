@@ -142,7 +142,18 @@ export interface UnitemizedRun {
   count: number | null;
   /** `Date.now()` when the frame arrived. Bounded by {@link CASCADE_TTL_MS}. */
   since: number;
+  /**
+   * How the client learned of the moves. Absent (or `truncated`) is #3158's case:
+   * one recalculation too large to ship as a delta. `reloaded` (#4949) is a full
+   * re-read that brought in date changes no delta explained, after a
+   * `resync_required` / sequence gap or while the socket was not delivering
+   * events. Neither carries anything per task.
+   */
+  source?: UnitemizedSource;
 }
+
+/** See {@link UnitemizedRun.source}. */
+export type UnitemizedSource = 'truncated' | 'reloaded';
 
 /**
  * Normalize a truncated frame's `count` — positive integers only. Anything else
@@ -277,11 +288,18 @@ function reconcileNoEntry(obs: ReconcileObservation, nowMs: number): ReconcileSt
 
 /** A later run moved a `cascade` entry again. Keep the ORIGINAL `expected`,
  *  matching the §D1 rule for diverged: two cascading runs read as one move
- *  away from what the planner last saw, not a chain of machine states. */
-function reconcileCascadeEntry(entry: ReconcileEntry, obs: ReconcileObservation): ReconcileStep {
+ *  away from what the planner last saw, not a chain of machine states. `since`
+ *  IS restamped: the row moved again just now, which is news to a planner who
+ *  dismissed the reforecast panel after the first run (#4947), and the fresh
+ *  move earns the full cascade TTL rather than expiring on the first run's clock. */
+function reconcileCascadeEntry(
+  entry: ReconcileEntry,
+  obs: ReconcileObservation,
+  nowMs: number,
+): ReconcileStep {
   if (entry.actual === obs.value) return { action: 'skip' };
   if (obs.value === entry.expected) return { action: 'delete' }; // came back to where it started
-  return { action: 'set', entry: { ...entry, actual: obs.value } };
+  return { action: 'set', entry: { ...entry, actual: obs.value, since: nowMs } };
 }
 
 /** A `preview`/`diverged` entry observed a value — acked, unchanged, or diverged further. */
@@ -302,7 +320,9 @@ function reconcileOpenEntry(
       // move away from what they typed, not a chain of machine states they never
       // saw (ADR-0784 §D1).
       actual: obs.value,
-      since: entry.status === 'preview' ? nowMs : entry.since,
+      // Restamped on every move, preview → diverged AND diverged → diverged: a
+      // row that moves again after Dismiss is news and re-opens the panel (#4947).
+      since: nowMs,
     },
   };
 }
@@ -325,7 +345,7 @@ export function reconcile(
 
     let step: ReconcileStep;
     if (!entry) step = reconcileNoEntry(obs, nowMs);
-    else if (entry.status === 'cascade') step = reconcileCascadeEntry(entry, obs);
+    else if (entry.status === 'cascade') step = reconcileCascadeEntry(entry, obs, nowMs);
     else step = reconcileOpenEntry(entry, obs, nowMs);
 
     if (step.action === 'skip') continue;

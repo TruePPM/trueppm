@@ -5,13 +5,14 @@
  *   task_run_started  → taskRunStore.addRun(); for scheduling tasks also setRecalculating(true)
  *   task_run_progress → taskRunStore.updateProgress()
  *   task_run_completed → taskRunStore.completeRun(); for scheduling tasks also setCpmComplete()
- *   task_run_failed   → taskRunStore.failRun(); for scheduling tasks also setCpmError()
+ *   task_run_failed   → taskRunStore.failRun(); for scheduling tasks also setCpmError() + re-read the
+ *                       project so its persisted `schedule_failed_at` drives the stale banner (#4831)
  *   task_run_cancelled → taskRunStore.cancelRun()
  *   cpm_complete      → schedulerStore.setCpmComplete() + shellStats (compat broadcast; tasks cache owned by task_dates_updated,
  *                       except `dates_changed: true` on the data-date arming run, which invalidates tasks)
  *   task_dates_updated → splice per-task CPM date deltas (and a split delta's compact float_tasks) into the tasks cache; truncated payload → invalidate (ADR-0091)
  *                        and record the moved count for the reforecast panel (#3158)
- *   cpm_error         → schedulerStore.setCpmError(), setRecalculating(false)
+ *   cpm_error         → schedulerStore.setCpmError(), setRecalculating(false), re-read the project (#4831)
  *   project_calendar_changed → invalidate project (scheduling_calendar) + calendars
  *   task_created / task_deleted / task_restored → invalidate tasks
  *   task_updated → unless self-echo (actor_id === current user) or a duplicate/replayed
@@ -242,6 +243,8 @@ interface WsHandlerDeps {
   scheduleInvalidate: ScheduleInvalidateFn;
   /** Single-row read-back for a remote task_updated (#2341). */
   taskRowSplicer: TaskRowSplicer;
+  /** Bounded re-read of `schedule_failed_at` after a recalculation frame (#4831). */
+  refreshScheduleFailedMarker: (outcome: ScheduleOutcome) => void;
   setRecalculating: SchedulerStoreState['setRecalculating'];
   setCpmError: SchedulerStoreState['setCpmError'];
   setCpmComplete: SchedulerStoreState['setCpmComplete'];
@@ -259,6 +262,10 @@ function invalidateProjectCaches(
   queryClient: QueryClient,
   projectIdRef: MutableRefObject<string | null | undefined>,
 ): void {
+  // Frames were lost, so date moves inside the gap reach the Schedule through the
+  // full re-read with nothing to itemize them. Mark it so the snapshot path states
+  // that once instead of saying nothing (#4949).
+  useReconcileStore.getState().expectReload();
   void queryClient.invalidateQueries({
     predicate: (q) => q.queryKey.includes(projectIdRef.current),
   });
@@ -268,6 +275,121 @@ function invalidateProjectCaches(
     predicate: (q) => q.queryKey[0] === 'sprint' && q.queryKey[2] === 'burndown',
   });
   void queryClient.invalidateQueries({ queryKey: ['projects'] });
+}
+
+type ScheduleOutcome = 'failed' | 'succeeded';
+
+/**
+ * Delays before each follow-up re-read of the marker, after the immediate one.
+ * Bounded on purpose: the server writes the column a few milliseconds after the
+ * frame, so the first follow-up almost always settles it, and a server that never
+ * writes it must not cost the client an endless poll.
+ */
+export const SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS: readonly number[] = [500, 1000, 2000];
+
+interface ScheduleMarkerRefresher {
+  refresh: (outcome: ScheduleOutcome) => void;
+  dispose: () => void;
+}
+
+function readScheduleFailedAt(queryClient: QueryClient, projectId: string): string | null {
+  const cached = queryClient.getQueryData<{ schedule_failed_at?: string | null }>([
+    'project',
+    projectId,
+  ]);
+  return cached?.schedule_failed_at ?? null;
+}
+
+/**
+ * Re-read the project detail so `schedule_failed_at` (#4831, #5186) agrees with
+ * what the socket just said. The column is the persisted fact every later visitor
+ * sees; the live `task_run_failed` / `cpm_error` frames only reach clients
+ * connected at that moment. On a failure the marker is re-read unconditionally.
+ * On a success it is re-read only when the cached detail still shows it set, so
+ * the ordinary recalculation does not cost every client a detail fetch.
+ *
+ * The server sends the frame BEFORE it writes the column (the success UPDATE runs
+ * after the tracker closes; on a failure the dead-letter and the marker write run
+ * after `task_run_failed`), so one re-read can come back with the old value and
+ * leave the banner missing or stale until a reload. The refresher therefore keeps
+ * re-reading, on a short backoff and a hard cap, while the fetched marker and the
+ * frame disagree: a failure wants a marker newer than the one cached when the
+ * frame arrived (the server stamps a fresh time on every failure), a success wants
+ * it cleared. A later frame supersedes a pending follow-up, and `dispose` (unmount
+ * or project change) cancels it. The refresher lives outside the socket effect, so
+ * a token refresh, which re-dials the socket, does not cancel a follow-up for a
+ * frame that will never be replayed.
+ *
+ * Only the detail and the failure-reason query are re-read, not the whole
+ * `['project', id]` prefix: nothing else under it (velocity, forecast, sprint
+ * health, retro) reads the marker.
+ */
+function createScheduleMarkerRefresher(
+  queryClient: QueryClient,
+  getProjectId: () => string | null | undefined,
+): ScheduleMarkerRefresher {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  // Bumped by every new frame and by dispose; a re-read that resolves under an
+  // older generation is abandoned rather than scheduling another one.
+  let generation = 0;
+  // Re-reads issued and not yet resolved, across generations. A superseded one
+  // still writes its result into the cache when it lands, so a success frame
+  // that arrives while any is outstanding cannot trust the cached null.
+  let inFlight = 0;
+
+  const cancel = () => {
+    generation += 1;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  const reread = (projectId: string) =>
+    queryClient.invalidateQueries({
+      predicate: (q) =>
+        q.queryKey[0] === 'project' &&
+        q.queryKey[1] === projectId &&
+        (q.queryKey.length === 2 || q.queryKey[2] === 'latest-failed-recalculation'),
+    });
+
+  const refresh = (outcome: ScheduleOutcome) => {
+    const projectId = getProjectId();
+    if (!projectId) return;
+    const before = readScheduleFailedAt(queryClient, projectId);
+    // A success with the marker already clear costs nothing, unless an earlier
+    // failure's follow-up is still pending or in flight: that loop could yet land
+    // the earlier failure's marker after this success's clear, so this frame
+    // supersedes it and re-reads until the marker is clear.
+    const pending = timer !== null || inFlight > 0;
+    if (outcome === 'succeeded' && before === null && !pending) return;
+    cancel();
+    const gen = generation;
+    const agrees = () => {
+      const now = readScheduleFailedAt(queryClient, projectId);
+      return outcome === 'failed' ? now !== null && now !== before : now === null;
+    };
+    const attempt = (followUp: number) => {
+      // A failed re-read still counts: the next follow-up retries it.
+      inFlight += 1;
+      void reread(projectId)
+        .catch(() => undefined)
+        .then(() => {
+          inFlight -= 1;
+          if (gen !== generation || getProjectId() !== projectId) return;
+          if (agrees()) return;
+          const delay = SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS[followUp];
+          if (delay === undefined) return;
+          timer = setTimeout(() => {
+            timer = null;
+            attempt(followUp + 1);
+          }, delay);
+        });
+    };
+    attempt(0);
+  };
+
+  return { refresh, dispose: cancel };
 }
 
 // --- ADR-0236 (#321): server could not replay the full gap ---
@@ -290,6 +412,7 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
   const {
     queryClient,
     projectIdRef,
+    refreshScheduleFailedMarker,
     setRecalculating,
     setCpmError,
     setCpmComplete,
@@ -340,6 +463,8 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
       // (ADR-0091) — we no longer invalidate the tasks query here. We still
       // refresh the project-finish pill and the shell health stats.
       void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
+      // A success clears the persisted stale marker; take the cleared value.
+      refreshScheduleFailedMarker('succeeded');
     }
   });
   on('task_run_failed', (payload) => {
@@ -351,6 +476,9 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // Scheduling integration: if this was the CPM task, set error state.
     if (taskName === 'scheduling.recalculate') {
       setCpmError({ error: 'internal_error', cycle: [] } as CpmError);
+      // The generic frame is all a live client gets; the persisted marker is what
+      // the Schedule's stale banner reads, so re-read it to agree (#4831).
+      refreshScheduleFailedMarker('failed');
     } else if (taskName?.startsWith('import.')) {
       // An async import (MS Project / Jira) that fails is otherwise invisible on
       // the Schedule that launched it: `task_run_failed` only updates the run
@@ -373,6 +501,7 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
     queryClient,
     projectIdRef,
     scheduleInvalidate,
+    refreshScheduleFailedMarker,
     setRecalculating,
     setCpmError,
     setCpmComplete,
@@ -397,6 +526,7 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
       cycle: [],
     } as CpmError);
     setRecalculating(false);
+    refreshScheduleFailedMarker('failed');
   });
 
   // --- Legacy CPM compat broadcast ---
@@ -409,6 +539,7 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
         ? payload.project_finish
         : new Date().toISOString();
     setCpmComplete(projectFinish);
+    refreshScheduleFailedMarker('succeeded');
     // The tasks cache is maintained by task_dates_updated (ADR-0091); the
     // coarse compat event no longer invalidates it. Pill + stats only.
     void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
@@ -1717,6 +1848,20 @@ export function useProjectWebSocket(
     };
   }, []);
 
+  // The #4831 marker refresher outlives a socket re-dial: a token refresh re-runs
+  // the socket effect, but an already-applied failure frame is not replayed (the
+  // cursor is past it), so disposing the follow-up there would drop the banner
+  // until a reload. It is rebuilt only when the project changes.
+  const scheduleMarkerRef = useRef<ScheduleMarkerRefresher | null>(null);
+  useEffect(() => {
+    const refresher = createScheduleMarkerRefresher(queryClient, () => projectIdRef.current);
+    scheduleMarkerRef.current = refresher;
+    return () => {
+      refresher.dispose();
+      if (scheduleMarkerRef.current === refresher) scheduleMarkerRef.current = null;
+    };
+  }, [queryClient, projectId]);
+
   useEffect(() => {
     // Re-arm mountedRef so connect() doesn't exit early after the previous
     // cleanup set it false on a projectId/token change.
@@ -1769,6 +1914,7 @@ export function useProjectWebSocket(
       lastSeqRef,
       scheduleInvalidate,
       taskRowSplicer,
+      refreshScheduleFailedMarker: (outcome) => scheduleMarkerRef.current?.refresh(outcome),
       setRecalculating,
       setCpmError,
       setCpmComplete,

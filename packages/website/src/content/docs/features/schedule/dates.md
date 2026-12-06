@@ -205,8 +205,15 @@ That difference is always shown, never applied silently:
   without explanation.
 - **A recalculation too large to itemize** — when one recalculation changes too
   many tasks to list, the **What moved and why** panel says how many tasks
-  changed (dates or float) without listing them or giving causes. It re-opens
-  even if you had dismissed it.
+  changed (dates or float) without listing them or giving causes.
+- **Changes you could not receive live** — if live updates stopped reaching
+  you (the connection dropped, or too much happened while you were away for the
+  server to replay it), the Schedule reloads its dates. When that reload moves
+  dates, the **What moved and why** panel says the schedule was reloaded and
+  that those changes are not listed. It never guesses which tasks moved or why.
+- **Dismissing the panel hides what is on it now, not what comes next.** A row
+  that moves after you dismiss it, or a recalculation too large to itemize,
+  opens the panel again.
 
 The marker states the change as a fact — *"Finish moved Oct 13 → Oct 16"* — and
 adds a reason only where one can be proven from the project's work week (*"Oct
@@ -219,6 +226,29 @@ silence. To see why a specific date moved, open the task's
 Only dates **you** authored are marked. A teammate's edit arriving over the
 live channel updates the plan as it always has — see
 [Real-time collaboration](/features/real-time/).
+
+### When the dates are out of date
+
+:::note[Ships in 0.5]
+In 0.4 a failed recalculation shows only as a CPM error on the status chip, and
+only in a browser that was connected when it failed. A reload shows the old
+dates with no warning.
+:::
+
+If a recalculation fails, the Schedule keeps the dates from the last one that
+succeeded and says so: a **Schedule dates are out of date** banner sits above
+the plan, and the status chip in the toolbar shows a CPM error. The banner is
+stored on the project, so it is still there after a reload, on a later visit,
+and for teammates who were not connected when the recalculation failed. Every
+role sees it.
+
+Project Admins and Owners also see the reason the engine gave, for example the
+link it could not schedule, so they can fix it. Other roles are told that a
+project admin can see why it failed; the reason can name tasks and their values,
+so it is not shown to them.
+
+The banner cannot be dismissed. It clears on its own once a recalculation
+succeeds, for example after the link is fixed.
 
 ### What the preview shows while you drag
 

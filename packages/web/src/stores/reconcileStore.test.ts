@@ -172,3 +172,24 @@ describe('reconcileStore', () => {
     });
   });
 });
+
+describe('reload statements (#4949)', () => {
+  it('records a reloaded run with no count and resets with the project', () => {
+    act(() => useReconcileStore.getState().setProject('p-reload'));
+    act(() => useReconcileStore.getState().expectReload());
+    expect(useReconcileStore.getState().reloadExpectedAt).not.toBeNull();
+    act(() => useReconcileStore.getState().recordUnitemizedRun(null, 'reloaded'));
+    expect(useReconcileStore.getState().unitemizedRun).toMatchObject({
+      count: null,
+      source: 'reloaded',
+    });
+    act(() => useReconcileStore.getState().setProject('p-other'));
+    expect(useReconcileStore.getState().reloadExpectedAt).toBeNull();
+    expect(useReconcileStore.getState().unitemizedRun).toBeNull();
+  });
+
+  it('defaults a recorded run to the truncated source (#3158)', () => {
+    act(() => useReconcileStore.getState().recordUnitemizedRun(600));
+    expect(useReconcileStore.getState().unitemizedRun?.source).toBe('truncated');
+  });
+});

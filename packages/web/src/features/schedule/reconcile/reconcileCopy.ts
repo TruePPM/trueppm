@@ -17,7 +17,7 @@
  */
 
 import { fmtUtcShort, fmtUtcLong } from '@/lib/formatUtcDate';
-import type { ReconcileEntry, ReconcileField } from './reconcileState';
+import type { ReconcileEntry, ReconcileField, UnitemizedSource } from './reconcileState';
 
 /** Mon–Fri (1+2+4+8+16) — the server's default calendar. */
 export const MON_FRI_MASK = 31;
@@ -127,7 +127,7 @@ export function cellAriaLabel(
 export function announcement(
   movedCount: number,
   projectFinishIso: string | null,
-  unitemizedRun: { count: number | null } | null = null,
+  unitemizedRun: { count: number | null; source?: UnitemizedSource } | null = null,
 ): string {
   if (movedCount === 0 && !unitemizedRun) return '';
   const parts: string[] = [];
@@ -136,9 +136,14 @@ export function announcement(
   }
   // A run too large to itemize (#3158) is announced too — otherwise a
   // screen-reader user hears nothing about the largest cascades at all.
-  if (unitemizedRun) parts.push(unitemizedRunSentence(unitemizedRun.count));
+  if (unitemizedRun) parts.push(unitemizedRunSentence(unitemizedRun.count, unitemizedRun.source));
   const finish = projectFinishIso ? ` Project finish now ${fmtUtcLong(projectFinishIso)}.` : '';
-  return `Schedule recomputed. ${parts.join(' ')}${finish}`;
+  // A reload alone is not a recomputation the client saw happen (#4949).
+  const lead =
+    movedCount === 0 && unitemizedRun?.source === 'reloaded'
+      ? 'Schedule updated.'
+      : 'Schedule recomputed.';
+  return `${lead} ${parts.join(' ')}${finish}`;
 }
 
 /**
@@ -155,7 +160,16 @@ export function announcement(
  * rows, so the copy says "dates or float" to claim the number only for what it
  * measures.
  */
-export function unitemizedRunSentence(count: number | null): string {
+export function unitemizedRunSentence(
+  count: number | null,
+  source: UnitemizedSource = 'truncated',
+): string {
+  // #4949: a re-read after a missed stretch knows neither how many recalculations
+  // ran nor how many tasks they moved, so it states only that the dates on screen
+  // changed and are not itemized — never a count, a cause, or a task.
+  if (source === 'reloaded') {
+    return 'The schedule was reloaded, and date changes made while updates were not reaching you are not listed.';
+  }
   if (count === null) return 'A recalculation changed more tasks than can be listed here.';
   const tasks = count === 1 ? '1 task' : `${count.toLocaleString('en-US')} tasks`;
   return `A recalculation changed the schedule of ${tasks} (dates or float), too many to list one by one.`;

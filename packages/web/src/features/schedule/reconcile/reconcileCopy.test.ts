@@ -191,6 +191,18 @@ describe('unitemized run copy', () => {
     );
   });
 
+  it('states a reload without a count, a cause or a task (#4949)', () => {
+    const text = unitemizedRunSentence(null, 'reloaded');
+    expect(text).toMatch(/reloaded/);
+    expect(text).not.toMatch(/\d/);
+    // A count on a reload is ignored: nothing measured it.
+    expect(unitemizedRunSentence(42, 'reloaded')).toBe(text);
+    const spoken = announcement(0, null, { count: null, source: 'reloaded' });
+    expect(spoken).toContain(text);
+    // A reload is not a recomputation the client watched happen.
+    expect(spoken).toMatch(/^Schedule updated\./);
+  });
+
   it('is announced on its own, and alongside itemized changes', () => {
     const run =
       'A recalculation changed the schedule of 600 tasks (dates or float), too many to list one by one.';

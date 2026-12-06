@@ -19,6 +19,13 @@ export interface ScheduleSummaryChipProps {
    * concession the ladder made on their behalf.
    */
   density?: CountsDensity;
+  /**
+   * `Project.schedule_failed_at` is set (#4831, #5186): the latest recalculation
+   * failed and the dates are the last ones that computed. Reads as a CPM error
+   * like a live failure does, so the chip agrees with the stale banner after a
+   * reload instead of reading healthy.
+   */
+  scheduleStale?: boolean;
 }
 
 /**
@@ -66,9 +73,12 @@ export interface ScheduleSummaryChipProps {
 export function ScheduleSummaryChip({
   visibleTasks,
   density = 'full',
+  scheduleStale = false,
 }: ScheduleSummaryChipProps) {
   const isRecalculating = useSchedulerStore((s) => s.isRecalculating);
-  const cpmError = useSchedulerStore((s) => s.cpmError);
+  // The live store and the persisted fact (#4831): `cpmError` is set by this tab's
+  // socket only, so on its own a reload read "CPM healthy" over stale dates.
+  const cpmError = useSchedulerStore((s) => s.cpmError) !== null || scheduleStale;
   const itl = useIterationLabel();
   const inIterations = `in ${itl.lowerPlural}`;
 

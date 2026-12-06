@@ -7,11 +7,18 @@ import { useSchedulerStore } from '@/stores/schedulerStore';
 import type { Task } from '@/types';
 
 const baseTask: Omit<Task, 'id' | 'wbs' | 'name'> = {
-  start: '2026-04-05', finish: '2026-04-09',
-  duration: 5, progress: 0,
+  start: '2026-04-05',
+  finish: '2026-04-09',
+  duration: 5,
+  progress: 0,
   parentId: null,
-  isCritical: false, isComplete: false, isSummary: false, isMilestone: false,
-  status: 'NOT_STARTED', assignees: [], notes: '',
+  isCritical: false,
+  isComplete: false,
+  isSummary: false,
+  isMilestone: false,
+  status: 'NOT_STARTED',
+  assignees: [],
+  notes: '',
 };
 
 function makeTask(id: string, overrides: Partial<Task> = {}): Task {
@@ -53,14 +60,18 @@ describe('ScheduleSummaryChip', () => {
     expect(screen.getByTestId('cpm-healthy-check')).toBeInTheDocument();
   });
 
+  it('reads as a CPM error when the persisted stale marker is set, with no live error (#4831)', () => {
+    render(<ScheduleSummaryChip visibleTasks={[makeTask('a')]} scheduleStale />);
+    expect(screen.getByLabelText(/CPM error$/)).toBeInTheDocument();
+    expect(screen.queryByTestId('cpm-healthy-check')).not.toBeInTheDocument();
+  });
+
   // The vocabulary lock (#3259). `visibleTasks` is every row regardless of
   // structure_role, so naming them "tasks" typed every phase and milestone the
   // chip counted.
   it('uses the governed neutral noun, never "task"', () => {
     render(
-      <ScheduleSummaryChip
-        visibleTasks={[makeTask('a'), makeTask('b', { isSummary: true })]}
-      />,
+      <ScheduleSummaryChip visibleTasks={[makeTask('a'), makeTask('b', { isSummary: true })]} />,
     );
     expect(screen.getByText('items')).toBeInTheDocument();
     expect(screen.queryByText(/^tasks?$/)).toBeNull();
@@ -143,9 +154,9 @@ describe('ScheduleSummaryChip', () => {
 
     /** The mono number slots actually painted, in order. */
     const painted = () =>
-      Array.from(
-        screen.getByTestId('schedule-summary-chip').querySelectorAll('.tppm-mono'),
-      ).map((el) => el.textContent);
+      Array.from(screen.getByTestId('schedule-summary-chip').querySelectorAll('.tppm-mono')).map(
+        (el) => el.textContent,
+      );
 
     it('carries all four tokens at full', () => {
       render(<ScheduleSummaryChip visibleTasks={TASKS} density="full" />);
@@ -167,9 +178,7 @@ describe('ScheduleSummaryChip', () => {
 
     it('keeps the accessible name spelled out at every density (rule 161)', () => {
       for (const density of ['full', 'mid', 'min'] as const) {
-        const { unmount } = render(
-          <ScheduleSummaryChip visibleTasks={TASKS} density={density} />,
-        );
+        const { unmount } = render(<ScheduleSummaryChip visibleTasks={TASKS} density={density} />);
         expect(
           screen.getByLabelText(SPELLED),
           `density=${density} shortened the accessible name`,

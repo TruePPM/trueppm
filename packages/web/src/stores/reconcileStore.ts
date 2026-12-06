@@ -31,6 +31,7 @@ import {
   type ReconcileField,
   type ReconcileObservation,
   type UnitemizedRun,
+  type UnitemizedSource,
 } from '@/features/schedule/reconcile/reconcileState';
 
 interface ReconcileState {
@@ -56,13 +57,27 @@ interface ReconcileState {
    * the panel (see `reforecastPanelVisible`).
    */
   unitemizedRun: UnitemizedRun | null;
+  /**
+   * `Date.now()` when the client last threw away its live cache because frames
+   * were lost (`resync_required` or a sequence gap, #4949), else `null`. The next
+   * full snapshot that moves dates no delta explained is recorded as a `reloaded`
+   * unitemized run; see `useScheduleReconciliation`. Honored for
+   * {@link RELOAD_EXPECT_WINDOW_MS} only, because a refetch that changes nothing
+   * keeps the same query reference and never reaches the snapshot path, and a
+   * flag left armed would pin a later, unrelated change on the missed stretch.
+   */
+  reloadExpectedAt: number | null;
 
   setProject: (projectId: string | null) => void;
   setWorkingDaysMask: (mask: number) => void;
   registerPreview: (input: PreviewInput) => void;
   observe: (observations: readonly ReconcileObservation[]) => void;
   /** Record a `truncated` `task_dates_updated` frame. `count` is pre-normalized. */
-  recordUnitemizedRun: (count: number | null) => void;
+  recordUnitemizedRun: (count: number | null, source?: UnitemizedSource) => void;
+  /** Note that the live cache was dropped because frames were lost (#4949). */
+  expectReload: () => void;
+  /** Disarm {@link ReconcileState.reloadExpectedAt} once a snapshot has been read. */
+  clearReloadExpected: () => void;
   reject: (
     taskId: string,
     field: ReconcileField,
@@ -85,6 +100,7 @@ export const useReconcileStore = create<ReconcileState>((set, get) => ({
   reviewFilterActive: false,
   workingDaysMask: MON_FRI_MASK,
   unitemizedRun: null,
+  reloadExpectedAt: null,
 
   setWorkingDaysMask: (workingDaysMask) => {
     if (get().workingDaysMask === workingDaysMask) return;
@@ -95,7 +111,13 @@ export const useReconcileStore = create<ReconcileState>((set, get) => ({
     if (get().projectId === projectId) return;
     // Entries are per-project by construction; carrying them across a switch
     // would mark rows in a plan the user never edited.
-    set({ projectId, entries: EMPTY, reviewFilterActive: false, unitemizedRun: null });
+    set({
+      projectId,
+      entries: EMPTY,
+      reviewFilterActive: false,
+      unitemizedRun: null,
+      reloadExpectedAt: null,
+    });
   },
 
   registerPreview: (input) =>
@@ -104,7 +126,14 @@ export const useReconcileStore = create<ReconcileState>((set, get) => ({
   observe: (observations) =>
     set((s) => ({ entries: reconcile(s.entries, observations, Date.now()) })),
 
-  recordUnitemizedRun: (count) => set({ unitemizedRun: { count, since: Date.now() } }),
+  recordUnitemizedRun: (count, source = 'truncated') =>
+    set({ unitemizedRun: { count, since: Date.now(), source } }),
+
+  expectReload: () => set({ reloadExpectedAt: Date.now() }),
+
+  clearReloadExpected: () => {
+    if (get().reloadExpectedAt !== null) set({ reloadExpectedAt: null });
+  },
 
   reject: (taskId, field, reason, retry = null) =>
     set((s) => ({ entries: reject(s.entries, taskId, field, reason, retry) })),
