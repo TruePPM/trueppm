@@ -1038,8 +1038,7 @@ release it is scheduled for:
   5,000 tasks are tracked with the task-envelope work
   ([#3825](https://gitlab.com/trueppm/trueppm/-/issues/3825)); from 0.5, Monte Carlo
   will run its forward pass over chunks of runs, a project with a milestone or
-  zero-duration task recorded as started on a non-working day included
-  ([#5269](https://gitlab.com/trueppm/trueppm/-/issues/5269)), and above 32M cells (runs × tasks)
+  zero-duration task recorded as started on a non-working day included, and above 32M cells (runs × tasks)
   will replay the float64 sampled-duration matrix a row block at a time instead of
   holding it, with seeded results byte-identical. Measured at 50,000 tasks × 1,000
   runs: about 475 MB peak RSS (about 785 MB with the matrix held, 2.1 GB unchunked),
