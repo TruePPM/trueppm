@@ -11,7 +11,7 @@ no-op, never an error).
 from __future__ import annotations
 
 import itertools
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -280,3 +280,68 @@ def test_sweep_keeps_the_summary_above_an_edited_row(project: Project, owner: An
     assert resp.json() == {"deleted": 1}
     live = Task.objects.filter(project=project, is_deleted=False)
     assert set(live.values_list("pk", flat=True)) == {summary.pk, edited.pk}
+
+
+# --- #5171: the banner's N is what the sweep would delete ---------------------
+
+
+def _flags(client: APIClient, project: Project) -> dict[str, tuple[bool, bool]]:
+    resp = client.get(f"/api/v1/tasks/?project={project.pk}&page_size=200")
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    rows = body["results"] if isinstance(body, dict) else body
+    return {r["id"]: (r["is_untouched_seed"], r["is_deletable_untouched_seed"]) for r in rows}
+
+
+@pytest.mark.django_db
+def test_deletable_flag_excludes_a_held_ancestor_and_matches_the_sweep(
+    project: Project, owner: Any
+) -> None:
+    summary, edited, leaf = _seed_rows(project, 3)
+    for task, path in ((summary, "1"), (edited, "1.1"), (leaf, "1.2")):
+        Task.objects.filter(pk=task.pk).update(wbs_path=path)
+    edited.refresh_from_db()
+    edited.name = "Renamed by a person"
+    edited.save()
+    client = _client_as(owner)
+
+    flags = _flags(client, project)
+    # The summary is still an untouched seed (margin tick keeps its meaning) but the
+    # sweep would spare it, so it is not deletable.
+    assert flags[str(summary.pk)] == (True, False)
+    assert flags[str(leaf.pk)] == (True, True)
+    assert flags[str(edited.pk)] == (False, False)
+    deletable = sum(1 for _, d in flags.values() if d)
+
+    resp = client.post(DELETE_URL, {"project": str(project.pk)}, format="json")
+    assert resp.json() == {"deleted": deletable}
+
+    # Post-sweep: the held row is still untouched, but nothing is deletable now.
+    after = _flags(client, project)
+    assert after[str(summary.pk)] == (True, False)
+    assert not any(d for _, d in after.values())
+
+
+@pytest.mark.django_db
+def test_deletable_flag_respects_the_seven_day_window(project: Project, owner: Any) -> None:
+    (old,) = _seed_rows(project, 1)
+    Task.objects.filter(pk=old.pk).update(seeded_at=timezone.now() - timedelta(days=8))
+
+    assert _flags(_client_as(owner), project)[str(old.pk)] == (True, False)
+    resp = _client_as(owner).post(DELETE_URL, {"project": str(project.pk)}, format="json")
+    assert resp.json() == {"deleted": 0}
+
+
+@pytest.mark.django_db
+def test_deletable_flag_adds_a_constant_number_of_queries(project: Project, owner: Any) -> None:
+    client = _client_as(owner)
+    _seed_rows(project, 2)
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    with CaptureQueriesContext(connection) as small:
+        client.get(f"/api/v1/tasks/?project={project.pk}&page_size=200")
+    _seed_rows(project, 20)
+    with CaptureQueriesContext(connection) as large:
+        client.get(f"/api/v1/tasks/?project={project.pk}&page_size=200")
+    assert len(large) == len(small)

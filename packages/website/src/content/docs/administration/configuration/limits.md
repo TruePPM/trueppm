@@ -426,6 +426,13 @@ not be created and their task assignments will be skipped. The finished job's
 `resources_refused_names` and `warnings`. The `import_seed` management command
 will print the cap warning. Loading a bundled sample will not be capped.
 
+The same import will also create at most `IMPORT_MAX_SKILLS_CREATED` (default 200)
+new workspace skills, from a resource's `skills` and a task's `skill_requirements`.
+A skill that already exists is reused and does not count. Past the cap the link to
+the refused skill is skipped, one warning names the setting and up to three of the
+skills, and the result carries `skills_created` and `skills_refused_names`. Loading a
+bundled sample will not be capped.
+
 The seed document itself is bounded field by field as well as in total: prose
 fields (`description`) accept up to 100,000 characters and narrative fields
 (`notes`, `goal`, `trigger`, `contingency`) up to 10,000, and the top-level

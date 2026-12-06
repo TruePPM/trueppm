@@ -80,6 +80,7 @@ function task(overrides: Record<string, unknown>) {
     seeded_at: '2026-08-05T00:00:00Z',
     edited_at: null,
     is_untouched_seed: true,
+    is_deletable_untouched_seed: true,
     ...overrides,
   };
 }
@@ -98,6 +99,7 @@ const FIXTURE_TASKS = [
     seeded_at: null,
     edited_at: '2026-08-05T01:00:00Z',
     is_untouched_seed: false,
+    is_deletable_untouched_seed: false,
   }),
 ];
 
@@ -412,6 +414,7 @@ test.describe('Seeded landing (#2731, ADR-0799)', () => {
           seeded_at: null,
           edited_at: '2026-08-05T01:00:00Z',
           is_untouched_seed: false,
+          is_deletable_untouched_seed: false,
         }),
       ],
     });

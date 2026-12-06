@@ -5060,6 +5060,12 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     #
     # Reads two already-loaded columns; no query, no annotation needed.
     is_untouched_seed = serializers.SerializerMethodField()
+    # What "Delete untouched rows (N)" would remove for this row right now (#5171):
+    # untouched, inside the sweep's window, and not held back because it sits above a
+    # surviving row. Distinct from ``is_untouched_seed``, which keeps its meaning for
+    # the margin tick and NextStrip. Computed once per request and project (see the
+    # getter), so a task list is two queries, not two per row.
+    is_deletable_untouched_seed = serializers.SerializerMethodField()
 
     # Computed readiness state for board cards (issue #179).  Derived from
     # assignee_id, baseline_start annotation, and has_predecessors annotation
@@ -5372,6 +5378,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "seeded_at",
             "edited_at",
             "is_untouched_seed",
+            "is_deletable_untouched_seed",
             # Agent-task fields (ADR-1485 child 14). Write rules: _validate_agent_task_fields.
             "executor_kind",
             "agent_state",
@@ -5474,6 +5481,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "seeded_at",
             "edited_at",
             "is_untouched_seed",
+            "is_deletable_untouched_seed",
             # ADR-0102: only the accept/reject services may change this — never a
             # client PATCH (so a contributor cannot self-accept by writing it).
             "sprint_pending",
@@ -7519,6 +7527,29 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         lie (ADR-0786 §5a).
         """
         return obj.seeded_at is not None and obj.edited_at is None
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_is_deletable_untouched_seed(self, obj: Task) -> bool:
+        """Would ``POST /tasks/delete-untouched-seeded/`` delete this row right now?
+
+        Derived from the sweep's own two functions (``untouched_seeded`` and
+        ``rows_whose_delete_spares_all_others``), never a copy of their rules, so the
+        banner count cannot drift from what a click deletes (#5171). The set is a
+        per-project fact, so it is computed once and cached on the serializer
+        context; a row that is not even an untouched seed returns early and a
+        project with no seeded rows costs nothing.
+        """
+        if obj.seeded_at is None or obj.edited_at is not None:
+            return False
+        cache: dict[Any, set[Any]] = self.context.setdefault("_deletable_untouched_seed_ids", {})
+        ids = cache.get(obj.project_id)
+        if ids is None:
+            from trueppm_api.apps.projects.models import rows_whose_delete_spares_all_others
+
+            candidates = Task.objects.untouched_seeded(obj.project_id).values_list("pk", flat=True)
+            ids = rows_whose_delete_spares_all_others(candidates)
+            cache[obj.project_id] = ids
+        return obj.pk in ids
 
     @extend_schema_field(
         {

@@ -265,7 +265,8 @@ def import_seed(
             the trashed one with the same name, inside this import's
             transaction (ADR-1237 §3). Only meaningful with ``target_program``.
         report: optional dict this call fills with ``resources_created``,
-            ``resources_created_names``, ``resources_refused_names`` and
+            ``resources_created_names``, ``resources_refused_names``,
+            ``skills_created``, ``skills_refused_names`` and
             ``warnings`` once the import has committed (#4939).
 
     Raises:
@@ -394,6 +395,8 @@ class _SeedImporter:
             "resources_created": 0,
             "resources_created_names": [],
             "resources_refused_names": [],
+            "skills_created": 0,
+            "skills_refused_names": [],
             "warnings": [],
         }
         # Slugs the per-import cap refused: their assignments are skipped.
@@ -484,6 +487,7 @@ class _SeedImporter:
             self._capture_baselines(project, project_data)
             self._create_risks(project, project_data.get("risks", []), project_data["slug"])
 
+        self._warn_refused_skills()
         self._create_program_risks(program)
         # v2.1 program sections (#3603). After Pass B so a pulled backlog item can
         # link a task in any project.
@@ -1265,6 +1269,46 @@ class _SeedImporter:
                 "their assignments were skipped"
             )
 
+    def _get_or_create_skill(self, name: str, category: str = "") -> Skill | None:
+        """Return the catalog ``Skill`` for ``name``, creating it within the per-import cap.
+
+        ``Skill`` is workspace-global like ``Resource``, so a generic import creates
+        at most ``IMPORT_MAX_SKILLS_CREATED`` new rows (#5168). An existing row is
+        always reused and costs nothing. Past the cap this returns ``None`` and the
+        caller skips the link; one summary warning is added by
+        :meth:`_warn_refused_skills`. The server-curated sample path is not capped.
+        """
+        key = name.casefold()
+        existing = Skill.objects.filter(normalized_name=key).first()
+        if existing is not None:
+            return existing
+        if not self.is_sample:
+            cap = max(0, int(getattr(settings, "IMPORT_MAX_SKILLS_CREATED", 200)))
+            if self.report["skills_created"] >= cap:
+                refused = self.report["skills_refused_names"]
+                if name not in refused:
+                    refused.append(name)
+                return None
+        skill, created = Skill.objects.get_or_create(
+            normalized_name=key, defaults={"name": name, "category": category}
+        )
+        if created:
+            self.report["skills_created"] += 1
+        return skill
+
+    def _warn_refused_skills(self) -> None:
+        refused = self.report["skills_refused_names"]
+        if not refused:
+            return
+        cap = max(0, int(getattr(settings, "IMPORT_MAX_SKILLS_CREATED", 200)))
+        shown = ", ".join(f"'{n}'" for n in refused[:3])
+        more = f" and {len(refused) - 3} more" if len(refused) > 3 else ""
+        self.report["warnings"].append(
+            f"{len(refused)} skills were not created: the per-import cap of {cap} "
+            f"(IMPORT_MAX_SKILLS_CREATED={cap}) was reached ({shown}{more}); "
+            "their skill links were skipped"
+        )
+
     def _assign_resource_skills(self, resource: Resource, skills: list[dict[str, Any]]) -> None:
         """Attach a resource's skills from the workspace catalog (#3498).
 
@@ -1275,10 +1319,9 @@ class _SeedImporter:
         """
         for entry in skills:
             name = entry["name"].strip()
-            skill, _ = Skill.objects.get_or_create(
-                normalized_name=name.casefold(),
-                defaults={"name": name, "category": entry.get("category", "")},
-            )
+            skill = self._get_or_create_skill(name, entry.get("category", ""))
+            if skill is None:
+                continue
             proficiency = _PROFICIENCY_BY_NAME[entry.get("proficiency", "intermediate")]
             row = ResourceSkill.objects.filter(
                 resource=resource, skill=skill, is_deleted=False
@@ -2345,9 +2388,9 @@ class _SeedImporter:
         for task_data in data.get("tasks", []):
             for entry in task_data.get("skill_requirements", []):
                 name = entry["skill"].strip()
-                skill, _ = Skill.objects.get_or_create(
-                    normalized_name=name.casefold(), defaults={"name": name}
-                )
+                skill = self._get_or_create_skill(name)
+                if skill is None:
+                    continue
                 TaskSkillRequirement.objects.get_or_create(
                     task=self.tasks[(slug, task_data["wbs_path"])],
                     skill=skill,

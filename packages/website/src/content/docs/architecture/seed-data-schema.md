@@ -285,6 +285,12 @@ it as a single object makes the all-or-none invariant
 structurally enforceable: a task has all three points or none. Imported
 estimates are written as accepted, bypassing estimation governance.
 
+**A `seedDate` ISO literal must be a real calendar date.** The schema's pattern only
+checks the shape, so a `seed-date` format check rejects `2026-13-40` or `2025-02-29`
+with an error anchored at the field (`$.projects[0].start_date: '2026-13-40' is not a
+valid date`) instead of failing partway through an import. Anchor-relative values
+such as `A-120` are unaffected.
+
 **A project's data date round-trips.** A project may carry an optional `status_date`
 (ISO date in v1, `seedDate` in v2), written only when the project has one and
 imported unsnapped. It is an additive optional key, so it needs no schema-version

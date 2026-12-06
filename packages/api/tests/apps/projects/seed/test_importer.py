@@ -31,7 +31,7 @@ from trueppm_api.apps.projects.models import (
     Task,
 )
 from trueppm_api.apps.projects.seed import SeedValidationError, import_seed
-from trueppm_api.apps.resources.models import Resource, TaskResource
+from trueppm_api.apps.resources.models import Resource, ResourceSkill, Skill, TaskResource
 
 pytestmark = pytest.mark.django_db
 
@@ -579,3 +579,46 @@ def test_sample_import_is_not_capped(owner: Any, settings: Any) -> None:
 
     assert Resource.objects.filter(name="Extra 1").exists()
     assert report["resources_refused_names"] == []
+
+
+def _seed_with_skills(count: int) -> dict[str, Any]:
+    seed = _seed()
+    seed["schema_version"] = "2.0"
+    seed["resources"][0]["skills"] = [{"name": f"Skill {i}"} for i in range(count)]
+    return seed
+
+
+def test_generic_import_caps_global_skills_and_warns(owner: Any, settings: Any) -> None:
+    settings.IMPORT_MAX_SKILLS_CREATED = 2
+    before = Skill.objects.count()
+    report: dict[str, Any] = {}
+
+    import_seed(_seed_with_skills(5), owner=owner, report=report)
+
+    assert Skill.objects.count() - before == 2
+    assert report["skills_created"] == 2
+    assert report["skills_refused_names"] == ["Skill 2", "Skill 3", "Skill 4"]
+    assert "IMPORT_MAX_SKILLS_CREATED=2" in report["warnings"][-1]
+    assert "3 skills were not created" in report["warnings"][-1]
+
+
+def test_existing_skill_is_reused_past_the_cap(owner: Any, settings: Any) -> None:
+    settings.IMPORT_MAX_SKILLS_CREATED = 0
+    Skill.objects.create(name="Skill 0", normalized_name="skill 0")
+    report: dict[str, Any] = {}
+
+    import_seed(_seed_with_skills(2), owner=owner, report=report)
+
+    assert report["skills_created"] == 0
+    assert report["skills_refused_names"] == ["Skill 1"]
+    assert ResourceSkill.objects.filter(skill__name="Skill 0").exists()
+
+
+def test_sample_import_does_not_cap_skills(owner: Any, settings: Any) -> None:
+    settings.IMPORT_MAX_SKILLS_CREATED = 0
+    report: dict[str, Any] = {}
+
+    import_seed(_seed_with_skills(2), owner=owner, is_sample=True, report=report)
+
+    assert Skill.objects.filter(name="Skill 1").exists()
+    assert report["skills_refused_names"] == []
