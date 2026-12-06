@@ -20,8 +20,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import type { Task } from '@/types';
 import {
-  formatCycleMessage,
-  parseCyclicDependencyError,
+  describeDependencyWriteError,
   useAddDependency,
 } from '@/hooks/useTaskMutations';
 import { toast } from '@/components/Toast';
@@ -583,8 +582,7 @@ export function ScheduleDependencyPicker({
           setLastAddedName(target.name);
         },
         onError: (err) => {
-          const cyc = parseCyclicDependencyError(err);
-          setCycleMessage(cyc ? formatCycleMessage(cyc) : 'Failed to add dependency. Retry?');
+          setCycleMessage(describeDependencyWriteError(err, 'Failed to add dependency. Retry?'));
         },
       });
     },

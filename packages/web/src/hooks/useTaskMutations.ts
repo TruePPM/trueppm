@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import {
@@ -1453,6 +1454,23 @@ export function parseCyclicDependencyError(err: unknown): CyclicDependencyError 
     offending: typedOffending,
     cycle: typedCycle,
   };
+}
+
+/**
+ * One user-facing message for a refused dependency write.
+ *
+ * A cycle gets the structured path message; any other 4xx the server explained
+ * (a `dep_type` collision, a permission refusal) surfaces its first field or
+ * `detail` message, because that refusal will never succeed on retry and names
+ * the fix. Anything else (network failure, 5xx, an HTML proxy page) keeps the
+ * caller's generic retry `fallback`. Callers pass the error from their own
+ * per-call `onError`, never from shared mutation state, so one task's refusal
+ * cannot be shown against another.
+ */
+export function describeDependencyWriteError(err: unknown, fallback: string): string {
+  const cycle = parseCyclicDependencyError(err);
+  if (cycle) return formatCycleMessage(cycle);
+  return isClientRejection(err) ? extractValidationMessage(err, fallback) : fallback;
 }
 
 /**

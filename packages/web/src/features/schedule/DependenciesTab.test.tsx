@@ -3,6 +3,7 @@
  * per-row cycle error display (ADR-0058).
  */
 import { screen, fireEvent, act, within } from '@testing-library/react';
+import { AxiosError } from 'axios';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { DependenciesTab } from './DependenciesTab';
@@ -587,6 +588,40 @@ describe('adding a predecessor', () => {
     expect(
       screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add predecessor' }).value,
     ).toBe('task-a');
+  });
+
+  it('surfaces the server field error when an add is refused with a 400', () => {
+    renderTab('task-b', [], [TASK_A, TASK_B]);
+    pickAndAdd('task-a');
+    const err = new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+      status: 400,
+      statusText: 'Bad Request',
+      headers: {},
+      config: { headers: {} } as never,
+      data: { dep_type: ['SS is not allowed between a task and its own subtask.'] },
+    });
+    act(() => {
+      capturedCreateOpts?.onError?.(err);
+    });
+    expect(screen.getByRole('alert').textContent).toBe(
+      'SS is not allowed between a task and its own subtask.',
+    );
+  });
+
+  it('keeps the generic retry copy for a 5xx so a transient failure still reads as retryable', () => {
+    renderTab('task-b', [], [TASK_A, TASK_B]);
+    pickAndAdd('task-a');
+    const err = new AxiosError('Bad gateway', 'ERR_BAD_RESPONSE', undefined, undefined, {
+      status: 502,
+      statusText: 'Bad Gateway',
+      headers: {},
+      config: { headers: {} } as never,
+      data: '<html>proxy page</html>',
+    });
+    act(() => {
+      capturedCreateOpts?.onError?.(err);
+    });
+    expect(screen.getByRole('alert').textContent).toMatch(/Couldn’t add dependency/);
   });
 
   it('shows a generic message when the rejection is not a cycle', () => {
