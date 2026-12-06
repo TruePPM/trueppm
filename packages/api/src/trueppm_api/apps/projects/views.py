@@ -6587,8 +6587,10 @@ def _snapshot_task_columns(task_id: Any, *, lock: bool = False) -> dict[str, Any
     qs = Task._default_manager.filter(pk=task_id)
     if lock:
         # ``of=("self",)``: the row lock must not reach joined tables. Lock order is
-        # Task, then the owning Project (the sync_seq draw and the #867 start shift
-        # inside save()), the same order save() itself already takes.
+        # Task, then the owning Project: VersionedModel._save_versioned bumps the
+        # task's server_version before drawing the project's sync_seq, and the #867
+        # start shift (serializer update) runs after this lock is already held, so
+        # taking the Task first here introduces no inverted order.
         qs = qs.select_for_update(of=("self",))
     row = qs.values(*_task_diff_columns()).first()
     return row or {}

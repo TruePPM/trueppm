@@ -366,6 +366,14 @@ def _apply_created_row(
         task = _save_or_defer_slip(ser, existing.pk, ctx, result)
         if task is None:
             return
+        if task is _NOOP_ROW:
+            # A byte-identical re-push (the retry of a lost response) changes nothing
+            # (#4935): report the row applied at its unchanged version, announce
+            # nothing and leave the cursor alone.
+            result.created.append(
+                {"id": str(existing.pk), "server_version": existing.server_version}
+            )
+            return
         maybe_record_scope_injection(task, old_sprint_id, ctx.request.user)
         result.events.append(("task_updated", str(task.pk)))
     else:

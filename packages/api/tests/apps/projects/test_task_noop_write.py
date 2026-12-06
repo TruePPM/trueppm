@@ -147,3 +147,75 @@ def test_readiness_ignores_soft_deleted_predecessor_edge(
     assert readiness() == "ready"
     dep.soft_delete()
     assert readiness() == "estimated"
+
+
+def _stale_serializer(task: Task, user: Any, data: dict[str, Any]) -> Any:
+    """A TaskSerializer bound to an in-memory instance read before a peer committed."""
+    from rest_framework.request import Request
+    from rest_framework.test import APIRequestFactory
+
+    from trueppm_api.apps.projects.serializers import TaskSerializer
+
+    req = APIRequestFactory().patch("/x/")
+    req.user = user
+    ser = TaskSerializer(
+        task, data=data, partial=True, context={"request": Request(req), "project": task.project}
+    )
+    ser.is_valid(raise_exception=True)
+    return ser
+
+
+@pytest.mark.django_db
+def test_peer_commit_after_get_object_makes_a_reverting_write_a_change(
+    task: Task, project: Project
+) -> None:
+    """#4937: the before-image is read under the lock, after a peer commits.
+
+    ``stale`` stands in for the instance ``get_object`` returned. A peer then commits
+    ``name="Peer"``. A PATCH re-sending the stale value ``name="T1"`` reverts the peer,
+    so it must be classed a change and bump the version, never a no-op.
+    """
+    from trueppm_api.apps.projects.views import save_task_unless_noop
+
+    user = User.objects.create_user(username="pm2", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
+    stale = Task.objects.get(pk=task.pk)
+    Task.objects.filter(pk=task.pk).update(name="Peer")
+    version = Task.objects.get(pk=task.pk).server_version
+
+    with transaction.atomic():
+        _saved, changed, noop = save_task_unless_noop(
+            _stale_serializer(stale, user, {"name": "T1"})
+        )
+
+    assert noop is False
+    assert "name" in changed
+    task.refresh_from_db()
+    assert task.name == "T1"
+    assert task.server_version == version + 1
+
+
+@pytest.mark.django_db
+def test_amend_reason_on_a_noop_edit_writes_no_history(task: Task, project: Project) -> None:
+    """record_amend_reason only stamps the in-memory instance; a no-op writes no history."""
+    from trueppm_api.apps.projects.amend import record_amend_reason
+    from trueppm_api.apps.projects.views import save_task_unless_noop
+
+    user = User.objects.create_user(username="pm3", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
+    task.refresh_from_db()
+    history_rows = task.history.count()
+    version = task.server_version
+    inst = Task.objects.get(pk=task.pk)
+    record_amend_reason(inst, "why")
+
+    with transaction.atomic():
+        _saved, _changed, noop = save_task_unless_noop(
+            _stale_serializer(inst, user, {"duration": 5})
+        )
+
+    assert noop is True
+    task.refresh_from_db()
+    assert task.history.count() == history_rows
+    assert task.server_version == version
+    assert not task.history.filter(history_change_reason__startswith="Amend").exists()

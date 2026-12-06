@@ -1156,6 +1156,32 @@ def test_created_bucket_same_project_recreate_still_idempotent(
     assert task.notes == "re-created"
 
 
+@pytest.mark.django_db
+def test_created_bucket_identical_repush_is_a_noop(
+    admin_client: APIClient, project: Project
+) -> None:
+    """A byte-identical re-push of a created row (a lost-response retry) is applied
+    at its unchanged version: no 500, no version or cursor advance, no event (#4935)."""
+    task = Task.objects.create(project=project, name="Orig")
+    task.refresh_from_db()
+    project.refresh_from_db()
+    version, seq, watermark = task.server_version, task.sync_seq, project.last_sync_version
+
+    resp = admin_client.post(
+        _url(project), _payload(created=[{"id": str(task.pk), "name": "Orig"}]), format="json"
+    )
+
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    created = body["applied"]["tasks"]["created"] if "applied" in body else None
+    task.refresh_from_db()
+    project.refresh_from_db()
+    assert (task.server_version, task.sync_seq) == (version, seq)
+    assert project.last_sync_version == watermark
+    if created is not None:
+        assert created == [{"id": str(task.pk), "server_version": version}]
+
+
 # ---------------------------------------------------------------------------
 # Cross-actor SyncBatch replay leak (#894)
 # ---------------------------------------------------------------------------
