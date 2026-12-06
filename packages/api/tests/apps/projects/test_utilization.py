@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import ClassVar
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -1882,3 +1883,65 @@ class TestDailyEngineHonorsUnitsOverride:
         self._one_day(project, resource, "0.5")
         out = self._day(project)
         assert out["row"]["max_units"] == "1.00"
+
+
+# ---------------------------------------------------------------------------
+# #4936: the daily engine folds in bare-assignee estimates
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestBareAssigneeEstimateDaily:
+    WINDOW: ClassVar[dict[str, str]] = {"start": "2026-03-02", "end": "2026-03-06"}
+
+    def _bare(self, project: Project, user: object, name: str) -> Task:
+        return Task.objects.create(
+            project=project,
+            name=name,
+            duration=5,
+            early_start=date(2026, 3, 2),
+            early_finish=date(2026, 3, 6),
+            status=TaskStatus.NOT_STARTED,
+            assignee=user,
+        )
+
+    def test_estimate_marks_days_and_counts_linked_and_unlinked(self, project: Project) -> None:
+        user_model = get_user_model()
+        linked = user_model.objects.create_user(username="linked-4936", password="pw")
+        unlinked = user_model.objects.create_user(username="unlinked-4936", password="pw")
+        Resource.objects.create(name="Lin", max_units=Decimal("1.00"), user=linked)
+        self._bare(project, linked, "Linked")
+        self._bare(project, unlinked, "Unlinked")
+
+        body = _auth_client(Role.SCHEDULER, project).get(_url(project), self.WINDOW).json()
+
+        (row,) = body["resources"]
+        assert row["resource_name"] == "Lin"
+        assert row["includes_estimate"] is True
+        day = row["days"]["2026-03-02"]
+        assert day["hours"] == 8.0 and day["includes_estimate"] is True
+        assert body["estimated_task_count"] == 1
+        assert body["unlinked_assignee_task_count"] == 1
+        # Neither task has a TaskResource row; the existing count is unchanged by this.
+        assert body["unassigned_task_count"] == 2
+
+    def test_query_count_is_flat_in_the_number_of_bare_tasks(self, project: Project) -> None:
+        client = _auth_client(Role.SCHEDULER, project)
+        user_model = get_user_model()
+
+        def seed(n: int, start: int) -> None:
+            for i in range(start, start + n):
+                user = user_model.objects.create_user(username=f"bare-q-{i}", password="pw")
+                Resource.objects.create(name=f"B{i:03d}", max_units=Decimal("1.00"), user=user)
+                self._bare(project, user, f"T{i}")
+
+        seed(1, 0)
+        assert client.get(_url(project), self.WINDOW).status_code == 200
+        with CaptureQueriesContext(connection) as small:
+            client.get(_url(project), self.WINDOW)
+        seed(8, 1)
+        with CaptureQueriesContext(connection) as large:
+            body = client.get(_url(project), self.WINDOW).json()
+
+        assert len(body["resources"]) == 9
+        assert len(large.captured_queries) == len(small.captured_queries)

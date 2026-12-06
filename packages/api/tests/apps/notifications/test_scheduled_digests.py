@@ -650,3 +650,29 @@ def test_soft_time_limit_stops_the_sweep_and_names_unreached_users(
         for m in messages
     )
     assert not any("failed for user" in m for m in messages)
+
+
+@pytest.mark.django_db
+def test_overallocation_digest_counts_a_bare_assignee_and_says_it_is_an_estimate(
+    janet: Any, calendar: Calendar, late_project: Project
+):
+    """#4936: the digest reads the same load as the task flag and the attention feed."""
+    from trueppm_api.apps.resources.models import Resource, TaskResource
+
+    ProjectMembership.objects.create(project=late_project, user=janet, role=Role.SCHEDULER)
+    worker = User.objects.create_user(username="digest_bare_worker", password="pw")
+    resource = Resource.objects.create(name="Bea Bare", max_units="1.0", user=worker)
+    week = {
+        "early_start": datetime.date(2026, 7, 27),
+        "early_finish": datetime.date(2026, 7, 31),
+        "duration": 5,
+        "status": TaskStatus.NOT_STARTED,
+    }
+    tracked = Task.objects.create(project=late_project, name="Tracked", **week)
+    TaskResource.objects.create(task=tracked, resource=resource, units="0.5")
+    Task.objects.create(project=late_project, name="Bare", assignee=worker, **week)
+
+    _, body = build_resource_overallocation_digest(janet, SUNDAY_1700_UTC)
+
+    assert "Bea Bare" in body
+    assert "includes estimated full-time load" in body

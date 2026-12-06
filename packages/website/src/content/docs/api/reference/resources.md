@@ -180,8 +180,10 @@ Semantics worth pinning down:
 - **Authority is the task write's.** `owners` adds no permission class: it is gated by
   whatever gates the surrounding create or update.
 - **Never sets `assignee`.** `Task.assignee` is the legacy quick-assign field and carries
-  no units; every capacity, utilization, heat-map and sprint-capacity computation reads
-  `TaskResource` only. `owners` is the field that makes assigned work count.
+  no units. `owners` is the field that makes assigned work count at the units you set.
+  From 0.5 an open task whose assignee holds no `TaskResource` row on it counts as a
+  full-time estimate on the resource linked to that person (see below); sprint capacity
+  still reads `TaskResource` only.
 - Assigned resources are auto-added to the project roster, so an owner is never assigned
   yet invisible in Team → Roster.
 - A summary task rejects an inline owner (`400`) — summary rows roll up from children.
@@ -232,6 +234,18 @@ as the `assignment_not_unit_tracked` warning already does. `Task.assignee_is_ove
 will be accompanied by `assignee_load_includes_estimate`, which is `true` when that figure
 includes such an estimate; the `overallocation` items on `/projects/{id}/attention/` will
 say so in their `detail`.
+
+The same estimate will reach the utilization engine in 0.5, so every per-person load read
+counts it: `GET /projects/{id}/utilization/`, `/resources/heatmap/`, `/resources/summary/`,
+the Overview's `team_utilization_pct` and `over_allocated_count`, `GET /me/people-load/`
+and the schedule what-if. The estimate lands on the first live resource linked to the
+assignee by name. Estimated figures are marked: `includes_estimate` on a utilization day
+and resource row, `util_includes_estimate` (one per week) on a heat-map row, and
+`includes_estimate` on a people-load cell and person. `GET /projects/{id}/utilization/`
+also returns `estimated_task_count` (open in-window tasks loaded this way) and
+`unlinked_assignee_task_count` (open in-window tasks whose assignee has no linked
+resource, which add no load anywhere). `unassigned_task_count` keeps its meaning: tasks
+with no `TaskResource` row at all.
 
 A plain `DELETE` returns `409 Conflict` with code `roster_has_assignments` if the
 resource has live task assignments on the project; the response body lists the

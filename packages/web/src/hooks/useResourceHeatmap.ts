@@ -10,6 +10,8 @@ export interface HeatmapResource {
   color: string;
   calendar_differs_from_project: boolean;
   util: number[]; // integer percent per week, same length as `weeks`
+  /** Per week, whether `util` includes a full-time estimate for an open task whose assignee has no resource assignment of theirs (#4936). Optional: older servers omit it. */
+  util_includes_estimate?: boolean[];
 }
 
 export interface HeatmapResponse {
@@ -58,7 +60,8 @@ export function useResourceHeatmap(
   if (!projectId) return { data: undefined, status: 'idle', error: null };
   if (query.isPending) return { data: undefined, status: 'loading', error: null };
   if (query.isError) {
-    if (query.error.response?.status === 409) return { data: undefined, status: 'schedule-not-run', error: null };
+    if (query.error.response?.status === 409)
+      return { data: undefined, status: 'schedule-not-run', error: null };
     return { data: undefined, status: 'error', error: query.error };
   }
   return { data: query.data, status: 'success', error: null };

@@ -1292,6 +1292,8 @@ export interface PeopleLoadCell {
   week_start: string;
   load_pct: number | null;
   overallocated: boolean;
+  /** The week's load includes a full-time estimate for an open task whose assignee has no resource assignment of theirs (#4936). */
+  includes_estimate?: boolean;
   reason: 'no_capacity' | null;
 }
 
@@ -1301,6 +1303,8 @@ export interface PeopleLoadPerson {
   initials: string;
   job_role: string;
   overallocated: boolean;
+  /** Any week's load includes a bare-assignee estimate (see `cells`). */
+  includes_estimate?: boolean;
   peak_load_pct: number | null;
   project_count: number;
   /** One per entry of `PeopleLoadResponse.weeks`, in order. */

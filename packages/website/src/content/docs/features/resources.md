@@ -270,10 +270,41 @@ no longer count toward your load.
 When that assumed load is part of the over-capacity day, the task's indicator tooltip
 and the attention row will say the figure includes an estimate. An assignee-only task on
 some other date does not trigger the note. Adding an assignment with units removes the
-estimate, but only if the assignment is on a resource linked to the assignee. The
-heatmap and daily utilization will still count assignee-only tasks as zero
-([#4936](https://gitlab.com/trueppm/trueppm/-/issues/4936)).
+estimate, but only if the assignment is on a resource linked to the assignee.
+
+The same estimate will reach every other capacity figure in 0.5: the heatmap, daily
+utilization, the Team summary's over-allocated count, the Team utilization card on the
+Overview, the weekly over-allocation email, the cross-project **People** load and the
+schedule what-if. See [assignee-only tasks](#assignee-only-tasks).
 :::
+
+### Assignee-only tasks
+
+:::note[Ships in 0.5]
+In 0.4 a task with an assignee but no resource assignment adds no load to the heatmap,
+daily utilization, the Team summary, the Overview card or the weekly email, and nothing
+says so.
+:::
+
+A task has two ways to say who works on it: its **assignee** (one person, no units) and
+its **resource assignments** (one or more resources, each with units). Capacity is
+measured from resource assignments. From 0.5, an open task whose assignee holds no
+resource assignment on it is counted as if that person were assigned **full time
+(`1.0`)** for the task's span, on the resource linked to their user account. "Open"
+means not complete, not in the backlog, not an epic and not a recurring task.
+
+- **Every capacity figure uses the same rule**, so the heatmap, the Overview card, the
+  over-allocation email and the indicator on a task cannot disagree about the same person.
+- **Estimated figures are marked.** A heatmap week or a utilization day that includes an
+  estimate is flagged in the API (`util_includes_estimate`, `includes_estimate`), and the
+  over-allocation email says when an over-capacity line includes one.
+- **Adding a resource assignment for the assignee replaces the estimate** with the units
+  you set. A retained assignment on a deactivated resource of theirs also stops the
+  estimate, so a person who has left is not counted again through it.
+- **An assignee with no linked resource adds no load anywhere.** There is no capacity to
+  measure it against. `GET /projects/{id}/utilization/` counts these tasks in
+  `unlinked_assignee_task_count`; link a resource to the person, or assign a resource
+  with units, to make the work count.
 
 ## Load across your projects (People)
 

@@ -422,3 +422,98 @@ class TestSummaryHonorsUnitsOverride:
         data = self._summary(project, cal, None, 0.6)
         assert data["over_allocated_count"] == 0
         assert data["avg_utilization_pct"] == 60
+
+
+# ---------------------------------------------------------------------------
+# #4936: a bare Task.assignee is a full-time estimate on the heat map and the
+# summary, the rule #3059 applies to the task flag and the attention feed.
+# ---------------------------------------------------------------------------
+
+
+def _bare(project: Project, person: object, start: date, wbs: str, **kw: object) -> Task:
+    return Task.objects.create(
+        project=project,
+        name=f"Bare {wbs}",
+        duration=5,
+        early_start=start,
+        early_finish=start + timedelta(days=4),
+        status=kw.pop("status", "NOT_STARTED"),
+        wbs_path=wbs,
+        assignee=person,
+        **kw,
+    )
+
+
+@pytest.mark.django_db
+class TestBareAssigneeEstimate:
+    MONDAY = date(2026, 4, 27)
+
+    def _person(self, cal: Calendar, name: str = "Bo Bare") -> tuple[object, Resource]:
+        user = User.objects.create_user(username=f"u_{name.replace(' ', '_')}", password="pw")
+        return user, Resource.objects.create(name=name, calendar=cal, max_units=1.0, user=user)
+
+    def _util(self, project: Project, name: str) -> dict:
+        resp = _auth_client(Role.SCHEDULER, project).get(
+            _heatmap_url(project), {"start": self.MONDAY.isoformat(), "weeks": "4"}
+        )
+        assert resp.status_code == 200
+        return next(r for r in resp.data["resources"] if r["name"] == name)
+
+    def test_a_bare_task_loads_the_linked_resource_and_flags_the_week(
+        self, project: Project, cal: Calendar
+    ) -> None:
+        user, resource = self._person(cal)
+        _assign(_make_task(project, self.MONDAY, 5), resource, 0.5)
+        _bare(project, user, self.MONDAY, "2")
+
+        row = self._util(project, "Bo Bare")
+
+        assert row["util"][:2] == [150, 0]
+        assert row["util_includes_estimate"] == [True, False, False, False]
+
+    def test_a_row_of_the_assignee_suppresses_the_estimate_even_if_deactivated(
+        self, project: Project, cal: Calendar
+    ) -> None:
+        user, resource = self._person(cal)
+        task = _bare(project, user, self.MONDAY, "2")
+        _assign(task, resource, 0.5)
+        retired = Resource.objects.create(
+            name="Bo Old", calendar=cal, max_units=1.0, user=user, is_deleted=True
+        )
+        _assign(_bare(project, user, self.MONDAY, "3"), retired, 0.5)
+
+        row = self._util(project, "Bo Bare")
+
+        # 0.5 tracked; the second task's retained row (deactivated) suppresses its
+        # estimate rather than resurrecting the person through it (#3572).
+        assert row["util"][0] == 50
+        assert row["util_includes_estimate"][0] is False
+
+    def test_closed_backlog_and_unlinked_tasks_add_no_estimate(
+        self, project: Project, cal: Calendar
+    ) -> None:
+        user, resource = self._person(cal)
+        _bare(project, user, self.MONDAY, "2", status="COMPLETE")
+        nobody = User.objects.create_user(username="u_unlinked", password="pw")
+        _bare(project, nobody, self.MONDAY, "3")
+        ProjectResource.objects.create(project=project, resource=resource)
+
+        resp = _auth_client(Role.SCHEDULER, project).get(
+            _heatmap_url(project), {"start": self.MONDAY.isoformat(), "weeks": "4"}
+        )
+
+        # The heat map lists people carrying load; neither task loads anyone.
+        assert resp.data["resources"] == []
+
+    def test_summary_counts_a_person_over_only_through_an_estimate(
+        self, project: Project, cal: Calendar
+    ) -> None:
+        user, resource = self._person(cal)
+        today = date.today()
+        monday = today - timedelta(days=today.weekday())
+        _assign(_make_task(project, monday, 5), resource, 0.5)
+        _bare(project, user, monday, "2")
+
+        data = _auth_client(Role.SCHEDULER, project).get(_summary_url(project)).data
+
+        assert data["over_allocated_count"] == 1

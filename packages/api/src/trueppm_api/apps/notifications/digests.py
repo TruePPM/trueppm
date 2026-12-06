@@ -297,9 +297,17 @@ def build_resource_overallocation_digest(
         names = ", ".join(sorted(r["resource_name"] for r in over))
         count = len(over)
         noun = "resource" if count == 1 else "resources"
+        # The load includes a full-time estimate for an assignee-only task (#4936);
+        # say so, as the attention feed does, so the reader knows to check it.
+        estimate = (
+            " (includes estimated full-time load on tasks with an assignee but no "
+            "resource assignment)"
+            if any(r.get("includes_estimate") for r in over)
+            else ""
+        )
         lines.append(
             _line(
-                f"{project.name}: {count} {noun} over 100% — {names}",
+                f"{project.name}: {count} {noun} over 100% — {names}{estimate}",
                 _resources_url(project.id),
             )
         )
