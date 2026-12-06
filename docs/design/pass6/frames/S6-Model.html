@@ -21,7 +21,7 @@
         <span class="ann pin" style="top: 13px; right: 230px">1</span>
       </div>
       <div class="stripe" style="height: 95px; flex: none; border-radius: 0; border-width: 0 0 1px 0">Pass 2 · Context header 95</div>
-      <div class="toolbar"><div class="seg" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div><span class="sp"></span><span class="t12 tx3">Edits save as you leave each field. A multi-select edit saves as one change. <kbd>⌘</kbd> <kbd>Z</kbd> undoes.</span></div>
+      <div class="toolbar"><span style="position: relative; display: inline-flex; flex: none"><div class="seg" style="opacity: .55; outline: 1.5px dashed var(--text-3); outline-offset: 2px" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div><span class="pend" style="position: absolute; top: -13px; left: 2px; background: var(--surface-1)">#3887 · Pass 5, not this issue</span></span><span class="sp"></span><span class="t12 tx3">Edits save as you leave each field. A multi-select edit saves as one change. <kbd>⌘</kbd> <kbd>Z</kbd> undoes.</span></div>
       <div style="flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 440px; min-height: 0; position: relative">
         <div style="min-width: 0">
           <div class="orow" style="grid-template-columns: 44px minmax(0, 1fr) 120px 90px 120px; border-top: 0; color: var(--text-3); font-size: 12px"><span>WBS</span><span>Task</span><span>Owner</span><span>Duration</span><span>Start</span></div>
@@ -59,7 +59,7 @@
       <div class="state-card"><span class="state-tag">Saving</span><span class="t12"><span class="saved">◌ Saving…</span> A dotted underline on the cell. Shown after 300 ms, so fast saves never flicker.</span></div>
       <div class="state-card"><span class="state-tag">Saved</span><span class="t12"><span class="saved">✓ Saved 09:41</span> In the drawer header. Cells show “✓ saved” for 2 s. Top bar: “✓ Synced · 09:41”, the server-confirmed time.</span></div>
       <div class="state-card"><span class="state-tag">Failed</span><span class="t12"><span class="saved fail">✕ Not saved</span> The cell keeps your value with a red ring. The reason is inline with Retry and Revert, and the top bar counts failures until each one is resolved.</span></div>
-      <div class="state-card"><span class="state-tag">Offline</span><span class="t12"><span class="saved">◌ 3 changes queued</span> Writes queue per the sync protocol. Not red: nothing has failed yet.</span></div>
+      <div class="state-card"><span class="state-tag">Offline</span><span class="t12"><span class="saved">◌ Offline · 3 changes pending</span> StatusSlot's existing label. Writes queue per the sync protocol. Not red: nothing has failed yet.</span></div>
     </div>
   </div>
 </div>

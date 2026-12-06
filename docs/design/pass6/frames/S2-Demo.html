@@ -30,7 +30,7 @@
           <div class="tabs" role="tablist" aria-label="Project views"><a class="tab" href="#">Overview</a><a class="tab on" href="#" aria-current="page">Plan</a><a class="tab" href="#">Deliver</a><a class="tab" href="#">Risks</a><a class="tab" href="#">More ▾</a></div>
         </div>
         <div class="toolbar" style="position: relative">
-          <div class="seg" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div>
+          <span style="position: relative; display: inline-flex; flex: none"><div class="seg" style="opacity: .55; outline: 1.5px dashed var(--text-3); outline-offset: 2px" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div><span class="pend" style="position: absolute; top: -13px; left: 2px; background: var(--surface-1)">#3887 · Pass 5, not this issue</span></span>
           <button class="btn ghost" type="button">Filter</button>
           <span class="sp"></span>
           <span class="t12 tx2">Today</span>
@@ -57,7 +57,7 @@
               <div class="nl" style="grid-template-columns: 18px minmax(0, 1fr)"><span class="tx2">⌂</span><span class="t13">TruePPM is self-hosted. Your own install keeps your data on your servers, and the MCP server ships with it.</span></div>
               <div class="nl" style="grid-template-columns: 18px minmax(0, 1fr)"><span class="tx2">◇</span><span class="t13">Community edition · <a href="#">What's included</a> · <a href="#">Admin screens</a></span></div>
               <a class="btn pri blk" href="#">Try it · one-command install</a>
-              <span class="t12 tx3">Opens the getting-started quickstart. Apache 2.0, no sign-up.</span>
+              <span class="t12 tx3">Opens the installation guide (the existing <span class="mono">DEMO_INSTALL_HREF</span>). Apache 2.0, no sign-up.</span>
             </div>
           
         </div>
@@ -66,7 +66,7 @@
           <div class="tabs" role="tablist" aria-label="Project views"><a class="tab" href="#">Overview</a><a class="tab on" href="#" aria-current="page">Plan</a><a class="tab" href="#">Deliver</a><a class="tab" href="#">Risks</a><a class="tab" href="#">More ▾</a></div>
         </div>
         <div class="toolbar" style="position: relative">
-          <div class="seg" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div>
+          <span style="position: relative; display: inline-flex; flex: none"><div class="seg" style="opacity: .55; outline: 1.5px dashed var(--text-3); outline-offset: 2px" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div><span class="pend" style="position: absolute; top: -13px; left: 2px; background: var(--surface-1)">#3887 · Pass 5, not this issue</span></span>
           <button class="btn ghost" type="button">Filter</button>
           <span class="sp"></span>
           <span class="t12 tx2">Today</span>
@@ -92,12 +92,12 @@
           <div class="tabs" role="tablist" aria-label="Project views"><a class="tab" href="#">Overview</a><a class="tab on" href="#" aria-current="page">Plan</a><a class="tab" href="#">Deliver</a><a class="tab" href="#">Risks</a><a class="tab" href="#">More ▾</a></div>
         </div>
         <div class="toolbar" style="position: relative">
-          <div class="seg" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div>
+          <span style="position: relative; display: inline-flex; flex: none"><div class="seg" style="opacity: .55; outline: 1.5px dashed var(--text-3); outline-offset: 2px" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div><span class="pend" style="position: absolute; top: -13px; left: 2px; background: var(--surface-1)">#3887 · Pass 5, not this issue</span></span>
           <button class="btn ghost" type="button">Filter</button>
           <span class="sp"></span>
           <span class="t12 tx2">Today</span>
           
-            <div class="toast" role="status" style="top: 52px; left: 120px; align-items: center"><span>Read-only demo — that change wasn't saved. <a href="#">Try it</a> to edit your own copy.</span></div>
+            <div class="toast" role="status" style="top: 52px; left: 120px; align-items: center"><span>Read-only demo — that change wasn't saved. <a href="#">Try it</a></span></div>
           
         </div>
         <div class="stripe" style="flex: 1; border-radius: 0; border-width: 0">Pass 3 · Gantt body · first data row starts here</div>
@@ -106,8 +106,8 @@
   
   <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: auto">
     <div class="state-card" style="padding: 10px"><span class="state-tag">Keyboard and screen reader</span><span class="t12">The marker is a button named “Read-only demo, about this demo”. The explainer is a dialog: Esc closes it and returns focus to the marker. A write toast is announced politely.</span></div>
-    <div class="state-card" style="padding: 10px"><span class="state-tag">Other banners</span><span class="t12">Row 3 is free, so Pass 5 offers (seed, lens change) show as usual. The marker never competes for row 3.</span></div>
-    <div class="state-card" style="padding: 10px"><span class="state-tag">Loading · error</span><span class="t12">Static copy, so there's no fetch and no skeleton. If <b>Try it</b>'s target is unset in config, the explainer omits the button and keeps the three facts.</span></div>
+    <div class="state-card" style="padding: 10px"><span class="state-tag">Other banners</span><span class="t12">The demo never takes row 3. A Pass 5 offer (seed, lens change) may still replace row 3 under the banner rule, exactly as on a non-demo install.</span></div>
+    <div class="state-card" style="padding: 10px"><span class="state-tag">Loading · error</span><span class="t12">The marker renders only once <span class="mono">GET /edition</span> resolves (nothing while loading or on error). The reset line uses <span class="mono">demo_reset_schedule</span> and is omitted when it is null.</span></div>
   </div>
 </div>
 </body>

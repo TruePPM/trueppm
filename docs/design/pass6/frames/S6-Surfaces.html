@@ -50,7 +50,7 @@
     </div>
   </div>
   <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
-    <div class="state-card"><span class="state-tag">After 10 s</span><span class="t12">The toast leaves. <kbd>⌘</kbd> <kbd>Z</kbd> still undoes it in this session. After that, More › Trash › Restore. Trash says “Kept [N] days, then purged · set by your admin”, where N is read from the server.</span></div>
+    <div class="state-card"><span class="state-tag">After 10 s</span><span class="t12">The toast leaves. <kbd>⌘</kbd> <kbd>Z</kbd> still undoes it in this session. After that, More › Trash › Restore. Trash says “Kept 90 days, then purged”: N is <span class="mono">retention_days</span> from <span class="mono">GET /tasks/trash/</span> (operator env <span class="mono">TRUEPPM_TOMBSTONE_RETENTION_DAYS</span>, default 90).</span></div>
     <div class="state-card"><span class="state-tag">Where the words come from</span><span class="t12">Every toast is rendered from the server's delete receipt: ids, links removed, sprint impact, forecast change, actor and undo token. The same receipt feeds the audit log, webhooks and sync.</span></div>
     <div class="state-card"><span class="state-tag">Delete failed</span><span class="errline"><b class="crit">✕</b><span>Couldn't delete “Facade mockup”. It's back in place. <a href="#">Retry</a></span></span></div>
     <div class="state-card"><span class="state-tag">Undo failed</span><span class="errline"><b class="crit">✕</b><span>Couldn't restore: a task with that ID now exists. <a href="#">Open Trash</a></span></span></div>

@@ -24,7 +24,7 @@
         <fieldset style="border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px">
           <legend class="lab" style="padding-bottom: 4px">Delivery mode</legend>
           <label class="mi"><input type="radio" name="dm" checked> Keep each task's current mode</label>
-          <label class="mi"><input type="radio" name="dm"> Set all to Waterfall</label>
+          <label class="mi"><input type="radio" name="dm"> Set all to Waterfall <span class="why">changes 4</span></label>
           <label class="mi"><input type="radio" name="dm"> Set all to Scrum <span class="why">changes 2</span></label>
           <label class="mi"><input type="radio" name="dm"> Set all to Kanban <span class="why">changes 6</span></label>
         </fieldset>
@@ -45,7 +45,7 @@
         <div class="dlr"><span class="t12 tx2">Governance</span><button class="btn" type="button" aria-haspopup="listbox" style="justify-content: space-between; min-height: 40px"><span><b>Gated</b> <span class="tx3">· a label</span></span><span class="tx3">▾</span></button></div>
         <div class="dlr" style="min-height: 28px; border-top: 0"><span></span><span class="t12 tx3">Changed to Gated by Priya N. on Nov 18 · <a href="#">History</a></span></div>
         <div class="dlr"><span class="t12 tx2">Parent</span><span class="t12">2 Build · <span class="mode"><b>◐</b>Mixed</span></span></div>
-        <span class="t12 tx3">Delivery mode decides how progress rolls up and how the forecast samples it. Governance is a label naming which overlay governs this work (Flow is the default). It doesn't block anything. <a href="#">How modes work</a></span>
+        <span class="t12 tx3">Delivery mode decides how progress rolls up and how the forecast samples it. Governance is a label naming which overlay governs this work. It doesn't block anything. <a href="#">How modes work</a></span>
       </div>
     </aside>
   </div>
@@ -53,7 +53,7 @@
     <div class="state-card"><span class="state-tag">Phase row in the drawer</span><div class="dlr" style="grid-template-columns: 96px minmax(0, 1fr)"><span class="t12 tx2">Delivery mode</span><span class="t12"><b>Scrum</b> (this row)</span></div><div class="dlr" style="grid-template-columns: 96px minmax(0, 1fr)"><span class="t12 tx2">Its tasks</span><span class="t12">4 Scrum · 2 Waterfall</span></div></div>
     <div class="state-card"><span class="state-tag">Loading</span><div class="dlr" style="grid-template-columns: 96px minmax(0, 1fr)"><span class="t12 tx2">Delivery mode</span><div class="skel" style="width: 140px"></div></div><span class="t12 tx2">The field is never blank while it loads.</span></div>
     <div class="state-card"><span class="state-tag">Member or Viewer</span><span class="t12 tx2">Status, owner and dates come first. Mode and governance sit in a collapsed group as plain text, not disabled controls.</span><button class="btn ghost" type="button" aria-expanded="false" style="justify-content: space-between; min-height: 40px">Planning details <span class="tx3">Waterfall · Gated ▸</span></button></div>
-    <div class="state-card"><span class="state-tag">Change failed</span><span class="errline"><b class="crit">✕</b>Not saved. Scrum needs a team with sprints on this project. <a href="#">Set up sprints</a></span><span class="t12 tx2">The field keeps your choice with Retry and Revert (section 6 model).</span></div>
+    <div class="state-card"><span class="state-tag">Change failed</span><span class="errline"><b class="crit">✕</b>Not saved. {server detail}, for example “You don't have permission to change this.” <a href="#">Retry</a> · <a href="#">Revert</a></span><span class="t12 tx2">The field keeps your choice with Retry and Revert (section 6 model).</span></div>
   </div>
 </div>
 </body>

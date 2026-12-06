@@ -18,7 +18,7 @@
       <div class="top"><div class="crumbs"><span>Work</span><span class="sep">/</span><span>Meridian Tower</span><span class="sep">/</span><b>Plan</b></div><span class="sp"></span><span class="slot" style="background: var(--surface-2)">✓ Synced · 09:40</span></div>
       <div class="stripe" style="height: 95px; flex: none; border-radius: 0; border-width: 0 0 1px 0">Pass 2 · Context header 95</div>
       <div class="toolbar">
-        <div class="seg" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div>
+        <span style="position: relative; display: inline-flex; flex: none"><div class="seg" style="opacity: .55; outline: 1.5px dashed var(--text-3); outline-offset: 2px" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div><span class="pend" style="position: absolute; top: -13px; left: 2px; background: var(--surface-1)">#3887 · Pass 5, not this issue</span></span>
         <button class="btn ghost" type="button">Filter</button>
         <span class="sp"></span>
         <span class="t12 tx2" style="display: flex; gap: 10px; align-items: center"><span>▬ Critical</span><span>◇ Near-critical</span><span>│ Today</span><span style="border-left: 1px solid var(--hairline); padding-left: 10px">Blank mode = <b>Waterfall</b> · ◷ Scrum · ⇶ Kanban · ◐ Mixed</span></span>
@@ -136,17 +136,17 @@
     <div class="col" style="gap: 10px">
       <div class="row"><span class="t15">Mode entries added to the persistent v2 legend (full definitions on hover)</span><span class="ann">4</span></div>
       <div class="card" style="padding: 12px 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px">
-        <div class="row t12"><span style="width: 28px; height: 10px; border-radius: 3px; background: var(--load-4)"></span><b>Waterfall</b> · plain bar · blank Mode cell · the default</div>
+        <div class="row t12"><span style="width: 28px; height: 10px; border-radius: 3px; background: var(--load-4)"></span><b>Waterfall</b> · plain bar · blank here because it is this project's default</div>
         <div class="row t12"><span class="mode"><b>◷</b>Scrum</span>burndown rollup · sprint-sampled forecast</div>
         <div class="row t12"><span class="mode"><b>⇶</b>Kanban</span>throughput rollup</div>
         <div class="row t12"><span class="mode"><b>◐</b>Mixed</span>a phase whose tasks use more than one mode</div>
         <div class="row t12"><span style="width: 10px; height: 10px; transform: rotate(45deg); background: var(--text-1); margin: 0 9px"></span><b>Milestone</b> · zero-duration gate, not a mode a phase rolls up</div>
-        <div class="row t12 tx2">Governance (Flow, the default · Gated · Hybrid) is a separate label, shown in the task drawer only.</div>
+        <div class="row t12 tx2">Governance (Flow · Gated · Hybrid; the default follows methodology) is a separate label, shown in the task drawer only.</div>
       </div>
     </div>
     <div class="col" style="gap: 10px">
       <span class="t15">States</span>
-      <div class="state-card" style="padding: 10px"><span class="state-tag">Loading</span><span class="t12">Mode cells are skeletons until the task payload arrives. Blank is never shown as a guess, because blank means Waterfall.</span></div>
+      <div class="state-card" style="padding: 10px"><span class="state-tag">Loading</span><span class="t12">Mode cells are skeletons until the task payload arrives. Blank is never shown as a guess, because blank means the project's default mode.</span></div>
       <div class="state-card" style="padding: 10px"><span class="state-tag">Unknown value</span><span class="t12">A mode the client doesn't know yet (a newer server) renders <span class="mode"><b>?</b>Unknown</span> with the raw value in its tooltip. It never renders blank.</span></div>
     </div>
   </div>
