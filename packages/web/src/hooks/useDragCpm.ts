@@ -33,16 +33,11 @@ import type {
 } from '@/workers/cpmWorker.types';
 import { useDragStore } from '@/stores/dragStore';
 import { buildSubgraph } from '@/features/schedule/buildSubgraph';
-import {
-  isPinnedByActuals,
-  PINNED_DRAG_EXPLANATION,
-} from '@/features/schedule/pinnedByActuals';
+import { isPinnedByActuals, PINNED_DRAG_EXPLANATION } from '@/features/schedule/pinnedByActuals';
 import { milestoneDeltaAnnouncement } from '@/features/schedule/milestoneDeltaAnnouncement';
 import { MON_FRI_MASK, resizeMoveFinishIso } from '@/features/schedule/useScheduleCommit';
-import {
-  countWorkingDaysInclusive,
-  resolveWorkingDayPredicate,
-} from '@/workers/workingCalendar';
+import { resizeCountStart, resizedDurationDays } from '@/features/schedule/resizeDuration';
+import { resolveWorkingDayPredicate } from '@/workers/workingCalendar';
 import { createCpmWorker } from '@/workers/createCpmWorker';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
 
@@ -154,18 +149,28 @@ export function useDragCpm({
   // Stable refs to avoid stale closures in engine event callbacks
   const tasksRef = useRef(tasks);
   const linksRef = useRef(links);
-  useEffect(() => { tasksRef.current = tasks; }, [tasks]);
-  useEffect(() => { linksRef.current = links; }, [links]);
+  useEffect(() => {
+    tasksRef.current = tasks;
+  }, [tasks]);
+  useEffect(() => {
+    linksRef.current = links;
+  }, [links]);
   // Same treatment: read inside the drag-start callback, and a status-date
   // change must not resubscribe the engine listeners mid-drag.
   const statusDateRef = useRef(statusDate ?? null);
-  useEffect(() => { statusDateRef.current = statusDate ?? null; }, [statusDate]);
+  useEffect(() => {
+    statusDateRef.current = statusDate ?? null;
+  }, [statusDate]);
   // Same treatment: the calendar arrives with the project detail fetch, after the
   // engine listeners subscribe, and must not resubscribe them when it lands.
   const calendarRef = useRef(calendar ?? null);
-  useEffect(() => { calendarRef.current = calendar ?? null; }, [calendar]);
+  useEffect(() => {
+    calendarRef.current = calendar ?? null;
+  }, [calendar]);
   const projectStartRef = useRef(projectStart ?? null);
-  useEffect(() => { projectStartRef.current = projectStart ?? null; }, [projectStart]);
+  useEffect(() => {
+    projectStartRef.current = projectStart ?? null;
+  }, [projectStart]);
   // Same treatment for the resize preview's mask (#4237) — the mask arrives
   // with the project detail fetch, after the engine listeners are subscribed.
   const workingDaysMaskRef = useRef(workingDaysMask ?? MON_FRI_MASK);
@@ -352,7 +357,7 @@ export function useDragCpm({
 
     // resize-move: convert the dragged pixel to a working-day duration through
     // the SAME snap + count `useScheduleCommit`'s resize-task-end commit path
-    // uses (`resizeMoveFinishIso` / `countWorkingDaysInclusive` on
+    // uses (`resizeMoveFinishIso` / `resizedDurationDays` on
     // `resolveWorkingDayPredicate`, #4237, #4170), so the live preview and the
     // eventual PATCH never disagree about what a given pixel means. `ev.right` is canvas-origin x of the bar's right edge (rule
     // 57), the resize counterpart of `drag-task-move`'s `ev.left`.
@@ -367,16 +372,21 @@ export function useDragCpm({
       if (!resized?.start) return;
 
       const newFinish = resizeMoveFinishIso(ev.right, scaleData);
+      // The server counts from the remaining-work start, which is later than the
+      // span start on a task with actuals (#4896).
+      const countStart = resizeCountStart(resized);
       // Mirrors the commit path's invalid-drop guard: a finish before the
-      // task's own start is not a duration this gesture can preview.
-      if (newFinish < resized.start) return;
+      // count start is not a duration this gesture can preview.
+      if (newFinish < countStart) return;
 
-      // The same count, on the same calendar, as the commit's
-      // `planned_finish` → `duration` derivation (#4170): with a holiday in the
-      // extended span, a mask-only count would add a day the worker then lays
-      // past the handle, previewing a finish the user did not point at.
-      const newDurationDays = countWorkingDaysInclusive(
-        resized.start,
+      // The same duration, on the same calendar, as the commit's
+      // `planned_finish` → `duration` derivation (#4170, #4896). The worker's
+      // `applyResize` adds `newDurationDays - durationDays` to the remaining
+      // work, so an in-progress task's bar lands on the handle. With a holiday
+      // in the extended span, a mask-only count would add a day the worker then
+      // lays past the handle, previewing a finish the user did not point at.
+      const newDurationDays = resizedDurationDays(
+        resized,
         newFinish,
         resolveWorkingDayPredicate(calendarRef.current, workingDaysMaskRef.current),
       );
@@ -445,5 +455,14 @@ export function useDragCpm({
       offResizeEnd();
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [engine, startDrag, updatePreview, commitDrag, cancelDrag, setError, ariaLiveRef, keyboardModeRef]);
+  }, [
+    engine,
+    startDrag,
+    updatePreview,
+    commitDrag,
+    cancelDrag,
+    setError,
+    ariaLiveRef,
+    keyboardModeRef,
+  ]);
 }

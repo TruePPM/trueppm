@@ -86,6 +86,23 @@ const COLLAPSED_KEY = 'trueppm.gantt.unscheduledGutter.collapsed';
  * leaves the chip (rule 29); aria-live is written via DOM ref (rule 30); Esc
  * cancels mid-drag (rule 28).
  */
+/**
+ * Whether a sprint-assigned Unscheduled row is read-only (#4938).
+ *
+ * The server's `dates_locked_by_sprint` verdict (#2984, ADR-0133) covers an undated
+ * BACKLOG item in a PLANNED or ACTIVE sprint. A COMPLETED or CANCELLED sprint is
+ * frozen by the separate closed-sprint guard (#2680), which that field does not
+ * report, so a closed sprint's rows stay read-only here regardless. A row from a
+ * payload that predates the field keeps the old rule: every sprint row is locked.
+ */
+export function isSprintReadOnlyRow(
+  task: Pick<Task, 'datesLockedBySprint'>,
+  sprint: Pick<ApiSprint, 'state'> | undefined,
+): boolean {
+  if (sprint?.state === 'COMPLETED' || sprint?.state === 'CANCELLED') return true;
+  return task.datesLockedBySprint ?? true;
+}
+
 export function UnscheduledGutter({
   tasks,
   projectId,
@@ -210,7 +227,9 @@ export function UnscheduledGutter({
     [isDemoReadOnly],
   );
 
-  // Partition into sections (rule 132, extended #1790). The header count is the
+  // Partition into sections (rule 132, extended #1790). A sprint-assigned row is
+  // grouped read-only only when it cannot be dated (`isSprintReadOnlyRow`); one the
+  // server would accept a date for falls through to To Do / Backlog (#4938). The header count is the
   // sum. No-sprint work keeps the draggable To Do / Backlog sections; sprint-
   // assigned backlog (predicate guarantees status BACKLOG) is grouped read-only
   // under its target sprint, ordered by the sprint's start date.
@@ -222,7 +241,7 @@ export function UnscheduledGutter({
     const backlog: Task[] = [];
     const bySprint = new Map<string, Task[]>();
     for (const t of tasks) {
-      if (t.sprintId) {
+      if (t.sprintId && isSprintReadOnlyRow(t, sprintById.get(t.sprintId))) {
         const arr = bySprint.get(t.sprintId) ?? [];
         arr.push(t);
         bySprint.set(t.sprintId, arr);
@@ -718,9 +737,12 @@ export function UnscheduledGutter({
               const window = s
                 ? `${formatShortDate(s.start_date)} – ${formatShortDate(s.finish_date)}`
                 : '';
-              const subnote = planned
-                ? 'pending team plan — not scheduled'
-                : 'not yet started — not scheduled';
+              const closed = s?.state === 'COMPLETED' || s?.state === 'CANCELLED';
+              const subnote = closed
+                ? 'sprint closed — not scheduled'
+                : planned
+                  ? 'pending team plan — not scheduled'
+                  : 'not yet started — not scheduled';
               const n = group.tasks.length;
               return (
                 <section

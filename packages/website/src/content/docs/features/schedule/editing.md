@@ -1,5 +1,6 @@
 ---
 title: "Editing the schedule"
+documentedFor: "0.5"
 description: "The task detail drawer, dependency types, creating dependencies, and moving unscheduled tasks and backlog ideas onto the timeline."
 ---
 
@@ -198,4 +199,6 @@ To date one of these tasks directly, remove it from the sprint first. Some write
 - **Add to a sprint** on the Board adds a task to a sprint and dates it in one step. Adding to an active sprint goes through the existing pending-scope review.
 - You can remove a task from its sprint, then add it back with a date.
 - You can move a task out of Backlog status and date it in the same edit.
+
+The Schedule reads `dates_locked_by_sprint` as well. A sprint row the server would accept a date for is listed under **To Do** or **Backlog** in the gutter, where it can be dragged onto the timeline, instead of under its **Targeted** header. Rows in a completed or canceled sprint stay read-only, under the existing freeze. In the task edit form, **Planned start** is disabled on a locked row, with a note that names the two ways out: change the status from Backlog, or take the task off the sprint.
 :::

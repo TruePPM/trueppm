@@ -469,6 +469,7 @@ export function mapTask(t: ApiTask): Task {
     agentRefusalReason: t.agent_refusal_reason,
     onBehalfOf: t.on_behalf_of,
     datesLockedBySprint: t.dates_locked_by_sprint,
+    remainingStart: t.early_start ?? undefined,
     actualStart: t.actual_start ?? undefined,
     actualFinish: t.actual_finish ?? undefined,
     scheduleVarianceDays: t.schedule_variance_days,
@@ -669,6 +670,7 @@ export function applyTaskDatesDelta(existing: Task, delta: TaskDatesDelta): Task
     freeFloat: delta.free_float,
     lateFinish: delta.late_finish ?? undefined,
     plannedStart: delta.planned_start,
+    remainingStart: delta.early_start ?? undefined,
     // The server's working-time baseline variance is only still true while the
     // finish it was measured from is unchanged. The delta does not carry a new
     // one, so a moved finish drops it and the chip falls back to the shown-day

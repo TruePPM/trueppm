@@ -10,7 +10,7 @@
  * Each Member row varies the server verdict together with the assignee array,
  * because a test that varied only one of them passes on the old predicate too.
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -39,11 +39,13 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
     error: null,
   }),
 }));
+const sprintState = { sprints: [] as { id: string; name: string; state: string }[] };
+const projectState = { agile_features: false };
 vi.mock('@/hooks/useSprints', () => ({
-  useSprints: () => ({ sprints: [], isLoading: false, error: null }),
+  useSprints: () => ({ sprints: sprintState.sprints, isLoading: false, error: null }),
 }));
 vi.mock('@/hooks/useProject', () => ({
-  useProject: () => ({ data: { agile_features: false }, isLoading: false }),
+  useProject: () => ({ data: { agile_features: projectState.agile_features }, isLoading: false }),
 }));
 vi.mock('@/hooks/useProjectResourcePool', () => ({
   useProjectResourcePool: () => ({ data: [], isLoading: false }),
@@ -107,7 +109,6 @@ function renderModal(task: Task) {
     </QueryClientProvider>,
   );
 }
-
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -188,5 +189,76 @@ describe('TaskFormModal — read-only resolves the server verdict (edit mode)', 
     roleState.role = role;
     renderModal(editTask({ canEdit }));
     expect(!nameField().hasAttribute('disabled')).toBe(canEditTaskRow(canEdit, role, false));
+  });
+});
+
+describe('TaskFormModal — Planned start gates on dates_locked_by_sprint (#4938)', () => {
+  const startField = () => screen.getByLabelText('Planned start');
+  const LOCK_COPY = /Sprint planning sets the dates for this backlog item/i;
+
+  it('disables the start and says why when the server locks the dates', () => {
+    roleState.role = ROLE_ADMIN;
+    renderModal(
+      editTask({ status: 'BACKLOG', sprintId: 's1', datesLockedBySprint: true, canEdit: true }),
+    );
+    expect(startField()).toBeDisabled();
+    expect(screen.getByText(LOCK_COPY)).toBeInTheDocument();
+    expect(startField()).toHaveAttribute('aria-describedby', 'task-start-sprint-lock');
+  });
+
+  it('leaves the start editable when the server does not lock it', () => {
+    roleState.role = ROLE_ADMIN;
+    renderModal(
+      editTask({ status: 'BACKLOG', sprintId: 's1', datesLockedBySprint: false, canEdit: true }),
+    );
+    expect(startField()).toBeEnabled();
+    expect(screen.queryByText(LOCK_COPY)).toBeNull();
+  });
+});
+
+describe('TaskFormModal — the sprint date lock follows the edit in progress (#4938)', () => {
+  const startField = () => screen.getByLabelText('Planned start');
+  const lockedRow = () =>
+    editTask({ status: 'BACKLOG', sprintId: 's1', datesLockedBySprint: true, canEdit: true });
+
+  beforeEach(() => {
+    roleState.role = ROLE_ADMIN;
+    projectState.agile_features = true;
+    sprintState.sprints = [
+      { id: 's1', name: 'Sprint 1', state: 'ACTIVE' },
+      { id: 's2', name: 'Sprint 2', state: 'PLANNED' },
+      { id: 's3', name: 'Sprint 0', state: 'COMPLETED' },
+    ];
+    return () => {
+      projectState.agile_features = false;
+      sprintState.sprints = [];
+    };
+  });
+
+  it('reopens the start when the same save moves the status off Backlog', () => {
+    renderModal(lockedRow());
+    expect(startField()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'NOT_STARTED' } });
+    expect(startField()).toBeEnabled();
+    expect(startField()).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('reopens the start when the same save takes the item off the sprint', () => {
+    renderModal(lockedRow());
+    fireEvent.change(screen.getByLabelText(/sprint/i), { target: { value: '' } });
+    expect(startField()).toBeEnabled();
+  });
+
+  it('keeps the start locked on a move to another planned sprint, which the server refuses too', () => {
+    renderModal(lockedRow());
+    fireEvent.change(screen.getByLabelText(/sprint/i), { target: { value: 's2' } });
+    expect(startField()).toBeDisabled();
+    expect(screen.getByText(/Sprint planning sets the dates/i)).toBeInTheDocument();
+  });
+
+  it('reopens the start on a move to a completed sprint, which the lock does not cover', () => {
+    renderModal(lockedRow());
+    fireEvent.change(screen.getByLabelText(/sprint/i), { target: { value: 's3' } });
+    expect(startField()).toBeEnabled();
   });
 });

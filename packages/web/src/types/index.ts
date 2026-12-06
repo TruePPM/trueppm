@@ -259,6 +259,16 @@ export interface Task {
   agentRefusalReason?: string;
   onBehalfOf?: number | null;
   /**
+   * CPM `early_start` — the REMAINING-work start (ADR-0752), as `YYYY-MM-DD`.
+   * Equal to the span start ({@link start}) for a not-started task; later than it
+   * for an in-progress one. The server counts working days toward a written
+   * `planned_finish` from this date, so a resize reads it through `resizeCountStart` and
+   * `resizedDurationDays` (`features/schedule/resizeDuration`, #4896). Never
+   * a geometry input — the bar paints from the span. `undefined` when the payload
+   * carried no CPM dates.
+   */
+  remainingStart?: string;
+  /**
    * Sprint sovereignty (#2984). Wire key `dates_locked_by_sprint`, mapped in
    * `mapTask`. `true` when the task has no `planned_start`, is `BACKLOG` status, and
    * belongs to a PLANNED or ACTIVE sprint: the server refuses any write that sets

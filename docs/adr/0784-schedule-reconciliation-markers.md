@@ -357,9 +357,21 @@ snaps **forward**, as the server snaps a `planned_start`, and the bar, popover
 and optimistic finish step the duration over working days from there (drag,
 keyboard and snap-to-floor alike).
 
-This agreement holds for a **not-started** task. An in-progress task's resize is
-still anchored differently: the client counts from the bar's span start, the
-server from `early_start` (the remaining-work window) — #4896.
+For an **in-progress** task a written `planned_finish` moves the stored
+duration by the working days the finish moved: `D_new = D_old + wd(early_start
+.. handle) − wd(early_start .. early_finish)`, counted on the same calendar from
+the remaining-work start (`early_start`, ADR-0752; #4896, decided 2026-12-06).
+`duration` is the whole estimate and CPM lays only `duration − elapsed` from
+`early_start`, so the earlier rule — store `wd(early_start .. handle)` as the
+duration — subtracted the elapsed days a second time and landed the finish short
+(the popover read "10d → 8d" for an extension). The worker's preview
+(`applyResize`) and the popover (`resizedDurationDays`) apply the same delta, so
+the three agree on the number. The committed finish lands **on** the handle only
+while CPM's `elapsed` at the task's percent is the same for the new duration as
+for the old (10 → 12 days at 40%: 4 and 4). When it is not, the finish lands
+`elapsed(D_new) − elapsed(D_old)` working days off the handle — about the task's
+percent of the change, short on an extension and long on a shortening — and the
+preview, which holds the elapsed days fixed, shows the handle.
 
 **Freshness, and the residual.** The calendar rides on the project detail
 (60 s `staleTime`). The writes this client makes that can change it refetch it:

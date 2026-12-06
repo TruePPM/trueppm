@@ -6071,15 +6071,14 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         if planned_finish is not None and not is_milestone:
             from trueppm_api.apps.projects.services import project_working_day_duration
 
-            # Anchor the duration on the CPM ``early_start`` — what ``duration``
-            # combines with to produce ``early_finish``. For a not-started task this
-            # is also where the bar paints from (the web ``task.start``); for an
-            # in-progress one the web paints from the span start instead, so the two
-            # anchors differ (#4896). ``early_start >= planned_start`` always holds, so a
+            # Count on the CPM ``early_start`` — the REMAINING-work start since
+            # ADR-0752, and what ``duration`` combines with to produce
+            # ``early_finish``. ``early_start >= planned_start`` always holds, so a
             # task scheduled purely by CPM (null ``planned_start``) still resolves.
             # A planned_start sent in the same request (combined move) takes
             # precedence; the committed planned_start is the last fallback.
-            eff_start = attrs.get("planned_start")
+            sent_start = attrs.get("planned_start")
+            eff_start = sent_start
             if eff_start is None and self.instance is not None:
                 eff_start = self.instance.early_start or self.instance.planned_start
             if eff_start is None:
@@ -6102,15 +6101,45 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             # The composed calendar (#4170), not ``project.calendar``'s mask: CPM lays
             # the duration on the composed one, so counting on anything else lands
             # the finish off the handle whenever a holiday or layer is in the span.
-            attrs["duration"] = max(
-                1,
-                project_working_day_duration(
-                    eff_start,
-                    planned_finish,
-                    None,
-                    calendar=self._composed_calendar_for(attrs),
-                ),
+            calendar = self._composed_calendar_for(attrs)
+            to_handle = project_working_day_duration(
+                eff_start, planned_finish, None, calendar=calendar
             )
+            instance = self.instance
+            if (
+                sent_start is None
+                and instance is not None
+                and instance.early_start is not None
+                and instance.early_finish is not None
+                and instance.actual_finish is None
+                and (instance.percent_complete or 0) < 100
+                and (instance.actual_start is not None or (instance.percent_complete or 0) > 0)
+            ):
+                # An in-progress task (#4896, decided 2026-12-06): move the finish
+                # by the working days the handle moved. ``duration`` is the WHOLE
+                # estimate and CPM lays only ``duration - elapsed(duration, pct)``
+                # from ``early_start`` (``_effective_duration_days``), so storing
+                # the count ``early_start..handle`` as the duration subtracted the
+                # elapsed days a second time and the finish landed short. The web's
+                # resize preview (the worker's ``applyResize``) and commit popover
+                # (``resizedDurationDays``) apply the same delta.
+                #
+                # Exact only while ``elapsed`` is unchanged: the engine recomputes
+                # it from the NEW duration at the same percent
+                # (``_elapsed_working_days``, at integer percents ``D * pct // 100``),
+                # so the finish lands on the handle iff ``elapsed(D_new, pct) ==
+                # elapsed(D_old, pct)`` — e.g. D 10 -> 12 at 40% (4 and 4). Otherwise
+                # an extension lands ``elapsed(D_new) - elapsed(D_old)`` working days
+                # short of the handle (a shortening that many past it): about ``pct``
+                # percent of the change, not only a rounding day.
+                to_current = project_working_day_duration(
+                    instance.early_start, instance.early_finish, None, calendar=calendar
+                )
+                attrs["duration"] = max(1, instance.duration + to_handle - to_current)
+            else:
+                # Not started (or a combined move): the count from the start IS the
+                # duration — the span start and ``early_start`` are the same day.
+                attrs["duration"] = max(1, to_handle)
 
     def _composed_calendar_for(self, attrs: dict[str, Any]) -> Any:
         """The project's composed scheduler calendar, memoized for this request.
@@ -6478,8 +6507,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
           update and create-as-edit, sync update) are refused.
         - A BACKLOG task in a COMPLETED or CANCELLED sprint is not covered here (see
           ``_SPRINT_STATES_LOCKING_DATES``); whether it can be dated is decided by the
-          #2680 freeze alone. TODO(#4938) tracks client gating on
-          ``dates_locked_by_sprint``.
+          #2680 freeze alone. The web gates on ``dates_locked_by_sprint`` and keeps a
+          closed sprint's rows read-only on its own closed-sprint rule (#4938).
         """
         if self.instance is None or self.instance.planned_start is not None:
             return
@@ -13557,6 +13586,7 @@ class ProjectDetailSerializer(ProjectSerializer):
 
     unresolved_assignee_count = serializers.SerializerMethodField()
     start_floor = serializers.SerializerMethodField()
+    data_date = serializers.SerializerMethodField()
     # Read-only: ``recalculated_at`` is stamped by the CPM recalc task and
     # ``is_sample`` by the seed importer — never client-writable. The web shows a
     # "recalculating" badge while a freshly-imported sample's first CPM pass is
@@ -13589,6 +13619,7 @@ class ProjectDetailSerializer(ProjectSerializer):
             *ProjectSerializer.Meta.fields,
             "unresolved_assignee_count",
             "start_floor",
+            "data_date",
             "recalculated_at",
             "schedule_failed_at",
             "is_sample",
@@ -13597,6 +13628,23 @@ class ProjectDetailSerializer(ProjectSerializer):
             "retired_key_count",
             "scheduling_calendar",
         ]
+
+    @extend_schema_field(serializers.DateField())
+    def get_data_date(self, obj: Project) -> str:
+        """The data date the next CPM pass will use (#5212): ``status_date``, else today
+        in the project's own time zone.
+
+        The Schedule's drag and keyboard preview floors not-started work at this date.
+        Computing the ``?? today`` half on the client used the browser's UTC date, which
+        disagrees with the server's project-local today for the hours between local
+        evening and UTC midnight (or local morning, east of UTC), so the preview floored
+        a task a day off and the bar snapped on commit. Serving the resolved value keeps
+        one rule. Detail-only; ``project_today`` caches the resolved zone on the
+        instance, so this costs at most the one workspace read it already needs.
+        """
+        from trueppm_api.apps.scheduling.services import resolve_cpm_status_date
+
+        return resolve_cpm_status_date(obj).isoformat()
 
     @extend_schema_field(SchedulingCalendarSerializer)
     def get_scheduling_calendar(self, obj: Project) -> dict[str, Any]:

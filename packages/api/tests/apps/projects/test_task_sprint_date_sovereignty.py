@@ -275,7 +275,8 @@ def test_patch_dating_backlog_task_in_closed_sprint_is_not_this_guards_refusal(
     task = _task(project, state)
     r = _patch(admin_client, task, {"planned_start": NEW_DATE})
     # Dating leaves a BACKLOG row's status alone, so the #2680 freeze (status
-    # changes only) does not fire either: the write succeeds. TODO(#4938)
+    # changes only) does not fire either: the write succeeds. The web keeps these rows
+    # read-only in the Unscheduled gutter on the closed-sprint rule (#4938).
     assert r.status_code == 200, r.content
 
 

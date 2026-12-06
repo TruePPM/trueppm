@@ -346,6 +346,12 @@ To genuinely add a day, drag to the **next working day** — past a Friday finis
 
 Holidays and shutdowns count the same way. A holiday inside the span you drag over is not a working day, so it adds nothing: drop the edge on the day you want the task to end and it ends there. Dropping the edge **on** a holiday ends the task on the working day before it. The live preview, the confirmation popover and the saved duration all use the project's own calendar, including any layered holiday calendars, so they agree.
 
+**Resizing a task that is already under way** works on the work still ahead of it. The duration stays the task's whole estimate, and the edge moves it by the working days you dragged: a 10-day task that is 40% done, finishing on a Thursday and dragged to the following Monday, goes from 10 days to 12, the confirmation popover says so, and the task ends on that Monday. Because the done share is a percentage of the duration, rounded down to whole days, the finish lands exactly on the edge only while the number of days that count as done does not change with the new duration. When it does change, even on a one-day drag, the re-forecast finish can land a day off the edge you dropped: after it when you shorten the task, before it when you extend it. The live preview shows the edge you dropped; the bar settles at the re-forecast finish once the schedule recalculates.
+
+:::note[Ships in 0.5]
+Resizing a task under way by the dragged distance lands in 0.5 ([#4896](https://gitlab.com/trueppm/trueppm/-/issues/4896)). In 0.4 the popover and the saved duration can disagree for a task that has progress, and the saved duration ends the task before the edge you dropped.
+:::
+
 :::note[Ships in 0.5]
 Holiday-aware resizing lands in 0.5 ([#4170](https://gitlab.com/trueppm/trueppm/-/issues/4170)). In 0.4 the count on the canvas and the saved duration use only the calendar's weekly pattern, so a holiday inside the dragged span is counted as a working day and the task ends one working day past where you dropped it once the schedule re-forecasts.
 :::

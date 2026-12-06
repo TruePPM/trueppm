@@ -123,6 +123,9 @@ export const CPM_DELTA_FIELDS: ReadonlySet<string> = new Set([
   'lateFinish',
   'plannedStart',
   'baselineFinishVarianceDays',
+  // CPM `early_start` (#4896): read only by a resize's duration count, never by
+  // geometry or the outline, so a delta that moves it needs no full rebuild.
+  'remainingStart',
 ]);
 
 function isDateOnlyChange(a: Task, b: Task): boolean {

@@ -33,7 +33,8 @@ export interface CpmTask {
    * For a not-started task this is also its `early_start`. For an in-progress
    * one the two DIVERGE — `early_start` names the remaining-work window, which
    * the engine recovers internally from `earlyFinish` + `remainingDuration`
-   * rather than being told (the web `Task` type carries no `early_start`).
+   * rather than being told (the web `Task` carries `early_start` as
+   * `remainingStart`, which only the resize's duration count reads, #4896).
    */
   earlyStart: string;
   /**
