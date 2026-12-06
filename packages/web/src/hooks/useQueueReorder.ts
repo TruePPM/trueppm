@@ -5,11 +5,13 @@
  * (Next up · In flight). Accepts one group's entries (id + serverVersion) in the
  * new display order and sends the issue-1610 body shape; the server writes dense
  * priority_rank = position * 10. A 409 (a row moved under the client) surfaces as
- * QueueVersionConflictError so the caller can refetch and snap to server order.
+ * QueueVersionConflictError so the caller can refetch and snap to server order; the
+ * retryable `conflict` 409 (a deadlock abort) is resent instead.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
+import { isRetryableConflict, retryOnRetryableConflict } from '@/lib/retryableConflict';
 
 export interface QueueReorderEntry {
   id: string;
@@ -33,12 +35,16 @@ export function useQueueReorder(projectId: string | null | undefined) {
         });
       } catch (err) {
         const axiosErr = err as AxiosError;
-        if (axiosErr?.response?.status === 409) {
+        // A retryable `conflict` 409 is a deadlock abort, not a moved row: it is
+        // rethrown raw for `retry` to resend with the same versions.
+        if (axiosErr?.response?.status === 409 && !isRetryableConflict(err)) {
           throw new QueueVersionConflictError();
         }
         throw err;
       }
     },
+    retry: retryOnRetryableConflict,
+    retryDelay: 250,
     // The board tasks query owns the queue's ordering; invalidate so the reordered
     // ranks (and any concurrent server changes) are the source of truth.
     onSuccess: () => {

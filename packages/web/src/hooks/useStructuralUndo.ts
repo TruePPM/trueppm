@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
+import { isRetryableConflict, retryOnRetryableConflict } from '@/lib/retryableConflict';
 
 /**
  * ⌘Z for the schedule outline's structural acts (ADR-0880, #2974, #3006).
@@ -78,12 +79,20 @@ export function useUndoStructuralOperation(projectId: string | null) {
         // A 409 is a designed outcome, not a fault: somebody has been working here
         // since. Rethrowing it typed lets the caller say *what* changed rather than
         // showing a generic failure toast.
-        if (error instanceof AxiosError && error.response?.status === 409) {
+        // A retryable `conflict` 409 is a deadlock abort, not a refusal: it is not an
+        // `UndoBlockedReason`, so it is rethrown raw for `retry` to resend.
+        if (
+          error instanceof AxiosError &&
+          error.response?.status === 409 &&
+          !isRetryableConflict(error)
+        ) {
           throw new StructuralUndoRefused(error.response.data as StructuralUndoRefusal);
         }
         throw error;
       }
     },
+    retry: retryOnRetryableConflict,
+    retryDelay: 250,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
     },

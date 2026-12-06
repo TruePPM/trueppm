@@ -25,6 +25,7 @@ import { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast';
 import { formatLoggedMinutes } from '@/lib/formatElapsed';
+import { isRetryableConflict } from '@/lib/retryableConflict';
 
 /** Query key for the caller's active timer (server singleton). */
 export const ACTIVE_TIMER_KEY = ['activeTimer'] as const;
@@ -115,8 +116,14 @@ export function useElapsedSeconds(startedAt: string | null | undefined): number 
   return elapsed;
 }
 
+/**
+ * A 409 meaning "the timer is already stopped". The retryable `conflict` 409 is a
+ * deadlock abort that stopped nothing, so it is excluded and handled as a failure.
+ */
 function isConflict(error: unknown): boolean {
-  return error instanceof AxiosError && error.response?.status === 409;
+  return (
+    error instanceof AxiosError && error.response?.status === 409 && !isRetryableConflict(error)
+  );
 }
 
 function isForbidden(error: unknown): boolean {

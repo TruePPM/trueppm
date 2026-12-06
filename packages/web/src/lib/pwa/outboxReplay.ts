@@ -31,6 +31,7 @@
 import axios from 'axios';
 import { apiClient } from '@/api/client';
 import { isSameUser } from '@/lib/userId';
+import { isRetryableConflict } from '@/lib/retryableConflict';
 import { useAuthStore } from '@/stores/authStore';
 import { PWA_PURGED_EVENT } from '@/lib/pwa/pwaStore';
 import {
@@ -171,12 +172,17 @@ function httpStatus(error: unknown): number | undefined {
 /**
  * True when a failed offline-queue send should keep the op and stop the flush: the
  * identity could not be confirmed (or is someone else's), the request got no
- * response, or the server answered 401, 429 or 5xx. A definite other 4xx is the
- * server refusing the change, which is terminal.
+ * response, or the server answered 401, 429, 5xx or a retryable 409 `conflict` (a
+ * deadlock abort that saved nothing). A definite other 4xx is the server refusing
+ * the change, which is terminal.
  */
 export function isTransientSendFailure(error: unknown): boolean {
   if (error instanceof OutboxIdentityError) return true;
-  return axios.isAxiosError(error) && isTransient(httpStatus(error));
+  return axios.isAxiosError(error) && isTransientError(error);
+}
+
+function isTransientError(error: unknown): boolean {
+  return isTransient(httpStatus(error)) || isRetryableConflict(error);
 }
 
 function isTransient(status: number | undefined): boolean {
@@ -242,7 +248,9 @@ async function drainOnce(
       result.synced += 1;
     } catch (error) {
       const status = httpStatus(error);
-      if (isTransient(status)) {
+      // A retryable 409 `conflict` is a deadlock abort, not "someone changed this
+      // first": nothing was saved, so it goes back to pending like a 5xx.
+      if (isTransientError(error)) {
         const attempts = entry.attempts + 1;
         await updateOutboxEntry({ ...entry, state: 'pending', attempts });
         result.retry = true;

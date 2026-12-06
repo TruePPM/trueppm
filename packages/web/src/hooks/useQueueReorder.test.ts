@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
+import { AxiosError, AxiosHeaders } from 'axios';
 import {
   useQueueReorder,
   QueueVersionConflictError,
@@ -88,6 +89,25 @@ describe('useQueueReorder', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(QueueVersionConflictError);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'p1'] });
+  });
+
+  it('resends after a deadlock 409 (`code: conflict`) instead of reporting a version conflict', async () => {
+    postMock.mockRejectedValueOnce(
+      new AxiosError('fail', 'ERR', undefined, undefined, {
+        status: 409,
+        statusText: '',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: { code: 'conflict', detail: 'retry' },
+      }),
+    );
+    const qc = makeQC();
+    const { result } = renderHook(() => useQueueReorder('p1'), { wrapper: makeWrapper(qc) });
+
+    result.current.mutate(ENTRIES);
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(postMock).toHaveBeenCalledTimes(2);
   });
 
   it('rethrows a non-conflict error verbatim and does NOT invalidate', async () => {

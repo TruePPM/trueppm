@@ -31,6 +31,7 @@ import {
 } from './outbox';
 import {
   drainOutbox,
+  isTransientSendFailure,
   OutboxIdentityError,
   OutboxUndoUnavailableError,
   retryDelayMs,
@@ -54,13 +55,13 @@ function logPayload(over: Partial<LogTimePayload> = {}): LogTimePayload {
   };
 }
 
-function httpError(status: number): AxiosError {
+function httpError(status: number, code?: string): AxiosError {
   return new AxiosError('fail', 'ERR', undefined, undefined, {
     status,
     statusText: '',
     headers: {},
     config: { headers: new AxiosHeaders() },
-    data: { detail: `refused ${status}` },
+    data: code ? { detail: `refused ${status}`, code } : { detail: `refused ${status}` },
   });
 }
 
@@ -237,6 +238,45 @@ describe('drainOutbox', () => {
     expect(result.retry).toBe(false);
     expect(store.rows.get(s.id)?.state).toBe('conflict');
     expect(store.rows.get(l.id)).toMatchObject({ state: 'failed', error: 'refused 403' });
+  });
+
+  it('puts a deadlock 409 (`code: conflict`) back to pending on a status change, not conflict', async () => {
+    const s = await queueSetStatus(
+      '7',
+      { taskId: 't1', taskName: 'A', status: 'COMPLETE', baseVersion: 3 },
+      T0,
+    );
+    const l = await queueLogTime('7', logPayload(), T0 + 1);
+    const send = vi.fn(() => Promise.reject(httpError(409, 'conflict')));
+    const result = await drainOutbox('7', send, now);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ retry: true, attempts: 1, synced: 0 });
+    expect(store.rows.get(s.id)).toMatchObject({ state: 'pending', attempts: 1 });
+    expect(store.rows.get(l.id)).toMatchObject({ state: 'pending', attempts: 0 });
+    expect(isTransientSendFailure(httpError(409, 'conflict'))).toBe(true);
+  });
+
+  it('puts a deadlock 409 back to pending on a time entry instead of failing it', async () => {
+    const l = await queueLogTime('7', logPayload(), T0);
+    const result = await drainOutbox('7', () => Promise.reject(httpError(409, 'conflict')), now);
+    expect(result.retry).toBe(true);
+    expect(store.rows.get(l.id)).toMatchObject({ state: 'pending', attempts: 1 });
+  });
+
+  it('still marks a status change conflict on a 409 with another code', async () => {
+    const s = await queueSetStatus(
+      '7',
+      { taskId: 't1', taskName: 'A', status: 'COMPLETE', baseVersion: 3 },
+      T0,
+    );
+    const result = await drainOutbox(
+      '7',
+      () => Promise.reject(httpError(409, 'sync_conflict')),
+      now,
+    );
+    expect(result.retry).toBe(false);
+    expect(store.rows.get(s.id)?.state).toBe('conflict');
+    expect(isTransientSendFailure(httpError(409, 'sync_conflict'))).toBe(false);
   });
 
   it('expires a time entry older than the idempotency window instead of sending it', async () => {
@@ -439,7 +479,11 @@ describe('undoQueuedTimeEntry', () => {
 
   it('deletes a synced entry on the server, even after its row was pruned', async () => {
     const e = await queueLogTime('7', logPayload(), T0);
-    await drainOutbox('7', () => Promise.resolve('srv-5'), () => T0 + 1);
+    await drainOutbox(
+      '7',
+      () => Promise.resolve('srv-5'),
+      () => T0 + 1,
+    );
     expect(store.rows.get(e.id)).toMatchObject({ state: 'synced', serverId: 'srv-5' });
     await pruneSynced(T0 + 1 + SYNCED_DISPLAY_MS);
     expect(store.rows.size).toBe(0);
