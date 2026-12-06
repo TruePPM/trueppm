@@ -248,7 +248,7 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
       <SeedBanner
         projectId="proj-1"
         applicationId="app-1"
-        tasks={[t('a', { isUntouchedSeed: true })]}
+        tasks={[t('a', { isDeletableUntouchedSeed: true })]}
         currentRole={ROLE_ADMIN}
         onDismiss={vi.fn()}
       />,
