@@ -83,7 +83,8 @@
     "seedDate": {
       "type": "string",
       "description": "Either an ISO date (\"2026-01-05\") or an anchor-relative offset (\"A-120\", \"A+15\"). The offset is capped at 4 digits (~27 years) so a crafted seed can't drive an unbounded replay span. A trailing \"!\" opts out of weekend-snapping so the date lands exactly. Relative dates that fall on a non-working day snap forward to the next working day via the project calendar.",
-      "pattern": "^(\\d{4}-\\d{2}-\\d{2}|A[+-]\\d{1,4}!?)$"
+      "pattern": "^(\\d{4}-\\d{2}-\\d{2}|A[+-]\\d{1,4}!?)$",
+      "format": "seed-date"
     },
     "seedTimestamp": {
       "type": "string",

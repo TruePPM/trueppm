@@ -181,6 +181,9 @@ export interface ApiTask {
   seeded_at?: string | null;
   edited_at?: string | null;
   is_untouched_seed?: boolean;
+  // What the sweep would delete right now (window and held ancestors applied) — drives
+  // the banner's "Delete untouched rows (N)"; `is_untouched_seed` keeps its own meaning.
+  is_deletable_untouched_seed?: boolean;
   // Board batch 5 (issue #105) — entry stamps, priority rank, readiness.
   status_changed_at?: string | null;
   // #3531 — provenance of `status`: 'derived' = rolled up from leaves on the server,
@@ -535,6 +538,7 @@ export function mapTask(t: ApiTask): Task {
     seededAt: t.seeded_at ?? undefined,
     editedAt: t.edited_at ?? undefined,
     isUntouchedSeed: t.is_untouched_seed ?? false,
+    isDeletableUntouchedSeed: t.is_deletable_untouched_seed ?? false,
     statusEnteredAt: t.status_changed_at ?? undefined,
     priorityRank: t.priority_rank ?? undefined,
     readiness: (t.readiness as TaskReadiness | undefined) ?? undefined,

@@ -129,6 +129,7 @@ cannot clear the edited stamp on a row it edited.
 | `seeded_at` | When a machine wrote the row; `null` on hand-authored rows |
 | `edited_at` | Last human-caused write; `null` means nobody has ever touched the row |
 | `is_untouched_seed` | The server's verdict: `seeded_at` is set **and** `edited_at` is not |
+| `is_deletable_untouched_seed` | Whether `POST /tasks/delete-untouched-seeded/` would delete this row right now: untouched, seeded inside the last seven days, and not kept because it sits above a row that survives |
 
 ### Agent-task fields
 
@@ -152,6 +153,10 @@ the predicate behind the seeded-project landing's "Delete untouched rows (N)"
 offer, so a client copy that drifts by one clause would disagree with the server
 about what a sweep is going to delete. It carries **no time window** — the
 seven-day offer applies the window itself.
+
+To count what a click would delete, sum `is_deletable_untouched_seed`, not
+`is_untouched_seed`: an untouched summary above an edited row stays untouched but
+the sweep keeps it, and a row seeded more than seven days ago is also kept.
 
 A recalculation never counts as an edit: the scheduling engine persists CPM output
 through a path that does not touch `edited_at`, so a freshly seeded project still

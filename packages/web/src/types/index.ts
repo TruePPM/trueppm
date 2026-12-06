@@ -334,6 +334,13 @@ export interface Task {
    */
   isUntouchedSeed?: boolean;
   /**
+   * What "Delete untouched rows (N)" would remove right now: untouched, inside the
+   * sweep's seven-day window, and not held back because it sits above a surviving
+   * row. Server-derived from the sweep's own functions; the banner counts this, not
+   * `isUntouchedSeed`.
+   */
+  isDeletableUntouchedSeed?: boolean;
+  /**
    * ISO date-time when the task entered its current status column.
    * Used to compute the board card's dwell line ("3d in this column · 72% done").
    * Absent until the API backfills the field (issue #130).

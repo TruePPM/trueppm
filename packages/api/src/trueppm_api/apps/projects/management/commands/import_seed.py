@@ -114,9 +114,13 @@ class Command(BaseCommand):
                 f"{exc} Delete or re-code one of them, or import as a different user."
             ) from exc
 
-        # Only the cap line: a warning per created row would bury it on a big file.
-        if report.get("resources_refused_names"):
-            self.stderr.write(self.style.WARNING(report["warnings"][-1]))
+        # Only the cap lines: a warning per created row would bury them on a big file.
+        # Either cap can trip alone or both together, so print every cap warning
+        # rather than assuming the last warning is the one that matters.
+        if report.get("resources_refused_names") or report.get("skills_refused_names"):
+            for warning in report["warnings"]:
+                if "_MAX_RESOURCES_CREATED=" in warning or "_MAX_SKILLS_CREATED=" in warning:
+                    self.stderr.write(self.style.WARNING(warning))
 
         project_count = Project.objects.filter(program=program).count()
         self.stdout.write(

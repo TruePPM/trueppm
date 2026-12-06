@@ -18,7 +18,7 @@ import { isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 interface SeedBannerProps {
   projectId: string;
   applicationId: string;
-  /** The already-loaded schedule — `isUntouchedSeed` is read live, never re-fetched. */
+  /** The already-loaded schedule — `isDeletableUntouchedSeed` is read live, never re-fetched. */
   tasks: readonly Task[];
   /** The caller's role on this project; `null` while loading. */
   currentRole: number | null;
@@ -57,7 +57,7 @@ export function SeedBanner({
   // Live, not the frozen result_summary count — rows can have been touched or
   // deleted since apply, and the delete offer must reflect what would actually
   // be removed right now (the server re-derives the same set at delete time).
-  const untouchedCount = useMemo(() => tasks.filter((t) => t.isUntouchedSeed).length, [tasks]);
+  const untouchedCount = useMemo(() => tasks.filter((t) => t.isDeletableUntouchedSeed).length, [tasks]);
 
   const handleUndo = useCallback(() => {
     undoMutation.mutate(applicationId, {

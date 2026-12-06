@@ -28,6 +28,7 @@ Two entry points share one implementation:
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
@@ -83,6 +84,28 @@ class SeedValidationError(ValueError):
         super().__init__(f"Seed validation failed with {count} {noun}:\n" + "\n".join(errors))
 
 
+_ISO_DATE_LITERAL = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _is_seed_date(value: object) -> bool:
+    """``seedDate`` format: an ISO literal must be a real calendar date (#4823).
+
+    The schema's regex also admits anchor-relative offsets (``A-120``), which are
+    not literals and pass here; the pattern keyword already polices their shape.
+    """
+    if not isinstance(value, str) or not _ISO_DATE_LITERAL.match(value):
+        return True
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+_FORMAT_CHECKER = FormatChecker()
+_FORMAT_CHECKER.checks("seed-date")(_is_seed_date)
+
+
 @lru_cache(maxsize=len(_SCHEMA_PATH_BY_MAJOR))
 def _validator(major: str) -> Draft202012Validator:
     """Build (once per major) the schema validator with format checking on.
@@ -92,7 +115,7 @@ def _validator(major: str) -> Draft202012Validator:
     blowing up later at ``date.fromisoformat`` time during import.
     """
     schema = json.loads(_SCHEMA_PATH_BY_MAJOR[major].read_text(encoding="utf-8"))
-    return Draft202012Validator(schema, format_checker=FormatChecker())
+    return Draft202012Validator(schema, format_checker=_FORMAT_CHECKER)
 
 
 def _json_path(absolute_path: Any) -> str:
@@ -251,10 +274,17 @@ def _bounded_message(message: str) -> str:
     return f"{message[:head]} …(truncated)… {message[-tail:]}"
 
 
+def _error_message(error: Any) -> str:
+    """jsonschema's text, except the ``seed-date`` format says what is wrong (#4823)."""
+    if error.validator == "format" and error.validator_value == "seed-date":
+        return f"{error.instance!r} is not a valid date"
+    return str(error.message)
+
+
 def _schema_errors(payload: dict[str, Any], major: str) -> list[str]:
     """Run the structural pass, then the semantic passes it is a precondition for."""
     errors: list[str] = [
-        f"{_json_path(e.absolute_path)}: {_bounded_message(e.message)}"
+        f"{_json_path(e.absolute_path)}: {_bounded_message(_error_message(e))}"
         for e in sorted(_validator(major).iter_errors(payload), key=lambda e: list(e.absolute_path))
     ]
 

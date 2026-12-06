@@ -21,7 +21,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 function t(id: string, extra: Partial<Task> = {}): Task {
-  return { id, isUntouchedSeed: false, ...extra } as Task;
+  return { id, isUntouchedSeed: false, isDeletableUntouchedSeed: false, ...extra } as Task;
 }
 
 const application = {
@@ -109,9 +109,13 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
     expect(container.querySelector('[data-testid="seed-banner"]')).toBeNull();
   });
 
-  it('shows "Delete untouched rows (N)" only when N > 0, counting isUntouchedSeed live', async () => {
+  it('shows "Delete untouched rows (N)" only when N > 0, counting isDeletableUntouchedSeed live', async () => {
     mockGets();
-    const tasks = [t('a', { isUntouchedSeed: true }), t('b', { isUntouchedSeed: true }), t('c')];
+    const tasks = [
+      t('a', { isDeletableUntouchedSeed: true }),
+      t('b', { isDeletableUntouchedSeed: true }),
+      t('c'),
+    ];
     render(
       <SeedBanner
         projectId="proj-1"
@@ -143,6 +147,45 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
     expect(screen.queryByTestId('seed-banner-delete-untouched')).toBeNull();
   });
 
+  it('counts only rows the sweep would delete: a held untouched ancestor is not offered (#5171)', async () => {
+    mockGets();
+    // 'summary' is still an untouched seed (margin tick) but sits above a surviving
+    // row, so the server reports it as not deletable.
+    const tasks = [
+      t('summary', { isUntouchedSeed: true, isDeletableUntouchedSeed: false }),
+      t('leaf', { isUntouchedSeed: true, isDeletableUntouchedSeed: true }),
+    ];
+    render(
+      <SeedBanner
+        projectId="proj-1"
+        applicationId="app-1"
+        tasks={tasks}
+        currentRole={ROLE_ADMIN}
+        onDismiss={vi.fn()}
+      />,
+      { wrapper },
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Delete untouched rows (1)' }),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the action when every untouched row is held, as after a sweep (#5171)', async () => {
+    mockGets();
+    render(
+      <SeedBanner
+        projectId="proj-1"
+        applicationId="app-1"
+        tasks={[t('summary', { isUntouchedSeed: true, isDeletableUntouchedSeed: false })]}
+        currentRole={ROLE_ADMIN}
+        onDismiss={vi.fn()}
+      />,
+      { wrapper },
+    );
+    await screen.findByTestId('seed-banner');
+    expect(screen.queryByTestId('seed-banner-delete-untouched')).toBeNull();
+  });
+
   it('requires a second click to confirm delete, then POSTs the project id', async () => {
     mockGets();
     postMock.mockResolvedValue({ data: { deleted: 2 } });
@@ -150,7 +193,10 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
       <SeedBanner
         projectId="proj-1"
         applicationId="app-1"
-        tasks={[t('a', { isUntouchedSeed: true }), t('b', { isUntouchedSeed: true })]}
+        tasks={[
+          t('a', { isDeletableUntouchedSeed: true }),
+          t('b', { isDeletableUntouchedSeed: true }),
+        ]}
         currentRole={ROLE_ADMIN}
         onDismiss={vi.fn()}
       />,
@@ -202,7 +248,7 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
       <SeedBanner
         projectId="proj-1"
         applicationId="app-1"
-        tasks={[t('a', { isUntouchedSeed: true })]}
+        tasks={[t('a', { isDeletableUntouchedSeed: true })]}
         currentRole={ROLE_ADMIN}
         onDismiss={vi.fn()}
       />,
@@ -261,7 +307,7 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
       <SeedBanner
         projectId="proj-1"
         applicationId="app-1"
-        tasks={[t('a', { isUntouchedSeed: true })]}
+        tasks={[t('a', { isDeletableUntouchedSeed: true })]}
         currentRole={ROLE_MEMBER}
         onDismiss={vi.fn()}
       />,
