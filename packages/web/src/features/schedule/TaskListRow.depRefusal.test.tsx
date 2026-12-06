@@ -5,7 +5,7 @@
  * against every task.
  */
 import { useMemo } from 'react';
-import { screen, render, act } from '@testing-library/react';
+import { screen, render, act, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -16,15 +16,18 @@ import type { ProjectResource, Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 
 const mocks = vi.hoisted(() => ({
-  depMutate: vi.fn(),
+  post: vi.fn(),
   toastError: vi.fn(),
   updateMutate: vi.fn(),
   updateMutateAsync: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock('@/hooks/useDependencyMutations', () => ({
-  useCreateDependency: () => ({ mutate: mocks.depMutate, isPending: false }),
-}));
+// Real `useCreateDependency` over a real QueryClient: the per-call-callback bug lives in
+// TanStack's observer, so a hand-called `onError` could never have caught it.
+vi.mock('@/api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/client')>();
+  return { ...actual, apiClient: { ...actual.apiClient, post: mocks.post } };
+});
 
 vi.mock('@/components/Toast', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/Toast')>();
@@ -175,36 +178,33 @@ function axiosRefusal(status: number, data: unknown) {
 }
 
 describe('>predecessor token — refused write (#4829)', () => {
-  it('shows each refused predecessor its own reason, not the last failure', async () => {
+  it('toasts every refused predecessor with its own reason (real TanStack runtime)', async () => {
+    mocks.post.mockImplementation((_url: string, body: { predecessor: string }) =>
+      body.predecessor === 'p-alpha'
+        ? Promise.reject(axiosRefusal(400, { dep_type: ['That link already exists as FS.'] }))
+        : Promise.reject(axiosRefusal(403, { detail: 'You do not have permission.' })),
+    );
     const user = userEvent.setup();
     const { focus } = renderBuild({ authoringCandidates: CANDIDATES });
     const input = startEditing(focus);
     await user.clear(input);
     await user.type(input, 'Review >Alpha >Bravo done{Enter}');
 
-    expect(mocks.depMutate).toHaveBeenCalledTimes(2);
-    const [[firstPayload, firstOpts], [secondPayload, secondOpts]] = mocks.depMutate.mock.calls as [
-      [{ predecessor: string }, { onError: (e: unknown) => void }],
-      [{ predecessor: string }, { onError: (e: unknown) => void }],
-    ];
-    expect(firstPayload.predecessor).toBe('p-alpha');
-    expect(secondPayload.predecessor).toBe('p-bravo');
-
-    firstOpts.onError(axiosRefusal(400, { dep_type: ['That link already exists as FS.'] }));
-    secondOpts.onError(axiosRefusal(403, { detail: 'You do not have permission.' }));
-    expect(mocks.toastError).toHaveBeenNthCalledWith(1, 'That link already exists as FS.');
-    expect(mocks.toastError).toHaveBeenNthCalledWith(2, 'You do not have permission.');
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(2));
+    const messages = mocks.toastError.mock.calls.map((c) => c[0]).sort();
+    expect(messages).toEqual(['That link already exists as FS.', 'You do not have permission.']);
   });
 
   it('falls back to the generic copy for a network failure', async () => {
+    mocks.post.mockRejectedValue(new Error('Network Error'));
     const user = userEvent.setup();
     const { focus } = renderBuild({ authoringCandidates: CANDIDATES });
     const input = startEditing(focus);
     await user.clear(input);
     await user.type(input, 'Review >Alpha done{Enter}');
 
-    const [[, opts]] = mocks.depMutate.mock.calls as [[unknown, { onError: (e: unknown) => void }]];
-    opts.onError(new Error('Network Error'));
-    expect(mocks.toastError).toHaveBeenCalledWith('Could not create the link. Try again.');
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith('Could not create the link. Try again.'),
+    );
   });
 });

@@ -95,7 +95,11 @@ export function useImportRequestOutcome(
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (status === 'done' || status === 'dead') return false;
-      return query.state.dataUpdateCount >= IMPORT_POLL_MAX_ATTEMPTS ? false : IMPORT_POLL_INTERVAL_MS;
+      // Failed polls count too: `dataUpdateCount` alone never moves while the
+      // endpoint keeps returning 5xx or the network is down, so the poll would
+      // run for as long as the modal is open.
+      const attempts = query.state.dataUpdateCount + query.state.errorUpdateCount;
+      return attempts >= IMPORT_POLL_MAX_ATTEMPTS ? false : IMPORT_POLL_INTERVAL_MS;
     },
     queryFn: async () => {
       const res = await apiClient.get<ListResponse>(`/projects/${projectId}/imports/`);
@@ -105,9 +109,10 @@ export function useImportRequestOutcome(
   const status = query.data?.status;
   // `gaveUp`: the poll ceiling was reached with no terminal row. Read from the
   // query state because the result object does not expose the update count.
+  const state = queryClient.getQueryState(queryKey);
   const gaveUp =
     status !== 'done' &&
     status !== 'dead' &&
-    (queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0) >= IMPORT_POLL_MAX_ATTEMPTS;
+    (state?.dataUpdateCount ?? 0) + (state?.errorUpdateCount ?? 0) >= IMPORT_POLL_MAX_ATTEMPTS;
   return { ...query, gaveUp };
 }

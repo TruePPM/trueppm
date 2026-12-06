@@ -3589,24 +3589,24 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
               reparentTask.mutate({ taskId: task.id, newParentId: parse.parentId });
             }
             for (const predecessor of parse.predecessors) {
-              // Per-call `onError`, never shared mutation state: two predecessors
-              // fire two writes from one commit, and each refusal must name its own
-              // reason rather than whichever failed last.
-              createDependency.mutate(
-                {
+              // `mutateAsync` + a per-promise catch, never `mutate(vars, {onError})`:
+              // the observer behind one `useMutation` keeps only the LATEST call's
+              // per-call callbacks (and drops them all if the cell unmounts on
+              // commit), so refusals of earlier predecessors would be silent. Each
+              // promise settles independently, and each toast is built from that
+              // call's own error, never shared mutation state.
+              createDependency
+                .mutateAsync({
                   predecessor: predecessor.taskId,
                   successor: task.id,
                   dep_type: predecessor.depType,
                   lag: predecessor.lag,
-                },
-                {
-                  onError: (e) => {
-                    toast.error(
-                      describeDependencyWriteError(e, 'Could not create the link. Try again.'),
-                    );
-                  },
-                },
-              );
+                })
+                .catch((e: unknown) => {
+                  toast.error(
+                    describeDependencyWriteError(e, 'Could not create the link. Try again.'),
+                  );
+                });
             }
             setShowSprintPrompt(true);
           }

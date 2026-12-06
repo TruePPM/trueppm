@@ -96,6 +96,17 @@ describe('useImportRequestOutcome', () => {
     expect(getMock).toHaveBeenCalledTimes(IMPORT_POLL_MAX_ATTEMPTS);
   });
 
+  it('gives up after the ceiling when the endpoint keeps failing', async () => {
+    getMock.mockRejectedValue(new Error('Network Error'));
+    const { result } = renderHook(() => useImportRequestOutcome('p1', 'req-1'), {
+      wrapper: wrapper(qc),
+    });
+    await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL_MS * (IMPORT_POLL_MAX_ATTEMPTS + 20));
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.gaveUp).toBe(true);
+    expect(getMock).toHaveBeenCalledTimes(IMPORT_POLL_MAX_ATTEMPTS);
+  });
+
   it('stops polling when the consumer unmounts (the modal closing)', async () => {
     getMock.mockResolvedValue({ data: { results: [] } });
     const { unmount } = renderHook(() => useImportRequestOutcome('p1', 'req-1'), {
