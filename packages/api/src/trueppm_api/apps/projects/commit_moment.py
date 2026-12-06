@@ -131,8 +131,8 @@ def _assigned_resource_ids(project: Project) -> list[str]:
     """Everyone with a resource assignment in the plan.
 
     Deliberately ``TaskResource``, not ``Task.assignee``: capacity, utilization
-    and every sprint-capacity number sums ``TaskResource.units``, and a bare
-    assignee is zero load that may never reach the person at all. Addressing
+    and every sprint-capacity number reads ``TaskResource.units`` first, and a bare
+    assignee is at most an estimate that may never reach the person at all. Addressing
     ``assignee`` would name the wrong set of people as having work in the plan.
 
     This is the audience a commit *concerns*, and the caller may say so — it is

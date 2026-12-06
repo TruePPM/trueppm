@@ -70,8 +70,8 @@ def notify_amend(task: Task, *, actor: Any, reason: str | None) -> None:
 
     Recipients are everyone with a **resource assignment** on the task, minus the
     actor. Deliberately ``TaskResource`` rather than ``Task.assignee``: capacity,
-    utilization and sprint capacity all sum ``TaskResource.units``, and a bare
-    assignee carries no load and may never reach the person — so notifying off it
+    utilization and sprint capacity read ``TaskResource.units`` first, and a bare
+    assignee carries at most an estimate and may never reach the person — so notifying off it
     would tell the wrong set of people that their own committed work moved.
 
     Best-effort and deferred to ``transaction.on_commit``: a notification failure

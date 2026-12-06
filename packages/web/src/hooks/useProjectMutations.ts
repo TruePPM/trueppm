@@ -303,7 +303,7 @@ export interface CommitProjectResult {
    *
    * The audience the commit **concerns** — it is NOT a count of notifications sent,
    * and committing sends none (#3129). Counted from `TaskResource`, never
-   * `Task.assignee`, because a bare assignee carries no load and may never reach the
+   * `Task.assignee`, because a bare assignee carries no tracked units and may never reach the
    * person. Render it as the baseline's scope ("across N assigned people"), never as
    * a delivery ("N people notified"); the field was called `notified_resource_count`
    * until #3129 and that name asserted something the server does not do.

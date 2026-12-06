@@ -197,10 +197,14 @@ product currently says so.
   project's attention feed, and the overallocation warning shown when you assign
   someone. The task indicator and the attention row will say when that estimate is
   part of the over-capacity day. The assignment warning flags any such task on the
-  assignee, wherever it falls. The heatmap, daily utilization and the digest will still count such a task as zero
-  ([#4936](https://gitlab.com/trueppm/trueppm/-/issues/4936)).
-- **Tracked on** [#3605](https://gitlab.com/trueppm/trueppm/-/issues/3605), which will
-  rule on whether the two paths are reconciled, disclosed in the product, or collapsed.
+  assignee, wherever it falls. From 0.5 the heatmap, daily utilization, the Team summary,
+  the Overview utilization card, the over-allocation email and People load will count it
+  the same way, marked as an estimate ([#4936](https://gitlab.com/trueppm/trueppm/-/issues/4936)). <!-- known-issues-ack:closed -->
+- **Decided for 0.5** — [#3605](https://gitlab.com/trueppm/trueppm/-/issues/3605). <!-- known-issues-ack:closed -->
+  Both fields stay, and an assignee-only task will count as a marked full-time estimate
+  (ADR-1550). A task whose assignee has no linked resource will still add no load;
+  `GET /projects/{id}/utilization/` will count those tasks in
+  `unlinked_assignee_task_count`.
 
 ## Baselines
 
