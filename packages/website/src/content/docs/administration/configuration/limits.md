@@ -8,7 +8,7 @@ documentedFor: "0.5"
 The per-route [request body ceilings](#request-body-ceilings) ship in 0.5. In 0.4
 every endpoint parses a JSON body of up to 100 MB (`DATA_UPLOAD_MAX_MEMORY_SIZE`)
 and the reference nginx configs allow 110M on every route. The five `TRUEPPM_WS_*` WebSocket Origin, frame-size and frame-rate settings
-`IMPORT_MAX_RESOURCES_CREATED`, `MC_WALL_CLOCK_BUDGET_SECONDS`, `TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS` and the two `TRUEPPM_THROTTLE_SCHEDULE_WHATIF_*_RATE` throttles also ship in 0.5. The `TRUEPPM_` prefix on the MS Project, MPXJ, Jira, CSV/Excel, seed-import and bulk-batch limits also ships in 0.5; on 0.4 they are read under the bare names (`MSPROJECT_MAX_ROWS`, `CSV_IMPORT_MAX_ROWS`, `MPXJ_MAX_OUTPUT_MB`, `MPXJ_MAX_HEAP_MB`, `JIRA_IMPORT_MAX_UPLOAD_MB`, `JIRA_IMPORT_MAX_ROWS`, `SEED_IMPORT_MAX_CONCURRENT_JOBS`, `IMPORT_BULK_BATCH_SIZE`, and so on), which 0.5 keeps as deprecated fallbacks. `MSPROJECT_MAX_UPLOAD_MB`, `SEED_MAX_UPLOAD_MB` and `IMPORT_MAX_RESOURCES_CREATED` keep their bare names for now; see [naming and precedence](/administration/configuration/#environment-variable-naming-and-precedence). Every other limit on this page is in 0.4.
+`IMPORT_MAX_RESOURCES_CREATED`, `TRUEPPM_IMPORT_MAX_SKILLS_CREATED`, `MC_WALL_CLOCK_BUDGET_SECONDS`, `TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS` and the two `TRUEPPM_THROTTLE_SCHEDULE_WHATIF_*_RATE` throttles also ship in 0.5. The `TRUEPPM_` prefix on the MS Project, MPXJ, Jira, CSV/Excel, seed-import and bulk-batch limits also ships in 0.5; on 0.4 they are read under the bare names (`MSPROJECT_MAX_ROWS`, `CSV_IMPORT_MAX_ROWS`, `MPXJ_MAX_OUTPUT_MB`, `MPXJ_MAX_HEAP_MB`, `JIRA_IMPORT_MAX_UPLOAD_MB`, `JIRA_IMPORT_MAX_ROWS`, `SEED_IMPORT_MAX_CONCURRENT_JOBS`, `IMPORT_BULK_BATCH_SIZE`, and so on), which 0.5 keeps as deprecated fallbacks. `MSPROJECT_MAX_UPLOAD_MB`, `SEED_MAX_UPLOAD_MB` and `IMPORT_MAX_RESOURCES_CREATED` keep their bare names for now; see [naming and precedence](/administration/configuration/#environment-variable-naming-and-precedence). Every other limit on this page is in 0.4.
 :::
 
 ## Rate limiting and access
@@ -278,6 +278,7 @@ CSV/Excel and MS Project imports, not Jira; from 0.5 it will also apply to
 |----------|---------|------|----------------|
 | `TRUEPPM_IMPORT_BULK_BATCH_SIZE` | `500` | rows | `batch_size` for the shared importer's `bulk_create()` calls |
 | `IMPORT_MAX_RESOURCES_CREATED` | `200` | resources | New workspace resources one import may create for people who match nobody on the project's roster or members; the rest get a warning and no row |
+| `TRUEPPM_IMPORT_MAX_SKILLS_CREATED` | `200` | skills | New workspace skills one [JSON seed](#seed-import-limit) import may create from resource `skills` and task `skill_requirements`; the rest get a warning and the link is skipped |
 
 Without a `batch_size`, Django would emit one giant multi-row `INSERT` that pins
 the whole task/dependency set in a single statement (and can exceed PostgreSQL's
@@ -426,7 +427,7 @@ not be created and their task assignments will be skipped. The finished job's
 `resources_refused_names` and `warnings`. The `import_seed` management command
 will print the cap warning. Loading a bundled sample will not be capped.
 
-The same import will also create at most `IMPORT_MAX_SKILLS_CREATED` (default 200)
+From 0.5, the same import will also create at most `TRUEPPM_IMPORT_MAX_SKILLS_CREATED` (default 200)
 new workspace skills, from a resource's `skills` and a task's `skill_requirements`.
 A skill that already exists is reused and does not count. Past the cap the link to
 the refused skill is skipped, one warning names the setting and up to three of the

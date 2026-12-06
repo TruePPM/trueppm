@@ -170,3 +170,32 @@ def test_every_committed_fixture_passes_check(fixture_path: Path, tmp_path: Path
 
     path = _write_seed(tmp_path, without_sample_only_sections(raw))
     call_command("import_seed", path, "--check", stdout=StringIO())
+
+
+def _capped_seed() -> dict[str, Any]:
+    seed = _seed()
+    seed["schema_version"] = "2.0"
+    seed["resources"] += [{"slug": f"extra-{i}", "name": f"Extra {i}"} for i in range(3)]
+    seed["resources"][0]["skills"] = [{"name": f"Skill {i}"} for i in range(3)]
+    return seed
+
+
+def _import_capped(tmp_path: Path, settings: Any, *, resources: int, skills: int) -> str:
+    settings.IMPORT_MAX_RESOURCES_CREATED = resources
+    settings.IMPORT_MAX_SKILLS_CREATED = skills
+    User.objects.create_superuser(username="root", password="pw")
+    err = StringIO()
+    call_command("import_seed", _write_seed(tmp_path, _capped_seed()), "--create-users", stderr=err)
+    return err.getvalue()
+
+
+def test_skills_only_cap_is_printed(tmp_path: Path, settings: Any) -> None:
+    err = _import_capped(tmp_path, settings, resources=200, skills=1)
+    assert "IMPORT_MAX_SKILLS_CREATED=1" in err
+    assert "IMPORT_MAX_RESOURCES_CREATED" not in err
+
+
+def test_both_caps_are_printed(tmp_path: Path, settings: Any) -> None:
+    err = _import_capped(tmp_path, settings, resources=1, skills=1)
+    assert "IMPORT_MAX_SKILLS_CREATED=1" in err
+    assert "IMPORT_MAX_RESOURCES_CREATED=1" in err

@@ -1631,6 +1631,11 @@ IMPORT_BULK_BATCH_SIZE: int = env_with_legacy(
 # an unbounded write to shared state. Values past the cap get a warning and no row.
 IMPORT_MAX_RESOURCES_CREATED: int = env.int("IMPORT_MAX_RESOURCES_CREATED", default=200)
 
+# Cap on new workspace Skill rows one seed import may create (#5168), the same
+# shared-library reasoning as the resources cap above. Read under the TRUEPPM_ prefix
+# (new setting); the Django setting keeps the short name the import code reads.
+IMPORT_MAX_SKILLS_CREATED: int = env.int("TRUEPPM_IMPORT_MAX_SKILLS_CREATED", default=200)
+
 # Hard cap on the XML MPXJ streams to stdout when converting a .mpp (#1722). A
 # decompression-bomb .mpp within the 50 MB upload cap can expand to multi-GB XML;
 # buffering it unbounded (the old capture_output=True) OOMs the worker. We stream

@@ -7543,6 +7543,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             return False
         # DRF types ``context`` as a read-only Mapping, but it is the shared root dict.
         context = cast("dict[str, Any]", self.context)
+        # Per-request cache: the serializer context must never be shared across writes.
         cache: dict[Any, set[Any]] = context.setdefault("_deletable_untouched_seed_ids", {})
         ids = cache.get(obj.project_id)
         if ids is None:

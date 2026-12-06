@@ -1273,7 +1273,7 @@ class _SeedImporter:
         """Return the catalog ``Skill`` for ``name``, creating it within the per-import cap.
 
         ``Skill`` is workspace-global like ``Resource``, so a generic import creates
-        at most ``IMPORT_MAX_SKILLS_CREATED`` new rows (#5168). An existing row is
+        at most ``TRUEPPM_IMPORT_MAX_SKILLS_CREATED`` new rows (#5168). An existing row is
         always reused and costs nothing. Past the cap this returns ``None`` and the
         caller skips the link; one summary warning is added by
         :meth:`_warn_refused_skills`. The server-curated sample path is not capped.
@@ -1283,7 +1283,7 @@ class _SeedImporter:
         if existing is not None:
             return existing
         if not self.is_sample:
-            cap = max(0, int(getattr(settings, "IMPORT_MAX_SKILLS_CREATED", 200)))
+            cap = max(0, int(settings.IMPORT_MAX_SKILLS_CREATED))
             if self.report["skills_created"] >= cap:
                 refused = self.report["skills_refused_names"]
                 if name not in refused:
@@ -1300,12 +1300,12 @@ class _SeedImporter:
         refused = self.report["skills_refused_names"]
         if not refused:
             return
-        cap = max(0, int(getattr(settings, "IMPORT_MAX_SKILLS_CREATED", 200)))
+        cap = max(0, int(settings.IMPORT_MAX_SKILLS_CREATED))
         shown = ", ".join(f"'{n}'" for n in refused[:3])
         more = f" and {len(refused) - 3} more" if len(refused) > 3 else ""
         self.report["warnings"].append(
             f"{len(refused)} skills were not created: the per-import cap of {cap} "
-            f"(IMPORT_MAX_SKILLS_CREATED={cap}) was reached ({shown}{more}); "
+            f"(TRUEPPM_IMPORT_MAX_SKILLS_CREATED={cap}) was reached ({shown}{more}); "
             "their skill links were skipped"
         )
 

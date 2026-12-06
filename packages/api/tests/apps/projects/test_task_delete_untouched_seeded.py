@@ -345,3 +345,27 @@ def test_deletable_flag_adds_a_constant_number_of_queries(project: Project, owne
     with CaptureQueriesContext(connection) as large:
         client.get(f"/api/v1/tasks/?project={project.pk}&page_size=200")
     assert len(large) == len(small)
+
+
+@pytest.mark.django_db
+def test_deletable_flag_is_not_stale_across_a_write(project: Project, owner: Any) -> None:
+    """The per-request context cache must not outlive a write: a PATCH response and a
+    list fetched afterwards each reflect the new state (new request, new context)."""
+    summary, leaf = _seed_rows(project, 2)
+    for task, path in ((summary, "1"), (leaf, "1.1")):
+        Task.objects.filter(pk=task.pk).update(wbs_path=path)
+    client = _client_as(owner)
+
+    before = _flags(client, project)
+    assert before[str(leaf.pk)] == (True, True)
+    assert before[str(summary.pk)] == (True, True)
+
+    resp = client.patch(f"/api/v1/tasks/{leaf.pk}/", {"name": "Edited by a person"}, format="json")
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["is_deletable_untouched_seed"] is False
+    assert resp.json()["is_untouched_seed"] is False
+
+    # The edited leaf now holds its parent: the next list must say so.
+    after = _flags(client, project)
+    assert after[str(leaf.pk)] == (False, False)
+    assert after[str(summary.pk)] == (True, False)
