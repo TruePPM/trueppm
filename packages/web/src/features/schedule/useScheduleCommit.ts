@@ -8,6 +8,7 @@ import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
 import { isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
 import { isDemoReadOnlySync } from '@/hooks/useDemoMode';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { resizeCountStart } from '@/hooks/useScheduleTasks';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, dragDropStartIso, leftToDate } from './engine';
 import { CHART_HEADER_HEIGHT, ROW_HEIGHT } from './scheduleConstants';
@@ -497,26 +498,29 @@ export function useScheduleCommit({
       // resize preview via `resizeMoveFinishIso` (#4237) so the two can never
       // disagree about what a given pixel means.
       const newFinish = resizeMoveFinishIso(right, scales);
+      // The server counts from `early_start`, the remaining-work start, which is
+      // later than the bar's span start on a task with actuals (#4896).
+      const countStart = resizeCountStart(task);
       // No-op / invalid guards compare the finish DATE — NOT a calendar-day vs
       // working-day duration, which falsely fired when the bar spanned a weekend
       // or holiday (#951): a no-op grab read the calendar span (e.g. 4) against
       // the stored working-day duration (e.g. 2) and proposed a phantom resize.
-      if (newFinish < task.start) return;
+      // A finish before the count start is one the server refuses.
+      if (newFinish < countStart) return;
       if (newFinish === task.finish) return;
       // The PATCH carries `planned_finish` (the handle date), and the server
       // derives the stored `duration` from it as the working days in
-      // [start, planned_finish] on the project's COMPOSED calendar
+      // [early_start, planned_finish] on the project's COMPOSED calendar
       // (`project_working_day_duration`, #4170). This count is the same rule on
-      // the same calendar, so the popover label, the live resize preview
-      // (`useDragCpm`) and the committed duration agree for a not-started task
-      // — including across a holiday (an in-progress task's anchor still
-      // differs, see issue 4896), where a mask-only count would have added a day the server
-      // then laid past the handle.
+      // the same calendar from the same start, so the popover label, the live
+      // resize preview (`useDragCpm`) and the committed duration agree —
+      // including across a holiday, where a mask-only count would have added a
+      // day the server then laid past the handle.
       const isWorkingDay = resolveWorkingDayPredicate(
         calendarRef.current,
         workingDaysMaskRef.current,
       );
-      const newDuration = countWorkingDaysInclusive(task.start, newFinish, isWorkingDay);
+      const newDuration = countWorkingDaysInclusive(countStart, newFinish, isWorkingDay);
       // #2561: the finish DATE moved but the WORKING-day span did not, because the
       // user dropped the handle on a non-working day (a weekend or a holiday).
       // `planned_finish` resolves to the same duration server-side, so the PATCH
@@ -532,7 +536,7 @@ export function useScheduleCommit({
       // Compare two counts taken with the SAME predicate, not the stored
       // duration, so a stale or differently-derived stored value cannot make an
       // unchanged span read as a change.
-      if (newDuration === countWorkingDaysInclusive(task.start, task.finish, isWorkingDay)) {
+      if (newDuration === countWorkingDaysInclusive(countStart, task.finish, isWorkingDay)) {
         setScheduleActionToast({
           message: `${formatDayLabel(newFinish)} isn't a working day — this task still finishes ${formatDayLabel(task.finish)}.`,
         });
@@ -544,7 +548,7 @@ export function useScheduleCommit({
       // Draw (and send) the finish where the derived duration actually ends: a
       // handle dropped ON a non-working day snaps back to the working day before
       // it, which is where the server's count and the live preview put it too.
-      const landedFinish = lastWorkingDayOnOrBefore(newFinish, task.start, isWorkingDay);
+      const landedFinish = lastWorkingDayOnOrBefore(newFinish, countStart, isWorkingDay);
       engine.updateTask(id, {
         finish: landedFinish,
         duration: newDuration,

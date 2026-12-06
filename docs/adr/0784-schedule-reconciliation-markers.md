@@ -357,9 +357,11 @@ snaps **forward**, as the server snaps a `planned_start`, and the bar, popover
 and optimistic finish step the duration over working days from there (drag,
 keyboard and snap-to-floor alike).
 
-This agreement holds for a **not-started** task. An in-progress task's resize is
-still anchored differently: the client counts from the bar's span start, the
-server from `early_start` (the remaining-work window) — #4896.
+The agreement covers an **in-progress** task too. A written `planned_finish`
+counts from the task's remaining-work start (`early_start`, ADR-0752), not from
+the bar's span start, so the elapsed working days are not counted again; the
+client's preview and popover anchor their count on the same date (#4896, decided
+2026-12-06). For a not-started task the two starts are the same day.
 
 **Freshness, and the residual.** The calendar rides on the project detail
 (60 s `staleTime`). The writes this client makes that can change it refetch it:

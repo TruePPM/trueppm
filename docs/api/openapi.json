@@ -86276,6 +86276,11 @@
                         "description": "First working day on or after ``start_date`` — the effective schedule\nfloor (#884).\n\nThe CPM engine floors every task's ``early_start`` here, so the web\nclient uses this (not the literal ``start_date``) for its pre-emptive\nbefore-start prompt and its \"snap to project start\" target. Equal to\n``start_date`` when the start is already a working day.",
                         "readOnly": true
                     },
+                    "data_date": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
                     "recalculated_at": {
                         "type": "string",
                         "format": "date-time",
@@ -86341,6 +86346,7 @@
                     "can_author",
                     "can_subscribe_live",
                     "can_undo_batch_operations",
+                    "data_date",
                     "default_member_role_label",
                     "draft_started_at",
                     "effective_allow_guests",

@@ -343,9 +343,11 @@ def project_working_day_duration(
     on a non-working day, the last working day before it).
 
     The web's resize preview and commit popover count with the same rule
-    (``countWorkingDaysInclusive``), so for a **not-started** task all three agree. An
-    in-progress task does not yet: the client anchors the count on the bar's span
-    start, the server on ``early_start`` (the remaining-work window) — #4896.
+    (``countWorkingDaysInclusive``) from the same start: ``early_start``, the
+    remaining-work start (ADR-0752), which the web carries as ``remainingStart`` and
+    reads through ``resizeCountStart``. So all three agree for an in-progress task
+    too — its written finish counts only the working days still ahead, not the ones
+    already spent between the bar's span start and ``early_start`` (#4896).
 
     ``calendar`` lets a caller that writes many rows of one project pass an
     already-composed scheduler ``Calendar`` (the serializer memoizes one per request)

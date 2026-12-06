@@ -314,3 +314,57 @@ def test_derived_duration_round_trips_through_cpm(
     _run_schedule(str(project.pk), tracker=None)
     task.refresh_from_db()
     assert task.early_finish == date(2026, 4, 10)
+
+
+@pytest.mark.django_db
+def test_in_progress_planned_finish_counts_from_the_remaining_work_start(
+    client: APIClient, project: Project, membership: ProjectMembership
+) -> None:
+    """#4896: a written finish on a task with actuals counts from ``early_start``.
+
+    Since ADR-0752 ``early_start`` is the REMAINING-work start, later than the span
+    start (``scheduled_start``) on an in-progress task. The web's
+    ``resizeCountStart`` returns the same date, and its vitest twin
+    (``useScheduleTasks.test.ts``) pins the same fixture to the same count.
+    """
+    task = Task.objects.create(
+        project=project,
+        name="In progress",
+        duration=10,
+        percent_complete=40,
+        actual_start=date(2026, 4, 1),  # Wed — the span start
+        scheduled_start=date(2026, 4, 1),
+        early_start=date(2026, 4, 9),  # Thu — the remaining-work start
+    )
+    with patch(_BROADCAST), patch(_RECALC):
+        r = client.patch(
+            f"/api/v1/tasks/{task.pk}/", {"planned_finish": "2026-04-14"}, format="json"
+        )
+    assert r.status_code == 200, r.content
+    task.refresh_from_db()
+    # Thu 9, Fri 10, Mon 13, Tue 14 = 4 working days — not the 10 counted from the
+    # span start (Wed 1 .. Tue 14).
+    assert task.duration == 4
+
+
+@pytest.mark.django_db
+def test_in_progress_planned_finish_before_the_remaining_start_is_refused(
+    client: APIClient, project: Project, membership: ProjectMembership
+) -> None:
+    """The web's resize guard drops a finish before ``resizeCountStart``; the server
+    refuses the same finish, so the two agree about what is not a resize (#4896)."""
+    task = Task.objects.create(
+        project=project,
+        name="In progress",
+        duration=10,
+        percent_complete=40,
+        actual_start=date(2026, 4, 1),
+        scheduled_start=date(2026, 4, 1),
+        early_start=date(2026, 4, 9),
+    )
+    with patch(_BROADCAST), patch(_RECALC):
+        r = client.patch(
+            f"/api/v1/tasks/{task.pk}/", {"planned_finish": "2026-04-08"}, format="json"
+        )
+    assert r.status_code == 400
+    assert "planned_finish" in r.data

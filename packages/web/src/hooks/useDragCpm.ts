@@ -39,6 +39,7 @@ import {
 } from '@/features/schedule/pinnedByActuals';
 import { milestoneDeltaAnnouncement } from '@/features/schedule/milestoneDeltaAnnouncement';
 import { MON_FRI_MASK, resizeMoveFinishIso } from '@/features/schedule/useScheduleCommit';
+import { resizeCountStart } from '@/hooks/useScheduleTasks';
 import {
   countWorkingDaysInclusive,
   resolveWorkingDayPredicate,
@@ -367,16 +368,20 @@ export function useDragCpm({
       if (!resized?.start) return;
 
       const newFinish = resizeMoveFinishIso(ev.right, scaleData);
+      // The server counts from the remaining-work start, which is later than the
+      // span start on a task with actuals (#4896).
+      const countStart = resizeCountStart(resized);
       // Mirrors the commit path's invalid-drop guard: a finish before the
-      // task's own start is not a duration this gesture can preview.
-      if (newFinish < resized.start) return;
+      // count start is not a duration this gesture can preview.
+      if (newFinish < countStart) return;
 
-      // The same count, on the same calendar, as the commit's
-      // `planned_finish` → `duration` derivation (#4170): with a holiday in the
-      // extended span, a mask-only count would add a day the worker then lays
-      // past the handle, previewing a finish the user did not point at.
+      // The same count, on the same calendar, from the same start, as the
+      // commit's `planned_finish` → `duration` derivation (#4170, #4896): with a
+      // holiday in the extended span, a mask-only count would add a day the
+      // worker then lays past the handle, previewing a finish the user did not
+      // point at.
       const newDurationDays = countWorkingDaysInclusive(
-        resized.start,
+        countStart,
         newFinish,
         resolveWorkingDayPredicate(calendarRef.current, workingDaysMaskRef.current),
       );

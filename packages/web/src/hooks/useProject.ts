@@ -50,6 +50,15 @@ export interface ApiProjectDetail {
    * back to today).
    */
   status_date: string | null;
+  /**
+   * The data date the next CPM pass uses, resolved by the server (#5212):
+   * {@link status_date}, else today in the PROJECT's time zone. The Schedule's
+   * drag/keyboard preview floors at this instead of computing a browser-UTC today,
+   * which disagreed with the server for the hours around local midnight.
+   * Read-only, detail responses only; optional because cached responses that
+   * predate the field omit it.
+   */
+  data_date?: string;
   calendar: string | null;
   /**
    * Read-only server-resolved calendar (ADR-0441, issue #1987): project override

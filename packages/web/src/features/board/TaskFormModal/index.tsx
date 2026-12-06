@@ -213,6 +213,13 @@ interface FormState {
   predecessors: PredecessorWorkingRow[];
 }
 
+/**
+ * Why a sprint-locked backlog item's start cannot be set here (#4938, #2984).
+ * Names the two ways out the server accepts, instead of surfacing its raw 400.
+ */
+const SPRINT_DATE_LOCK_EXPLANATION =
+  'Sprint planning sets the dates for this backlog item. Change its status from Backlog, or take it off the sprint, to set a start.';
+
 function initialState(task: Task | null, defaultStatus: TaskStatus): FormState {
   if (task === null) {
     return {
@@ -734,6 +741,15 @@ export function TaskFormModal({
   // unsettled; it resolves exactly as the schedule row does, as not editable.
   // Create mode has no task to ask about, so only a Viewer is locked out.
   const roleUnsettled = roleLoading === true || roleError === true;
+  // #4938: the server refuses dating an undated BACKLOG item in a PLANNED or
+  // ACTIVE sprint (#2984) and says so in `dates_locked_by_sprint`. Gate on that
+  // verdict rather than re-deriving it — but only while the form still describes
+  // the locked state: changing the status off Backlog, or the sprint, in this same
+  // save is exactly what lifts the lock, so the input reopens as soon as they do.
+  const datesLockedBySprint =
+    task?.datesLockedBySprint === true &&
+    form.status === 'BACKLOG' &&
+    form.sprintId === (task.sprintId ?? null);
   const isReadOnly =
     mode === 'edit'
       ? !canEditTaskRow(task?.canEdit, role, roleUnsettled)
@@ -1348,11 +1364,17 @@ export function TaskFormModal({
                 <input
                   id="task-start"
                   type="date"
-                  disabled={isReadOnly}
+                  disabled={isReadOnly || datesLockedBySprint}
+                  aria-describedby={datesLockedBySprint ? 'task-start-sprint-lock' : undefined}
                   value={form.plannedStart}
                   onChange={(e) => setForm({ ...form, plannedStart: e.target.value })}
                   className="w-full h-9 px-3 text-sm text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
                 />
+                {datesLockedBySprint && (
+                  <p id="task-start-sprint-lock" className="mt-1 text-xs text-neutral-text-secondary">
+                    {SPRINT_DATE_LOCK_EXPLANATION}
+                  </p>
+                )}
               </div>
               {showDuration && (
                 <div>

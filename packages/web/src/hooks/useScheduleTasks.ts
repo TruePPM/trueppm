@@ -419,6 +419,26 @@ export function resolveMilestoneAtDayEnd(opts: {
   return !(plannedStart && spanStart && plannedStart > spanStart);
 }
 
+/**
+ * The date a resize counts the new duration from (#4896).
+ *
+ * The server derives `duration` from a written `planned_finish` as the working
+ * days in `[early_start, planned_finish]`, and `early_start` is the
+ * remaining-work start (ADR-0752). For a task with actuals (a recorded
+ * `actual_start` or progress above zero) that is later than the span start the
+ * bar paints from, so counting from `task.start` would add the elapsed working
+ * days back and the committed bar would land short of the preview. Every other
+ * task counts from its span start, which equals `early_start` once CPM has run.
+ */
+export function resizeCountStart(
+  task: Pick<Task, 'start' | 'remainingStart' | 'actualStart' | 'progress'>,
+): string {
+  const hasActuals = Boolean(task.actualStart) || task.progress > 0;
+  const remaining = task.remainingStart;
+  if (hasActuals && remaining && remaining > task.start) return remaining;
+  return task.start;
+}
+
 export function mapTask(t: ApiTask): Task {
   const { start, finish } = deriveBarGeometry({
     plannedStart: t.planned_start,
@@ -469,6 +489,7 @@ export function mapTask(t: ApiTask): Task {
     agentRefusalReason: t.agent_refusal_reason,
     onBehalfOf: t.on_behalf_of,
     datesLockedBySprint: t.dates_locked_by_sprint,
+    remainingStart: t.early_start ?? undefined,
     actualStart: t.actual_start ?? undefined,
     actualFinish: t.actual_finish ?? undefined,
     scheduleVarianceDays: t.schedule_variance_days,
@@ -669,6 +690,7 @@ export function applyTaskDatesDelta(existing: Task, delta: TaskDatesDelta): Task
     freeFloat: delta.free_float,
     lateFinish: delta.late_finish ?? undefined,
     plannedStart: delta.planned_start,
+    remainingStart: delta.early_start ?? undefined,
     // The server's working-time baseline variance is only still true while the
     // finish it was measured from is unchanged. The delta does not carry a new
     // one, so a moved finish drops it and the chip falls back to the shown-day

@@ -308,6 +308,7 @@ import {
   useUndoStructuralOperation,
 } from '@/hooks/useStructuralUndo';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
+import { previewDataDate } from './previewDataDate';
 
 // ---------------------------------------------------------------------------
 // ScheduleEmptyState — shown when tasks.length === 0 (rule 78)
@@ -2051,11 +2052,10 @@ export function ScheduleView() {
   }, [engine, scheduleScales, visibleTasks, rowHeight, isDemoReadOnly, shellV2]);
 
   // ADR-0132's data date (#2813): the floor the server applies to every
-  // not-yet-finished task on the next CPM run. Resolved HERE rather than inside
-  // the preview engine — the `?? today` half of the server's
-  // `resolve_cpm_status_date()` — so the engine stays a pure function of its
-  // inputs and its unit tests do not decay against the wall clock.
-  const statusDate = projectDetail?.status_date ?? new Date().toISOString().slice(0, 10);
+  // not-yet-finished task on the next CPM run. Read from the server's resolved
+  // `data_date` (#5212) rather than computed here, so the preview's `?? today`
+  // is the project's local today, not the browser's UTC one.
+  const statusDate = previewDataDate(projectDetail);
 
   // Drag CPM preview — wires engine events + Web Worker (issue #19). Uses the
   // full dependency graph (`allLinks`), NOT the paint-filtered `links`: the live

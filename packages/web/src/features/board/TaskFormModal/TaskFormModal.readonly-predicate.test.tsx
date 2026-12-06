@@ -190,3 +190,27 @@ describe('TaskFormModal — read-only resolves the server verdict (edit mode)', 
     expect(!nameField().hasAttribute('disabled')).toBe(canEditTaskRow(canEdit, role, false));
   });
 });
+
+describe('TaskFormModal — Planned start gates on dates_locked_by_sprint (#4938)', () => {
+  const startField = () => screen.getByLabelText('Planned start');
+  const LOCK_COPY = /Sprint planning sets the dates for this backlog item/i;
+
+  it('disables the start and says why when the server locks the dates', () => {
+    roleState.role = ROLE_ADMIN;
+    renderModal(
+      editTask({ status: 'BACKLOG', sprintId: 's1', datesLockedBySprint: true, canEdit: true }),
+    );
+    expect(startField()).toBeDisabled();
+    expect(screen.getByText(LOCK_COPY)).toBeInTheDocument();
+    expect(startField()).toHaveAttribute('aria-describedby', 'task-start-sprint-lock');
+  });
+
+  it('leaves the start editable when the server does not lock it', () => {
+    roleState.role = ROLE_ADMIN;
+    renderModal(
+      editTask({ status: 'BACKLOG', sprintId: 's1', datesLockedBySprint: false, canEdit: true }),
+    );
+    expect(startField()).toBeEnabled();
+    expect(screen.queryByText(LOCK_COPY)).toBeNull();
+  });
+});

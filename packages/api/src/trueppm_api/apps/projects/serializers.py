@@ -6071,11 +6071,14 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         if planned_finish is not None and not is_milestone:
             from trueppm_api.apps.projects.services import project_working_day_duration
 
-            # Anchor the duration on the CPM ``early_start`` — what ``duration``
-            # combines with to produce ``early_finish``. For a not-started task this
-            # is also where the bar paints from (the web ``task.start``); for an
-            # in-progress one the web paints from the span start instead, so the two
-            # anchors differ (#4896). ``early_start >= planned_start`` always holds, so a
+            # Anchor the duration on the CPM ``early_start`` — the REMAINING-work
+            # start since ADR-0752, and what ``duration`` combines with to produce
+            # ``early_finish``. For a not-started task it equals the span start the
+            # bar paints from; for an in-progress one it is later than the span
+            # start, and a written finish counts only the working days still ahead
+            # (#4896). The web's resize preview and commit popover count from the
+            # same date (``resizeCountStart``), not from the bar's left edge.
+            # ``early_start >= planned_start`` always holds, so a
             # task scheduled purely by CPM (null ``planned_start``) still resolves.
             # A planned_start sent in the same request (combined move) takes
             # precedence; the committed planned_start is the last fallback.
@@ -13557,6 +13560,7 @@ class ProjectDetailSerializer(ProjectSerializer):
 
     unresolved_assignee_count = serializers.SerializerMethodField()
     start_floor = serializers.SerializerMethodField()
+    data_date = serializers.SerializerMethodField()
     # Read-only: ``recalculated_at`` is stamped by the CPM recalc task and
     # ``is_sample`` by the seed importer — never client-writable. The web shows a
     # "recalculating" badge while a freshly-imported sample's first CPM pass is
@@ -13589,6 +13593,7 @@ class ProjectDetailSerializer(ProjectSerializer):
             *ProjectSerializer.Meta.fields,
             "unresolved_assignee_count",
             "start_floor",
+            "data_date",
             "recalculated_at",
             "schedule_failed_at",
             "is_sample",
@@ -13597,6 +13602,23 @@ class ProjectDetailSerializer(ProjectSerializer):
             "retired_key_count",
             "scheduling_calendar",
         ]
+
+    @extend_schema_field(serializers.DateField())
+    def get_data_date(self, obj: Project) -> str:
+        """The data date the next CPM pass will use (#5212): ``status_date``, else today
+        in the project's own time zone.
+
+        The Schedule's drag and keyboard preview floors not-started work at this date.
+        Computing the ``?? today`` half on the client used the browser's UTC date, which
+        disagrees with the server's project-local today for the hours between local
+        evening and UTC midnight (or local morning, east of UTC), so the preview floored
+        a task a day off and the bar snapped on commit. Serving the resolved value keeps
+        one rule. Detail-only; ``project_today`` caches the resolved zone on the
+        instance, so this costs at most the one workspace read it already needs.
+        """
+        from trueppm_api.apps.scheduling.services import resolve_cpm_status_date
+
+        return resolve_cpm_status_date(obj).isoformat()
 
     @extend_schema_field(SchedulingCalendarSerializer)
     def get_scheduling_calendar(self, obj: Project) -> dict[str, Any]:

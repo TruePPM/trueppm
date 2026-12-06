@@ -1276,3 +1276,37 @@ describe('UnscheduledGutter — offline guard on bulk schedule (#2987, rule 29)'
     expect(onScheduleMany).toHaveBeenCalledWith(['a']);
   });
 });
+
+describe('UnscheduledGutter — sprint rows follow dates_locked_by_sprint (#4938)', () => {
+  it('keeps a row the server locks in the read-only sprint group', () => {
+    renderGutter(
+      [makeTask({ id: 'sb', name: 'Locked idea', status: 'BACKLOG', sprintId: 's2', datesLockedBySprint: true })],
+      [makeSprint({ id: 's2', name: 'Build Sprint 2', state: 'ACTIVE' })],
+    );
+    const group = screen.getByRole('group', { name: /Targeted for Build Sprint 2, active, read-only/i });
+    expect(within(group).getByText('Locked idea')).toBeInTheDocument();
+  });
+
+  it('moves a sprint row the server does not lock into the datable sections', () => {
+    renderGutter(
+      [makeTask({ id: 'sb', name: 'Datable idea', status: 'BACKLOG', sprintId: 's2', datesLockedBySprint: false })],
+      [makeSprint({ id: 's2', name: 'Build Sprint 2', state: 'ACTIVE' })],
+    );
+    expect(screen.queryByRole('group', { name: /Targeted for Build Sprint 2/i })).toBeNull();
+    const backlog = screen.getByRole('group', { name: /^Backlog,/i });
+    expect(within(backlog).getByText('Datable idea')).toBeInTheDocument();
+  });
+
+  it.each(['COMPLETED', 'CANCELLED'] as const)(
+    'keeps a %s sprint read-only even though the server field does not lock it',
+    (state) => {
+      renderGutter(
+        [makeTask({ id: 'sb', name: 'Closed idea', status: 'BACKLOG', sprintId: 's1', datesLockedBySprint: false })],
+        [makeSprint({ id: 's1', name: 'Build Sprint 1', state })],
+      );
+      const group = screen.getByRole('group', { name: /Targeted for Build Sprint 1, .*read-only/i });
+      expect(within(group).getByText('Closed idea')).toBeInTheDocument();
+      expect(within(group).getByText('sprint closed — not scheduled')).toBeInTheDocument();
+    },
+  );
+});
