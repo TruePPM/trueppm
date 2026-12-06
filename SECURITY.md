@@ -193,7 +193,7 @@ is not a certification.
   (Dependencies data), and `readiness`, whose `baselined` and `ready` values say
   whether the task is in the active baseline and whether it has a predecessor
   (Baselines and Dependencies data), to an agent without those areas. Neither names
-  a baseline date, a link or a lag. Withholding them is tracked in a follow-up issue.
+  a baseline date, a link or a lag. Withholding them is tracked in #5276.
 
 ### Out of scope
 

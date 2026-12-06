@@ -178,7 +178,7 @@ Two gaps remain:
   Dependencies data. `readiness` reads `baselined` when the task is in the active
   baseline and `ready` when it has a predecessor, so it discloses Baselines and
   Dependencies data. Neither names a baseline date, a link or a lag. Withholding them
-  is tracked in a follow-up issue.
+  is tracked in #5276.
 
 A person is never affected. The aggregated project changelog, which includes
 dependency history, is not on the agent read surface at all. The resource list
