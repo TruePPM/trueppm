@@ -416,7 +416,7 @@ def _mc_distribution(
     with ``np.unique`` (which returns them sorted) and each is converted to a date
     once. The list then repeats one ``date`` object per run of that day instead of
     boxing a new one and sorting ``runs`` of them in Python, which cost about 1.5
-    microseconds and ~145 bytes a run.
+    microseconds and ~145 bytes a run and could not be interrupted by a deadline.
     The mapping from offset to date is non-decreasing, so the result is exactly the
     sorted per-run conversion.
     """
@@ -447,10 +447,10 @@ def _check_deadline(deadline: float | None) -> None:
 
     The simulation is vectorized, so it cannot stop mid-array: it checks at phase
     boundaries (before and after sampling, before each forward-pass chunk, before the
-    tornado). With a deadline the pass runs in about ``_MC_DEADLINE_MIN_CHUNKS``
-    chunks of ``ceil(runs / 8)`` runs each (fewer for small run counts), a project
-    with a milestone or zero-base task on a non-working ``actual_start`` included
-    (#5269).
+    distribution build and before the tornado). With a deadline the pass runs in
+    about ``_MC_DEADLINE_MIN_CHUNKS`` chunks of ``ceil(runs / 8)`` runs each (fewer
+    for small run counts), a project with a milestone or zero-base task on a
+    non-working ``actual_start`` included (#5269).
     A deadline is therefore a bound to within one phase or chunk, not to the
     millisecond. A call already past its deadline raises before it samples anything.
     """
@@ -927,8 +927,9 @@ def monte_carlo(
         deadline:  A :func:`time.monotonic` timestamp after which the run stops
                    with :class:`SimulationTimeExceeded`, or ``None`` (the default)
                    for no time limit. Checked at phase boundaries — before and after
-                   sampling, before each forward-pass chunk and before the sensitivity
-                   tornado — so a run can overshoot it by up to one phase. An
+                   sampling, before each forward-pass chunk, before the distribution
+                   is built and before the sensitivity tornado — so a run can
+                   overshoot it by up to one phase. An
                    embedder on a request path passes ``time.monotonic() + budget``.
                    It does not change any computed value: a run that finishes in
                    time returns exactly what it would have without one.
@@ -1390,7 +1391,9 @@ def monte_carlo(
             else max(completed_finish_floor, milestone_finish_floor)
         )
 
-    # Convert offsets back to dates via the working-day index (reused from above).
+    # Convert offsets back to dates via the working-day index (reused from above). The
+    # pass checks the deadline before each chunk, not after the last one (#5021).
+    _check_deadline(deadline)
     all_dates = _mc_distribution(shown_offsets, wd_index, completed_finish_floor)
     percentiles = _mc_percentiles(
         completion_offsets,

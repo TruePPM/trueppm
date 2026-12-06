@@ -1,9 +1,9 @@
 """``MonteCarloResult.distribution`` is built from distinct finish days (#5021, #5275).
 
 It used to box every run's finish into a ``date`` and sort ``runs`` of them in Python:
-about 1.5 microseconds and ~145 bytes a run. It is now one ``date`` per distinct day,
-repeated by count. These tests pin that the list is exactly the old per-run
-conversion, sorted.
+about 1.5 microseconds and ~145 bytes a run, with no deadline check around it. It is
+now one ``date`` per distinct day, repeated by count. These tests pin that the list is
+exactly the old per-run conversion, sorted, and that the build is deadline-checked.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from trueppm_scheduler import (
     Calendar,
     Dependency,
     Project,
+    SimulationTimeExceeded,
     Task,
     monte_carlo,
 )
@@ -153,3 +154,33 @@ def test_one_conversion_per_distinct_day(monkeypatch: pytest.MonkeyPatch) -> Non
     result = monte_carlo(_fixtures()["chain"], runs=20_000, seed=1)
     # One per distinct day, plus the three percentile readings (P50/P80/P95).
     assert calls[0] <= len(set(result.distribution)) + 3 < 60
+
+
+def test_the_distribution_build_is_deadline_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A deadline passed in the last forward chunk stops before the O(runs) build (#5021).
+
+    The pass checks before each chunk, not after the last, and the build used to run
+    unchecked: 2,000,000 runs of one task overshot a 0.3 s deadline about 3x.
+    """
+    clock = [0.0]
+    monkeypatch.setattr(mc_run.time, "monotonic", lambda: clock[0])
+    real_forward = mc_run._mc_forward_pass
+    calls = [0]
+
+    def _forward(*args: object, **kwargs: object) -> object:
+        calls[0] += 1
+        if calls[0] == mc_run._MC_DEADLINE_MIN_CHUNKS:
+            clock[0] = 100.0  # the last chunk overran
+        return real_forward(*args, **kwargs)  # type: ignore[arg-type]
+
+    def _no_build(*_a: object, **_k: object) -> None:
+        raise AssertionError("built the distribution past the deadline")
+
+    monkeypatch.setattr(mc_run, "_mc_forward_pass", _forward)
+    monkeypatch.setattr(mc_run, "_mc_distribution", _no_build)
+    project = Project(
+        id="p", name="p", start_date=date(2026, 1, 5), tasks=[_pert("A", 10, 5, 10, 30)]
+    )
+    with pytest.raises(SimulationTimeExceeded):
+        monte_carlo(project, runs=8_000, seed=1, deadline=50.0)
+    assert calls[0] == mc_run._MC_DEADLINE_MIN_CHUNKS
