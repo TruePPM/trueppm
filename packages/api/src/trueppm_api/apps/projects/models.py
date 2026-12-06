@@ -8607,7 +8607,9 @@ SCOPE_LEGACY_FULL = "legacy:full"
 SCOPE_MCP_READ = "mcp:read"
 # ``webhooks:manage`` (#2414) is the one narrow *write* scope: it authenticates a
 # personal token on the outbound-webhook routes only (CRUD + test ping, never the
-# delivery log) and on nothing else. It is the least-privilege alternative to
+# delivery log) and on nothing else; on a project or program token it authenticates
+# only on that one project's or program's webhook routes (ADR-1536).
+# It is the least-privilege alternative to
 # handing a CI bot a full-access token just to register a webhook, and it is the
 # only token that may create or update one — a full-access token is still refused
 # there, because a webhook's signing secret outlives the token that minted it (#4461).

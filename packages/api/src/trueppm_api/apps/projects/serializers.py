@@ -13910,8 +13910,11 @@ class ProjectApiTokenCreateSerializer(
         help_text="Capabilities to grant. Defaults to ['api:full'] "
         "(full access). 'mcp:read' is NOT available here — the MCP read "
         "surface accepts only owner-scoped (personal) tokens, so mint one "
-        "from POST /api/v1/me/api-tokens/ instead. 'webhooks:manage' is "
-        "likewise personal-only.",
+        "from POST /api/v1/me/api-tokens/ instead. Send ['webhooks:manage'] "
+        "to mint a token that manages this project's (or program's) outbound "
+        "webhooks only — create, read, update, delete, test ping and replay, "
+        "never the delivery log — under your own live role; it cannot be "
+        "combined with another scope.",
     )
     expires_at = serializers.DateTimeField(
         required=False,
@@ -13946,22 +13949,13 @@ class ProjectApiTokenCreateSerializer(
         # path either. Refusing it up front, naming the endpoint that does work, is
         # the difference between a 400 the caller can act on and a credential that
         # looks minted and fails later with no way to debug it (#2890).
-        if SCOPE_WEBHOOKS_MANAGE in scopes:
-            # Personal-only is a deliberate first slice, not a structural limit: the
-            # webhook routes are all project/program-nested, so a bound variant (an
-            # IsTokenForProject-style check that the URL's project/program is the
-            # token's own) is possible and stays open in #2414. Without that check a
-            # project/program token resolves request.user to its minter and would
-            # reach every project the minter administers (the confused-deputy hole
-            # OwnerScopedApiTokenAuthentication documents), so it is refused here.
-            raise serializers.ValidationError(
-                {
-                    "scopes": (
-                        "'webhooks:manage' is only available on a personal token — mint "
-                        "one from POST /api/v1/me/api-tokens/."
-                    )
-                }
-            )
+        # ``webhooks:manage`` IS accepted here (#2414, ADR-1536). The token resolves
+        # request.user to its minter, so on its own it would reach every project the
+        # minter administers; WebhookManageApiTokenAuthentication closes that by
+        # admitting it only on the webhook routes of the exact project or program it
+        # is bound to (any other URL is a 401 before a permission runs). The
+        # combine-refusal in ``_normalize_token_scopes`` still keeps it the token's
+        # only scope. No expiry is required, matching the personal path.
         if SCOPE_MCP_READ in scopes:
             raise serializers.ValidationError(
                 {
@@ -14051,7 +14045,8 @@ class MyApiTokenCreateSerializer(
         "non-null expires_at. Send ['webhooks:manage'] to mint a narrow token "
         "that can create, read, update, delete and test outbound webhooks (not "
         "their delivery log) and nothing else; it cannot be combined with "
-        "another scope.",
+        "another scope. The same scope is also available on a project or program "
+        "token, bound to that one project or program.",
     )
 
     class Meta:

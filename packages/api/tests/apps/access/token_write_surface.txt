@@ -47,8 +47,9 @@
 # stale since before #4461 touched anything.
 #
 # The two `webhooks/$` list routes came BACK in #2414: POST there is token-writable
-# again, but only for a personal token carrying the narrow `webhooks:manage` scope
-# (`IsNotFullTokenAuthenticated`). A full-access token is still refused on create,
+# again, but only for a token carrying the narrow `webhooks:manage` scope
+# (`IsNotFullTokenAuthenticated`): a personal one, or a project/program one bound to
+# that route's own project or program (ADR-1536). A full-access token is still refused on create,
 # update and partial_update, so the set is "reachable by one narrow scope", not
 # "reachable by any token".
 #

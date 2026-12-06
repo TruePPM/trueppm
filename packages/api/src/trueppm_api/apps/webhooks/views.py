@@ -287,7 +287,17 @@ class WebhookViewSet(
     def get_authenticators(self) -> list[BaseAuthentication]:
         # Prepended so a `webhooks:manage` token is recognized here and nowhere else
         # (#2414); every other bearer falls through to the default stack unchanged.
-        return [WebhookManageApiTokenAuthentication(), *super().get_authenticators()]
+        # The URL kwargs bind a project/program-scoped token to its own project or
+        # program (ADR-1536): this viewset carries `project_pk`, the program one
+        # `program_pk`, and the authenticator 401s any token bound elsewhere.
+        kwargs = getattr(self, "kwargs", None) or {}
+        return [
+            WebhookManageApiTokenAuthentication(
+                bound_project_pk=kwargs.get("project_pk"),
+                bound_program_pk=kwargs.get("program_pk"),
+            ),
+            *super().get_authenticators(),
+        ]
 
     def get_permissions(self) -> list[BasePermission]:
         # `deliveries` exposes the full event payload (task notes, comment

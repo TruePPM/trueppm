@@ -22825,6 +22825,17 @@ class ProjectApiTokenViewSet(IdempotencyMixin, viewsets.ModelViewSet[Any]):
                     .update(revoked_at=timezone.now())
                 ):
                     return Response(status=status.HTTP_204_NO_CONTENT)
+                # A project or program `webhooks:manage` token's webhooks die with it,
+                # exactly as a personal token's do in MyApiTokenViewSet.destroy (#2414):
+                # a webhook it registered, repointed or re-enabled would otherwise keep
+                # delivering every future event to whatever URL it set. Unconditional
+                # (a token that never touched a webhook deactivates zero rows), and in
+                # this transaction so the revocation and the sweep land together.
+                # layering-ok: a webhook this credential set must die with it, in this
+                # transaction; an extension-signal receiver would fail open instead.
+                from trueppm_api.apps.webhooks.models import deactivate_webhooks_set_by_token
+
+                webhooks_deactivated = deactivate_webhooks_set_by_token(token.pk)
                 ApiTokenAuditEntry.objects.create(
                     **{self._scope_field: getattr(token, self._scope_field)},
                     token=token,
@@ -22832,7 +22843,7 @@ class ProjectApiTokenViewSet(IdempotencyMixin, viewsets.ModelViewSet[Any]):
                     actor=request.user if request.user.is_authenticated else None,
                     action=ApiTokenAuditAction.REVOKED.value,
                     source_ip=_client_ip(request),
-                    detail={"name": token.name},
+                    detail={"name": token.name, "webhooks_deactivated": webhooks_deactivated},
                 )
                 # An agent token's revoke also goes in the agent hash chain, in this
                 # transaction, so the chain shows who stopped it (#5109).

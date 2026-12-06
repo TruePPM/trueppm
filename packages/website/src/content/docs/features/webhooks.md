@@ -592,12 +592,8 @@ It cannot do anything else:
   session or a full-access token for that.
 - **It authenticates nowhere outside the webhook routes.** Every other endpoint
   answers `401` to it.
-- **It cannot be combined with another scope**, and it is available on personal
-  tokens only. A project- or program-scoped integration token acts as the person who
-  minted it, and without a check binding it to its own project or program it would
-  reach every project that person administers, so `POST .../api-tokens/` with this
-  scope is a `400`. A project- or program-bound variant is not ruled out; it is not
-  part of this first release.
+- **It cannot be combined with another scope.** It is available on a personal token
+  and, bound to one project or program, on a project or program token (below).
 
 :::caution[Treat this token as access to future event data]
 Refusing the delivery history protects only events that were already sent. The token
@@ -611,8 +607,41 @@ with the same care as the data your projects' events carry.
 A full-access token is still refused on create and update, as above: `webhooks:manage`
 is the one token that may register or repoint a webhook.
 
+#### A token bound to one project or program
+
+A personal `webhooks:manage` token reaches every project and program its owner
+administers. To give a CI job access to **one** project's or program's webhooks, mint the
+scope on that project's or program's own token instead: `POST
+/api/v1/projects/{id}/api-tokens/` (or `/api/v1/programs/{id}/api-tokens/`) with
+`{"name": "ci-webhooks", "scopes": ["webhooks:manage"]}`, from a signed-in session as an
+Admin of that project or program. As with the personal token, there will be no
+settings-page control for minting it, but the token will appear in the project's or
+program's token list labeled **Webhooks only**, and you can revoke it there.
+
+A bound token will:
+
+- authenticate only on the webhook routes of the project or program it was minted for.
+  A project token used on any other project, or on a program, answers `401`, and so does
+  a program token used on one of its member projects' project-level routes. Every route
+  outside the webhooks answers `401` too, including task sync and the MCP surface;
+- act as the Admin who minted it, under that person's **current** role. It is not an
+  organization asset like a full-access sync token: if the minter is demoted below
+  Admin, removed from the project or program, or has their account disabled or deleted,
+  the token's writes are refused exactly as that person's own session would be, and
+  their webhooks stop firing. To hand an integration over, mint a new token under
+  another Admin and revoke the old one;
+- stop being able to create, repoint, or re-enable a webhook when the minter's password
+  is reset, and every webhook the minter registered or edited is deactivated by that
+  reset. Revoking the token itself on a password reset is not part of this release
+  (#5285); revoke it from the settings page;
+- keep every limit of the personal token: no delivery history, no other scope.
+
+A full-access project or program token is still refused on every webhook route.
+
 **Revoking the token deactivates what it configured.** Revoking a `webhooks:manage`
-token (`DELETE /api/v1/me/api-tokens/{id}/`) will deactivate every webhook that token
+token (`DELETE /api/v1/me/api-tokens/{id}/`, or, for a bound token, `DELETE
+/api/v1/projects/{id}/api-tokens/{token_id}/` or the program equivalent, which is
+what the settings page's Revoke button calls) will deactivate every webhook that token
 registered, repointed (`url` or `secret`), or re-enabled, in the same request, with the
 reason shown on the webhook. Webhooks the owner configured from a session, or with a
 different token, stay active. The owner's password reset, off-boarding, or
