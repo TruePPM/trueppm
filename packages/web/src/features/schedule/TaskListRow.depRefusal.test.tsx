@@ -191,7 +191,7 @@ describe('>predecessor token — refused write (#4829)', () => {
     await user.type(input, 'Review >Alpha >Bravo done{Enter}');
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(2));
-    const messages = mocks.toastError.mock.calls.map((c) => c[0]).sort();
+    const messages = mocks.toastError.mock.calls.map((c) => String(c[0])).sort();
     expect(messages).toEqual(['That link already exists as FS.', 'You do not have permission.']);
   });
 
