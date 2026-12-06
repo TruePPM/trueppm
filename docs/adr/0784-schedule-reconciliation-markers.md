@@ -235,8 +235,14 @@ caused them; that is the same follow-up as D5.
 
 > **Status, 2026-12-06:** superseded for #4947. A row that moves again after the
 > panel was dismissed (cascade → cascade or diverged → diverged) restamps its
-> `since` and re-opens the panel, and a `resync_required` refetch that moves
-> dates reopens it with the "Some changes are not listed." line.
+> `since` and re-opens the panel. Two paths record the run statement with the
+> "Some changes are not listed." line when a re-read moves dates nothing
+> itemized: a `resync_required` (or seq-gap) refetch, and any task poll that
+> lands while the socket is not `live` (`snapshotIsTheOnlyNews` in
+> `useScheduleReconciliation.ts`). The second includes the socket-`refused`
+> Viewer, who never gets frames and only polls (every 5 minutes,
+> `REFUSED_POLL_INTERVAL_MS`), so for that role it is the normal path, not a
+> fallback.
 
 ### D7 — The review strip is a sibling of the forecast bar, not part of it
 
