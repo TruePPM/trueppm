@@ -13,8 +13,18 @@ const h = vi.hoisted(() => ({
     error: null as unknown,
     mutate: vi.fn(),
     reset: vi.fn(),
+    data: undefined as { import_request_id: string } | undefined,
+  },
+  outcome: {
+    data: undefined as unknown,
+    gaveUp: false,
   },
 }));
+
+vi.mock('@/hooks/useImportRequests', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/useImportRequests')>();
+  return { ...actual, useImportRequestOutcome: () => ({ ...h.outcome }) };
+});
 
 vi.mock('@/hooks/useMsProjectImportExport', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/useMsProjectImportExport')>();
@@ -26,6 +36,9 @@ beforeEach(() => {
   h.mut.isError = false;
   h.mut.isPending = false;
   h.mut.error = null;
+  h.mut.data = undefined;
+  h.outcome.data = undefined;
+  h.outcome.gaveUp = false;
 });
 
 function setup() {
@@ -175,5 +188,67 @@ describe('ImportModal — rejection advice', () => {
     const recipe = screen.getByText(/TruePPM imports MS Project XML/);
     expect(recipe.className).toContain('bg-neutral-surface-raised');
     expect(recipe.className).not.toContain('semantic-warning');
+  });
+});
+
+describe('ImportModal — import outcome (#4940)', () => {
+  const importRow = (over: Record<string, unknown>) => ({
+    id: 'req-1',
+    filename: 'plan.xml',
+    status: 'dispatched',
+    creates_project: false,
+    requested_at: '2026-12-01T00:00:00Z',
+    initiated_by_username: 'kelly',
+    task_count: null,
+    ...over,
+  });
+
+  beforeEach(() => {
+    h.mut.isSuccess = true;
+    h.mut.data = { import_request_id: 'req-1' };
+  });
+
+  it('says the import started while the worker has not finished', () => {
+    h.outcome.data = importRow({ status: 'dispatched' });
+    setup();
+    expect(screen.getByText(/Import started\. Your tasks will appear/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Import notices' })).not.toBeInTheDocument();
+  });
+
+  it('shows the imported task count and notices on completion', () => {
+    h.outcome.data = importRow({
+      status: 'done',
+      task_count: 12,
+      warnings: ['Baselines were dropped'],
+    });
+    setup();
+    expect(screen.getByText(/Import complete: 12 tasks imported\./)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Import notices' })).toHaveTextContent(
+      'Baselines were dropped',
+    );
+  });
+
+  it('uses the singular for one task and omits the notices region when there are none', () => {
+    h.outcome.data = importRow({ status: 'done', task_count: 1, warnings: [] });
+    setup();
+    expect(screen.getByText(/1 task imported/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Import notices' })).not.toBeInTheDocument();
+  });
+
+  it('reports a failed import as an alert with no notices', () => {
+    h.outcome.data = importRow({ status: 'dead', warnings: ['ignored'] });
+    setup();
+    expect(screen.getByRole('alert')).toHaveTextContent('The import failed. No tasks were added.');
+    expect(screen.queryByRole('region', { name: 'Import notices' })).not.toBeInTheDocument();
+  });
+
+  it('points at Project history once polling gives up with no terminal row', () => {
+    h.outcome.data = null;
+    h.outcome.gaveUp = true;
+    setup();
+    expect(
+      screen.getByText('Import started. Check Project history for the result.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Your tasks will appear/)).not.toBeInTheDocument();
   });
 });

@@ -49,9 +49,13 @@ export function ImportModal({ projectId, onClose }: Props) {
   const importMut = useImportMsProject(projectId);
   // The 202 only queues the file; the worker's outcome (warnings, failure) is
   // read from the provenance list once it finishes (#4940).
-  const outcome = useImportRequestOutcome(projectId, importMut.data?.import_request_id).data ?? null;
+  const outcomeQuery = useImportRequestOutcome(projectId, importMut.data?.import_request_id);
+  const outcome = outcomeQuery.data ?? null;
   const importFailed = outcome?.status === 'dead';
   const importDone = outcome?.status === 'done';
+  // Polling is bounded: past the ceiling with no terminal row, stop claiming the
+  // import is still in progress and point at the durable record instead.
+  const pollGaveUp = !importFailed && !importDone && outcomeQuery.gaveUp;
 
   // The modal stays open while its body swaps phase (picking → uploading →
   // success/error), unmounting whichever control held focus. Passing the phase
@@ -151,6 +155,11 @@ export function ImportModal({ projectId, onClose }: Props) {
                     {outcome?.task_count != null &&
                       `: ${outcome.task_count} ${outcome.task_count === 1 ? 'task' : 'tasks'} imported`}
                     .
+                  </p>
+                ) : pollGaveUp ? (
+                  <p className="text-sm text-neutral-text-primary">
+                    <CheckIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+                    Import started. Check Project history for the result.
                   </p>
                 ) : (
                   <>

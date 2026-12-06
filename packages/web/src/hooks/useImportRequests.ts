@@ -8,7 +8,7 @@
  * durable audit log — durable audit lives on the enterprise overlay.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 
 // ---------------------------------------------------------------------------
@@ -64,6 +64,14 @@ export function useImportRequests(projectId: string | undefined) {
   });
 }
 
+/** Poll cadence while an import is not yet terminal. */
+export const IMPORT_POLL_INTERVAL_MS = 1500;
+/**
+ * Polls before giving up (about two minutes). A row that never appears (purged,
+ * or a worker that never ran) must not poll for as long as the modal is open.
+ */
+export const IMPORT_POLL_MAX_ATTEMPTS = 80;
+
 /**
  * Poll one import request until it reaches a terminal state, so the modal that
  * queued it can show the outcome (#4940).
@@ -71,22 +79,35 @@ export function useImportRequests(projectId: string | undefined) {
  * The 202 only confirms the file was queued; the summary exists once the worker
  * finishes. Reads the provenance list (the API has no per-request MS Project
  * status endpoint) and picks the row by id. `row` is `null` until the first
- * response, or when the request has already been purged.
+ * response, or when the request has already been purged. Polling stops at a
+ * terminal state, after {@link IMPORT_POLL_MAX_ATTEMPTS} polls, or when the
+ * consuming component unmounts (the modal closing).
  */
 export function useImportRequestOutcome(
   projectId: string | null | undefined,
   importRequestId: string | null | undefined,
 ) {
-  return useQuery<ImportProvenanceRow | null>({
-    queryKey: ['project-imports', projectId, 'outcome', importRequestId],
+  const queryClient = useQueryClient();
+  const queryKey = ['project-imports', projectId, 'outcome', importRequestId];
+  const query = useQuery<ImportProvenanceRow | null>({
+    queryKey,
     enabled: !!projectId && !!importRequestId,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status === 'done' || status === 'dead' ? false : 1500;
+      if (status === 'done' || status === 'dead') return false;
+      return query.state.dataUpdateCount >= IMPORT_POLL_MAX_ATTEMPTS ? false : IMPORT_POLL_INTERVAL_MS;
     },
     queryFn: async () => {
       const res = await apiClient.get<ListResponse>(`/projects/${projectId}/imports/`);
       return res.data.results.find((r) => r.id === importRequestId) ?? null;
     },
   });
+  const status = query.data?.status;
+  // `gaveUp`: the poll ceiling was reached with no terminal row. Read from the
+  // query state because the result object does not expose the update count.
+  const gaveUp =
+    status !== 'done' &&
+    status !== 'dead' &&
+    (queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0) >= IMPORT_POLL_MAX_ATTEMPTS;
+  return { ...query, gaveUp };
 }

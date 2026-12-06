@@ -295,6 +295,48 @@ describe('DepRow per-row error on cycle 400 — #249', () => {
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toMatch(/Try again/i);
   });
+
+  it('shows the server field error when a type change is refused with a 4xx (#4829)', () => {
+    renderTab('task-b', [FS_LINK], [TASK_A, TASK_B]);
+
+    const depTypeSelect = screen.getByRole('combobox', { name: 'Dependency type for 1.1 — Task A' });
+    fireEvent.change(depTypeSelect, { target: { value: 'SS' } });
+
+    act(() => {
+      capturedUpdateOpts?.onError?.(
+        new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, {
+          status: 400,
+          data: { dep_type: ['A link of that type already exists.'] },
+          statusText: '',
+          headers: {},
+          config: { headers: {} } as never,
+        }),
+      );
+    });
+
+    expect(screen.getByRole('alert').textContent).toMatch(/A link of that type already exists\./);
+  });
+
+  it('keeps the generic copy when a type change fails with a 5xx (#4829)', () => {
+    renderTab('task-b', [FS_LINK], [TASK_A, TASK_B]);
+
+    const depTypeSelect = screen.getByRole('combobox', { name: 'Dependency type for 1.1 — Task A' });
+    fireEvent.change(depTypeSelect, { target: { value: 'SS' } });
+
+    act(() => {
+      capturedUpdateOpts?.onError?.(
+        new AxiosError('refused', 'ERR_BAD_GATEWAY', undefined, undefined, {
+          status: 502,
+          data: { detail: 'upstream' },
+          statusText: '',
+          headers: {},
+          config: { headers: {} } as never,
+        }),
+      );
+    });
+
+    expect(screen.getByRole('alert').textContent).toMatch(/Try again/i);
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -41,6 +41,7 @@ import {
   useUpdateTask,
   useReparentTask,
   useReorderTasks,
+  describeDependencyWriteError,
   parseMilestoneRollupLockedError,
   parseProgressAnchorError,
   parseGuardrailWarnings,
@@ -3588,12 +3589,24 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
               reparentTask.mutate({ taskId: task.id, newParentId: parse.parentId });
             }
             for (const predecessor of parse.predecessors) {
-              createDependency.mutate({
-                predecessor: predecessor.taskId,
-                successor: task.id,
-                dep_type: predecessor.depType,
-                lag: predecessor.lag,
-              });
+              // Per-call `onError`, never shared mutation state: two predecessors
+              // fire two writes from one commit, and each refusal must name its own
+              // reason rather than whichever failed last.
+              createDependency.mutate(
+                {
+                  predecessor: predecessor.taskId,
+                  successor: task.id,
+                  dep_type: predecessor.depType,
+                  lag: predecessor.lag,
+                },
+                {
+                  onError: (e) => {
+                    toast.error(
+                      describeDependencyWriteError(e, 'Could not create the link. Try again.'),
+                    );
+                  },
+                },
+              );
             }
             setShowSprintPrompt(true);
           }
