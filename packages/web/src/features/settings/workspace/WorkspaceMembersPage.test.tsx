@@ -14,6 +14,22 @@ const { getMock, patchMock, deleteMock, postMock } = vi.hoisted(() => ({
   postMock: vi.fn(),
 }));
 
+// The caller's workspace role drives the role ceiling on every role picker (#5249);
+// tests flip it. Owner by default, the only role offered Admin.
+const { callerRole } = vi.hoisted(() => ({ callerRole: { value: 400 as number | null } }));
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({
+    user: callerRole.value === null ? null : { workspace_role: callerRole.value },
+    isLoading: false,
+    isError: false,
+    refetch: () => {},
+  }),
+}));
+
+beforeEach(() => {
+  callerRole.value = 400;
+});
+
 const { fmtDateLongMock } = vi.hoisted(() => ({
   fmtDateLongMock: vi.fn((iso: string | null | undefined) => (iso ? 'PREF-DATE' : '')),
 }));
@@ -269,7 +285,7 @@ describe('WorkspaceMembersPage — a role value outside the grantable set (web r
     // The three grantable roles are still offered and none was consumed.
     expect(
       Array.from(select.querySelectorAll('option:not(:disabled)')).map((o) => o.textContent),
-    ).toEqual(['Member', 'Admin', 'Owner']);
+    ).toEqual(['Member', 'Admin']);
   });
 
   it('adds no extra option for a role value that IS grantable', async () => {
@@ -278,8 +294,49 @@ describe('WorkspaceMembersPage — a role value outside the grantable set (web r
     const select = await screen.findByRole<HTMLSelectElement>('combobox', {
       name: 'Role for Anika Krishnan',
     });
-    expect(select.querySelectorAll('option')).toHaveLength(3);
+    expect(select.querySelectorAll('option')).toHaveLength(2);
     expect(select.querySelectorAll('option:disabled')).toHaveLength(0);
+  });
+});
+
+describe('WorkspaceMembersPage — role ceiling (#5249)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupMocks();
+    callerRole.value = 400;
+  });
+
+  const enabledOptions = (select: HTMLElement) =>
+    Array.from(select.querySelectorAll('option:not(:disabled)')).map((o) => o.textContent);
+
+  it('offers an Owner caller Member and Admin, never Owner, on the invite and row pickers', async () => {
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    const row = await screen.findByRole('combobox', { name: 'Role for Jordan Mehta' });
+    expect(enabledOptions(row)).toEqual(['Member', 'Admin']);
+    expect(enabledOptions(screen.getByRole('combobox', { name: 'Role' }))).toEqual([
+      'Member',
+      'Admin',
+    ]);
+  });
+
+  it('offers an Admin caller Member only, and keeps a peer Admin visible but disabled', async () => {
+    callerRole.value = 300;
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    const peer = await screen.findByRole<HTMLSelectElement>('combobox', {
+      name: 'Role for Anika Krishnan',
+    });
+    expect(peer.selectedOptions[0]?.textContent).toBe('Admin');
+    expect(peer.selectedOptions[0]).toBeDisabled();
+    expect(enabledOptions(peer)).toEqual(['Member']);
+    expect(enabledOptions(screen.getByRole('combobox', { name: 'Role' }))).toEqual(['Member']);
+  });
+
+  it('fails closed to Member when the caller role is unknown', async () => {
+    callerRole.value = null;
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    const row = await screen.findByRole('combobox', { name: 'Role for Jordan Mehta' });
+    expect(enabledOptions(row)).toEqual([]);
+    expect(enabledOptions(screen.getByRole('combobox', { name: 'Role' }))).toEqual(['Member']);
   });
 });
 
@@ -872,10 +929,10 @@ describe('WorkspaceMembersPage — role change', () => {
 
     const select = await screen.findByRole('combobox', { name: 'Role for Anika Krishnan' });
     expect(select).toHaveValue('300');
-    await user.selectOptions(select, '400');
+    await user.selectOptions(select, '100');
 
     await waitFor(() =>
-      expect(patchMock).toHaveBeenCalledWith('/workspace/members/1/', { role: 400 }),
+      expect(patchMock).toHaveBeenCalledWith('/workspace/members/1/', { role: 100 }),
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -903,7 +960,7 @@ describe('WorkspaceMembersPage — role change', () => {
     await user.selectOptions(select, '300');
     expect(await screen.findByRole('alert')).toBeInTheDocument();
 
-    await user.selectOptions(select, '400');
+    await user.selectOptions(select, '300');
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 });

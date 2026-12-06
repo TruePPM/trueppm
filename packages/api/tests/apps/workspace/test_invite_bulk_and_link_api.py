@@ -459,3 +459,43 @@ def test_redeem_takes_the_link_row_lock_before_the_cap_check(owner: Any) -> None
     first = next(i for i, q in enumerate(sqls) if link_table in q)
     assert "FOR UPDATE" in sqls[first]
     assert first == next(i for i, q in enumerate(sqls) if "SELECT" in q and link_table in q)
+
+
+@pytest.mark.django_db
+def test_redeem_locks_the_workspace_row_after_the_link_and_before_the_pending_check(
+    owner: Any,
+) -> None:
+    """Link redemption shares the workspace lock with the bulk and single paths (#5252)."""
+    from trueppm_api.apps.workspace import services
+
+    token = _issue(owner)
+    with CaptureQueriesContext(connection) as ctx:
+        services.redeem_invite_link(token=token, email="race@x.io")
+    sqls = [q["sql"] for q in ctx.captured_queries]
+    ws_table = f'"{Workspace._meta.db_table}"'
+    link_table = f'"{WorkspaceInviteLink._meta.db_table}"'
+    invite_table = f'"{WorkspaceInvite._meta.db_table}"'
+    link = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and link_table in q)
+    lock = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and ws_table in q)
+    pending = next(i for i, q in enumerate(sqls) if invite_table in q and "SELECT" in q)
+    assert link < lock < pending
+
+
+@pytest.mark.django_db
+def test_single_invite_locks_the_workspace_row_before_the_pending_check(owner: Any) -> None:
+    """The single-invite POST takes the same lock before reading pending invites (#5252)."""
+    with CaptureQueriesContext(connection) as ctx:
+        resp = _client(owner).post(
+            "/api/v1/workspace/invites/",
+            {"email": "single@x.io", "role": WorkspaceRole.MEMBER},
+            format="json",
+        )
+    assert resp.status_code == 201, resp.content
+    sqls = [q["sql"] for q in ctx.captured_queries]
+    ws_table = f'"{Workspace._meta.db_table}"'
+    invite_table = f'"{WorkspaceInvite._meta.db_table}"'
+    lock = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and ws_table in q)
+    pending = next(
+        i for i, q in enumerate(sqls) if invite_table in q and "SELECT" in q and "pending" in q
+    )
+    assert lock < pending

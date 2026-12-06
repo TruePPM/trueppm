@@ -182,17 +182,6 @@ is not a certification.
 * **Data an agent was legitimately given.** Scope limits what an agent can read; it
   cannot limit what the agent does with it afterwards, such as relaying it to a
   third party.
-* **Row order in the program overview.** Agent reads of the program Schedule area
-  withhold the Baselines, Dependencies and Resources figures they embed (task baseline
-  fields, overview SPI and utilization, rollup variances and health, status-update
-  baseline dates, program schedule links, sprint member hours). The overview lists its
-  project rows sorted by how far each slips against its commitment date, so an agent
-  without Baselines read can still infer that ranking from the order, though not the
-  dates or day counts (#5201).
-* **Two counts that still name another area's data.** The program projects list
-  serves each project's `baseline_count` without Baselines read, and the sprint
-  reforecast preview serves `unmodeled_predecessor_ids` without Dependencies read
-  (#5201).
 * **Commitment fields in the forecast reads.** The project forecast, the latest Monte
   Carlo result and the Monte Carlo what-if (`/forecast/`, `/monte-carlo/latest/`,
   `/monte-carlo/whatif/`) are Schedule-area reads that still return

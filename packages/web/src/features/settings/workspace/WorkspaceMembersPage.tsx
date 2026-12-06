@@ -16,6 +16,7 @@ import { toast } from '@/components/Toast';
 import { FieldHelp } from '@/components/FieldHelp';
 import { IDENTITY_VIOLET, tintedChipStyle } from '@/lib/identityColors';
 import { filterMembers } from './filterMembers';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { CheckIcon, CloseIcon } from '@/components/Icons';
 import { escapeField } from '@/utils/exportCsv';
@@ -74,7 +75,14 @@ const ROLE_INT_OPTIONS = [
   { label: 'Owner', value: 400 },
 ];
 
-const GRANTABLE_ROLE_VALUES = new Set(ROLE_INT_OPTIONS.map((o) => o.value));
+/**
+ * The roles the caller may grant: strictly below their own workspace role, the rule
+ * the server enforces on invites and role changes (`>=` is refused, #1728). Anything
+ * short of a numeric workspace role (loading, unknown) grants nothing, failing closed.
+ */
+function grantableRolesFor(callerRole: number | null) {
+  return callerRole === null ? [] : ROLE_INT_OPTIONS.filter((o) => o.value < callerRole);
+}
 
 /**
  * The grantable options, preceded by a `disabled` option naming `value` when it
@@ -85,15 +93,24 @@ const GRANTABLE_ROLE_VALUES = new Set(ROLE_INT_OPTIONS.map((o) => o.value));
  * If even that is missing the label degrades to plain copy, never the raw
  * ordinal, which is an identifier and not user-facing text (web rule 301(c)).
  */
-function renderRoleOptions(value: number, fallbackLabel?: string) {
+function renderRoleOptions(
+  value: number,
+  fallbackLabel?: string,
+  grantable: ReadonlyArray<{ label: string; value: number }> = ROLE_INT_OPTIONS,
+) {
+  // The current value always stays visible (a select cannot paint a value it has no
+  // option for), but as `disabled` when the caller may not grant it.
+  const current = grantable.some((o) => o.value === value)
+    ? null
+    : (ROLE_INT_OPTIONS.find((o) => o.value === value)?.label ?? fallbackLabel);
   return (
     <>
-      {!GRANTABLE_ROLE_VALUES.has(value) && (
+      {!grantable.some((o) => o.value === value) && (
         <option value={value} disabled>
-          {fallbackLabel || 'Unknown role'}
+          {current || 'Unknown role'}
         </option>
       )}
-      {ROLE_INT_OPTIONS.map((o) => (
+      {grantable.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
         </option>
@@ -256,10 +273,7 @@ function AvailabilityEditor({ m, onSave, onClose }: AvailabilityEditorProps) {
         />
       </div>
       <div className="flex items-center gap-2">
-        <Button
-          type="submit"
-          disabled={saving}
-        >
+        <Button type="submit" disabled={saving}>
           {saving ? 'Saving…' : 'Save'}
         </Button>
         <button
@@ -291,6 +305,8 @@ interface MemberTableRowProps {
   onAvailabilitySave: AvailabilityEditorProps['onSave'];
   /** True when the most recent mutation for this row failed. */
   hasError?: boolean;
+  /** Roles the caller may grant (strictly below their own). */
+  grantable: ReadonlyArray<{ label: string; value: number }>;
 }
 
 function MemberTableRow({
@@ -300,6 +316,7 @@ function MemberTableRow({
   onRemove,
   onAvailabilitySave,
   hasError,
+  grantable,
 }: MemberTableRowProps) {
   const { fmtDateLong } = useUserDateFormat();
   // Two-step destructive confirm: the ✕ reveals an inline "Remove? · Confirm ·
@@ -345,7 +362,7 @@ function MemberTableRow({
             onChange={(e) => onRoleChange(m.id, Number(e.target.value))}
             className="h-7 pl-1.5 pr-5 rounded-control border border-neutral-border text-[11px] bg-neutral-surface-raised appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
           >
-            {renderRoleOptions(m.roleValue, m.role)}
+            {renderRoleOptions(m.roleValue, m.role, grantable)}
           </select>
           {/* Availability baseline (#542) — the denominator the project allocation check compares against */}
           <button
@@ -512,6 +529,14 @@ export function WorkspaceMembersPage() {
   const [roleFilter, setRoleFilter] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState(100);
+  // Role ceiling: offer only roles strictly below the caller's own (the server refuses
+  // the rest). Invites fall back to Member while the caller's role is unknown, since
+  // Member is below every workspace role that can reach this page.
+  const { user: currentUser } = useCurrentUser();
+  const callerRole =
+    typeof currentUser?.workspace_role === 'number' ? currentUser.workspace_role : null;
+  const grantable = grantableRolesFor(callerRole);
+  const inviteRoles = callerRole === null ? ROLE_INT_OPTIONS.slice(0, 1) : grantable;
   // The member id whose most recent role-change / removal mutation failed.
   // Tracked per-row (rather than via the shared mutation error) so the inline
   // alert renders next to the control the user actually touched.
@@ -729,19 +754,16 @@ export function WorkspaceMembersPage() {
             className="h-8 pl-2.5 pr-7 rounded-control border border-neutral-border text-[13px] bg-neutral-surface-raised appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
           >
             {/* Not renderRoleOptions: inviteRole is client-owned state seeded
-                from this same list, so it is in the set by construction — there
+                with Member, which every offered list contains, so it is in the set — there
                 is no server value to be surprised by (web rule 396). */}
-            {ROLE_INT_OPTIONS.map((o) => (
+            {inviteRoles.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
             ))}
           </select>
         </div>
-        <Button
-          type="submit"
-          disabled={!inviteEmail.trim() || createInvite.isPending}
-        >
+        <Button type="submit" disabled={!inviteEmail.trim() || createInvite.isPending}>
           {createInvite.isPending ? 'Sending…' : '+ Invite members'}
         </Button>
         {inviteError && (
@@ -881,6 +903,7 @@ export function WorkspaceMembersPage() {
                 onRemove={handleRemove}
                 onAvailabilitySave={handleAvailabilitySave}
                 hasError={errorMemberId === m.id}
+                grantable={grantable}
               />
             ))
           )}

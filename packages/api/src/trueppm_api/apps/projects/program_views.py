@@ -935,7 +935,8 @@ class ProgramViewSet(
         # program-true dates and the critical path stay.
         "schedule": {"dependencies": ("links", "cross_project_edge_count")},
         # The project count of baselines is Baselines data on a Schedule-area directory row.
-        "projects": {"baselines": ("baseline_count",)},
+        # Likewise the live edge count is Dependencies data.
+        "projects": {"baselines": ("baseline_count",), "dependencies": ("dependency_count",)},
     }
     agent_action_areas: ClassVar[dict[str, str | tuple[str, ...]]] = {
         "resource_contention": "resources",

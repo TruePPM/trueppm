@@ -1341,6 +1341,10 @@ class WorkspaceInviteListView(SessionOnlyWritesMixin, IdempotencyMixin, APIView)
         # user sent (#4839).
         lock_and_recheck_credential_cutoff(request)
 
+        # Serialize against the bulk and link-redemption paths before the pending
+        # read, so one address cannot get two pending invites.
+        services.lock_workspace_for_invites()
+
         if User.objects.filter(email__iexact=email, is_active=True).exists():
             raise ValidationError({"email": "A member with this email already exists."})
         if WorkspaceInvite.objects.filter(

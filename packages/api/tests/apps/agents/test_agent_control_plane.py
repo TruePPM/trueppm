@@ -1834,17 +1834,7 @@ _BODY_SCAN_REVIEWED: dict[str, str] = {
 
 #: Matches that are other-area data still served, each reported for a decision. Listed
 #: so the scan stays armed for every other key; remove an entry when its view strips it.
-_BODY_SCAN_RESIDUAL: dict[str, str] = {
-    "ProgramViewSet.projects:dependency_count": (
-        "a count of dependency edges on each project row, served to a dependencies=none "
-        "agent; needs a strip decision (residual of #5201)"
-    ),
-    "TaskViewSet.list:predecessor_count": (
-        "a count of predecessor edges per task, served to a dependencies=none agent; "
-        "needs a strip decision (residual of #5201)"
-    ),
-    "TaskViewSet.retrieve:predecessor_count": "same as TaskViewSet.list:predecessor_count",
-}
+_BODY_SCAN_RESIDUAL: dict[str, str] = {}
 
 #: Each is a Schedule-area view whose read did not return 200 in the fixture world, so
 #: its body is not scanned; a new unscanned view must be reviewed and added here.
@@ -1858,30 +1848,12 @@ _BODY_SCAN_SKIPPED_REASONS: dict[str, str] = {
     "ProgramViewSet.download_sample": "needs a sample-file kind; not JSON data",
     "ProgramViewSet.export_job_detail": "needs an export job id the fixture does not create",
     "ProgramViewSet.import_job_detail": "needs an import job id the fixture does not create",
-    "ProjectViewSet.export_job_detail": (
-        "not scanned (no fixture row or parameters); field review: file-job row (ProjectExportJobSerializer: id, project, status, file_size, file_sha256, encryption_mode, error_detail, expires_at, timestamps, download_url); no plan, edge, cost or baseline fields"  # noqa: E501
-    ),
-    "ProjectViewSet.working_calendars_preview": (
-        "not scanned (no fixture row or parameters); field review: {start, end, days}: per day working or not, with the calendar exception that blocks it; no plan, edge, cost or baseline fields"  # noqa: E501
-    ),
     "MonteCarloWhatIfView": (
         "not scanned (needs a task_id and a perturbation); field review: the unperturbed and "
         "perturbed percentiles, their deltas, the CPM finish and a critical-path-changed flag; "
         "it never calls forecast_commitment_facts, so no commitment, edge, cost or baseline fields"
     ),
     "RiskViewSet.export_csv": "CSV file response, no key-bearing body",
-    "SprintViewSet.close_request": (
-        "not scanned (no fixture row or parameters); field review: SprintCloseRequestStateSerializer: close-job state, terminal flag, timestamps and a role-gated failure text; no plan, edge, cost or baseline fields"  # noqa: E501
-    ),
-    "SprintViewSet.pulse": (
-        "not scanned (no fixture row or parameters); field review: PulseResponseSerializer: id, retro, mood, energy, confidence, updated_at (team-pulse scores); no plan, edge, cost or baseline fields"  # noqa: E501
-    ),
-    "SprintViewSet.retro": (
-        "not scanned (no fixture row or parameters); field review: SprintRetroSerializer/SprintRetroSummarySerializer: notes, action items with the bare assignee (the task-read convention), counts, kind; no edge, cost or baseline fields"  # noqa: E501
-    ),
-    "SprintViewSet.retro_prior": (
-        "not scanned (no fixture row or parameters); field review: the same serializers as retro; no edge, cost or baseline fields"  # noqa: E501
-    ),
 }
 _BODY_SCAN_SKIPPED = frozenset(_BODY_SCAN_SKIPPED_REASONS)
 
@@ -2024,7 +1996,136 @@ def test_schedule_area_bodies_carry_no_other_area_keys(rich_world: dict[str, Any
         assert must in scanned, must
     assert len(scanned) >= 60, sorted(scanned)
     # A view that answers non-200 is not scanned; every one must be reviewed here.
-    assert skipped - scanned == _BODY_SCAN_SKIPPED, sorted(skipped - scanned)
+    # The six views the shared fixture has no rows for answer non-200 here; the next
+    # test scans them with their own rows.
+    expected = _BODY_SCAN_SKIPPED | _FIXTURE_SCANNED_VIEWS
+    assert skipped - scanned == expected, sorted(skipped - scanned)
+
+
+#: Schedule-area views whose read needs rows the shared fixture does not create; each
+#: is scanned by ``test_fixture_scanned_views_carry_no_other_area_keys`` instead.
+_FIXTURE_SCANNED_VIEWS = frozenset(
+    {
+        "ProjectViewSet.export_job_detail",
+        "ProjectViewSet.working_calendars_preview",
+        "SprintViewSet.close_request",
+        "SprintViewSet.pulse",
+        "SprintViewSet.retro",
+        "SprintViewSet.retro_prior",
+    }
+)
+
+
+@pytest.mark.django_db
+def test_fixture_scanned_views_carry_no_other_area_keys(rich_world: dict[str, Any]) -> None:
+    """Scan the six allowlisted Schedule reads that need their own rows (#5201 (b)).
+
+    The agent has Schedule only, so any key naming Baselines, Dependencies or
+    Resources data fails here unless it is reviewed onto ``_BODY_SCAN_REVIEWED``.
+    """
+    from trueppm_api.apps.projects.models import (
+        ExportJobStatus,
+        ProjectExportJob,
+        PulseResponse,
+        RetroActionItem,
+        Sprint,
+        SprintCloseRequest,
+        SprintCloseRequestFailureReason,
+        SprintCloseRequestStatus,
+        SprintRetro,
+        SprintState,
+    )
+
+    w = rich_world
+    project, sprint, principal = w["project"], w["sprint"], w["principal"]
+    job = ProjectExportJob.objects.create(
+        project=project, requested_by=principal, status=ExportJobStatus.SUCCESS, file_size=10
+    )
+    SprintCloseRequest.objects.create(
+        sprint=sprint,
+        status=SprintCloseRequestStatus.FAILED,
+        failure_reason=SprintCloseRequestFailureReason.choices[0][0],
+        error_message="boom",
+        attempt_count=1,
+    )
+    for target, notes in (
+        (sprint, "this sprint"),
+        (
+            Sprint.objects.create(
+                project=project,
+                name="S0",
+                start_date=date(2026, 3, 1),
+                finish_date=date(2026, 3, 14),
+                state=SprintState.COMPLETED,
+            ),
+            "prior sprint",
+        ),
+    ):
+        retro = SprintRetro.objects.create(sprint=target, notes=notes, created_by=principal)
+        RetroActionItem.objects.create(retro=retro, text="follow up", assignee=principal)
+        if target == sprint:
+            PulseResponse.objects.create(retro=retro, respondent=w["principal"], mood=3, energy=3)
+    _set_scope(w, dependencies="none", resources="none", baselines="none")
+    agent = _bearer(w["raw"])
+    pid, sid = project.id, sprint.id
+    urls = {
+        "ProjectViewSet.export_job_detail": f"/api/v1/projects/{pid}/export/jobs/{job.id}/",
+        "ProjectViewSet.working_calendars_preview": (
+            f"/api/v1/projects/{pid}/calendars/preview/?start=2026-04-01&end=2026-04-10"
+        ),
+        "SprintViewSet.close_request": f"/api/v1/sprints/{sid}/close-request/",
+        "SprintViewSet.pulse": f"/api/v1/sprints/{sid}/pulse/",
+        "SprintViewSet.retro": f"/api/v1/sprints/{sid}/retro/",
+        "SprintViewSet.retro_prior": f"/api/v1/sprints/{sid}/retrospective/prior/",
+    }
+    assert set(urls) == _FIXTURE_SCANNED_VIEWS
+    for key, url in urls.items():
+        resp = agent.get(url)
+        assert resp.status_code == 200, (key, resp.status_code, getattr(resp, "data", None))
+        hits = _other_area_keys(resp.data, view_key=key)
+        assert not hits, f"{key}: {hits}"
+
+
+@pytest.mark.django_db
+def test_program_rows_for_an_agent_without_baselines_read_are_in_stable_name_order(
+    world: dict[str, Any],
+) -> None:
+    """Row order must not encode the baseline slip ranking; a real agent token (#5201)."""
+    from trueppm_api.apps.projects.models import Baseline, BaselineTask, Calendar, Task
+    from trueppm_api.apps.scheduling.models import MonteCarloRun
+
+    program, principal = world["program"], world["principal"]
+    program.rollup_enabled_kpis = ["p80_completion"]
+    program.save(update_fields=["rollup_enabled_kpis"])
+    ProgramMembership.objects.get_or_create(
+        program=program, user=principal, defaults={"role": Role.ADMIN}
+    )
+    calendar = Calendar.objects.create(name="Std")
+    for name, baseline_finish in (("Zulu", date(2027, 1, 4)), ("Alpha", date(2027, 3, 1))):
+        project = Project.objects.create(
+            name=name, start_date=date(2026, 1, 1), calendar=calendar, program=program
+        )
+        ProjectMembership.objects.create(project=project, user=principal, role=Role.ADMIN)
+        task = Task.objects.create(
+            project=project, name="end", duration=1, early_finish=baseline_finish
+        )
+        baseline = Baseline.objects.create(
+            project=project, name="B", is_active=True, has_cpm_dates=True
+        )
+        BaselineTask.objects.create(
+            baseline=baseline, task_id=task.pk, task_name="end", finish=baseline_finish, duration=1
+        )
+        MonteCarloRun.objects.create(
+            project=project, n_simulations=100, p50=date(2027, 1, 10), p80=date(2027, 1, 20)
+        )
+    url = f"/api/v1/programs/{program.id}/rollup/"
+    ranked = [r["name"] for r in _as(principal).get(url).json()["projects"]]
+    assert ranked.index("Zulu") < ranked.index("Alpha")  # a person gets the slip ranking
+
+    _set_scope(world, baselines="none")
+    rows = _bearer(world["raw"]).get(url).json()["projects"]
+    names = [r["name"] for r in rows]
+    assert names == sorted(names)
 
 
 _COMMITMENT_KEYS = (

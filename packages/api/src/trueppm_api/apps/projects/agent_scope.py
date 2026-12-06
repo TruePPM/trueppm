@@ -136,6 +136,11 @@ RESOURCE_TASK_FIELDS: tuple[str, ...] = (
     "assignee_load_includes_estimate",
 )
 
+#: Task fields that carry Dependencies data: the count of incoming edges is the edge
+#: set reduced to a number. A task read by an agent without ``dependencies`` read drops
+#: it (:func:`strip_dependency_task_fields`).
+DEPENDENCY_TASK_FIELDS: tuple[str, ...] = ("predecessor_count",)
+
 #: Task fields computed from the active baseline's snapshot. A task read by an agent
 #: without ``baselines`` read drops them (:func:`strip_baseline_task_fields`): the two
 #: dates are the snapshot itself, and the variance, SPI and band are the snapshot
@@ -499,6 +504,14 @@ def strip_resource_task_fields(data: dict[str, Any], request: Any) -> dict[str, 
     """Drop :data:`RESOURCE_TASK_FIELDS` from a task payload for an agent without them."""
     if agent_lacks_read(request, "resources"):
         for field in RESOURCE_TASK_FIELDS:
+            data.pop(field, None)
+    return data
+
+
+def strip_dependency_task_fields(data: dict[str, Any], request: Any) -> dict[str, Any]:
+    """Drop :data:`DEPENDENCY_TASK_FIELDS` from a task payload for an agent without them."""
+    if agent_lacks_read(request, "dependencies"):
+        for field in DEPENDENCY_TASK_FIELDS:
             data.pop(field, None)
     return data
 

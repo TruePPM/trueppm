@@ -757,6 +757,20 @@ def create_invite(
     return invite
 
 
+def lock_workspace_for_invites() -> Workspace:
+    """Take the workspace row lock that serializes every invite-creation path.
+
+    The pending-invite index is a plain index, so the "no pending invite for this
+    address" check is only race-free if the check and the insert run under one lock
+    shared by the bulk, single and link-redemption paths. Call this inside the
+    caller's transaction, before the pending read; where a link row is also locked,
+    take the link first (``issue_invite_link`` blocks on its first lock, so link then
+    workspace has no cycle).
+    """
+    workspace = Workspace.load()
+    return Workspace.objects.select_for_update().get(pk=workspace.pk)
+
+
 class BulkInviteOutcome:
     """Per-row result of :func:`bulk_create_invites` (#1410)."""
 
@@ -787,8 +801,7 @@ def bulk_create_invites(
         # Serialize bulk creation on the workspace singleton BEFORE the pending
         # check: index 0033 is a plain index, so without this two concurrent
         # identical POSTs both read "no pending invite" and each insert + mail one.
-        workspace = Workspace.load()
-        Workspace.objects.select_for_update().get(pk=workspace.pk)
+        workspace = lock_workspace_for_invites()
         members = set(
             User.objects.annotate(_email=Upper("email"))
             .filter(_email__in=wanted, is_active=True)
@@ -940,6 +953,8 @@ def redeem_invite_link(*, token: str, email: str) -> None:
         )
         if link is None or not invite_link_is_redeemable(link):
             raise InviteError(_INVALID_INVITE_LINK_MESSAGE)
+        # After the link lock, before the pending read (lock order: link, workspace).
+        lock_workspace_for_invites()
         User = get_user_model()
         if User.objects.filter(email__iexact=email, is_active=True).exists():
             return
