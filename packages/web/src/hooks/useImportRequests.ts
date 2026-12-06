@@ -31,6 +31,11 @@ export interface ImportProvenanceRow {
    * when an import failed before any tasks were created.
    */
   task_count: number | null;
+  /**
+   * Everything the import did not carry over, plus the unmatched-person and
+   * creation-cap notices (#2485). Empty for a queued or failed import.
+   */
+  warnings?: string[];
 }
 
 interface ListResponse {
@@ -56,5 +61,32 @@ export function useImportRequests(projectId: string | undefined) {
       return res.data.results;
     },
     enabled: !!projectId,
+  });
+}
+
+/**
+ * Poll one import request until it reaches a terminal state, so the modal that
+ * queued it can show the outcome (#4940).
+ *
+ * The 202 only confirms the file was queued; the summary exists once the worker
+ * finishes. Reads the provenance list (the API has no per-request MS Project
+ * status endpoint) and picks the row by id. `row` is `null` until the first
+ * response, or when the request has already been purged.
+ */
+export function useImportRequestOutcome(
+  projectId: string | null | undefined,
+  importRequestId: string | null | undefined,
+) {
+  return useQuery<ImportProvenanceRow | null>({
+    queryKey: ['project-imports', projectId, 'outcome', importRequestId],
+    enabled: !!projectId && !!importRequestId,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'done' || status === 'dead' ? false : 1500;
+    },
+    queryFn: async () => {
+      const res = await apiClient.get<ListResponse>(`/projects/${projectId}/imports/`);
+      return res.data.results.find((r) => r.id === importRequestId) ?? null;
+    },
   });
 }

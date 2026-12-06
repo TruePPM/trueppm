@@ -6,6 +6,8 @@ import {
   useImportMsProject,
 } from '@/hooks/useMsProjectImportExport';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useImportRequestOutcome } from '@/hooks/useImportRequests';
+import { ImportWarningList } from './ImportWarningList';
 import { ImportDropzone, type ImportRejectReason } from './ImportDropzone';
 import { MsProjectXmlRecipe } from './msProjectXmlRecipe';
 import { CheckIcon, XMarkIcon } from '@/components/Icons';
@@ -45,6 +47,11 @@ export function ImportModal({ projectId, onClose }: Props) {
   const [rejectReason, setRejectReason] = useState<ImportRejectReason | null>(null);
 
   const importMut = useImportMsProject(projectId);
+  // The 202 only queues the file; the worker's outcome (warnings, failure) is
+  // read from the provenance list once it finishes (#4940).
+  const outcome = useImportRequestOutcome(projectId, importMut.data?.import_request_id).data ?? null;
+  const importFailed = outcome?.status === 'dead';
+  const importDone = outcome?.status === 'done';
 
   // The modal stays open while its body swaps phase (picking → uploading →
   // success/error), unmounting whichever control held focus. Passing the phase
@@ -132,14 +139,37 @@ export function ImportModal({ projectId, onClose }: Props) {
           {importMut.isSuccess ? (
             <div role="status" className="flex min-h-0 flex-1 flex-col gap-3">
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-                <p className="text-sm text-neutral-text-primary">
-                  <CheckIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
-                  Import started. Your tasks will appear in the schedule shortly.
-                </p>
-                <p className="text-xs text-neutral-text-secondary">
-                  Large files can take a moment to process. The schedule refreshes automatically when
-                  the import finishes.
-                </p>
+                {importFailed ? (
+                  <p role="alert" className="text-sm text-neutral-text-primary">
+                    <XMarkIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+                    The import failed. No tasks were added.
+                  </p>
+                ) : importDone ? (
+                  <p className="text-sm text-neutral-text-primary">
+                    <CheckIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+                    Import complete
+                    {outcome?.task_count != null &&
+                      `: ${outcome.task_count} ${outcome.task_count === 1 ? 'task' : 'tasks'} imported`}
+                    .
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-sm text-neutral-text-primary">
+                      <CheckIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+                      Import started. Your tasks will appear in the schedule shortly.
+                    </p>
+                    <p className="text-xs text-neutral-text-secondary">
+                      Large files can take a moment to process. The schedule refreshes automatically when
+                      the import finishes.
+                    </p>
+                  </>
+                )}
+                {importDone && (
+                  <ImportWarningList
+                    warnings={outcome?.warnings ?? []}
+                    label="Import notices"
+                  />
+                )}
               </div>
               <div className="flex shrink-0 justify-end pt-2 max-md:-mx-6 max-md:border-t max-md:border-neutral-border max-md:px-6 max-md:pt-4 max-md:pb-[env(safe-area-inset-bottom)]">
                 <button

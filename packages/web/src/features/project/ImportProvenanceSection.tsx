@@ -12,6 +12,7 @@
  * enterprise audit overlay carries the durable record.
  */
 
+import { ImportWarningList } from '@/components/import/ImportWarningList';
 import { formatRelative } from '@/lib/formatRelative';
 import { useImportRequests } from '@/hooks/useImportRequests';
 import type {
@@ -77,6 +78,7 @@ function ImportProvenanceItem({ row }: { row: ImportProvenanceRow }) {
           </>
         )}
       </span>
+      <ImportWarningList warnings={row.warnings ?? []} label="Import notices" />
     </li>
   );
 }

@@ -127,9 +127,11 @@ Use this when the destination project already exists. From the project's **Sched
 1. Open the **Actions** menu at the right end of the Schedule toolbar.
 2. Choose **Import from MS Project…**.
 3. Drop a `.xml` file on the dropzone. A `.mpp` is rejected here with the Save-As-XML instruction; see [`.mpp` — what actually works](#mpp--what-actually-works).
-4. Confirm. The modal shows **"Import started"** and closes.
+4. Confirm. The modal shows **"Import started"** and stays open until the worker finishes.
 
 The import runs **asynchronously** — the worker parses the file in the background and the **schedule refreshes once it finishes**. There is no live per-import progress bar yet ([#61](https://gitlab.com/trueppm/trueppm/-/issues/61)).
+
+When the worker finishes, the modal reports the outcome: **"Import complete"** with the task count, or a failure message. Anything the import did not carry over, plus unmatched-person and creation-cap notices, is listed under **Import notices** (the same `warnings` described in [Import warnings](#import-warnings)). The same notices appear under each import in **Project history**, which is where a create-from-file import shows them, since that flow opens the new project immediately.
 
 :::note[Import-into-existing requires Project Manager]
 The import action is enforced server-side: you must have the **Project Manager**
