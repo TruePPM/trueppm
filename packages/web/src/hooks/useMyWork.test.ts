@@ -11,6 +11,7 @@ const firstPage: MyWorkPage = {
     {
       id: 'task-1',
       short_id: 'PRJ-01a',
+      is_phase: false,
       name: 'Build the login form',
       project_id: 'proj-1',
       project_name: 'Design App',

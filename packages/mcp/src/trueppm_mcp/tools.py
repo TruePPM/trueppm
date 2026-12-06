@@ -606,6 +606,9 @@ async def _get_schedule_summary(client: TruePPMClient, project_id: str) -> dict[
     (#4250) would have dropped it.
     ``is_subtask=false`` (#4277) does the same one level down: the CPM rolls a drawer
     subtask's criticality into its parent leaf, which is counted, so the subtask is not.
+    The engine never leaves a completed task critical, so no status filter is needed; between
+    marking a task complete and the next recalculation the list can still count it, where
+    status-summary excludes it.
 
     Compatibility note: an older server that predates the ``is_cpm_rollup`` filter
     param (#5225) ignores the unknown query param rather than rejecting the

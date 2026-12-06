@@ -7,6 +7,7 @@ function task(id: string, is_blocked: boolean): MyWorkTask {
   return {
     id,
     short_id: id,
+    is_phase: false,
     name: `Task ${id}`,
     project_id: 'p1',
     project_name: 'Proj',

@@ -84,3 +84,53 @@ def test_me_work_rows_carry_is_phase(alice: object, project: Project) -> None:
     assert r.status_code == 200
     flags = {t["name"]: t["is_phase"] for t in r.data["results"]}
     assert flags == {"Phase row": True, "Leaf row": False}
+
+
+@pytest.mark.django_db
+def test_is_cpm_rollup_false_also_keeps_a_task_whose_only_children_are_recurring(
+    alice: object, project: Project
+) -> None:
+    Task.objects.create(project=project, name="Recurring parent", wbs_path="1", duration=5)
+    Task.objects.create(
+        project=project, name="Recurring child", wbs_path="1.1", duration=5, is_recurring=True
+    )
+
+    r = _client(alice).get(f"/api/v1/tasks/?project={project.pk}&is_cpm_rollup=false")
+
+    assert "Recurring parent" in {t["name"] for t in r.data["results"]}
+
+
+@pytest.mark.django_db
+def test_mcp_critical_query_count_equals_status_summary_critical_count(
+    alice: object, project: Project
+) -> None:
+    """#5225 acceptance: the MCP call's filter set counts what status-summary counts.
+
+    The engine never leaves a completed task critical, so the stored flag is False for it
+    and the MCP call needs no status filter. (Between marking a task complete and the
+    next recalculation the stored flag can still be True; status-summary excludes
+    COMPLETE and the MCP list call cannot, so the two may differ for that window only.)
+    """
+    crit = {"is_critical": True}
+    Task.objects.create(project=project, name="Leaf", wbs_path="1", duration=5, **crit)
+    Task.objects.create(project=project, name="Epic parent", wbs_path="2", duration=5, **crit)
+    Task.objects.create(
+        project=project, name="Epic child", wbs_path="2.1", duration=5, type=TaskType.EPIC
+    )
+    Task.objects.create(project=project, name="Drawer parent", wbs_path="3", duration=5)
+    Task.objects.create(
+        project=project, name="Drawer sub", wbs_path="3.1", duration=1, is_subtask=True, **crit
+    )
+    Task.objects.create(project=project, name="Phase", wbs_path="4", duration=5, **crit)
+    Task.objects.create(project=project, name="Phase child", wbs_path="4.1", duration=5, **crit)
+    Task.objects.create(project=project, name="Done", wbs_path="5", duration=5, status="COMPLETE")
+    c = _client(alice)
+
+    listed = c.get(
+        f"/api/v1/tasks/?project={project.pk}&is_critical=true&is_cpm_rollup=false&is_subtask=false"
+    )
+    summary = c.get(f"/api/v1/projects/{project.pk}/status-summary/")
+
+    assert listed.status_code == 200 and summary.status_code == 200
+    assert listed.data["count"] == summary.json()["critical_count"]
+    assert {t["name"] for t in listed.data["results"]} == {"Leaf", "Epic parent", "Phase child"}
