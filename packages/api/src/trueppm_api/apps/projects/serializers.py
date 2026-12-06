@@ -6481,8 +6481,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
           update and create-as-edit, sync update) are refused.
         - A BACKLOG task in a COMPLETED or CANCELLED sprint is not covered here (see
           ``_SPRINT_STATES_LOCKING_DATES``); whether it can be dated is decided by the
-          #2680 freeze alone. TODO(#4938) tracks client gating on
-          ``dates_locked_by_sprint``.
+          #2680 freeze alone. The web gates on ``dates_locked_by_sprint`` and keeps a
+          closed sprint's rows read-only on its own closed-sprint rule (#4938).
         """
         if self.instance is None or self.instance.planned_start is not None:
             return
