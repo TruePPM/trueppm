@@ -5,7 +5,7 @@ import {
   useUpdateDependency,
   useDeleteDependency,
 } from '@/hooks/useDependencyMutations';
-import { parseCyclicDependencyError, formatCycleMessage } from '@/hooks/useTaskMutations';
+import { describeDependencyWriteError } from '@/hooks/useTaskMutations';
 import { ScheduleDependencyPicker } from './ScheduleDependencyPicker';
 import {
   LINK_TYPE_OPTIONS,
@@ -107,10 +107,7 @@ export function DependenciesTab({
         // Cycle errors keep the predecessor selection intact so the user can
         // adjust without re-picking from the dropdown (#356 AC).
         onError: (err) => {
-          const cycle = parseCyclicDependencyError(err);
-          setErrorMessage(
-            cycle ? formatCycleMessage(cycle) : 'Couldn’t add dependency. Try again.',
-          );
+          setErrorMessage(describeDependencyWriteError(err, 'Couldn’t add dependency. Try again.'));
         },
       },
     );
@@ -128,10 +125,7 @@ export function DependenciesTab({
           setAddSuccLag('0');
         },
         onError: (err) => {
-          const cycle = parseCyclicDependencyError(err);
-          setErrorMessage(
-            cycle ? formatCycleMessage(cycle) : 'Couldn’t add dependency. Try again.',
-          );
+          setErrorMessage(describeDependencyWriteError(err, 'Couldn’t add dependency. Try again.'));
         },
       },
     );
@@ -294,11 +288,8 @@ function DepRow({ link, relatedTask, onUpdate, onDelete, canWrite }: DepRowProps
                   { dep_type: e.target.value as LinkType },
                   {
                     onError: (err) => {
-                      const cycle = parseCyclicDependencyError(err);
                       setRowError(
-                        cycle
-                          ? formatCycleMessage(cycle)
-                          : 'Couldn’t update dependency. Try again.',
+                        describeDependencyWriteError(err, 'Couldn’t update dependency. Try again.'),
                       );
                     },
                   },

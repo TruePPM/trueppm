@@ -255,6 +255,7 @@ import {
   useReorderTasks,
   useReparentTask,
   useAddDependency,
+  describeDependencyWriteError,
   parseCyclicDependencyError,
   buildCopyName,
   useBulkCreateTasks,
@@ -870,7 +871,7 @@ function commitCreateLink(
             ctx.ariaLiveRef.current.textContent = 'Could not link — circular dependency.';
           }
         } else {
-          toast.error('Could not create the link. Try again.');
+          toast.error(describeDependencyWriteError(err, 'Could not create the link. Try again.'));
         }
       },
     },

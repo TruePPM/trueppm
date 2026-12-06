@@ -205,6 +205,107 @@ test.describe('MS Project import', () => {
     await expect(page.getByRole('dialog', { name: 'Import from MS Project' })).toBeHidden();
   });
 
+  test('shows the import summary with warnings once the worker finishes (#4940)', async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/projects/*/import/msproject/', (route) =>
+      route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: 'Import queued.', import_request_id: 'imp-1' }),
+      }),
+    );
+    await page.route('**/api/v1/projects/*/imports/', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: 1,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: 'imp-1',
+              filename: 'plan.xml',
+              status: 'done',
+              creates_project: false,
+              requested_at: '2026-12-06T12:00:00Z',
+              initiated_by_username: 'pm',
+              task_count: 12,
+              warnings: [
+                "No match for 'Pat Lee'; not assigned",
+                '3 people were not created: the per-import cap of 200 was reached',
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+    await openImportModal(page);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'plan.xml',
+      mimeType: 'application/xml',
+      buffer: SAMPLE_XML,
+    });
+    await page
+      .getByRole('dialog', { name: 'Import from MS Project' })
+      .getByRole('button', { name: 'Import', exact: true })
+      .click();
+
+    await expect(page.getByText('Import complete: 12 tasks imported.')).toBeVisible();
+    const notices = page.getByRole('region', { name: 'Import notices' });
+    await expect(notices).toContainText("No match for 'Pat Lee'");
+    await expect(notices).toContainText('per-import cap of 200');
+  });
+
+  test('reports a failed import instead of leaving "Import started" up (#4940)', async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/projects/*/import/msproject/', (route) =>
+      route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: 'Import queued.', import_request_id: 'imp-2' }),
+      }),
+    );
+    await page.route('**/api/v1/projects/*/imports/', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: 1,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: 'imp-2',
+              filename: 'plan.xml',
+              status: 'dead',
+              creates_project: false,
+              requested_at: '2026-12-06T12:00:00Z',
+              initiated_by_username: 'pm',
+              task_count: null,
+              warnings: [],
+            },
+          ],
+        }),
+      }),
+    );
+    await openImportModal(page);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'plan.xml',
+      mimeType: 'application/xml',
+      buffer: SAMPLE_XML,
+    });
+    await page
+      .getByRole('dialog', { name: 'Import from MS Project' })
+      .getByRole('button', { name: 'Import', exact: true })
+      .click();
+
+    await expect(page.getByText('The import failed. No tasks were added.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Import notices' })).toHaveCount(0);
+  });
+
   test('surfaces the server error message when the import is rejected', async ({ page }) => {
     await page.route('**/api/v1/projects/*/import/msproject/', (route) =>
       route.fulfill({

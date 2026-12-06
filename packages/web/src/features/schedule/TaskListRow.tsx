@@ -41,6 +41,7 @@ import {
   useUpdateTask,
   useReparentTask,
   useReorderTasks,
+  describeDependencyWriteError,
   parseMilestoneRollupLockedError,
   parseProgressAnchorError,
   parseGuardrailWarnings,
@@ -3588,12 +3589,24 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
               reparentTask.mutate({ taskId: task.id, newParentId: parse.parentId });
             }
             for (const predecessor of parse.predecessors) {
-              createDependency.mutate({
-                predecessor: predecessor.taskId,
-                successor: task.id,
-                dep_type: predecessor.depType,
-                lag: predecessor.lag,
-              });
+              // `mutateAsync` + a per-promise catch, never `mutate(vars, {onError})`:
+              // the observer behind one `useMutation` keeps only the LATEST call's
+              // per-call callbacks (and drops them all if the cell unmounts on
+              // commit), so refusals of earlier predecessors would be silent. Each
+              // promise settles independently, and each toast is built from that
+              // call's own error, never shared mutation state.
+              createDependency
+                .mutateAsync({
+                  predecessor: predecessor.taskId,
+                  successor: task.id,
+                  dep_type: predecessor.depType,
+                  lag: predecessor.lag,
+                })
+                .catch((e: unknown) => {
+                  toast.error(
+                    describeDependencyWriteError(e, 'Could not create the link. Try again.'),
+                  );
+                });
             }
             setShowSprintPrompt(true);
           }

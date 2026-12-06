@@ -7,9 +7,11 @@
  * pure helpers so a failing case fingers the parser/formatter directly.
  */
 import { describe, it, expect } from 'vitest';
+import { AxiosError } from 'axios';
 import {
   parseCyclicDependencyError,
   formatCycleMessage,
+  describeDependencyWriteError,
   RESTRICTED_CYCLE_NODE_LABEL,
   type CyclicDependencyError,
 } from './useTaskMutations';
@@ -195,5 +197,59 @@ describe('formatCycleMessage', () => {
     });
     if (parsed === null) throw new Error('withheld-node payload was rejected');
     expect(formatCycleMessage(parsed)).toContain(`Alpha → ${RESTRICTED_CYCLE_NODE_LABEL} → Alpha`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// describeDependencyWriteError (#4829)
+// ---------------------------------------------------------------------------
+
+describe('describeDependencyWriteError', () => {
+  const FALLBACK = 'Could not create the link. Try again.';
+  function refusal(status: number, data: unknown) {
+    return new AxiosError('refused', 'ERR', undefined, undefined, {
+      status,
+      data,
+      statusText: '',
+      headers: {},
+      config: { headers: {} } as never,
+    });
+  }
+
+  it('renders a cycle as the structured path message', () => {
+    const err = refusal(400, {
+      code: 'cyclic_dependency',
+      detail: 'cyclic_dependency',
+      offending: ['u1', 'u2', 'u1'],
+      cycle: [
+        { id: 'u1', name: 'A', hex_id: 'aa11' },
+        { id: 'u2', name: 'B', hex_id: 'bb22' },
+        { id: 'u1', name: 'A', hex_id: 'aa11' },
+      ],
+    });
+    const msg = describeDependencyWriteError(err, FALLBACK);
+    expect(msg).not.toBe(FALLBACK);
+    expect(msg).toMatch(/A/);
+    expect(msg).toMatch(/B/);
+  });
+
+  it('surfaces the first field error of a 4xx', () => {
+    expect(
+      describeDependencyWriteError(refusal(400, { dep_type: ['Already linked as FS.'] }), FALLBACK),
+    ).toBe('Already linked as FS.');
+  });
+
+  it('surfaces a 4xx detail', () => {
+    expect(describeDependencyWriteError(refusal(403, { detail: 'Not allowed.' }), FALLBACK)).toBe(
+      'Not allowed.',
+    );
+  });
+
+  it('keeps the generic fallback for a 5xx, even with a body', () => {
+    expect(describeDependencyWriteError(refusal(500, { detail: 'boom' }), FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('keeps the generic fallback for a network error', () => {
+    expect(describeDependencyWriteError(new Error('Network Error'), FALLBACK)).toBe(FALLBACK);
   });
 });
