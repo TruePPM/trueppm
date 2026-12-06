@@ -188,6 +188,12 @@ is not a certification.
   `commitment_date`, `commitment_source` and the `p80_delta_vs_commitment_*` fields
   to an agent without Baselines read. The commitment date is the active baseline's
   finish when one exists, so these reads disclose it. Withholding them is #5202.
+* **Two task fields derived from another area.** A task read still returns
+  `is_blocked`, which is true when an unfinished predecessor holds the task
+  (Dependencies data), and `readiness`, whose `baselined` and `ready` values say
+  whether the task is in the active baseline and whether it has a predecessor
+  (Baselines and Dependencies data), to an agent without those areas. Neither names
+  a baseline date, a link or a lag. Withholding them is tracked in a follow-up issue.
 
 ### Out of scope
 

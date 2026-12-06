@@ -13,6 +13,7 @@ import secrets
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -456,16 +457,23 @@ def test_redeem_takes_the_link_row_lock_before_the_cap_check(owner: Any) -> None
         services.redeem_invite_link(token=token, email="cap@x.io")
     sqls = [q["sql"] for q in ctx.captured_queries]
     link_table = f'"{WorkspaceInviteLink._meta.db_table}"'
-    first = next(i for i, q in enumerate(sqls) if link_table in q)
-    assert "FOR UPDATE" in sqls[first]
-    assert first == next(i for i, q in enumerate(sqls) if "SELECT" in q and link_table in q)
+    locked = next(
+        i for i, q in enumerate(sqls) if "SELECT" in q and "FOR UPDATE" in q and link_table in q
+    )
+    spend = next(i for i, q in enumerate(sqls) if q.startswith("UPDATE") and link_table in q)
+    assert locked < spend
 
 
 @pytest.mark.django_db
-def test_redeem_locks_the_workspace_row_after_the_link_and_before_the_pending_check(
+def test_redeem_locks_the_workspace_row_before_the_link_and_the_pending_check(
     owner: Any,
 ) -> None:
-    """Link redemption shares the workspace lock with the bulk and single paths (#5252)."""
+    """Redemption takes workspace THEN link, the order ``issue_invite_link`` uses (#5252).
+
+    Issuing holds the workspace lock and then row-locks every unrevoked link via its
+    revoke UPDATE; a redeemer that locked the link first and then waited on the
+    workspace would deadlock against it.
+    """
     from trueppm_api.apps.workspace import services
 
     token = _issue(owner)
@@ -475,10 +483,33 @@ def test_redeem_locks_the_workspace_row_after_the_link_and_before_the_pending_ch
     ws_table = f'"{Workspace._meta.db_table}"'
     link_table = f'"{WorkspaceInviteLink._meta.db_table}"'
     invite_table = f'"{WorkspaceInvite._meta.db_table}"'
-    link = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and link_table in q)
     lock = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and ws_table in q)
+    link = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and link_table in q)
     pending = next(i for i, q in enumerate(sqls) if invite_table in q and "SELECT" in q)
-    assert link < lock < pending
+    assert lock < link < pending
+    # No link row lock is held when the workspace lock is requested.
+    assert not any("FOR UPDATE" in q and link_table in q for q in sqls[:lock])
+
+
+@pytest.mark.django_db
+def test_redeem_rechecks_the_link_under_the_lock(owner: Any) -> None:
+    """A link revoked between the unlocked screen and the lock is refused (#5252)."""
+    from trueppm_api.apps.workspace import services
+
+    token = _issue(owner)
+    real_lock = services.lock_workspace_for_invites
+
+    def lock_then_revoke() -> Workspace:
+        ws = real_lock()
+        WorkspaceInviteLink.objects.update(revoked_at=timezone.now())
+        return ws
+
+    with (
+        patch.object(services, "lock_workspace_for_invites", lock_then_revoke),
+        pytest.raises(services.InviteError),
+    ):
+        services.redeem_invite_link(token=token, email="late@x.io")
+    assert not WorkspaceInvite.objects.filter(email__iexact="late@x.io").exists()
 
 
 @pytest.mark.django_db

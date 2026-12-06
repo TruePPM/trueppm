@@ -67,6 +67,10 @@ class InviteSenderUnauthorizedError(Exception):
     """Resend refused: the invite's sender no longer holds a role above the invited role (#4589)."""
 
 
+class InviteAlreadyPendingError(Exception):
+    """Resend refused: reviving this failed invite would leave two pending for one address."""
+
+
 _AMBIGUOUS_INVITE_EMAIL_MESSAGE = (
     "More than one account uses this invitation's email address, so it cannot be "
     "accepted automatically. Ask a workspace admin to resolve the duplicate accounts."
@@ -762,10 +766,12 @@ def lock_workspace_for_invites() -> Workspace:
 
     The pending-invite index is a plain index, so the "no pending invite for this
     address" check is only race-free if the check and the insert run under one lock
-    shared by the bulk, single and link-redemption paths. Call this inside the
-    caller's transaction, before the pending read; where a link row is also locked,
-    take the link first (``issue_invite_link`` blocks on its first lock, so link then
-    workspace has no cycle).
+    shared by the bulk, single, link-redemption and resend paths. Call this inside
+    the caller's transaction, before the pending read and before locking any invite
+    or invite-link row: the workspace row is always the FIRST lock. That order is
+    load-bearing, because ``issue_invite_link`` holds this lock and then row-locks
+    every unrevoked link through its revoke UPDATE, so a path that locked a link and
+    then waited here would deadlock against it.
     """
     workspace = Workspace.load()
     return Workspace.objects.select_for_update().get(pk=workspace.pk)
@@ -944,17 +950,32 @@ def redeem_invite_link(*, token: str, email: str) -> None:
         InviteError: unknown, revoked, expired or used-up link, or an issuer who is
             no longer an active workspace Admin. One message for all of them.
     """
+    token_hash = _hash_token(token)
     with transaction.atomic():
+        # Unlocked screen first, so an unknown or dead token never queues on the
+        # workspace row every invite writer shares. Nothing is decided by it: the
+        # locked re-read below is the check that counts.
+        candidate = (
+            WorkspaceInviteLink.objects.select_related("created_by")
+            .filter(token_hash=token_hash)
+            .first()
+        )
+        if candidate is None or not invite_link_is_redeemable(candidate):
+            raise InviteError(_INVALID_INVITE_LINK_MESSAGE)
+        # Workspace THEN link, the order ``issue_invite_link`` takes them in (its
+        # revoke UPDATE row-locks every unrevoked link, this one included). Locking
+        # the link first would deadlock against a concurrent issue.
+        lock_workspace_for_invites()
         link = (
             WorkspaceInviteLink.objects.select_for_update(of=("self",))
             .select_related("created_by")
-            .filter(token_hash=_hash_token(token))
+            .filter(pk=candidate.pk)
             .first()
         )
+        # Re-checked under the lock: a concurrent issue may have revoked it, or a
+        # concurrent redemption spent the last use, while we waited.
         if link is None or not invite_link_is_redeemable(link):
             raise InviteError(_INVALID_INVITE_LINK_MESSAGE)
-        # After the link lock, before the pending read (lock order: link, workspace).
-        lock_workspace_for_invites()
         User = get_user_model()
         if User.objects.filter(email__iexact=email, is_active=True).exists():
             return
@@ -1066,8 +1087,15 @@ def resend_invite(invite_id: _PK) -> WorkspaceInvite | None:
     (``revoke_pending_workspace_invites``) locks the same rows, so a resend that
     runs second sees ``REVOKED`` and refuses, and one that runs first is revoked
     after it commits.
+
+    Resending a ``FAILED`` invite revives it to ``PENDING``, which makes this an
+    invite-creating path: it takes the workspace lock first, like the others, and
+    raises ``InviteAlreadyPendingError`` when another invite to the same address is
+    already pending (a fresh invite sent after this one failed).
     """
     with transaction.atomic():
+        # Workspace first, then the invite row: the order every invite path uses.
+        lock_workspace_for_invites()
         invite = WorkspaceInvite.objects.select_for_update().filter(pk=invite_id).first()
         if invite is None or invite.status not in RESENDABLE_INVITE_STATUSES:
             return None
@@ -1077,6 +1105,15 @@ def resend_invite(invite_id: _PK) -> WorkspaceInvite | None:
             raise InviteSenderUnauthorizedError
         if _is_in_flight(invite):
             return invite
+        if (
+            invite.status == InviteStatus.FAILED
+            and WorkspaceInvite.objects.filter(
+                email__iexact=invite.email, status=InviteStatus.PENDING
+            )
+            .exclude(pk=invite.pk)
+            .exists()
+        ):
+            raise InviteAlreadyPendingError
         _reissue_invite_token(invite)
         invite.save(update_fields=_RESEND_UPDATE_FIELDS)
     return invite
@@ -1088,19 +1125,30 @@ def resend_all_pending(workspace: Workspace) -> int:
     Bundled into a single transaction so "Resend all" is one throttle bucket hit
     (ADR-0149) and can never email-bomb regardless of how many invites are pending.
     In-flight rows are skipped, so the returned count reflects only rows actually
-    re-issued.
+    re-issued. A ``FAILED`` invite whose address already has a pending invite (or
+    gained one earlier in this run) is skipped too: reviving it would leave two
+    pending invites for one address, the state the create paths refuse.
     """
     count = 0
     with transaction.atomic():
+        # Workspace first, then the invite rows: the order every invite path uses.
+        lock_workspace_for_invites()
         invites = list(
             WorkspaceInvite.objects.select_for_update().filter(
                 workspace=workspace,
                 status__in=RESENDABLE_INVITE_STATUSES,
             )
         )
+        pending_addresses = {
+            invite.email.upper() for invite in invites if invite.status == InviteStatus.PENDING
+        }
         for invite in invites:
             if _is_in_flight(invite) or not _inviter_still_authorized(invite):
                 continue
+            if invite.status == InviteStatus.FAILED:
+                if invite.email.upper() in pending_addresses:
+                    continue
+                pending_addresses.add(invite.email.upper())
             _reissue_invite_token(invite)
             invite.save(update_fields=_RESEND_UPDATE_FIELDS)
             count += 1

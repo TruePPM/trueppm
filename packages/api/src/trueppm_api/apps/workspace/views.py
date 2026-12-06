@@ -1590,7 +1590,9 @@ class WorkspaceInviteResendView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
     the row back in the outbox for ``drain_invite_emails`` to pick up. Best-effort
     dispatch → 202 ``{"queued": true}``. Only PENDING/FAILED invites are resendable;
     accepted/revoked/expired return 409, as does an invite whose sender no longer holds a role
-    above the invited role or is no longer an active workspace Admin (#4589).
+    above the invited role or is no longer an active workspace Admin (#4589), and a
+    FAILED invite whose address already has another pending invite (reviving it
+    would leave two pending for one address).
     """
 
     permission_classes = [IsAuthenticated, IsWorkspaceAdmin]
@@ -1619,6 +1621,16 @@ class WorkspaceInviteResendView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
                         "This invite cannot be resent because its sender no longer holds a "
                         "role above the invited role (or is no longer an active "
                         "workspace Admin). Revoke it and send a new invite instead."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        except services.InviteAlreadyPendingError:
+            return Response(
+                {
+                    "detail": (
+                        "This address already has a pending invite. Resend that one "
+                        "instead, or revoke it first."
                     )
                 },
                 status=status.HTTP_409_CONFLICT,

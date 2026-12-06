@@ -17,6 +17,7 @@ import { FieldHelp } from '@/components/FieldHelp';
 import { IDENTITY_VIOLET, tintedChipStyle } from '@/lib/identityColors';
 import { filterMembers } from './filterMembers';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { isSameUser } from '@/lib/userId';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { CheckIcon, CloseIcon } from '@/components/Icons';
 import { escapeField } from '@/utils/exportCsv';
@@ -307,6 +308,25 @@ interface MemberTableRowProps {
   hasError?: boolean;
   /** Roles the caller may grant (strictly below their own). */
   grantable: ReadonlyArray<{ label: string; value: number }>;
+  /** Whether the caller may change this member's role at all (see `canChangeMemberRole`). */
+  roleEditable: boolean;
+}
+
+/**
+ * Whether the caller may change `member`'s role. The server applies two rules: it
+ * refuses to modify a member whose CURRENT role is at or above the caller's (the
+ * caller's own row excepted, so they can step down), and it refuses to grant a
+ * role at or above the caller's. `grantableRolesFor` covers the second; this is
+ * the first, so a peer Admin's row is not offered a demotion the server refuses.
+ * An unknown caller role fails closed (own row only).
+ */
+function canChangeMemberRole(
+  member: WorkspaceMember,
+  callerRole: number | null,
+  callerId: string | number | null | undefined,
+): boolean {
+  if (isSameUser(member.id, callerId)) return true;
+  return callerRole !== null && member.roleValue < callerRole;
 }
 
 function MemberTableRow({
@@ -317,6 +337,7 @@ function MemberTableRow({
   onAvailabilitySave,
   hasError,
   grantable,
+  roleEditable,
 }: MemberTableRowProps) {
   const { fmtDateLong } = useUserDateFormat();
   // Two-step destructive confirm: the ✕ reveals an inline "Remove? · Confirm ·
@@ -359,10 +380,14 @@ function MemberTableRow({
           <select
             aria-label={`Role for ${m.name}`}
             value={m.roleValue}
+            disabled={!roleEditable}
+            title={
+              roleEditable ? undefined : 'You can only change members with a role lower than yours.'
+            }
             onChange={(e) => onRoleChange(m.id, Number(e.target.value))}
-            className="h-7 pl-1.5 pr-5 rounded-control border border-neutral-border text-[11px] bg-neutral-surface-raised appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+            className="h-7 pl-1.5 pr-5 rounded-control border border-neutral-border text-[11px] bg-neutral-surface-raised appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:cursor-not-allowed"
           >
-            {renderRoleOptions(m.roleValue, m.role, grantable)}
+            {renderRoleOptions(m.roleValue, m.role, roleEditable ? grantable : [])}
           </select>
           {/* Availability baseline (#542) — the denominator the project allocation check compares against */}
           <button
@@ -904,6 +929,7 @@ export function WorkspaceMembersPage() {
                 onAvailabilitySave={handleAvailabilitySave}
                 hasError={errorMemberId === m.id}
                 grantable={grantable}
+                roleEditable={canChangeMemberRole(m, callerRole, currentUser?.id)}
               />
             ))
           )}

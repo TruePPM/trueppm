@@ -16,10 +16,15 @@ const { getMock, patchMock, deleteMock, postMock } = vi.hoisted(() => ({
 
 // The caller's workspace role drives the role ceiling on every role picker (#5249);
 // tests flip it. Owner by default, the only role offered Admin.
-const { callerRole } = vi.hoisted(() => ({ callerRole: { value: 400 as number | null } }));
+// `callerId` is the caller's own user id, as `/auth/me/` sends it (a decimal string).
+const { callerRole, callerId } = vi.hoisted(() => ({
+  callerRole: { value: 400 as number | null },
+  callerId: { value: '99' },
+}));
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
-    user: callerRole.value === null ? null : { workspace_role: callerRole.value },
+    user:
+      callerRole.value === null ? null : { id: callerId.value, workspace_role: callerRole.value },
     isLoading: false,
     isError: false,
     refetch: () => {},
@@ -28,6 +33,7 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 
 beforeEach(() => {
   callerRole.value = 400;
+  callerId.value = '99';
 });
 
 const { fmtDateLongMock } = vi.hoisted(() => ({
@@ -319,16 +325,35 @@ describe('WorkspaceMembersPage — role ceiling (#5249)', () => {
     ]);
   });
 
-  it('offers an Admin caller Member only, and keeps a peer Admin visible but disabled', async () => {
+  it('offers an Admin caller Member only, and disables a peer Admin row the server would refuse', async () => {
     callerRole.value = 300;
     render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
     const peer = await screen.findByRole<HTMLSelectElement>('combobox', {
       name: 'Role for Anika Krishnan',
     });
+    // The server refuses to modify a member whose current role is >= the caller's,
+    // so a peer Admin row offers no change at all, not a demotion to Member.
     expect(peer.selectedOptions[0]?.textContent).toBe('Admin');
-    expect(peer.selectedOptions[0]).toBeDisabled();
-    expect(enabledOptions(peer)).toEqual(['Member']);
+    expect(peer).toBeDisabled();
+    expect(enabledOptions(peer)).toEqual([]);
+    // A row strictly below the caller stays editable.
+    const below = screen.getByRole<HTMLSelectElement>('combobox', {
+      name: 'Role for Jordan Mehta',
+    });
+    expect(below).toBeEnabled();
+    expect(enabledOptions(below)).toEqual(['Member']);
     expect(enabledOptions(screen.getByRole('combobox', { name: 'Role' }))).toEqual(['Member']);
+  });
+
+  it("keeps the caller's own row editable so they can step down", async () => {
+    callerRole.value = 300;
+    callerId.value = '1';
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    const own = await screen.findByRole<HTMLSelectElement>('combobox', {
+      name: 'Role for Anika Krishnan',
+    });
+    expect(own).toBeEnabled();
+    expect(enabledOptions(own)).toEqual(['Member']);
   });
 
   it('fails closed to Member when the caller role is unknown', async () => {
