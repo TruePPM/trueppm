@@ -3061,11 +3061,18 @@ class ProjectViewSet(
             400: state_refusal_400(
                 "The restore would leave a schedule that cannot be recalculated for a "
                 "reason that is not a revived link (code ``cyclic_dependency``, "
-                "``self_reference`` or ``summary_start_link``, with ``offending``). A "
+                "``self_reference`` or ``summary_start_link``, with ``offending``), or "
+                "for a reason the guard names no task for (code "
+                "``unschedulable_change``, no ``offending``; no link is shed for it). A "
                 "revived link that would run summary-to-own-descendant is not refused: "
                 "it stays tombstoned and is listed in ``skipped_links`` (#4913). "
                 "Nothing is restored on a 400.",
-                codes=("cyclic_dependency", "self_reference", "summary_start_link"),
+                codes=(
+                    "cyclic_dependency",
+                    "self_reference",
+                    "summary_start_link",
+                    "unschedulable_change",
+                ),
                 extra_properties={
                     "offending": {
                         "type": "array",

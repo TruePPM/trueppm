@@ -239,6 +239,12 @@ stays deleted. The `200` response lists it under `skipped_links` (`id`, `predece
 still need it. A project that was already in this state when it was deleted is restored
 the same way.
 
+One case still refuses the whole project restore: a restored outline that the schedule
+recalculation rejects for one of the `unschedulable_change` reasons described above.
+That refusal carries no `offending` list, so there is no link the restore can pick to
+leave deleted: it answers `400` with `code: "unschedulable_change"` and nothing is
+restored.
+
 One other way to end up with such a link is not refused yet: an MS Project, CSV or
 Jira import
 ([#4856](https://gitlab.com/trueppm/trueppm/-/issues/4856)).
