@@ -22,6 +22,7 @@ from rest_framework.test import APIClient
 from trueppm_scheduler import SchedulerError
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.permissions import can_user_edit_task
 from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
 from trueppm_api.apps.projects.models import (
     Calendar,
@@ -706,6 +707,36 @@ def test_bulk_delete_of_a_whole_subtree_under_a_stale_parent_applies(
     assert _is_deleted(tasks["child"]) is True
     (event,) = [call for call in broadcast.call_args_list if call.args[1] == "tasks_bulk_mutated"]
     assert set(event.args[2]["task_ids"]) == {str(row.pk) for row in rows}
+    _recalculate(project)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("auto", [False, True], ids=["declared", "auto"])
+def test_bulk_delete_child_is_rejected_when_the_parent_delete_is_denied(
+    project: Project, owner_client: APIClient, auto: bool
+) -> None:
+    """The child's refusal assumes its parent goes too; a denied parent voids that.
+
+    ``[delete child, delete parent]`` under a stale parent: the child alone would
+    leave the schedule unrecalculable, and the parent's delete is refused for an
+    unrelated reason, so the child must not slip through on the strength of a delete
+    that never happens.
+    """
+    tasks = _stale_parent(project, auto=auto)
+    parent_pk = tasks["parent"].pk
+    real = can_user_edit_task
+
+    def deny_parent(request: Any, task: Task, **kwargs: Any) -> bool:
+        return False if task.pk == parent_pk else real(request, task, **kwargs)
+
+    with patch("trueppm_api.apps.projects.task_bulk.can_user_edit_task", side_effect=deny_parent):
+        response, _ = _bulk(owner_client, project, tasks["child"], tasks["parent"])
+    assert response.status_code == 207, response.content
+    rejected = {row["id"]: row for row in response.json()["rejected"]}
+    assert str(tasks["child"].pk) in rejected
+    assert "cannot be recalculated" in rejected[str(tasks["child"].pk)]["message"]
+    assert _is_deleted(tasks["child"]) is False
+    assert _is_deleted(tasks["parent"]) is False
     _recalculate(project)
 
 
