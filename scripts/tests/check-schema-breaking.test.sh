@@ -165,6 +165,12 @@ del dropped_one["components"]["schemas"]["Alt1"]["properties"]["series"]
 found = g.diff_schemas(obase, dropped_one)
 check(("property-removed", "response #/Alt1.series") in found, f"oneOf: property dropped inside one alternative (got {found})")
 check(not any("Alt2" in f[1] for f in found), f"oneOf: the other alternative's keys are not read as removed (got {found})")
+wrapped = copy.deepcopy(BASE)
+wrapped["components"]["schemas"]["Extra"] = {"type": "object", "properties": {"other": {"type": "string"}}}
+wrapped["components"]["schemas"]["Widget"] = {"oneOf": [shape(), {"$ref": "#/components/schemas/Extra"}]}
+check(g.diff_schemas(BASE, wrapped) == [], f"oneOf: a declared body gaining an alternative passes (got {g.diff_schemas(BASE, wrapped)})")
+wrapped_drop = copy.deepcopy(wrapped); del wrapped_drop["components"]["schemas"]["Widget"]["oneOf"][0]["properties"]["name"]
+check(("property-removed", "response #/Widget.name") in g.diff_schemas(BASE, wrapped_drop), "oneOf: a property dropped from the matching alternative is still a removal")
 print(f"differ cases: {len(CASES)} breaking + {len(PASSES)} passing, {failed} failed")
 sys.exit(1 if failed else 0)
 PY

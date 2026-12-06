@@ -39,16 +39,10 @@
  *
  * Each was verified against the Django source; the cluster says which artifact to
  * change, which is the part a bare "mismatch" cannot tell you. The letters are
- * stable, so a closed cluster ((b), (c), (d), (f)) leaves a gap.
- *
- * **(a) SCHEMA WRONG** — the server sends the field or body shape and the
- * published response does not declare it. "Fixing" the mock would make it wrong.
+ * stable, so a closed cluster ((a), (b), (c), (d), (f), (g)) leaves a gap.
  *
  * **(e) #5161 — user ids are integers.** `created_by`, `lead`, `user` and
  * friends are `AutoField` integer PKs; many fixtures still send strings.
- *
- * **(g) TEST AHEAD OF SERVER** — a field the client reads that this one endpoint
- * has not shipped.
  */
 export interface SchemaGuardWaiver {
   /** Why this drift is still served, and the issue whose closure removes it. */
@@ -63,118 +57,17 @@ export interface SchemaGuardWaiver {
 
 export const SCHEMA_GUARD_WAIVERS: Readonly<Record<string, SchemaGuardWaiver>> = {
   // ---------------------------------------------------------------------------
-  // (a) SCHEMA WRONG - the server sends it, the published response does not declare it - 11 operations
+  // (e) #5161 - user ids are integers server-side, strings in fixtures - 31 operations
   // ---------------------------------------------------------------------------
-  'GET /api/v1/programs/{program_pk}/label-tasks/': {
-    reason:
-      'SCHEMA-WRONG (#5160): the view adds `withheld_project_count` to the ' +
-      'paginated envelope after serialization. The mock matches the server; fix the schema.',
-    allow: [
-      'withheld_project_count:unknown-property',
-    ],
-  },
-  'PATCH /api/v1/projects/{id}/tasks/classification/': {
-    reason:
-      'SCHEMA-WRONG (#5160): the view sends `capabilities_denied`. The mock ' +
-      'matches the server; fix the schema.',
-    allow: [
-      'capabilities_denied:unknown-property',
-    ],
-  },
-  'PATCH /api/v1/tasks/{id}/': {
-    reason:
-      'SCHEMA-WRONG (#5160): the lost-update 409 body ' +
-      '(conflict_fields/server_value/client_value/server_version) is sent, but only ' +
-      'StructureRoleConflict is declared for 409. The mock matches the server; fix the ' +
-      'schema.',
-    allow: [
-      'client_value:unknown-property',
-      'conflict_fields:unknown-property',
-      'server_value:unknown-property',
-      'server_version:unknown-property',
-    ],
-  },
   'PATCH /api/v1/teams/{team_pk}/members/{id}/': {
     reason:
-      'SCHEMA-WRONG (#5160): partial_update answers with ' +
-      'TeamMembershipReadSerializer; the write serializer is declared. The mock matches the ' +
-      'server; fix the schema.',
+      '#5161: user ids are integer AutoField PKs server-side; these fixtures still send ' +
+      'strings.',
     allow: [
-      'id:unknown-property',
-      'role_label:unknown-property',
-      'user:unknown-property',
-      'user_detail:unknown-property',
+      'user:type',
+      'user_detail.id:type',
     ],
   },
-  'POST /api/v1/me/api-tokens/': {
-    reason:
-      'SCHEMA-WRONG (#5160): the create view adds the one-time raw `token` to the ' +
-      'response. The mock matches the server; fix the schema.',
-    allow: [
-      'token:unknown-property',
-    ],
-  },
-  'POST /api/v1/programs/{program_pk}/api-tokens/': {
-    reason:
-      'SCHEMA-WRONG (#5160): the create view adds the one-time raw `token` to the ' +
-      'response. The mock matches the server; fix the schema.',
-    allow: [
-      'token:unknown-property',
-    ],
-  },
-  'POST /api/v1/programs/{program_pk}/mention-groups/': {
-    reason:
-      'SCHEMA-WRONG (#5160): create answers with the read serializer; the write ' +
-      'serializer is declared. The mock matches the server; fix the schema.',
-    allow: [
-      'id:unknown-property',
-      'member_count:unknown-property',
-      'members:unknown-property',
-      'muted_by_me:unknown-property',
-      'program:unknown-property',
-      'server_version:unknown-property',
-    ],
-  },
-  'POST /api/v1/projects/{project_pk}/api-tokens/': {
-    reason:
-      'SCHEMA-WRONG (#5160): the create view adds the one-time raw `token` to the ' +
-      'response. The mock matches the server; fix the schema.',
-    allow: [
-      'token:unknown-property',
-    ],
-  },
-  'POST /api/v1/projects/{project_pk}/mention-groups/': {
-    reason:
-      'SCHEMA-WRONG (#5160): create answers with the read serializer; the write ' +
-      'serializer is declared. The mock matches the server; fix the schema.',
-    allow: [
-      'id:unknown-property',
-      'member_count:unknown-property',
-      'members:unknown-property',
-      'muted_by_me:unknown-property',
-      'project:unknown-property',
-      'server_version:unknown-property',
-    ],
-  },
-  'POST /api/v1/sprints/{id}/activate/': {
-    reason:
-      'SCHEMA-WRONG (#5160): the view adds `warnings` after serialization. The ' +
-      'mock matches the server; fix the schema.',
-    allow: [
-      'warnings:unknown-property',
-    ],
-  },
-  'POST /api/v1/task-resources/': {
-    reason:
-      'SCHEMA-WRONG (#5160): the view adds `warnings` after serialization. The ' +
-      'mock matches the server; fix the schema.',
-    allow: [
-      'warnings:unknown-property',
-    ],
-  },
-  // ---------------------------------------------------------------------------
-  // (e) #5161 - user ids are integers server-side, strings in fixtures - 30 operations
-  // ---------------------------------------------------------------------------
   'GET /api/v1/agent-actions/': {
     reason:
       '#5161: user ids are integer AutoField PKs server-side; these fixtures still send ' +
@@ -427,17 +320,6 @@ export const SCHEMA_GUARD_WAIVERS: Readonly<Record<string, SchemaGuardWaiver>> =
       'strings.',
     allow: [
       'dismissed_by:type',
-    ],
-  },
-  // ---------------------------------------------------------------------------
-  // (g) TEST AHEAD OF SERVER - a client field not yet emitted by this endpoint - 1 operation
-  // ---------------------------------------------------------------------------
-  'GET /api/v1/me/work/': {
-    reason:
-      'TEST-AHEAD-OF-SERVER (#5162): the client reads `is_phase` on My Work rows and ' +
-      'schedule-add-phase.spec.ts seeds it, but MeWorkTaskSerializer does not emit it.',
-    allow: [
-      'results[].is_phase:unknown-property',
     ],
   },
 };

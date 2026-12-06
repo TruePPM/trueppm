@@ -212,6 +212,36 @@ class CommitProjectResultSerializer(serializers.Serializer[dict[str, Any]]):
     )
 
 
+class SyncConflictSerializer(serializers.Serializer[dict[str, Any]]):
+    """The lost-update ``409`` of a task ``PUT``/``PATCH`` (``code`` = ``sync_conflict``).
+
+    Sent when another writer changed a field this request also touches and the
+    edits cannot be merged field by field. ``server_value`` is drawn from the
+    requester's own representation, so a field the caller cannot read is never
+    exposed. Distinct from :class:`StructureRoleConflictSerializer`, which is a
+    refusal on the tree's state rather than on a concurrent edit.
+    """
+
+    code = serializers.CharField(help_text="Always `sync_conflict`.")
+    detail = serializers.CharField(help_text="Human-readable explanation of the conflict.")
+    conflict_fields = serializers.ListField(
+        child=serializers.CharField(), help_text="The fields both writers changed."
+    )
+    server_value = serializers.DictField(
+        help_text="Current server value for each conflicting field, as the caller may read it."
+    )
+    client_value = serializers.DictField(
+        help_text="The value this request submitted for each conflicting field."
+    )
+    server_version = serializers.IntegerField(
+        help_text="The row's current version; re-send the edit against it after reloading."
+    )
+    ambiguous = serializers.BooleanField(
+        required=False,
+        help_text="Present and true when the changes could not be safely merged at all.",
+    )
+
+
 class StructureRoleConflictSerializer(serializers.Serializer[dict[str, Any]]):
     """The ``409`` body of a task ``PUT``/``PATCH``: two shapes, told apart by ``code``.
 
@@ -223,9 +253,10 @@ class StructureRoleConflictSerializer(serializers.Serializer[dict[str, Any]]):
     upload (plus the row ``id``); the bulk route carries its id fields on the
     ``rejected[]`` entry.
 
-    One flat serializer rather than a ``oneOf``: the schema-breaking differ cannot
-    see inside ``oneOf``, so splitting it reports the published fields as removed.
-    The component keeps its published name for the same reason.
+    One flat serializer rather than a ``oneOf``, and it keeps its published name, so
+    the published fields are never reported as removed by the schema-breaking gate.
+    The lost-update ``409`` (:class:`SyncConflictSerializer`) is a third body on the
+    same status, declared beside this one.
 
     Declared as a real serializer rather than ``OpenApiTypes.OBJECT`` so the shape
     is visible in ``openapi.json``. #2942 records what OBJECT costs: the whole
@@ -11616,6 +11647,27 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
         ]
 
 
+class SprintActivateResponseSerializer(SprintSerializer):
+    """200 body of ``POST /sprints/{id}/activate/``: the sprint plus capacity warnings."""
+
+    warnings = serializers.ListField(
+        child=serializers.DictField(),
+        read_only=True,
+        help_text=(
+            "Over-capacity warnings at activation, one per over-allocated member "
+            "(`type: over_capacity`, `member_id`, `member_name`, `committed_hours`, "
+            "`available_hours`, `suggested_commitment_points`). A caller outside the "
+            "capacity signal's audience gets one identity-free "
+            "`{type: over_capacity, detail_suppressed: true}` entry each instead. "
+            "Activation succeeds regardless; empty when nothing is over capacity."
+        ),
+    )
+
+    class Meta(SprintSerializer.Meta):
+        fields = [*SprintSerializer.Meta.fields, "warnings"]
+        read_only_fields = [*SprintSerializer.Meta.read_only_fields, "warnings"]
+
+
 class SprintCadenceRowSerializer(serializers.Serializer[dict[str, Any]]):
     """One proposed iteration in a generated cadence (#2968), preview or committed.
 
@@ -13318,6 +13370,9 @@ class MeWorkTaskSerializer(serializers.Serializer[Any]):
     # fetched: no extra query per row.
     scheduled_start = serializers.SerializerMethodField()
     scheduled_finish = serializers.DateField(source="early_finish", read_only=True, allow_null=True)
+    # Phase rows are rollups of their children; the client hides them (#5162).
+    # Annotated by MeWorkView.get_queryset; False for a caller that bypasses it.
+    is_phase = serializers.BooleanField(read_only=True, default=False)
     is_critical = serializers.SerializerMethodField()
     # Explicit human blocker (#476/#855). On this contributor surface "blocked"
     # means the human flag (a teammate said this can't proceed) — the dependency-
@@ -13782,6 +13837,23 @@ class ProjectApiTokenSerializer(serializers.ModelSerializer[ProjectApiToken]):
         return obj.revoked_at is not None
 
 
+_RAW_TOKEN_HELP = (
+    "The raw bearer token. Returned once, in this creation response only; it is never "
+    "stored or shown again, so copy it now. List and detail reads carry "
+    "`token_prefix` instead."
+)
+
+
+class ProjectApiTokenMintedSerializer(ProjectApiTokenSerializer):
+    """201 body of a project or program token mint: the read shape plus the raw token."""
+
+    token = serializers.CharField(read_only=True, help_text=_RAW_TOKEN_HELP)
+
+    class Meta(ProjectApiTokenSerializer.Meta):
+        fields = [*ProjectApiTokenSerializer.Meta.fields, "token"]
+        read_only_fields = fields
+
+
 def _normalize_token_scopes(value: list[str]) -> list[str]:
     """De-dupe a requested scope list, default it, and reject the incoherent pair.
 
@@ -14018,6 +14090,16 @@ class MyApiTokenSerializer(serializers.ModelSerializer[ProjectApiToken]):
 
     def get_is_expired(self, obj: ProjectApiToken) -> bool:
         return obj.is_expired
+
+
+class MyApiTokenMintedSerializer(MyApiTokenSerializer):
+    """201 body of a personal token mint: the read shape plus the raw token."""
+
+    token = serializers.CharField(read_only=True, help_text=_RAW_TOKEN_HELP)
+
+    class Meta(MyApiTokenSerializer.Meta):
+        fields = [*MyApiTokenSerializer.Meta.fields, "token"]
+        read_only_fields = fields
 
 
 class MyApiTokenCreateSerializer(

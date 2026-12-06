@@ -210,6 +210,15 @@ class _Differ:
                 if match is not None:
                     self.schema(bb, match, f"{loc}|{i}", direction)
             return
+        cbranches_only = self._one_of_branches(self.cand, c)
+        if cbranches_only:
+            # A declared body that became one alternative of a ``oneOf`` (a new
+            # alternative was added beside it) is not a removal: diff it against the
+            # alternative it matches.
+            match = self._best_branch(b, cbranches_only)
+            if match is None:
+                return
+            c = match
         bs, bname = self._flatten(self.base, b)
         cs, cname = self._flatten(self.cand, c)
         if bname and cname and bname != cname:

@@ -258,12 +258,14 @@ from trueppm_api.apps.projects.serializers import (
     MeWorkTaskSerializer,
     MilestoneListItemSerializer,
     MyApiTokenCreateSerializer,
+    MyApiTokenMintedSerializer,
     MyApiTokenSerializer,
     OmniSearchResultSerializer,
     OwnershipTransferBodySerializer,
     PhaseSerializer,
     ProductBacklogReorderBodySerializer,
     ProjectApiTokenCreateSerializer,
+    ProjectApiTokenMintedSerializer,
     ProjectApiTokenSerializer,
     ProjectAttentionSerializer,
     ProjectBlockedRollupSerializer,
@@ -302,6 +304,7 @@ from trueppm_api.apps.projects.serializers import (
     ScopeChangeBulkSerializer,
     ScopeChangeDecisionSerializer,
     SignedDownloadUrlSerializer,
+    SprintActivateResponseSerializer,
     SprintBlockedRollupSerializer,
     SprintBurndownSerializer,
     SprintBurnSnapshotSerializer,
@@ -326,6 +329,7 @@ from trueppm_api.apps.projects.serializers import (
     SprintScopeChangeSingleActionResultSerializer,
     SprintSerializer,
     StructureRoleConflictSerializer,
+    SyncConflictSerializer,
     TaskAnchorReorderBodySerializer,
     TaskAttachmentSerializer,
     TaskBulkSerializer,
@@ -6020,6 +6024,15 @@ def _filter_task_scalars(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
         qs = qs.annotate(_is_phase_filter=task_is_phase_expr()).filter(
             _is_phase_filter=_is_truthy(is_phase)
         )
+    is_cpm_rollup = params.get("is_cpm_rollup")
+    if is_cpm_rollup is not None:
+        # The CPM's own rollup set (#5225), not the status-rollup set `is_phase`
+        # filters on: a committed task whose only children are epics or recurring
+        # rows is a CPM leaf, so `is_cpm_rollup=false` keeps it where
+        # `is_phase=false` drops it. Same expression the status-summary counts use.
+        qs = qs.annotate(_is_cpm_rollup_filter=task_is_cpm_rollup_expr()).filter(
+            _is_cpm_rollup_filter=_is_truthy(is_cpm_rollup)
+        )
     return qs
 
 
@@ -7232,6 +7245,13 @@ class _NumericWbsOrderingFilter(filters.OrderingFilter):
         return queryset.order_by(*terms)
 
 
+_TASK_WRITE_CONFLICT = PolymorphicProxySerializer(
+    component_name="TaskWriteConflict",
+    serializers=[StructureRoleConflictSerializer, SyncConflictSerializer],
+    resource_type_field_name=None,
+)
+
+
 @extend_schema_view(
     update=extend_schema(
         # TaskWriteResponse, not Task: a successful write can carry a ``warnings`` array
@@ -7242,10 +7262,13 @@ class _NumericWbsOrderingFilter(filters.OrderingFilter):
         responses={
             200: TaskWriteResponseSerializer,
             409: OpenApiResponse(
-                response=StructureRoleConflictSerializer,
+                response=_TASK_WRITE_CONFLICT,
                 description=(
-                    "One of two bodies, told apart by `code`; both carry `detail` and "
-                    "`structure_role`. "
+                    "Three bodies, told apart by `code`. `sync_conflict` is the lost-update "
+                    "body (`conflict_fields`, `server_value`, `client_value`, "
+                    "`server_version`; `ambiguous` when the edits cannot be merged): another "
+                    "writer changed a field this request also changed. The other two carry "
+                    "`detail` and `structure_role`. "
                     "`commitment_slip_requires_acceptance` (ADR-1485 D1; also "
                     "`scope_change_id`, `batch_id`, `sprint_id`, `sprint_name`, "
                     "`proposed_start`, `proposed_finish`, `sprint_finish_date`, "
@@ -7285,7 +7308,7 @@ class _NumericWbsOrderingFilter(filters.OrderingFilter):
         responses={
             200: TaskWriteResponseSerializer,
             409: OpenApiResponse(
-                response=StructureRoleConflictSerializer,
+                response=_TASK_WRITE_CONFLICT,
                 description=(
                     "A commitment slip held for acceptance (`scope_change_id`, "
                     "`batch_id`, `sprint_id`, `sprint_name`, `proposed_start`, "
@@ -7390,6 +7413,21 @@ class _NumericWbsOrderingFilter(filters.OrderingFilter):
                     "`is_critical` and `total_float` into its parent leaf, so to "
                     "count critical-path or at-risk work once per chain also pass "
                     "`is_subtask=false`."
+                ),
+            ),
+            OpenApiParameter(
+                name="is_cpm_rollup",
+                type=OpenApiTypes.BOOL,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Filter by whether the row's CPM output (`is_critical`, `total_float`, "
+                    "dates) is a rollup of its structural children (true/1 or false/0). "
+                    "Unlike `is_phase`, children that the schedule recalculation never "
+                    "schedules (epics, recurring rows, backlog rows) do not make a parent a "
+                    "rollup, so `is_cpm_rollup=false` is the leaf set the status summary "
+                    "counts critical and at-risk work over. Pair it with `is_subtask=false` "
+                    "to count each chain once (#5225)."
                 ),
             ),
             OpenApiParameter(
@@ -18401,7 +18439,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         summary="Activate a sprint",
         request=None,
         responses={
-            200: SprintSerializer,
+            200: SprintActivateResponseSerializer,
             400: state_refusal_400("Sprint is not in PLANNED state."),
             409: OpenApiResponse(
                 description="Another sprint is already active; body includes conflicting_sprint_id."
@@ -20980,6 +21018,9 @@ class MeWorkView(McpReadableViewMixin, generics.ListAPIView[Task]):
             # per-row lookup (N+1). project + sprint were already joined.
             .select_related("project", "sprint", "project__program")
             .annotate(
+                # Phase rows carry rolled-up fields, not their own work; the client
+                # hides them (#5162). Same expression as the task list's `is_phase`.
+                is_phase=task_is_phase_expr(),
                 _sort_date=Coalesce("planned_start", "early_start"),
                 # Same due cascade the serializer's ``due`` field uses (ADR-0065),
                 # so the bucket boundary matches the date the UI shows.
@@ -22747,7 +22788,7 @@ class ProjectApiTokenViewSet(IdempotencyMixin, viewsets.ModelViewSet[Any]):
         # through (#3364).
         request=ProjectApiTokenCreateSerializer,
         responses={
-            201: ProjectApiTokenSerializer,
+            201: ProjectApiTokenMintedSerializer,
             400: state_refusal_400(
                 "``ProjectApiTokenCreateSerializer`` rejected the body — ``name`` is "
                 "required, ``status_map`` must be an object of strings, and "
@@ -23051,7 +23092,7 @@ class MyApiTokenViewSet(IdempotencyMixin, viewsets.ModelViewSet[Any]):
         # while ``create`` requires ``name`` (#3364).
         request=MyApiTokenCreateSerializer,
         responses={
-            201: MyApiTokenSerializer,
+            201: MyApiTokenMintedSerializer,
             400: state_refusal_400(
                 "Either the active-token cap is already reached — a refusal on the "
                 "caller's own state, carrying a flat ``detail`` — or "

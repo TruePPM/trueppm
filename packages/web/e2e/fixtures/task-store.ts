@@ -453,7 +453,6 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
       matched: matched.length,
       rows_written: rowsWritten,
       skipped,
-      capabilities_denied: [],
       operation_id: operationId,
       // #3304: the caller's undo authority, which is a HIGHER floor than the one
       // that let this cascade through. Independent of `operation_id` on the wire,

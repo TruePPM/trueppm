@@ -1007,6 +1007,7 @@ class UserDefinedMentionGroupViewSet(
         self._get_project_or_404()
         return self._read_response(self.get_object())
 
+    @extend_schema(responses={201: UserDefinedMentionGroupReadSerializer})
     def create(self, request: Request, **kwargs: object) -> Response:
         project = self._get_project_or_404()
         self._require_actor_role(request, project.pk, Role.ADMIN)
@@ -1310,6 +1311,7 @@ class ProgramUserDefinedMentionGroupViewSet(
         self._get_program_or_404()
         return self._read_response(self.get_object())
 
+    @extend_schema(responses={201: ProgramUserDefinedMentionGroupReadSerializer})
     def create(self, request: Request, **kwargs: object) -> Response:
         program = self._get_program_or_404()
         self._require_actor_role(request, program.pk, Role.OWNER)

@@ -7434,7 +7434,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/MyApiToken"
+                                    "$ref": "#/components/schemas/MyApiTokenMinted"
                                 }
                             }
                         },
@@ -15365,7 +15365,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ProjectApiToken"
+                                    "$ref": "#/components/schemas/ProjectApiTokenMinted"
                                 }
                             }
                         },
@@ -18273,7 +18273,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/PaginatedProgramLabelTaskList"
+                                    "$ref": "#/components/schemas/ProgramLabelTaskPage"
                                 }
                             }
                         },
@@ -18993,7 +18993,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ProgramUserDefinedMentionGroupWrite"
+                                    "$ref": "#/components/schemas/ProgramUserDefinedMentionGroupRead"
                                 }
                             }
                         },
@@ -31205,7 +31205,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ProjectApiToken"
+                                    "$ref": "#/components/schemas/ProjectApiTokenMinted"
                                 }
                             }
                         },
@@ -36591,7 +36591,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/UserDefinedMentionGroupWrite"
+                                    "$ref": "#/components/schemas/UserDefinedMentionGroupRead"
                                 }
                             }
                         },
@@ -51666,7 +51666,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Sprint"
+                                    "$ref": "#/components/schemas/SprintActivateResponse"
                                 }
                             }
                         },
@@ -55758,7 +55758,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TaskResource"
+                                    "$ref": "#/components/schemas/TaskResourceCreateResponse"
                                 }
                             }
                         },
@@ -57091,6 +57091,14 @@
                     },
                     {
                         "in": "query",
+                        "name": "is_cpm_rollup",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "Filter by whether the row's CPM output (`is_critical`, `total_float`, dates) is a rollup of its structural children (true/1 or false/0). Unlike `is_phase`, children that the schedule recalculation never schedules (epics, recurring rows, backlog rows) do not make a parent a rollup, so `is_cpm_rollup=false` is the leaf set the status summary counts critical and at-risk work over. Pair it with `is_subtask=false` to count each chain once (#5225)."
+                    },
+                    {
+                        "in": "query",
                         "name": "is_critical",
                         "schema": {
                             "type": "boolean"
@@ -57574,11 +57582,11 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/StructureRoleConflict"
+                                    "$ref": "#/components/schemas/TaskWriteConflict"
                                 }
                             }
                         },
-                        "description": "One of two bodies, told apart by `code`; both carry `detail` and `structure_role`. `commitment_slip_requires_acceptance` (ADR-1485 D1; also `scope_change_id`, `batch_id`, `sprint_id`, `sprint_name`, `proposed_start`, `proposed_finish`, `sprint_finish_date`, `current_start`, `current_finish`): the date write would move sprint-committed work past the ACTIVE sprint's end and the caller is not the accept authority (Admin+ or the team's SM/PO facet; every API token). The write was NOT applied; it is recorded as a PENDING slip (`scope_change_id`) for that authority to accept or reject.\n\n`structure_role_contradicted`: the declared `structure_role` contradicts the tree (#2950, ADR-0844). Returned when a client declares `work` on a row that has structural children: the derived fact wins for every computation, so storing the declaration would leave the row rendering as a task while every rollup treats it as a phase.\n\n`409` rather than `400` because the payload is valid — it is the current state of the tree that forbids it, and that state can change without the client doing anything wrong. The body carries the derived role so the refusal is recoverable in one round trip."
+                        "description": "Three bodies, told apart by `code`. `sync_conflict` is the lost-update body (`conflict_fields`, `server_value`, `client_value`, `server_version`; `ambiguous` when the edits cannot be merged): another writer changed a field this request also changed. The other two carry `detail` and `structure_role`. `commitment_slip_requires_acceptance` (ADR-1485 D1; also `scope_change_id`, `batch_id`, `sprint_id`, `sprint_name`, `proposed_start`, `proposed_finish`, `sprint_finish_date`, `current_start`, `current_finish`): the date write would move sprint-committed work past the ACTIVE sprint's end and the caller is not the accept authority (Admin+ or the team's SM/PO facet; every API token). The write was NOT applied; it is recorded as a PENDING slip (`scope_change_id`) for that authority to accept or reject.\n\n`structure_role_contradicted`: the declared `structure_role` contradicts the tree (#2950, ADR-0844). Returned when a client declares `work` on a row that has structural children: the derived fact wins for every computation, so storing the declaration would leave the row rendering as a task while every rollup treats it as a phase.\n\n`409` rather than `400` because the payload is valid — it is the current state of the tree that forbids it, and that state can change without the client doing anything wrong. The body carries the derived role so the refusal is recoverable in one round trip."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -57717,7 +57725,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/StructureRoleConflict"
+                                    "$ref": "#/components/schemas/TaskWriteConflict"
                                 }
                             }
                         },
@@ -59340,7 +59348,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TeamMembershipWrite"
+                                    "$ref": "#/components/schemas/TeamMembershipRead"
                                 }
                             }
                         },
@@ -74588,6 +74596,11 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "is_phase": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "default": false
+                    },
                     "is_critical": {
                         "type": "boolean",
                         "readOnly": true
@@ -74633,6 +74646,7 @@
                     "id",
                     "is_blocked",
                     "is_critical",
+                    "is_phase",
                     "name",
                     "program_color",
                     "program_id",
@@ -76004,6 +76018,87 @@
                     "name"
                 ]
             },
+            "MyApiTokenMinted": {
+                "type": "object",
+                "description": "201 body of a personal token mint: the read shape plus the raw token.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "Human-readable label (e.g. 'Jira Production').  Not unique."
+                    },
+                    "token_prefix": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "First 8 hex chars of the raw token (for audit identification)."
+                    },
+                    "scopes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ScopesEnum"
+                        },
+                        "readOnly": true,
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "last_used_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Updated by the authenticator on each successful inbound request."
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Optional expiry (ADR-0214). Null = non-expiring. The authenticator rejects a token whose expiry is in the past; project/program tokens leave this null and are unaffected."
+                    },
+                    "revoked_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Set when an Admin/PM revokes the token.  Non-null = inactive."
+                    },
+                    "is_revoked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "is_expired": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "token": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The raw bearer token. Returned once, in this creation response only; it is never stored or shown again, so copy it now. List and detail reads carry `token_prefix` instead."
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "expires_at",
+                    "id",
+                    "is_expired",
+                    "is_revoked",
+                    "last_used_at",
+                    "name",
+                    "revoked_at",
+                    "scopes",
+                    "token",
+                    "token_prefix"
+                ]
+            },
             "MyCommitmentRequest": {
                 "type": "object",
                 "description": "One PENDING commitment change, with the project and sprint it belongs to.",
@@ -77314,37 +77409,6 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/ProgramExportJob"
-                        }
-                    }
-                }
-            },
-            "PaginatedProgramLabelTaskList": {
-                "type": "object",
-                "required": [
-                    "count",
-                    "results"
-                ],
-                "properties": {
-                    "count": {
-                        "type": "integer",
-                        "example": 123
-                    },
-                    "next": {
-                        "type": "string",
-                        "nullable": true,
-                        "format": "uri",
-                        "example": "http://api.example.org/accounts/?page=4"
-                    },
-                    "previous": {
-                        "type": "string",
-                        "nullable": true,
-                        "format": "uri",
-                        "example": "http://api.example.org/accounts/?page=2"
-                    },
-                    "results": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/ProgramLabelTask"
                         }
                     }
                 }
@@ -82702,6 +82766,41 @@
                     "wbs_path"
                 ]
             },
+            "ProgramLabelTaskPage": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "next": {
+                        "type": "string",
+                        "format": "uri",
+                        "nullable": true
+                    },
+                    "previous": {
+                        "type": "string",
+                        "format": "uri",
+                        "nullable": true
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProgramLabelTask"
+                        }
+                    },
+                    "withheld_project_count": {
+                        "type": "integer",
+                        "description": "Projects in the program the caller cannot read, omitted from results."
+                    }
+                },
+                "required": [
+                    "count",
+                    "next",
+                    "previous",
+                    "results",
+                    "withheld_project_count"
+                ]
+            },
             "ProgramMembershipRead": {
                 "type": "object",
                 "description": "Response serializer for ProgramMembership — mirrors the project version.\n\n``joined_at`` carries the same caveat as its project twin: it is the date the row\nwas first created, and a revoked member who is later re-added keeps it, so the\nspan may contain revoked intervals (#3410). It is not proof of uninterrupted\naccess — ``reinstated_at`` is the discriminator (null iff never revoked and\nre-added, #3436).",
@@ -83952,7 +84051,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late (negative float). Null when the caller is not a member of the project."
+                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late (negative float). Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf. Null when the caller is not a member of the project."
                     },
                     "lead_name": {
                         "type": "string",
@@ -85072,6 +85171,101 @@
                 },
                 "required": [
                     "name"
+                ]
+            },
+            "ProjectApiTokenMinted": {
+                "type": "object",
+                "description": "201 body of a project or program token mint: the read shape plus the raw token.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Set when the token authorizes writes into a single project. Exactly one of project/program is non-null (DB constraint)."
+                    },
+                    "program": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Set when the token authorizes writes into any project within this program. Exactly one of project/program is non-null (DB constraint)."
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "Human-readable label (e.g. 'Jira Production').  Not unique."
+                    },
+                    "token_prefix": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "First 8 hex chars of the raw token (for audit identification)."
+                    },
+                    "status_map": {
+                        "readOnly": true,
+                        "description": "Maps external source-status strings → TaskStatus values.  Empty dict falls back to the default map: {'todo': 'NOT_STARTED', 'in_progress': 'IN_PROGRESS', 'done': 'COMPLETE'}."
+                    },
+                    "scopes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ScopesEnum"
+                        },
+                        "readOnly": true,
+                        "description": "Capabilities this token grants. 'api:full' is the unrestricted scope (and a superset satisfying any read scope); 'legacy:full' is the same scope under its original name, still accepted; 'mcp:read' grants read-only access to the MCP-wrapped viewsets and is rejected at every write path; 'webhooks:manage' grants create, read, update, delete and test-ping of outbound webhooks and nothing else."
+                    },
+                    "created_by": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "last_used_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Updated by the authenticator on each successful inbound request."
+                    },
+                    "revoked_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Set when an Admin/PM revokes the token.  Non-null = inactive."
+                    },
+                    "is_revoked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "token": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The raw bearer token. Returned once, in this creation response only; it is never stored or shown again, so copy it now. List and detail reads carry `token_prefix` instead."
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "created_by",
+                    "id",
+                    "is_revoked",
+                    "last_used_at",
+                    "name",
+                    "program",
+                    "project",
+                    "revoked_at",
+                    "scopes",
+                    "status_map",
+                    "token",
+                    "token_prefix"
                 ]
             },
             "ProjectAttention": {
@@ -89335,11 +89529,11 @@
                     },
                     "at_risk_count": {
                         "type": "string",
-                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late (negative float)."
+                        "description": "Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late (negative float). Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf."
                     },
                     "critical_count": {
                         "type": "string",
-                        "description": "Incomplete leaf tasks on the critical path."
+                        "description": "Incomplete leaf tasks on the critical path. Drawer subtasks are excluded, and a task whose only children are epics or recurring tasks counts as a leaf."
                     },
                     "blocked_count": {
                         "type": "string",
@@ -96099,6 +96293,253 @@
                     "wip_count"
                 ]
             },
+            "SprintActivateResponse": {
+                "type": "object",
+                "description": "200 body of ``POST /sprints/{id}/activate/``: the sprint plus capacity warnings.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "server_version": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "short_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "default": ""
+                    },
+                    "short_id_display": {
+                        "type": "string",
+                        "description": "Compact sprint reference — ``SP-3`` (#2671).\n\nSprints share the hex ``object_sequence`` counter with Tasks\n(``_next_short_id``, models.py), so the raw ``short_id`` is the same\nzero-padded hex — the tenth sprint's is ``0000000A``. This serializer\nused to hand-roll ``f\"SP-{obj.short_id}\"``, which never decoded that hex\nand rendered ``SP-0000000A`` on every Sprint surface (Planning rail,\nboard sprint header, My Work active-sprint card, retro, …) — the exact\nbug #2430 already fixed for Task, just never applied here. Route through\nthe shared decoder instead of re-deriving it a third time.",
+                        "readOnly": true
+                    },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "Project-qualified sprint reference — ``PLAT-SP-3`` (#2671, ADR-1237).\n\nSprint had no qualified reference at all before this, unlike Task\n(#2430) and Risk (#929). Keeps the ``SP-`` marker, matching Task's own\n``T-`` marker and Risk's ``R-`` marker: Sprint and Task share the same\nhex counter, so a bare ``PLAT-3`` would otherwise be ambiguous between\n\"task 3\" and \"sprint 3\" once both entity kinds are qualified with the\nsame project code. Falls back to the compact form when the project has\nno code (#520).",
+                        "readOnly": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "goal": {
+                        "type": "string"
+                    },
+                    "notes": {
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "finish_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StateEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "target_milestone": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "Optional milestone task this sprint progresses toward."
+                    },
+                    "target_milestone_detail": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "nullable": true,
+                        "description": "Inline the milestone task so the Sprints UI can render the\n\"Advancing to milestone\" card without a second round-trip.\n\nReturns ``None`` when no milestone is linked. The nested shape is\nread-only — writes still go through ``target_milestone`` (the FK id).\n\nIncludes ``rollup`` (ADR-0074): the same payload that appears on\n``TaskSerializer.milestone_rollup`` so the AdvancingToMilestoneCard\nand the Gantt show one number, not two.",
+                        "readOnly": true
+                    },
+                    "milestone_bound_by": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "milestone_bound_by_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Display name of whoever bound this sprint to its milestone (#2641).\n\nNull whenever the sprint is unbound, or was bound via the legacy FK PATCH\nthat predates ADR-0106 §1's provenance fields — the card renders the\nattribution line only when a name resolves, so a legacy binding degrades\nto no line rather than to \"Bound by nobody\".",
+                        "readOnly": true
+                    },
+                    "milestone_bound_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "binding_committed_snapshot": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "capacity_points": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "wip_limit": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "goal_outcome": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SprintGoalOutcomeEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "exclude_from_velocity": {
+                        "type": "boolean"
+                    },
+                    "committed_points": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "committed_task_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "completed_points": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "completed_task_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "completion_ratio_points": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "completion_ratio_tasks": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "pending_count": {
+                        "type": "integer",
+                        "description": "Number of tasks pending acceptance in this sprint (ADR-0102 §5).\n\nDrives the \"Forecast reflects accepted scope only — N items pending\"\ncopy. Prefers the ``pending_count`` annotation set on the list/detail\nqueryset (SprintViewSet.get_queryset) to avoid an N+1; falls back to a\nsingle COUNT for callers that build the sprint outside that queryset\n(the activate/close/cancel actions construct the instance directly).",
+                        "readOnly": true
+                    },
+                    "oldest_pending_request_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the longest-waiting commitment change in this sprint was requested.\n\nBoth kinds count (an injection and a date slip each await a decision), so it\ncan be set while ``pending_count``, which counts injected tasks only, is 0;\nthe caption names both kinds for that reason. Deleted tasks are skipped.\n\nADR-1485 D8: the sprint band shows the pending count with the age of the\noldest request, so a change nobody has decided cannot age out of sight.\nPrefers the ``oldest_pending_request_at`` annotation from\n``SprintViewSet.get_queryset`` (a correlated subquery, so it cannot fan out the\ntask counts); falls back to one query for instances built outside it.",
+                        "readOnly": true
+                    },
+                    "pending_slip_count": {
+                        "type": "integer",
+                        "description": "Number of date-slip requests in this sprint awaiting a decision (ADR-1485 D8).\n\n``pending_count`` counts injected tasks only (``sprint_pending``); a slip\nleaves its task committed, so it never shows there. The sprint band shows\nthis beside it so a pending slip is counted, not only aged. Deleted tasks\nare skipped, as in ``oldest_pending_request_at``. Prefers the annotation\nfrom ``SprintViewSet.get_queryset``; falls back to one COUNT.",
+                        "readOnly": true
+                    },
+                    "wip_count": {
+                        "type": "integer",
+                        "description": "Number of in-flight tasks in this sprint (#546).\n\nDrives the SprintPanel WIP chip \"WIP {wip_count}/{wip_limit}\".\n\"In flight\" is the IN_PROGRESS + REVIEW pair — the two columns that\ncarry per-column WIP limits by default — not BACKLOG/NOT_STARTED/COMPLETE.\nPrefers the ``wip_count`` annotation set on the list/detail queryset to\navoid an N+1; falls back to a single COUNT for the activate/close/cancel\nactions that build the instance outside that queryset.",
+                        "readOnly": true
+                    },
+                    "activated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "closed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_by": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": {}
+                        },
+                        "readOnly": true,
+                        "description": "Over-capacity warnings at activation, one per over-allocated member (`type: over_capacity`, `member_id`, `member_name`, `committed_hours`, `available_hours`, `suggested_commitment_points`). A caller outside the capacity signal's audience gets one identity-free `{type: over_capacity, detail_suppressed: true}` entry each instead. Activation succeeds regardless; empty when nothing is over capacity."
+                    }
+                },
+                "required": [
+                    "activated_at",
+                    "binding_committed_snapshot",
+                    "closed_at",
+                    "committed_points",
+                    "committed_task_count",
+                    "completed_points",
+                    "completed_task_count",
+                    "completion_ratio_points",
+                    "completion_ratio_tasks",
+                    "created_at",
+                    "created_by",
+                    "finish_date",
+                    "id",
+                    "milestone_bound_at",
+                    "milestone_bound_by",
+                    "milestone_bound_by_name",
+                    "name",
+                    "oldest_pending_request_at",
+                    "pending_count",
+                    "pending_slip_count",
+                    "project",
+                    "qualified_id",
+                    "server_version",
+                    "short_id",
+                    "short_id_display",
+                    "start_date",
+                    "state",
+                    "target_milestone_detail",
+                    "updated_at",
+                    "warnings",
+                    "wip_count"
+                ]
+            },
             "SprintBlockedRollup": {
                 "type": "object",
                 "description": "Response for ``GET /api/v1/sprints/{id}/blocked/`` (#1134/#1157, #3652).\n\nMatches :func:`trueppm_api.apps.projects.blocker_services.sprint_blocked_rollup`.",
@@ -98818,7 +99259,7 @@
             },
             "StructureRoleConflict": {
                 "type": "object",
-                "description": "The ``409`` body of a task ``PUT``/``PATCH``: two shapes, told apart by ``code``.\n\nBoth ``structure_role_contradicted`` (#2976) and\n``commitment_slip_requires_acceptance`` (ADR-1485 D1, the body\n``commitment_slip_conflict_body`` builds) carry ``detail``, ``code`` and\n``structure_role``, so those are required; the slip fields are present only on\nthe second. The same slip body is a ``conflicts.tasks[]`` entry on the sync\nupload (plus the row ``id``); the bulk route carries its id fields on the\n``rejected[]`` entry.\n\nOne flat serializer rather than a ``oneOf``: the schema-breaking differ cannot\nsee inside ``oneOf``, so splitting it reports the published fields as removed.\nThe component keeps its published name for the same reason.\n\nDeclared as a real serializer rather than ``OpenApiTypes.OBJECT`` so the shape\nis visible in ``openapi.json``. #2942 records what OBJECT costs: the whole\nresponse becomes invisible to anyone diffing the schema, which is the only\nearly-warning mechanism an integrator has.\n\n**Every field is a string, and that is a contract, not an accident.** DRF\nwraps every value in an exception detail as an ``ErrorDetail`` (a ``str``\nsubclass), so a boolean here would reach a client as ``\"True\"``. Declaring\nthe types explicitly is what stops the next person adding a boolean field to\nthis body and shipping that trap.",
+                "description": "The ``409`` body of a task ``PUT``/``PATCH``: two shapes, told apart by ``code``.\n\nBoth ``structure_role_contradicted`` (#2976) and\n``commitment_slip_requires_acceptance`` (ADR-1485 D1, the body\n``commitment_slip_conflict_body`` builds) carry ``detail``, ``code`` and\n``structure_role``, so those are required; the slip fields are present only on\nthe second. The same slip body is a ``conflicts.tasks[]`` entry on the sync\nupload (plus the row ``id``); the bulk route carries its id fields on the\n``rejected[]`` entry.\n\nOne flat serializer rather than a ``oneOf``, and it keeps its published name, so\nthe published fields are never reported as removed by the schema-breaking gate.\nThe lost-update ``409`` (:class:`SyncConflictSerializer`) is a third body on the\nsame status, declared beside this one.\n\nDeclared as a real serializer rather than ``OpenApiTypes.OBJECT`` so the shape\nis visible in ``openapi.json``. #2942 records what OBJECT costs: the whole\nresponse becomes invisible to anyone diffing the schema, which is the only\nearly-warning mechanism an integrator has.\n\n**Every field is a string, and that is a contract, not an accident.** DRF\nwraps every value in an exception detail as an ``ErrorDetail`` (a ``str``\nsubclass), so a boolean here would reach a client as ``\"True\"``. Declaring\nthe types explicitly is what stops the next person adding a boolean field to\nthis body and shipping that trap.",
                 "properties": {
                     "detail": {
                         "type": "string",
@@ -98906,6 +99347,53 @@
                 "type": "string",
                 "description": "* `suggested` - suggested\n* `owned` - owned",
                 "x-trueppm-enum": "open"
+            },
+            "SyncConflict": {
+                "type": "object",
+                "description": "The lost-update ``409`` of a task ``PUT``/``PATCH`` (``code`` = ``sync_conflict``).\n\nSent when another writer changed a field this request also touches and the\nedits cannot be merged field by field. ``server_value`` is drawn from the\nrequester's own representation, so a field the caller cannot read is never\nexposed. Distinct from :class:`StructureRoleConflictSerializer`, which is a\nrefusal on the tree's state rather than on a concurrent edit.",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "Always `sync_conflict`."
+                    },
+                    "detail": {
+                        "type": "string",
+                        "description": "Human-readable explanation of the conflict."
+                    },
+                    "conflict_fields": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The fields both writers changed."
+                    },
+                    "server_value": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "description": "Current server value for each conflicting field, as the caller may read it."
+                    },
+                    "client_value": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "description": "The value this request submitted for each conflicting field."
+                    },
+                    "server_version": {
+                        "type": "integer",
+                        "description": "The row's current version; re-send the edit against it after reloading."
+                    },
+                    "ambiguous": {
+                        "type": "boolean",
+                        "description": "Present and true when the changes could not be safely merged at all."
+                    }
+                },
+                "required": [
+                    "client_value",
+                    "code",
+                    "conflict_fields",
+                    "detail",
+                    "server_value",
+                    "server_version"
+                ]
             },
             "SyncPullResponse": {
                 "type": "object",
@@ -102728,6 +103216,50 @@
                     "task"
                 ]
             },
+            "TaskResourceCreateResponse": {
+                "type": "object",
+                "description": "201 body of ``POST /task-resources/``: the saved assignment plus soft warnings.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "resource": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "resource_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$"
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": {}
+                        },
+                        "readOnly": true,
+                        "description": "Soft alerts about the assignment that was saved anyway (ADR-0028, ADR-0033), never blocks. Empty when there are none. Each entry carries a `code` or `type` naming the kind (`overallocation`, `skill_mismatch`) and a `detail` sentence, plus kind-specific keys."
+                    }
+                },
+                "required": [
+                    "id",
+                    "resource",
+                    "resource_name",
+                    "task",
+                    "warnings"
+                ]
+            },
             "TaskResourceRequest": {
                 "type": "object",
                 "description": "Read/write serializer for task-resource assignments.\n\nunits is a decimal fraction of full capacity (e.g. 0.5 = 50%). Validated\nto the range [0.01, 2.0] so accidental 0 or runaway values are caught early.",
@@ -103559,6 +104091,16 @@
                     "removed_dependency_ids",
                     "updated",
                     "warning"
+                ]
+            },
+            "TaskWriteConflict": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/StructureRoleConflict"
+                    },
+                    {
+                        "$ref": "#/components/schemas/SyncConflict"
+                    }
                 ]
             },
             "TaskWriteResponse": {
@@ -104553,21 +105095,6 @@
                     "user",
                     "user_detail"
                 ]
-            },
-            "TeamMembershipWrite": {
-                "type": "object",
-                "description": "Write serializer for role and facet assignment (PATCH only in 0.3).\n\nAll three fields are optional so a partial update can flip a single facet\nwithout re-sending the role. The single-holder reassignment for the facets is\napplied in the viewset inside the write transaction, not here, because it\nmutates *other* rows.",
-                "properties": {
-                    "role": {
-                        "$ref": "#/components/schemas/TeamRoleEnum"
-                    },
-                    "is_scrum_master": {
-                        "type": "boolean"
-                    },
-                    "is_product_owner": {
-                        "type": "boolean"
-                    }
-                }
             },
             "TeamRoleEnum": {
                 "enum": [
