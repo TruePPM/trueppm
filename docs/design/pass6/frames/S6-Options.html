@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Save and delete options considered</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 1440px; height: 1100px; padding: 36px 40px; display: flex; flex-direction: column; gap: 22px">
+  <h2 class="t24">Options considered</h2>
+  <span class="t15">Save model</span>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
+    <div class="opt pick">
+      <div class="row"><span class="chip ok"><b>✓</b>Recommended</span><span class="mono tx3">S-A</span></div>
+      <span class="t15">Commit on leave, everywhere</span>
+      <span class="t12">The outline, drawer and task page all commit on blur or Enter. One saved / failed vocabulary, a server-confirmed time, and Undo through the session trail.</span>
+      <span class="t12 tx2"><b>Why:</b> it is already the outline's model and the package's stated model. It is the only model compatible with concurrent authoring (#3145). It finishes the one missing piece, the readout (#3261 option A).</span>
+      <span class="t12 tx2"><b>Cost:</b> the drawer loses <span class="mono">TaskDraftContext</span>'s Save bar and guard, and <span class="mono">TaskDetailPage.tsx:25</span>'s reasoning is kept rather than overruled. Long text needs idle-commit.</span>
+    </div>
+    <div class="opt">
+      <div class="row"><span class="chip out"><b>✕</b>Rejected</span><span class="mono tx3">S-B</span></div>
+      <span class="t15">Staged Save everywhere</span>
+      <span class="t12">A Save bar on the drawer, the page and the outline.</span>
+      <span class="t12 tx2"><b>Why not:</b> the brief excludes a per-row Save in the outline. A plan-wide Save would hold another author's view hostage to unsaved local edits, lose work on a dropped tab, and make the engine preview disagree with the server for minutes.</span>
+    </div>
+    <div class="opt">
+      <div class="row"><span class="chip out"><b>✕</b>Rejected</span><span class="mono tx3">S-C</span></div>
+      <span class="t15">Drawer stages, outline commits (#1779's suggestion)</span>
+      <span class="t12">Standardize on <span class="mono">useDirtyDraft</span> plus a guard for the drawers, and keep per-cell commit in the outline.</span>
+      <span class="t12 tx2"><b>Why not:</b> it is today's inconsistency made official. The same field on the same task would be staged in one place and immediate one click away. It is the finding #3261 exists to remove.</span>
+    </div>
+    <div class="opt">
+      <div class="row"><span class="chip out"><b>✕</b>Rejected</span><span class="mono tx3">S-D</span></div>
+      <span class="t15">Save bar, but only on the task page</span>
+      <span class="t12">Treat the page as a form and the drawer as a quick editor.</span>
+      <span class="t12 tx2"><b>Why not:</b> the drawer and the page show the same object. Users who move between them would learn two rules, and the page's own header comment already argues against it.</span>
+    </div>
+  </div>
+  <span class="t15">Delete pattern</span>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
+    <div class="opt pick">
+      <div class="row"><span class="chip ok"><b>✓</b>Recommended</span><span class="mono tx3">D-A</span></div>
+      <span class="t15">Delete now, Undo for 10 s, then Trash</span>
+      <span class="t12">The house pattern for time logs, archive and sprint pulls, applied to delete. The server already soft-deletes into Trash (ADR-0689).</span>
+      <span class="t12 tx2"><b>Why:</b> no friction on the common case, and recovery exists for the rare mistake, both now and later.</span>
+    </div>
+    <div class="opt">
+      <div class="row"><span class="chip out"><b>✕</b>Rejected</span><span class="mono tx3">D-B</span></div>
+      <span class="t15">Confirm modal everywhere (Board today)</span>
+      <span class="t12 tx2"><b>Why not:</b> confirming becomes a habit within a day, and it offers no recovery after the click. It also adds a focus trap to every single delete.</span>
+    </div>
+    <div class="opt">
+      <div class="row"><span class="chip out"><b>✕</b>Rejected</span><span class="mono tx3">D-C</span></div>
+      <span class="t15">Inline countdown (Grid today)</span>
+      <span class="t12 tx2"><b>Why not:</b> the write is delayed, so another author still sees the task for 5 s. Navigating away mid-countdown has an unclear outcome. The strip takes a row's height and shifts the rows below it.</span>
+    </div>
+    <div class="opt">
+      <div class="row"><span class="chip out"><b>✕</b>Rejected</span><span class="mono tx3">D-D</span></div>
+      <span class="t15">Instant, no Undo (Schedule today)</span>
+      <span class="t12 tx2"><b>Why not:</b> one keystroke removes a task, its links and its dates, and the only recovery is to know Trash exists. That is the one outcome no option may keep.</span>
+    </div>
+  </div>
+  <div class="cons"><span class="t12 b">Kept as is</span><span class="t12">Create stays a modal (TaskFormModal create mode), because a new task has no row to commit into until it exists. Its edit mode folds into the drawer, as #1779 asks.</span></div>
+</div>
+</body>
+</html>

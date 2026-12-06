@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One write model, dark</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div style="width: 1440px; height: 1000px">
+
+
+<div class="scr dk" style="width: 1440px; height: 1000px; display: flex; flex-direction: column">
+  <div class="app" style="height: 660px; flex: none">
+    <div class="stripe" style="margin: 8px; border-radius: 10px">Pass 1 · Global rail</div>
+    <main class="main">
+      <div class="top" style="position: relative">
+        <div class="crumbs"><span>Work</span><span class="sep">/</span><span>Meridian Tower</span><span class="sep">/</span><b>Plan</b></div><span class="sp"></span>
+        <button class="slot" type="button" style="background: var(--critical-tint); color: var(--critical); border: 0; min-height: 32px; cursor: pointer"><b>✕</b> 1 change not saved · Review</button>
+        <span class="ann pin" style="top: 13px; right: 230px">1</span>
+      </div>
+      <div class="stripe" style="height: 95px; flex: none; border-radius: 0; border-width: 0 0 1px 0">Pass 2 · Context header 95</div>
+      <div class="toolbar"><span style="position: relative; display: inline-flex; flex: none"><div class="seg" style="opacity: .55; outline: 1.5px dashed var(--text-3); outline-offset: 2px" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div><span class="pend" style="position: absolute; top: -13px; left: 2px; background: var(--surface-1)">#3887 · Pass 5, not this issue</span></span><span class="sp"></span><span class="t12 tx3">Edits save as you leave each field. A multi-select edit saves as one change. <kbd>⌘</kbd> <kbd>Z</kbd> undoes.</span></div>
+      <div style="flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 440px; min-height: 0; position: relative">
+        <div style="min-width: 0">
+          <div class="orow" style="grid-template-columns: 44px minmax(0, 1fr) 120px 90px 120px; border-top: 0; color: var(--text-3); font-size: 12px"><span>WBS</span><span>Task</span><span>Owner</span><span>Duration</span><span>Start</span></div>
+          <div class="orow" style="grid-template-columns: 44px minmax(0, 1fr) 120px 90px 120px"><span class="mono tx3">2.1</span><span>Permit submission</span><span>Aisha N.</span><span class="mono">10 d</span><span class="mono">Mar 17</span></div>
+          <div class="orow sel" style="grid-template-columns: 44px minmax(0, 1fr) 120px 90px 120px"><span class="mono tx3">2.2</span><span>Elevator vendor install</span><span>Wei L.</span><span class="mono cellpend" style="padding: 4px 6px; white-space: nowrap">19 d <span class="t11 tx3">saving…</span></span><span class="mono">Mar 31</span></div>
+          <div class="orow" style="grid-template-columns: 44px minmax(0, 1fr) 120px 90px 120px"><span class="mono tx3">2.3</span><span>Fire inspection booking</span><span>Aisha N.</span><span class="mono">3 d</span><span class="mono cellerr" style="padding: 4px 6px">Mar 1 <b class="crit">✕</b></span></div>
+          <div class="row" style="padding: 4px 12px 8px 56px"><span class="errline"><b class="crit">✕</b><span><b>Not saved:</b> Mar 1 is before 2.1 Permit submission finishes (Mar 28). <a href="#">Retry</a> · <a href="#">Revert to Apr 2</a></span></span></div>
+          <div class="orow" style="grid-template-columns: 44px minmax(0, 1fr) 120px 90px 120px"><span class="mono tx3">2.4</span><span>Facade mockup</span><span>Jon B.</span><span class="mono">8 d</span><span class="mono">Apr 1</span></div>
+          <div class="orow" style="grid-template-columns: 44px minmax(0, 1fr) 120px 90px 120px"><span class="mono tx3">2.5</span><span>Elevator commissioning</span><span>Wei L.</span><span class="mono">10 d</span><span class="row" style="gap: 6px"><span class="mono">Apr 28</span><span class="saved t11">✓ saved</span></span></div>
+          <span class="ann pin" style="top: 84px; right: 250px">2</span>
+          <span class="ann pin" style="top: 124px; right: 140px">3</span>
+          <span class="ann pin" style="top: 222px; right: 140px">4</span>
+        </div>
+        <aside class="drawer" aria-label="Task details" style="position: relative">
+          <div class="dh"><span class="mono tx3">MT-2.2</span><span class="m5 trunc" style="flex: 1">Elevator vendor install</span><span class="saved">◌ Saving…</span><button class="btn ghost" type="button" aria-label="Close drawer" style="padding: 0 12px">✕</button></div>
+          <div class="db" style="gap: 12px">
+            <div class="fld"><label for="t-name">Name</label><input id="t-name" class="inp" value="Elevator vendor install"></div>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+              <div class="fld"><label for="t-dur">Duration</label><input id="t-dur" class="inp focus" value="19 d"></div>
+              <div class="fld"><label for="t-own">Owner</label><select id="t-own" class="inp"><option>Wei L.</option></select></div>
+            </div>
+            <div class="fld"><label for="t-notes">Notes</label><textarea id="t-notes" class="inp">Vendor needs shaft access from Mar 31. Crane booked separately.</textarea></div>
+            <span class="t12 tx3">No Save button and no unsaved-changes guard. Each field commits on blur or Enter. Esc while editing reverts that one field.</span>
+            <div class="cons"><span class="t12 b">Long text</span><span class="t12">Also commits after 5 s of idle typing.</span></div>
+          </div>
+          <span class="ann pin" style="top: 14px; left: -12px">5</span>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <div style="flex: 1; padding: 20px 28px 24px; display: flex; flex-direction: column; gap: 12px; background: var(--surface-1); border-top: 1px solid var(--hairline)">
+    <span class="t15">One status vocabulary for every write, on every surface</span>
+    <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px">
+      <div class="state-card"><span class="state-tag">Editing</span><span class="t12">Focus ring only. Nothing has been sent yet.</span></div>
+      <div class="state-card"><span class="state-tag">Saving</span><span class="t12"><span class="saved">◌ Saving…</span> A dotted underline on the cell. Shown after 300 ms, so fast saves never flicker.</span></div>
+      <div class="state-card"><span class="state-tag">Saved</span><span class="t12"><span class="saved">✓ Saved 09:41</span> In the drawer header. Cells show “✓ saved” for 2 s. Top bar: “✓ Synced · 09:41”, the server-confirmed time.</span></div>
+      <div class="state-card"><span class="state-tag">Failed</span><span class="t12"><span class="saved fail">✕ Not saved</span> The cell keeps your value with a red ring. The reason is inline with Retry and Revert, and the top bar counts failures until each one is resolved.</span></div>
+      <div class="state-card"><span class="state-tag">Offline</span><span class="t12"><span class="saved">◌ Offline · 3 changes pending</span> StatusSlot's existing label. Writes queue per the sync protocol. Not red: nothing has failed yet.</span></div>
+    </div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

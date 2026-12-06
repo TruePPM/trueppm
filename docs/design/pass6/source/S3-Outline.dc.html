@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Delivery mode in outline and canvas</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/701f47e7964ca9050c9da56d1b8a8e84">
+<link rel="stylesheet" href="/_blob/d63d405ca7e5c03a77d2aeaa2205107f">
+<link rel="stylesheet" href="/_blob/2cec7e13b68ae399aad7c4756feca3c1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 1440px; height: 1000px; display: flex; flex-direction: column">
+  <div class="app" style="height: 700px; flex: none">
+    <div class="stripe" style="margin: 8px; border-radius: 10px">Pass 1 · Global rail</div>
+    <main class="main">
+      <div class="top"><div class="crumbs"><span>Work</span><span class="sep">/</span><span>Meridian Tower</span><span class="sep">/</span><b>Plan</b></div><span class="sp"></span><span class="slot" style="background: var(--surface-2)">✓ Synced · 09:40</span></div>
+      <div class="stripe" style="height: 95px; flex: none; border-radius: 0; border-width: 0 0 1px 0">Pass 2 · Context header 95</div>
+      <div class="toolbar">
+        <span style="position: relative; display: inline-flex; flex: none"><div class="seg" style="opacity: .55; outline: 1.5px dashed var(--text-3); outline-offset: 2px" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div><span class="pend" style="position: absolute; top: -13px; left: 2px; background: var(--surface-1)">#3887 · Pass 5, not this issue</span></span>
+        <button class="btn ghost" type="button">Filter</button>
+        <span class="sp"></span>
+        <span class="t12 tx2" style="display: flex; gap: 10px; align-items: center"><span>▬ Critical</span><span>◇ Near-critical</span><span>│ Today</span><span style="border-left: 1px solid var(--hairline); padding-left: 10px">Blank mode = <b>Waterfall</b> · ◷ Scrum · ⇶ Kanban · ◐ Mixed</span></span>
+      </div>
+      <div style="flex: 1; display: grid; grid-template-columns: 600px minmax(0, 1fr); min-height: 0; position: relative">
+        <div style="border-right: 1px solid var(--hairline); min-width: 0">
+          <div class="orow" style="grid-template-columns: 6px 44px minmax(0, 1fr) 96px 120px; border-top: 0; min-height: 40px; color: var(--text-3); font-size: 12px">
+            <span></span><span>WBS</span><span>Task</span><span>Mode</span><span>Start → Finish</span>
+          </div>
+          <sc-for list="{{rows}}" as="r" hint-placeholder-count="9">
+            <div class="{{r.cls}}" style="grid-template-columns: 6px 44px minmax(0, 1fr) 96px 120px" aria-description="{{r.speak}}">
+              <span style="align-self: stretch; margin: 4px 0; border-radius: 2px; {{r.band}}"></span>
+              <span class="mono tx3">{{r.wbs}}</span>
+              <span class="trunc" style="padding-left: {{r.ind}}">{{r.name}}</span>
+              <span><sc-if value="{{r.chip}}" hint-placeholder-val="{{ false }}"><span class="mode"><b>{{r.g}}</b>{{r.w}}</span></sc-if><sc-if value="{{r.ghost}}" hint-placeholder-val="{{ false }}"><span class="t12 tx3">Waterfall</span></sc-if></span>
+              <span class="mono tx2">{{r.d}}</span>
+            </div>
+          </sc-for>
+          <div class="row t12 tx2" style="min-height: 40px; padding: 0 12px; border-top: 1px solid var(--hairline)"><span class="mode" style="border-style: dashed"><b>—</b>blank</span><span>A blank Mode cell means <b>Waterfall</b>, this Hybrid project's default. On an Agile project it would say Scrum.</span></div>
+        </div>
+        <div style="position: relative; min-width: 0; overflow: hidden">
+          <div class="row t11 tx3" style="height: 40px; padding: 0 12px; gap: 0"><span style="flex: 1">Mar 3</span><span style="flex: 1">Mar 17</span><span style="flex: 1">Mar 31</span><span style="flex: 1">Apr 14</span><span style="flex: 1">Apr 28</span></div>
+          <sc-for list="{{rows}}" as="r" hint-placeholder-count="9">
+            <div class="gl-row"><span class="{{r.bar}}" style="left: {{r.x}}; width: {{r.bw}}"><sc-if value="{{r.blbl}}" hint-placeholder-val="{{ false }}"><span class="lbl">{{r.btxt}}</span></sc-if></span></div>
+          </sc-for>
+        </div>
+        <span class="ann pin" style="top: 8px; left: 330px">1</span>
+        <span class="ann pin" style="top: 120px; left: 425px">2</span>
+        <span class="ann pin" style="top: 344px; left: 4px">3</span>
+        <span class="ann pin" style="top: 6px; right: 10px">4</span>
+      </div>
+    </main>
+  </div>
+  <div style="flex: 1; padding: 20px 28px 24px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; background: var(--surface-1); border-top: 1px solid var(--hairline)">
+    <div class="col" style="gap: 10px">
+      <div class="row"><span class="t15">Mode entries added to the persistent v2 legend (full definitions on hover)</span><span class="ann">4</span></div>
+      <div class="card" style="padding: 12px 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px">
+        <div class="row t12"><span style="width: 28px; height: 10px; border-radius: 3px; background: var(--load-4)"></span><b>Waterfall</b> · plain bar · blank here because it is this project's default</div>
+        <div class="row t12"><span class="mode"><b>◷</b>Scrum</span>burndown rollup · sprint-sampled forecast</div>
+        <div class="row t12"><span class="mode"><b>⇶</b>Kanban</span>throughput rollup</div>
+        <div class="row t12"><span class="mode"><b>◐</b>Mixed</span>a phase whose tasks use more than one mode</div>
+        <div class="row t12"><span style="width: 10px; height: 10px; transform: rotate(45deg); background: var(--text-1); margin: 0 9px"></span><b>Milestone</b> · zero-duration gate, not a mode a phase rolls up</div>
+        <div class="row t12 tx2">Governance (Flow · Gated · Hybrid; the default follows methodology) is a separate label, shown in the task drawer only.</div>
+      </div>
+    </div>
+    <div class="col" style="gap: 10px">
+      <span class="t15">States</span>
+      <div class="state-card" style="padding: 10px"><span class="state-tag">Loading</span><span class="t12">Mode cells are skeletons until the task payload arrives. Blank is never shown as a guess, because blank means the project's default mode.</span></div>
+      <div class="state-card" style="padding: 10px"><span class="state-tag">Unknown value</span><span class="t12">A mode the client doesn't know yet (a newer server) renders <span class="mode"><b>?</b>Unknown</span> with the raw value in its tooltip. It never renders blank.</span></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const none = '';
+    const solid = 'background: var(--text-2)';
+    const dash = 'background: repeating-linear-gradient(180deg, var(--text-2) 0 4px, transparent 4px 7px)';
+    const mixed = 'background: linear-gradient(180deg, var(--load-4) 0 50%, var(--text-2) 50% 100%)';
+    const r = (wbs, name, ind, band, chip, g, w, d, bar, x, bw, extra) => Object.assign({ wbs, name, ind, band, chip, g, w, d, bar, x, bw, ghost: false, cls: 'orow', blbl: false, btxt: '', speak: (chip ? w : 'Waterfall') + ' delivery' }, extra || {});
+    return {
+      th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt',
+      rows: [
+        r('1', 'Design', '0', none, false, '', '', 'Mar 3 → Mar 21', 'gbar ph', '2%', '18%', { cls: 'orow b' }),
+        r('1.1', 'Requirements sign-off', '16px', none, false, '', '', 'Mar 3 → Mar 10', 'gbar', '2%', '7%'),
+        r('1.2', 'Structural review', '16px', none, false, '', '', 'Mar 10 → Mar 19', 'gbar', '9%', '9%', { ghost: true, cls: 'orow sel' }),
+        r('1.3', 'Design gate', '16px', none, true, '◆', 'Milestone', 'Mar 21', 'gbar ms', '20%', '14px', { speak: 'Milestone' }),
+        r('2', 'Build', '0', mixed, true, '◐', 'Mixed', 'Mar 24 → Apr 25', 'gbar ph', '22%', '32%', { cls: 'orow b', speak: 'Mixed delivery: Waterfall and Scrum' }),
+        r('2.1', 'Tenant portal stories', '16px', solid, true, '◷', 'Scrum', 'Mar 24 → Apr 18', 'gbar', '22%', '25%', { blbl: true, btxt: 'Scrum · Sprints 14–15' }),
+        r('2.2', 'Elevator vendor install', '16px', none, false, '', '', 'Mar 31 → Apr 25', 'gbar', '29%', '25%'),
+        r('3', 'Operate', '0', dash, true, '⇶', 'Kanban', 'Apr 28 →', 'gbar ph', '56%', '30%', { cls: 'orow b' }),
+        r('3.1', 'Snag list', '16px', dash, true, '⇶', 'Kanban', 'Apr 28 →', 'gbar dash', '56%', '30%', { blbl: true, btxt: 'Kanban · no finish date' })
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

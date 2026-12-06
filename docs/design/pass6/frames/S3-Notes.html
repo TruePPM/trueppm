@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Section 3 notes</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 720px; height: 3500px; background: var(--surface-1)">
+  <div class="notes">
+    <div class="col g4"><span class="t12 tx3">Section 3 · Delivery mode is readable · #3300</span><h2>Notes</h2></div>
+
+    <h3>Ground truth (code, Dec 6)</h3>
+    <p class="t13 tx2"><span class="mono">delivery_mode</span> is one of waterfall, scrum, kanban or milestone, never null, and defaults to waterfall. <span class="mono">governance_class</span> (flow, gated or hybrid; model default flow, but new tasks on Waterfall projects default to gated) is a separate axis. Nothing in the gate, sprint or workflow code reads it, so today it's a label. Since #3308, <span class="mono">deliveryModePresentation.ts</span> already renders Scrum, Kanban and Mixed chips and gutter bands, and leaves Waterfall blank <b>on purpose</b>, which is right for a 400-row plan. The defect is that the blank is never explained. The drawer and the classify popover don't show the value, even though the code comment says they do. This section keeps the blank, makes it mean <b>the project's default mode</b> rather than always Waterfall (new tasks default by methodology, Q3.3), and explains it.</p>
+
+    <h3>Where it lands in code (main, Dec 6)</h3>
+    <p class="t13 tx2">The outline chips and gutter are <span class="mono">schedule/deliveryModePresentation.ts</span> and <span class="mono">RowModeIndicators.tsx</span>. The canvas mark is <span class="mono">CanvasScheduleTimeline.tsx</span>. The outline renders them in <span class="mono">TaskListRow.tsx</span> (<span class="mono">ModeGutter</span> around line 2867, <span class="mono">ModeChip</span> around 3858), in v1 and v2 alike. Waterfall is hard-coded silent at <span class="mono">deliveryModePresentation.ts:61</span> and <span class="mono">isModeVisible</span> (143-145). The legend is <span class="mono">schedule/v2/ScheduleLegendV2.tsx</span>. Speech goes through <span class="mono">ScheduleAriaOverlay.tsx</span>. The popover is <span class="mono">schedule/classification/ClassificationPopover.tsx</span>, with <span class="mono">useClassificationPopover.ts</span> and <span class="mono">classificationPreview.ts</span>, a client preview that becomes the server dry run. The drawer is <span class="mono">TaskDetailDrawer.tsx</span>; its header chips are WBS, estimate and WhyCritical, and it has no mode fields. Today only v1 <span class="mono">board/TaskFormModal/index.tsx</span> can edit the two fields. Server-side, the enums are <span class="mono">DeliveryMode</span> and <span class="mono">GovernanceClass</span> in <span class="mono">projects/models.py</span>, and the classification logic is in <span class="mono">task_classification.py</span>.</p>
+
+    <h3>Pins · 3A outline + canvas</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">The outline gets a <b>Mode</b> column, 96px wide. Non-default rows show the existing chip with a glyph and a word: ◷ Scrum, ⇶ Kanban, ◐ Mixed, ◆ Milestone. Rows in the project's default mode are blank (Waterfall in these Hybrid-project frames). The existing per-mode colors stay in code. They're drawn neutral here so color is never the only signal.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">On the <b>selected or focused</b> row only, the blank cell shows the project's default mode name in <span class="mono">--text-3</span> (“Waterfall” in these Hybrid-project frames, see Q3.3). That answers “what is this?” where the user is looking, without marking 400 rows.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">A one-line key at the foot of the outline says what a blank Mode cell means.</span></div>
+    <div class="nl"><span class="ann">4</span><span class="t13">The shell_v2 legend (<span class="mono">schedule/v2/ScheduleLegendV2.tsx</span>, from #4796) is already persistent at every width and never folded, but it lists only Critical, Near-critical, Baseline, Baseline slip and Today. <b>Add one mode group</b>: “Blank = {project default}”, then the non-default modes present in this plan (◷ Scrum, ⇶ Kanban, ◐ Mixed). Show only the modes that occur, so a pure Waterfall plan adds just “Blank = Waterfall”. Each entry has a hover or focus definition. It rides the existing ladder placement (in the bar, or in the timeline header when narrow). The v1 <span class="mono">ScheduleLegend.tsx</span> isn't changed.</span></div>
+    <div class="nl"><span class="ann">·</span><span class="t13"><b>Speech:</b> every row's accessible description carries its mode, including the project-default mode (“Waterfall delivery” in these Hybrid-project frames).</span></div>
+
+    <h3>Pins · 3B drawer + popover</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">The classify popover opens with a <b>Now</b> block: this row's mode and governance, and its tasks counted by mode. The radio defaults to “Keep each task's current mode”, and each option says how many tasks it changes. <b>Added Dec 6:</b> an <b>If applied</b> block previews the consequence from an engine dry run: how the phase would roll up and how the forecast would sample. It states only effects the engine confirms.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">For Owners, Admins and Schedulers, the drawer's Details group has <b>Delivery mode</b> (marked “· project default” when inherited), <b>Rolls up as</b>, and <b>Governance</b> as its own field, with all three values and Flow as the default. The help line says it's a label. Under each field, a line reads “Changed to X by Y on date” with a link to History (Q3.6).</span></div>
+    <div class="nl"><span class="ann">·</span><span class="t13"><b>Added Dec 6, Members and Viewers:</b> status, owner and dates lead. Mode and governance sit in a collapsed “Planning details” group as plain text, so a team member never meets governance vocabulary first.</span></div>
+
+    <h3>Decision · Dec 6</h3>
+    <p class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6</span> <b>Q3.1: governance is its own drawer field</b>, as drawn. ADR-0801 keeps it off the outline. Leaving it out of the drawer would repeat #3300 on the other axis, and two separate fields prevent the #3308 mix-up.</p>
+
+    <h3>API and MCP (same release)</h3>
+    <table class="spec">
+      <tr><td class="mono" style="width: 200px">delivery_mode</td><td class="tx2">Enum in the schema. There is no inherit bit: the drawer shows “· project default” when the value equals <span class="mono">project.default_delivery_mode</span>. Governance reuses the existing <span class="mono">parent_governance_inherited</span>, shown as “· inherited from parent”.</td></tr>
+      <tr><td class="mono">governance_class</td><td class="tx2">Enum (flow, gated, hybrid), a separate field, documented as <b>advisory: nothing enforces it</b> in the Community edition.</td></tr>
+      <tr><td class="mono">*_changed_by / _at</td><td class="tx2">Last change of each field, read from history. A read-only fact that answers #3297 for tasks.</td></tr>
+      <tr><td class="mono">rolls_up_as</td><td class="tx2">Derived, read-only, and absent from write serializers.</td></tr>
+      <tr><td class="mono">mode_counts</td><td class="tx2">Per-mode subtree counts move from <span class="mono">computeRowModes</span> to the server, with a <span class="mono">_provenance</span> envelope. Also exposed as an MCP read tool.</td></tr>
+      <tr><td class="mono">classify dry run</td><td class="tx2">One endpoint previews the result of a classification change. The popover's If applied block reads it.</td></tr>
+    </table>
+    <p class="t12 tx2">A new enum value follows the schema's deprecation convention, and a changelog line notes that the default appears in payloads.</p>
+
+    <h3>Acceptance criteria</h3>
+    <table class="spec">
+      <tr><td class="mono" style="width: 60px">AC3.1</td><td>The task drawer, the task page and phone task detail show Delivery mode for every task, including the project default, and Scheduler or above can edit it there. For Members and Viewers it's inside the collapsed group, read-only.</td></tr>
+      <tr><td class="mono">AC3.2</td><td>Reopening the classify popover shows the current mode and per-mode counts before any input. Picking an option updates the If applied block from the server's dry run.</td></tr>
+      <tr><td class="mono">AC3.3</td><td>The outline renders no chip on rows in the project's default mode. The foot line and <span class="mono">ScheduleLegendV2</span>'s mode group both name that mode, at 1440, 1280 and 390.</td></tr>
+      <tr><td class="mono">AC3.4</td><td>Each outline row's accessible description includes its delivery mode word.</td></tr>
+      <tr><td class="mono">AC3.5</td><td>No surface renders a governance value as a delivery mode or the reverse. The #3308 test extends to the drawer and popover.</td></tr>
+      <tr><td class="mono">AC3.6</td><td>An unknown mode value renders as “Unknown” with the raw value, never blank.</td></tr>
+      <tr><td class="mono">AC3.7</td><td>The comment at <span class="mono">deliveryModePresentation.ts:73-76</span> is rewritten to name surfaces that actually show the value.</td></tr>
+      <tr><td class="mono">AC3.9</td><td>On an Agile project (default Scrum), Scrum rows render no chip, Waterfall rows render a Waterfall chip, and the foot line names Scrum. The silent kind comes from <span class="mono">project.default_delivery_mode</span>, never a literal.</td></tr>
+      <tr><td class="mono">AC3.8</td><td><span class="mono">mode_counts</span>, <span class="mono">delivery_mode_source</span> and <span class="mono">default_delivery_mode</span> are in the OpenAPI schema, and an MCP tool returns them with provenance.</td></tr>
+    </table>
+
+    <h3>Open questions</h3>
+    <div class="q"><span class="id">Q3.1</span><span class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6</span> Governance is its own drawer field.</span></div>
+    <div class="q"><span class="id">Q3.2</span><span class="t13"><span class="chip ok"><b>✓</b>Adopted Dec 6</span> Subtree counts come from the server with provenance.</span></div>
+    <div class="q"><span class="id">Q3.3</span><span class="t13"><span class="chip ok"><b>✓</b>Resolved from code, Dec 6</span> <b>Yes, the default comes from the project's methodology.</b> <span class="mono">task_classification_defaults.py</span> resolves new tasks to Scrum (Kanban for a continuous-cadence board) on Agile projects, and to Waterfall on Waterfall and Hybrid projects. Governance defaults to Gated on Waterfall projects and Flow otherwise. <b>So a blank Mode cell means the project's default mode, not Waterfall.</b> <span class="mono">deliveryModePresentation.ts</span> stops hard-coding <span class="mono">waterfall</span> as the silent kind and takes the project's resolved default instead. The foot line, the legend's mode group and the selected-row ghost name that mode (“A blank Mode cell means <b>Scrum</b>, this project's default”). Otherwise an Agile plan would carry a Scrum chip on every row, the noise this design exists to avoid. The frames show a Hybrid project, where the default is Waterfall. There's no “Change default” link: the default follows methodology. The server returns <span class="mono">project.default_delivery_mode</span>, so the client mirror in <span class="mono">lib/taskClassificationDefaults.ts</span> isn't the source.</span></div>
+    <div class="q"><span class="id">Q3.4</span><span class="t13"><b>Should the Mode column be removable?</b> Recommended: yes. The foot line stays, and says “Mode column hidden”.</span></div>
+    <div class="q"><span class="id">Q3.5</span><span class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6</span> <b>Gated is a label, and the drawer says so.</b> No code path enforces <span class="mono">governance_class</span>. Making it block work would be approval-workflow territory, which is Enterprise, so the Community edition never implies a control.</span></div>
+    <div class="q"><span class="id">Q3.6</span><span class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6</span> <b>No notification. Record it.</b> The drawer shows “Changed to X by Y on date” under each field, and the change is in task history. It sends no alert.</span></div>
+  </div>
+</div>
+</body>
+</html>
