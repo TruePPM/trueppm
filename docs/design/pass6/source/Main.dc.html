@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
 <style>body{margin:0}</style>
 </helmet>
-<div class="scr {{th}}" style="width: 1440px; height: 1800px; padding: 56px 64px; display: flex; flex-direction: column; gap: 28px">
+<div class="scr {{th}}" style="width: 1440px; height: 2320px; padding: 56px 64px; display: flex; flex-direction: column; gap: 28px">
   <div class="row" style="align-items: flex-end; gap: 24px">
     <div class="col" style="gap: 6px; flex: 1">
       <span class="t12 tx3">TruePPM Redesign · Pass 6 · Dec 6</span>
@@ -96,7 +96,7 @@
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1800}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":2320}}'>
 class Component extends DCLogic {
   renderVals() {
     return { th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt' };

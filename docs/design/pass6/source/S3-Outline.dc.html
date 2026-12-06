@@ -40,7 +40,7 @@
               <span class="mono tx2">{{r.d}}</span>
             </div>
           </sc-for>
-          <div class="row t12 tx2" style="min-height: 40px; padding: 0 12px; border-top: 1px solid var(--hairline)"><span class="mode" style="border-style: dashed"><b>—</b>blank</span>A blank Mode cell means <b>Waterfall</b>, this Hybrid project's default. On an Agile project it would say Scrum.</div>
+          <div class="row t12 tx2" style="min-height: 40px; padding: 0 12px; border-top: 1px solid var(--hairline)"><span class="mode" style="border-style: dashed"><b>—</b>blank</span><span>A blank Mode cell means <b>Waterfall</b>, this Hybrid project's default. On an Agile project it would say Scrum.</span></div>
         </div>
         <div style="position: relative; min-width: 0; overflow: hidden">
           <div class="row t11 tx3" style="height: 40px; padding: 0 12px; gap: 0"><span style="flex: 1">Mar 3</span><span style="flex: 1">Mar 17</span><span style="flex: 1">Mar 31</span><span style="flex: 1">Apr 14</span><span style="flex: 1">Apr 28</span></div>
@@ -48,8 +48,8 @@
             <div class="gl-row"><span class="{{r.bar}}" style="left: {{r.x}}; width: {{r.bw}}"><sc-if value="{{r.blbl}}" hint-placeholder-val="{{ false }}"><span class="lbl">{{r.btxt}}</span></sc-if></span></div>
           </sc-for>
         </div>
-        <span class="ann pin" style="top: 8px; left: 480px">1</span>
-        <span class="ann pin" style="top: 120px; left: 560px">2</span>
+        <span class="ann pin" style="top: 8px; left: 330px">1</span>
+        <span class="ann pin" style="top: 120px; left: 425px">2</span>
         <span class="ann pin" style="top: 344px; left: 4px">3</span>
         <span class="ann pin" style="top: 6px; right: 10px">4</span>
       </div>
@@ -86,14 +86,14 @@ class Component extends DCLogic {
     return {
       th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt',
       rows: [
-        r('1', 'Design', '0', none, false, '', '', 'Mar 3 → Mar 21', 'gbar ph', '2%', '18%', { cls: 'orow ph' }),
+        r('1', 'Design', '0', none, false, '', '', 'Mar 3 → Mar 21', 'gbar ph', '2%', '18%', { cls: 'orow b' }),
         r('1.1', 'Requirements sign-off', '16px', none, false, '', '', 'Mar 3 → Mar 10', 'gbar', '2%', '7%'),
         r('1.2', 'Structural review', '16px', none, false, '', '', 'Mar 10 → Mar 19', 'gbar', '9%', '9%', { ghost: true, cls: 'orow sel' }),
         r('1.3', 'Design gate', '16px', none, true, '◆', 'Milestone', 'Mar 21', 'gbar ms', '20%', '14px', { speak: 'Milestone' }),
-        r('2', 'Build', '0', mixed, true, '◐', 'Mixed', 'Mar 24 → Apr 25', 'gbar ph', '22%', '32%', { cls: 'orow ph', speak: 'Mixed delivery: Waterfall and Scrum' }),
+        r('2', 'Build', '0', mixed, true, '◐', 'Mixed', 'Mar 24 → Apr 25', 'gbar ph', '22%', '32%', { cls: 'orow b', speak: 'Mixed delivery: Waterfall and Scrum' }),
         r('2.1', 'Tenant portal stories', '16px', solid, true, '◷', 'Scrum', 'Mar 24 → Apr 18', 'gbar', '22%', '25%', { blbl: true, btxt: 'Scrum · Sprints 14–15' }),
         r('2.2', 'Elevator vendor install', '16px', none, false, '', '', 'Mar 31 → Apr 25', 'gbar', '29%', '25%'),
-        r('3', 'Operate', '0', dash, true, '⇶', 'Kanban', 'Apr 28 →', 'gbar ph', '56%', '30%', { cls: 'orow ph' }),
+        r('3', 'Operate', '0', dash, true, '⇶', 'Kanban', 'Apr 28 →', 'gbar ph', '56%', '30%', { cls: 'orow b' }),
         r('3.1', 'Snag list', '16px', dash, true, '⇶', 'Kanban', 'Apr 28 →', 'gbar dash', '56%', '30%', { blbl: true, btxt: 'Kanban · no finish date' })
       ]
     };

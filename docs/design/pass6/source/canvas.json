@@ -44,7 +44,7 @@
    "x": 0,
    "y": 0,
    "w": 1440,
-   "h": 1800,
+   "h": 2320,
    "title": "Pass 6 · Index",
    "page": "overview"
   },
@@ -220,7 +220,7 @@
    "x": 0,
    "y": 0,
    "w": 1440,
-   "h": 1000,
+   "h": 1260,
    "title": "4A · #2443 Shared filter on Schedule, carried from Grid (light)",
    "page": "s4"
   },
@@ -244,21 +244,21 @@
    "x": 3980,
    "y": 0,
    "w": 720,
-   "h": 3100,
+   "h": 3400,
    "title": "4 · Notes, acceptance, questions",
    "page": "s4"
   },
   "S4-Schedule-dark.dc.html": {
    "x": 0,
-   "y": 1680,
+   "y": 1820,
    "w": 1440,
-   "h": 1000,
+   "h": 1260,
    "title": "4A · dark",
    "page": "s4"
   },
   "S4-Switch-dark.dc.html": {
    "x": 1520,
-   "y": 1680,
+   "y": 1820,
    "w": 1440,
    "h": 1220,
    "title": "4B · dark",
@@ -266,7 +266,7 @@
   },
   "S4-Phone-dark.dc.html": {
    "x": 3040,
-   "y": 1680,
+   "y": 1820,
    "w": 860,
    "h": 960,
    "title": "4C · dark",
@@ -506,7 +506,7 @@
   },
   "t4d": {
    "x": 0,
-   "y": 1450,
+   "y": 1560,
    "text": "Dark",
    "kind": "title1",
    "maxW": 3900,
