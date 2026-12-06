@@ -252,6 +252,12 @@ def test_project_and_program_tokens_can_be_minted_with_the_scope(
         resp = c.post(url, {"name": "ci", "scopes": [SCOPE_WEBHOOKS_MANAGE]}, format="json")
         assert resp.status_code == 201, (url, resp.data)
         assert resp.data["scopes"] == [SCOPE_WEBHOOKS_MANAGE]
+        scope_path = "projects" if "/projects/" in url else "programs"
+        pk = project.pk if scope_path == "projects" else program.pk
+        bearer = APIClient()
+        bearer.credentials(HTTP_AUTHORIZATION=f"Bearer {resp.data['token']}")
+        listed = bearer.get(f"/api/v1/{scope_path}/{pk}/webhooks/")
+        assert listed.status_code == 200, (url, listed.data)
         combined = c.post(
             url, {"name": "ci", "scopes": [SCOPE_WEBHOOKS_MANAGE, SCOPE_API_FULL]}, format="json"
         )
@@ -510,6 +516,7 @@ def test_project_token_manages_its_own_projects_webhooks(
     assert Webhook.objects.get(pk=pk).created_by_id == admin.pk  # acts as its minter
     assert _send(c, "get", f"{base}{pk}/", None) == 200
     assert _send(c, "patch", f"{base}{pk}/", {"events": ["task.updated"]}) == 200
+    assert _send(c, "put", f"{base}{pk}/", _BODY) == 200
     assert _send(c, "post", f"{base}{pk}/test/", None) == 202
     assert _send(c, "post", f"{base}{webhook.pk}/deliveries/{delivery.pk}/replay/", None) == 202
     assert _send(c, "delete", f"{base}{pk}/", None) == 204
@@ -529,6 +536,7 @@ def test_program_token_manages_its_own_programs_webhooks(
     pk = created.data["id"]
     assert _send(c, "get", f"{base}{pk}/", None) == 200
     assert _send(c, "patch", f"{base}{pk}/", {"events": ["task.updated"]}) == 200
+    assert _send(c, "put", f"{base}{pk}/", _BODY) == 200
     assert _send(c, "post", f"{base}{pk}/test/", None) == 202
     assert _send(c, "post", f"{base}{hook.pk}/deliveries/{delivery.pk}/replay/", None) == 202
     assert _send(c, "delete", f"{base}{pk}/", None) == 204
@@ -686,12 +694,11 @@ def test_bound_token_of_a_disabled_or_deleted_minter_is_401(
     admin.save(update_fields=["is_active"])
     assert c.get(_url(project)).status_code == 401
     assert c.post(_url(project), _BODY, format="json").status_code == 401
-    assert (
-        AgentAction.objects.filter(
-            actor_token=token, refusal_reason=AgentActionRefusalReason.IDENTITY
-        ).count()
-        == 1
+    rows = AgentAction.objects.filter(
+        actor_token=token, refusal_reason=AgentActionRefusalReason.IDENTITY
     )
+    assert rows.count() == 1
+    assert "minting account" in rows.get().summary
     token.refresh_from_db()
     assert token.last_used_at is None
 

@@ -236,8 +236,9 @@ project or program token (`POST /api/v1/projects/{id}/api-tokens/` or the progra
 equivalent), where it authenticates only on that one project's or program's webhook
 routes, and acts as its minter under the minter's current role: once the minter loses
 Admin or is removed from the project or program, its writes are refused exactly as the
-minter's own session would be (`403` or `404`), and it answers `401` only once the
-minter's account is disabled or deleted. It cannot read past deliveries, but it can create a webhook or `PATCH` one's `url`
+minter's own session would be (`403` or `404`). It answers `401` off its own project's or program's webhook routes,
+after it is revoked, once the minter's account is disabled or deleted, and, for create,
+repoint, and re-enable, after the minter's password is reset. It cannot read past deliveries, but it can create a webhook or `PATCH` one's `url`
 and `events`, so whoever holds it can receive the full payload of every **future** event:
 treat it as access to future event data. Revoking it deactivates the webhooks it
 registered or repointed. A full-access token remains refused on webhook create and update. See
