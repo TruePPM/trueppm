@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from 'react';
 import { extractFieldErrors } from '@/lib/apiError';
+import { isRetryableConflict } from '@/lib/retryableConflict';
 
 /**
  * Keyboard navigation for a search-result `<li role="option">`, shared by the
@@ -35,11 +36,14 @@ export interface MemberMutationErrors {
  */
 export function deriveMemberMutationErrors(error: unknown): MemberMutationErrors {
   const refusalMessage = extractFieldErrors(error).user ?? null;
-  const conflictError = Boolean(
-    error &&
+  // The retryable `conflict` 409 is a deadlock abort that added nobody, not
+  // "already a member": it falls through to the generic try-again message.
+  const conflictError =
+    Boolean(
+      error &&
       typeof error === 'object' &&
       'response' in error &&
       (error as { response?: { status?: number } }).response?.status === 409,
-  );
+    ) && !isRetryableConflict(error);
   return { conflictError, refusalMessage };
 }

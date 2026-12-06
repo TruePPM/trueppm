@@ -6,9 +6,37 @@
  * server's summary and must never drop `dependencies_skipped` — an edge whose other end
  * was deleted genuinely does not come back.
  */
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import type { ReactNode } from 'react';
+import { renderHook, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError, AxiosHeaders } from 'axios';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StructuralUndoSummary } from './useStructuralUndo';
-import { describeStructuralUndo, describeStructuralUndoRefusal } from './useStructuralUndo';
+import {
+  describeStructuralUndo,
+  describeStructuralUndoRefusal,
+  StructuralUndoRefused,
+  useUndoStructuralOperation,
+} from './useStructuralUndo';
+
+const { postMock } = vi.hoisted(() => ({ postMock: vi.fn() }));
+vi.mock('@/api/client', () => ({ apiClient: { post: postMock } }));
+
+function http409(data: unknown): AxiosError {
+  return new AxiosError('fail', 'ERR', undefined, undefined, {
+    status: 409,
+    statusText: '',
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+    data,
+  });
+}
+
+function wrapper({ children }: { children: ReactNode }) {
+  const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  return createElement(QueryClientProvider, { client: qc }, children);
+}
 
 function summary(over: Partial<StructuralUndoSummary> = {}): StructuralUndoSummary {
   return {
@@ -84,5 +112,32 @@ describe('describeStructuralUndoRefusal', () => {
     expect(describeStructuralUndoRefusal({ code: 'already_undone', detail: 'x' })).toBe(
       'That change has already been undone.',
     );
+  });
+});
+
+describe('useUndoStructuralOperation', () => {
+  beforeEach(() => postMock.mockReset());
+
+  it('resends after a deadlock 409 (`code: conflict`) instead of reporting a refusal', async () => {
+    postMock
+      .mockRejectedValueOnce(http409({ code: 'conflict', detail: 'retry' }))
+      .mockResolvedValueOnce({ data: { undo: summary({ restored: 1 }) } });
+    const { result } = renderHook(() => useUndoStructuralOperation('p1'), { wrapper });
+
+    result.current.mutate('op-1');
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(postMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('still types a designed 409 as a refusal and does not resend it', async () => {
+    postMock.mockRejectedValueOnce(http409({ code: 'shape_changed', detail: 'moved' }));
+    const { result } = renderHook(() => useUndoStructuralOperation('p1'), { wrapper });
+
+    result.current.mutate('op-1');
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBeInstanceOf(StructuralUndoRefused);
+    expect(postMock).toHaveBeenCalledTimes(1);
   });
 });

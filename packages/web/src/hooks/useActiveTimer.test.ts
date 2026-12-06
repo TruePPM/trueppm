@@ -102,7 +102,12 @@ describe('useActiveTimer', () => {
     // A running timer on task A (the query is the source of truth; agree with it
     // so the queryFn does not overwrite the running state mid-test).
     getMock.mockResolvedValue({ data: { active: true, ...RUNNING } });
-    const nextTimer: ActiveTimer = { ...RUNNING, id: 'timer-2', task: 'task-b', task_name: 'Framing' };
+    const nextTimer: ActiveTimer = {
+      ...RUNNING,
+      id: 'timer-2',
+      task: 'task-b',
+      task_name: 'Framing',
+    };
     const finalized = {
       id: 'entry-9',
       task: 'task-a',
@@ -144,7 +149,10 @@ describe('useActiveTimer', () => {
     };
     let resolvePost: (v: unknown) => void = () => {};
     postMock.mockImplementation(
-      () => new Promise((res) => { resolvePost = res; }),
+      () =>
+        new Promise((res) => {
+          resolvePost = res;
+        }),
     );
 
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
@@ -187,7 +195,12 @@ describe('useActiveTimer', () => {
 
   it('second-start (finalized entry) invalidates the entry reads (issue 2152)', async () => {
     getMock.mockResolvedValue({ data: { active: true, ...RUNNING } });
-    const nextTimer: ActiveTimer = { ...RUNNING, id: 'timer-2', task: 'task-b', task_name: 'Framing' };
+    const nextTimer: ActiveTimer = {
+      ...RUNNING,
+      id: 'timer-2',
+      task: 'task-b',
+      task_name: 'Framing',
+    };
     postMock.mockResolvedValue({
       data: {
         active_timer: nextTimer,
@@ -269,6 +282,24 @@ describe('useActiveTimer', () => {
     act(() => result.current.stopTimer());
     await waitFor(() => expect(result.current.isRunning).toBe(false));
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('rolls back the optimistic clear when stop is a deadlock 409 (`code: conflict`)', async () => {
+    getMock.mockResolvedValue({ data: { active: true, ...RUNNING } });
+    const deadlock = conflict();
+    deadlock.response = {
+      status: 409,
+      data: { code: 'conflict', detail: 'retry' },
+    } as AxiosError['response'];
+    postMock.mockRejectedValue(deadlock);
+
+    const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
+    await waitFor(() => expect(result.current.isRunning).toBe(true));
+
+    act(() => result.current.stopTimer());
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    // Nothing was stopped server-side, so the timer is shown running again.
+    expect(result.current.isRunning).toBe(true);
   });
 
   it('surfaces a permission message when start is forbidden (Viewer)', async () => {

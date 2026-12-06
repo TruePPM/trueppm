@@ -9,6 +9,7 @@ import { CapacityInput } from './CapacityInput';
 import { CascadeDeleteDialog } from './CascadeDeleteDialog';
 import { useUpdateProjectResource, useRemoveProjectResource } from '@/hooks/useProjectResourcePool';
 import { toast } from '@/components/Toast/toast';
+import { isRetryableConflict } from '@/lib/retryableConflict';
 
 interface RosterDetailPanelProps {
   projectResource: ProjectResource;
@@ -54,7 +55,9 @@ export function RosterDetailPanel({
           const status = (
             err as { response?: { status: number; data: { cascaded_assignment_count?: number } } }
           ).response?.status;
-          if (status === 409) {
+          // The retryable `conflict` 409 is a deadlock abort, not the cascade
+          // prompt: nothing was removed, so it takes the try-again toast below.
+          if (status === 409 && !isRetryableConflict(err)) {
             const count =
               (err as { response?: { data: { cascaded_assignment_count?: number } } }).response
                 ?.data?.cascaded_assignment_count ?? 1;

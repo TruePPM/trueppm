@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { AxiosError, AxiosHeaders } from 'axios';
 import type { ProjectResource } from '@/types';
 import { RosterDetailPanel } from './RosterDetailPanel';
 
@@ -82,6 +83,22 @@ describe('RosterDetailPanel — failure feedback (#2150)', () => {
     expect(toastErrorMock).not.toHaveBeenCalled();
     // The cascade dialog is now shown.
     expect(screen.getByRole('button', { name: 'confirm-cascade' })).toBeInTheDocument();
+  });
+
+  it('toasts try-again, not the cascade dialog, for a deadlock 409 (`code: conflict`)', () => {
+    render(<RosterDetailPanel projectResource={makeProjectResource()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Remove from project/i }));
+    const opts = removeMutate.mock.calls[0][1] as { onError: (e: unknown) => void };
+    const deadlock = new AxiosError('fail', 'ERR', undefined, undefined, {
+      status: 409,
+      statusText: '',
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+      data: { code: 'conflict', detail: 'retry' },
+    });
+    act(() => opts.onError(deadlock));
+    expect(toastErrorMock).toHaveBeenCalledWith("Couldn't remove the resource — try again.");
+    expect(screen.queryByRole('button', { name: 'confirm-cascade' })).not.toBeInTheDocument();
   });
 
   it('toasts when the force (cascade) removal fails', () => {

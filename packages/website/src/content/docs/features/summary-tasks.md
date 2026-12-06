@@ -230,8 +230,20 @@ its own subtask. Restore will answer `400` with `code: "cyclic_dependency"` and 
 `offending` list of task ids, and nothing will be restored: no task, subtask or link
 comes back. Delete the link or move the other task, then restore again. This applies
 to links on any task that comes back with the restore, not only the one you clicked.
-Restoring a whole project from the trash will apply the same refusal and bring back
-nothing, since a half-restored project is worse than none.
+
+Restoring a whole project from the trash will not be refused. A trashed project is
+write-locked, so you could not remove the link yourself. The project comes back with
+every task, and only the link that would run between a summary and its own subtask
+stays deleted. The `200` response lists it under `skipped_links` (`id`, `predecessor`,
+`successor`, `dep_type`, `lag`); re-add it from one of the summary's subtasks if you
+still need it. A project that was already in this state when it was deleted is restored
+the same way.
+
+One case still refuses the whole project restore: a restored outline that the schedule
+recalculation rejects for one of the `unschedulable_change` reasons described above.
+That refusal carries no `offending` list, so there is no link the restore can pick to
+leave deleted: it answers `400` with `code: "unschedulable_change"` and nothing is
+restored.
 
 One other way to end up with such a link is not refused yet: an MS Project, CSV or
 Jira import
