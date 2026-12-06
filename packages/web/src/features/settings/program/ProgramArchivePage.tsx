@@ -23,7 +23,7 @@ function errorMessage(err: unknown): string | null {
 }
 
 /**
- * Permanent-delete critical zone: type-to-confirm the program code (or name) then
+ * Delete critical zone (a soft delete to program Trash): type-to-confirm the program code (or name) then
  * delete. Split out of {@link ProgramArchivePage} to keep the page's cognitive
  * complexity in budget (issue #2356) — no rendered change.
  */
@@ -51,13 +51,13 @@ function DeleteProgramCard({
   return (
     <div className="rounded-card border border-semantic-critical bg-semantic-critical-bg p-4">
       <h2 className="text-[13px] font-bold text-semantic-critical mb-1">
-        Delete program — permanent
+        Delete program
       </h2>
       <p className="text-[12px] text-neutral-text-primary mb-3 leading-relaxed">
-        Removes this program record. Member projects are{' '}
-        <strong className="text-neutral-text-primary">not</strong> deleted — they revert to
-        unaffiliated projects. Program-level baselines, rollup KPIs, and audit entries are
-        deleted.
+        Moves this program to program Trash for everyone. Member projects are{' '}
+        <strong className="text-neutral-text-primary">not</strong> deleted — they become
+        standalone projects. A Program Admin can restore the program through the API; the web app
+        has no program Trash page yet.
       </p>
       <div className="rounded-card border border-neutral-border bg-neutral-surface px-3 py-2.5 mb-3">
         <div className="text-[12px] text-neutral-text-secondary mb-2">
@@ -95,7 +95,7 @@ function DeleteProgramCard({
           confirmed && !busy ? 'opacity-100 hover:opacity-90' : 'opacity-40 cursor-not-allowed',
         ].join(' ')}
       >
-        {busy ? 'Deleting…' : 'Delete program permanently'}
+        {busy ? 'Deleting…' : 'Delete program'}
       </button>
       {deleteError ? (
         <p className="mt-2 text-[11px] text-semantic-critical" role="alert">

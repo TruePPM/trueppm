@@ -390,7 +390,7 @@ test.describe('Program lifecycle settings (#530)', () => {
     await setupProgramRoutes(page, captures);
     await page.goto(`/programs/${PROGRAM_ID}/settings/lifecycle?ff=shell_v2`);
 
-    const del = page.getByRole('button', { name: /Delete program permanently/i });
+    const del = page.getByRole('button', { name: /^Delete program$/i });
     await expect(del).toBeVisible();
     const box = await del.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
@@ -414,7 +414,7 @@ test.describe('Program lifecycle settings (#530)', () => {
     await page
       .getByLabel('Confirm delete by typing the program code or name')
       .fill('ARTEMIS');
-    await page.getByRole('button', { name: /Delete program permanently/i }).click();
+    await page.getByRole('button', { name: /^Delete program$/i }).click();
 
     await expect.poll(() => captures.programDelete?.url).toContain(`/programs/${PROGRAM_ID}/`);
   });
