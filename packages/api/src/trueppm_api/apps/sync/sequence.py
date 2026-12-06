@@ -97,6 +97,28 @@ def _batch_cache() -> dict[Any, int] | None:
 logger = logging.getLogger(__name__)
 
 
+def batch_cache_keys() -> frozenset[Any]:
+    """Projects whose coalesced-batch draw is already cached (empty outside a batch)."""
+    cache = _batch_cache()
+    return frozenset(cache) if cache is not None else frozenset()
+
+
+def forget_batch_draws_since(keys_before: frozenset[Any]) -> None:
+    """Drop coalesced-batch draws made after ``keys_before`` was captured.
+
+    A write rolled back to a savepoint (a no-op edit, #4935) also rolls back the
+    ``UPDATE`` that raised the project's sequence, but the batch cache still holds
+    the value it returned. A later row in the same batch would then be stamped with
+    a cursor above the project's reverted watermark, and a row above the watermark
+    is never delivered. Forgetting the draw makes the next row draw afresh.
+    """
+    cache = _batch_cache()
+    if cache is None:
+        return
+    for pid in set(cache) - keys_before:
+        del cache[pid]
+
+
 class SyncSeqOutsideTransactionError(RuntimeError):
     """A sync cursor was drawn in autocommit, apart from the row it stamps (#2617)."""
 

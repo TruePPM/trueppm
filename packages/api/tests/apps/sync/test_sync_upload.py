@@ -2184,3 +2184,84 @@ def test_member_upload_echoing_string_on_behalf_of_with_deactivated_principal(
     assert resp.status_code == 200, resp.content
     t.refresh_from_db()
     assert (t.name, t.on_behalf_of_id) == ("Renamed", user.pk)
+
+
+@pytest.mark.django_db
+def test_byte_identical_upload_row_is_not_saved_or_announced(
+    admin_client: APIClient,
+    project: Project,
+    django_capture_on_commit_callbacks: object,
+) -> None:
+    """#4935: an offline row equal to the stored one moves no version, cursor or event."""
+    task = Task.objects.create(project=project, name="Design", notes="orig")
+    task.refresh_from_db()
+    project.refresh_from_db()
+    version, seq, watermark = task.server_version, task.sync_seq, project.last_sync_version
+    history_rows = task.history.count()
+
+    with (
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as mock_bcast,
+        patch("trueppm_api.apps.scheduling.services.enqueue_recalculate"),
+        django_capture_on_commit_callbacks(execute=True),  # type: ignore[operator]
+    ):
+        resp = admin_client.post(
+            _url(project),
+            _payload(updated=[{"id": str(task.pk), "name": "Design", "notes": "orig"}]),
+            format="json",
+        )
+    assert resp.status_code == 200
+
+    task.refresh_from_db()
+    project.refresh_from_db()
+    assert (task.server_version, task.sync_seq) == (version, seq)
+    assert project.last_sync_version == watermark
+    assert task.history.count() == history_rows
+    assert not [c for c in mock_bcast.call_args_list if c.args[1] != "changeset_updated"]
+    # The client is still told the row is applied, at the unchanged version.
+    assert resp.json()["applied"]["tasks"]["updated"] == [
+        {"id": str(task.pk), "server_version": version}
+    ]
+
+
+@pytest.mark.django_db
+def test_noop_row_does_not_poison_the_batch_cursor_for_the_next_row(
+    admin_client: APIClient, project: Project
+) -> None:
+    """#4935: a rolled-back no-op must not leave a stale coalesced draw for a later row."""
+    noop = Task.objects.create(project=project, name="Same")
+    real = Task.objects.create(project=project, name="Before")
+
+    resp = admin_client.post(
+        _url(project),
+        _payload(
+            updated=[
+                {"id": str(noop.pk), "name": "Same"},
+                {"id": str(real.pk), "name": "After"},
+            ]
+        ),
+        format="json",
+    )
+    assert resp.status_code == 200
+    real.refresh_from_db()
+    project.refresh_from_db()
+    assert real.name == "After"
+    # sync_seq <= the project's watermark is the delta pull's invariant.
+    assert 0 < real.sync_seq <= project.last_sync_version
+
+
+@pytest.mark.django_db
+def test_upload_row_with_one_real_change_still_applies(
+    admin_client: APIClient, project: Project
+) -> None:
+    task = Task.objects.create(project=project, name="Design", notes="orig")
+    task.refresh_from_db()
+    version = task.server_version
+    resp = admin_client.post(
+        _url(project),
+        _payload(updated=[{"id": str(task.pk), "name": "Design", "notes": "new"}]),
+        format="json",
+    )
+    assert resp.status_code == 200
+    task.refresh_from_db()
+    assert task.notes == "new"
+    assert task.server_version == version + 1

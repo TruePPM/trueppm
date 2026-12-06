@@ -1,0 +1,149 @@
+"""No-op task PATCH leaves no trace, and the before-image is row-locked (#4937)."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.db import DatabaseError, connection, transaction
+from django.test.utils import CaptureQueriesContext
+from rest_framework.test import APIClient
+
+from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.models import Calendar, Project, Task
+from trueppm_api.apps.projects.views import _snapshot_task_columns
+
+User = get_user_model()
+
+
+@pytest.fixture
+def project(db: object) -> Project:
+    cal = Calendar.objects.create(name="Std")
+    return Project.objects.create(name="P", start_date=date(2026, 4, 1), calendar=cal)
+
+
+@pytest.fixture
+def client(project: Project) -> APIClient:
+    user = User.objects.create_user(username="pm", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
+    c = APIClient()
+    c.force_authenticate(user=user)
+    return c
+
+
+@pytest.fixture
+def task(project: Project) -> Task:
+    return Task.objects.create(project=project, name="T1", duration=5)
+
+
+@pytest.mark.django_db
+def test_noop_patch_leaves_no_version_cursor_or_history(
+    client: APIClient, task: Task, project: Project
+) -> None:
+    task.refresh_from_db()
+    project.refresh_from_db()
+    version, seq, watermark = task.server_version, task.sync_seq, project.last_sync_version
+    history_rows = task.history.count()
+
+    r = client.patch(f"/api/v1/tasks/{task.pk}/", {"duration": 5}, format="json")
+
+    assert r.status_code == 200
+    assert r.json()["server_version"] == version  # the response echoes the stored row
+    task.refresh_from_db()
+    project.refresh_from_db()
+    assert (task.server_version, task.sync_seq) == (version, seq)
+    assert project.last_sync_version == watermark
+    assert task.history.count() == history_rows
+
+
+@pytest.mark.django_db
+def test_real_patch_still_bumps_version(client: APIClient, task: Task) -> None:
+    task.refresh_from_db()
+    version = task.server_version
+    r = client.patch(f"/api/v1/tasks/{task.pk}/", {"name": "Renamed"}, format="json")
+    assert r.status_code == 200
+    task.refresh_from_db()
+    assert task.name == "Renamed"
+    assert task.server_version == version + 1
+
+
+@pytest.mark.django_db
+def test_version_only_bump_does_not_conflict_with_a_peers_disjoint_write(
+    client: APIClient, task: Task
+) -> None:
+    """#4937 "to verify": a content-free save moves server_version but check_field_conflict
+    is field-level, so another user's stale write to a different field is not rejected,
+    and neither is one to the same field (no field changed in the intervening version)."""
+    task.refresh_from_db()
+    base = task.server_version
+    task.save()  # what a no-op PATCH used to do: bump with an empty diff
+    task.refresh_from_db()
+    assert task.server_version == base + 1
+
+    r = client.patch(
+        f"/api/v1/tasks/{task.pk}/",
+        {"name": "Peer edit"},
+        format="json",
+        HTTP_X_BASE_VERSION=str(base),
+    )
+    assert r.status_code == 200, r.content
+
+
+@pytest.mark.django_db
+def test_before_snapshot_takes_a_row_lock(task: Task) -> None:
+    with transaction.atomic(), CaptureQueriesContext(connection) as ctx:
+        _snapshot_task_columns(task.pk, lock=True)
+    assert any(
+        "FOR UPDATE" in q["sql"] and "projects_task" in q["sql"] for q in ctx.captured_queries
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_locked_snapshot_blocks_a_second_connection(task: Task) -> None:
+    """Two connections: while one holds the before-image lock, another cannot take it."""
+    import threading
+
+    outcome: list[Any] = []
+
+    def other_connection() -> None:
+        from django.db import connection as conn
+
+        try:
+            with transaction.atomic():
+                list(Task.objects.select_for_update(nowait=True).filter(pk=task.pk))
+            outcome.append("acquired")
+        except DatabaseError:
+            outcome.append("blocked")
+        finally:
+            conn.close()
+
+    with transaction.atomic():
+        _snapshot_task_columns(task.pk, lock=True)
+        t = threading.Thread(target=other_connection)
+        t.start()
+        t.join(10)
+    assert outcome == ["blocked"]
+
+
+@pytest.mark.django_db
+def test_readiness_ignores_soft_deleted_predecessor_edge(
+    client: APIClient, project: Project
+) -> None:
+    """#5173: a task whose only incoming link was deleted is 'estimated', not 'ready'."""
+    from trueppm_api.apps.projects.models import Dependency
+
+    owner = User.objects.create_user(username="owner", password="pw")
+    pred = Task.objects.create(project=project, name="A", duration=1)
+    succ = Task.objects.create(project=project, name="B", duration=1, assignee=owner)
+    dep = Dependency.objects.create(predecessor=pred, successor=succ)
+
+    def readiness() -> str:
+        r = client.get(f"/api/v1/tasks/{succ.pk}/")
+        assert r.status_code == 200, r.content
+        return str(r.json()["readiness"])
+
+    assert readiness() == "ready"
+    dep.soft_delete()
+    assert readiness() == "estimated"
