@@ -744,12 +744,19 @@ export function TaskFormModal({
   // #4938: the server refuses dating an undated BACKLOG item in a PLANNED or
   // ACTIVE sprint (#2984) and says so in `dates_locked_by_sprint`. Gate on that
   // verdict rather than re-deriving it — but only while the form still describes
-  // the locked state: changing the status off Backlog, or the sprint, in this same
-  // save is exactly what lifts the lock, so the input reopens as soon as they do.
+  // the locked state. Changing the status off Backlog, or taking the item off the
+  // sprint, in this same save is exactly what lifts the lock, so the input reopens
+  // as soon as they do. Moving it to ANOTHER planned or active sprint does not:
+  // the server reads the sprint after the write and refuses the date there too
+  // (`_reject_dating_sprint_committed_task`), so the lock holds — and holds while the
+  // target's state is unknown, the safe default for a withheld affordance.
+  const targetSprintState = sprints.find((s) => s.id === form.sprintId)?.state;
   const datesLockedBySprint =
     task?.datesLockedBySprint === true &&
     form.status === 'BACKLOG' &&
-    form.sprintId === (task.sprintId ?? null);
+    form.sprintId !== null &&
+    (form.sprintId === (task.sprintId ?? null) ||
+      (targetSprintState !== 'COMPLETED' && targetSprintState !== 'CANCELLED'));
   const isReadOnly =
     mode === 'edit'
       ? !canEditTaskRow(task?.canEdit, role, roleUnsettled)
