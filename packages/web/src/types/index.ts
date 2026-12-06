@@ -262,7 +262,8 @@ export interface Task {
    * CPM `early_start` — the REMAINING-work start (ADR-0752), as `YYYY-MM-DD`.
    * Equal to the span start ({@link start}) for a not-started task; later than it
    * for an in-progress one. The server counts a written `planned_finish`'s duration
-   * from this date, so a resize reads it through `resizeCountStart` (#4896). Never
+   * from this date, so a resize reads it through `resizeCountStart` and
+   * `resizedDurationDays` (`features/schedule/resizeDuration`, #4896). Never
    * a geometry input — the bar paints from the span. `undefined` when the payload
    * carried no CPM dates.
    */

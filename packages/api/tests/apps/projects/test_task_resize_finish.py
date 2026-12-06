@@ -316,35 +316,86 @@ def test_derived_duration_round_trips_through_cpm(
     assert task.early_finish == date(2026, 4, 10)
 
 
-@pytest.mark.django_db
-def test_in_progress_planned_finish_counts_from_the_remaining_work_start(
-    client: APIClient, project: Project, membership: ProjectMembership
-) -> None:
-    """#4896: a written finish on a task with actuals counts from ``early_start``.
+def _in_progress_task(project: Project, *, duration: int, percent: float) -> Task:
+    """An in-progress task laid out by the real CPM pass (#4896).
 
-    Since ADR-0752 ``early_start`` is the REMAINING-work start, later than the span
-    start (``scheduled_start``) on an in-progress task. The web's
-    ``resizeCountStart`` returns the same date, and its vitest twin
-    (``useScheduleTasks.test.ts``) pins the same fixture to the same count.
+    Started Wed 2026-04-01; the data date is Thu 2026-04-09, so CPM places the
+    remaining work from there: ``early_start`` = Apr 9 (ADR-0752), later than the
+    span start the bar paints from.
     """
+    from trueppm_api.apps.scheduling.tasks import _run_schedule
+
+    project.status_date = date(2026, 4, 9)
+    project.save()
     task = Task.objects.create(
         project=project,
         name="In progress",
-        duration=10,
-        percent_complete=40,
-        actual_start=date(2026, 4, 1),  # Wed — the span start
-        scheduled_start=date(2026, 4, 1),
-        early_start=date(2026, 4, 9),  # Thu — the remaining-work start
+        duration=duration,
+        percent_complete=percent,
+        actual_start=date(2026, 4, 1),
     )
-    with patch(_BROADCAST), patch(_RECALC):
-        r = client.patch(
-            f"/api/v1/tasks/{task.pk}/", {"planned_finish": "2026-04-14"}, format="json"
-        )
-    assert r.status_code == 200, r.content
+    _run_schedule(str(project.pk), tracker=None)
     task.refresh_from_db()
-    # Thu 9, Fri 10, Mon 13, Tue 14 = 4 working days — not the 10 counted from the
-    # span start (Wed 1 .. Tue 14).
-    assert task.duration == 4
+    assert task.early_start == date(2026, 4, 9)
+    return task
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("duration", "percent", "current_finish", "handle", "stored"),
+    [
+        # The worked example (decided 2026-12-06): 10 days at 40% leaves 6, laid
+        # Thu 9 .. Thu 16. The handle on Mon 20 moves the finish 2 working days
+        # (Fri 17, Mon 20), so 10 -> 12; elapsed stays 4 (12 * 40 // 100), and the
+        # 8 remaining days end on Mon 20. The web twin is resizeDuration.test.ts.
+        (10, 40, date(2026, 4, 16), date(2026, 4, 20), 12),
+        # 8 days at 25% leaves 6 (Thu 9 .. Thu 16); Tue 21 is +3 -> 11, elapsed
+        # stays 2 (11 * 25 // 100), and 9 remaining days end on Tue 21.
+        (8, 25, date(2026, 4, 16), date(2026, 4, 21), 11),
+        # A shortening: 10 at 40%, Thu 16 -> Tue 14 is -2 -> 8, elapsed 3
+        # (8 * 40 // 100) and 5 remaining days end Wed 15 — one past the handle.
+        # This pins the documented limit of the delta: exact only while
+        # ``elapsed`` does not change with the duration (serializer comment).
+        (10, 40, date(2026, 4, 16), date(2026, 4, 14), 8),
+    ],
+)
+def test_in_progress_planned_finish_moves_the_finish_by_the_handle_delta(
+    client: APIClient,
+    project: Project,
+    membership: ProjectMembership,
+    duration: int,
+    percent: float,
+    current_finish: date,
+    handle: date,
+    stored: int,
+) -> None:
+    """#4896: a written finish on a task with actuals moves the finish by the working
+    days the handle moved, and the real CPM pass lays that duration out."""
+    from trueppm_api.apps.scheduling.tasks import _run_schedule
+
+    task = _in_progress_task(project, duration=duration, percent=percent)
+    assert task.early_finish == current_finish
+    assert _patch_finish(client, task, handle.isoformat()) == stored
+    _run_schedule(str(project.pk), tracker=None)
+    task.refresh_from_db()
+    if handle == date(2026, 4, 14):
+        # elapsed(8, 40%) = 3 < elapsed(10, 40%) = 4: one day past the handle.
+        assert task.early_finish == date(2026, 4, 15)
+    else:
+        assert task.early_finish == handle
+
+
+@pytest.mark.django_db
+def test_not_started_task_still_counts_from_its_start(
+    client: APIClient, task: Task, membership: ProjectMembership
+) -> None:
+    """The delta applies to in-progress work only; a stale stored duration on a
+    not-started task does not leak into the result (span-start count, #951)."""
+    task.duration = 9
+    task.early_finish = date(2026, 4, 16)
+    task.save()
+    # Mon 06 .. Wed 08 = 3, whatever the stored duration was.
+    assert _patch_finish(client, task, "2026-04-08") == 3
 
 
 @pytest.mark.django_db
@@ -361,6 +412,7 @@ def test_in_progress_planned_finish_before_the_remaining_start_is_refused(
         actual_start=date(2026, 4, 1),
         scheduled_start=date(2026, 4, 1),
         early_start=date(2026, 4, 9),
+        early_finish=date(2026, 4, 16),
     )
     with patch(_BROADCAST), patch(_RECALC):
         r = client.patch(

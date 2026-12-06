@@ -419,26 +419,6 @@ export function resolveMilestoneAtDayEnd(opts: {
   return !(plannedStart && spanStart && plannedStart > spanStart);
 }
 
-/**
- * The date a resize counts the new duration from (#4896).
- *
- * The server derives `duration` from a written `planned_finish` as the working
- * days in `[early_start, planned_finish]`, and `early_start` is the
- * remaining-work start (ADR-0752). For a task with actuals (a recorded
- * `actual_start` or progress above zero) that is later than the span start the
- * bar paints from, so counting from `task.start` would add the elapsed working
- * days back and the committed bar would land short of the preview. Every other
- * task counts from its span start, which equals `early_start` once CPM has run.
- */
-export function resizeCountStart(
-  task: Pick<Task, 'start' | 'remainingStart' | 'actualStart' | 'progress'>,
-): string {
-  const hasActuals = Boolean(task.actualStart) || task.progress > 0;
-  const remaining = task.remainingStart;
-  if (hasActuals && remaining && remaining > task.start) return remaining;
-  return task.start;
-}
-
 export function mapTask(t: ApiTask): Task {
   const { start, finish } = deriveBarGeometry({
     plannedStart: t.planned_start,

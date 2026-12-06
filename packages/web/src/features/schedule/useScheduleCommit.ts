@@ -8,7 +8,7 @@ import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
 import { isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
 import { isDemoReadOnlySync } from '@/hooks/useDemoMode';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
-import { resizeCountStart } from '@/hooks/useScheduleTasks';
+import { resizeCountStart, resizedDurationDays } from './resizeDuration';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, dragDropStartIso, leftToDate } from './engine';
 import { CHART_HEADER_HEIGHT, ROW_HEIGHT } from './scheduleConstants';
@@ -450,7 +450,11 @@ export function useScheduleCommit({
         ...(task.isMilestone ? { milestoneAtDayEnd: shownAtDayEnd } : {}),
       });
       const newBarRight = dateToLeft(shown.newFinish, scales);
-      const anchor = computeAnchor(id, held ? dateToLeft(shown.newStart, scales) : left, newBarRight);
+      const anchor = computeAnchor(
+        id,
+        held ? dateToLeft(shown.newStart, scales) : left,
+        newBarRight,
+      );
       if (!anchor) return;
       setState({
         taskId: id,
@@ -509,10 +513,11 @@ export function useScheduleCommit({
       if (newFinish < countStart) return;
       if (newFinish === task.finish) return;
       // The PATCH carries `planned_finish` (the handle date), and the server
-      // derives the stored `duration` from it as the working days in
-      // [early_start, planned_finish] on the project's COMPOSED calendar
-      // (`project_working_day_duration`, #4170). This count is the same rule on
-      // the same calendar from the same start, so the popover label, the live
+      // derives the stored `duration` from it on the project's COMPOSED calendar
+      // (`project_working_day_duration`, #4170): the working days from the start
+      // for a not-started task, the stored duration moved by the working days
+      // the finish moved for an in-progress one (#4896). `resizedDurationDays`
+      // is the same rule on the same calendar, so the popover label, the live
       // resize preview (`useDragCpm`) and the committed duration agree —
       // including across a holiday, where a mask-only count would have added a
       // day the server then laid past the handle.
@@ -520,7 +525,7 @@ export function useScheduleCommit({
         calendarRef.current,
         workingDaysMaskRef.current,
       );
-      const newDuration = countWorkingDaysInclusive(countStart, newFinish, isWorkingDay);
+      const newDuration = resizedDurationDays(task, newFinish, isWorkingDay);
       // #2561: the finish DATE moved but the WORKING-day span did not, because the
       // user dropped the handle on a non-working day (a weekend or a holiday).
       // `planned_finish` resolves to the same duration server-side, so the PATCH
@@ -536,7 +541,10 @@ export function useScheduleCommit({
       // Compare two counts taken with the SAME predicate, not the stored
       // duration, so a stale or differently-derived stored value cannot make an
       // unchanged span read as a change.
-      if (newDuration === countWorkingDaysInclusive(countStart, task.finish, isWorkingDay)) {
+      if (
+        countWorkingDaysInclusive(countStart, newFinish, isWorkingDay) ===
+        countWorkingDaysInclusive(countStart, task.finish, isWorkingDay)
+      ) {
         setScheduleActionToast({
           message: `${formatDayLabel(newFinish)} isn't a working day — this task still finishes ${formatDayLabel(task.finish)}.`,
         });

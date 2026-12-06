@@ -343,11 +343,15 @@ def project_working_day_duration(
     on a non-working day, the last working day before it).
 
     The web's resize preview and commit popover count with the same rule
-    (``countWorkingDaysInclusive``) from the same start: ``early_start``, the
-    remaining-work start (ADR-0752), which the web carries as ``remainingStart`` and
-    reads through ``resizeCountStart``. So all three agree for an in-progress task
-    too — its written finish counts only the working days still ahead, not the ones
-    already spent between the bar's span start and ``early_start`` (#4896).
+    (``countWorkingDaysInclusive``). For a **not-started** task this count is the
+    stored duration, so all three agree. For an **in-progress** one the serializer
+    uses it twice, from ``early_start`` to the handle and to the current
+    ``early_finish``, and moves the stored duration by the difference (#4896): the
+    duration is the whole estimate and CPM lays only its remaining part, so the plain
+    count would subtract the elapsed days again. The web applies the same delta
+    (``resizedDurationDays``); the committed finish lands on the handle while CPM's
+    ``elapsed`` at the task's percent is unchanged by the new duration, and that many
+    days off it otherwise (see ``TaskSerializer._resolve_planned_finish_duration``).
 
     ``calendar`` lets a caller that writes many rows of one project pass an
     already-composed scheduler ``Calendar`` (the serializer memoizes one per request)

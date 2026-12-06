@@ -6071,18 +6071,14 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         if planned_finish is not None and not is_milestone:
             from trueppm_api.apps.projects.services import project_working_day_duration
 
-            # Anchor the duration on the CPM ``early_start`` — the REMAINING-work
-            # start since ADR-0752, and what ``duration`` combines with to produce
-            # ``early_finish``. For a not-started task it equals the span start the
-            # bar paints from; for an in-progress one it is later than the span
-            # start, and a written finish counts only the working days still ahead
-            # (#4896). The web's resize preview and commit popover count from the
-            # same date (``resizeCountStart``), not from the bar's left edge.
-            # ``early_start >= planned_start`` always holds, so a
+            # Count on the CPM ``early_start`` — the REMAINING-work start since
+            # ADR-0752, and what ``duration`` combines with to produce
+            # ``early_finish``. ``early_start >= planned_start`` always holds, so a
             # task scheduled purely by CPM (null ``planned_start``) still resolves.
             # A planned_start sent in the same request (combined move) takes
             # precedence; the committed planned_start is the last fallback.
-            eff_start = attrs.get("planned_start")
+            sent_start = attrs.get("planned_start")
+            eff_start = sent_start
             if eff_start is None and self.instance is not None:
                 eff_start = self.instance.early_start or self.instance.planned_start
             if eff_start is None:
@@ -6105,15 +6101,45 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             # The composed calendar (#4170), not ``project.calendar``'s mask: CPM lays
             # the duration on the composed one, so counting on anything else lands
             # the finish off the handle whenever a holiday or layer is in the span.
-            attrs["duration"] = max(
-                1,
-                project_working_day_duration(
-                    eff_start,
-                    planned_finish,
-                    None,
-                    calendar=self._composed_calendar_for(attrs),
-                ),
+            calendar = self._composed_calendar_for(attrs)
+            to_handle = project_working_day_duration(
+                eff_start, planned_finish, None, calendar=calendar
             )
+            instance = self.instance
+            if (
+                sent_start is None
+                and instance is not None
+                and instance.early_start is not None
+                and instance.early_finish is not None
+                and instance.actual_finish is None
+                and (instance.percent_complete or 0) < 100
+                and (instance.actual_start is not None or (instance.percent_complete or 0) > 0)
+            ):
+                # An in-progress task (#4896, decided 2026-12-06): move the finish
+                # by the working days the handle moved. ``duration`` is the WHOLE
+                # estimate and CPM lays only ``duration - elapsed(duration, pct)``
+                # from ``early_start`` (``_effective_duration_days``), so storing
+                # the count ``early_start..handle`` as the duration subtracted the
+                # elapsed days a second time and the finish landed short. The web's
+                # resize preview (the worker's ``applyResize``) and commit popover
+                # (``resizedDurationDays``) apply the same delta.
+                #
+                # Exact only while ``elapsed`` is unchanged: the engine recomputes
+                # it from the NEW duration at the same percent
+                # (``_elapsed_working_days``, at integer percents ``D * pct // 100``),
+                # so the finish lands on the handle iff ``elapsed(D_new, pct) ==
+                # elapsed(D_old, pct)`` — e.g. D 10 -> 12 at 40% (4 and 4). Otherwise
+                # an extension lands ``elapsed(D_new) - elapsed(D_old)`` working days
+                # short of the handle (a shortening that many past it): about ``pct``
+                # percent of the change, not only a rounding day.
+                to_current = project_working_day_duration(
+                    instance.early_start, instance.early_finish, None, calendar=calendar
+                )
+                attrs["duration"] = max(1, instance.duration + to_handle - to_current)
+            else:
+                # Not started (or a combined move): the count from the start IS the
+                # duration — the span start and ``early_start`` are the same day.
+                attrs["duration"] = max(1, to_handle)
 
     def _composed_calendar_for(self, attrs: dict[str, Any]) -> Any:
         """The project's composed scheduler calendar, memoized for this request.
