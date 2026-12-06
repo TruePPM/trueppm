@@ -231,3 +231,22 @@ describe('reconcileState — derived reads', () => {
     expect(reviewableTaskIds(entries)).toEqual(new Set(['moved', 'refused']));
   });
 });
+
+describe('cascade re-move restamps since (#4947)', () => {
+  it('a later run moving a listed cascade row again carries the new time', () => {
+    const first = reconcile(
+      {},
+      [{ taskId: 't', field: 'finish', value: '2026-01-05', previous: '2026-01-01' }],
+      100,
+    );
+    expect(first['t:finish'].since).toBe(100);
+    const second = reconcile(
+      first,
+      [{ taskId: 't', field: 'finish', value: '2026-01-09', previous: '2026-01-05' }],
+      900,
+    );
+    expect(second['t:finish'].since).toBe(900);
+    // §D1: still one move away from what the planner last saw.
+    expect(second['t:finish'].expected).toBe('2026-01-01');
+  });
+});

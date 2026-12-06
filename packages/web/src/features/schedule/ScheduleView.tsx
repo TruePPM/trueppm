@@ -195,6 +195,7 @@ import type { DependencyDirection } from './deps/linkTypes';
 import { PendingCrossProjectReview } from './PendingCrossProjectReview';
 import { SeedBanner } from './SeedBanner';
 import { SeedFailureBanner } from './SeedFailureBanner';
+import { ScheduleStaleBanner } from './ScheduleStaleBanner';
 import { ScheduleTaskCeilingBanner, exceedsScheduleTaskCeiling } from './ScheduleTaskCeilingBanner';
 import { ScheduleSeedingState } from './ScheduleSeedingState';
 import { useTemplateApplication } from '@/hooks/useProjectTemplates';
@@ -1256,10 +1257,9 @@ export function ScheduleView() {
   const reviewFilterActive = useReconcileStore((s) => s.reviewFilterActive);
   const reconcileEntries = useReconcileStore((s) => s.entries);
   const unitemizedRun = useReconcileStore((s) => s.unitemizedRun);
-  // Dismissal is per-VISIT for itemized rows: once closed, later divergences
-  // stay hidden until the Schedule remounts (#4947 tracks that). A recalculation
-  // too large to itemize that lands after the dismiss re-opens it (#3158) — see
-  // `reforecastPanelVisible`.
+  // Dismissal is a timestamp, not a per-visit latch (#4947): a moved row, a run too
+  // large to itemize (#3158) or a reload (#4949) that lands after the Dismiss
+  // re-opens the panel — see `reforecastPanelVisible`.
   const [reforecastDismissedAt, setReforecastDismissedAt] = useState<number | null>(null);
   // #3388: dismissed for this mount only, like the reforecast panel above —
   // reopening the Schedule (or another tab) is a fresh "you're near the tested
@@ -5184,6 +5184,18 @@ export function ScheduleView() {
         />
       )}
 
+      {/* Stale-dates banner (#4831, #5186): the latest recalculation failed, so the
+          dates below are the last ones that computed. Read from the persisted
+          `schedule_failed_at`, so it survives a reload and reaches every role; the
+          engine's reason is shown to Admin+ only. */}
+      {projectId && (
+        <ScheduleStaleBanner
+          projectId={projectId}
+          scheduleFailedAt={projectDetail?.schedule_failed_at}
+          currentRole={currentRole}
+        />
+      )}
+
       {/* Task ceiling warning (#3388) — the Schedule already paid for the
           whole-project fetch to build `allTasks`, so this reads its length
           rather than issuing a second request. Non-blocking: past the ceiling
@@ -5354,7 +5366,7 @@ export function ScheduleView() {
 
       {/* What moved and why (#2965) — the question a planner has after the
           per-row markers (#2725) tell them THAT something changed. */}
-      {reforecastPanelVisible(reforecastDismissedAt, unitemizedRun) && (
+      {reforecastPanelVisible(reforecastDismissedAt, unitemizedRun, reconcileEntries) && (
         <ReforecastPanel
           entries={reconcileEntries}
           unitemizedRun={unitemizedRun}
@@ -6915,7 +6927,11 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
       <div data-toolbar-spacer className="flex-1 min-w-[8px]" />
 
       {/* Project-health summary chip (#248) — standalone read-only status. */}
-      <ScheduleSummaryChip visibleTasks={visibleTasks} density={composition.counts} />
+      <ScheduleSummaryChip
+        visibleTasks={visibleTasks}
+        density={composition.counts}
+        scheduleStale={projectDetail?.schedule_failed_at != null}
+      />
 
       <div aria-hidden="true" className="mx-0.5 h-5 w-px bg-neutral-border shrink-0" />
 

@@ -2296,6 +2296,13 @@ describe('useProjectWebSocket — event replay sequence handling (ADR-0236, #321
     expect(sawPredicateSweep).toBe(true);
   });
 
+  it('resync_required marks the next snapshot as a reload for the reforecast panel (#4949)', () => {
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    useReconcileStore.setState({ reloadExpectedAt: null });
+    dispatch({ event_type: 'resync_required', payload: { latest_seq: 42 }, seq: null });
+    expect(useReconcileStore.getState().reloadExpectedAt).not.toBeNull();
+  });
+
   it('resync_required also refreshes cached sprint burndowns, whose key carries no project id (#3568)', () => {
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
@@ -2732,6 +2739,40 @@ describe('useProjectWebSocket — task-run lifecycle store effects', () => {
 
     expect(useTaskRunStore.getState().runs['r'].status).toBe('failed');
     expect(useSchedulerStore.getState().cpmError).toEqual({ error: 'internal_error', cycle: [] });
+  });
+
+  it('re-reads the project after a failed recalculation so the persisted marker shows (#4831)', () => {
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    dispatch('task_run_started', {
+      task_run_id: 'r',
+      task_name: 'scheduling.recalculate',
+      project_id: 'proj-1',
+    });
+    dispatch('task_run_failed', { task_run_id: 'r' });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'] });
+  });
+
+  it('re-reads the project on a successful recalculation only while the cached marker is set (#4831)', () => {
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const finish = (id: string) => {
+      dispatch('task_run_started', {
+        task_run_id: id,
+        task_name: 'scheduling.recalculate',
+        project_id: 'proj-1',
+      });
+      dispatch('task_run_completed', { task_run_id: id, result_summary: null });
+    };
+    qc.setQueryData(['project', 'proj-1'], { id: 'proj-1', schedule_failed_at: null });
+    finish('ok-1');
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'] });
+    qc.setQueryData(['project', 'proj-1'], {
+      id: 'proj-1',
+      schedule_failed_at: '2026-12-01T00:00:00Z',
+    });
+    finish('ok-2');
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'] });
   });
 
   it('marks a run cancelled on task_run_cancelled', () => {

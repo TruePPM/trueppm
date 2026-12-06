@@ -5,13 +5,14 @@
  *   task_run_started  → taskRunStore.addRun(); for scheduling tasks also setRecalculating(true)
  *   task_run_progress → taskRunStore.updateProgress()
  *   task_run_completed → taskRunStore.completeRun(); for scheduling tasks also setCpmComplete()
- *   task_run_failed   → taskRunStore.failRun(); for scheduling tasks also setCpmError()
+ *   task_run_failed   → taskRunStore.failRun(); for scheduling tasks also setCpmError() + re-read the
+ *                       project so its persisted `schedule_failed_at` drives the stale banner (#4831)
  *   task_run_cancelled → taskRunStore.cancelRun()
  *   cpm_complete      → schedulerStore.setCpmComplete() + shellStats (compat broadcast; tasks cache owned by task_dates_updated,
  *                       except `dates_changed: true` on the data-date arming run, which invalidates tasks)
  *   task_dates_updated → splice per-task CPM date deltas (and a split delta's compact float_tasks) into the tasks cache; truncated payload → invalidate (ADR-0091)
  *                        and record the moved count for the reforecast panel (#3158)
- *   cpm_error         → schedulerStore.setCpmError(), setRecalculating(false)
+ *   cpm_error         → schedulerStore.setCpmError(), setRecalculating(false), re-read the project (#4831)
  *   project_calendar_changed → invalidate project (scheduling_calendar) + calendars
  *   task_created / task_deleted / task_restored → invalidate tasks
  *   task_updated → unless self-echo (actor_id === current user) or a duplicate/replayed
@@ -259,6 +260,10 @@ function invalidateProjectCaches(
   queryClient: QueryClient,
   projectIdRef: MutableRefObject<string | null | undefined>,
 ): void {
+  // Frames were lost, so date moves inside the gap reach the Schedule through the
+  // full re-read with nothing to itemize them. Mark it so the snapshot path states
+  // that once instead of saying nothing (#4949).
+  useReconcileStore.getState().expectReload();
   void queryClient.invalidateQueries({
     predicate: (q) => q.queryKey.includes(projectIdRef.current),
   });
@@ -268,6 +273,30 @@ function invalidateProjectCaches(
     predicate: (q) => q.queryKey[0] === 'sprint' && q.queryKey[2] === 'burndown',
   });
   void queryClient.invalidateQueries({ queryKey: ['projects'] });
+}
+
+/**
+ * Re-read the project detail so `schedule_failed_at` (#4831, #5186) agrees with
+ * what the socket just said. The column is the persisted fact every later visitor
+ * sees; the live `task_run_failed` / `cpm_error` frames only reach clients
+ * connected at that moment. On a failure the marker is re-read unconditionally.
+ * On a success it is re-read only when the cached detail still shows it set, so
+ * the ordinary recalculation does not cost every client a detail fetch.
+ */
+function refreshScheduleFailedMarker(
+  queryClient: QueryClient,
+  projectId: string | null | undefined,
+  outcome: 'failed' | 'succeeded',
+): void {
+  if (!projectId) return;
+  if (outcome === 'succeeded') {
+    const cached = queryClient.getQueryData<{ schedule_failed_at?: string | null }>([
+      'project',
+      projectId,
+    ]);
+    if (!cached?.schedule_failed_at) return;
+  }
+  void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
 }
 
 // --- ADR-0236 (#321): server could not replay the full gap ---
@@ -340,6 +369,8 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
       // (ADR-0091) — we no longer invalidate the tasks query here. We still
       // refresh the project-finish pill and the shell health stats.
       void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
+      // A success clears the persisted stale marker; take the cleared value.
+      refreshScheduleFailedMarker(queryClient, projectIdRef.current, 'succeeded');
     }
   });
   on('task_run_failed', (payload) => {
@@ -351,6 +382,9 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // Scheduling integration: if this was the CPM task, set error state.
     if (taskName === 'scheduling.recalculate') {
       setCpmError({ error: 'internal_error', cycle: [] } as CpmError);
+      // The generic frame is all a live client gets; the persisted marker is what
+      // the Schedule's stale banner reads, so re-read it to agree (#4831).
+      refreshScheduleFailedMarker(queryClient, projectIdRef.current, 'failed');
     } else if (taskName?.startsWith('import.')) {
       // An async import (MS Project / Jira) that fails is otherwise invisible on
       // the Schedule that launched it: `task_run_failed` only updates the run
@@ -397,6 +431,7 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
       cycle: [],
     } as CpmError);
     setRecalculating(false);
+    refreshScheduleFailedMarker(queryClient, projectIdRef.current, 'failed');
   });
 
   // --- Legacy CPM compat broadcast ---
@@ -409,6 +444,7 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
         ? payload.project_finish
         : new Date().toISOString();
     setCpmComplete(projectFinish);
+    refreshScheduleFailedMarker(queryClient, projectIdRef.current, 'succeeded');
     // The tasks cache is maintained by task_dates_updated (ADR-0091); the
     // coarse compat event no longer invalidates it. Pill + stats only.
     void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });

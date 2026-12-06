@@ -81,7 +81,9 @@ export function ReforecastPanel({
           {unitemizedRun
             ? rows.length > 0
               ? 'Not every change can be listed.'
-              : 'Too many changes to list.'
+              : unitemizedRun.source === 'reloaded'
+                ? 'Some changes are not listed.'
+                : 'Too many changes to list.'
             : summarizeCausalChain(rows)}
         </span>
 
@@ -125,7 +127,8 @@ export function ReforecastPanel({
           data-testid="reforecast-unitemized"
           className="px-4 py-1.5 text-xs text-neutral-text-secondary"
         >
-          {unitemizedRunSentence(unitemizedRun.count)} The cause of each change is not shown.
+          {unitemizedRunSentence(unitemizedRun.count, unitemizedRun.source)} The cause of each
+          change is not shown.
         </p>
       )}
 
