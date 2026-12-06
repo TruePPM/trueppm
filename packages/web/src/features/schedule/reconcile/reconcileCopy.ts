@@ -138,7 +138,12 @@ export function announcement(
   // screen-reader user hears nothing about the largest cascades at all.
   if (unitemizedRun) parts.push(unitemizedRunSentence(unitemizedRun.count, unitemizedRun.source));
   const finish = projectFinishIso ? ` Project finish now ${fmtUtcLong(projectFinishIso)}.` : '';
-  return `Schedule recomputed. ${parts.join(' ')}${finish}`;
+  // A reload alone is not a recomputation the client saw happen (#4949).
+  const lead =
+    movedCount === 0 && unitemizedRun?.source === 'reloaded'
+      ? 'Schedule updated.'
+      : 'Schedule recomputed.';
+  return `${lead} ${parts.join(' ')}${finish}`;
 }
 
 /**

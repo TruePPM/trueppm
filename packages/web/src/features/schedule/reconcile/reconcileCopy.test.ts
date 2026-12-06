@@ -197,7 +197,10 @@ describe('unitemized run copy', () => {
     expect(text).not.toMatch(/\d/);
     // A count on a reload is ignored: nothing measured it.
     expect(unitemizedRunSentence(42, 'reloaded')).toBe(text);
-    expect(announcement(0, null, { count: null, source: 'reloaded' })).toContain(text);
+    const spoken = announcement(0, null, { count: null, source: 'reloaded' });
+    expect(spoken).toContain(text);
+    // A reload is not a recomputation the client watched happen.
+    expect(spoken).toMatch(/^Schedule updated\./);
   });
 
   it('is announced on its own, and alongside itemized changes', () => {

@@ -41,7 +41,7 @@ describe('ScheduleStaleBanner (#4831, #5186)', () => {
     render(
       <ScheduleStaleBanner projectId="p1" scheduleFailedAt={FAILED_AT} currentRole={ROLE_ADMIN} />,
     );
-    expect(screen.getByRole('status', { name: 'Schedule dates are out of date' })).toBeVisible();
+    expect(screen.getByRole('status', { name: 'Schedule dates are out of date.' })).toBeVisible();
     await waitFor(() =>
       expect(screen.getByTestId('schedule-stale-banner-detail')).toHaveTextContent(
         `Reason: ${ENGINE_MESSAGE}`,

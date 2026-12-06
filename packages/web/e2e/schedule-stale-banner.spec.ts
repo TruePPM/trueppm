@@ -118,7 +118,7 @@ test.describe('Schedule stale-dates banner (#4831, #5186)', () => {
     });
 
     await page.goto(BASE_URL);
-    const banner = page.getByRole('status', { name: 'Schedule dates are out of date' });
+    const banner = page.getByRole('status', { name: 'Schedule dates are out of date.' });
     await expect(banner).toBeVisible();
     await expect(page.getByTestId('schedule-stale-banner-detail')).toHaveText(
       `Reason: ${ENGINE_MESSAGE}`,
@@ -158,7 +158,7 @@ test.describe('Schedule stale-dates banner (#4831, #5186)', () => {
     const state = await setup(page, 100);
     await page.goto(BASE_URL);
     await expect(
-      page.getByRole('status', { name: 'Schedule dates are out of date' }),
+      page.getByRole('status', { name: 'Schedule dates are out of date.' }),
     ).toBeVisible();
     await expect(page.getByTestId('schedule-stale-banner-detail')).toHaveText(
       'A project admin can see why it failed.',

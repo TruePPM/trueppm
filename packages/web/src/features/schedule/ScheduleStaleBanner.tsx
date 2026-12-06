@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 import { useLatestFailedRecalculation } from '@/hooks/useLatestFailedRecalculation';
 import { ROLE_ADMIN } from '@/lib/roles';
 
@@ -35,6 +37,7 @@ export function ScheduleStaleBanner({
   scheduleFailedAt,
   currentRole,
 }: ScheduleStaleBannerProps) {
+  const headlineId = useId();
   const isStale = !!scheduleFailedAt;
   const canSeeReason = currentRole !== null && currentRole >= ROLE_ADMIN;
   const { data: run, isError } = useLatestFailedRecalculation(projectId, isStale && canSeeReason);
@@ -58,13 +61,17 @@ export function ScheduleStaleBanner({
   return (
     <section
       role="status"
-      aria-label="Schedule dates are out of date"
+      // Named by the headline itself rather than an `aria-label` copy of it, so the
+      // sentence is not read twice (the label does not hide a status's content).
+      aria-labelledby={headlineId}
       data-testid="schedule-stale-banner"
       className="flex flex-shrink-0 items-start gap-3 border-b border-semantic-at-risk/40 bg-semantic-at-risk-bg px-4 py-2"
     >
       <div className="min-w-0 flex-1">
         <p className="text-xs text-neutral-text-primary">
-          <span className="font-medium text-semantic-at-risk">Schedule dates are out of date.</span>{' '}
+          <span id={headlineId} className="font-medium text-semantic-at-risk">
+            Schedule dates are out of date.
+          </span>{' '}
           <span className="text-neutral-text-secondary">
             The latest recalculation failed, so these are the dates from the last one that
             succeeded. They update once a recalculation succeeds.
