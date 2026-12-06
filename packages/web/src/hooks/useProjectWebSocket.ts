@@ -316,7 +316,9 @@ function readScheduleFailedAt(queryClient: QueryClient, projectId: string): stri
  * frame disagree: a failure wants a marker newer than the one cached when the
  * frame arrived (the server stamps a fresh time on every failure), a success wants
  * it cleared. A later frame supersedes a pending follow-up, and `dispose` (unmount
- * or project change) cancels it.
+ * or project change) cancels it. The refresher lives outside the socket effect, so
+ * a token refresh, which re-dials the socket, does not cancel a follow-up for a
+ * frame that will never be replayed.
  *
  * Only the detail and the failure-reason query are re-read, not the whole
  * `['project', id]` prefix: nothing else under it (velocity, forecast, sprint
@@ -330,6 +332,10 @@ function createScheduleMarkerRefresher(
   // Bumped by every new frame and by dispose; a re-read that resolves under an
   // older generation is abandoned rather than scheduling another one.
   let generation = 0;
+  // Re-reads issued and not yet resolved, across generations. A superseded one
+  // still writes its result into the cache when it lands, so a success frame
+  // that arrives while any is outstanding cannot trust the cached null.
+  let inFlight = 0;
 
   const cancel = () => {
     generation += 1;
@@ -351,7 +357,12 @@ function createScheduleMarkerRefresher(
     const projectId = getProjectId();
     if (!projectId) return;
     const before = readScheduleFailedAt(queryClient, projectId);
-    if (outcome === 'succeeded' && before === null) return;
+    // A success with the marker already clear costs nothing, unless an earlier
+    // failure's follow-up is still pending or in flight: that loop could yet land
+    // the earlier failure's marker after this success's clear, so this frame
+    // supersedes it and re-reads until the marker is clear.
+    const pending = timer !== null || inFlight > 0;
+    if (outcome === 'succeeded' && before === null && !pending) return;
     cancel();
     const gen = generation;
     const agrees = () => {
@@ -360,9 +371,11 @@ function createScheduleMarkerRefresher(
     };
     const attempt = (followUp: number) => {
       // A failed re-read still counts: the next follow-up retries it.
+      inFlight += 1;
       void reread(projectId)
         .catch(() => undefined)
         .then(() => {
+          inFlight -= 1;
           if (gen !== generation || getProjectId() !== projectId) return;
           if (agrees()) return;
           const delay = SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS[followUp];
@@ -1835,6 +1848,20 @@ export function useProjectWebSocket(
     };
   }, []);
 
+  // The #4831 marker refresher outlives a socket re-dial: a token refresh re-runs
+  // the socket effect, but an already-applied failure frame is not replayed (the
+  // cursor is past it), so disposing the follow-up there would drop the banner
+  // until a reload. It is rebuilt only when the project changes.
+  const scheduleMarkerRef = useRef<ScheduleMarkerRefresher | null>(null);
+  useEffect(() => {
+    const refresher = createScheduleMarkerRefresher(queryClient, () => projectIdRef.current);
+    scheduleMarkerRef.current = refresher;
+    return () => {
+      refresher.dispose();
+      if (scheduleMarkerRef.current === refresher) scheduleMarkerRef.current = null;
+    };
+  }, [queryClient, projectId]);
+
   useEffect(() => {
     // Re-arm mountedRef so connect() doesn't exit early after the previous
     // cleanup set it false on a projectId/token change.
@@ -1880,8 +1907,6 @@ export function useProjectWebSocket(
       fallback: () => scheduleInvalidate('tasks'),
     });
 
-    const scheduleMarker = createScheduleMarkerRefresher(queryClient, () => projectIdRef.current);
-
     registerEventHandlers(on, {
       queryClient,
       projectIdRef,
@@ -1889,7 +1914,7 @@ export function useProjectWebSocket(
       lastSeqRef,
       scheduleInvalidate,
       taskRowSplicer,
-      refreshScheduleFailedMarker: scheduleMarker.refresh,
+      refreshScheduleFailedMarker: (outcome) => scheduleMarkerRef.current?.refresh(outcome),
       setRecalculating,
       setCpmError,
       setCpmComplete,
@@ -1922,7 +1947,6 @@ export function useProjectWebSocket(
       mountedRef.current = false;
       controller.stop();
       taskRowSplicer.dispose();
-      scheduleMarker.dispose();
       // Drop any pending coalesced invalidation — the project/token changed, so
       // the new effect run will refetch the correct project's caches on its own.
       if (invalidateTimerRef.current !== null) {

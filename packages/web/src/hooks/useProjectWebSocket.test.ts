@@ -2941,13 +2941,62 @@ describe('useProjectWebSocket — schedule_failed_at follow-up re-read', () => {
   });
 
   it('cancels a pending follow-up on unmount', async () => {
-    const { view, fetchDetail } = await mount([null]);
+    // The detail observer stays mounted while the socket hook goes away, so the
+    // query is still active and a surviving follow-up WOULD refetch it.
+    const fetchDetail = vi.fn(() =>
+      Promise.resolve({ id: 'proj-1', schedule_failed_at: null as string | null }),
+    );
+    renderHook(() => useQuery({ queryKey: ['project', 'proj-1'], queryFn: fetchDetail }), {
+      wrapper: makeWrapper(qc),
+    });
+    const socket = renderHook(() => useProjectWebSocket('proj-1'), {
+      wrapper: makeWrapper(qc),
+    });
+    await flush();
+    fetchDetail.mockClear();
     dispatch('cpm_error', { error: 'timeout' });
     await flush();
     expect(fetchDetail).toHaveBeenCalledTimes(1);
-    view.unmount();
+    socket.unmount();
     await flush(60_000);
     expect(fetchDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a success frame supersede a failure follow-up even when the cache is clear', async () => {
+    // Mount: clear. Failure's immediate re-read: still clear, so a follow-up is
+    // pending. The success frame arrives with the cache clear; its re-read lands
+    // the earlier failure's stamp (written before the success's clear), and the
+    // next re-read sees the clear. Without the supersede, the failure follow-up
+    // would read the stamp, call it agreement, and leave a stale banner.
+    const { fetchDetail } = await mount([null, null, '2026-12-06T10:00:00Z', null]);
+    dispatch('cpm_error', { error: 'timeout' });
+    await flush();
+    expect(fetchDetail).toHaveBeenCalledTimes(1);
+    startRecalc('ok');
+    dispatch('task_run_completed', { task_run_id: 'ok', result_summary: null });
+    await flush();
+    expect(fetchDetail).toHaveBeenCalledTimes(2);
+    expect(markerInCache()).toBe('2026-12-06T10:00:00Z');
+    await flush(SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS[0]);
+    expect(fetchDetail).toHaveBeenCalledTimes(3);
+    expect(markerInCache()).toBeNull();
+    await flush(10_000);
+    expect(markerInCache()).toBeNull();
+  });
+
+  it('keeps a pending follow-up across a token refresh', async () => {
+    // A refresh re-dials the socket, but the failure frame is not replayed, so
+    // the follow-up is the only thing that will ever read the new marker.
+    const { fetchDetail } = await mount([null, null, '2026-12-06T10:00:00Z']);
+    dispatch('cpm_error', { error: 'timeout' });
+    await flush();
+    expect(fetchDetail).toHaveBeenCalledTimes(1);
+    act(() => {
+      useAuthStore.setState({ accessToken: 'tok-refreshed' });
+    });
+    await flush(SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS[0]);
+    expect(fetchDetail).toHaveBeenCalledTimes(2);
+    expect(markerInCache()).toBe('2026-12-06T10:00:00Z');
   });
 
   it('cancels a pending follow-up on a project change', async () => {
