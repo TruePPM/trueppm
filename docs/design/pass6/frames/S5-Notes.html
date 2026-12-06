@@ -24,9 +24,10 @@
     <h3>The two diagnoses</h3>
     <table class="spec">
       <tr><th style="width: 130px">Bucket</th><th>Rule (server)</th><th style="width: 160px">Next action</th></tr>
-      <tr><td><b>◇ Can be placed</b></td><td>Unscheduled, not Backlog, with <b>≥ 1 predecessor</b> whose dates resolve. The engine's early start is a real answer.</td><td>Accept (row) · Accept N engine dates (bulk)</td></tr>
-      <tr><td><b>○ Not linked</b></td><td>Unscheduled, not Backlog, with <b>no predecessor</b>. Successor-only rows land here and are labeled as such. These rows carry no capacity load until placed, and the tray says so.</td><td>Link… · Set date · Assign to sprint… (row). Link N after… · Set start for N… · Assign N to sprint… (selection)</td></tr>
+      <tr><td><b>◇ Can be placed</b></td><td>Unscheduled, not Backlog, not sprint-targeted, with <b>≥ 1 predecessor</b> whose dates resolve. The engine's early start is a real answer.</td><td>Accept (row) · Accept N engine dates (bulk)</td></tr>
+      <tr><td><b>○ Not linked</b></td><td>Unscheduled, not Backlog, not sprint-targeted, with <b>no predecessor</b>. Successor-only rows land here and are labeled as such. These rows carry no capacity load until placed, and the tray says so.</td><td>Link… · Set date · Assign to sprint… (row). Link N after… · Set start for N… · Assign N to sprint… (selection)</td></tr>
       <tr><td class="tx2">Backlog</td><td class="tx2">Not counted in either bucket. One quiet line under the strip.</td><td class="tx2">Open Backlog</td></tr>
+      <tr><td class="tx2">Targeted for {sprint}</td><td class="tx2">Not counted (Q5.2). Today's read-only groups stay, summarized on the same quiet line.</td><td class="tx2">Open the sprint</td></tr>
     </table>
 
     <h3>Pins</h3>
@@ -46,7 +47,7 @@
 
     <h3>Acceptance criteria</h3>
     <table class="spec">
-      <tr><td class="mono" style="width: 60px">AC5.1</td><td>The API returns <span class="mono">unscheduled: {placeable, unlinked, backlog}</span>. The UI renders those counts and doesn't recompute them.</td></tr>
+      <tr><td class="mono" style="width: 60px">AC5.1</td><td>The API returns <span class="mono">unscheduled: {placeable, unlinked, backlog, targeted}</span>. The UI renders those counts and doesn't recompute them.</td></tr>
       <tr><td class="mono">AC5.2</td><td>With every count 0, no strip element is in the DOM.</td></tr>
       <tr><td class="mono">AC5.3</td><td>Bulk accept only appears on the Can be placed tray. Not linked offers Link all after… and Set one start for all…, and never an engine-date accept.</td></tr>
       <tr><td class="mono">AC5.4</td><td>Accepting N dates is one undoable act: one Undo restores all N rows' <span class="mono">planned_start</span> to null.</td></tr>

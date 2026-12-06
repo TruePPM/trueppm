@@ -53,11 +53,11 @@
 
     <h3>Acceptance criteria</h3>
     <table class="spec">
-      <tr><td class="mono" style="width: 60px">AC4.1</td><td>Filter Grid to owner = X and overdue, then switch to Schedule through the rail or the layout toggle. The URL keeps <span class="mono">owner</span> and <span class="mono">overdue</span>, the same chips render, and X's overdue rows render undimmed.</td></tr>
-      <tr><td class="mono">AC4.2</td><td>The same param names parse identically on all three views. One shared parser module has unit tests for every key, including invalid values.</td></tr>
+      <tr><td class="mono" style="width: 60px">AC4.1</td><td>Filter Grid to owner = X and overdue, then switch to Schedule through the tab, rail or layout toggle. The URL keeps <span class="mono">owner</span> and <span class="mono">due</span>, the same chips render, and X's overdue rows render undimmed.</td></tr>
+      <tr><td class="mono">AC4.2</td><td>The canonical keys parse identically on all three views. One shared parser module has unit tests for every key, including invalid values and the <span class="mono">fl</span> alias.</td></tr>
       <tr><td class="mono">AC4.3</td><td>A shared key a view can't apply renders a chip marked inactive, with the reason in its accessible name (“Status: Backlog, not applied on Schedule”). The key stays in the URL.</td></tr>
       <tr><td class="mono">AC4.4</td><td>Schedule never removes a row or a dependency arrow because of a shared filter. Non-matching rows have reduced opacity and <span class="mono">aria-description</span> “doesn't match filter”.</td></tr>
-      <tr><td class="mono">AC4.5</td><td>View-local keys (Board sprint scope, Schedule critical path) aren't added to a link into another view.</td></tr>
+      <tr><td class="mono">AC4.5</td><td>View-local keys (Schedule “Milestones only” and “Only matching rows”, Board lanes and density, Grid <span class="mono">sort</span> and <span class="mono">dir</span>) aren't added to a link into another view.</td></tr>
       <tr><td class="mono">AC4.6</td><td>Clear all removes all 5 shared keys and shows Undo for 10 s. Undo restores the exact previous URL.</td></tr>
       <tr><td class="mono">AC4.7</td><td>Row 3 never wraps to a second line at 1280. Overflow chips go into “+N more”.</td></tr>
       <tr><td class="mono">AC4.8</td><td>#2384's standalone schedule label filter is not shipped. Its acceptance criteria are met by this control.</td></tr>
