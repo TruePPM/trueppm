@@ -377,8 +377,8 @@ def _move_allocation_to_user(tasks: list[Task], user: Any, project: Project) -> 
     Reassigning ``assignee`` alone leaves ``TaskResource`` pointing at the demo
     persona, so the two disagree: the board shows the evaluator owning the work
     while every capacity surface still bills it to somebody else. That is the same
-    split this issue exists to close, reintroduced one layer up — capacity,
-    utilization and the heatmap read ``TaskResource.units`` and never
+    split this issue exists to close, reintroduced one layer up — the allocation
+    timeline and booking checks read ``TaskResource.units`` and never
     ``Task.assignee``.
 
     The loading user needs a ``Resource`` of their own to receive it. One is

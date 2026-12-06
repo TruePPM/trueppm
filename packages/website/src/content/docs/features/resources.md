@@ -301,8 +301,11 @@ resource assignment on it is counted as if that person were assigned **full time
 (`1.0`)** for the task's span, on the resource linked to their user account. "Open"
 means not complete, not in the backlog, not an epic and not a recurring task.
 
-- **Every capacity figure uses the same rule**, so the heatmap, the Overview card, the
-  over-allocation email and the indicator on a task cannot disagree about the same person.
+- **The utilization figures use the same rule**: the heatmap, the Resources summary, the
+  Overview tiles, the People load view, the what-if preview, the over-allocation email and
+  the indicator on a task. Four surfaces do not yet count this estimate (#5290): the
+  allocation timeline, program resource contention, the booking-conflict check and sprint
+  capacity. They still read resource assignments only.
 - **Estimated figures are marked.** A heatmap week or a utilization day that includes an
   estimate is flagged in the API (`util_includes_estimate`, `includes_estimate`), and the
   over-allocation email says when an over-capacity line includes one.

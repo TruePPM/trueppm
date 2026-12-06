@@ -10,10 +10,12 @@ Design decisions:
     row on it, active or not, loads the assignee's resource at
     ``DEFAULT_MAX_UNITS`` over the task's span. The bridge is ``Resource.user``,
     never the task's other rows: the estimate lands on the first live resource
-    linked to the assignee by (name, pk). This is the rule #3047 and #3059 apply
-    to the assignment warning, the task overallocation flag and the attention
-    feed, so every capacity surface built on this engine (the daily
-    utilization, the weekly heat map, ``resources/summary``, the Overview KPI,
+    linked to the assignee by (name, pk). This is #3059's rule (the task flag and
+    the attention feed). #3047's assignment warning differs for a person with several
+    resource rows: it suppresses only on a row of the resource being assigned and puts the
+    estimate on that resource, while the engine suppresses on a row of any resource linked
+    to the user and puts it on the first by (name, pk). Every surface built on this engine
+    (the daily utilization, the weekly heat map, ``resources/summary``, the Overview KPI,
     the weekly digest, ``/me/people-load/`` and the schedule what-if) counts the
     same load for the same person. An estimated day carries ``estimated: True``
     so the payloads can say a figure includes one. An assignee with no live
