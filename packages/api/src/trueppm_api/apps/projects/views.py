@@ -5490,7 +5490,12 @@ def annotate_tasks_queryset(
     # Readiness annotation: has_predecessors = task has at least one incoming
     # Dependency edge.  Used by TaskSerializer.get_readiness() to distinguish
     # 'estimated' (has owner, no predecessors) from 'ready' (has owner + predecessors).
-    qs = qs.annotate(has_predecessors=Exists(Dependency.objects.filter(successor=OuterRef("pk"))))
+    # Live edges only: a soft-deleted link must not make an unlinked task read "ready".
+    qs = qs.annotate(
+        has_predecessors=Exists(
+            Dependency.objects.filter(successor=OuterRef("pk"), is_deleted=False)
+        )
+    )
     # #4460: whether a live non-milestone predecessor exists, read by
     # get_schedule_variance_days so a completed milestone costs no per-row query.
     from trueppm_api.apps.scheduling.finish_reading import live_work_predecessor_edges
@@ -6568,7 +6573,7 @@ def _task_diff_columns() -> dict[str, str]:
     }
 
 
-def _snapshot_task_columns(task_id: Any) -> dict[str, Any]:
+def _snapshot_task_columns(task_id: Any, *, lock: bool = False) -> dict[str, Any]:
     """Read the task's compared columns straight from the database.
 
     Both sides of the diff come from the same query shape on purpose: in-memory
@@ -6579,8 +6584,57 @@ def _snapshot_task_columns(task_id: Any) -> dict[str, Any]:
     Re-reading after save also catches a column a ``post_save`` receiver rewrote
     with a queryset ``update()`` that the instance never saw.
     """
-    row = Task._default_manager.filter(pk=task_id).values(*_task_diff_columns()).first()
+    qs = Task._default_manager.filter(pk=task_id)
+    if lock:
+        # ``of=("self",)``: the row lock must not reach joined tables. Lock order is
+        # Task, then the owning Project: VersionedModel._save_versioned bumps the
+        # task's server_version before drawing the project's sync_seq, and the #867
+        # start shift (serializer update) runs after this lock is already held, so
+        # taking the Task first here introduces no inverted order.
+        qs = qs.select_for_update(of=("self",))
+    row = qs.values(*_task_diff_columns()).first()
     return row or {}
+
+
+def save_task_unless_noop(serializer: BaseSerializer[Task]) -> tuple[Task, set[str], bool]:
+    """Save a task edit, and undo the save when it changed nothing (#4937, #4935).
+
+    Returns ``(instance, changed_fields, noop)``. The before-image is read under a
+    row lock, so a writer that commits ahead of this one is part of "before" and a
+    full-row save that reverts it shows up as a change instead of being classed a
+    no-op and never announced. When every stored column is unchanged afterwards
+    (``noop``), the save is rolled back to a savepoint: no ``server_version`` or
+    ``sync_seq`` advance, no history row, no ``on_commit`` hook, so peers never hold
+    a version the server never announced. The instance is re-read so the response
+    echoes the stored row. A project start shift (#867) writes the Project row,
+    which the column diff cannot see, so it is never a no-op.
+    """
+    from trueppm_api.apps.sync.sequence import batch_cache_keys, forget_batch_draws_since
+
+    instance_before = serializer.instance
+    assert instance_before is not None  # update path only
+    columns_before = _snapshot_task_columns(instance_before.pk, lock=True)
+    keys_before = batch_cache_keys()
+    sid = transaction.savepoint()
+    try:
+        instance = serializer.save()
+    except BaseException:
+        transaction.savepoint_rollback(sid)
+        forget_batch_draws_since(keys_before)
+        raise
+    submitted = set(getattr(serializer, "validated_data", {}).keys())
+    changed = _actually_changed_fields(
+        submitted, columns_before, _snapshot_task_columns(instance.pk)
+    )
+    shifted = getattr(instance, "_project_start_shifted_from", None) is not None
+    noop = bool(submitted) and not changed and not shifted
+    if noop:
+        transaction.savepoint_rollback(sid)
+        forget_batch_draws_since(keys_before)
+        instance.refresh_from_db()
+    else:
+        transaction.savepoint_commit(sid)
+    return instance, changed, noop
 
 
 def _actually_changed_fields(
@@ -7903,10 +7957,6 @@ class TaskViewSet(
         self._merge_concurrent_fields = check_field_conflict(self.request, serializer)
 
         before = _snapshot_task_before_update(serializer.instance)
-        # Pre-save copy of every stored column, for the no-op diff below (#2564).
-        columns_before = (
-            _snapshot_task_columns(serializer.instance.pk) if serializer.instance else {}
-        )
 
         # Amend (#2964). `amend_reason` is a declared write-only field, so it is
         # already validated and is popped here rather than reaching Task.save().
@@ -7924,7 +7974,7 @@ class TaskViewSet(
         if amending and existing is not None:
             record_amend_reason(existing, amend_reason)
 
-        instance = serializer.save()
+        instance, changed_fields, noop = save_task_unless_noop(serializer)
         project_id = str(instance.project_id)
         task_id = str(instance.pk)
         actor = self.request.user
@@ -7953,21 +8003,9 @@ class TaskViewSet(
         # #2964 — tell the people whose committed work just moved. Never a block:
         # the edit is already saved, and the emitter defers a best-effort dispatch
         # so a notification failure cannot turn Amend into a gate.
-        if amending:
+        if amending and not noop:
             notify_amend(instance, actor=actor, reason=amend_reason)
 
-        submitted = set(getattr(serializer, "validated_data", {}).keys())
-        changed_fields = _actually_changed_fields(
-            submitted, columns_before, _snapshot_task_columns(instance.pk)
-        )
-        # Fields were submitted and no stored column moved — not even one the
-        # serializer derives. Nothing happened, so nothing is announced: no recalc,
-        # no task_updated, no task.updated webhook (#2564). An empty submit stays
-        # "unknown" (noop=False) and is announced defensively, as before. The #867
-        # project-start shift writes the PROJECT row, which the task-column diff
-        # cannot see, and the project start is a CPM input — so it is never a no-op.
-        project_shifted = getattr(instance, "_project_start_shifted_from", None) is not None
-        noop = bool(submitted) and not changed_fields and not project_shifted
         _defer_task_update_broadcasts(instance, changed_fields, actor_id, noop=noop)
 
         # Capture the calling surface from X-Source header so downstream consumers

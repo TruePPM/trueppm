@@ -123,6 +123,8 @@ the next pull returns it with the new dates. Clients do not need to recompute th
 schedule to stay current. A task whose computed values the recompute left as they
 were is not returned again.
 
+**Ships in 0.5:** a write that changes nothing no longer advances `server_version` or `sync_seq` and emits no WebSocket event, whether it is a `PATCH` or an `updated` or re-pushed `created` row in an upload. An upload row that changes nothing is reported as applied at its unchanged `server_version`. Earlier servers bumped both counters and announced the row anyway.
+
 `since=0` returns live rows only, with no tombstones. A cold start holds nothing to delete, and a client that has to rebuild discards its local store before pulling from 0 (see [Tombstone retention and `resync_required`](#tombstone-retention-and-resync_required)), so no stale row can survive. Any `since` above 0 returns tombstones as before. The user-scoped program pull (`/sync/user/programs/`) behaves the same way.
 
 ## Conflict resolution

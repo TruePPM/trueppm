@@ -366,6 +366,14 @@ def _apply_created_row(
         task = _save_or_defer_slip(ser, existing.pk, ctx, result)
         if task is None:
             return
+        if task is _NOOP_ROW:
+            # A byte-identical re-push (the retry of a lost response) changes nothing
+            # (#4935): report the row applied at its unchanged version, announce
+            # nothing and leave the cursor alone.
+            result.created.append(
+                {"id": str(existing.pk), "server_version": existing.server_version}
+            )
+            return
         maybe_record_scope_injection(task, old_sprint_id, ctx.request.user)
         result.events.append(("task_updated", str(task.pk)))
     else:
@@ -439,6 +447,12 @@ def _apply_updated_row(row: dict[str, Any], ctx: _ApplyContext, result: BatchApp
     saved = _save_or_defer_slip(ser, target.pk, ctx, result)
     if saved is None:
         return
+    if saved is _NOOP_ROW:
+        # Every stored column already equals the upload (#4935): nothing was written,
+        # so no version moved, no event is announced and the cursor stays put. The
+        # client's base_version is simply the row's current one.
+        result.updated.append({"id": str(target.pk), "server_version": target.server_version})
+        return
     maybe_record_scope_injection(saved, old_sprint_id, ctx.request.user)
     entry: dict[str, Any] = {"id": str(saved.pk), "server_version": saved.server_version}
     if concurrent:
@@ -448,6 +462,10 @@ def _apply_updated_row(row: dict[str, Any], ctx: _ApplyContext, result: BatchApp
     result.updated.append(entry)
     result.events.append(("task_updated", str(saved.pk)))
     result.bump(saved.sync_seq)
+
+
+#: Sentinel ``_save_or_defer_slip`` returns for a row whose upload changed nothing.
+_NOOP_ROW: Any = object()
 
 
 def _save_or_defer_slip(ser: Any, row_id: Any, ctx: _ApplyContext, result: BatchApplyResult) -> Any:
@@ -475,10 +493,14 @@ def _save_or_defer_slip(ser: Any, row_id: Any, ctx: _ApplyContext, result: Batch
         UNSCHEDULABLE_CHANGE_CODE,
         UnschedulableTaskChange,
     )
+    from trueppm_api.apps.projects.views import save_task_unless_noop
 
     try:
         with transaction.atomic():
-            return ser.save()
+            saved, _changed, noop = save_task_unless_noop(ser)
+            if noop:
+                return _NOOP_ROW
+            return saved
     except CommitmentSlipDeferred as exc:
         row = record_deferred_slip(exc, ctx.request)
         result.conflicts.append({"id": str(row_id), **commitment_slip_conflict_body(row)})
