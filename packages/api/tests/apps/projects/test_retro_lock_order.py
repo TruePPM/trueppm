@@ -207,6 +207,12 @@ def _deadlocked(
             key == "holder" and isinstance(v, TransactionManagementError) and swallowed_deadlock
         ):
             found.append(v)
+    # A contender that goes through the API no longer sees the OperationalError: the
+    # exception handler turns a deadlock abort into a retryable 409 (#4911). Nothing
+    # else in these scenarios can 409 the retro save, and the positive controls assert
+    # 200, so a 409 here is the deadlock arriving as its wire answer.
+    if results.get("contender") == 409:
+        found.append(OperationalError("deadlock detected (surfaced as HTTP 409)"))
     return found
 
 
