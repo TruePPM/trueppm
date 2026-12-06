@@ -3,9 +3,9 @@
  *
  * These assertions guard one property above all: the token must reach the API as an
  * `owners` array (which becomes a `TaskResource` row with units), and never as a bare
- * `Task.assignee`. Every capacity, utilization, heat-map and sprint-capacity number sums
- * `TaskResource.units` and never reads `assignee`, so the "obvious" implementation would
- * assign work that contributes zero load, silently and permanently.
+ * `Task.assignee`. A bare assignee carries no units: capacity reads count it only as a
+ * full-time estimate (ADR-1552), sprint capacity not at all, so the "obvious"
+ * implementation would assign work at the wrong units, or at none.
  *
  * The mutation hook is mocked so the PATCH body is directly observable — that body IS
  * the contract this issue exists to pin down.

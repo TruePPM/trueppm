@@ -94,7 +94,9 @@ assignee and NO TaskResource** · 104 have neither.
 
 Capacity, utilization, and the heat map sum `TaskResource.units` and never read
 `Task.assignee`. So **165 tasks (47%) display an owner in the UI and contribute exactly
-zero load.** The overlap between the two mechanisms is *one task*.
+zero load.** The overlap between the two mechanisms is *one task*. (Superseded
+2026-12-06, ADR-1552/#4936: those tasks now count as a full-time estimate on the
+assignee's linked resource; the counts above are the snapshot that motivated it.)
 
 It splits cleanly by population, which is the tell:
 

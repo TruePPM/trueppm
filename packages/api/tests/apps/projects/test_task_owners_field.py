@@ -2,10 +2,9 @@
 
 The Project Designer's ``@ana`` token, the import Owner column, and the seeded-landing
 owner action all express ownership through this one field. It exists because the obvious
-implementation — setting ``Task.assignee`` — is silently wrong: every capacity,
-utilization, heat-map and sprint-capacity computation sums ``TaskResource.units`` and
-never reads ``assignee``, so a bare-assignee task contributes zero load forever with no
-warning anywhere.
+implementation — setting ``Task.assignee`` — carries no units: capacity reads count a
+bare-assignee task only as a full-time estimate (ADR-1552), sprint capacity not at all,
+and an assignee with no linked resource adds no load anywhere.
 
 The final class here is the one that matters most: it asserts the whole loop, from an
 ``owners`` write to a non-zero number on the capacity endpoints. Everything else is a
