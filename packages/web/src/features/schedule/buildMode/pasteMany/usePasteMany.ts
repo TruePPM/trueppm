@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { ProjectResource, Task } from '@/types';
 import { toast } from '@/components/Toast';
+import { formatDrfErrorSummary } from '@/lib/apiError';
 import { describeUndo, useUndoPasteManyOperation } from '@/hooks/useBatchOperations';
 import { useBulkCreateTasks, useBulkDeleteTasks } from '@/hooks/useTaskMutations';
 import { useWbsStore } from '@/stores/wbsStore';
@@ -177,9 +178,9 @@ export function usePasteMany({
             toast.info(describeUndo(data.undo));
           }
         },
-        onError: () => {
+        onError: (err) => {
           setIsUndoing(false);
-          toast.error("Couldn't undo the paste — try again.");
+          toast.error(formatDrfErrorSummary(err, "Couldn't undo the paste — try again."));
         },
       });
       return;
@@ -189,9 +190,9 @@ export function usePasteMany({
         setIsUndoing(false);
         setReceipt(null);
       },
-      onError: () => {
+      onError: (err) => {
         setIsUndoing(false);
-        toast.error("Couldn't undo the paste — try again.");
+        toast.error(formatDrfErrorSummary(err, "Couldn't undo the paste — try again."));
       },
     });
   }, [receipt, bulkDelete, undoOperation]);

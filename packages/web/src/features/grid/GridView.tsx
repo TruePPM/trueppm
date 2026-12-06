@@ -8,8 +8,9 @@ import { useTaskDrawerStore } from '@/stores/taskDrawerStore';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { toast } from '@/components/Toast';
+import { useQueryClient } from '@tanstack/react-query';
 import { useProject } from '@/hooks/useProject';
-import { BulkRestoreError, useBulkDeleteTasks, useBulkRestoreTasks } from '@/hooks/useTaskMutations';
+import { BulkRestoreError, BulkRowRejectedError, useBulkDeleteTasks, useBulkRestoreTasks } from '@/hooks/useTaskMutations';
 import { useTaskSelectionStore } from '@/stores/taskSelectionStore';
 import { useWbsStore } from '@/stores/wbsStore';
 import { exportTasksToCsv } from '@/utils/exportCsv';
@@ -270,6 +271,7 @@ export function GridView() {
   const { selectedIds, selectAll, clearSelection } = useTaskSelectionStore();
   const { setSelectedTaskId: setOutlineSelectedTaskId, selectedTaskId: outlineSelectedTaskId } =
     useWbsStore();
+  const queryClient = useQueryClient();
   const bulkDelete = useBulkDeleteTasks(projectId);
   const bulkRestore = useBulkRestoreTasks(projectId);
 
@@ -542,12 +544,22 @@ export function GridView() {
           { variant: 'success' },
         );
       },
-      onError: () => {
+      onError: (err) => {
         setDeletePhase('idle');
+        if (err instanceof BulkRowRejectedError) {
+          // A 207: the other rows were deleted and only the refused ones remain.
+          // The mutation's own onSuccess never ran, so refresh the list here, and
+          // keep just the refused rows selected so the user sees what is left.
+          void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+          const refused = new Set(err.rejected.map((r) => r.id).filter((id): id is string => !!id));
+          selectAll(ids.filter((id) => refused.has(id)));
+          toast.error(err.message);
+          return;
+        }
         toast.error("Couldn't delete tasks — try again.");
       },
     });
-  }, [selectedIds, bulkDelete, clearSelection, handleUndoBulkDelete]);
+  }, [selectedIds, bulkDelete, clearSelection, handleUndoBulkDelete, queryClient, projectId, selectAll]);
 
   // TaskFormModal state — opened from "+ Task" or "+ Child" toolbar buttons.
   const [showAddForm, setShowAddForm] = useState(false);

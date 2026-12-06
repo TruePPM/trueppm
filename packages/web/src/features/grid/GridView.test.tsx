@@ -174,10 +174,17 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({ role: currentRoleMock, roleLabel: null, isLoading: false }),
 }));
 
-import { BulkRestoreError } from '@/hooks/useTaskMutations';
+import { BulkRestoreError, BulkRowRejectedError } from '@/hooks/useTaskMutations';
 const bulkDeleteMutate = vi.fn();
 const bulkRestoreMutate = vi.fn();
 vi.mock('@/hooks/useTaskMutations', () => ({
+  BulkRowRejectedError: class BulkRowRejectedError extends Error {
+    rejected: { index: number; id: string | null; code: string; message: string }[];
+    constructor(rejected: { index: number; id: string | null; code: string; message: string }[]) {
+      super(rejected[0]?.message ?? 'rejected');
+      this.rejected = rejected;
+    }
+  },
   BulkRestoreError: class BulkRestoreError extends Error {
     restored: string[];
     failed: string[];
@@ -1532,6 +1539,35 @@ describe('GridView — delete toast goes through the global host (#2063)', () =>
     fireEvent.click(screen.getByRole('button', { name: /confirm delete/i }));
     expect(screen.getByText("Couldn't delete tasks — try again.")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^undo$/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('GridView — a partial bulk delete (#5046)', () => {
+  beforeEach(() => {
+    projectMethodology = 'AGILE';
+    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
+    bulkDeleteMutate.mockReset();
+  });
+
+  it('toasts the refusal reason, keeps only the refused row selected and refetches', async () => {
+    const message = 'Deleting this task cannot be recalculated — the schedule would break.';
+    bulkDeleteMutate.mockImplementation(
+      (ids: string[], opts?: { onError?: (e: Error) => void }) => {
+        opts?.onError?.(
+          new BulkRowRejectedError([{ index: 0, id: ids[0], code: 'invalid', message }]),
+        );
+      },
+    );
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    await renderGrid();
+    fireEvent.click(await screen.findByLabelText('Select Design'));
+    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm delete/i }));
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't delete tasks — try again.")).not.toBeInTheDocument();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tasks', expect.anything()] });
+    expect(screen.getByLabelText('Select Design')).toBeChecked();
+    invalidate.mockRestore();
   });
 });
 

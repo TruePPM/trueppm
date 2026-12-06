@@ -29,6 +29,7 @@ import { claimUndoShortcut, isTypingInInput } from '@/hooks/useGlobalShortcut';
 import { useUndoImportFixOperation, describeUndo } from '@/hooks/useBatchOperations';
 import { shouldDiscloseUndoFloor } from '@/lib/roles';
 import { toast } from '@/components/Toast';
+import { formatDrfErrorSummary } from '@/lib/apiError';
 import { ImportDropzone } from './ImportDropzone';
 import { CheckIcon, WarningIcon } from '@/components/Icons';
 import { DateOrderBlock, ambiguousContinueLabel } from './DateOrderBlock';
@@ -479,7 +480,8 @@ export function CsvImportWizard({ projectId, onClose }: Props) {
         setUndone(true);
         toast.info(describeUndo(data.undo));
       },
-      onError: () => toast.error("Couldn't undo the import — try again."),
+      onError: (err) =>
+        toast.error(formatDrfErrorSummary(err, "Couldn't undo the import — try again.")),
     });
   }, [importId, undoMut]);
 
