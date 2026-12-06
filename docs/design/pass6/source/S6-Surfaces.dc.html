@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One delete and undo on every surface</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/701f47e7964ca9050c9da56d1b8a8e84">
+<link rel="stylesheet" href="/_blob/d63d405ca7e5c03a77d2aeaa2205107f">
+<link rel="stylesheet" href="/_blob/2cec7e13b68ae399aad7c4756feca3c1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 1440px; height: 1000px; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px">
+  <div class="row"><span class="t20">Delete happens at once. Undo is offered for 10 s, then Trash keeps the task.</span><span class="sp"></span><span class="t12 tx2">Same trigger, same toast and same Undo on all three views.</span></div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+    <div class="col" style="gap: 8px">
+      <div class="row"><span class="t12 b">Board v2 · has no delete today (v1: modal)</span><span class="ann">1</span></div>
+      <div class="card" style="height: 380px; position: relative; overflow: hidden; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-0)">
+        <div class="bh">◐ In progress <span class="n">4</span></div>
+        <div class="bc"><span class="m5">Tax service adapter</span><span class="ft mono">POL-205</span></div>
+        <div class="bc"><span class="m5">Saved cards UI</span><span class="ft mono">POL-219</span></div>
+        <div class="bc"><span class="m5">Wallet buttons</span><span class="ft mono">POL-226</span></div>
+        <span class="t12 tx3">POL-208 was here. The column count dropped from 5 to 4.</span>
+        <div class="toast" role="status" style="left: 12px; right: 12px; bottom: 12px; flex-direction: column; gap: 6px"><div class="row" style="width: 100%"><span style="flex: 1">Removed “Address autocomplete” from Sprint 14 · 31 → 28 pts.</span><button class="btn" type="button" style="min-height: 36px; background: transparent; color: inherit; border-color: currentColor">Undo</button></div><span class="t12" style="opacity: .8">Recorded as a scope change. The PO and SM are notified.</span></div>
+      </div>
+      <span class="t12 tx2">Card ··· › Delete, or <kbd>Del</kbd> on a focused card.</span>
+    </div>
+    <div class="col" style="gap: 8px">
+      <div class="row"><span class="t12 b">Grid · the confirm strip goes; its Undo stays</span><span class="ann">2</span></div>
+      <div class="card" style="height: 380px; position: relative; overflow: hidden">
+        <div class="lrow lhead" style="grid-template-columns: 50px minmax(0, 1fr) 90px"><span>ID</span><span>Task</span><span>Owner</span></div>
+        <div class="lrow" style="grid-template-columns: 50px minmax(0, 1fr) 90px"><span class="mono tx3">2.1</span><span>Permit submission</span><span class="t12">Aisha N.</span></div>
+        <div class="lrow" style="grid-template-columns: 50px minmax(0, 1fr) 90px"><span class="mono tx3">2.4</span><span>Facade mockup</span><span class="t12">Jon B.</span></div>
+        <div class="lrow" style="grid-template-columns: 50px minmax(0, 1fr) 90px"><span class="mono tx3">2.5</span><span>Elevator commissioning</span><span class="t12">Wei L.</span></div>
+        <div class="toast" role="status" style="left: 12px; right: 12px; bottom: 12px; align-items: center"><span style="flex: 1">Deleted 2 tasks as one change. <a href="#">In Trash</a></span><button class="btn" type="button" style="min-height: 36px; background: transparent; color: inherit; border-color: currentColor">Undo</button></div>
+      </div>
+      <span class="t12 tx2">Select rows › Delete, or <kbd>Del</kbd>. Bulk uses the same toast with a count.</span>
+    </div>
+    <div class="col" style="gap: 8px">
+      <div class="row"><span class="t12 b">Schedule · the subtree confirm dialog goes</span><span class="ann">3</span></div>
+      <div class="card" style="height: 380px; position: relative; overflow: hidden">
+        <div class="orow" style="grid-template-columns: 40px minmax(0, 1fr); border-top: 0"><span class="mono tx3">2</span><span class="m5">Build</span></div>
+        <div class="orow" style="grid-template-columns: 40px minmax(0, 1fr)"><span class="mono tx3">2.1</span><span style="padding-left: 16px">Permit submission</span></div>
+        <div class="orow" style="grid-template-columns: 40px minmax(0, 1fr)"><span class="mono tx3">2.2</span><span style="padding-left: 16px">Fire inspection booking</span></div>
+        <span class="t12 tx3" style="padding: 6px 12px">Rows renumber at once (2.3 became 2.2). The engine reruns.</span>
+        <div class="toast" role="status" style="left: 12px; right: 12px; bottom: 12px; flex-direction: column; gap: 6px"><div class="row" style="width: 100%"><span style="flex: 1">Deleted “Elevator vendor install” and 2 links.</span><button class="btn" type="button" style="min-height: 36px; background: transparent; color: inherit; border-color: currentColor">Undo</button></div><span class="t12" style="opacity: .8">Finish moved Dec 28 → Dec 21 (P80). Undo restores the task, its links and its dates.</span></div>
+      </div>
+      <span class="t12 tx2">Row ··· › Delete, or <kbd>⌫</kbd> on a selected row.</span>
+    </div>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+    <div class="state-card"><span class="state-tag">After 10 s</span><span class="t12">The toast leaves. <kbd>⌘</kbd> <kbd>Z</kbd> still undoes it in this session. After that, More › Trash › Restore. Trash says “Kept [N] days, then purged · set by your admin”, where N is read from the server.</span></div>
+    <div class="state-card"><span class="state-tag">Where the words come from</span><span class="t12">Every toast is rendered from the server's delete receipt: ids, links removed, sprint impact, forecast change, actor and undo token. The same receipt feeds the audit log, webhooks and sync.</span></div>
+    <div class="state-card"><span class="state-tag">Delete failed</span><span class="errline"><b class="crit">✕</b><span>Couldn't delete “Facade mockup”. It's back in place. <a href="#">Retry</a></span></span></div>
+    <div class="state-card"><span class="state-tag">Undo failed</span><span class="errline"><b class="crit">✕</b><span>Couldn't restore: a task with that ID now exists. <a href="#">Open Trash</a></span></span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt' };
+  }
+}
+</script>
+</body>
+</html>

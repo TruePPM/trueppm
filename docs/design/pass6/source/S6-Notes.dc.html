@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Section 6 notes</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/701f47e7964ca9050c9da56d1b8a8e84">
+<link rel="stylesheet" href="/_blob/d63d405ca7e5c03a77d2aeaa2205107f">
+<link rel="stylesheet" href="/_blob/2cec7e13b68ae399aad7c4756feca3c1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr lt" style="width: 720px; height: 4000px; background: var(--surface-1)">
+  <div class="notes">
+    <div class="col g4"><span class="t12 tx3">Section 6 · One save and delete model · #3261, #1779</span><h2>Notes</h2></div>
+
+    <h3>The model, in two sentences</h3>
+    <p class="t13"><b>Every field commits when you leave it</b> (blur, Enter or Tab) on every surface: the outline, the drawer, the task page, Grid cells and phone detail. One readout and per-field failure tell you whether it landed. <b>Every delete happens at once</b>, is described by a server receipt and offered for Undo for 10 s, and then stays restorable from Trash.</p>
+    <p class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6 · Q6.1</span> The drawer's staged draft (<span class="mono">TaskDraftContext</span>) is removed and the task page's blur model stays. This goes against #1779's suggestion to standardize on <span class="mono">useDirtyDraft</span>.</p>
+
+    <h3>What exists today (main, Dec 6)</h3>
+    <p class="t13 tx2">
+      <b>Sync readout:</b> <span class="mono">shell2/StatusSlot.tsx</span> already shows one state label: “Synced” (<span class="mono">statusSlotModel.ts:123</span>), “Syncing n…”, “n writes failed”, “Offline · N changes pending”, and “Demo · read-only”. It shows no time, although <span class="mono">useSyncStatus</span> already exposes <span class="mono">lastSyncAt</span>. This design <b>extends</b> it: “Synced · 09:41” from the server-acknowledged time, and “n writes failed” becomes a button that opens Review. It doesn't build a second readout.
+      <b>Drawer draft:</b> <span class="mono">schedule/TaskDraftContext.tsx</span>, used by <span class="mono">TaskDetailDrawer.tsx</span> and <span class="mono">EstimatesTab.tsx</span>, is removed.
+      <b>Task page:</b> <span class="mono">schedule/TaskDetailPage.tsx</span> already blur-saves and stays as it is.
+      <b>Deletes today:</b>
+      the <b>Board v2</b> (<span class="mono">board/v2/Board2Page.tsx</span>) has <b>no delete at all</b>, and v1 uses the <span class="mono">TaskFormModal/DeleteConfirmDialog</span> modal with no undo.
+      <b>Grid</b> confirms with <span class="mono">ConfirmDeleteStrip</span>, then shows an Undo toast backed by a real bulk restore (<span class="mono">GridView.tsx:512-545</span>).
+      <b>Schedule</b> deletes a leaf row instantly with an Undo toast and a server restore (<span class="mono">ScheduleView.tsx:3047-3081</span>, <span class="mono">2785-2801</span>), but a row with children asks first through <span class="mono">SubtreeDeleteConfirmDialog</span> (3409-3423).
+      So the change is: add delete to Board v2 (the card ⋯ and the drawer), and remove the Grid strip and the Schedule subtree dialog. All three use one toast built from the server receipt.
+      <b>Trash:</b> the task Trash list and restore already exist (<span class="mono">projects/views.py</span> <span class="mono">trash</span> and <span class="mono">restore</span> actions, ADR-0689, #2494), and so does <span class="mono">project/TaskTrashDialog.tsx</span>.
+      <b>Undo window:</b> <span class="mono">KEEP_UNDO_MS</span> in <span class="mono">schedule/ChangesetSheet.tsx</span> moves to a shared module.
+      <b>Session trail:</b> <span class="mono">schedule/trail/SessionTrail.tsx</span>.
+    </p>
+
+    <h3>Pins · 6A</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">The top bar slot is the one place the whole page's save state lives. It reads “✓ Synced · 09:41”, the last server-confirmed write, or “✕ N changes not saved · Review”. Review opens <b>one list</b> of failed fields with Retry all and Revert all, so they don't have to be fixed one at a time. Red is used because a failed write is blocked work.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">Saving: a dotted underline and “saving…” appear only after 300 ms.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">Failed: the cell <b>keeps the user's value</b>, gets a red ring and ✕, and shows the server's reason with Retry and Revert.</span></div>
+    <div class="nl"><span class="ann">4</span><span class="t13">Saved: “✓ saved” shows for 2 s. No toast on success, and the queued offline state never notifies anyone.</span></div>
+    <div class="nl"><span class="ann">5</span><span class="t13">The drawer has no Save bar and no unsaved-changes guard. Long text commits on blur and after 5 s of idle typing. Esc while editing reverts just that field.</span></div>
+
+    <h3>Pins · 6B</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">Board v2: delete is <b>added</b>, through the card's ⋯ menu, <kbd>Del</kbd> on a focused card, and the drawer. Removing a card from an active sprint names the sprint and the point change, and is recorded as a scope change (#5282).</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">Grid: <span class="mono">ConfirmDeleteStrip</span> goes, and the existing bulk Undo stays. A multi-row delete is one change with one Undo.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">Schedule: <span class="mono">SubtreeDeleteConfirmDialog</span> goes, so a subtree deletes like a leaf. The existing Undo toast now names the links removed and the forecast change, and Undo restores all of it as one act.</span></div>
+
+    <h3>Added Dec 6 · simulated panel (modeled personas, not user research)</h3>
+    <div class="nl"><span class="ann">a</span><span class="t13"><b>Sprint removals are scope changes</b> (filed as #5282, 0.5 committed). Confirmed in code: <span class="mono">ScopeChangeKind</span> has only <span class="mono">INJECTION</span> and <span class="mono">SLIP</span>, so removing or deleting a committed task mid-sprint leaves no record today. The confirm modal was the only thing standing in for that record. Add a <span class="mono">REMOVAL</span> kind, written by the same <span class="mono">record_sprint_scope_change</span> path, notify-only (no acceptance gate, because the task is already gone), with a notification to the PO and SM through the sprint activity feed. A Trash restore into an active sprint counts as an <span class="mono">INJECTION</span> and pends acceptance like any other injection.</span></div>
+    <div class="nl"><span class="ann">b</span><span class="t13"><b>The server describes every delete.</b> Its response is a receipt: <span class="mono">deleted[]</span>, <span class="mono">links_removed[]</span>, <span class="mono">sprint_impact</span>, <span class="mono">forecast_change</span>, <span class="mono">actor</span>, <span class="mono">on_behalf_of</span>, <span class="mono">undo_token</span>, <span class="mono">expires_at</span>. The toast is rendered from it, never assembled by the client. The audit log, <span class="mono">task.deleted</span> / <span class="mono">task.restored</span> webhooks and sync tombstones are built from the same receipt. A restore carries <span class="mono">restored_from</span>, so a consumer never sees it as a new task.</span></div>
+    <div class="nl"><span class="ann">c</span><span class="t13"><b>Batches.</b> A multi-select edit or delete is one change set, with one Undo, one engine recompute and one summary (“Set 20 starts · P80 Jan 14 → Jan 19”). The Undo toast stays while the engine is still recomputing.</span></div>
+    <div class="nl"><span class="ann">d</span><span class="t13"><b>Trash retention is visible.</b> Trash and the toast's “In Trash” link state the configured period (Settings › System health › Retention &amp; purge) and say who sets it. The admin docs give the default, and the retention coordinator (ADR-0173) reports its last run and any failure on System health.</span></div>
+    <div class="nl"><span class="ann">e</span><span class="t13"><b>One error envelope.</b> Every refused write (save failure, restore conflict, demo) returns <span class="mono">{code, field, message}</span>, declared in OpenAPI. A restore whose parent or link target was purged returns <b>409</b> with what can't be restored. Offline replay sends an <span class="mono">Idempotency-Key</span>.</span></div>
+    <p class="t12 tx2">Not adopted: a confirmation for bulk deletes over 10 tasks, because one Undo covers the whole batch. A per-project setting to keep staged Save on baselined plans, because it would bring back two models. The baseline amend loop (Pass 5) is the deliberate checkpoint for baselined plans.</p>
+
+    <h3>Acceptance criteria</h3>
+    <table class="spec">
+      <tr><td class="mono" style="width: 60px">AC6.1</td><td>No task-editing surface renders a Save button, Save bar or unsaved-changes guard. <span class="mono">TaskDraftContext</span> is removed. TaskFormModal is reachable only for create.</td></tr>
+      <tr><td class="mono">AC6.2</td><td>Editing a field and blurring sends exactly one PATCH. Closing the drawer during a pending PATCH doesn't cancel it.</td></tr>
+      <tr><td class="mono">AC6.3</td><td>The top bar slot shows the time of the last server-acknowledged write, taken from the response.</td></tr>
+      <tr><td class="mono">AC6.4</td><td>A rejected PATCH keeps the user's value, shows the server's message from the error envelope with Retry and Revert, and adds to the slot's failure count. Review lists every failure with Retry all and Revert all.</td></tr>
+      <tr><td class="mono">AC6.5</td><td>Delete on Board, Grid and Schedule calls one soft-delete endpoint and renders the toast from its receipt. No confirmation dialog exists for single, bulk or subtree delete.</td></tr>
+      <tr><td class="mono">AC6.6</td><td>Undo within 10 s restores the task, its subtree, its links and its position. There's an e2e test per view.</td></tr>
+      <tr><td class="mono">AC6.7</td><td>Removing or deleting a committed task in an active sprint writes a <span class="mono">SprintScopeChange</span> of kind <span class="mono">REMOVAL</span> and notifies the sprint's PO and SM. Restoring it into the active sprint writes a pending <span class="mono">INJECTION</span>.</td></tr>
+      <tr><td class="mono">AC6.8</td><td>Every delete and restore appears in the audit log with actor and <span class="mono">on_behalf_of</span>, and emits <span class="mono">task.deleted</span> / <span class="mono">task.restored</span>. A restore event carries <span class="mono">restored_from</span>.</td></tr>
+      <tr><td class="mono">AC6.9</td><td>A multi-select edit or delete is one change set: one Undo reverts all of it, and the engine runs once.</td></tr>
+      <tr><td class="mono">AC6.10</td><td>Trash shows the configured retention period, read from the server. System health shows the retention coordinator's last run and any failure.</td></tr>
+      <tr><td class="mono">AC6.11</td><td>Offline edits show “◌ N changes queued” in neutral, and become failures only after a server rejection.</td></tr>
+    </table>
+
+    <h3>Open questions</h3>
+    <div class="q"><span class="id">Q6.1</span><span class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6</span> The drawer's staged draft is removed.</span></div>
+    <div class="q"><span class="id">Q6.2</span><span class="t13"><b>Does any task delete still ask first?</b> Recommended: none. A project or program delete is a different act and keeps its typed-name confirmation.</span></div>
+    <div class="q"><span class="id">Q6.3</span><span class="t13"><span class="chip ok"><b>✓</b>Answered Dec 6</span> Trash retention is set by the operator (Retention &amp; purge, ADR-0173). Trash shows the configured value.</span></div>
+    <div class="q"><span class="id">Q6.4</span><span class="t13"><span class="chip ok"><b>✓</b>Answered Dec 6</span> 10 s already exists as <span class="mono">KEEP_UNDO_MS</span>. Every undo toast uses that one constant.</span></div>
+    <div class="q"><span class="id">Q6.5</span><span class="t13"><b>Backlog story and epic drawers</b> (#1779 §1) also stage today. Recommended: in scope, same model. Confirm, because it widens the MR.</span></div>
+    <div class="q"><span class="id">Q6.6</span><span class="t13"><b>Is 10 s enough during fast sprint planning?</b> A modeled panel can't know. Watch for Undo clicks soon after a blur during planning in beta. <kbd>⌘</kbd> <kbd>Z</kbd> through the session trail is the fallback.</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":720,"height":4000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

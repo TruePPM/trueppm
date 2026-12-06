@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Save and delete on phone, dark</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div style="width: 860px; height: 960px">
+
+
+<div class="scr dk" style="width: 860px; height: 960px; padding: 32px 20px; display: flex; gap: 40px">
+  <div class="col" style="gap: 12px">
+    <span class="t12 tx2"><b>6D-1</b> · #3261 · Task detail, commit on leave · collapses</span>
+    <div class="ph">
+      <div class="safe"></div>
+      <div class="ptop"><button class="btn ghost" type="button" aria-label="Back" style="padding: 0 10px">‹</button><div class="col" style="line-height: 16px; flex: 1; min-width: 0"><span class="t12 tx3 mono">MT-2.3</span><span class="m5 trunc">Fire inspection booking</span></div><span class="saved fail">✕ 1 not saved</span></div>
+      <div class="pbody" style="gap: 12px">
+        <div class="fld"><label for="p-name">Name</label><input id="p-name" class="inp" value="Fire inspection booking"></div>
+        <div class="fld"><label for="p-start">Start</label><input id="p-start" class="inp cellerr" value="Mar 1"><span class="errline"><b class="crit">✕</b><span>Not saved. Mar 1 is before 2.1 finishes (Mar 28). <a href="#">Retry</a> · <a href="#">Revert</a></span></span></div>
+        <div class="fld"><label for="p-dur">Duration</label><input id="p-dur" class="inp" value="3 d"><span class="saved t12">✓ Saved 09:41</span></div>
+        <span class="t12 tx3">No Save button. Leaving a field, or the screen, commits it. Back with a failed field keeps your value and the failure in the top bar count.</span>
+      </div>
+    </div>
+  </div>
+  <div class="col" style="gap: 12px">
+    <span class="t12 tx2"><b>6D-2</b> · #1779 · Delete from the task menu, Undo snackbar · collapses</span>
+    <div class="ph">
+      <div class="safe"></div>
+      <div class="ptop"><button class="btn ghost" type="button" aria-label="Back" style="padding: 0 10px">‹</button><div class="col" style="line-height: 16px; flex: 1"><span class="t12 tx3">Meridian Tower</span><span class="m5">Plan</span></div></div>
+      <div class="pbody" style="padding: 0; gap: 0">
+        <div class="lrow" style="grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; padding: 0 16px"><span>Permit submission</span><span class="mono tx2">Mar 28</span></div>
+        <div class="lrow" style="grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; padding: 0 16px"><span>Facade mockup</span><span class="mono tx2">Apr 11</span></div>
+        <div class="lrow" style="grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; padding: 0 16px"><span>Elevator commissioning</span><span class="mono tx2">May 9</span></div>
+      </div>
+      <div class="toast" role="status" style="left: 12px; right: 12px; bottom: 98px; align-items: center"><span style="flex: 1">Deleted “Fire inspection booking”.</span><button class="btn" type="button" style="min-height: 44px; background: transparent; color: inherit; border-color: currentColor">Undo</button></div>
+      <div class="bbar"><span class="bb">Home</span><span class="bb">Inbox</span><span class="bb on">Work</span><span class="bb">People</span><span class="bb">More</span></div>
+    </div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

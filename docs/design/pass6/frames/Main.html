@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pass 6 index</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 1440px; height: 1800px; padding: 56px 64px; display: flex; flex-direction: column; gap: 28px">
+  <div class="row" style="align-items: flex-end; gap: 24px">
+    <div class="col" style="gap: 6px; flex: 1">
+      <span class="t12 tx3">TruePPM Redesign · Pass 6 · Dec 6</span>
+      <h1 class="t32">Remaining 0.5 gaps: Board at rest, demo marker, delivery mode, filters, unscheduled work, save and delete</h1>
+    </div>
+    <p class="t13 tx2" style="max-width: 420px; text-align: right">Uses the Pass 4 stylesheet and Pass 5 supplement unchanged, plus a small Pass 6 supplement with no new color tokens. Settled frames from earlier passes appear as hatched blocks and are not redrawn. Community edition only.</p>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+    <a class="card" href="S1-Board.dc.html" style="padding: 16px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)">
+      <span class="mono tx3">#4501 · 3 frames + phone</span><span class="t15">Board at rest</span><span class="t13 tx2">Columns fit at 1440 and 1280 with up to 6 statuses. Phases are collapsible lanes. A delta on the shipped v2 Board (#4797). The backlog pane collapses when empty, the toolbar is Filter · Group · Density · ⋯ · Backlog · Add, and the sprint line brings back the scope alert v2 dropped.</span>
+    </a>
+    <a class="card" href="S2-Demo.dc.html" style="padding: 16px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)">
+      <span class="mono tx3">#4502 · 1 frame + phone</span><span class="t15">Demo marker</span><span class="t13 tx2">No banner. A persistent “◌ Read-only demo” marker in the top bar explains itself on click, and a toast appears at any write attempt. Row 3 is always the toolbar.</span>
+    </a>
+    <a class="card" href="S3-Outline.dc.html" style="padding: 16px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)">
+      <span class="mono tx3">#3300 · 2 frames + phone</span><span class="t15">Delivery mode</span><span class="t13 tx2">The default stays unmarked but is named in a key, so a blank means something. The drawer shows mode and governance as two fields, read-only and collapsed for Members.</span>
+    </a>
+    <a class="card" href="S4-Schedule.dc.html" style="padding: 16px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)">
+      <span class="mono tx3">#2443 · 2 frames + phone</span><span class="t15">One filter vocabulary</span><span class="t13 tx2">Nine shared keys in the URL and on the list API (Grid's names kept, with sprint, epic, critical and blocked added). Tab and rail links carry them. A Mine preset. Schedule dims by default and can show only matches. A filter a view can't apply stays as a dashed chip.</span>
+    </a>
+    <a class="card" href="S5-Strip.dc.html" style="padding: 16px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)">
+      <span class="mono tx3">#2986 · 2 frames + phone</span><span class="t15">Unscheduled work</span><span class="t13 tx2">Two diagnoses, each with its own verb, bulk action and selection. Not linked says it carries no load and offers Assign to sprint. With zero of both, there's no strip.</span>
+    </a>
+    <a class="card" href="S6-Model.dc.html" style="padding: 16px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)">
+      <span class="mono tx3">#3261 #1779 · 3 frames + phone</span><span class="t15">Save and delete</span><span class="t13 tx2">Every field commits on leave, and a multi-select edit is one change. Deletes are immediate, described by a server receipt, recorded as sprint scope changes, undoable for 10 s, then in Trash with retention shown.</span>
+    </a>
+  </div>
+
+  <section aria-labelledby="rec-h" class="col" style="gap: 10px">
+    <h2 class="t20" id="rec-h">Rulings · all five decided Dec 6</h2>
+    <table class="spec">
+      <tr><th style="width: 90px">Ruling</th><th style="width: 470px">Decision</th><th>Why</th></tr>
+      <tr><td class="mono">Q6.1<br>#3261 #1779</td><td><span class="chip ok"><b>✓</b>Decided Dec 6</span> <b>One model.</b> Every field commits on leave. The drawer's staged Save bar (<span class="mono">TaskDraftContext</span>) is removed, and the task page's blur model stays. Deletes are immediate with Undo, then Trash. Create stays a modal.</td><td class="tx2">The outline already works this way, and it's the only model compatible with concurrent authoring (#3145). This goes against #1779's suggestion to standardize on <span class="mono">useDirtyDraft</span>.</td></tr>
+      <tr><td class="mono">Q4.2<br>#2443</td><td><span class="chip ok"><b>✓</b>Decided Dec 6</span> <b>Chips go in row 3.</b> There's no separate filter bar row. Active chips are the chip zone of the page toolbar, and <kbd>F</kbd> shows or hides it.</td><td class="tx2">This keeps the 3-row rule on every task view. The shared control is the Board's existing filter (#1091), generalized.</td></tr>
+      <tr><td class="mono">Q5.1<br>#2986</td><td><span class="chip ok"><b>✓</b>Decided Dec 6</span> <b>Backlog isn't counted.</b> It shows as one quiet line under the strip. Its dependency #2985 has already closed.</td><td class="tx2">Backlog work is unscheduled by design. Counting it is what made 23 look like a crisis.</td></tr>
+      <tr><td class="mono">Q2.2<br>#4502</td><td><span class="chip ok"><b>✓</b>Decided Dec 6</span> <b>Marker only, no banner.</b> A persistent top-bar marker plus a toast on any write attempt. Overrides the brief's one-line banner.</td><td class="tx2">The banner would hide the toolbar, including Filter, in exactly the place an evaluator is trying the product.</td></tr>
+      <tr><td class="mono">Q3.1<br>#3300</td><td><span class="chip ok"><b>✓</b>Decided Dec 6</span> <b>Two fields in the drawer.</b> Delivery mode and Governance are separate, and the outline shows only delivery mode, per ADR-0801.</td><td class="tx2">Leaving governance out of the drawer would repeat #3300 on the other axis. Two separate fields prevent the #3308 mix-up.</td></tr>
+    </table>
+  </section>
+
+  <section aria-labelledby="add-h" class="col" style="gap: 10px">
+    <div class="row"><h2 class="t20" id="add-h">Additions from a simulated panel, Dec 6</h2><span class="chip nc"><b>◌</b>Modeled personas, not user research</span></div>
+    <p class="t13 tx2">A voice-of-customer panel of nine modeled personas reviewed the five rulings. None objected to the direction of any ruling, and these are its additions, each now drawn or specified in its section. Item 1 is confirmed in code: <span class="mono">ScopeChangeKind</span> has only <span class="mono">INJECTION</span> and <span class="mono">SLIP</span>, so removing a committed task from an active sprint leaves no record.</p>
+    <table class="spec">
+      <tr><th style="width: 36px">#</th><th style="width: 380px">Addition</th><th style="width: 110px">Where</th><th>Raised by (modeled)</th></tr>
+      <tr><td class="mono">1</td><td><b>Removing or deleting a task in an active sprint is a scope change.</b> A new <span class="mono">REMOVAL</span> row notifies the PO and SM. A restore into an active sprint counts as an injection.</td><td>6B · 6 Notes</td><td class="tx2">Alex 🔴, Jordan</td></tr>
+      <tr><td class="mono">2</td><td><b>Server delete receipt.</b> Ids, links removed, side effects, actor and <span class="mono">on_behalf_of</span>, undo token. The toast, audit log, webhooks (<span class="mono">task.deleted</span> / <span class="mono">task.restored</span>) and sync are all built from it.</td><td>6B · 6 Notes</td><td class="tx2">Theo 🔴, Nadia, Marcus</td></tr>
+      <tr><td class="mono">3</td><td><b>Same-release API and MCP parity.</b> Filter keys on list endpoints (400 on an invalid value). Unscheduled and per-mode counts with provenance. Bulk accept takes <span class="mono">engine_run_id</span> (409 if stale). One error envelope, including <span class="mono">demo_read_only</span>.</td><td>every Notes</td><td class="tx2">Theo 🔴, Nadia</td></tr>
+      <tr><td class="mono">4</td><td><b>Batches.</b> A multi-select edit or delete is one change set, one Undo and one recompute. Set start for the selection, and one failure summary.</td><td>5B · 6A · 6 Notes</td><td class="tx2">Sarah, David, Alex</td></tr>
+      <tr><td class="mono">5</td><td><b>Trash retention shown</b> on Trash and in the toast's “In Trash” link, plus operator-visible purge health.</td><td>6B · 6 Notes</td><td class="tx2">Omar, Marcus, Sarah, Theo</td></tr>
+      <tr><td class="mono">6</td><td><b>Filters</b> gain sprint and epic, a one-tap Mine preset, and Schedule's “Only matching” toggle for screenshots.</td><td>4A · 4B · 4C</td><td class="tx2">Jordan, Priya, Sarah</td></tr>
+      <tr><td class="mono">7</td><td><b>Not linked</b> says it isn't counted in anyone's load until placed, and offers Assign to sprint…</td><td>5B · 5C</td><td class="tx2">David, Jordan</td></tr>
+      <tr><td class="mono">8</td><td><b>Delivery mode</b> is read-only and collapsed for Members and Viewers. The popover previews rollup impact. Governance shows all three values and says it's a label. The drawer shows who last changed each field.</td><td>3B · 3 Notes</td><td class="tx2">Priya, Jordan, Sarah, Marcus</td></tr>
+      <tr><td class="mono">9</td><td><b>Demo marker</b> opens a short explainer (read-only, resets nightly, nothing leaves). Try it opens the one-command trial, which also mentions the MCP server.</td><td>2A · 2B</td><td class="tx2">Omar, Theo</td></tr>
+    </table>
+    <p class="t12 tx3">Not adopted: a confirm for bulk deletes over 10 tasks (Sarah), because undo covers the whole batch as one act. A setting to keep staged Save on baselined plans (Marcus), because it would bring back two models. A person-by-allocation filter (David) is filed as #5284: capacity counts <span class="mono">TaskResource</span> units, not the owner. Implementation map and build order: #5283.</p>
+  </section>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 32px">
+    <div class="col" style="gap: 10px">
+      <h2 class="t15">Conventions carried from Pass 2 (unchanged)</h2>
+      <table class="spec">
+        <tr><td class="tx2" style="width: 200px">Chrome</td><td>Three rows at most: top bar 48, context header 95, page toolbar 48. A banner replaces row 3 and never stacks.</td></tr>
+        <tr><td class="tx2">Targets · focus</td><td>44px targets and a 2px <span class="mono">--focus</span> ring offset by 2. WCAG 2.2 AA.</td></tr>
+        <tr><td class="tx2">Status</td><td>Every status has a glyph and a word. Red is for critical or blocked only. In this pass, red also marks a failed save, which counts as blocked.</td></tr>
+        <tr><td class="tx2">Computed values</td><td>Server facts with a definition and an “as of” time. A value that can't be computed says so inline.</td></tr>
+        <tr><td class="tx2">States · sizes</td><td>Skeleton, empty and error on every surface. Desktop 1440 with 1280 checked, phone 390, light and dark.</td></tr>
+      </table>
+    </div>
+    <div class="col" style="gap: 10px">
+      <h2 class="t15">How to read this canvas</h2>
+      <div class="nl"><span class="ann">1</span><span class="t13 tx2">Blue pins on a frame are explained in that section's <b>Notes</b> sheet, which also holds the testable acceptance criteria.</span></div>
+      <div class="nl"><span class="ann">?</span><span class="t13 tx2">Open questions are numbered Qn.1 onward, with the recommended option first.</span></div>
+      <div class="nl"><span class="ann">▦</span><span class="t13 tx2">Hatched blocks stand in for settled frames from earlier passes.</span></div>
+      <div class="nl"><span class="ann">◐</span><span class="t13 tx2">Light frames are on top, dark below. Each dark frame is the same component with <span class="mono">theme=dark</span>.</span></div>
+      <p class="t12 tx3">Not in this pass: stretch issues #3262, #4246, #3392, #2663, #2562 and #1465, and the decisions #3299, #3358, #3380 and #4297, which need a ruling first.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

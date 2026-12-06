@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Delivery mode on phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/701f47e7964ca9050c9da56d1b8a8e84">
+<link rel="stylesheet" href="/_blob/d63d405ca7e5c03a77d2aeaa2205107f">
+<link rel="stylesheet" href="/_blob/2cec7e13b68ae399aad7c4756feca3c1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 860px; height: 960px; padding: 32px 20px; display: flex; gap: 40px">
+  <div class="col" style="gap: 12px">
+    <span class="t12 tx2"><b>3C-1</b> · #3300 · Plan list · collapses</span>
+    <div class="ph">
+      <div class="safe"></div>
+      <div class="ptop"><button class="btn ghost" type="button" aria-label="Back" style="padding: 0 10px">‹</button><div class="col" style="line-height: 16px; flex: 1"><span class="t12 tx3">Meridian Tower</span><span class="m5">Plan</span></div></div>
+      <div class="pbody" style="padding: 0; gap: 0">
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+          <a class="lrow" href="#" style="grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; color: var(--text-1); text-decoration: none; padding-left: {{r.pad}}">
+            <span class="col" style="min-width: 0; line-height: 16px"><span class="{{r.nc}}">{{r.n}}</span><span class="t12 tx3 mono">{{r.d}}</span></span>
+            <sc-if value="{{r.chip}}" hint-placeholder-val="{{ false }}"><span class="mode"><b>{{r.g}}</b>{{r.w}}</span></sc-if>
+          </a>
+        </sc-for>
+        <div class="row t12 tx2" style="padding: 12px 16px; border-top: 1px solid var(--hairline)">No mode chip = <b>Waterfall</b>, this project's default. <a href="#">Key</a></div>
+      </div>
+    </div>
+  </div>
+  <div class="col" style="gap: 12px">
+    <span class="t12 tx2"><b>3C-2</b> · #3300 · Task detail · collapses</span>
+    <div class="ph">
+      <div class="safe"></div>
+      <div class="ptop"><button class="btn ghost" type="button" aria-label="Back" style="padding: 0 10px">‹</button><div class="col" style="line-height: 16px; flex: 1"><span class="t12 tx3 mono">MT-2.2</span><span class="m5 trunc">Elevator vendor install</span></div><span class="saved">✓ 09:41</span></div>
+      <div class="pbody" style="gap: 0">
+        <span class="lab" style="padding-bottom: 6px">Details</span>
+        <div class="dlr" style="grid-template-columns: 110px minmax(0, 1fr)"><span class="t12 tx2">Status</span><span class="chip"><b>○</b>Not started</span></div>
+        <div class="dlr" style="grid-template-columns: 110px minmax(0, 1fr)"><span class="t12 tx2">Dates</span><span class="mono">Mar 31 → Apr 25</span></div>
+        <a class="dlr" href="#" style="grid-template-columns: 110px minmax(0, 1fr) auto; min-height: 52px; color: var(--text-1); text-decoration: none"><span class="t12 tx2">Delivery mode</span><span><b>Waterfall</b> <span class="tx3">· default</span></span><span class="tx3">›</span></a>
+        <a class="dlr" href="#" style="grid-template-columns: 110px minmax(0, 1fr) auto; min-height: 52px; color: var(--text-1); text-decoration: none"><span class="t12 tx2">Governance</span><span><b>Gated</b></span><span class="tx3">›</span></a>
+        <div class="dlr" style="grid-template-columns: 110px minmax(0, 1fr)"><span class="t12 tx2">Parent</span><span class="t12">2 Build · <span class="mode"><b>◐</b>Mixed</span></span></div>
+        <span class="t12 tx3" style="padding-top: 12px">Tapping a mode opens a sheet with the four options and what each changes, which is the same content as the desktop listbox.</span>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":860,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const r = (n, d, pad, chip, g, w, ph) => ({ n, d, pad, chip, g, w, nc: ph ? 'm5 trunc' : 'trunc' });
+    return {
+      th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt',
+      rows: [
+        r('1 Design', 'Mar 3 → Mar 21', '12px', false, '', '', true),
+        r('Requirements sign-off', 'Mar 3 → Mar 10', '28px', false),
+        r('Design gate', 'Mar 21', '28px', true, '◆', 'Milestone'),
+        r('2 Build', 'Mar 24 → Apr 25', '12px', true, '◐', 'Mixed', true),
+        r('Tenant portal stories', 'Mar 24 → Apr 18', '28px', true, '◷', 'Scrum'),
+        r('Elevator vendor install', 'Mar 31 → Apr 25', '28px', false),
+        r('3 Operate', 'Apr 28 →', '12px', true, '⇶', 'Kanban', true)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

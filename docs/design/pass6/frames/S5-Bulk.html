@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not linked tray, bulk link, states</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 1440px; height: 1000px; display: flex; flex-direction: column">
+  <div style="height: 560px; flex: none; position: relative; padding: 20px 28px 0; display: flex; flex-direction: column; gap: 8px">
+    <span class="t12 tx3">Schedule body, bottom tray (same position as 5A), opened from “Link or date ▾”</span>
+    <section class="card" aria-labelledby="nl-h" style="flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative">
+      <div class="row" style="min-height: 48px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--hairline)">
+        <span class="t15" id="nl-h">○ Not linked · 20</span>
+        <span class="t12 tx2">The engine has nothing to place these from. Link each to the work it follows, give it a date, or pull it into a sprint.</span>
+      </div>
+      <div class="row t12" style="min-height: 36px; padding: 0 20px; background: var(--surface-0); border-bottom: 1px solid var(--hairline)"><b>◌</b><span><b>Not counted in anyone's load until placed.</b> 14 of these 20 have people assigned, which is demand the utilization view can't see yet.</span><span class="sp"></span><span class="m-asof">server · as of 09:40</span></div>
+      <div class="lrow lhead" style="grid-template-columns: 44px 70px minmax(0, 1fr) 160px 220px"><span></span><span>WBS</span><span>Task</span><span>Phase</span><span></span></div>
+      
+        <div class="lrow" style="grid-template-columns: 44px 70px minmax(0, 1fr) 160px 220px">
+          <label style="width: 44px; height: 44px; display: grid; place-items: center"><input type="checkbox" checked aria-label="Select Signage order"></label>
+          <span class="mono tx3">2.8</span>
+          <span class="col" style="min-width: 0; line-height: 16px"><span class="trunc">Signage order</span></span>
+          <span class="t12 tx2">Build</span>
+          <span class="row" style="gap: 4px"><button class="btn" type="button" style="min-height: 36px">Link…</button><button class="btn ghost" type="button" style="min-height: 36px">Set date</button></span>
+        </div>
+      
+        <div class="lrow" style="grid-template-columns: 44px 70px minmax(0, 1fr) 160px 220px">
+          <label style="width: 44px; height: 44px; display: grid; place-items: center"><input type="checkbox" checked aria-label="Select Lobby furniture order"></label>
+          <span class="mono tx3">2.9</span>
+          <span class="col" style="min-width: 0; line-height: 16px"><span class="trunc">Lobby furniture order</span></span>
+          <span class="t12 tx2">Build</span>
+          <span class="row" style="gap: 4px"><button class="btn" type="button" style="min-height: 36px">Link…</button><button class="btn ghost" type="button" style="min-height: 36px">Set date</button></span>
+        </div>
+      
+        <div class="lrow" style="grid-template-columns: 44px 70px minmax(0, 1fr) 160px 220px">
+          <label style="width: 44px; height: 44px; display: grid; place-items: center"><input type="checkbox" checked aria-label="Select Parking striping"></label>
+          <span class="mono tx3">2.10</span>
+          <span class="col" style="min-width: 0; line-height: 16px"><span class="trunc">Parking striping</span><span class="t11 tx3">has successors only · still needs a start</span></span>
+          <span class="t12 tx2">Build</span>
+          <span class="row" style="gap: 4px"><button class="btn" type="button" style="min-height: 36px">Link…</button><button class="btn ghost" type="button" style="min-height: 36px">Set date</button></span>
+        </div>
+      
+        <div class="lrow" style="grid-template-columns: 44px 70px minmax(0, 1fr) 160px 220px">
+          <label style="width: 44px; height: 44px; display: grid; place-items: center"><input type="checkbox" aria-label="Select Warranty register"></label>
+          <span class="mono tx3">3.3</span>
+          <span class="col" style="min-width: 0; line-height: 16px"><span class="trunc">Warranty register</span></span>
+          <span class="t12 tx2">Operate</span>
+          <span class="row" style="gap: 4px"><button class="btn" type="button" style="min-height: 36px">Link…</button><button class="btn ghost" type="button" style="min-height: 36px">Set date</button></span>
+        </div>
+      
+        <div class="lrow" style="grid-template-columns: 44px 70px minmax(0, 1fr) 160px 220px">
+          <label style="width: 44px; height: 44px; display: grid; place-items: center"><input type="checkbox" aria-label="Select Tenant welcome event"></label>
+          <span class="mono tx3">3.4</span>
+          <span class="col" style="min-width: 0; line-height: 16px"><span class="trunc">Tenant welcome event</span></span>
+          <span class="t12 tx2">Operate</span>
+          <span class="row" style="gap: 4px"><button class="btn" type="button" style="min-height: 36px">Link…</button><button class="btn ghost" type="button" style="min-height: 36px">Set date</button></span>
+        </div>
+      
+      <span class="t12 tx3" style="padding: 8px 20px">15 more · sorted by phase</span>
+      <div class="row" style="min-height: 56px; padding: 0 20px; margin-top: auto; border-top: 1px solid var(--hairline); background: var(--surface-0)">
+        <span class="t13"><b>3 selected</b></span>
+        <button class="btn pri" type="button" aria-expanded="true">Link 3 after… ▾</button>
+        <button class="btn" type="button">Set start for 3…</button>
+        <button class="btn" type="button">Assign 3 to sprint…</button>
+        <span class="t12 tx2">Each is one change with one Undo. There's no “accept computed date” here, because with no links the engine's date is just the project start.</span>
+      </div>
+      <div class="menu" role="dialog" aria-label="Link 3 tasks after" style="bottom: 60px; left: 120px; width: 400px; padding: 14px; gap: 10px">
+        <span class="m5">Each of the 3 will start after…</span>
+        <label class="inp" style="min-height: 40px"><span class="tx3" aria-hidden="true">⌕</span><input type="text" value="Permit" aria-label="Find a predecessor" style="border: 0; background: transparent; flex: 1; outline: 0"></label>
+        <button class="mi" type="button" style="background: var(--surface-2)"><span class="mono tx3">2.1</span>Permit submission<span class="why">finishes Mar 28</span></button>
+        <button class="mi" type="button"><span class="mono tx3">2.7</span>Permit approval (city)<span class="why">finishes Apr 18</span></button>
+        <div class="row t12 tx2"><span>Type</span><span class="chip out">Finish → Start</span><span>Lag</span><span class="chip out">0 d</span><span class="sp"></span><span class="m-asof">preview from the engine</span></div>
+        <span class="t12">Result: 3 tasks start <b>Mar 31</b>. Project finish unchanged (Dec 28 P80). Wei L. reaches 110% in the week of Mar 31.</span>
+        <div class="row"><span class="sp"></span><button class="btn" type="button">Cancel</button><button class="btn pri" type="button">Add 3 links</button></div>
+      </div>
+      <span class="ann pin" style="top: 12px; right: 12px">1</span>
+      <span class="ann pin" style="bottom: 16px; left: 6px">2</span>
+    </section>
+  </div>
+  <div style="flex: 1; padding: 20px 28px 24px; display: flex; flex-direction: column; gap: 12px; background: var(--surface-1); border-top: 1px solid var(--hairline); margin-top: 20px">
+    <div class="row"><span class="t15">Strip states</span><span class="ann">3</span></div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+      <div class="state-card" style="padding: 10px"><span class="state-tag">Zero · strip hidden</span><span class="t12">Both counts are 0, so the strip isn't rendered and the canvas gets the 48px back. No “All scheduled ✓” row: an absence of work needs no banner.</span></div>
+      <div class="state-card" style="padding: 10px"><span class="state-tag">One diagnosis only</span><div class="ustrip" style="grid-template-columns: minmax(0, 1fr); border: 1px solid var(--hairline); border-radius: 6px"><div class="ucell"><span class="m5">○ Not linked</span><span class="cnt">20</span><span class="sp"></span><button class="btn" type="button" style="min-height: 36px">Link or date ▾</button></div></div></div>
+      <div class="state-card" style="padding: 10px"><span class="state-tag">Loading</span><div class="ustrip" style="border: 1px solid var(--hairline); border-radius: 6px"><div class="ucell"><div class="skel" style="width: 160px"></div></div><div class="ucell"><div class="skel" style="width: 140px"></div></div></div></div>
+      <div class="state-card" style="padding: 10px"><span class="state-tag">Not computable · error</span><span class="errline"><b>⊘</b><span><b>Can be placed · 3 · dates not computable.</b> The links 2.5 → 2.6 → 2.5 form a cycle. <a href="#">Show cycle</a></span></span><span class="errline"><b class="crit">✕</b>Counts couldn't load. Dated rows are unaffected. <a href="#">Retry</a></span></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

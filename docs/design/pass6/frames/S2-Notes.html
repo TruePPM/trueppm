@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Section 2 notes</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 720px; height: 2300px; background: var(--surface-1)">
+  <div class="notes">
+    <div class="col g4"><span class="t12 tx3">Section 2 · Demo marker · #4502</span><h2>Notes</h2></div>
+
+    <h3>Decision · Dec 6</h3>
+    <p class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6</span> <b>Marker only, no banner and no demo bar.</b> This overrides the brief's one-line banner. Anything in row 3 hides the toolbar, including Filter, which is exactly where an evaluator is trying the product. The marker discloses the demo all the time without taking a row.</p>
+
+    <h3>What exists today (main, Dec 6)</h3>
+    <p class="t13 tx2">The read-only demo is a server setting, <span class="mono">TRUEPPM_DEMO_READ_ONLY</span> (<span class="mono">settings/base.py</span>). The web reads it from <span class="mono">GET /edition</span> → <span class="mono">demo_read_only</span> through <span class="mono">useDemoMode</span>. Its middleware already refuses every unsafe <span class="mono">/api/</span> method with <b>403 <span class="mono">code: demo_read_only</span></b> (ADR-1197 D3, #3926), and <span class="mono">lib/demoReadOnly.ts</span> already owns the refusal copy, including the Board's own notice (ADR-1198). <b>None of that changes.</b> What changes is <span class="mono">features/shell/DemoModeBar.tsx</span>, a 44px bar mounted by <span class="mono">AppShell</span> and <span class="mono">AppShell2</span>. It takes a chrome row (<span class="mono">shell2/AppShell2.tsx:114</span>, between <span class="mono">TopBar2</span> and <span class="mono">ContextHeader2</span>), and this design removes it.</p>
+
+    <h3>Where each item of the demo bar goes</h3>
+    <table class="spec">
+      <tr><th style="width: 190px">In DemoModeBar today</th><th>Moves to</th></tr>
+      <tr><td>“Read-only demo” chip and its tooltip</td><td>The top-bar <b>marker</b>, a button that opens the explainer.</td></tr>
+      <tr><td>Edition disclosure (#3968)</td><td>Explainer: “Community edition · What's included”. Same link, no upsell copy.</td></tr>
+      <tr><td>Install link (#4116, <span class="mono">DemoInstallLink</span>)</td><td>Top bar: a plain <b>Try it</b> link beside the marker at ≥ 640px, and the explainer's primary button at every width.</td></tr>
+      <tr><td>Reset cadence (#4152, <span class="mono">demoResetSchedule</span>)</td><td>Explainer line, from the server value. Omitted when null, never guessed.</td></tr>
+      <tr><td>Admin screens link (#3973)</td><td>Explainer link.</td></tr>
+      <tr><td>Project switcher (<span class="mono">DemoProjectSwitcher</span>)</td><td>Removed. The shell's own project switcher already reaches the sample projects.</td></tr>
+      <tr><td>Forecast chip (#4050 A1)</td><td>Removed. The context header already shows Finish P80 (Pass 2).</td></tr>
+      <tr><td>Tips hint (<span class="mono">DemoTipsHint</span>)</td><td>Moves to #4505's single guided step, a coachmark on the task to drag. It never returns as a bar.</td></tr>
+    </table>
+
+    <h3>Interaction</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">The marker is <b>the existing <span class="mono">StatusSlot</span> demo state</b>. <span class="mono">shell2/statusSlotModel.ts</span> already labels it “Demo · read-only” in <span class="mono">TopBar2</span>. It becomes a button reading “◌ Read-only demo” on desktop and “◌ Demo” on phone, dashed and neutral, not a warning. Its accessible name is “Read-only demo, about this demo”. Sync states (Synced, writes failed) keep their own slot entry beside it, so the demo state stops competing with sync for the single label.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">The explainer is a dialog on desktop and a sheet on phone. It holds the facts above plus <b>Try it · one-command install</b> and a short line on the self-hosted install and MCP server. Esc returns focus to the marker.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">Write refusals keep today's mechanism and copy (<span class="mono">DEMO_REFUSAL_TOAST</span>, “Read-only demo — that change wasn't saved.”), with a <b>Try it</b> link added. The Board keeps <span class="mono">DEMO_REFUSAL_BOARD_NOTICE</span>.</span></div>
+    <div class="nl"><span class="ann">4</span><span class="t13">Try it points at the configured install URL, the self-host quickstart's one-command trial. There's no hosted sign-up, because this is the Community edition.</span></div>
+
+    <h3>Acceptance criteria</h3>
+    <table class="spec">
+      <tr><td class="mono" style="width: 60px">AC2.1</td><td>On the demo, every project view has ≤ 3 chrome rows above its first data row, and row 3 is always that view's toolbar. <span class="mono">DemoModeBar</span> is no longer mounted by either shell.</td></tr>
+      <tr><td class="mono">AC2.2</td><td>The marker renders exactly when <span class="mono">useDemoMode().isDemoReadOnly</span> is true. It renders nothing while that's loading, on error, or when it's false (the same withdrawal rule as today).</td></tr>
+      <tr><td class="mono">AC2.3</td><td>The marker is a button with a 44px target that opens a labeled dialog (desktop) or sheet (phone). Esc returns focus to it.</td></tr>
+      <tr><td class="mono">AC2.4</td><td>Every item the bar carried is reachable as mapped above. The reset line is absent when <span class="mono">resetSchedule</span> is null. Existing demo e2e specs move to the new locations.</td></tr>
+      <tr><td class="mono">AC2.5</td><td>The refusal toast keeps the existing copy and adds a Try it link. The 403 <span class="mono">demo_read_only</span> contract is unchanged.</td></tr>
+      <tr><td class="mono">AC2.6</td><td>Try it opens the configured install URL. With none configured, both the top-bar link and the explainer button are absent.</td></tr>
+    </table>
+
+    <h3>Open questions</h3>
+    <div class="q"><span class="id">Q2.1</span><span class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6</span> Try it goes to the self-host quickstart's one-command trial.</span></div>
+    <div class="q"><span class="id">Q2.2</span><span class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6</span> Marker only, no banner.</span></div>
+    <div class="q"><span class="id">Q2.3</span><span class="t13"><b>Default: no auto-open.</b> The explainer opens only on click. Check in the first demo sessions whether evaluators notice the marker, and add a one-time open only if they miss it.</span></div>
+    <div class="q"><span class="id">Q2.4</span><span class="t13"><b>Default: on phone, Try it lives in the sheet only.</b> This is a narrow departure from #4116 (“visible at every width”), because a 390px header has no room for a second link. The marker chip itself is always visible and one tap away.</span></div>
+  </div>
+</div>
+</body>
+</html>

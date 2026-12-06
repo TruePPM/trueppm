@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unscheduled on phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/701f47e7964ca9050c9da56d1b8a8e84">
+<link rel="stylesheet" href="/_blob/d63d405ca7e5c03a77d2aeaa2205107f">
+<link rel="stylesheet" href="/_blob/2cec7e13b68ae399aad7c4756feca3c1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 860px; height: 960px; padding: 32px 20px; display: flex; gap: 40px">
+  <div class="col" style="gap: 12px">
+    <span class="t12 tx2"><b>5C-1</b> · #2986 · Plan list, two diagnoses at the top · collapses</span>
+    <div class="ph">
+      <div class="safe"></div>
+      <div class="ptop"><button class="btn ghost" type="button" aria-label="Back" style="padding: 0 10px">‹</button><div class="col" style="line-height: 16px; flex: 1"><span class="t12 tx3">Meridian Tower</span><span class="m5">Plan</span></div></div>
+      <div class="pbody" style="gap: 10px">
+        <a class="card" href="#" style="padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; color: var(--text-1); text-decoration: none; min-height: 56px"><span class="m5">◇ Can be placed · 3</span><span class="tx3" style="grid-row: span 2; align-self: center">›</span><span class="t12 tx2">Linked. Accept the engine's dates.</span></a>
+        <a class="card" href="#" style="padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; color: var(--text-1); text-decoration: none; min-height: 56px"><span class="m5">○ Not linked · 20</span><span class="tx3" style="grid-row: span 2; align-self: center">›</span><span class="t12 tx2">No dependencies, no load yet. Link, date or assign to a sprint.</span></a>
+        <div class="stripe" style="flex: 1">Pass 2 · Plan phone list (dated rows)</div>
+      </div>
+    </div>
+  </div>
+  <div class="col" style="gap: 12px">
+    <span class="t12 tx2"><b>5C-2</b> · #2986 · Can be placed, accept on the phone · collapses</span>
+    <div class="ph">
+      <div class="safe"></div>
+      <div class="ptop"><button class="btn ghost" type="button" aria-label="Back" style="padding: 0 10px">‹</button><div class="col" style="line-height: 16px; flex: 1"><span class="t12 tx3">Plan · Unscheduled</span><span class="m5">◇ Can be placed · 3</span></div></div>
+      <div class="pbody" style="padding: 0; gap: 0">
+        <span class="m-asof" style="padding: 10px 16px">engine run r-9120 · 09:38</span>
+        <sc-for list="{{a}}" as="r" hint-placeholder-count="3">
+          <label class="lrow" style="grid-template-columns: 28px minmax(0, 1fr); min-height: 64px; padding: 6px 16px; align-items: start"><input type="checkbox" checked style="margin-top: 4px"><span class="col" style="line-height: 18px; min-width: 0"><span class="m5 trunc">{{r.n}}</span><span class="t12 tx2">after {{r.p}}</span><span class="mono">{{r.d}}</span></span></label>
+        </sc-for>
+        <div style="margin-top: auto; padding: 12px 16px 34px; border-top: 1px solid var(--hairline)"><button class="btn pri blk" type="button">Accept 3 engine dates</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":860,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt',
+      a: [
+        { n: 'Elevator commissioning', p: '2.2 Elevator vendor install', d: 'Apr 28 → May 9' },
+        { n: 'Fire alarm tie-in', p: '2.3 Fire inspection booking', d: 'Apr 3 → Apr 10' },
+        { n: 'Tenant handover pack', p: '3.1 Snag list (+1)', d: 'May 12 → May 16' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

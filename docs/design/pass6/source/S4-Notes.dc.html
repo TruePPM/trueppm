@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Section 4 notes</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/701f47e7964ca9050c9da56d1b8a8e84">
+<link rel="stylesheet" href="/_blob/d63d405ca7e5c03a77d2aeaa2205107f">
+<link rel="stylesheet" href="/_blob/2cec7e13b68ae399aad7c4756feca3c1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr lt" style="width: 720px; height: 3100px; background: var(--surface-1)">
+  <div class="notes">
+    <div class="col g4"><span class="t12 tx3">Section 4 · One filter vocabulary · #2443</span><h2>Notes</h2></div>
+
+    <h3>What exists, and what this adds</h3>
+    <p class="t13 tx2">Today each view has its own filter code. Grid filters in the URL (<span class="mono">GridView.tsx</span>: q, owner, status, label, <span class="mono">due=overdue</span>). The Board has its facet control (#1091, <span class="mono">BoardFilterControl.tsx</span>, <span class="mono">boardView/boardFilters.ts</span>) plus saved views. Schedule has only toggles, and under <span class="mono">shell_v2</span> only “Milestones only” is reachable (#5200). This section defines <b>one</b> control, drawn in 4B, that all three views mount. It covers the shared key set, carrying it across views, the inactive chip and the presets. #5200's inventory of the v1 Schedule filters should use this vocabulary, and its view-local toggles stay with #5200.</p>
+    <p class="t12 tx3">Correction, Dec 6: an earlier version of this note cited a “Board Filter Redesign” canvas and #2690–#2697. That canvas belongs to a different product, and those numbers are unrelated TruePPM issues. Nothing here depends on it.</p>
+
+    <h3>Shipped state in code (main, Dec 6)</h3>
+    <table class="spec">
+      <tr><th style="width: 110px">View</th><th>Today</th></tr>
+      <tr><td>Grid</td><td><span class="mono">grid/useGridUrlFilters.ts</span>: <span class="mono">q</span>, <span class="mono">owner</span> and <span class="mono">status</span> (<span class="mono">components/filters/facetParams.ts</span>), label as <span class="mono">fl</span> (<span class="mono">labelFilter.ts:33</span>), and <span class="mono">due=overdue</span>.</td></tr>
+      <tr><td>Board v2</td><td><span class="mono">board/v2/Board2Page.tsx</span>: a Search field writes <span class="mono">q</span>. Filter is <span class="mono">Board2Filter {criticalOnly, blockedOnly}</span> in <span class="mono">useState</span>, not in the URL (<span class="mono">board2Model.ts:160</span>). The sprint scope is <span class="mono">sprint</span> (<span class="mono">useBoardSprintScope.ts</span>). v1 <span class="mono">BoardFilterControl</span> isn't used in v2.</td></tr>
+      <tr><td>Schedule v2</td><td><span class="mono">schedule/v2/ScheduleToolbarV2.tsx</span>: the Filter menu holds only “Milestones only”, and “Critical only” is a separate button. The bar is a fixed <span class="mono">h-11</span> measured by a ladder (<span class="mono">scheduleV2Ladder.ts</span>) that moves controls into “More” to fit.</td></tr>
+      <tr><td>View links</td><td>No link carries the query string: <span class="mono">shell2/contextTabs.ts:128</span>, <span class="mono">shell/Sidebar.tsx:1764</span>, <span class="mono">shell/MoreSheet.tsx:172</span>.</td></tr>
+    </table>
+
+    <h3>Canonical keys (decided for implementation)</h3>
+    <p class="t13">Shared and carried across views: <span class="mono">q</span>, <span class="mono">owner</span>, <span class="mono">status</span>, <span class="mono">label</span>, <span class="mono">due=overdue</span>, <span class="mono">sprint</span>, <span class="mono">epic</span>, <span class="mono">critical=1</span>, <span class="mono">blocked=1</span>. Grid's existing names are kept. <span class="mono">fl</span> is still read as an alias for <span class="mono">label</span> and is rewritten on load, so old links keep working. <span class="mono">sprint</span> is shared: on the Board it <i>is</i> the sprint switcher's scope, and on Grid and Schedule it filters to that sprint's tasks. Critical and Blocked become shared because Board and Schedule both already offer them. View-local, never carried: Schedule's “Milestones only” and “Only matching rows”, the Board's lanes and density, and Grid's sort and dir.</p>
+    <p class="t13"><b>Chips and the Schedule ladder:</b> the chip zone sits in the ladder's flexible spacer and is the <b>first</b> thing to shrink. Chips collapse to “+N” before the ladder demotes any control. The ladder's measurement includes the chip zone, which needs a ladder test.</p>
+
+    <h3>Pins · 4A Schedule</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">Filter is a button with a count and a result line (“9 of 41 match”). The count and result are server values from the list response. The popover it opens is drawn in 4B.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">Active chips sit <b>inside row 3</b>, after the Filter button, not in a fourth row. Each chip has a × with a 44px hit area. At 1280, chips past the room left collapse to “+N more”, which opens the popover on Active.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">A filter the view can't apply stays as a <b>dashed chip with ⊘</b> and says why in place (“not on Schedule”). It is still removable, still in the URL, and comes back into force on a view that can apply it. It is never silently dropped.</span></div>
+    <div class="nl"><span class="ann">4</span><span class="t13">Schedule <b>dims</b> non-matching rows and bars to 42% and leaves dependency arrows at full strength, so the logic through a filtered-out task stays readable (#2384). Grid and Board hide non-matching rows.</span></div>
+    <div class="nl"><span class="ann">5</span><span class="t13">The canonical shared keys above, with the same names in every view's URL <b>and on the list API</b>. Sprint and epic were added Dec 6 from the simulated panel. Overdue uses the server's definition (finish before today in the project calendar, and not done). Overdue dates are amber ◆ risk, not red.</span></div>
+
+    <h3>Added Dec 6 · simulated panel</h3>
+    <div class="nl"><span class="ann">a</span><span class="t13"><b>Presets row</b> in the popover: Mine (owner = me, <kbd>M</kbd>), Overdue, At risk. The Board's former toggles live here, and a team member never has to build a filter.</span></div>
+    <div class="nl"><span class="ann">b</span><span class="t13"><b>Only matching rows</b>, a Schedule-only switch, hides non-matches instead of dimming them, for a screenshot in a status pack. It is view-local, is never carried, and turns off when you leave the Schedule.</span></div>
+    <div class="nl"><span class="ann">c</span><span class="t13"><b>A shared link never widens visibility.</b> It applies the filter within the opener's own role, so an owner or status link can't become a view the opener couldn't already see.</span></div>
+    <div class="nl"><span class="ann">d</span><span class="t13"><b>API parity:</b> <span class="mono">GET /tasks/</span> and the MCP list tool accept the same canonical keys. The API returns <b>400</b> naming an invalid parameter, while the UI ignores it with a notice. The response lists predicates it couldn't apply in <span class="mono">unapplied_filters[]</span>, which is the API form of the dashed chip.</span></div>
+    <p class="t12 tx2">Not adopted: a person-by-allocation filter. Capacity counts <span class="mono">TaskResource</span> units, not the owner, so it needs its own design. Filed as #5284.</p>
+
+    <h3>Pins · 4B</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">The same three chips on Grid, Board and Schedule. Only the inactive marking and the result noun (rows, cards, match) change.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">The popover header says what it applies to. A “This view only” group lists local toggles, so it's explicit what won't follow you.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">Clear all clears the one shared filter, with an Undo toast. Filter edits replace history entries rather than pushing them.</span></div>
+
+    <h3>Acceptance criteria</h3>
+    <table class="spec">
+      <tr><td class="mono" style="width: 60px">AC4.1</td><td>Filter Grid to owner = X and overdue, then switch to Schedule through the rail or the layout toggle. The URL keeps <span class="mono">owner</span> and <span class="mono">overdue</span>, the same chips render, and X's overdue rows render undimmed.</td></tr>
+      <tr><td class="mono">AC4.2</td><td>The same param names parse identically on all three views. One shared parser module has unit tests for every key, including invalid values.</td></tr>
+      <tr><td class="mono">AC4.3</td><td>A shared key a view can't apply renders a chip marked inactive, with the reason in its accessible name (“Status: Backlog, not applied on Schedule”). The key stays in the URL.</td></tr>
+      <tr><td class="mono">AC4.4</td><td>Schedule never removes a row or a dependency arrow because of a shared filter. Non-matching rows have reduced opacity and <span class="mono">aria-description</span> “doesn't match filter”.</td></tr>
+      <tr><td class="mono">AC4.5</td><td>View-local keys (Board sprint scope, Schedule critical path) aren't added to a link into another view.</td></tr>
+      <tr><td class="mono">AC4.6</td><td>Clear all removes all 5 shared keys and shows Undo for 10 s. Undo restores the exact previous URL.</td></tr>
+      <tr><td class="mono">AC4.7</td><td>Row 3 never wraps to a second line at 1280. Overflow chips go into “+N more”.</td></tr>
+      <tr><td class="mono">AC4.8</td><td>#2384's standalone schedule label filter is not shipped. Its acceptance criteria are met by this control.</td></tr>
+      <tr><td class="mono">AC4.11</td><td><span class="mono">contextTabs.ts</span>, <span class="mono">Sidebar.tsx</span>, <span class="mono">MoreSheet.tsx</span> and the layout toggle carry the shared keys when switching between Grid, Board and Schedule. A link with <span class="mono">fl=</span> opens with the label filter applied.</td></tr>
+      <tr><td class="mono">AC4.9</td><td><span class="mono">GET /tasks/</span> accepts all canonical keys with the UI's semantics, returns 400 on an invalid value, and reports <span class="mono">unapplied_filters</span>. The schema declares them.</td></tr>
+      <tr><td class="mono">AC4.10</td><td>Opening a filter link as a lower role returns only rows that role can already see. An e2e test covers Viewer.</td></tr>
+    </table>
+
+    <h3>Open questions</h3>
+    <div class="q"><span class="id">Q4.1</span><span class="t13"><b>Scope of “survives”.</b> Recommended: across views of one project only. Carrying “owner = Aisha” into another project is usually wrong, and the URL already handles sharing.</span></div>
+    <div class="q"><span class="id">Q4.2</span><span class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6: chips in row 3</span> <b>No separate filter bar row.</b> Active chips are the chip zone of row 3 as drawn here, and <kbd>F</kbd> shows or hides that zone. A filter row of its own would break the 3-row rule.</span></div>
+    <div class="q"><span class="id">Q4.3</span><span class="t13"><span class="chip ok"><b>✓</b>Adopted Dec 6</span> <b>Schedule gets “Only matching rows”</b> as a view-local switch, off by default. Dimming stays the default because hiding breaks arrows.</span></div>
+    <div class="q"><span class="id">Q4.4</span><span class="t13"><b>Saved filters beyond the Board.</b> One shape now exists, so a saved filter could apply on any view. Recommended: yes, but as a follow-up issue. Saved filters stay Board-only in this MR.</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":720,"height":3100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

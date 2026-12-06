@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board at rest, 4 columns</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 1440px; height: 900px">
+  <div class="app">
+    <nav class="rail" aria-label="Global">
+      <div class="ws"><span class="mark">N</span><div class="col" style="line-height: 16px; flex: 1"><span class="m5">Northwind</span><span class="t12 tx3">Workspace</span></div></div>
+      <a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+      <a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"></path></svg>Inbox<span class="bdg">3</span></a>
+      <a class="ri on" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Work</a>
+      <a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"></path></svg>People</a>
+      <div class="rl">Pinned</div>
+      <a class="ri on" href="#" style="font-weight: 400">Polaris Checkout</a>
+      <div class="rfoot"><a class="ri" href="#"><span class="av s">LK</span>Lee K. · Scrum Master</a></div>
+    </nav>
+    <main class="main">
+      <div class="top">
+        <div class="crumbs"><span>Work</span><span class="sep">/</span><span>Polaris Checkout</span><span class="sep">/</span><b>Deliver</b></div>
+        <span class="sp"></span>
+        <span class="slot" style="background: var(--surface-2)">✓ Synced · 09:40</span>
+      </div>
+      <div class="ctx">
+        <div class="ctx-h"><span class="t20">Polaris Checkout</span><span class="chip risk"><b>◆</b>At risk</span><span class="t12 tx2">Finish P80 <b class="num">Dec 28</b> · target Jan 1</span><span class="sp"></span><button class="btn ghost" type="button" style="min-height: 36px">Lens · Scrum Master ▾</button></div>
+        <div class="tabs" role="tablist" aria-label="Project views"><a class="tab" href="#">Overview</a><a class="tab on" href="#" aria-current="page">Deliver</a><a class="tab" href="#">Plan</a><a class="tab" href="#">Risks</a><a class="tab" href="#">More ▾</a></div>
+      </div>
+      <div class="toolbar" style="position: relative; gap: 6px">
+        <div class="seg" role="radiogroup" aria-label="Deliver layout"><button type="button" class="on" aria-checked="true">Board</button><button type="button">Sprints</button><button type="button">Backlog</button></div>
+        <button class="btn ghost" type="button" aria-label="Sprint 14 details" style="min-height: 44px; gap: 8px; padding: 0 10px; color: var(--text-1)"><span class="m5">Sprint 14</span><span class="sbar" aria-hidden="true"><i style="width: 58%"></i></span><span class="t12 tx2 num">18 / 31 pts · 6 d left</span></button>
+        <button class="chip info" type="button" style="height: 28px; border: 0; cursor: pointer"><b>+</b>1 added after start</button>
+        <span class="sp"></span>
+        <button class="btn ghost" type="button" style="min-height: 44px; padding: 0 10px">Filter</button>
+        <button class="btn ghost" type="button" style="min-height: 44px; padding: 0 10px">Group · Phase ▾</button>
+        <button class="btn ghost" type="button" style="min-height: 44px; padding: 0 10px">Density ▾</button>
+        <button class="btn ghost" type="button" aria-label="More board options" style="min-height: 44px; padding: 0 12px">···</button>
+        <button class="btn bltog" type="button" aria-expanded="false" aria-controls="backlog-pane" style="min-height: 36px; padding: 0 10px">Backlog <span class="cnt">0</span></button>
+        <button class="btn pri" type="button" aria-label="Add card" style="min-height: 44px; padding: 0 14px">+</button>
+        <span class="ann pin" style="top: 13px; left: 268px">5</span>
+        <span class="ann pin" style="top: 13px; right: 360px">4</span>
+        <span class="ann pin" style="top: 13px; right: 60px">3</span>
+      </div>
+      <div style="position: relative; flex: 1; overflow: hidden">
+        <div class="bhead" style="grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface-1)">
+          <div class="bh">○ To do <span class="n">9</span></div>
+          <div class="bh">◐ In progress <span class="n">5</span><span class="wip">WIP 5 / 6</span></div>
+          <div class="bh">◑ Review <span class="n">3</span></div>
+          <div class="bh">✓ Done <span class="n">14</span></div>
+        </div>
+        <span class="ann pin" style="top: 6px; left: 520px">1</span>
+        
+          <div>
+            <div class="lane">
+              <button class="tw" type="button" aria-expanded="true" aria-label="Collapse Build">▾</button>
+              <span class="m5">Build</span><span class="cnt">13</span>
+              <span class="t12 tx3">Mar 3 – Mar 28 · finish P80 Apr 2</span>
+              <span class="chip risk"><b>◆</b>At risk</span>
+            </div>
+            
+              <div class="bgrid" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
+                
+                  <div class="bcell">
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Payment intent API</span>
+                        <span class="ft"><span class="mono">POL-212</span><span class="sp"></span><span class="av s">MS</span></span>
+                      </a>
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Saved cards UI</span>
+                        <span class="ft"><span class="mono">POL-219</span><span class="sp"></span><span class="av s">AT</span></span>
+                      </a>
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">3-D Secure fallback</span>
+                        <span class="ft"><span class="mono">POL-224</span><span class="sp"></span><span class="av s">JB</span></span>
+                      </a>
+                    
+                  </div>
+                
+                  <div class="bcell">
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Tax service adapter</span>
+                        <span class="ft"><span class="mono">POL-205</span><span class="sp"></span><span class="av s">WL</span></span>
+                      </a>
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Address autocomplete</span>
+                        <span class="ft"><span class="mono">POL-208</span><span class="sp"></span><span class="chip crit" style="height: 20px"><b>⊘</b>Blocked</span><span class="av s">SM</span></span>
+                      </a>
+                    
+                  </div>
+                
+                  <div class="bcell">
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Cart totals rounding</span>
+                        <span class="ft"><span class="mono">POL-198</span><span class="sp"></span><span class="av s">AT</span></span>
+                      </a>
+                    
+                  </div>
+                
+                  <div class="bcell">
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Checkout skeleton</span>
+                        <span class="ft"><span class="mono">POL-181</span><span class="sp"></span><span class="av s">MS</span></span>
+                      </a>
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Price display rules</span>
+                        <span class="ft"><span class="mono">POL-186</span><span class="sp"></span><span class="av s">JB</span></span>
+                      </a>
+                    
+                  </div>
+                
+              </div>
+            
+          </div>
+        
+          <div>
+            <div class="lane">
+              <button class="tw" type="button" aria-expanded="true" aria-label="Collapse Cutover">▾</button>
+              <span class="m5">Cutover</span><span class="cnt">6</span>
+              <span class="t12 tx3">Mar 31 – Apr 11</span>
+              <span class="chip ok"><b>✓</b>On track</span>
+            </div>
+            
+              <div class="bgrid" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
+                
+                  <div class="bcell">
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Feature flag rollout</span>
+                        <span class="ft"><span class="mono">POL-230</span><span class="sp"></span><span class="av s">LK</span></span>
+                      </a>
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Rollback runbook</span>
+                        <span class="ft"><span class="mono">POL-233</span><span class="sp"></span><span class="av s">WL</span></span>
+                      </a>
+                    
+                  </div>
+                
+                  <div class="bcell">
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Load test, 2× peak</span>
+                        <span class="ft"><span class="mono">POL-227</span><span class="sp"></span><span class="av s">JB</span></span>
+                      </a>
+                    
+                  </div>
+                
+                  <div class="bcell">
+                    
+                  </div>
+                
+                  <div class="bcell">
+                    
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">Monitoring dashboards</span>
+                        <span class="ft"><span class="mono">POL-190</span><span class="sp"></span><span class="av s">SM</span></span>
+                      </a>
+                    
+                  </div>
+                
+              </div>
+            
+          </div>
+        
+          <div>
+            <div class="lane">
+              <button class="tw" type="button" aria-expanded="false" aria-label="Expand Assess">▸</button>
+              <span class="m5">Assess</span><span class="cnt">12</span>
+              <span class="t12 tx3">all done · collapsed by you</span>
+              <span class="chip ok"><b>✓</b>Done</span>
+            </div>
+            
+          </div>
+        
+        <span class="ann pin" style="top: 46px; left: 4px">2</span>
+        <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 116px; border-top: 1.5px dashed var(--info)"></div>
+        <span class="t11" aria-hidden="true" style="position: absolute; right: 8px; top: 100px; color: var(--info); background: var(--surface-1); padding: 0 4px">35% of 900 = 315px viewport · first card at 283px</span>
+        <span class="ann pin" style="top: 104px; right: 300px">6</span>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

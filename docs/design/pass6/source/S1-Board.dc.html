@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Board at rest, 4 columns</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/701f47e7964ca9050c9da56d1b8a8e84">
+<link rel="stylesheet" href="/_blob/d63d405ca7e5c03a77d2aeaa2205107f">
+<link rel="stylesheet" href="/_blob/2cec7e13b68ae399aad7c4756feca3c1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 1440px; height: 900px">
+  <div class="app">
+    <nav class="rail" aria-label="Global">
+      <div class="ws"><span class="mark">N</span><div class="col" style="line-height: 16px; flex: 1"><span class="m5">Northwind</span><span class="t12 tx3">Workspace</span></div></div>
+      <a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+      <a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"></path></svg>Inbox<span class="bdg">3</span></a>
+      <a class="ri on" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Work</a>
+      <a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"></path></svg>People</a>
+      <div class="rl">Pinned</div>
+      <a class="ri on" href="#" style="font-weight: 400">Polaris Checkout</a>
+      <div class="rfoot"><a class="ri" href="#"><span class="av s">LK</span>Lee K. · Scrum Master</a></div>
+    </nav>
+    <main class="main">
+      <div class="top">
+        <div class="crumbs"><span>Work</span><span class="sep">/</span><span>Polaris Checkout</span><span class="sep">/</span><b>Deliver</b></div>
+        <span class="sp"></span>
+        <span class="slot" style="background: var(--surface-2)">✓ Synced · 09:40</span>
+      </div>
+      <div class="ctx">
+        <div class="ctx-h"><span class="t20">Polaris Checkout</span><span class="chip risk"><b>◆</b>At risk</span><span class="t12 tx2">Finish P80 <b class="num">Dec 28</b> · target Jan 1</span><span class="sp"></span><button class="btn ghost" type="button" style="min-height: 36px">Lens · Scrum Master ▾</button></div>
+        <div class="tabs" role="tablist" aria-label="Project views"><a class="tab" href="#">Overview</a><a class="tab on" href="#" aria-current="page">Deliver</a><a class="tab" href="#">Plan</a><a class="tab" href="#">Risks</a><a class="tab" href="#">More ▾</a></div>
+      </div>
+      <div class="toolbar" style="position: relative; gap: 6px">
+        <div class="seg" role="radiogroup" aria-label="Deliver layout"><button type="button" class="on" aria-checked="true">Board</button><button type="button">Sprints</button><button type="button">Backlog</button></div>
+        <button class="btn ghost" type="button" aria-label="Sprint 14 details" style="min-height: 44px; gap: 8px; padding: 0 10px; color: var(--text-1)"><span class="m5">Sprint 14</span><span class="sbar" aria-hidden="true"><i style="width: 58%"></i></span><span class="t12 tx2 num">18 / 31 pts · 6 d left</span></button>
+        <button class="chip info" type="button" style="height: 28px; border: 0; cursor: pointer"><b>+</b>1 added after start</button>
+        <span class="sp"></span>
+        <button class="btn ghost" type="button" style="min-height: 44px; padding: 0 10px">Filter</button>
+        <button class="btn ghost" type="button" style="min-height: 44px; padding: 0 10px">Group · Phase ▾</button>
+        <button class="btn ghost" type="button" style="min-height: 44px; padding: 0 10px">Density ▾</button>
+        <button class="btn ghost" type="button" aria-label="More board options" style="min-height: 44px; padding: 0 12px">···</button>
+        <button class="btn bltog" type="button" aria-expanded="false" aria-controls="backlog-pane" style="min-height: 36px; padding: 0 10px">Backlog <span class="cnt">0</span></button>
+        <button class="btn pri" type="button" aria-label="Add card" style="min-height: 44px; padding: 0 14px">+</button>
+        <span class="ann pin" style="top: 13px; left: 268px">5</span>
+        <span class="ann pin" style="top: 13px; right: 360px">4</span>
+        <span class="ann pin" style="top: 13px; right: 60px">3</span>
+      </div>
+      <div style="position: relative; flex: 1; overflow: hidden">
+        <div class="bhead" style="grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface-1)">
+          <div class="bh">○ To do <span class="n">9</span></div>
+          <div class="bh">◐ In progress <span class="n">5</span><span class="wip">WIP 5 / 6</span></div>
+          <div class="bh">◑ Review <span class="n">3</span></div>
+          <div class="bh">✓ Done <span class="n">14</span></div>
+        </div>
+        <span class="ann pin" style="top: 6px; left: 520px">1</span>
+        <sc-for list="{{lanes}}" as="l" hint-placeholder-count="3">
+          <div>
+            <div class="lane">
+              <button class="tw" type="button" aria-expanded="{{l.exp}}" aria-label="{{l.tl}}">{{l.tw}}</button>
+              <span class="m5">{{l.name}}</span><span class="cnt">{{l.n}}</span>
+              <span class="t12 tx3">{{l.meta}}</span>
+              <span class="{{l.chipc}}"><b>{{l.chipg}}</b>{{l.chipw}}</span>
+            </div>
+            <sc-if value="{{l.open}}" hint-placeholder-val="{{ true }}">
+              <div class="bgrid" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
+                <sc-for list="{{l.cols}}" as="c" hint-placeholder-count="4">
+                  <div class="bcell">
+                    <sc-for list="{{c}}" as="k" hint-placeholder-count="2">
+                      <a class="bc" href="#" style="color: var(--text-1); text-decoration: none">
+                        <span class="m5">{{k.t}}</span>
+                        <span class="ft"><span class="mono">{{k.id}}</span><span class="sp"></span><sc-if value="{{k.blk}}" hint-placeholder-val="{{ false }}"><span class="chip crit" style="height: 20px"><b>⊘</b>Blocked</span></sc-if><span class="av s">{{k.av}}</span></span>
+                      </a>
+                    </sc-for>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+          </div>
+        </sc-for>
+        <span class="ann pin" style="top: 46px; left: 4px">2</span>
+        <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 116px; border-top: 1.5px dashed var(--info)"></div>
+        <span class="t11" aria-hidden="true" style="position: absolute; right: 8px; top: 100px; color: var(--info); background: var(--surface-1); padding: 0 4px">35% of 900 = 315px viewport · first card at 283px</span>
+        <span class="ann pin" style="top: 104px; right: 300px">6</span>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const k = (t, id, av, blk) => ({ t, id, av, blk: !!blk });
+    return {
+      th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt',
+      lanes: [
+        { name: 'Build', n: '13', meta: 'Mar 3 – Mar 28 · finish P80 Apr 2', chipc: 'chip risk', chipg: '◆', chipw: 'At risk', open: true, exp: 'true', tw: '▾', tl: 'Collapse Build',
+          cols: [
+            [k('Payment intent API', 'POL-212', 'MS'), k('Saved cards UI', 'POL-219', 'AT'), k('3-D Secure fallback', 'POL-224', 'JB')],
+            [k('Tax service adapter', 'POL-205', 'WL'), k('Address autocomplete', 'POL-208', 'SM', true)],
+            [k('Cart totals rounding', 'POL-198', 'AT')],
+            [k('Checkout skeleton', 'POL-181', 'MS'), k('Price display rules', 'POL-186', 'JB')]
+          ] },
+        { name: 'Cutover', n: '6', meta: 'Mar 31 – Apr 11', chipc: 'chip ok', chipg: '✓', chipw: 'On track', open: true, exp: 'true', tw: '▾', tl: 'Collapse Cutover',
+          cols: [
+            [k('Feature flag rollout', 'POL-230', 'LK'), k('Rollback runbook', 'POL-233', 'WL')],
+            [k('Load test, 2× peak', 'POL-227', 'JB')],
+            [],
+            [k('Monitoring dashboards', 'POL-190', 'SM')]
+          ] },
+        { name: 'Assess', n: '12', meta: 'all done · collapsed by you', chipc: 'chip ok', chipg: '✓', chipw: 'Done', open: false, exp: 'false', tw: '▸', tl: 'Expand Assess', cols: [] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

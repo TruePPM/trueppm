@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unscheduled strip, dark</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div style="width: 1440px; height: 1000px">
+
+
+<div class="scr dk" style="width: 1440px; height: 1000px">
+  <div class="app">
+    <div class="stripe" style="margin: 8px; border-radius: 10px">Pass 1 · Global rail</div>
+    <main class="main">
+      <div class="top"><div class="crumbs"><span>Work</span><span class="sep">/</span><span>Meridian Tower</span><span class="sep">/</span><b>Plan</b></div><span class="sp"></span><span class="slot" style="background: var(--surface-2)">✓ Synced · 09:40</span></div>
+      <div class="stripe" style="height: 95px; flex: none; border-radius: 0; border-width: 0 0 1px 0">Pass 2 · Context header 95</div>
+      <div class="toolbar"><div class="seg" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div><button class="btn ghost" type="button">Filter</button><span class="sp"></span><button class="btn ghost" type="button">Key ▾</button></div>
+      <div class="stripe" style="flex: 1; border-radius: 0; border-width: 0">Pass 3 · Outline + canvas (dated rows)</div>
+
+      <section aria-labelledby="tray-h" style="flex: none; height: 330px; border-top: 1px solid var(--hairline-strong); display: flex; flex-direction: column; background: var(--surface-1); position: relative">
+        <div class="row" style="min-height: 48px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--hairline)">
+          <span class="t15" id="tray-h">◇ Can be placed · 3</span>
+          <span class="t12 tx2">These are linked to dated work, so the engine has computed a start. Accept it to commit it as the plan.</span>
+          <span class="sp"></span>
+          <span class="m-asof">engine run r-9120 · 09:38</span>
+        </div>
+        <div class="lrow lhead" style="grid-template-columns: 44px 80px minmax(0, 1fr) 220px 160px 150px"><span></span><span>WBS</span><span>Task</span><span>Driven by</span><span>Engine start → finish</span><span></span></div>
+        
+          <div class="lrow" style="grid-template-columns: 44px 80px minmax(0, 1fr) 220px 160px 150px">
+            <label style="width: 44px; height: 44px; display: grid; place-items: center"><input type="checkbox" checked aria-label="Select Elevator commissioning"></label>
+            <span class="mono tx3">2.5</span><span class="trunc">Elevator commissioning</span><span class="t12 tx2 trunc">FS after 2.2 Elevator vendor install</span><span class="mono">Apr 28 → May 9</span>
+            <button class="btn" type="button" style="min-height: 36px">Accept</button>
+          </div>
+        
+          <div class="lrow" style="grid-template-columns: 44px 80px minmax(0, 1fr) 220px 160px 150px">
+            <label style="width: 44px; height: 44px; display: grid; place-items: center"><input type="checkbox" checked aria-label="Select Fire alarm tie-in"></label>
+            <span class="mono tx3">2.6</span><span class="trunc">Fire alarm tie-in</span><span class="t12 tx2 trunc">FS after 2.3 Fire inspection booking</span><span class="mono">Apr 3 → Apr 10</span>
+            <button class="btn" type="button" style="min-height: 36px">Accept</button>
+          </div>
+        
+          <div class="lrow" style="grid-template-columns: 44px 80px minmax(0, 1fr) 220px 160px 150px">
+            <label style="width: 44px; height: 44px; display: grid; place-items: center"><input type="checkbox" checked aria-label="Select Tenant handover pack"></label>
+            <span class="mono tx3">3.2</span><span class="trunc">Tenant handover pack</span><span class="t12 tx2 trunc">FS after 3.1 Snag list (+1)</span><span class="mono">May 12 → May 16</span>
+            <button class="btn" type="button" style="min-height: 36px">Accept</button>
+          </div>
+        
+        <div class="row" style="min-height: 56px; padding: 0 20px; margin-top: auto; border-top: 1px solid var(--hairline); background: var(--surface-0)">
+          <span class="t13"><b>3 selected</b></span>
+          <button class="btn pri" type="button">Accept 3 engine dates</button>
+          <span class="t12 tx2">Each task gets the start shown above. Undo is available for 10 s, and the change is recorded in the session trail.</span>
+        </div>
+        <span class="ann pin" style="top: 12px; right: 210px">2</span>
+      </section>
+
+      <div class="ustrip" role="region" aria-label="Unscheduled work, 23 tasks">
+        <div class="ucell" style="background: var(--surface-2)">
+          <span class="m5">◇ Can be placed</span><span class="cnt inv">3</span><span class="t12 tx2 trunc">linked, needs an anchor date</span><span class="sp"></span>
+          <button class="btn" type="button" aria-expanded="true" style="min-height: 36px">Review dates ▴</button>
+        </div>
+        <div class="ucell">
+          <span class="m5">○ Not linked</span><span class="cnt">20</span><span class="t12 tx2 trunc">no dependencies · carry no load yet</span><span class="sp"></span>
+          <button class="btn" type="button" aria-expanded="false" style="min-height: 36px">Link or date ▾</button>
+        </div>
+      </div>
+      <div class="row t12 tx3" style="min-height: 28px; padding: 0 20px">+ 36 Backlog items aren't counted. They are unscheduled by design. <a href="#" style="margin-left: 4px">Open Backlog</a></div>
+      <span class="ann pin" style="bottom: 46px; left: 6px">1</span>
+      <span class="ann pin" style="bottom: 6px; left: 6px">3</span>
+    </main>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

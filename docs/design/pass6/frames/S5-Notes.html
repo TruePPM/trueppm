@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Section 5 notes</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 720px; height: 2800px; background: var(--surface-1)">
+  <div class="notes">
+    <div class="col g4"><span class="t12 tx3">Section 5 · Unscheduled work · #2986</span><h2>Notes</h2></div>
+
+    <h3>Ground truth</h3>
+    <p class="t13 tx2">#2986 measured 44 unscheduled rows: 95% had no edges at all, and 82% were Backlog, which CPM excludes. For a row with no predecessor, the computed date is just the project start, so “bulk accept computed dates” is only safe for rows with a predecessor. The split below follows that line exactly.</p>
+
+    <h3>What exists today (main, Dec 6)</h3>
+    <p class="t13 tx2"><span class="mono">schedule/UnscheduledGutter.tsx</span> is a tray below the Gantt (#213, #318), mounted for both shells on desktop (<span class="mono">ScheduleView.tsx:7953</span>). It has To do above Backlog (design decision 133, <span class="mono">docs/design/decisions/133-…</span>) plus read-only “Targeted for {sprint}” groups. Its header reads “Unscheduled ({total})”, and the count is a button that walks the outline. <b>Sprint-targeted rows keep their read-only group</b> under the strip, as today. They're dated by their sprint and counted in neither diagnosis (Q5.2). Its rows come from <span class="mono">useUnscheduledTasks</span>, and the headline count walks rows through <span class="mono">buildMode/undatedNav.ts</span> (<span class="mono">countNeedsDates</span>, <kbd>F7</kbd>). <b>This design supersedes decision 133.</b> To do splits into Can be placed and Not linked, and Backlog leaves the tray as one quiet line. Mark decision 133 superseded in the same MR. Keep the tray's position, drag-to-schedule (<span class="mono">UnscheduledTaskRow</span>, <span class="mono">UnscheduledDragPreview</span>) and <kbd>F7</kbd>.</p>
+
+    <h3>The two diagnoses</h3>
+    <table class="spec">
+      <tr><th style="width: 130px">Bucket</th><th>Rule (server)</th><th style="width: 160px">Next action</th></tr>
+      <tr><td><b>◇ Can be placed</b></td><td>Unscheduled, not Backlog, with <b>≥ 1 predecessor</b> whose dates resolve. The engine's early start is a real answer.</td><td>Accept (row) · Accept N engine dates (bulk)</td></tr>
+      <tr><td><b>○ Not linked</b></td><td>Unscheduled, not Backlog, with <b>no predecessor</b>. Successor-only rows land here and are labeled as such. These rows carry no capacity load until placed, and the tray says so.</td><td>Link… · Set date · Assign to sprint… (row). Link N after… · Set start for N… · Assign N to sprint… (selection)</td></tr>
+      <tr><td class="tx2">Backlog</td><td class="tx2">Not counted in either bucket. One quiet line under the strip.</td><td class="tx2">Open Backlog</td></tr>
+    </table>
+
+    <h3>Pins</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">The strip is a 48px footer docked under the Schedule body. It's content, not chrome, so it never takes row 3. Each half has a glyph, a word, a count, a one-phrase diagnosis and its own verb. Opening one half raises a 330px tray above the strip, and only one tray is open at a time.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">Every engine date carries the run id and time it came from. Accepting a date writes <span class="mono">planned_start</span> as a user commitment and is recorded in the session trail. It uses the section 6 Undo pattern, with no confirm dialog.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">The Backlog line keeps the old total honest: nothing disappears, it's just not called a scheduling problem.</span></div>
+    <div class="nl"><span class="ann">1</span><span class="t13">5B: the Not linked tray says why in one sentence. Its bulk actions are <b>Link all after…</b>, a predecessor picker that previews the result from the engine, and <b>Set one start for all…</b>. There's deliberately no bulk accept, and the bar explains why.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">The link preview's “Result” line comes from an engine dry run. If the dry run fails, Add stays enabled and the line reads “Result can't be previewed”, so it never guesses.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">With zero in both buckets, the strip isn't rendered at all. With one bucket empty, the other takes the full width. A cycle makes bucket A not computable, and it says so inline with a way to the cycle.</span></div>
+    <p class="t13 tx2">The <kbd>F7</kbd> / <kbd>⇧F7</kbd> walk (<span class="mono">undatedNav.ts</span>) keeps working. It walks bucket A first, then B, and the status line names the bucket.</p>
+
+    <h3>Added Dec 6 · simulated panel</h3>
+    <div class="nl"><span class="ann">a</span><span class="t13"><b>Selection, not “all”.</b> Bulk actions act on the checked rows, never implicitly on every row. Each one is a single change set with one Undo and one engine recompute.</span></div>
+    <div class="nl"><span class="ann">b</span><span class="t13"><b>Load honesty.</b> The Not linked tray states “not counted in anyone's load until placed”, with how many rows have people assigned. The link preview names anyone the placement pushes over 100%.</span></div>
+    <div class="nl"><span class="ann">c</span><span class="t13"><b>Assign to sprint…</b> is the Product Owner's route out of Not linked. Assigning into an <b>active</b> sprint goes through the existing scope-change gate (<span class="mono">record_sprint_scope_change</span>), so it is never silent.</span></div>
+    <div class="nl"><span class="ann">d</span><span class="t13"><b>API and MCP:</b> <span class="mono">unscheduled</span> carries a <span class="mono">_provenance</span> envelope (engine version, run id, computed at). Bulk accept is <span class="mono">POST …/unscheduled/accept/</span> taking <span class="mono">engine_run_id</span>, and returns <b>409</b> if the run is stale. The link preview is a dry-run endpoint. An MCP read tool returns the three buckets. The UI has no privileged path.</span></div>
+
+    <h3>Acceptance criteria</h3>
+    <table class="spec">
+      <tr><td class="mono" style="width: 60px">AC5.1</td><td>The API returns <span class="mono">unscheduled: {placeable, unlinked, backlog}</span>. The UI renders those counts and doesn't recompute them.</td></tr>
+      <tr><td class="mono">AC5.2</td><td>With every count 0, no strip element is in the DOM.</td></tr>
+      <tr><td class="mono">AC5.3</td><td>Bulk accept only appears on the Can be placed tray. Not linked offers Link all after… and Set one start for all…, and never an engine-date accept.</td></tr>
+      <tr><td class="mono">AC5.4</td><td>Accepting N dates is one undoable act: one Undo restores all N rows' <span class="mono">planned_start</span> to null.</td></tr>
+      <tr><td class="mono">AC5.5</td><td>Each engine date shown carries the run id and time. A stale run (older than the last edit) shows “recomputing…” and disables Accept until the new run lands.</td></tr>
+      <tr><td class="mono">AC5.7</td><td>Bulk accept with a stale <span class="mono">engine_run_id</span> returns 409 and changes nothing. The MCP tool returns the buckets with provenance.</td></tr>
+      <tr><td class="mono">AC5.8</td><td>Assign to sprint into an active sprint creates a <span class="mono">SprintScopeChange</span> injection row, pending acceptance.</td></tr>
+      <tr><td class="mono">AC5.6</td><td>Both halves have glyph, word and count in their accessible name (“Can be placed, 3 tasks”). The trays are labeled regions.</td></tr>
+    </table>
+
+    <h3>Open questions</h3>
+    <div class="q"><span class="id">Q5.1</span><span class="t13"><span class="chip ok"><b>✓</b>Decided Dec 6: not counted</span> <b>Count Backlog at all?</b> Recommended: no, as drawn. It's 82% of the measured set, and it isn't a scheduling defect. This changes <span class="mono">useUnscheduledTasks</span>' predicate, so it needs a ruling.</span></div>
+    <div class="q"><span class="id">Q5.2</span><span class="t13"><b>Default: sprint-targeted rows stay in today's read-only “Targeted for {sprint}” groups</b>, below the strip and counted in neither diagnosis. Offering the sprint's start as a placeable date is a follow-up, not 0.5 scope.</span></div>
+    <div class="q"><span class="id">Q5.3</span><span class="t13"><b>Should “Set one start for all”</b> warn when the date is in the past? Recommended: yes, inline in the date picker, not as a modal.</span></div>
+    <div class="q"><span class="id">Q5.4</span><span class="t13"><span class="chip ok"><b>✓</b>Resolved</span> #2985 (stale engine values on Backlog rows) is closed, so the dependency is met.</span></div>
+  </div>
+</div>
+</body>
+</html>

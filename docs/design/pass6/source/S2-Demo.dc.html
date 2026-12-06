@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Demo marker, no banner</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/701f47e7964ca9050c9da56d1b8a8e84">
+<link rel="stylesheet" href="/_blob/d63d405ca7e5c03a77d2aeaa2205107f">
+<link rel="stylesheet" href="/_blob/2cec7e13b68ae399aad7c4756feca3c1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 1440px; height: 1320px; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px">
+  <div class="row"><span class="t15">Decided Dec 6: no banner. Row 3 is always the view's toolbar. The demo is disclosed by a top-bar marker and by a toast on any write attempt.</span><span class="chip ok"><b>✓</b>Q2.2</span></div>
+  <sc-for list="{{strips}}" as="s" hint-placeholder-count="3">
+    <div class="col" style="gap: 6px">
+      <div class="row"><span class="t12 b">{{s.label}}</span><span class="t12 tx3">{{s.sub}}</span></div>
+      <div class="main" style="margin: 0; width: {{s.w}}; height: {{s.h}}; flex: none; overflow: visible">
+        <div class="top" style="position: relative">
+          <div class="crumbs"><span>Work</span><span class="sep">/</span><span>Meridian Tower</span><span class="sep">/</span><b>Plan</b></div>
+          <span class="sp"></span>
+          <button class="slot" type="button" aria-expanded="{{s.open}}" aria-controls="demo-explain" style="border: 1px dashed var(--hairline-strong); background: transparent; min-height: 32px; cursor: pointer">◌ Read-only demo</button>
+          <a class="t12" href="#" style="white-space: nowrap">Try it</a>
+          <span class="slot" style="background: var(--surface-2)">✓ Synced · 09:40</span>
+          <sc-if value="{{s.pop}}" hint-placeholder-val="{{ false }}">
+            <div id="demo-explain" class="menu" role="dialog" aria-label="About this demo" style="top: 44px; right: 100px; width: 380px; padding: 16px; gap: 10px">
+              <span class="t15">This is a read-only demo</span>
+              <div class="nl" style="grid-template-columns: 18px minmax(0, 1fr)"><span class="tx2">◌</span><span class="t13">You can open, filter and explore everything. Changes are refused by the server, not just hidden.</span></div>
+              <div class="nl" style="grid-template-columns: 18px minmax(0, 1fr)"><span class="tx2">↻</span><span class="t13">Resets daily at 03:00 UTC. <span class="t12 tx3">(from the server's reset schedule; the line is omitted when there is none)</span></span></div>
+              <div class="nl" style="grid-template-columns: 18px minmax(0, 1fr)"><span class="tx2">⌂</span><span class="t13">TruePPM is self-hosted. Your own install keeps your data on your servers, and the MCP server ships with it.</span></div>
+              <div class="nl" style="grid-template-columns: 18px minmax(0, 1fr)"><span class="tx2">◇</span><span class="t13">Community edition · <a href="#">What's included</a> · <a href="#">Admin screens</a></span></div>
+              <a class="btn pri blk" href="#">Try it · one-command install</a>
+              <span class="t12 tx3">Opens the getting-started quickstart. Apache 2.0, no sign-up.</span>
+            </div>
+          </sc-if>
+        </div>
+        <div class="ctx">
+          <div class="ctx-h"><span class="t20">Meridian Tower</span><span class="chip ok"><b>✓</b>On track</span><span class="t12 tx2">Finish P80 <b class="num">Dec 28</b> · target Jan 1</span></div>
+          <div class="tabs" role="tablist" aria-label="Project views"><a class="tab" href="#">Overview</a><a class="tab on" href="#" aria-current="page">Plan</a><a class="tab" href="#">Deliver</a><a class="tab" href="#">Risks</a><a class="tab" href="#">More ▾</a></div>
+        </div>
+        <div class="toolbar" style="position: relative">
+          <div class="seg" role="radiogroup" aria-label="Plan layout"><button type="button" class="on" aria-checked="true">Gantt</button><button type="button">Grid</button><button type="button">Calendar</button></div>
+          <button class="btn ghost" type="button">Filter</button>
+          <span class="sp"></span>
+          <span class="t12 tx2">Today</span>
+          <sc-if value="{{s.toast}}" hint-placeholder-val="{{ false }}">
+            <div class="toast" role="status" style="top: 52px; left: 120px; align-items: center"><span>Read-only demo — that change wasn't saved. <a href="#">Try it</a> to edit your own copy.</span></div>
+          </sc-if>
+        </div>
+        <div class="stripe" style="flex: 1; border-radius: 0; border-width: 0">Pass 3 · Gantt body · first data row starts here</div>
+      </div>
+    </div>
+  </sc-for>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: auto">
+    <div class="state-card" style="padding: 10px"><span class="state-tag">Keyboard and screen reader</span><span class="t12">The marker is a button named “Read-only demo, about this demo”. The explainer is a dialog: Esc closes it and returns focus to the marker. A write toast is announced politely.</span></div>
+    <div class="state-card" style="padding: 10px"><span class="state-tag">Other banners</span><span class="t12">Row 3 is free, so Pass 5 offers (seed, lens change) show as usual. The marker never competes for row 3.</span></div>
+    <div class="state-card" style="padding: 10px"><span class="state-tag">Loading · error</span><span class="t12">Static copy, so there's no fetch and no skeleton. If <b>Try it</b>'s target is unset in config, the explainer omits the button and keeps the three facts.</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1320}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt',
+      strips: [
+        { label: '2A-1 · 1440 · at rest', sub: 'The marker sits left of Synced. The toolbar keeps row 3, Filter included.', w: '1376px', h: '236px', open: 'false', pop: false, toast: false },
+        { label: '2A-2 · 1440 · marker opened', sub: 'One click explains the demo and offers the one-command trial.', w: '1376px', h: '420px', open: 'true', pop: true, toast: false },
+        { label: '2A-3 · 1280 · a write attempted', sub: 'The toast appears at the control. The server refuses the write with demo_read_only.', w: '1032px', h: '300px', open: 'false', pop: false, toast: true }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

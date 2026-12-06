@@ -1,0 +1,549 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-06T15:00:00Z"
+ },
+ "title": "TruePPM Redesign — Pass 6",
+ "launch": {
+  "view": "canvas",
+  "page": "overview"
+ },
+ "pages": [
+  {
+   "id": "overview",
+   "name": "0 · Overview"
+  },
+  {
+   "id": "s1",
+   "name": "1 · Board at rest #4501"
+  },
+  {
+   "id": "s2",
+   "name": "2 · Demo marker #4502"
+  },
+  {
+   "id": "s3",
+   "name": "3 · Delivery mode #3300"
+  },
+  {
+   "id": "s4",
+   "name": "4 · One filter vocabulary #2443"
+  },
+  {
+   "id": "s5",
+   "name": "5 · Unscheduled work #2986"
+  },
+  {
+   "id": "s6",
+   "name": "6 · Save + delete #3261 #1779"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1800,
+   "title": "Pass 6 · Index",
+   "page": "overview"
+  },
+  "S1-Board.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "1A · #4501 Board at rest, 1440×900, 4 columns (light)",
+   "page": "s1"
+  },
+  "S1-Six.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "1B · #4501 6 columns at 1280, the one menu open (light)",
+   "page": "s1"
+  },
+  "S1-Sprint.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "1C · #4501 Sprint header, folded alert, states (light)",
+   "page": "s1"
+  },
+  "S1-Phone.dc.html": {
+   "x": 4400,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "1D · #4501 Phone 390 (light)",
+   "page": "s1"
+  },
+  "S1-Notes.dc.html": {
+   "x": 5780,
+   "y": 0,
+   "w": 720,
+   "h": 3400,
+   "title": "1 · Notes, acceptance, questions",
+   "page": "s1"
+  },
+  "S1-Board-dark.dc.html": {
+   "x": 0,
+   "y": 1460,
+   "w": 1440,
+   "h": 900,
+   "title": "1A · dark",
+   "page": "s1"
+  },
+  "S1-Six-dark.dc.html": {
+   "x": 1520,
+   "y": 1460,
+   "w": 1280,
+   "h": 900,
+   "title": "1B · dark",
+   "page": "s1"
+  },
+  "S1-Sprint-dark.dc.html": {
+   "x": 2880,
+   "y": 1460,
+   "w": 1440,
+   "h": 1000,
+   "title": "1C · dark",
+   "page": "s1"
+  },
+  "S1-Phone-dark.dc.html": {
+   "x": 4400,
+   "y": 1460,
+   "w": 1300,
+   "h": 960,
+   "title": "1D · dark",
+   "page": "s1"
+  },
+  "S2-Demo.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1320,
+   "title": "2A · #4502 Demo marker, no banner: at rest, explainer, write toast (light)",
+   "page": "s2"
+  },
+  "S2-Phone.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 860,
+   "h": 960,
+   "title": "2B · #4502 Phone 390: marker chip, explainer sheet (light)",
+   "page": "s2"
+  },
+  "S2-Notes.dc.html": {
+   "x": 2460,
+   "y": 0,
+   "w": 720,
+   "h": 2300,
+   "title": "2 · Notes, acceptance, questions",
+   "page": "s2"
+  },
+  "S2-Demo-dark.dc.html": {
+   "x": 0,
+   "y": 1780,
+   "w": 1440,
+   "h": 1320,
+   "title": "2A · dark",
+   "page": "s2"
+  },
+  "S2-Phone-dark.dc.html": {
+   "x": 1520,
+   "y": 1780,
+   "w": 860,
+   "h": 960,
+   "title": "2B · dark",
+   "page": "s2"
+  },
+  "S3-Outline.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "3A · #3300 Schedule outline + canvas (light)",
+   "page": "s3"
+  },
+  "S3-Drawer.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "3B · #3300 Task drawer + classify popover (light)",
+   "page": "s3"
+  },
+  "S3-Phone.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 860,
+   "h": 960,
+   "title": "3C · #3300 Phone 390 (light)",
+   "page": "s3"
+  },
+  "S3-Notes.dc.html": {
+   "x": 3980,
+   "y": 0,
+   "w": 720,
+   "h": 3500,
+   "title": "3 · Notes, acceptance, questions",
+   "page": "s3"
+  },
+  "S3-Outline-dark.dc.html": {
+   "x": 0,
+   "y": 1460,
+   "w": 1440,
+   "h": 1000,
+   "title": "3A · dark",
+   "page": "s3"
+  },
+  "S3-Drawer-dark.dc.html": {
+   "x": 1520,
+   "y": 1460,
+   "w": 1440,
+   "h": 1000,
+   "title": "3B · dark",
+   "page": "s3"
+  },
+  "S3-Phone-dark.dc.html": {
+   "x": 3040,
+   "y": 1460,
+   "w": 860,
+   "h": 960,
+   "title": "3C · dark",
+   "page": "s3"
+  },
+  "S4-Schedule.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "4A · #2443 Shared filter on Schedule, carried from Grid (light)",
+   "page": "s4"
+  },
+  "S4-Switch.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1220,
+   "title": "4B · #2443 Same chips on Grid, Board, Schedule + popover + states (light)",
+   "page": "s4"
+  },
+  "S4-Phone.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 860,
+   "h": 960,
+   "title": "4C · #2443 Phone 390 (light)",
+   "page": "s4"
+  },
+  "S4-Notes.dc.html": {
+   "x": 3980,
+   "y": 0,
+   "w": 720,
+   "h": 3100,
+   "title": "4 · Notes, acceptance, questions",
+   "page": "s4"
+  },
+  "S4-Schedule-dark.dc.html": {
+   "x": 0,
+   "y": 1680,
+   "w": 1440,
+   "h": 1000,
+   "title": "4A · dark",
+   "page": "s4"
+  },
+  "S4-Switch-dark.dc.html": {
+   "x": 1520,
+   "y": 1680,
+   "w": 1440,
+   "h": 1220,
+   "title": "4B · dark",
+   "page": "s4"
+  },
+  "S4-Phone-dark.dc.html": {
+   "x": 3040,
+   "y": 1680,
+   "w": 860,
+   "h": 960,
+   "title": "4C · dark",
+   "page": "s4"
+  },
+  "S5-Strip.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "5A · #2986 Two diagnoses in the Unscheduled strip (light)",
+   "page": "s5"
+  },
+  "S5-Bulk.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "5B · #2986 Bulk actions, zero state, states (light)",
+   "page": "s5"
+  },
+  "S5-Phone.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 860,
+   "h": 960,
+   "title": "5C · #2986 Phone 390 (light)",
+   "page": "s5"
+  },
+  "S5-Notes.dc.html": {
+   "x": 3980,
+   "y": 0,
+   "w": 720,
+   "h": 2800,
+   "title": "5 · Notes, acceptance, questions",
+   "page": "s5"
+  },
+  "S5-Strip-dark.dc.html": {
+   "x": 0,
+   "y": 1460,
+   "w": 1440,
+   "h": 1000,
+   "title": "5A · dark",
+   "page": "s5"
+  },
+  "S5-Bulk-dark.dc.html": {
+   "x": 1520,
+   "y": 1460,
+   "w": 1440,
+   "h": 1000,
+   "title": "5B · dark",
+   "page": "s5"
+  },
+  "S5-Phone-dark.dc.html": {
+   "x": 3040,
+   "y": 1460,
+   "w": 860,
+   "h": 960,
+   "title": "5C · dark",
+   "page": "s5"
+  },
+  "S6-Model.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "6A · #3261 One write model: outline + drawer (light)",
+   "page": "s6"
+  },
+  "S6-Surfaces.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "6B · #1779 One delete-and-undo on Board, Grid, Schedule (light)",
+   "page": "s6"
+  },
+  "S6-Options.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1100,
+   "title": "6C · Options considered and rejected",
+   "page": "s6"
+  },
+  "S6-Phone.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 860,
+   "h": 960,
+   "title": "6D · Phone 390 (light)",
+   "page": "s6"
+  },
+  "S6-Notes.dc.html": {
+   "x": 5500,
+   "y": 0,
+   "w": 720,
+   "h": 4000,
+   "title": "6 · Notes, acceptance, questions",
+   "page": "s6"
+  },
+  "S6-Model-dark.dc.html": {
+   "x": 0,
+   "y": 1560,
+   "w": 1440,
+   "h": 1000,
+   "title": "6A · dark",
+   "page": "s6"
+  },
+  "S6-Surfaces-dark.dc.html": {
+   "x": 1520,
+   "y": 1560,
+   "w": 1440,
+   "h": 1000,
+   "title": "6B · dark",
+   "page": "s6"
+  },
+  "S6-Phone-dark.dc.html": {
+   "x": 4560,
+   "y": 1560,
+   "w": 860,
+   "h": 960,
+   "title": "6D · dark",
+   "page": "s6"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "S1-Board.dc.html",
+  "S1-Six.dc.html",
+  "S1-Sprint.dc.html",
+  "S1-Phone.dc.html",
+  "S1-Notes.dc.html",
+  "S1-Board-dark.dc.html",
+  "S1-Six-dark.dc.html",
+  "S1-Sprint-dark.dc.html",
+  "S1-Phone-dark.dc.html",
+  "S2-Demo.dc.html",
+  "S2-Phone.dc.html",
+  "S2-Notes.dc.html",
+  "S2-Demo-dark.dc.html",
+  "S2-Phone-dark.dc.html",
+  "S3-Outline.dc.html",
+  "S3-Drawer.dc.html",
+  "S3-Phone.dc.html",
+  "S3-Notes.dc.html",
+  "S3-Outline-dark.dc.html",
+  "S3-Drawer-dark.dc.html",
+  "S3-Phone-dark.dc.html",
+  "S4-Schedule.dc.html",
+  "S4-Switch.dc.html",
+  "S4-Phone.dc.html",
+  "S4-Notes.dc.html",
+  "S4-Schedule-dark.dc.html",
+  "S4-Switch-dark.dc.html",
+  "S4-Phone-dark.dc.html",
+  "S5-Strip.dc.html",
+  "S5-Bulk.dc.html",
+  "S5-Phone.dc.html",
+  "S5-Notes.dc.html",
+  "S5-Strip-dark.dc.html",
+  "S5-Bulk-dark.dc.html",
+  "S5-Phone-dark.dc.html",
+  "S6-Model.dc.html",
+  "S6-Surfaces.dc.html",
+  "S6-Options.dc.html",
+  "S6-Phone.dc.html",
+  "S6-Notes.dc.html",
+  "S6-Model-dark.dc.html",
+  "S6-Surfaces-dark.dc.html",
+  "S6-Phone-dark.dc.html"
+ ],
+ "notes": {
+  "t0": {
+   "x": 0,
+   "y": -300,
+   "text": "Pass 6 · remaining 0.5 gaps",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "overview"
+  },
+  "t1": {
+   "x": 0,
+   "y": -300,
+   "text": "1 · Board at rest (#4501)",
+   "kind": "title1",
+   "maxW": 6500,
+   "page": "s1"
+  },
+  "t1d": {
+   "x": 0,
+   "y": 1230,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 5700,
+   "page": "s1"
+  },
+  "t2": {
+   "x": 0,
+   "y": -300,
+   "text": "2 · Read-only demo marker (#4502)",
+   "kind": "title1",
+   "maxW": 3180,
+   "page": "s2"
+  },
+  "t2d": {
+   "x": 0,
+   "y": 1550,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 2380,
+   "page": "s2"
+  },
+  "t3": {
+   "x": 0,
+   "y": -300,
+   "text": "3 · Delivery mode is readable (#3300)",
+   "kind": "title1",
+   "maxW": 4700,
+   "page": "s3"
+  },
+  "t3d": {
+   "x": 0,
+   "y": 1230,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 3900,
+   "page": "s3"
+  },
+  "t4": {
+   "x": 0,
+   "y": -300,
+   "text": "4 · One filter vocabulary (#2443)",
+   "kind": "title1",
+   "maxW": 4700,
+   "page": "s4"
+  },
+  "t4d": {
+   "x": 0,
+   "y": 1450,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 3900,
+   "page": "s4"
+  },
+  "t5": {
+   "x": 0,
+   "y": -300,
+   "text": "5 · Unscheduled work, two diagnoses (#2986)",
+   "kind": "title1",
+   "maxW": 4700,
+   "page": "s5"
+  },
+  "t5d": {
+   "x": 0,
+   "y": 1230,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 3900,
+   "page": "s5"
+  },
+  "t6": {
+   "x": 0,
+   "y": -300,
+   "text": "6 · One save and delete model (#3261, #1779)",
+   "kind": "title1",
+   "maxW": 6220,
+   "page": "s6"
+  },
+  "t6d": {
+   "x": 0,
+   "y": 1330,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 5420,
+   "page": "s6"
+  }
+ },
+ "designSystems": []
+}

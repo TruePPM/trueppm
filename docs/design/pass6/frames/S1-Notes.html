@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Section 1 notes</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 720px; height: 3400px; background: var(--surface-1)">
+  <div class="notes">
+    <div class="col g4"><span class="t12 tx3">Section 1 · Board at rest · #4501</span><h2>Notes</h2></div>
+
+    <h3>Already settled, not redrawn</h3>
+    <p class="t13 tx2">Pass 2 settled the chrome rows and the Board's phone body. Pass 5 settled the Board / Sprints / Backlog toggle in row 3. The Board's filter control already exists (#1091, <span class="mono">BoardFilterControl.tsx</span>), and section 4 defines its shared form. This section adds what Pass 4's cross-check listed as still open: the empty backlog pane, the toolbar, the sprint header and its alert, and the 6-column case.</p>
+
+    <h3>Where it lands in code (main, Dec 6)</h3>
+    <p class="t13 tx2">The target is the <b>shell_v2 Board</b> shipped by #4797, <span class="mono">board/v2/Board2Page.tsx</span>, which <span class="mono">BoardRoute.tsx</span> swaps in under the flag. v1 <span class="mono">BoardView.tsx</span> isn't changed.</p>
+    <table class="spec">
+      <tr><th style="width: 150px">Item</th><th>Today in v2 (main, Dec 6)</th><th style="width: 210px">Pass 6 change</th></tr>
+      <tr><td>Toolbar</td><td>Sprint switcher · Search (<span class="mono">?q=</span>) · Filter (Critical / Blocked only, local state) · Lanes toggle · Backlog pane · ⋯ (Card fields, WIP limits, Collapse Done, Swimlane by person, Export PDF) · Add card (B2P:518-611)</td><td>Sprint line · Filter (the shared control from #2443, which absorbs Search) · <b>Group ▾</b> (Phase / Person / None, which replaces Lanes and Swimlane by person) · <b>Density ▾</b> (new) · ⋯ · Backlog <span class="cnt">n</span> · <b>+</b> Add card (icon button, kept)</td></tr>
+      <tr><td>Backlog pane</td><td>Inline 248px aside, <b>open by default even when empty</b> (B2P:281). The count is in the pane heading, not on the toggle.</td><td>Closed by default when empty. The count badge moves to the toggle. The open state is remembered per user. This settles #4797's open question in #4501's favor.</td></tr>
+      <tr><td>Sprint</td><td><span class="mono">BoardSprintSwitcher</span> sits in the toolbar. <span class="mono">BoardScopeInjectionBanner</span> and <span class="mono">BoardSprintHeader</span> from v1 <span class="mono">BoardChrome.tsx</span> are <b>not rendered in v2</b>, so mid-sprint additions are invisible on the v2 Board today.</td><td>The switcher becomes the sprint line (name, points bar, days left). The “+N added after start” chip restores the injection signal. The sprint card opens once per user per sprint.</td></tr>
+      <tr><td>Columns</td><td><span class="mono">repeat(N, minmax(0,1fr))</span>, squeezing without a floor (B2P:674). “N more done” after 2 (board2Model:17). Collapse Done is in ⋯.</td><td>A 152px floor. At 7+ statuses, Done auto-collapses using the existing Collapse Done (Q1.1).</td></tr>
+      <tr><td>My tasks · At risk</td><td>v1 only (<span class="mono">BoardView.tsx:1810</span>, <span class="mono">BoardViewDropdown.tsx:56</span>). Absent in v2.</td><td>They return as Filter presets (Mine, At risk), <kbd>M</kbd> for Mine.</td></tr>
+    </table>
+
+    <h3>Pins · 1A at 1440×900</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">Status columns split the board width equally, using <span class="mono">repeat(n, minmax(152px, 1fr))</span> with an 8px gap. With 4 columns at 1440, each is 280px wide. The headers carry a glyph, a word and a count, plus a WIP limit where one is set.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">Phases are lane rows of 44px: a twisty, the name, a count, dates and the phase's health chip. Collapsing a lane keeps its row and count. The collapsed state is stored per user per project. A phase with no tasks in the current filter isn't drawn, and the “No phase” lane only appears when it has cards.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">The Backlog toggle is the last item in the toolbar, with a count badge. With 0 items the pane stays collapsed and opening it is a no-op that says “Backlog is empty”. With 1 or more, the badge inverts, and the pane opens if the user left it open last time. It never opens by itself in Read mode. When open, it's a 300px right pane (1C), not a row.</span></div>
+    <div class="nl"><span class="ann">4</span><span class="t13">The toolbar has Filter, Group and Density, and everything else goes in ···: Sort, Card fields, WIP limits, Collapse all, Activity, Export and Settings. “My tasks” and “At risk” were toggles. They become Filter presets (owner = me, health = at risk), which keeps the #2443 vocabulary as the only filter vocabulary.</span></div>
+    <div class="nl"><span class="ann">5</span><span class="t13">The sprint header <b>is part of row 3</b>, not a band of its own: the name, a points bar, points done over current scope and days left. The “task added to the active sprint” alert folds into it as a chip, “+1 added after start”, which opens the sprint card on the scope change.</span></div>
+    <div class="nl"><span class="ann">6</span><span class="t13">The first card starts at 283px, which is 31% of 900. The chrome above it is 8 + 48 + 95 + 48, then a 34px column header and a 44px lane header.</span></div>
+
+    <h3>Pins · 1B, 1C</h3>
+    <div class="nl"><span class="ann">1</span><span class="t13">At 1280 with 6 columns, each is 152px. Card titles wrap to 2 lines, and the sprint line drops its points bar first, then “after start”.</span></div>
+    <div class="nl"><span class="ann">1</span><span class="t13">1C: the sprint card is a popover anchored to the Sprint 14 button. It overlays the board and doesn't push it down. It opens on its own once per user per sprint and never again after that. Its numbers are server values: Committed is the scope at sprint start, Done is the points of tasks in Done, and the card shows an “as of” time.</span></div>
+    <div class="nl"><span class="ann">2</span><span class="t13">An open backlog pane takes width, not height, so the 35% rule still holds with the pane open.</span></div>
+    <div class="nl"><span class="ann">3</span><span class="t13">Four row 3 variants. Past end date uses ◆ risk, not red, because an unclosed sprint is not blocked.</span></div>
+    <div class="nl"><span class="ann">4</span><span class="t13">States: a skeleton that paints from the status list, an empty board with columns visible, a no-match state with a count and a clear action, and an error that keeps the last view.</span></div>
+
+    <h3>Acceptance criteria</h3>
+    <table class="spec">
+      <tr><td class="mono" style="width: 60px">AC1.1</td><td>At 1440×900 on the PC demo board, every status column is visible with <span class="mono">scrollWidth ≤ clientWidth</span> on the board container, and the first card's top is ≤ 315px from the viewport top.</td></tr>
+      <tr><td class="mono">AC1.2</td><td>At 1280×800 with 6 statuses there is no horizontal scroll, and each column is ≥ 152px.</td></tr>
+      <tr><td class="mono">AC1.3</td><td>With 0 backlog items the pane is not rendered open on load. The toggle shows a badge with “0”, and its accessible name is “Backlog, 0 items”.</td></tr>
+      <tr><td class="mono">AC1.4</td><td>Row 3 contains, in order: the sprint line, Filter, Group, Density, ⋯, Backlog (with count), and + Add card. There's no separate Search, Lanes or Swimlane-by-person control. Search is the text field inside Filter, and person lanes are Group › Person.</td></tr>
+      <tr><td class="mono">AC1.5</td><td>No Board state renders more than 3 chrome rows above the column headers. The scope alert never renders as its own row.</td></tr>
+      <tr><td class="mono">AC1.6</td><td>The sprint card opens on its own only once per user per sprint, and the stored flag is server-side. Esc returns focus to the Sprint button.</td></tr>
+      <tr><td class="mono">AC1.7</td><td>A phase lane toggles with Enter or Space on its twisty, has <span class="mono">aria-expanded</span>, and its collapsed state survives a reload.</td></tr>
+      <tr><td class="mono">AC1.8</td><td>Every column header and card status has a glyph and a word. Red appears only on a Blocked card.</td></tr>
+    </table>
+
+    <h3>Open questions</h3>
+    <div class="q"><span class="id">Q1.1</span><span class="t13"><b>7 or more statuses. Default:</b> collapse Done into a 72px column that shows only its count and expands on click, so there's still no horizontal scroll. The alternative is horizontal scroll with sticky lane names. #4501 only promises ≤ 6.</span></div>
+    <div class="q"><span class="id">Q1.2</span><span class="t13"><b>Is the Board's group default Phase on every project?</b> Recommended: Phase on projects that have phases, otherwise None. Agile-only projects with no phases would otherwise show one lane called “No phase”.</span></div>
+    <div class="q"><span class="id">Q1.3</span><span class="t13"><b>Should points be the sprint-line metric for Kanban-mode work?</b> Recommended: the line shows whatever the sprint's own unit is (points, or count when nothing is estimated) and names it. It never mixes the two.</span></div>
+    <div class="q"><span class="id">Q1.4</span><span class="t13"><b>Moving My tasks and At risk into Filter</b> changes a muscle-memory toggle. Recommended: keep <kbd>M</kbd> as a shortcut that applies the preset, so the keyboard path survives.</span></div>
+    <div class="q"><span class="id">Q1.5</span><span class="t13"><b>Default: #4501 doesn't wait for #2443.</b> #4501 is release::committed and #2443 is release::stretch, so #4501 ships with v2's existing Filter in the Filter slot and adopts the shared control when #2443 lands. The slot and position don't change. v2 already decomposes the Board, so #1588 (0.6, v1) isn't a prerequisite.</span></div>
+  </div>
+</div>
+</body>
+</html>
