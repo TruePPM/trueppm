@@ -202,7 +202,7 @@ product currently says so.
   the same way, marked as an estimate ([#4936](https://gitlab.com/trueppm/trueppm/-/issues/4936)). <!-- known-issues-ack:closed -->
 - **Decided for 0.5** — [#3605](https://gitlab.com/trueppm/trueppm/-/issues/3605). <!-- known-issues-ack:closed -->
   Both fields stay, and an assignee-only task will count as a marked full-time estimate
-  (ADR-1550). A task whose assignee has no linked resource will still add no load;
+  (ADR-1552). A task whose assignee has no linked resource will still add no load;
   `GET /projects/{id}/utilization/` will count those tasks in
   `unlinked_assignee_task_count`.
 

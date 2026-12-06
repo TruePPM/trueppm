@@ -316,7 +316,7 @@ def apply_task_owners(
     "this person owns this row" — the ``@ana`` token, the import Owner column, the
     seeded-landing owner action (ADR-0774, #2718). It exists because the obvious
     implementation, ``Task.assignee``, carries no units: capacity reads count a
-    bare-assignee task only as a full-time estimate (ADR-1550), sprint capacity not at
+    bare-assignee task only as a full-time estimate (ADR-1552), sprint capacity not at
     all, and an assignee with no linked resource adds no load anywhere.
 
     **Upsert, never replace-set.** Applied through the ``(task, resource)`` unique

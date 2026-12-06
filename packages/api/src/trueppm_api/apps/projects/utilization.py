@@ -5,7 +5,7 @@ Computes per-resource daily load for the resource view (issue #22).
 Design decisions:
   - Load is TaskResource units first. A TaskResource row carries units
     (fractional allocation) and, through its resource, the calendar.
-  - A bare ``Task.assignee`` is a full-time estimate (#4936, ADR-1550). An open
+  - A bare ``Task.assignee`` is a full-time estimate (#4936, ADR-1552). An open
     task (``Task.committed`` minus COMPLETE) whose assignee holds no TaskResource
     row on it, active or not, loads the assignee's resource at
     ``DEFAULT_MAX_UNITS`` over the task's span. The bridge is ``Resource.user``,

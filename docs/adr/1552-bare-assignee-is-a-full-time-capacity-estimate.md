@@ -1,4 +1,4 @@
-# ADR-1550: A bare `Task.assignee` is a full-time capacity estimate on every capacity surface
+# ADR-1552: A bare `Task.assignee` is a full-time capacity estimate on every capacity surface
 
 ## Status
 
