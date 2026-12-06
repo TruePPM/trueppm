@@ -661,7 +661,9 @@ or out-of-range value (`None`, a string, a `datetime`, a bare int where a list o
 (`derive_value()` applies the same check when it schedules the project itself,
 i.e. when called without `result=`. From 0.5 it will also apply it when called
 with a `result=` that `schedule()` did not return for that very project object,
-whether or not the project has a milestone.)
+whether or not the project has a milestone. That check trusts the object
+`schedule()` returned, not its contents: a project changed after `schedule()` skips
+it, so re-run `schedule()` (or pass no `result`) after any change.)
 
 So any project `schedule()` accepts round-trips: `Project.from_json(p.to_json())`
 loads it back unchanged and schedules it identically. `to_dict()` and `to_json()`

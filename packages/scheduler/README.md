@@ -652,7 +652,9 @@ or out-of-range value (`None`, a string, a `datetime`, a bare int where a list o
 (`derive_value()` applies the same check when it schedules the project itself,
 i.e. when called without `result=`. From 0.5 it will also apply it when called
 with a `result=` that `schedule()` did not return for that very project object,
-whether or not the project has a milestone.)
+whether or not the project has a milestone. That check trusts the object
+`schedule()` returned, not its contents: a project changed after `schedule()` skips
+it, so re-run `schedule()` (or pass no `result`) after any change.)
 
 So any project `schedule()` accepts round-trips: `Project.from_json(p.to_json())`
 loads it back unchanged and schedules it identically. `to_dict()` and `to_json()`
@@ -1044,7 +1046,9 @@ release it is scheduled for:
   runs: about 475 MB peak RSS (about 785 MB with the matrix held, 2.1 GB unchunked),
   at the price of a slower run, about 6 s to about 9 s, because each sampled column is
   drawn three times. A milestone's or zero-duration task's per-run instant will be
-  held for those columns only, not for every task. The floor that remains is one
+  held for those columns only, not for every task, and for a non-working actual
+  start those columns hold `runs x (2k + 1)` float64 for `k` such tasks, so their
+  memory grows with runs, not with the chunk size. The floor that remains is one
   forward chunk (8M cells, about 130 MB of start and finish offsets) plus the
   project's own graph; the under-250 MB target and `MC_TASK_CAP` are tracked in
   [#4953](https://gitlab.com/trueppm/trueppm/-/issues/4953). From 0.5 the sprint

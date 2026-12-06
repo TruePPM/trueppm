@@ -1658,7 +1658,12 @@ def derive_value(
             ``duration``): unless ``result`` is what :func:`schedule` returned for
             this very ``project`` object, ``project`` is validated as
             :func:`schedule` validates it, whether or not the project has a
-            zero-duration task.
+            zero-duration task. The shortcut trusts the *object* :func:`schedule`
+            returned, not its contents: changing ``project`` after
+            :func:`schedule` (a non-finite ``percent_complete``, a replaced
+            ``tasks`` tuple, ``p.tasks[1].duration = 2``) voids it and can raise a
+            bare ``AttributeError`` or return a stale value. Re-run :func:`schedule`
+            (or pass no ``result``) after any change.
         SchedulerError: Propagated from :func:`schedule` for a degenerate project,
             or from the milestone replay when a supplied ``result`` no longer
             matches ``project``.
