@@ -102,6 +102,24 @@ describe('ApiTokensManager', () => {
     expect(screen.getByText('Read-only')).toBeInTheDocument();
   });
 
+  it('labels a webhooks:manage token "Webhooks only", not "Full" (#2414)', () => {
+    const hookToken: ApiToken = {
+      ...TOKEN,
+      id: 'tok-hooks',
+      name: 'CI webhook setup',
+      scopes: ['webhooks:manage'],
+    };
+    useApiTokens.mockReturnValue({
+      data: [hookToken],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderWithProvidersAndRouter(<ApiTokensManager scope={SCOPE} />);
+    expect(screen.getByText('Webhooks only')).toBeInTheDocument();
+    expect(screen.queryByText('Full')).not.toBeInTheDocument();
+  });
+
   it('renders no scope badge when a token has no scopes (backend without scopes yet)', () => {
     const legacyRow: ApiToken = { ...TOKEN, scopes: undefined };
     useApiTokens.mockReturnValue({

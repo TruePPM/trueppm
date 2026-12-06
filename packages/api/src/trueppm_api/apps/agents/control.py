@@ -77,8 +77,10 @@ def agent_tokens() -> QuerySet[ApiToken]:
     deleted or expired.
 
     The queryset form of :func:`~trueppm_api.apps.projects.agent_scope.is_controlled_agent`.
-    A personal ``webhooks:manage`` token is deliberately absent: ``AgentControlGuard``
-    does not bind it, so the page must not offer a Pause that would do nothing.
+    A ``webhooks:manage`` token — personal, or a project/program token bound to one
+    project or program (ADR-1536) — is deliberately absent: ``AgentControlGuard``
+    does not bind it, so the page must not offer a Pause that would do nothing. The
+    stop lever for one is revoking it, which also deactivates every webhook it set.
     """
     now = timezone.now()
     return (

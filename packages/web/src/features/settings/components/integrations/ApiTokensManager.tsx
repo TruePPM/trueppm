@@ -177,6 +177,13 @@ export function ApiTokensManager({ scope }: ApiTokensManagerProps) {
 function ScopeBadge({ scopes }: { scopes: ApiTokenScope[] | undefined }) {
   if (!scopes || scopes.length === 0) return null;
   const readOnly = isMcpRead(scopes);
+  // A `webhooks:manage` token (minted by API call, ADR-1536) manages this
+  // project's or program's outbound webhooks and nothing else; calling it "Full"
+  // would overstate it. A row that also carries a full scope resolves to full.
+  const webhooksOnly =
+    scopes.includes('webhooks:manage') &&
+    !scopes.some((s) => s === 'api:full' || s === 'legacy:full');
+  const label = readOnly ? 'Read-only' : webhooksOnly ? 'Webhooks only' : 'Full';
   return (
     <span
       className={[
@@ -186,7 +193,7 @@ function ScopeBadge({ scopes }: { scopes: ApiTokenScope[] | undefined }) {
           : 'bg-neutral-surface-sunken text-neutral-text-secondary',
       ].join(' ')}
     >
-      {readOnly ? 'Read-only' : 'Full'}
+      {label}
     </span>
   );
 }

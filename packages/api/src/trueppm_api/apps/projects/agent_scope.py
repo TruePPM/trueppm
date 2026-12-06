@@ -216,7 +216,10 @@ def is_controlled_agent(auth: object) -> TypeGuard[ApiToken]:
     closed on *any* non-full token for the MCP read-only guards: an owner-scoped
     ``webhooks:manage`` token is an "agent" there, but nothing here can bind it — it
     never reaches the MCP read surface — so listing it with a Pause control would show
-    a control that does nothing. This is the one predicate the Agents list
+    a control that does nothing. The same holds for a project- or program-scoped
+    ``webhooks:manage`` token (ADR-1536), which ``auth.owner_id`` excludes on purpose:
+    revoking it from project or program settings is its stop lever, not a Pause.
+    This is the one predicate the Agents list
     (``control.agent_tokens``), ``AgentControlGuard`` and the refusal Inbox item share.
     """
     from trueppm_api.apps.projects.models import SCOPE_MCP_READ, is_agent_token

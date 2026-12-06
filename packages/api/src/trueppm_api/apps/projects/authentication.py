@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import uuid
 from typing import TYPE_CHECKING, Any
 
 from django.contrib.auth.models import AnonymousUser
@@ -206,7 +207,19 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
         # request leaves no trace of "use" on the token, exactly as a revoked or expired
         # token does — the stamp means "this credential successfully authenticated," and
         # it would be misleading on a token that did not.
-        if token.is_personal and resolved is not None and not resolved.is_active:
+        #
+        # One widening (#2414, ADR-1536): a project/program token carrying only
+        # ``webhooks:manage`` is NOT an org asset. Its authority is the minter's live
+        # role, so a disabled minter refuses it exactly as a personal token's disabled
+        # owner does, and so does a deleted one (``created_by`` SET_NULL leaves no
+        # human to act as). ``api:full`` task-sync project/program tokens keep the
+        # org-asset rule above unchanged.
+        webhooks_bound = not token.is_personal and _is_webhooks_manage_only(token.scopes)
+        if (
+            (token.is_personal or webhooks_bound)
+            and resolved is not None
+            and not resolved.is_active
+        ) or (webhooks_bound and resolved is None):
             # Same refusal path as a dead token: identical generic 401, same audit
             # bounding, so a caller cannot distinguish "owner disabled" from "revoked"
             # from "never existed" — anti-enumeration is unchanged.
@@ -314,7 +327,7 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
 
         dead = (
             ProjectApiToken.objects.filter(token_hash=sha256_hex(raw_token))
-            .select_related("owner")
+            .select_related("owner", "created_by")
             .first()
         )
         if dead is None:
@@ -330,11 +343,19 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
         # owner was disabled would otherwise hunt for a revocation that never happened —
         # the row is internal-only (the 401 body stays generic), so it costs no
         # enumeration signal to be accurate here.
-        summary = (
-            "Rejected an API token whose owning account is disabled"
-            if dead.owner is not None and not dead.owner.is_active
-            else "Rejected a revoked/expired/deleted API token"
-        )
+        if dead.owner is not None and not dead.owner.is_active:
+            summary = "Rejected an API token whose owning account is disabled"
+        elif (
+            dead.owner is None
+            and _is_webhooks_manage_only(dead.scopes)
+            and (dead.created_by is None or not dead.created_by.is_active)
+        ):
+            # A bound webhooks:manage token acts as its minter (ADR-1536).
+            summary = (
+                "Rejected a webhooks:manage API token whose minting account is disabled or deleted"
+            )
+        else:
+            summary = "Rejected a revoked/expired/deleted API token"
 
         from trueppm_api.core.throttling import resolve_client_ip
 
@@ -441,17 +462,33 @@ class WebhookManageApiTokenAuthentication(OwnerScopedApiTokenAuthentication):
     ``DEFAULT_AUTHENTICATION_CLASSES``. That placement is the whole scoping
     mechanism: the default authenticator still answers 401 for a ``webhooks:manage``
     token on every other route, so the scope cannot reach anything the webhook
-    viewsets do not serve. It stays owner-scoped (``is_personal``), so the token acts
+    viewsets do not serve. A personal token (``is_personal``) acts
     as its owner under the owner's own project/program role — it can never exceed
     what that person's session could do (ADR-0112).
 
-    Personal tokens only, as a deliberate first slice. Project- and program-scoped
-    tokens resolve to their *minter*, so admitting one here without also binding it
-    to its own project/program would let it manage webhooks on every project the
-    minter administers. A bound variant (an ``IsTokenForProject``-style check that
-    the URL's project/program is the token's own) is possible and stays open in
-    #2414; until it ships, the scope is refused on project/program tokens at mint.
+    A project- or program-scoped token carrying only ``webhooks:manage`` is admitted
+    too, but bound (ADR-1536): it resolves ``request.user`` to its *minter*, so
+    without a binding it would manage webhooks on every project the minter
+    administers. The viewset constructs this authenticator with the URL's
+    ``project_pk`` / ``program_pk`` kwargs, and such a token authenticates only when
+    the route is the webhook route of the exact project or program it is bound to —
+    a project token never on a program route, a program token never on a member
+    project's route. Any mismatch, a malformed pk, or an ``api:full``
+    project/program token is the same generic 401, before any permission runs. Its
+    authority is then ``webhooks:manage`` intersected with the minter's live role,
+    evaluated per request by the unchanged webhook permission ladder; it does not get
+    ``IsTokenForProject``'s #4334 last-recorded-role carve-out.
     """
+
+    def __init__(
+        self,
+        *,
+        bound_project_pk: object = None,
+        bound_program_pk: object = None,
+    ) -> None:
+        super().__init__()
+        self.bound_project_pk = bound_project_pk
+        self.bound_program_pk = bound_program_pk
 
     admits_webhooks_manage = True
 
@@ -461,6 +498,47 @@ class WebhookManageApiTokenAuthentication(OwnerScopedApiTokenAuthentication):
         return super()._scope_accepted(token) or (
             SCOPE_WEBHOOKS_MANAGE in normalize_token_scopes(token.scopes)
         )
+
+    def _bound_route_matches(self, token: ProjectApiToken) -> bool:
+        """Whether the URL is the webhook route of exactly this token's project/program."""
+        if token.project_id is not None:
+            return self.bound_program_pk is None and _same_uuid(
+                self.bound_project_pk, token.project_id
+            )
+        if token.program_id is not None:
+            return self.bound_project_pk is None and _same_uuid(
+                self.bound_program_pk, token.program_id
+            )
+        return False
+
+    def authenticate(self, request: Request) -> tuple[object, ProjectApiToken] | None:
+        # The base, not OwnerScopedApiTokenAuthentication: the owner-scoped parent
+        # refuses every non-personal token, and this surface admits a bound one.
+        result = ProjectApiTokenAuthentication.authenticate(self, request)
+        if result is None:
+            return None
+        _, token = result
+        if token.is_personal:
+            accepted = self._scope_accepted(token)
+        else:
+            accepted = _is_webhooks_manage_only(token.scopes) and self._bound_route_matches(token)
+        if not accepted:
+            # Marked, not audited, for the reason OwnerScopedApiTokenAuthentication
+            # gives: a live token on the wrong surface (or the wrong project) is a
+            # misconfiguration, not a dead credential.
+            self._mark_identity_refusal(request)
+            raise exceptions.AuthenticationFailed(_INVALID_TOKEN_DETAIL)
+        return result
+
+
+def _same_uuid(raw: object, expected: uuid.UUID) -> bool:
+    """Whether a URL kwarg parses as a UUID equal to ``expected``; malformed is False."""
+    if raw is None:
+        return False
+    try:
+        return uuid.UUID(str(raw)) == expected
+    except ValueError:
+        return False
 
 
 # drf-spectacular's OpenApiAuthenticationExtension registers subclasses via an
@@ -492,9 +570,10 @@ class ProjectApiTokenScheme(OpenApiAuthenticationExtension):  # type: ignore[no-
                 "a single project's task-sync surface; and program-scoped tokens bound to "
                 "a program. A token also carries scopes: `api:full` (the unrestricted "
                 "superset and the default; `legacy:full` is the same scope under its "
-                "original name and is still accepted) or `mcp:read` (the read-only MCP surface — "
-                "owner-scoped tokens only). MCP-token access can be disabled instance-wide "
-                "by the operator (TRUEPPM_MCP_ENABLED)."
+                "original name and is still accepted), `mcp:read` (the read-only MCP surface — "
+                "owner-scoped tokens only) or `webhooks:manage` (the outbound-webhook "
+                "routes only; see `webhooksManageTokenAuth`). MCP-token access can be "
+                "disabled instance-wide by the operator (TRUEPPM_MCP_ENABLED)."
             ),
         }
 
@@ -542,11 +621,14 @@ class WebhookManageApiTokenScheme(OpenApiAuthenticationExtension):  # type: igno
             "scheme": "bearer",
             "bearerFormat": "tppm_<64-hex>",
             "description": (
-                "Personal Access Token carrying the `webhooks:manage` scope. Send as "
-                "`Authorization: Bearer tppm_<64-hex>`. Authenticates as the token's "
-                "owner on the outbound-webhook routes only (list, retrieve, create, "
-                "update, delete, test ping) under the owner's own project or program "
-                "role; the delivery log requires a session or a full-access token. "
+                "API token carrying the `webhooks:manage` scope. Send as "
+                "`Authorization: Bearer tppm_<64-hex>`. A personal token authenticates "
+                "as its owner on the outbound-webhook routes only (list, retrieve, "
+                "create, update, delete, test ping, replay) under the owner's own "
+                "project or program role. A project- or program-scoped token carrying "
+                "this scope authenticates as its minter, under the minter's live role, "
+                "and only on the webhook routes of the one project or program it is "
+                "bound to. The delivery log requires a session or a full-access token. "
                 "Every other route answers 401 to this token."
             ),
         }
