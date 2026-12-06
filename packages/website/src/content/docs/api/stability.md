@@ -405,7 +405,17 @@ the response direction; an enum value *addition* is Additive and never trips it.
 A response property that became optional and a request body that became required
 are Breaking too. A Breaking change can merge only with an allowlist entry that cites
 one of the headings below, which is why each accepted break has a row here. (`scripts/check-schema-breaking.py`;
-not diffed: `oneOf`/`anyOf` branches, `format`, `nullable` and constraint changes.)
+not diffed: `format`, `nullable` and constraint changes.)
+
+### `baseline_series` removed from the burn response
+
+`GET /api/v1/projects/{id}/burn/` no longer returns the `baseline_series` array
+(`{date, planned}` rows) that a `burndown` or `burnup` response carried in 0.4 for a
+project with an active baseline. No TruePPM screen read it, and the response carries no
+planned curve. It was removed in #3246 without a deprecation window because it had no
+consumer; the schema-breaking gate did not see inside `oneOf` until #5203, so the removal
+was recorded here after the fact. Integrators who read it should compute a planned curve
+from the baseline endpoints.
 
 ### `group_by=project` on the resource heatmap
 

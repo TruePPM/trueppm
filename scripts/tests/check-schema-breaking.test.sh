@@ -144,6 +144,27 @@ decl = shape(); decl["properties"]["code"] = {"type": "string"}; decl["required"
 S(optional, "Widget").clear(); S(optional, "Widget").update({"anyOf": [decl, ERR]})
 found = g.diff_schemas(mbase, optional)
 check(("became-optional", "response #/Widget.code") in found, f"anyOf: key optional in declared branch but required in error branch (got {found})")
+# oneOf (#5203): alternatives are diffed branch by branch, never unioned.
+def one_of_doc():
+    d = copy.deepcopy(BASE)
+    sc = d["components"]["schemas"]
+    sc["Alt1"] = {"type": "object", "properties": {"id": {"type": "string"}, "series": {"type": "array", "items": {"type": "string"}}}}
+    sc["Alt2"] = {"type": "object", "properties": {"id": {"type": "string"}, "combined": {"type": "string"}}}
+    sc["Widget"] = {"oneOf": [{"$ref": "#/components/schemas/Alt1"}, {"$ref": "#/components/schemas/Alt2"}]}
+    return d
+obase = one_of_doc()
+check(g.diff_schemas(obase, copy.deepcopy(obase)) == [], "oneOf: identical passes")
+swapped = copy.deepcopy(obase); S(swapped, "Widget")["oneOf"].reverse()
+check(g.diff_schemas(obase, swapped) == [], f"oneOf: reordered alternatives pass (got {g.diff_schemas(obase, swapped)})")
+added = copy.deepcopy(obase)
+added["components"]["schemas"]["Alt3"] = {"type": "object", "properties": {"id": {"type": "string"}, "other": {"type": "string"}}}
+S(added, "Widget")["oneOf"].append({"$ref": "#/components/schemas/Alt3"})
+check(g.diff_schemas(obase, added) == [], f"oneOf: an added alternative passes (got {g.diff_schemas(obase, added)})")
+dropped_one = copy.deepcopy(obase)
+del dropped_one["components"]["schemas"]["Alt1"]["properties"]["series"]
+found = g.diff_schemas(obase, dropped_one)
+check(("property-removed", "response #/Alt1.series") in found, f"oneOf: property dropped inside one alternative (got {found})")
+check(not any("Alt2" in f[1] for f in found), f"oneOf: the other alternative's keys are not read as removed (got {found})")
 print(f"differ cases: {len(CASES)} breaking + {len(PASSES)} passing, {failed} failed")
 sys.exit(1 if failed else 0)
 PY
