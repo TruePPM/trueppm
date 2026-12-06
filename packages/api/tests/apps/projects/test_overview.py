@@ -1794,3 +1794,32 @@ class TestOverviewSupportingFacts:
         data = resp.json()
         assert data["over_allocated_count"] == expected
         assert data["over_allocated_reason"] == ("withheld" if expected is None else None)
+
+
+# ---------------------------------------------------------------------------
+# #4936: the Overview reads a bare assignee the way the heat map and the digest
+# do, with both sources counted once each.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_team_utilization_counts_a_bare_assignee_once_beside_a_tracked_row(
+    client: APIClient, project: Project, membership: ProjectMembership, other_user: object
+) -> None:
+    """A tracked row (0.5) on one task, a bare assignee on another (+1.0 estimate),
+    and a third task carrying both a 0.25 row and the same assignee, where the row
+    suppresses the estimate: 175%, not 275%."""
+    start, end = _this_week()
+    dana = Resource.objects.create(name="Dana", max_units=Decimal("1.0"), user=other_user)
+    ProjectResource.objects.create(project=project, resource=dana)
+    tracked = make_task(project, name="Tracked", early_start=start, early_finish=end)
+    TaskResource.objects.create(task=tracked, resource=dana, units=Decimal("0.5"))
+    # NOT_STARTED: the estimate covers open work, and a bare Task defaults to BACKLOG.
+    open_work = {"early_start": start, "early_finish": end, "status": TaskStatus.NOT_STARTED}
+    make_task(project, name="Bare", assignee=other_user, **open_work)
+    both = make_task(project, name="Both", assignee=other_user, **open_work)
+    TaskResource.objects.create(task=both, resource=dana, units=Decimal("0.25"))
+
+    data = client.get(f"/api/v1/projects/{project.pk}/overview/").json()
+
+    assert data["team_utilization_pct"] == 175.0
