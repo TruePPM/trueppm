@@ -420,3 +420,80 @@ def test_in_progress_planned_finish_before_the_remaining_start_is_refused(
         )
     assert r.status_code == 400
     assert "planned_finish" in r.data
+
+
+def _laid_out_task(project: Project, **fields: object) -> Task:
+    """A task with CPM dates already stored (10 days, remaining work Apr 9 .. Apr 16)."""
+    base: dict[str, object] = {
+        "project": project,
+        "name": "Laid out",
+        "duration": 10,
+        "early_start": date(2026, 4, 9),
+        "early_finish": date(2026, 4, 16),
+    }
+    base.update(fields)
+    return Task.objects.create(**base)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"percent_complete": 100, "actual_start": date(2026, 4, 1)},
+        {
+            "percent_complete": 60,
+            "actual_start": date(2026, 4, 1),
+            "actual_finish": date(2026, 4, 16),
+        },
+    ],
+)
+def test_complete_task_takes_the_plain_count_not_the_delta(
+    client: APIClient, project: Project, membership: ProjectMembership, fields: dict[str, object]
+) -> None:
+    """A finished task is not "under way": the count from ``early_start`` to the
+    handle (Apr 9 .. Apr 20 = 8 working days) is stored, not ``10 + 2`` (#4896)."""
+    task = _laid_out_task(project, **fields)
+    assert _patch_finish(client, task, "2026-04-20") == 8
+
+
+@pytest.mark.django_db
+def test_progress_without_actual_start_enters_the_delta_branch(
+    client: APIClient, project: Project, membership: ProjectMembership
+) -> None:
+    """``percent_complete > 0`` alone marks a task as under way: 10 + 2 = 12, not
+    the plain count of 8 (#4896)."""
+    task = _laid_out_task(project, percent_complete=40)
+    assert _patch_finish(client, task, "2026-04-20") == 12
+
+
+@pytest.mark.django_db
+def test_in_progress_task_with_a_start_in_the_same_request_skips_the_delta(
+    client: APIClient, project: Project, membership: ProjectMembership
+) -> None:
+    """A combined move sends the new start; the count runs from it, so the stale
+    stored dates the delta would measure against do not apply."""
+    task = _laid_out_task(project, percent_complete=40, actual_start=date(2026, 4, 1))
+    with patch(_BROADCAST), patch(_RECALC):
+        r = client.patch(
+            f"/api/v1/tasks/{task.pk}/",
+            {"planned_start": "2026-04-09", "planned_finish": "2026-04-20"},
+            format="json",
+        )
+    assert r.status_code == 200, r.content
+    task.refresh_from_db()
+    assert task.duration == 8
+
+
+@pytest.mark.django_db
+def test_in_progress_delta_counts_a_holiday_between_the_finish_and_the_handle(
+    client: APIClient, project: Project, calendar: Calendar, membership: ProjectMembership
+) -> None:
+    """Fri Apr 17 is a holiday: dragging Thu 16 to Mon 20 moves the finish one
+    working day, so 10 -> 11 (it would be 12 without the exception)."""
+    from trueppm_api.apps.projects.models import CalendarException
+
+    CalendarException.objects.create(
+        calendar=calendar, exc_start=date(2026, 4, 17), exc_end=date(2026, 4, 17)
+    )
+    task = _laid_out_task(project, percent_complete=40, actual_start=date(2026, 4, 1))
+    assert _patch_finish(client, task, "2026-04-20") == 11
