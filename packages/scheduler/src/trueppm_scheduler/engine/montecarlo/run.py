@@ -387,7 +387,11 @@ def _offset_to_date(
     # last working day of the task, matching CPM's inclusive EF. A fractional offset
     # is shown on the day it falls in, the ceiling, never the nearest day (#4697):
     # work ending 0.3 into a day has not finished by the day before.
-    idx = math.ceil(offset - _MC_DAY_EPS) - 1
+    return _day_to_date(math.ceil(offset - _MC_DAY_EPS) - 1, wd_index, completed_finish_floor)
+
+
+def _day_to_date(idx: int, wd_index: Sequence[date], completed_finish_floor: date | None) -> date:
+    """:func:`_offset_to_date` from the zero-based index of the day the offset falls in."""
     if idx > len(wd_index) - 1:
         _raise_mc_index_overrun()
     if idx < 0 and completed_finish_floor is not None:
@@ -399,6 +403,28 @@ def _offset_to_date(
     if completed_finish_floor is not None and completed_finish_floor > resolved:
         return completed_finish_floor
     return resolved
+
+
+def _mc_distribution(
+    offsets: np.ndarray, wd_index: Sequence[date], completed_finish_floor: date | None
+) -> list[date]:
+    """Every run's shown finish day, sorted: :func:`_offset_to_date` of each offset (#5021).
+
+    A finish distribution spans tens of distinct days however many runs there are,
+    so each run's offset is reduced to the day it falls in (:func:`_finish_day_key`,
+    the same ceiling :func:`_offset_to_date` takes), the distinct days are counted
+    with ``np.unique`` (which returns them sorted) and each is converted to a date
+    once. The list then repeats one ``date`` object per run of that day instead of
+    boxing a new one and sorting ``runs`` of them in Python, which cost about 1.5
+    microseconds and ~145 bytes a run.
+    The mapping from offset to date is non-decreasing, so the result is exactly the
+    sorted per-run conversion.
+    """
+    days, counts = np.unique(_finish_day_key(offsets), return_counts=True)
+    out: list[date] = []
+    for day, count in zip(days.tolist(), counts.tolist(), strict=True):
+        out.extend([_day_to_date(int(day) - 1, wd_index, completed_finish_floor)] * count)
+    return out
 
 
 def _validate_deadline(deadline: object) -> float | None:
@@ -1365,9 +1391,7 @@ def monte_carlo(
         )
 
     # Convert offsets back to dates via the working-day index (reused from above).
-    all_dates = sorted(
-        _offset_to_date(o, wd_index, completed_finish_floor) for o in shown_offsets.tolist()
-    )
+    all_dates = _mc_distribution(shown_offsets, wd_index, completed_finish_floor)
     percentiles = _mc_percentiles(
         completion_offsets,
         shown_offsets,
@@ -1402,7 +1426,7 @@ def monte_carlo(
             lambda position, shown, floor: _mc_percentiles(
                 position, shown, wd_index, floor, floor is not None
             ),
-            lambda offset, floor: _offset_to_date(offset, wd_index, floor),
+            lambda offsets, floor: _mc_distribution(offsets, wd_index, floor),
             {
                 tid: (ef_date, tid in completed_start_ids)
                 for tid, (_es_date, ef_date) in completed_dates.items()

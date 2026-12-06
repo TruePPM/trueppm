@@ -90,15 +90,15 @@ class _TargetCollector:
     def result(
         self,
         percentiles: Callable[[np.ndarray, np.ndarray, date | None], list[tuple[date, bool]]],
-        to_date: Callable[[float, date | None], date],
+        distribution: Callable[[np.ndarray, date | None], list[date]],
         completed: dict[str, tuple[date, bool]],
         project: list[tuple[date, bool]],
     ) -> dict[str, TargetForecast]:
         """One :class:`TargetForecast` per target, in request order.
 
         ``percentiles(position, shown, floor)`` is the project-level reader, given the
-        target's own finish floor (never the project's); ``to_date(offset, floor)``
-        maps a shown offset to its day. ``completed`` maps a
+        target's own finish floor (never the project's); ``distribution(offsets,
+        floor)`` maps the shown offsets to their sorted days. ``completed`` maps a
         completed target to its recorded finish and edge-of-day reading, reported
         verbatim at every level: the offset ruler cannot hold a recorded finish on a
         non-working day.
@@ -135,15 +135,11 @@ class _TargetCollector:
                 min(own, cap, key=lambda r: (r[0], not r[1]))
                 for own, cap in zip(levels, project, strict=True)
             ]
-            uniq, counts = np.unique(self.shown[:, j], return_counts=True)
-            distribution: list[date] = []
-            for offset, count in zip(uniq.tolist(), counts.tolist(), strict=True):
-                distribution.extend([to_date(offset, floor)] * count)
             out[tid] = TargetForecast(
                 task_id=tid,
                 percentiles={
                     q: Percentile(d, s) for q, (d, s) in zip((50, 80, 95), levels, strict=True)
                 },
-                distribution=distribution,
+                distribution=distribution(self.shown[:, j], floor),
             )
         return out
