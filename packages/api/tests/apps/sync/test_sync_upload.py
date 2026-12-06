@@ -1173,13 +1173,12 @@ def test_created_bucket_identical_repush_is_a_noop(
 
     assert resp.status_code == 200, resp.content
     body = resp.json()
-    created = body["applied"]["tasks"]["created"] if "applied" in body else None
+    created = body["applied"]["tasks"]["created"]
     task.refresh_from_db()
     project.refresh_from_db()
     assert (task.server_version, task.sync_seq) == (version, seq)
     assert project.last_sync_version == watermark
-    if created is not None:
-        assert created == [{"id": str(task.pk), "server_version": version}]
+    assert created == [{"id": str(task.pk), "server_version": version}]
 
 
 # ---------------------------------------------------------------------------
