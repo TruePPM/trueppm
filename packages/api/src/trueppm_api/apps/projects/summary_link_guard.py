@@ -943,6 +943,7 @@ def recalc_transition_block(
     changes: Mapping[Any, Mapping[str, Any]] | None = None,
     add_child: tuple[str, Mapping[str, Any]] | None = None,
     remove: Iterable[Any] = (),
+    restore_containers: bool = True,
 ) -> SummaryStartLinkBlock | None:
     """Refuse a write that would make the project's recalculation raise (#4828, #5046).
 
@@ -972,6 +973,13 @@ def recalc_transition_block(
             *committed* child makes it a summary even though it "already has
             children" (#5046).
         remove: ids of tasks about to be deleted, each with its subtree.
+        restore_containers: Whether the write repairs a parent it empties. True for a
+            restructure and for the single-task delete (REST and sync upload), which
+            run ``sync_structure_shadow_values`` on the former parent. False for the
+            deletes that only tombstone rows and leave the parent as stored
+            (``tasks/bulk``, the paste, import and template undos, the untouched-seeded
+            sweep): modeling a repair they do not run would refuse deletes that leave
+            the project schedulable.
 
     A row moved or removed can be the last child of an accidental container, which then
     gets its own status back and may re-enter the schedule; that is modeled too.
@@ -1010,7 +1018,8 @@ def recalc_transition_block(
                 t for t, row in rows.items() if row.path and row.path.startswith(f"{gone.path}.")
             ]:
                 rows.pop(other)
-    _restore_emptied_containers(rows, former_parents)
+    if restore_containers:
+        _restore_emptied_containers(rows, former_parents)
     for tid, fields in (changes or {}).items():
         changed = rows.get(str(tid))
         if changed is None:
@@ -1051,7 +1060,9 @@ def _restore_emptied_containers(rows: dict[str, _FeedRow], parents: Iterable[str
         row.status = row.own_status
 
 
-def task_delete_block(task: Task, parent: Task | None) -> SummaryStartLinkBlock | None:
+def task_delete_block(
+    task: Task, parent: Task | None, *, repairs_parent: bool = True
+) -> SummaryStartLinkBlock | None:
     """The refusal for deleting ``task``, whose structural parent is ``parent`` (#5046).
 
     Taking rows out of the feed cannot by itself make it unschedulable: the tasks and
@@ -1067,6 +1078,10 @@ def task_delete_block(task: Task, parent: Task | None) -> SummaryStartLinkBlock 
 
     Only that delete reads the graph. Any other costs no query here, and a delete under
     a parent one ``exists()`` query.
+
+    ``repairs_parent`` is False for a caller that tombstones the row and does not run
+    ``resync_structural_parent_after_delete`` (``tasks/bulk``): the emptied parent then
+    keeps its stored status, and that is what is checked.
     """
     from django.db.models import BooleanField
     from django.db.models.expressions import RawSQL
@@ -1092,7 +1107,28 @@ def task_delete_block(task: Task, parent: Task | None) -> SummaryStartLinkBlock 
     )
     if keeps_a_child:
         return None
-    return recalc_transition_block(task.project_id, remove=[task.pk])
+    return recalc_transition_block(
+        task.project_id, remove=[task.pk], restore_containers=repairs_parent
+    )
+
+
+def refuse_unschedulable_set_delete(project_id: Any, task_ids: Iterable[Any]) -> None:
+    """Raise :class:`UnschedulableChange` when tombstoning ``task_ids`` would break the feed.
+
+    For the writes that delete a set of rows at once with no parent repair: the paste,
+    import and template undos and the untouched-seeded sweep (#5046). A row such a
+    write removes can be the only child of a parent it did not create, which is the
+    delete :func:`task_delete_block` describes. The set is checked once, as the whole
+    removal, and the write is refused whole: an undo that kept the one row would be
+    recorded as done with that row left behind and no way to finish it, and the
+    ``kept`` count it reports means "edited since", which this is not. Refused before
+    anything is written, the undo stays available once the link is fixed.
+
+    Call it before the first write. Three queries; two when the project has no links.
+    """
+    block = recalc_transition_block(project_id, remove=list(task_ids), restore_containers=False)
+    if block is not None:
+        raise UnschedulableChange(block)
 
 
 @dataclass(frozen=True)

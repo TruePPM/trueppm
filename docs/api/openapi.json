@@ -11453,6 +11453,14 @@
                                             "properties": {
                                                 "detail": {
                                                     "type": "string"
+                                                },
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "unschedulable_change"
+                                                    ],
+                                                    "description": "Stable refusal code — branch on this, not on ``detail``.",
+                                                    "x-trueppm-enum": "open"
                                                 }
                                             }
                                         },
@@ -11463,7 +11471,7 @@
                                 }
                             }
                         },
-                        "description": "This batch has already been undone. Verified against the status guard in ``undo`` (#3319)."
+                        "description": "This batch has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available."
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below the role floor for this action, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."
@@ -34800,7 +34808,7 @@
                         }
                     },
                     "400": {
-                        "description": "Import is not in a completed (done) state."
+                        "description": "Import is not in a completed (done) state. Also `{code, detail}` with code `unschedulable_change` when removing the imported rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available."
                     },
                     "403": {
                         "description": "Caller lacks the Admin role on the project."
@@ -58989,7 +58997,7 @@
                         }
                     },
                     "400": {
-                        "description": "`project` is missing or not a UUID."
+                        "description": "`project` is missing or not a UUID. Also `{code, detail}` with code `unschedulable_change` when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is deleted."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -59611,6 +59619,14 @@
                                             "properties": {
                                                 "detail": {
                                                     "type": "string"
+                                                },
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "unschedulable_change"
+                                                    ],
+                                                    "description": "Stable refusal code — branch on this, not on ``detail``.",
+                                                    "x-trueppm-enum": "open"
                                                 }
                                             }
                                         },
@@ -59621,7 +59637,7 @@
                                 }
                             }
                         },
-                        "description": "The application is not in a state that can be undone — it never reached SUCCESS, or it has already been undone. Verified against the status guard in ``undo`` (#3319)."
+                        "description": "The application is not in a state that can be undone — it never reached SUCCESS, or it has already been undone. Verified against the status guard in ``undo`` (#3319). Also refused, with ``unschedulable_change``, when removing the rows would leave a graph the recalculation refuses, such as an FF/SF link into a parent that an emptied task puts back in the schedule (#5046). Nothing is removed and the undo stays available."
                     },
                     "403": {
                         "description": "Two causes, and a client must tell them apart: the caller is below Project Manager (Admin) on the project, **or** the project is archived. The archived case clears for no role — including Owner — so escalating the caller will never succeed; the project has to be unarchived (#3354)."

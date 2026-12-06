@@ -169,8 +169,21 @@ any other expansion rule, rejects. Three questions were settled last:
   accidental container first gets its parked `own_status` back), so it can re-enter the
   feed and make the phase above it a summary. A stored status can be out of date, so
   the guard reads the graph for every such delete, not only under a parent stored in
-  the backlog; one `exists()` query decides it, and any other delete reads nothing. Indent, outdent and reparent can empty one too and model it. Bulk
-  delete and the paste, import and seed undos run no such restore.
+  the backlog; one `exists()` query decides it, and any other delete reads nothing.
+  Indent, outdent and reparent can empty one too and model it.
+- **The deletes that repair no parent are checked too.** A `tasks/bulk` delete, the
+  paste, import and template undos and the untouched-seeded sweep tombstone rows and
+  run no restore, so an emptied parent keeps its stored status. That makes them safe
+  under a parent the rollup has parked, and it does not make them safe: a stored
+  status that is out of date puts the parent back in the feed with no restore at all,
+  and a row an undo removes can be the only child of a parent it did not write. The
+  guard therefore models these without the restore. `tasks/bulk` checks each delete
+  against the ones before it in the batch and rejects the row that would empty the
+  parent; a row refused alone and then taken by a later delete of its ancestor is
+  reported as deleted. An undo or the sweep checks its whole removal once and is
+  refused whole with `unschedulable_change`: nothing is written, and the undo stays
+  available once the link is changed. Keeping the one row instead would record the
+  undo as done with a row left behind and no way to finish it.
 - **The program's merged graph is checked** by every write that uses the guard, and by
   a same-project dependency write, when the project has a cross-project link. It is
   checked with what is live today, then again with pending links and draft projects,

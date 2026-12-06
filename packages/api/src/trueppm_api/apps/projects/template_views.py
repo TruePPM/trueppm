@@ -947,7 +947,12 @@ class TemplateApplicationViewSet(
             400: state_refusal_400(
                 "The application is not in a state that can be undone — it never "
                 "reached SUCCESS, or it has already been undone. Verified against "
-                "the status guard in ``undo`` (#3319)."
+                "the status guard in ``undo`` (#3319). Also refused, with "
+                "``unschedulable_change``, when removing the rows would leave a graph "
+                "the recalculation refuses, such as an FF/SF link into a "
+                "parent that an emptied task puts back in the schedule (#5046). Nothing "
+                "is removed and the undo stays available.",
+                codes=("unschedulable_change",),
             ),
             403: OpenApiResponse(description=_ARCHIVED_403),
         },

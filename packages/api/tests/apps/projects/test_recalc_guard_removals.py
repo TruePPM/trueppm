@@ -17,20 +17,26 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 from trueppm_scheduler import SchedulerError
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
 from trueppm_api.apps.projects.models import (
     Calendar,
     Dependency,
+    PasteManyOperation,
     Project,
     Sprint,
     SprintState,
     StructureRole,
     Task,
+    TaskSource,
     TaskStatus,
     TaskType,
+    TemplateApplication,
+    TemplateApplicationStatus,
 )
 from trueppm_api.apps.projects.services import apply_carry_over
 from trueppm_api.apps.projects.summary_link_guard import (
@@ -446,7 +452,14 @@ def test_sync_upload_delete_refusal_is_a_conflict_and_the_batch_commits(
 def test_bulk_delete_of_the_last_child_restores_nothing_and_still_schedules(
     project: Project, owner_client: APIClient
 ) -> None:
-    """``tasks/bulk`` runs no container repair, so it is the plain removal above."""
+    """``tasks/bulk`` runs no container repair, so Holder keeps its stored backlog status.
+
+    That is why this delete is allowed where the single-task delete of the same row is
+    refused: nothing puts Holder back in the schedule. It is not a proof that a bulk
+    delete is always safe. A parent whose stored status is out of date re-enters the
+    schedule with no repair at all, and those deletes are checked below
+    (``test_bulk_delete_under_a_stale_parent_is_rejected``).
+    """
     tasks = _parked_container(project)
     response, _ = _send(
         owner_client,
@@ -559,3 +572,240 @@ def test_sync_upload_delete_under_a_stale_parent_is_a_conflict(
     ]
     tasks["child"].refresh_from_db()
     assert tasks["child"].is_deleted is False
+
+
+# ---------------------------------------------------------------------------
+# The deletes that tombstone rows and repair no parent
+# ---------------------------------------------------------------------------
+
+_GUARD = "trueppm_api.apps.projects.summary_link_guard"
+
+
+def _bulk(client: APIClient, project: Project, *deleted: Task) -> tuple[Any, Any]:
+    operations = [{"op": "delete", "id": str(task.pk)} for task in deleted]
+    return _send(
+        client, "post", f"/api/v1/projects/{project.pk}/tasks/bulk/", {"operations": operations}
+    )
+
+
+def _is_deleted(task: Task) -> bool:
+    task.refresh_from_db()
+    return task.is_deleted
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("auto", [False, True], ids=["declared", "auto"])
+def test_unguarded_bulk_delete_under_a_stale_parent_breaks_recalculation(
+    project: Project, owner_client: APIClient, auto: bool
+) -> None:
+    """The hole itself, with the guard off: the row is deleted and nothing schedules."""
+    tasks = _stale_parent(project, auto=auto)
+    with patch(f"{_GUARD}.task_delete_block", return_value=None):
+        response, _ = _bulk(owner_client, project, tasks["child"])
+    assert response.status_code == 207, response.content
+    assert _is_deleted(tasks["child"]) is True
+    with pytest.raises(SchedulerError):
+        _recalculate(project)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("auto", [False, True], ids=["declared", "auto"])
+def test_bulk_delete_under_a_stale_parent_is_rejected(
+    project: Project, owner_client: APIClient, auto: bool
+) -> None:
+    tasks = _stale_parent(project, auto=auto)
+    response, broadcast = _bulk(owner_client, project, tasks["child"])
+    assert response.status_code == 207, response.content
+    body = response.json()
+    assert body["applied"] == []
+    assert [(row["index"], row["id"], row["code"]) for row in body["rejected"]] == [
+        (0, str(tasks["child"].pk), "invalid")
+    ]
+    assert "cannot be recalculated" in body["rejected"][0]["message"]
+    assert _is_deleted(tasks["child"]) is False
+    broadcast.assert_not_called()
+    _recalculate(project)
+
+
+@pytest.mark.django_db
+def test_bulk_delete_of_an_ordinary_row_reads_no_graph(
+    project: Project, owner_client: APIClient
+) -> None:
+    phase = _task(project, "Phase", "1")
+    child = _task(project, "Child", "1.1")
+    _task(project, "Sibling", "1.2")
+    _link(_task(project, "X", "2"), phase, "FS")
+    with patch(f"{_GUARD}._load_feed") as load:
+        response, _ = _bulk(owner_client, project, child)
+    assert response.status_code == 207, response.content
+    assert response.json()["rejected"] == []
+    assert _is_deleted(child) is True
+    load.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_bulk_delete_of_every_child_under_a_stale_parent_keeps_the_last(
+    project: Project, owner_client: APIClient
+) -> None:
+    """Each row is checked against the deletes before it in the batch.
+
+    The first child leaves the parent another, so it goes. The second would empty the
+    parent, so it is the one refused, and the rest of the batch is not held up.
+    """
+    tasks = _stale_parent(project, auto=False)
+    second = _task(project, "Second", "1.1.2", status=TaskStatus.BACKLOG)
+    other = _task(project, "Other", "3")
+    response, _ = _bulk(owner_client, project, tasks["child"], second, other)
+    assert response.status_code == 207, response.content
+    body = response.json()
+    assert [row["id"] for row in body["applied"]] == [str(tasks["child"].pk), str(other.pk)]
+    assert [(row["index"], row["id"]) for row in body["rejected"]] == [(1, str(second.pk))]
+    assert _is_deleted(tasks["child"]) is True
+    assert _is_deleted(second) is False
+    _recalculate(project)
+
+
+@pytest.mark.django_db
+def test_bulk_delete_of_every_child_of_an_ordinary_parent_applies(
+    project: Project, owner_client: APIClient
+) -> None:
+    phase = _task(project, "Phase", "1")
+    first, second = _task(project, "First", "1.1"), _task(project, "Second", "1.2")
+    _link(_task(project, "X", "2"), phase, "FS")
+    response, _ = _bulk(owner_client, project, first, second)
+    assert response.status_code == 207, response.content
+    assert response.json()["rejected"] == []
+    assert _is_deleted(first) is True
+    assert _is_deleted(second) is True
+    _recalculate(project)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("auto", [False, True], ids=["declared", "auto"])
+@pytest.mark.parametrize("order", ["parent_first", "child_first"])
+def test_bulk_delete_of_a_whole_subtree_under_a_stale_parent_applies(
+    project: Project, owner_client: APIClient, order: str, auto: bool
+) -> None:
+    """Deleting the parent with its child is the plain removal, in either order.
+
+    Child first, the child's own delete is refused, and the parent's delete then takes
+    it. It is reported as deleted, as it is when the parent comes first.
+    """
+    tasks = _stale_parent(project, auto=auto)
+    rows = [tasks["parent"], tasks["child"]]
+    if order == "child_first":
+        rows.reverse()
+    response, broadcast = _bulk(owner_client, project, *rows)
+    assert response.status_code == 207, response.content
+    body = response.json()
+    assert body["rejected"] == []
+    assert sorted((row["index"], row["id"], row["outcome"]) for row in body["applied"]) == [
+        (index, str(row.pk), "deleted") for index, row in enumerate(rows)
+    ]
+    assert _is_deleted(tasks["parent"]) is True
+    assert _is_deleted(tasks["child"]) is True
+    (event,) = [call for call in broadcast.call_args_list if call.args[1] == "tasks_bulk_mutated"]
+    assert set(event.args[2]["task_ids"]) == {str(row.pk) for row in rows}
+    _recalculate(project)
+
+
+_SET_DELETES = ["paste_undo", "csv_undo", "template_undo", "seeded_sweep"]
+
+
+def _set_delete(kind: str, project: Project, child: Task) -> tuple[str, dict[str, Any]]:
+    """Record ``child`` as the one row ``kind`` wrote; return the request that removes it."""
+    versions = {str(child.pk): child.server_version}
+    if kind == "paste_undo":
+        operation = PasteManyOperation.objects.create(
+            project=project, created_task_versions=versions
+        )
+        return f"/api/v1/paste-many-operations/{operation.pk}/undo/", {}
+    if kind == "csv_undo":
+        request = CsvImportRequest.objects.create(
+            project=project,
+            filename="plan.csv",
+            file_content_b64="",
+            status=CsvImportStatus.DONE,
+            created_task_versions=versions,
+        )
+        return f"/api/v1/projects/{project.pk}/import/csv/{request.pk}/undo/", {}
+    # The template undo and the sweep take only rows no person has edited.
+    Task.objects.filter(pk=child.pk).update(
+        edited_at=None, seeded_at=timezone.now(), source_kind=TaskSource.TEMPLATE
+    )
+    if kind == "template_undo":
+        application = TemplateApplication.objects.create(
+            project=project,
+            status=TemplateApplicationStatus.SUCCESS,
+            created_task_ids=[str(child.pk)],
+        )
+        return f"/api/v1/template-applications/{application.pk}/undo/", {}
+    return "/api/v1/tasks/delete-untouched-seeded/", {"project": str(project.pk)}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("kind", _SET_DELETES)
+def test_unguarded_set_delete_under_a_stale_parent_breaks_recalculation(
+    project: Project, owner_client: APIClient, kind: str
+) -> None:
+    """The hole itself, with the guard off: a row the write made is a parent's only child."""
+    tasks = _stale_parent(project, auto=False)
+    url, body = _set_delete(kind, project, tasks["child"])
+    with patch(f"{_GUARD}.recalc_transition_block", return_value=None):
+        response, _ = _send(owner_client, "post", url, body)
+    assert response.status_code == 200, response.content
+    assert _is_deleted(tasks["child"]) is True
+    with pytest.raises(SchedulerError):
+        _recalculate(project)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("auto", [False, True], ids=["declared", "auto"])
+@pytest.mark.parametrize("kind", _SET_DELETES)
+def test_set_delete_under_a_stale_parent_is_refused_whole_and_stays_available(
+    project: Project, owner_client: APIClient, kind: str, auto: bool
+) -> None:
+    """Refused before any write, so the same request succeeds once the link is gone."""
+    tasks = _stale_parent(project, auto=auto)
+    other = _task(project, "Other", "3")
+    url, body = _set_delete(kind, project, tasks["child"])
+    if kind == "paste_undo":
+        # A second row of the same batch that could go: the refusal is of the whole undo.
+        operation = PasteManyOperation.objects.get()
+        operation.created_task_versions[str(other.pk)] = other.server_version
+        operation.save(update_fields=["created_task_versions"])
+
+    response, _ = _send(owner_client, "post", url, body)
+    assert response.status_code == 400, response.content
+    assert response.data["code"] == UNSCHEDULABLE_CHANGE_CODE
+    assert "cannot be recalculated" in response.data["detail"]
+    assert _is_deleted(tasks["child"]) is False
+    assert _is_deleted(other) is False
+    if kind == "paste_undo":
+        assert PasteManyOperation.objects.get().undone_at is None
+    _recalculate(project)
+
+    Dependency.objects.get(successor=tasks["phase"]).soft_delete()
+    response, _ = _send(owner_client, "post", url, body)
+    assert response.status_code == 200, response.content
+    assert _is_deleted(tasks["child"]) is True
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("kind", _SET_DELETES)
+def test_set_delete_that_repairs_no_parent_is_not_refused_for_a_repair(
+    project: Project, owner_client: APIClient, kind: str
+) -> None:
+    """These writes leave Holder parked in the backlog, so nothing re-enters the schedule.
+
+    The single-task delete of the same row is refused, because it gives Holder its own
+    status back. Checking these as if they did the same would refuse a safe undo.
+    """
+    tasks = _parked_container(project)
+    url, body = _set_delete(kind, project, tasks["child"])
+    response, _ = _send(owner_client, "post", url, body)
+    assert response.status_code == 200, response.content
+    assert _is_deleted(tasks["child"]) is True
+    tasks["holder"].refresh_from_db()
+    assert tasks["holder"].status == TaskStatus.BACKLOG
+    _recalculate(project)
