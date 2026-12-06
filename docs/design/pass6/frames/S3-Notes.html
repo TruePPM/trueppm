@@ -38,7 +38,7 @@
 
     <h3>API and MCP (same release)</h3>
     <table class="spec">
-      <tr><td class="mono" style="width: 200px">delivery_mode</td><td class="tx2">Enum in the schema. The task payload also carries <span class="mono">delivery_mode_source: explicit | inherited</span>, so the inherited default is a fact, not an absence.</td></tr>
+      <tr><td class="mono" style="width: 200px">delivery_mode</td><td class="tx2">Enum in the schema. There is no inherit bit: the drawer shows “· project default” when the value equals <span class="mono">project.default_delivery_mode</span>. Governance reuses the existing <span class="mono">parent_governance_inherited</span>, shown as “· inherited from parent”.</td></tr>
       <tr><td class="mono">governance_class</td><td class="tx2">Enum (flow, gated, hybrid), a separate field, documented as <b>advisory: nothing enforces it</b> in the Community edition.</td></tr>
       <tr><td class="mono">*_changed_by / _at</td><td class="tx2">Last change of each field, read from history. A read-only fact that answers #3297 for tasks.</td></tr>
       <tr><td class="mono">rolls_up_as</td><td class="tx2">Derived, read-only, and absent from write serializers.</td></tr>

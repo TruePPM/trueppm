@@ -11,7 +11,7 @@
 <style>body{margin:0}</style>
 </head>
 <body>
-<div class="scr lt" style="width: 1440px; height: 2320px; padding: 56px 64px; display: flex; flex-direction: column; gap: 28px">
+<div class="scr lt" style="width: 1440px; height: 2360px; padding: 56px 64px; display: flex; flex-direction: column; gap: 28px">
   <div class="row" style="align-items: flex-end; gap: 24px">
     <div class="col" style="gap: 6px; flex: 1">
       <span class="t12 tx3">TruePPM Redesign · Pass 6 · Dec 6</span>
@@ -59,7 +59,7 @@
     <table class="spec">
       <tr><th style="width: 36px">#</th><th style="width: 380px">Addition</th><th style="width: 110px">Where</th><th>Raised by (modeled)</th></tr>
       <tr><td class="mono">1</td><td><b>Removing or deleting a task in an active sprint is a scope change.</b> A new <span class="mono">REMOVAL</span> row notifies the PO and SM. A restore into an active sprint counts as an injection.</td><td>6B · 6 Notes</td><td class="tx2">Alex 🔴, Jordan</td></tr>
-      <tr><td class="mono">2</td><td><b>Server delete receipt.</b> DELETE returns 200 with ids, links removed, sprint impact, forecast change, actor and an undo token (it returns 204 today). The toast is built from it; <span class="mono">task.restored</span> joins the existing <span class="mono">task.deleted</span> webhook.</td><td>6B · 6 Notes</td><td class="tx2">Theo 🔴, Nadia, Marcus</td></tr>
+      <tr><td class="mono">2</td><td><b>Server delete receipt.</b> DELETE returns 200 with ids, links removed, sprint impact, actor, an undo token and a 60 s <span class="mono">expires_at</span> (it returns 204 today). <span class="mono">forecast_change</span> is null; the toast reads “Forecast updating…” until the recalc broadcast. The toast is built from it; <span class="mono">task.restored</span> joins the existing <span class="mono">task.deleted</span> webhook.</td><td>6B · 6 Notes</td><td class="tx2">Theo 🔴, Nadia, Marcus</td></tr>
       <tr><td class="mono">3</td><td><b>Same-release API and MCP parity.</b> Filter keys on list endpoints (400 on an invalid value). Unscheduled and per-mode counts with provenance. Bulk accept takes <span class="mono">engine_run_id</span> (409 if stale). Errors keep the existing <span class="mono">detail</span> + <span class="mono">code</span> shape (<span class="mono">WIRE_REFUSAL_CODES</span>).</td><td>every Notes</td><td class="tx2">Theo 🔴, Nadia</td></tr>
       <tr><td class="mono">4</td><td><b>Batches.</b> A multi-select edit or delete is one change set, one Undo and one recompute. Set start for the selection, and failures listed once in Review.</td><td>5B · 6A · 6 Notes</td><td class="tx2">Sarah, David, Alex</td></tr>
       <tr><td class="mono">5</td><td><b>Trash retention shown</b> on Trash and in the toast's “In Trash” link, plus operator-visible purge health.</td><td>6B · 6 Notes</td><td class="tx2">Omar, Marcus, Sarah, Theo</td></tr>
