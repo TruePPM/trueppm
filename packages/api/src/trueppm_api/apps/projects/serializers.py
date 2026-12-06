@@ -15600,7 +15600,23 @@ class ProjectResourcesSummarySerializer(serializers.Serializer[dict[str, Any]]):
     """
 
     avg_utilization_pct = serializers.IntegerField(read_only=True)
-    over_allocated_count = serializers.IntegerField(read_only=True)
+    # Deliberately not the Overview's over_allocated_count (#5206, ADR-1314 amendment
+    # of 2026-12-06): this one summarizes the per-project heat map beside it, so it
+    # must count against the same roster slot and project calendar (#3574).
+    over_allocated_count = serializers.IntegerField(
+        read_only=True,
+        help_text=(
+            "People whose load on this project is over 100% in at least one week of the "
+            "8 weeks from this Monday, as the resource heat map computes it: booked "
+            "hours divided by hours per day times the project roster's units override "
+            "(default units when none) times the working days of the person's calendar "
+            "(the project calendar when they have none). A task with only an assignee "
+            "counts as a full-time estimate. It can differ from the project Overview's "
+            "over_allocated_count, which divides by default units on each person's own "
+            "calendar (Monday to Friday when none) and reads 0 rather than 409 when no "
+            "schedule has been computed."
+        ),
+    )
     over_allocated_weeks = serializers.CharField(read_only=True)
     under_utilized_count = serializers.IntegerField(read_only=True)
     under_utilized_names = serializers.ListField(child=serializers.CharField(), read_only=True)

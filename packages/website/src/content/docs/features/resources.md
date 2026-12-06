@@ -227,6 +227,14 @@ Clicking the card opens the Team view, which is available to the **Scheduler** r
 and above; for a Member or Viewer the card is a static read rather than a link into
 a permission error.
 
+The Team summary's **over-allocated** count above the heatmap counts the people with a red
+cell in its next 8 weeks, so it uses the same capacity as the grid: the person's units on
+this project's roster and the project calendar when they have no calendar of their own. The
+**Over-allocated** tile on the project Overview measures against each person's default
+units and own calendar instead, so the two can differ for someone on a part-time roster
+slot or in a week with a project holiday. The Team summary is also not shown until the
+schedule has been computed, where the Overview reads 0.
+
 ## What the capacity override governs
 
 A roster entry's **capacity override** is a statement about *this project*: "this person

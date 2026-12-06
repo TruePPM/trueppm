@@ -87779,7 +87779,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar."
+                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "over_allocated_reason": {
                         "readOnly": true,
@@ -87913,7 +87913,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar."
+                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "changes_since": {
                         "type": "string",
@@ -88646,7 +88646,8 @@
                     },
                     "over_allocated_count": {
                         "type": "integer",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "People whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
                     },
                     "over_allocated_weeks": {
                         "type": "string",

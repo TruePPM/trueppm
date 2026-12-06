@@ -495,6 +495,24 @@ project calendar and has no `capacity` signal gate. Reconciling that KPI onto th
 owner is open in #5206; until then the two can disagree for a part-time override, a
 project-holiday week, or a project with no CPM result.
 
+**Amendment, #5206 (2026-12-06): the two counts stay apart, on purpose.** The
+Resources KPI is not a second owner of "People over capacity". It summarizes the
+per-project load that §1 assigns to `GET /projects/{id}/utilization/`, through the
+same engine as the heat map it sits beside, and #3574 requires the two to agree: a
+person on a 0.5 roster slot booked at 0.6 is a red cell on that heat map, so the
+tile above it must count them. Moving the tile onto `compute_people_load` would move
+the disagreement onto one page instead of removing it. So the two are named as two
+metrics: the Overview tile (default units, the person's own calendar, Monday to
+Friday when none, 0 with no CPM result) and the Resources KPI (the roster's
+`units_override`, the project calendar for a person with none, 409 with no CPM
+result). Each one's schema definition names the other and the difference, and
+`tests/apps/projects/test_overview.py::TestResourcesSummaryVsOverviewOverAllocation`
+pins all three cases on both sides. The ADR-0104 `capacity` gate on the Resources
+summary and heat map, the other half of #5206, is not decided here: the #2854
+amendment to ADR-0104 leaves "whether resource-management views are a team signal"
+as an open product decision, and under the default policy it would withhold the
+Resources heat map from every Owner and Admin.
+
 `load_pct = round(100 × booked unit-days ÷ (Resource.max_units × working days))` per
 ISO week. Booked unit-days come from the same daily engine as `/utilization/`
 (`utilization.compute_people_load`), each project's day hours divided by that row's

@@ -321,7 +321,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "own working days. Bookings on other projects are not counted, so this is not "
         "this week's team utilization. It can differ from the Resources page's "
         "over-allocated count, which applies the project roster's units override and "
-        "the project calendar instead of each person's default units and own calendar."
+        "the project calendar instead of each person's default units and own calendar, and "
+        "which is not served until the schedule has been computed."
     ),
     "changes_since": (
         "The start of this week (Monday 00:00, server time zone). The Overview's change "
