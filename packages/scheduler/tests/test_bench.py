@@ -470,14 +470,13 @@ def test_monte_carlo_forward_chunk_count_stays_small(
     """
     from trueppm_scheduler.engine.montecarlo.run import _mc_forward_chunk_rows
 
-    rows = _mc_forward_chunk_rows(runs, n_tasks, whole=False)
+    rows = _mc_forward_chunk_rows(runs, n_tasks)
     chunks = -(-runs // rows)
     assert chunks <= max_chunks, (
         f"{chunks} forward-pass chunks at {n_tasks} tasks x {runs} runs (bound {max_chunks}) — "
         "per-chunk loop overhead regresses wall time (#4955); raise the cell budget or cut "
         "the per-chunk cost."
     )
-    assert _mc_forward_chunk_rows(runs, n_tasks, whole=True) == runs
 
 
 def test_monte_carlo_max_lag_delta_cells_rejects_before_allocating() -> None:

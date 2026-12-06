@@ -43,7 +43,7 @@ from trueppm_scheduler.engine.montecarlo.sampling import (
 
 
 def _both_ways(
-    monkeypatch: pytest.MonkeyPatch, project: Project, runs: int, seed: int
+    monkeypatch: pytest.MonkeyPatch, project: Project, runs: int, seed: int, **kwargs: object
 ) -> tuple[object, object]:
     """``(one-run chunks + replayed durations, one chunk + held matrix)`` results."""
     outcomes: list[object] = []
@@ -51,7 +51,14 @@ def _both_ways(
         monkeypatch.setattr(mc_run, "_MC_FORWARD_CHUNK_CELLS", cells)
         monkeypatch.setattr(mc_run, "_MC_SAMPLED_MATRIX_CELLS", cells)
         try:
-            outcomes.append(monte_carlo(project, runs=runs, seed=seed).to_dict())
+            result = monte_carlo(project, runs=runs, seed=seed, **kwargs)  # type: ignore[arg-type]
+            out = result.to_dict()
+            if result.samples is not None:
+                out["samples"] = (
+                    result.samples.durations.tobytes(),
+                    result.samples.early_finish.tobytes(),
+                )
+            outcomes.append(out)
         except Exception as exc:  # the same refusal either way is also equivalence
             outcomes.append((type(exc).__name__, str(exc)))
     return outcomes[0], outcomes[1]
@@ -112,48 +119,157 @@ def test_chunked_pert_network_is_byte_identical(monkeypatch: pytest.MonkeyPatch)
     assert chunked == whole
 
 
-def test_chunk_rows_respects_budget_and_whole_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_chunk_rows_respects_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mc_run, "_MC_FORWARD_CHUNK_CELLS", 1_000)
-    assert mc_run._mc_forward_chunk_rows(10_000, 100, whole=False) == 10
-    assert mc_run._mc_forward_chunk_rows(5, 100, whole=False) == 5
+    assert mc_run._mc_forward_chunk_rows(10_000, 100) == 10
+    assert mc_run._mc_forward_chunk_rows(5, 100) == 5
     # A budget smaller than one row still makes progress, one run at a time.
-    assert mc_run._mc_forward_chunk_rows(10_000, 5_000, whole=False) == 1
-    # A cross-run decision (a milestone on a non-working actual) runs in one chunk.
-    assert mc_run._mc_forward_chunk_rows(10_000, 5_000, whole=True) == 10_000
+    assert mc_run._mc_forward_chunk_rows(10_000, 5_000) == 1
+    # A deadline splits even a project that fits one chunk (#4496).
+    assert mc_run._mc_forward_chunk_rows(80, 1, interruptible=True) == 10
 
 
-def test_non_working_actual_milestone_runs_in_one_chunk(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A milestone recorded on a Sunday is shown there only if EVERY run shows it there.
+def _pert(tid: str, d: int, o: int, m: int, p: int, **kwargs: object) -> Task:
+    return Task(
+        id=tid,
+        name=tid,
+        duration=timedelta(days=d),
+        optimistic_duration=timedelta(days=o),
+        most_likely_duration=timedelta(days=m),
+        pessimistic_duration=timedelta(days=p),
+        **kwargs,  # type: ignore[arg-type]
+    )
 
-    That is a decision across runs, so the pass must not split them: with the guard
-    removed the one-run chunks would each decide alone. Pin the guarded result to
-    the single-chunk one.
+
+def _non_working_actual_projects() -> dict[str, Project]:
+    """Milestones and zero-base tasks on a non-working ``actual_start`` (#4175, #5269).
+
+    Each is shown on that day only if EVERY run shows it there, a decision across
+    runs that no single chunk can take.
     """
+    jan5 = date(2026, 1, 5)
+    return {
+        # Shown on the Sunday in some runs only: every run reads the Monday.
+        "sunday_some_runs": Project(
+            id="p",
+            name="p",
+            start_date=jan5,
+            tasks=[
+                _pert("a", 3, 3, 4, 12),
+                Task(id="m", name="m", duration=timedelta(0), actual_start=date(2026, 1, 11)),
+            ],
+            dependencies=[Dependency(predecessor_id="a", successor_id="m")],
+        ),
+        # Shown on the Saturday in every run: the date floors the finish.
+        "saturday_every_run": Project(
+            id="p",
+            name="p",
+            start_date=jan5,
+            tasks=[
+                Task(id="a", name="a", duration=timedelta(days=2)),
+                _pert("b", 3, 2, 4, 9),
+                Task(id="m", name="m", duration=timedelta(0), actual_start=date(2026, 1, 10)),
+                _pert("c", 1, 1, 2, 4),
+            ],
+            dependencies=[
+                Dependency(predecessor_id="a", successor_id="m"),
+                Dependency(predecessor_id="m", successor_id="c", dep_type=DependencyType.SS),
+            ],
+        ),
+        # A zero-base task (#4698) on a Saturday actual: an instant in some runs.
+        "zero_base": Project(
+            id="p",
+            name="p",
+            start_date=jan5,
+            tasks=[
+                Task(id="a", name="a", duration=timedelta(days=2)),
+                Task(
+                    id="z",
+                    name="z",
+                    duration=timedelta(0),
+                    optimistic_duration=timedelta(0),
+                    most_likely_duration=timedelta(0),
+                    pessimistic_duration=timedelta(days=2),
+                    actual_start=date(2026, 1, 10),
+                ),
+                _pert("b", 3, 2, 3, 6),
+            ],
+            dependencies=[Dependency(predecessor_id="a", successor_id="z")],
+        ),
+        # Mixed calendars: two such milestones, read on the union ruler.
+        "mixed_calendars": Project(
+            id="p",
+            name="p",
+            start_date=jan5,
+            tasks=[
+                _pert("a", 3, 2, 3, 7, calendar_id="four"),
+                Task(id="m", name="m", duration=timedelta(0), actual_start=date(2026, 1, 11)),
+                _pert("b", 4, 3, 4, 10, calendar_id="six"),
+                Task(
+                    id="m2",
+                    name="m2",
+                    duration=timedelta(0),
+                    actual_start=date(2026, 1, 10),
+                    calendar_id="four",
+                ),
+            ],
+            dependencies=[Dependency(predecessor_id="a", successor_id="m")],
+            calendars={
+                "four": Calendar(working_days=0b0001111),
+                "six": Calendar(working_days=0b0111111),
+            },
+        ),
+    }
+
+
+@pytest.mark.parametrize("name", sorted(_non_working_actual_projects()))
+@pytest.mark.parametrize("runs", [1, 7, 300])
+def test_non_working_actual_instants_are_chunk_exact(
+    monkeypatch: pytest.MonkeyPatch, name: str, runs: int
+) -> None:
+    """One-run chunks give the single-chunk result, with a target on every task (#5269).
+
+    The pass used to run such a project whole. It is now chunked, and the cross-run
+    reading is taken once every chunk has run, so the project finish, the
+    distribution, each target and the returned samples must not move.
+    """
+    project = _non_working_actual_projects()[name]
+    ids = [t.id for t in project.tasks]
+    chunked, whole = _both_ways(
+        monkeypatch, project, runs=runs, seed=5269, targets=ids, return_samples=True
+    )
+    assert chunked == whole
+
+
+def test_a_non_working_actual_floor_survives_chunking(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Saturday floor applies only after every chunk agreed on it (#4175, #5269)."""
     project = Project(
-        id="sun",
-        name="sun",
+        id="p",
+        name="p",
         start_date=date(2026, 1, 5),
         tasks=[
-            Task(
-                id="a",
-                name="a",
-                duration=timedelta(days=3),
-                optimistic_duration=timedelta(days=3),
-                most_likely_duration=timedelta(days=4),
-                pessimistic_duration=timedelta(days=12),
-            ),
-            Task(
-                id="m",
-                name="m",
-                duration=timedelta(0),
-                actual_start=date(2026, 1, 11),  # a Sunday
-            ),
+            Task(id="a", name="a", duration=timedelta(days=2)),
+            _pert("b", 1, 1, 1, 3),  # uncertain, but always done before the Saturday
+            Task(id="m", name="m", duration=timedelta(0), actual_start=date(2026, 1, 10)),
         ],
         dependencies=[Dependency(predecessor_id="a", successor_id="m")],
-        calendar=Calendar(),
     )
-    chunked, whole = _both_ways(monkeypatch, project, runs=200, seed=7)
-    assert chunked == whole
+    monkeypatch.setattr(mc_run, "_MC_FORWARD_CHUNK_CELLS", 1)
+    calls = [0]
+    real = mc_run._mc_forward_pass
+
+    def counting(*args: object, **kwargs: object) -> object:
+        calls[0] += 1
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(mc_run, "_mc_forward_pass", counting)
+    result = monte_carlo(project, runs=40, seed=1, targets=["m"])
+    assert calls[0] == 40  # one chunk per run, not one for the whole pass
+    assert result.targets is not None
+    assert set(result.targets["m"].distribution) == {date(2026, 1, 10)}
+    # Nothing else runs past the Saturday, so it is the project finish in every run.
+    assert set(result.distribution) == {date(2026, 1, 10)}
+    assert result.p95 == date(2026, 1, 10)
 
 
 def _mixed_sampling_project() -> Project:
@@ -309,6 +425,52 @@ def test_replay_write_back_straddles_the_kept_rows(monkeypatch: pytest.MonkeyPat
     assert replayed == whole
     ranked = {entry["task_id"] for entry in whole["sensitivity"]}
     assert ranked & {"s0", "s1", "s2"}, "velocity tasks dropped out of the tornado"
+
+
+def test_non_working_actual_keeps_the_replay_and_velocity_bounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Sunday milestone no longer holds the sampled matrix or lifts the velocity cap (#5269).
+
+    It used to run the pass whole: the sampled-duration matrix was held above the
+    replay threshold and the capacity chunk cap (ADR-1412, #4694) was skipped, so
+    the ``(runs, sprints)`` capacity matrices covered every run at once.
+    """
+    project = _mixed_sampling_project()
+    project.tasks.append(
+        Task(id="sun", name="sun", duration=timedelta(0), actual_start=date(2026, 1, 11))
+    )
+    project.dependencies.append(Dependency(predecessor_id="p0", successor_id="sun"))
+    replayed: list[bool] = []
+    keep_written = _SampledDurations.keep_written
+
+    def spy(self: _SampledDurations, lo: int, block: np.ndarray) -> None:
+        replayed.append(self.replayed)
+        keep_written(self, lo, block)
+
+    chunk_runs: list[int] = []
+    real = mc_run._mc_forward_pass
+
+    def counting(*args: object, **kwargs: object) -> object:
+        chunk_runs.append(kwargs["runs"])  # type: ignore[arg-type]
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(_SampledDurations, "keep_written", spy)
+    monkeypatch.setattr(mc_run, "_mc_forward_pass", counting)
+    outcomes = []
+    for cells, velocity_cells in ((0, 1), (10**12, 10**12)):
+        monkeypatch.setattr(mc_run, "_MC_SAMPLED_MATRIX_CELLS", cells)
+        monkeypatch.setattr(mc_run, "_VELOCITY_CHUNK_CELLS", velocity_cells)
+        replayed.clear()
+        chunk_runs.clear()
+        outcomes.append(monte_carlo(project, runs=2600, seed=5269).to_dict())
+        if cells == 0:
+            assert replayed and all(replayed), "the sampled matrix was held whole"
+            # One capacity draw block per chunk, not all 2,600 runs at once.
+            assert max(chunk_runs) == mc_run._CAPACITY_BLOCK_RUNS < 2600
+            assert sum(chunk_runs) == 2600
+    replayed_run, whole = outcomes
+    assert replayed_run == whole
 
 
 def _instant_dense_project() -> Project:

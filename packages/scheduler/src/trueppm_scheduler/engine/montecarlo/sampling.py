@@ -603,11 +603,12 @@ _MAX_RUNS_ABSOLUTE = 100_000_000  # hard ceiling on ``runs`` independent of the 
 # Hard ceiling on the sampled-duration matrix, ``runs x tasks`` float64 cells (2 GB).
 # Up to the replay threshold (``_MC_SAMPLED_MATRIX_CELLS`` in ``run.py``) the matrix is
 # allocated in full; above it it is replayed a row block at a time (#3824), except when
-# the forward pass reads across runs or the generator is not PCG64, where it is still
-# allocated in full. Either way the sampler draws ``runs x tasks`` values, column by
-# column, and the ceiling bounds that. The runs ceiling alone does not bound it, so 5M
-# runs on a 200-task project reached ``np.empty`` and died with a bare MemoryError
-# outside the SchedulerError contract (#1829).
+# the generator is not PCG64, where it is still allocated in full. A milestone on a
+# non-working actual start no longer holds it whole (#5269). Either way the sampler
+# draws ``runs x tasks`` values, column by column, and the ceiling bounds that. The
+# runs ceiling alone does not bound it, so 5M runs on a 200-task project reached
+# ``np.empty`` and died with a bare MemoryError outside the SchedulerError contract
+# (#1829).
 _MAX_SAMPLE_CELLS = 250_000_000
 
 
@@ -985,11 +986,6 @@ class _SampledDurations:
     def replayed(self) -> bool:
         """Whether the matrix is rebuilt per row block rather than held whole."""
         return self._matrix is None
-
-    def hold_whole_if(self, cross_run: bool) -> None:
-        """Hold the whole matrix from here on when the forward pass reads across runs."""
-        if cross_run and self._matrix is None:
-            self._matrix = self.rows(0, self.runs)
 
     def column_any(self, col: int) -> bool:
         """Whether any run samples a non-zero duration for ``col``."""

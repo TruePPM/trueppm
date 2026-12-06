@@ -65,16 +65,22 @@ class _TargetCollector:
         self.position = np.empty((runs, len(ids)), dtype=np.float64)
         self._verbatim: dict[int, int] = {}  # column -> ordinal of its verbatim day
 
-    def note_verbatim(self, verbatim_shown: dict[int, tuple[np.ndarray, int]]) -> None:
-        """Record the columns this chunk shows on a non-working ``actual_start``.
+    def note_verbatim(self, decided: dict[int, int]) -> None:
+        """Record the columns shown on their non-working ``actual_start``, once every chunk ran.
 
         The offset index holds working days only, so such a column carries the working
         day before and the date itself has to floor the reading, as it floors the
         project finish (#4175). Runs not shown on that day finish after it, so one
-        floor per column is exact.
+        floor per column is exact. The chunks recorded the column at its next-working-
+        day reading, since no chunk can tell whether every run is shown on the actual
+        (#5269); the working day before is the column's working-time position, which
+        was recorded alongside it on the same ruler.
         """
-        for col, (_mask, ordinal) in verbatim_shown.items():
-            self._verbatim[col] = ordinal
+        for j, col in enumerate(self.cols.tolist()):
+            ordinal = decided.get(col)
+            if ordinal is not None:
+                self._verbatim[col] = ordinal
+                self.shown[:, j] = self.position[:, j]
 
     def add(self, lo: int, hi: int, ef_ref: np.ndarray, wt_ref: np.ndarray) -> None:
         """Copy this chunk's target columns out before the chunk is dropped."""
