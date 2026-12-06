@@ -7680,11 +7680,13 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         # carries neither the snapshot dates nor anything computed against them.
         from trueppm_api.apps.projects.agent_scope import (
             strip_baseline_task_fields,
+            strip_dependency_task_fields,
             strip_resource_task_fields,
         )
 
         request = self.context.get("request")
         strip_baseline_task_fields(data, request)
+        strip_dependency_task_fields(data, request)
         return strip_resource_task_fields(data, request)
 
     def create(self, validated_data: dict[str, Any]) -> Task:

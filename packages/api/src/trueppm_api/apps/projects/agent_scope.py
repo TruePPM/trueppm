@@ -102,17 +102,21 @@ AGENT_AREA_COVERS: dict[str, str] = {
     "schedule": (
         "Projects, programs, tasks, phases, sprints, risks, labels, custom fields, "
         "acceptance criteria, history, status updates, forecasts, Monte Carlo, My Work "
-        "and search. Task-level summaries such as predecessor counts and readiness stay "
-        "here. The forecast and Monte Carlo reads are one exception: they still return the "
-        "commitment date and the P80 delta against it without Baselines read. Other "
-        "fields inside these reads that carry another area's data are left out "
-        "without that area: baseline fields on a task, the project overview's SPI, "
+        "and search. Fields inside these reads that carry another area's data are left "
+        "out without that area: baseline fields on a task, the project overview's SPI, "
         "schedule band and next-milestone baseline date, the program rollup's baseline "
-        "variance, schedule health, program health and project commitment dates, and the "
-        "baseline finish and variance in a status update (Baselines); the dependency "
-        "links of a program schedule and the rollup's cross-project link count "
-        "(Dependencies); the project budget, overview utilization, program rollup cost "
-        "and sprint member hours (Resources)."
+        "variance, schedule health, program health and project commitment dates, the "
+        "baseline count on a program's project list, and the baseline finish and "
+        "variance in a status update (Baselines; the program overview's project rows "
+        "are then sorted by name, not by slip); a task's predecessor count, the "
+        "dependency count on a program's project list, the dependency links of a "
+        "program schedule, the rollup's cross-project link count and the unmodeled "
+        "dependencies in a sprint reforecast preview (Dependencies); the project "
+        "budget, overview utilization, program rollup cost and sprint member hours "
+        "(Resources). Not yet withheld: the forecast and Monte Carlo reads still return "
+        "the commitment date and the P80 delta against it without Baselines read, and a "
+        "task's blocked flag and readiness still derive from Dependencies and Baselines "
+        "data without those areas."
     ),
     "dependencies": (
         "Dependency links between tasks, the driving chain, and the derivation that "
@@ -135,6 +139,11 @@ RESOURCE_TASK_FIELDS: tuple[str, ...] = (
     "assignee_is_overallocated",
     "assignee_load_includes_estimate",
 )
+
+#: Task fields that carry Dependencies data: the count of incoming edges is the edge
+#: set reduced to a number. A task read by an agent without ``dependencies`` read drops
+#: it (:func:`strip_dependency_task_fields`).
+DEPENDENCY_TASK_FIELDS: tuple[str, ...] = ("predecessor_count",)
 
 #: Task fields computed from the active baseline's snapshot. A task read by an agent
 #: without ``baselines`` read drops them (:func:`strip_baseline_task_fields`): the two
@@ -499,6 +508,14 @@ def strip_resource_task_fields(data: dict[str, Any], request: Any) -> dict[str, 
     """Drop :data:`RESOURCE_TASK_FIELDS` from a task payload for an agent without them."""
     if agent_lacks_read(request, "resources"):
         for field in RESOURCE_TASK_FIELDS:
+            data.pop(field, None)
+    return data
+
+
+def strip_dependency_task_fields(data: dict[str, Any], request: Any) -> dict[str, Any]:
+    """Drop :data:`DEPENDENCY_TASK_FIELDS` from a task payload for an agent without them."""
+    if agent_lacks_read(request, "dependencies"):
+        for field in DEPENDENCY_TASK_FIELDS:
             data.pop(field, None)
     return data
 

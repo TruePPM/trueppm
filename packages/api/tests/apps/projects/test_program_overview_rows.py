@@ -305,12 +305,9 @@ def test_row_delta_honors_a_start_of_day_finish(
 
 
 @pytest.mark.django_db
-def test_rows_for_a_caller_without_baselines_read_are_in_stable_name_order(
-    pm: Any, program: Program, calendar: Calendar
-) -> None:
-    """The slip ranking is baseline-derived, so its order must not reach such a caller (#5201)."""
-    from unittest.mock import patch
-
+def test_rows_for_a_person_are_in_slip_order(pm: Any, program: Program, calendar: Calendar) -> None:
+    """A person gets the slip ranking; the agent's name order is pinned in
+    ``tests/apps/agents/test_agent_control_plane.py`` with a real agent token (#5201)."""
     late = _project(program, calendar, "Zulu", pm)
     early = _project(program, calendar, "Alpha", pm)
     _baseline(late, datetime.date(2027, 1, 4))
@@ -319,14 +316,6 @@ def test_rows_for_a_caller_without_baselines_read_are_in_stable_name_order(
     _run(early, datetime.date(2027, 1, 10), datetime.date(2027, 1, 20))
 
     assert [r["name"] for r in _get(pm, program)["projects"]] == ["Zulu", "Alpha"]
-
-    with patch(
-        "trueppm_api.apps.projects.program_views.agent_lacks_read",
-        side_effect=lambda _request, area: area == "baselines",
-    ):
-        rows = _get(pm, program)["projects"]
-
-    assert [r["name"] for r in rows] == ["Alpha", "Zulu"]
 
 
 @pytest.mark.django_db

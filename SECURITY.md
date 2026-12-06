@@ -182,23 +182,18 @@ is not a certification.
 * **Data an agent was legitimately given.** Scope limits what an agent can read; it
   cannot limit what the agent does with it afterwards, such as relaying it to a
   third party.
-* **Row order in the program overview.** Agent reads of the program Schedule area
-  withhold the Baselines, Dependencies and Resources figures they embed (task baseline
-  fields, overview SPI and utilization, rollup variances and health, status-update
-  baseline dates, program schedule links, sprint member hours). The overview lists its
-  project rows sorted by how far each slips against its commitment date, so an agent
-  without Baselines read can still infer that ranking from the order, though not the
-  dates or day counts (#5201).
-* **Two counts that still name another area's data.** The program projects list
-  serves each project's `baseline_count` without Baselines read, and the sprint
-  reforecast preview serves `unmodeled_predecessor_ids` without Dependencies read
-  (#5201).
 * **Commitment fields in the forecast reads.** The project forecast, the latest Monte
   Carlo result and the Monte Carlo what-if (`/forecast/`, `/monte-carlo/latest/`,
   `/monte-carlo/whatif/`) are Schedule-area reads that still return
   `commitment_date`, `commitment_source` and the `p80_delta_vs_commitment_*` fields
   to an agent without Baselines read. The commitment date is the active baseline's
   finish when one exists, so these reads disclose it. Withholding them is #5202.
+* **Two task fields derived from another area.** A task read still returns
+  `is_blocked`, which is true when an unfinished predecessor holds the task
+  (Dependencies data), and `readiness`, whose `baselined` and `ready` values say
+  whether the task is in the active baseline and whether it has a predecessor
+  (Baselines and Dependencies data), to an agent without those areas. Neither names
+  a baseline date, a link or a lag. Withholding them is tracked in #5276.
 
 ### Out of scope
 

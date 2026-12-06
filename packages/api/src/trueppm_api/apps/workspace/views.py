@@ -1341,6 +1341,10 @@ class WorkspaceInviteListView(SessionOnlyWritesMixin, IdempotencyMixin, APIView)
         # user sent (#4839).
         lock_and_recheck_credential_cutoff(request)
 
+        # Serialize against the bulk and link-redemption paths before the pending
+        # read, so one address cannot get two pending invites.
+        services.lock_workspace_for_invites()
+
         if User.objects.filter(email__iexact=email, is_active=True).exists():
             raise ValidationError({"email": "A member with this email already exists."})
         if WorkspaceInvite.objects.filter(
@@ -1586,7 +1590,9 @@ class WorkspaceInviteResendView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
     the row back in the outbox for ``drain_invite_emails`` to pick up. Best-effort
     dispatch → 202 ``{"queued": true}``. Only PENDING/FAILED invites are resendable;
     accepted/revoked/expired return 409, as does an invite whose sender no longer holds a role
-    above the invited role or is no longer an active workspace Admin (#4589).
+    above the invited role or is no longer an active workspace Admin (#4589), and a
+    FAILED invite whose address already has another pending invite (reviving it
+    would leave two pending for one address).
     """
 
     permission_classes = [IsAuthenticated, IsWorkspaceAdmin]
@@ -1615,6 +1621,16 @@ class WorkspaceInviteResendView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
                         "This invite cannot be resent because its sender no longer holds a "
                         "role above the invited role (or is no longer an active "
                         "workspace Admin). Revoke it and send a new invite instead."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        except services.InviteAlreadyPendingError:
+            return Response(
+                {
+                    "detail": (
+                        "This address already has a pending invite. Resend that one "
+                        "instead, or revoke it first."
                     )
                 },
                 status=status.HTTP_409_CONFLICT,

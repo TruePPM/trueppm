@@ -115,6 +115,7 @@ from trueppm_api.apps.projects import amend
 from trueppm_api.apps.projects.agent_scope import (
     ALL_AREAS,
     BASELINE_TASK_FIELDS,
+    DEPENDENCY_TASK_FIELDS,
     PROJECT_RESOURCE_FIELDS,
     RESOURCE_TASK_FIELDS,
     apply_agent_strips,
@@ -7423,7 +7424,11 @@ class TaskViewSet(
     # ``TaskSerializer.to_representation`` and reads the same two constants.
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
         **{
-            action: {"baselines": BASELINE_TASK_FIELDS, "resources": RESOURCE_TASK_FIELDS}
+            action: {
+                "baselines": BASELINE_TASK_FIELDS,
+                "dependencies": DEPENDENCY_TASK_FIELDS,
+                "resources": RESOURCE_TASK_FIELDS,
+            }
             for action in ("list", "retrieve")
         },
         # The slim Schedule read (#3382) carries no baseline field and, of the resource

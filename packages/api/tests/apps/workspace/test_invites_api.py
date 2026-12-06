@@ -845,6 +845,76 @@ def test_resend_failed_invite_is_resendable(admin: object) -> None:
 
 
 @pytest.mark.django_db
+def test_resend_failed_invite_refused_when_the_address_has_another_pending(
+    admin: object,
+) -> None:
+    """Reviving a FAILED invite must not leave two pending invites for one address (#5252)."""
+    failed = _sent_invite(admin, email="Dup@x.io")
+    WorkspaceInvite.objects.filter(pk=failed.pk).update(status=InviteStatus.FAILED)
+    fresh = _sent_invite(admin, email="dup@x.io")
+
+    resp = _client(admin).post(f"{LIST_URL}{failed.pk}/resend/")
+    assert resp.status_code == 409
+    assert "already has a pending invite" in resp.data["detail"]
+    failed.refresh_from_db()
+    assert failed.status == InviteStatus.FAILED
+    assert (
+        WorkspaceInvite.objects.filter(email__iexact="dup@x.io", status=InviteStatus.PENDING)
+        .values_list("pk", flat=True)
+        .get()
+        == fresh.pk
+    )
+
+
+@pytest.mark.django_db
+def test_resend_locks_the_workspace_row_before_the_invite_row(admin: object) -> None:
+    """Resend shares the workspace-first lock order of every invite path (#5252)."""
+    invite = _sent_invite(admin, email="order@x.io")
+    WorkspaceInvite.objects.filter(pk=invite.pk).update(status=InviteStatus.FAILED)
+    for call in (
+        lambda: services.resend_invite(invite.pk),
+        lambda: services.resend_all_pending(Workspace.load()),
+    ):
+        with CaptureQueriesContext(connection) as ctx:
+            call()
+        sqls = [q["sql"] for q in ctx.captured_queries]
+        ws_table = f'"{Workspace._meta.db_table}"'
+        invite_table = f'"{WorkspaceInvite._meta.db_table}"'
+        ws_lock = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and ws_table in q)
+        inv_lock = next(i for i, q in enumerate(sqls) if "FOR UPDATE" in q and invite_table in q)
+        assert ws_lock < inv_lock
+
+
+@pytest.mark.django_db
+def test_resend_all_skips_a_failed_invite_whose_address_is_pending(admin: object) -> None:
+    """Resend-all revives at most one invite per address (#5252)."""
+    failed_a = _sent_invite(admin, email="twin@x.io")
+    failed_b = _sent_invite(admin, email="TWIN@x.io")
+    WorkspaceInvite.objects.filter(pk__in=[failed_a.pk, failed_b.pk]).update(
+        status=InviteStatus.FAILED
+    )
+    lone_failed = _sent_invite(admin, email="solo@x.io")
+    WorkspaceInvite.objects.filter(pk=lone_failed.pk).update(status=InviteStatus.FAILED)
+    pending = _sent_invite(admin, email="solo@x.io")
+
+    resp = _client(admin).post(f"{LIST_URL}resend-all/")
+    assert resp.status_code == 202
+    # One of the twins revives; solo's FAILED row stays (solo already pending); the
+    # pending solo invite is re-issued.
+    assert resp.data == {"requeued": 2}
+    assert (
+        WorkspaceInvite.objects.filter(
+            email__iexact="twin@x.io", status=InviteStatus.PENDING
+        ).count()
+        == 1
+    )
+    lone_failed.refresh_from_db()
+    assert lone_failed.status == InviteStatus.FAILED
+    pending.refresh_from_db()
+    assert pending.status == InviteStatus.PENDING
+
+
+@pytest.mark.django_db
 def test_resend_all_requeues_every_pending(admin: object) -> None:
     a = _sent_invite(admin, email="a@x.io")
     b = _sent_invite(admin, email="b@x.io")

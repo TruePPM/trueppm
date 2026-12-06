@@ -277,6 +277,11 @@ three-level hierarchy:
 | **Admin** | 300 | Can manage members (invite, change roles, deactivate), manage groups, and edit workspace-level settings. |
 | **Owner** | 400 | Same capabilities as Admin. At least one Owner must exist at all times (last-Owner guard). |
 
+You can change a member's role only when their current role is strictly below your
+own, and only to a role strictly below your own; your own row is the exception to the
+first rule, so you can step down. On the Members page, a member at or above your role
+shows a disabled role picker.
+
 These role ordinals are distinct from the five project-scoped roles
 (Project Admin / Project Manager / Resource Manager / Team Member / Viewer — see [Roles and Permissions](/administration/rbac/)).
 A workspace Member may hold any project role; a workspace Admin is not
@@ -643,7 +648,10 @@ no-op — it will not send twice.
 
 A resend of an invite whose sender no longer holds a role above the invited
 role (or is no longer an active workspace Admin) is refused with `HTTP 409` (revoke it and send a new invite instead); "Resend all"
-skips such invites. Only `pending` and `failed` invites are resendable — resending an `accepted`,
+skips such invites. Resending a `failed` invite whose address already has another
+`pending` invite (one sent after it failed) is also refused with `HTTP 409`, since it
+would leave two pending invites for one address; resend the pending one instead, and
+"Resend all" skips the failed one. Only `pending` and `failed` invites are resendable — resending an `accepted`,
 `revoked`, or `expired` invite returns `HTTP 409`. The per-invite endpoint is
 rate-limited to **5 requests/minute**; the bulk endpoint bundles every invite
 into a single throttle bucket so it cannot be used to flood recipients with email.

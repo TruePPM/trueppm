@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures/coverage';
+import { test, expect, type Locator, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 import { delayRoute } from './fixtures/cold-load';
 
@@ -505,9 +505,9 @@ test.describe('Workspace General page', () => {
     await expect(mayOverride).toBeChecked();
     await expect(mayOverride).toBeEnabled();
     // ENFORCE is the Enterprise lock — omitted on the OSS surface (rule 231).
-    await expect(
-      page.getByRole('radio', { name: /Enforce sharing workspace-wide/i }),
-    ).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: /Enforce sharing workspace-wide/i })).toHaveCount(
+      0,
+    );
   });
 });
 
@@ -873,6 +873,83 @@ test.describe('Workspace Members page', () => {
 
     await expect(page.locator('[class*="animate-pulse"]').first()).toBeVisible();
     resolve(undefined);
+  });
+});
+
+// Role ceiling (#5249): a caller is offered only roles strictly below their own,
+// a peer's row is locked, and their own row stays editable so they can step down.
+test.describe('Workspace Members page — role ceiling (#5249)', () => {
+  const PEER_ADMIN = { ...MEMBER, id: 'u2', name: 'Priya Nair', email: 'priya@truescope.io' };
+  const PLAIN_MEMBER = {
+    ...MEMBER,
+    id: 'u3',
+    name: 'Sam Ortiz',
+    email: 'sam@truescope.io',
+    role: 'Member',
+    role_value: 100,
+  };
+
+  async function openAs(page: Page, workspaceRole: number) {
+    await setup(page);
+    await page.route('**/api/v1/auth/me/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: pj({
+          id: 'u1',
+          username: 'alice',
+          display_name: 'Alice',
+          initials: 'AL',
+          email: 'alice@truescope.io',
+          can_access_admin_settings: true,
+          workspace_role: workspaceRole,
+        }),
+      }),
+    );
+    await page.route('**/api/v1/workspace/members/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: pjPage([MEMBER, PEER_ADMIN, PLAIN_MEMBER]),
+      }),
+    );
+    await page.route('**/api/v1/workspace/invites/', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: pjPage([]) }),
+    );
+    await page.goto('/settings/members');
+    const members = page.locator('[data-settings-section="members"]');
+    // Page-rendered signal: the member rows are in the DOM.
+    await expect(members.getByText('Priya Nair')).toBeVisible();
+    return members;
+  }
+
+  const optionLabels = (select: Locator) =>
+    select.locator('option:not([disabled])').allTextContents();
+
+  test('golden path — an Admin is offered only Member; peer Admin locked; own row editable', async ({
+    page,
+  }) => {
+    const members = await openAs(page, 300);
+
+    expect(await optionLabels(members.getByLabel('Role', { exact: true }))).toEqual(['Member']);
+    await expect(members.getByLabel('Role for Priya Nair')).toBeDisabled();
+    await expect(members.getByLabel('Role for Alice Khoury')).toBeEnabled();
+    await expect(members.getByLabel('Role for Sam Ortiz')).toBeEnabled();
+    expect(await optionLabels(members.getByLabel('Role for Sam Ortiz'))).toEqual(['Member']);
+  });
+
+  test('an Owner is offered Admin as well, and a peer Admin row is editable', async ({ page }) => {
+    const members = await openAs(page, 400);
+
+    expect(await optionLabels(members.getByLabel('Role', { exact: true }))).toEqual([
+      'Member',
+      'Admin',
+    ]);
+    await expect(members.getByLabel('Role for Priya Nair')).toBeEnabled();
+    expect(await optionLabels(members.getByLabel('Role for Priya Nair'))).toEqual([
+      'Member',
+      'Admin',
+    ]);
   });
 });
 
