@@ -272,11 +272,14 @@ _SURROGATE_DETAIL = "Text values must not contain unpaired surrogate characters.
 
 
 #: PostgreSQL ``deadlock_detected``. The server aborts exactly one of the lock-cycle
-#: participants and nothing was stored, so the request is safe to repeat (#4911).
+#: participants, and the request transaction (ATOMIC_REQUESTS) rolls back, so the
+#: request is safe to repeat (#4911). The only view opted out of ATOMIC_REQUESTS,
+#: ``MonteCarloWhatIfView``, writes nothing, so "nothing was saved" holds there too.
+#: The handler is global, so the sentence names no resource.
 _DEADLOCK_SQLSTATE = "40P01"
 _DEADLOCK_DETAIL = (
-    "This request lost a database lock contest with another change to the same tasks "
-    "and was rolled back. Nothing was saved; retry it."
+    "This request was stopped by a database deadlock with a concurrent change and "
+    "was rolled back. Nothing was saved; retry it."
 )
 
 
