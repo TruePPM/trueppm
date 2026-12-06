@@ -27602,7 +27602,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Project"
+                                    "$ref": "#/components/schemas/ProjectRestore"
                                 }
                             }
                         },
@@ -27632,7 +27632,8 @@
                                                     "type": "string",
                                                     "enum": [
                                                         "cyclic_dependency",
-                                                        "self_reference"
+                                                        "self_reference",
+                                                        "summary_start_link"
                                                     ],
                                                     "description": "Stable refusal code — branch on this, not on ``detail``.",
                                                     "x-trueppm-enum": "open"
@@ -27653,7 +27654,10 @@
                                 }
                             }
                         },
-                        "description": "Restoring would leave the dependency graph unschedulable (code ``cyclic_dependency`` or ``self_reference``, with ``offending``): a task trashed earlier has a live task at its old WBS position and a dependency to it, which would run summary-to-own-descendant (#4858). Nothing is restored. A project that was already cyclic as a flat task graph is not refused."
+                        "description": "The restore would leave a schedule that cannot be recalculated for a reason that is not a revived link (code ``cyclic_dependency``, ``self_reference`` or ``summary_start_link``, with ``offending``). A revived link that would run summary-to-own-descendant is not refused: it stays tombstoned and is listed in ``skipped_links`` (#4913). Nothing is restored on a 400."
+                    },
+                    "409": {
+                        "description": "Two of the project's tasks hold one WBS position (code ``wbs_path_occupied``, with ``wbs_path``, ``task`` and ``occupied_by``). Nothing is restored (#4912)."
                     },
                     "404": {
                         "description": "No soft-deleted project with that id in your Trash."
@@ -88450,6 +88454,584 @@
                     "under_utilized_names"
                 ]
             },
+            "ProjectRestore": {
+                "type": "object",
+                "description": "The restored project plus the links the restore left behind (#4913).\n\n``skipped_links`` is empty on a clean restore. A link appears only when reviving\nit would run summary-to-own-descendant, which the scheduler refuses on every\nrecalculation; it stays in the trash and every other row comes back.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "server_version": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "status_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "calendar": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "effective_calendar": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "nullable": true,
+                        "description": "The resolved base calendar this project schedules against (ADR-0441).\n\n``None`` means the system default (Mon-Fri/8h/UTC) — nothing up the chain sets\na calendar. Uses the cached workspace singleton so a project list resolves it\nonce, not once per row.",
+                        "readOnly": true
+                    },
+                    "calendar_source": {
+                        "type": "string",
+                        "description": "Which scope supplied ``effective_calendar`` (project/program/workspace/system).",
+                        "readOnly": true
+                    },
+                    "code": {
+                        "type": "string",
+                        "maxLength": 12
+                    },
+                    "health": {
+                        "$ref": "#/components/schemas/HealthEnum"
+                    },
+                    "visibility": {
+                        "$ref": "#/components/schemas/VisibilityEnum"
+                    },
+                    "timezone": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "default_view": {
+                        "$ref": "#/components/schemas/DefaultViewEnum"
+                    },
+                    "lead": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "lead_detail": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/_UserSummary"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "estimation_mode": {
+                        "$ref": "#/components/schemas/EstimationModeEnum"
+                    },
+                    "agile_features": {
+                        "type": "boolean",
+                        "description": "Whether sprint/story-point chrome is surfaced — derived from methodology.\n\nOn (True) for every effective methodology except pure WATERFALL, so the flag\nfollows the current ``effective_methodology`` instead of a stored column that\ndrifts when the methodology is later changed (#1766).",
+                        "readOnly": true
+                    },
+                    "methodology": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MethodologyEnum"
+                            }
+                        ],
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                    },
+                    "board_cadence": {
+                        "$ref": "#/components/schemas/BoardCadenceEnum"
+                    },
+                    "stale_task_threshold_days": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
+                    },
+                    "end_date_shift_threshold_days": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0
+                    },
+                    "effective_methodology": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "inherited_methodology": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "task_duration_change_percent_policy": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskDurationChangePercentPolicyEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "effective_task_duration_change_percent_policy": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "inherited_task_duration_change_percent_policy": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "estimation_scale": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/EstimationScaleEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "effective_estimation_scale": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "inherited_estimation_scale": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "near_critical_threshold_days": {
+                        "type": "integer",
+                        "maximum": 260,
+                        "minimum": 1,
+                        "nullable": true
+                    },
+                    "effective_near_critical_threshold_days": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "inherited_near_critical_threshold_days": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "sprint_picker_ready_only_default": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "effective_sprint_picker_ready_only_default": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "inherited_sprint_picker_ready_only_default": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "prioritization_model": {
+                        "$ref": "#/components/schemas/PrioritizationModelEnum"
+                    },
+                    "default_member_role": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RoleOrdinal"
+                            }
+                        ],
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                    },
+                    "default_member_role_label": {
+                        "type": "string",
+                        "description": "Human label for the project's default new-member role (ADR-0363).",
+                        "readOnly": true
+                    },
+                    "iteration_label": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 32
+                    },
+                    "effective_iteration_label": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "inherited_iteration_label": {
+                        "type": "string",
+                        "description": "The label shown if this project's override were cleared (ADR-0116).\n\nProgram override ?? workspace default ?? \"Sprint\" — the project's own\noverride is intentionally skipped so the settings UI can show \"Inherit (X)\"\nregardless of the current override.",
+                        "readOnly": true
+                    },
+                    "public_sharing": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "allow_guests": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "effective_public_sharing": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "inherited_public_sharing": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "effective_allow_guests": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "inherited_allow_guests": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "mc_history_enabled": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "mc_history_retention_cap": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "mc_history_attribution_audience": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/McHistoryAttributionAudienceEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "effective_mc_history_enabled": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "inherited_mc_history_enabled": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "effective_mc_history_retention_cap": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "inherited_mc_history_retention_cap": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "effective_mc_history_attribution_audience": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "inherited_mc_history_attribution_audience": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "attachments_enabled": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "allowed_attachment_types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "nullable": true
+                    },
+                    "effective_attachments_enabled": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "inherited_attachments_enabled": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "effective_allowed_attachment_types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    },
+                    "inherited_allowed_attachment_types": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    },
+                    "mcp_enabled": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "effective_mcp_enabled": {
+                        "type": "boolean",
+                        "description": "Whether agents may read this project, per the team-scope cascade (ADR-0678).\n\n``include_instance=False``: the ADR-0497 instance switch is a *separate*\noperator fact the settings UI shows on its own row. Folding it in here would\nmake the team's toggle read \"off\" for a reason the team cannot act on.",
+                        "readOnly": true
+                    },
+                    "inherited_mcp_enabled": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "show_reporting": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "show_time_tracking": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "show_baselines": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "show_monte_carlo": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "effective_surface_visibility": {
+                        "type": "object",
+                        "properties": {
+                            "reporting": {
+                                "type": "boolean"
+                            },
+                            "time_tracking": {
+                                "type": "boolean"
+                            },
+                            "baselines": {
+                                "type": "boolean"
+                            },
+                            "monte_carlo": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo"
+                        ],
+                        "readOnly": true
+                    },
+                    "inherited_surface_visibility": {
+                        "type": "object",
+                        "properties": {
+                            "reporting": {
+                                "type": "boolean"
+                            },
+                            "time_tracking": {
+                                "type": "boolean"
+                            },
+                            "baselines": {
+                                "type": "boolean"
+                            },
+                            "monte_carlo": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo"
+                        ],
+                        "readOnly": true
+                    },
+                    "forecast_calibration_capture": {
+                        "type": "boolean"
+                    },
+                    "program": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "member_count": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Active membership count — only annotated on the ungrouped list\nbranch (ADR-0171). ``None`` elsewhere; never triggers a per-row query.",
+                        "readOnly": true
+                    },
+                    "percent_complete": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "Task-weighted mean progress — annotated only on the ungrouped list\nbranch (ADR-0171). ``None`` when unannotated or the project has no\ntasks. Rounded to one decimal for display stability.",
+                        "readOnly": true
+                    },
+                    "budget": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,14}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "open_task_count": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Count of non-deleted, not-yet-COMPLETE tasks — annotated only on the\nlist branch (#960). ``None`` elsewhere; never triggers a per-row query.",
+                        "readOnly": true
+                    },
+                    "is_pinned": {
+                        "type": "boolean",
+                        "description": "Whether **the requesting user** has pinned this (#2390, ADR-0627).\n\nBound positionally to ``request.user`` by the viewset's ``Exists()``\nannotation — there is no parameter, and no code path, by which a caller\ncan ask whether *someone else* pinned it. That is the whole privacy\ndesign: this field can answer \"did I pin it\", never \"who pinned it\" or\n\"how many pinned it\" (ADR-0627 §D5). ``pinned_at`` is deliberately absent\nhere and lives only on the owner's own ``GET /me/pinned/``, because a\nrecency timestamp on a shared payload is what would make \"she hasn't\npinned it in weeks\" expressible.\n\nNote this is the *opposite* privacy semantics from ``TaskNote.pinned`` /\n``TaskAttachment.is_pinned``, which are shared curation any project\nwriter may toggle (ADR-0627 §D1.1). Do not reason by analogy between them.\n\nDefaults to ``False`` rather than ``None`` when unannotated: a missing\nannotation should render an unpinned star, not a broken toggle.",
+                        "readOnly": true
+                    },
+                    "overdue_count": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Incomplete tasks past their CPM ``early_finish`` (#560) — annotated\nonly on the program-projects branch. ``None`` elsewhere.",
+                        "readOnly": true
+                    },
+                    "at_risk_count": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Incomplete tasks with ≤5 working days of float (#560) — the canonical\nat-risk definition (cf. ProjectViewSet.status_summary, program_rollup).\nAnnotated only on the program-projects branch. ``None`` elsewhere.",
+                        "readOnly": true
+                    },
+                    "my_role": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RoleOrdinal"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Caller's role ordinal on this project (ADR-0186 §F, #504).\n\nBacked by the viewset's ``_my_role`` annotation (a Subquery over\nProjectMembership) so it costs one scalar per row, never an N+1. Falls\nback to ``None`` when the annotation is absent — e.g. a freshly-created\ninstance serialized before it is re-fetched through the annotated\nqueryset (defensive only). Mirrors ``ProgramSerializer.get_my_role``.",
+                        "readOnly": true
+                    },
+                    "my_role_label": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Human-readable label for the caller's role (e.g. \"Project Manager\").\n\n``None`` when the caller has no annotated role. Mirrors\n``ProgramSerializer.get_my_role_label``.\n\n``None`` **also** for an ordinal the ``Role`` enum does not define, and that\nbranch is not defensive padding: ADR-0072 reserves the 2-99, 101-199, 201-299\nand 301-399 bands for Enterprise custom roles, ``ProjectMembership.role`` is a\nplain ``IntegerField`` whose ``choices`` PostgreSQL does not enforce, and a bare\n``Role(350)`` raises ``ValueError`` — which DRF does not convert, so it 500s the\nWHOLE response, not this one field. Every *gate* in the tree is written as a\nband comparison and handles such a role correctly; the display path was the one\nplace that did not, which meant one Enterprise custom role made the project\nunreadable for whoever held it (#3419). Returning ``None`` is honest — the OSS\nedition genuinely has no name for that ordinal — and every consumer already\nrenders the nullable case.",
+                        "readOnly": true
+                    },
+                    "can_author": {
+                        "type": "boolean",
+                        "description": "Whether the caller may author this project's plan (ADR-0773 §2).\n\nPrefers the viewset's ``_my_role`` annotation so a project list costs no\nextra query per row, and falls back to the request-scoped predicate when the\nannotation is absent (a freshly-created instance, or a detail route that does\nnot annotate). Both paths end in ``role_can_author_plan``, so the field can\nnever disagree with ``IsProjectPlanAuthor``.\n\nFails closed to ``False`` without a request.",
+                        "readOnly": true
+                    },
+                    "can_undo_batch_operations": {
+                        "type": "boolean",
+                        "description": "Whether the requesting user may reverse a recorded batch write on this project — the classification cascade and paste-many undo endpoints. Read-only; the same rule those endpoints enforce. Clients use it to disclose, before an irreversible batch write, that the caller will not be able to undo it. Does not answer for structural operations, whose undo rule is actor-or-Admin.",
+                        "readOnly": true
+                    },
+                    "can_subscribe_live": {
+                        "type": "boolean",
+                        "description": "Whether the project's live-update WebSocket (`/ws/v1/projects/{id}/`) will accept the requesting user. Read-only; the same rule the socket enforces. When false the socket refuses the connect with close code 4003, so clients should not open it and should refresh from REST instead.",
+                        "readOnly": true
+                    },
+                    "server_date": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "lifecycle": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LifecycleEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "draft = nobody has committed to this plan yet; it stays out of rollup, portfolio health, search and notifications. active = committed. Not a write gate — use is_archived for that.\n\n* `draft` - Draft\n* `active` - Active"
+                    },
+                    "draft_started_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "is_archived": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "archived_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "archived_by": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "skipped_links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SkippedLink"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "agile_features",
+                    "archived_at",
+                    "archived_by",
+                    "at_risk_count",
+                    "calendar_source",
+                    "can_author",
+                    "can_subscribe_live",
+                    "can_undo_batch_operations",
+                    "default_member_role_label",
+                    "draft_started_at",
+                    "effective_allow_guests",
+                    "effective_allowed_attachment_types",
+                    "effective_attachments_enabled",
+                    "effective_calendar",
+                    "effective_estimation_scale",
+                    "effective_iteration_label",
+                    "effective_mc_history_attribution_audience",
+                    "effective_mc_history_enabled",
+                    "effective_mc_history_retention_cap",
+                    "effective_mcp_enabled",
+                    "effective_methodology",
+                    "effective_near_critical_threshold_days",
+                    "effective_public_sharing",
+                    "effective_sprint_picker_ready_only_default",
+                    "effective_surface_visibility",
+                    "effective_task_duration_change_percent_policy",
+                    "id",
+                    "inherited_allow_guests",
+                    "inherited_allowed_attachment_types",
+                    "inherited_attachments_enabled",
+                    "inherited_estimation_scale",
+                    "inherited_iteration_label",
+                    "inherited_mc_history_attribution_audience",
+                    "inherited_mc_history_enabled",
+                    "inherited_mc_history_retention_cap",
+                    "inherited_mcp_enabled",
+                    "inherited_methodology",
+                    "inherited_near_critical_threshold_days",
+                    "inherited_public_sharing",
+                    "inherited_sprint_picker_ready_only_default",
+                    "inherited_surface_visibility",
+                    "inherited_task_duration_change_percent_policy",
+                    "is_archived",
+                    "is_pinned",
+                    "lead_detail",
+                    "lifecycle",
+                    "member_count",
+                    "my_role",
+                    "my_role_label",
+                    "name",
+                    "open_task_count",
+                    "overdue_count",
+                    "percent_complete",
+                    "server_date",
+                    "server_version",
+                    "skipped_links",
+                    "start_date"
+                ]
+            },
             "ProjectRetroCarryover": {
                 "type": "object",
                 "description": "Response for ``GET /api/v1/projects/{id}/retrospective/carryover/`` (ADR-0071 §4b, #3679).",
@@ -95177,6 +95759,42 @@
                 },
                 "required": [
                     "name"
+                ]
+            },
+            "SkippedLink": {
+                "type": "object",
+                "description": "A dependency link a project restore left tombstoned (#4913).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "predecessor": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "successor": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "dep_type": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "lag": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "dep_type",
+                    "id",
+                    "lag",
+                    "predecessor",
+                    "successor"
                 ]
             },
             "SlipPropagationEnum": {

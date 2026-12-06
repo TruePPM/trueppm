@@ -278,6 +278,7 @@ from trueppm_api.apps.projects.serializers import (
     ProjectResourceAllocationSerializer,
     ProjectResourceHeatmapSerializer,
     ProjectResourcesSummarySerializer,
+    ProjectRestoreSerializer,
     ProjectRetroCarryoverSerializer,
     ProjectSerializer,
     ProjectSprintHealthSerializer,
@@ -3056,15 +3057,15 @@ class ProjectViewSet(
         summary="Restore a soft-deleted project from Trash",
         request=None,
         responses={
-            200: ProjectSerializer,
+            200: ProjectRestoreSerializer,
             400: state_refusal_400(
-                "Restoring would leave the dependency graph unschedulable (code "
-                "``cyclic_dependency`` or ``self_reference``, with ``offending``): a "
-                "task trashed earlier has a live task at its old WBS position and a "
-                "dependency to it, which would run summary-to-own-descendant (#4858). "
-                "Nothing is restored. A project that was already cyclic as a flat task "
-                "graph is not refused.",
-                codes=("cyclic_dependency", "self_reference"),
+                "The restore would leave a schedule that cannot be recalculated for a "
+                "reason that is not a revived link (code ``cyclic_dependency``, "
+                "``self_reference`` or ``summary_start_link``, with ``offending``). A "
+                "revived link that would run summary-to-own-descendant is not refused: "
+                "it stays tombstoned and is listed in ``skipped_links`` (#4913). "
+                "Nothing is restored on a 400.",
+                codes=("cyclic_dependency", "self_reference", "summary_start_link"),
                 extra_properties={
                     "offending": {
                         "type": "array",
@@ -3072,6 +3073,13 @@ class ProjectViewSet(
                         "items": {"type": "string"},
                     },
                 },
+            ),
+            409: OpenApiResponse(
+                description=(
+                    "Two of the project's tasks hold one WBS position (code "
+                    "``wbs_path_occupied``, with ``wbs_path``, ``task`` and "
+                    "``occupied_by``). Nothing is restored (#4912)."
+                )
             ),
             404: OpenApiResponse(description="No soft-deleted project with that id in your Trash."),
         },
@@ -3097,11 +3105,11 @@ class ProjectViewSet(
             _lock_project_sprints,
             cascade_project_children_restore,
         )
-        from trueppm_api.apps.projects.task_grouping import (
-            GroupingRejected,
-            assert_graph_feasible,
-            capture_graph_state,
+        from trueppm_api.apps.projects.project_restore_guard import (
+            find_wbs_path_collision,
+            shed_unschedulable_links,
         )
+        from trueppm_api.apps.projects.task_grouping import GroupingRejected
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         # Look up the tombstoned row directly — self.get_object() would 404 because the
@@ -3120,6 +3128,31 @@ class ProjectViewSet(
                 # target sprint and then the project row, so the project-first order
                 # would close a cycle with it.
                 _lock_project_sprints(project.pk, deleted=True)
+                # #4912: two rows on one WBS position (a tombstone's number is reissued
+                # the moment it is deleted) would fire the DEFERRED live-path exclusion
+                # constraint at COMMIT, as a 500 naming no row. Refuse before reviving
+                # anything, with the same code the task-level restore uses.
+                collision = find_wbs_path_collision(project.pk)
+                if collision is not None:
+                    first, second = collision
+                    raise GroupingRejected(
+                        "wbs_path_occupied",
+                        f'WBS position {first.wbs_path} is held by both "{first.name}" and '
+                        f'"{second.name}". Nothing was restored.',
+                        status_code=status.HTTP_409_CONFLICT,
+                        extra={
+                            "wbs_path": str(first.wbs_path),
+                            "occupied_by": str(second.pk),
+                            "task": str(first.pk),
+                        },
+                    )
+                # Edges revived by the cascade below, for #4913.
+                tombstoned_edge_ids = set(
+                    Dependency.objects.filter(
+                        Q(predecessor__project_id=project.pk) | Q(successor__project_id=project.pk),
+                        is_deleted=True,
+                    ).values_list("pk", flat=True)
+                )
                 project.restore()
                 if not project.code:
                     # A seed re-import handed this project's key to its rebuilt
@@ -3149,23 +3182,32 @@ class ProjectViewSet(
                         transaction.set_rollback(True)
                         return Response({"code": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
                 cascade_project_children_restore(project)
-                # #4858: restore-all revives every tombstoned task and edge with no
-                # regard for what the live tree looks like now, so a row trashed
-                # individually and renumbered around earlier can come back under a
-                # live task it links to (summary-to-own-descendant, which every CPM
-                # recalculation refuses, #4705). Refuse the whole restore: a partial
-                # one would hand back a project missing rows the user never chose to
-                # leave behind, which ADR-0202 calls worse than none.
+                # #4858/#4913: restore-all revives every tombstoned task and edge with
+                # no regard for what the live tree looks like now, so a row trashed
+                # individually and renumbered around earlier can come back under a live
+                # task it links to (summary-to-own-descendant, which every CPM
+                # recalculation refuses, #4705). A trashed project is write-locked, so
+                # refusing would strand it with no way to edit the link away: restore
+                # it and leave only the offending link tombstoned, listed in the
+                # response. The tasks all come back, which ADR-0202 prefers to a partial
+                # restore; one link is a smaller loss than a project stuck in Trash.
                 #
                 # The baseline is NOT capture-before-restore as in the task restore:
                 # a trashed project has no live tasks, so that graph is empty and
-                # would make every pre-existing cycle look like ours (locking a
-                # project that was already cyclic when trashed out of its own
-                # recovery). Instead the baseline is the restored edges with the
-                # outline flattened: a plain task-to-task cycle was not created by
-                # adoption and is not refused; only a defect the hierarchy adds on
-                # top of an otherwise schedulable graph is.
-                assert_graph_feasible(project.pk, capture_graph_state(project.pk).flattened())
+                # would make every pre-existing cycle look like ours. Instead the
+                # baseline is the restored edges with the outline flattened: a plain
+                # task-to-task cycle was not created by adoption and is left alone;
+                # only a defect the hierarchy adds on top of an otherwise schedulable
+                # graph is shed.
+                revived_ids = set(
+                    Dependency.objects.filter(
+                        pk__in=tombstoned_edge_ids, is_deleted=False
+                    ).values_list("pk", flat=True)
+                )
+                # Read by ProjectRestoreSerializer; not a model field.
+                project.skipped_links = shed_unschedulable_links(  # type: ignore[attr-defined]
+                    project.pk, revived_ids
+                )
                 # Every restore recomputes, not only one whose restore() changed
                 # program_id. A program delete detaches its trashed projects at delete
                 # time, and membership fan-outs skip a trashed project, so the
@@ -3193,7 +3235,7 @@ class ProjectViewSet(
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "project_restored", {"id": project_id})
         )
-        serializer = self.get_serializer(project)
+        serializer = ProjectRestoreSerializer(project, context=self.get_serializer_context())
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @extend_schema(

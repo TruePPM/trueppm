@@ -87,6 +87,7 @@ def test_a_top_level_array_is_left_alone() -> None:
 SELF_RENDERED_CODES = frozenset(
     {
         "allocation_check_unavailable",
+        "conflict",
         "guardrail_blocked",
         "idempotency_key_conflict",
         "invalid_body",

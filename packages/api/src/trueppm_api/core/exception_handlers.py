@@ -36,7 +36,11 @@ found three times — a delete path written against the FKs that existed at the
 time, silently rotting as new ``PROTECT`` FKs landed. It guarantees the next one
 is a 409 rather than a 500 even if nobody remembers to update the view.
 
-Third, text the database cannot store (#5093): a NUL byte, which PostgreSQL
+Third, a PostgreSQL deadlock abort (SQLSTATE 40P01, #4911) is a retryable 409
+``conflict``: the dependency save and the indent/outdent/reparent views lock the same
+rows in different orders, so one of two concurrent requests can lose.
+
+Fourth, text the database cannot store (#5093): a NUL byte, which PostgreSQL
 refuses, or a lone surrogate, which cannot be encoded as UTF-8. Both are 400s.
 """
 
@@ -46,7 +50,7 @@ import uuid
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import DataError
+from django.db import DataError, OperationalError
 from django.db.models import ProtectedError
 from rest_framework.exceptions import APIException, ErrorDetail, NotFound
 from rest_framework.exceptions import ValidationError as DRFValidationError
@@ -267,6 +271,31 @@ _SURROGATE_REASON = "surrogates not allowed"
 _SURROGATE_DETAIL = "Text values must not contain unpaired surrogate characters."
 
 
+#: PostgreSQL ``deadlock_detected``. The server aborts exactly one of the lock-cycle
+#: participants and nothing was stored, so the request is safe to repeat (#4911).
+_DEADLOCK_SQLSTATE = "40P01"
+_DEADLOCK_DETAIL = (
+    "This request lost a database lock contest with another change to the same tasks "
+    "and was rolled back. Nothing was saved; retry it."
+)
+
+
+def _is_deadlock_abort(exc: Exception) -> bool:
+    """Whether ``exc`` is PostgreSQL aborting this request as a deadlock victim."""
+    return (
+        isinstance(exc, OperationalError)
+        and getattr(exc.__cause__, "sqlstate", None) == _DEADLOCK_SQLSTATE
+    )
+
+
+class DeadlockConflict(APIException):
+    """A retryable 409 for a deadlock abort, with the same ``conflict`` code ``tasks/bulk`` uses."""
+
+    status_code = 409
+    default_code = "conflict"
+    default_detail = _DEADLOCK_DETAIL
+
+
 def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     """Map malformed-UUID failures to 404/400 and PROTECT-ed deletes to 409.
 
@@ -281,6 +310,10 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
     ) or _is_jsonb_nul_error(exc):
         # As a DRF exception it also marks the request's transaction for rollback.
         exc = DRFValidationError({"detail": _NUL_DETAIL})
+    elif _is_deadlock_abort(exc):
+        # As a DRF exception it also marks the request's transaction for rollback,
+        # which the aborted PostgreSQL transaction needs before the request closes.
+        exc = DeadlockConflict({"detail": _DEADLOCK_DETAIL, "code": "conflict"})
     elif isinstance(exc, UnicodeEncodeError) and exc.reason == _SURROGATE_REASON:
         exc = DRFValidationError({"detail": _SURROGATE_DETAIL})
     elif isinstance(exc, ProtectedError):

@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -431,25 +432,97 @@ def _adopted_row_project(owner: Any, calendar: Calendar) -> tuple[Project, Task,
 
 
 @pytest.mark.django_db
-def test_project_restore_refused_when_a_revived_task_would_be_linked_to_its_new_summary(
+def test_project_restore_leaves_only_the_adopting_link_tombstoned(
     owner: Any, calendar: Calendar
 ) -> None:
-    project, _child, dep = _adopted_row_project(owner, calendar)
+    """#4913: the project comes back; only the summary-to-own-descendant link stays out."""
+    project, child, dep = _adopted_row_project(owner, calendar)
+    client = _client(owner)
+    _soft_delete(client, project)
+
+    with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"):
+        resp = client.post(f"/api/v1/projects/{project.pk}/restore/")
+
+    assert resp.status_code == 200, resp.content
+    assert [row["id"] for row in resp.json()["skipped_links"]] == [str(dep.pk)]
+    assert resp.json()["skipped_links"][0]["predecessor"] == str(child.pk)
+    project.refresh_from_db()
+    assert project.is_deleted is False
+    assert Task.objects.filter(project=project, is_deleted=False).count() == 3
+    dep.refresh_from_db()
+    assert dep.is_deleted is True
+
+
+@pytest.mark.django_db
+def test_project_restore_keeps_unrelated_links_and_reports_none_when_clean(
+    owner: Any, calendar: Calendar
+) -> None:
+    project = _make_project(owner, calendar, name="Clean")
+    a = Task.objects.create(project=project, name="A", duration=1, wbs_path="1")
+    b = Task.objects.create(project=project, name="B", duration=1, wbs_path="2")
+    dep = Dependency.objects.create(predecessor=a, successor=b, dep_type="FS")
+    client = _client(owner)
+    _soft_delete(client, project)
+
+    resp = client.post(f"/api/v1/projects/{project.pk}/restore/")
+
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["skipped_links"] == []
+    dep.refresh_from_db()
+    assert dep.is_deleted is False
+
+
+@pytest.mark.django_db
+def test_project_restore_sheds_a_link_in_a_project_already_hierarchy_cyclic_when_trashed(
+    owner: Any, calendar: Calendar
+) -> None:
+    """A summary linked to its own child (the #4705 state) is restorable, minus that link."""
+    project = _make_project(owner, calendar, name="Hier")
+    parent = Task.objects.create(project=project, name="P", duration=1, wbs_path="1")
+    child = Task.objects.create(project=project, name="C", duration=1, wbs_path="1.1")
+    other = Task.objects.create(project=project, name="O", duration=1, wbs_path="2")
+    bad = Dependency.objects.create(predecessor=parent, successor=child, dep_type="FS")
+    good = Dependency.objects.create(predecessor=child, successor=other, dep_type="FS")
+    client = _client(owner)
+    _soft_delete(client, project)
+
+    resp = client.post(f"/api/v1/projects/{project.pk}/restore/")
+
+    assert resp.status_code == 200, resp.content
+    assert [row["id"] for row in resp.json()["skipped_links"]] == [str(bad.pk)]
+    bad.refresh_from_db()
+    good.refresh_from_db()
+    assert bad.is_deleted is True
+    assert good.is_deleted is False
+
+
+@pytest.mark.django_db(transaction=True)
+def test_project_restore_refuses_two_tasks_on_one_wbs_position(
+    owner: Any, calendar: Calendar
+) -> None:
+    """#4912: a clean 409 up front, not a constraint error at COMMIT."""
+    project = _make_project(owner, calendar, name="Collide")
+    old = Task.objects.create(project=project, name="Old", duration=1, wbs_path="1")
+    with transaction.atomic():
+        old.soft_delete()
+    # The tombstone's number is reissued the moment it is deleted.
+    Task.objects.create(project=project, name="New", duration=1, wbs_path="1")
     client = _client(owner)
     _soft_delete(client, project)
 
     with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as broadcast:
         resp = client.post(f"/api/v1/projects/{project.pk}/restore/")
 
-    assert resp.status_code == 400, resp.content
-    assert resp.json()["code"] in {"cyclic_dependency", "self_reference"}
-    assert resp.json()["offending"]
-    # Whole restore rolled back: project, tasks and edge all still tombstoned.
+    assert resp.status_code == 409, resp.content
+    body = resp.json()
+    assert body["code"] == "wbs_path_occupied"
+    assert body["wbs_path"] == "1"
+    assert {body["task"], body["occupied_by"]} == {
+        str(t.pk) for t in Task.objects.filter(project=project)
+    }
     project.refresh_from_db()
     assert project.is_deleted is True
     assert not Task.objects.filter(project=project, is_deleted=False).exists()
-    dep.refresh_from_db()
-    assert dep.is_deleted is True
     assert broadcast.call_count == 0
 
 

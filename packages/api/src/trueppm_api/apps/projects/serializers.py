@@ -2342,6 +2342,30 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         return attrs
 
 
+class SkippedLinkSerializer(serializers.Serializer[Any]):
+    """A dependency link a project restore left tombstoned (#4913)."""
+
+    id = serializers.UUIDField(read_only=True)
+    predecessor = serializers.UUIDField(source="predecessor_id", read_only=True)
+    successor = serializers.UUIDField(source="successor_id", read_only=True)
+    dep_type = serializers.CharField(read_only=True)
+    lag = serializers.IntegerField(read_only=True)
+
+
+class ProjectRestoreSerializer(ProjectSerializer):
+    """The restored project plus the links the restore left behind (#4913).
+
+    ``skipped_links`` is empty on a clean restore. A link appears only when reviving
+    it would run summary-to-own-descendant, which the scheduler refuses on every
+    recalculation; it stays in the trash and every other row comes back.
+    """
+
+    skipped_links = SkippedLinkSerializer(many=True, read_only=True, default=list)
+
+    class Meta(ProjectSerializer.Meta):
+        fields = [*ProjectSerializer.Meta.fields, "skipped_links"]
+
+
 class ProgramProjectRowSerializer(ProjectSerializer):
     """One row of a program's project roster — deliberately far narrower than its parent.
 
@@ -10148,9 +10172,8 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         against a restructure, which locks in WBS order (parent, then children). A lock
         cycle with one is still possible; PostgreSQL aborts one transaction, so the
         outcome is a failed request, never the forbidden state committed. ``tasks/bulk``
-        can already deadlock across parents in the same way. A deadlock abort currently
-        surfaces to the client as a 500 rather than a retryable error;
-        TODO(#4911) tracks that.
+        can already deadlock across parents in the same way. A deadlock abort surfaces
+        to the client as a retryable 409 ``conflict`` (``trueppm_exception_handler``).
 
         Skipped outside a transaction, where ``select_for_update`` is illegal.
         """

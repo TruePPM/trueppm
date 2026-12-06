@@ -313,6 +313,21 @@ their next pull. Cross-project dependency edges are re-linked only when both end
 again, so an edge to a task in a still-deleted project stays dormant until that project is
 also restored.
 
+:::note[Ships in 0.5]
+Two cases are handled specially when a project comes back from Trash. A project is
+write-locked while it sits in Trash, so neither can be fixed there:
+
+- **Two tasks on one WBS position.** If a task was deleted earlier and its position was
+  reused, restoring both would collide. The restore answers `409` with
+  `code: "wbs_path_occupied"` (`wbs_path`, `task`, `occupied_by`) and restores nothing.
+  There is no in-product way to re-number a trashed project's tasks yet.
+- **A link that would run from a summary to its own subtask.** Such a link cannot be
+  scheduled. The project is restored in full except for that link, which stays deleted.
+  The `200` response lists it under `skipped_links` (`id`, `predecessor`, `successor`,
+  `dep_type`, `lag`); re-add it from one of the summary's subtasks if you still need it.
+  A project that already had such a link when it was deleted is restored the same way.
+:::
+
 Once a project has been in the trash past the window it is purged and no longer restorable;
 recover it before the countdown reaches zero.
 
