@@ -12,7 +12,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import { SEQ_REORDER_WINDOW_MS } from './wsSeqGate';
-import { useProjectWebSocket } from './useProjectWebSocket';
+import { SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS, useProjectWebSocket } from './useProjectWebSocket';
+import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/authStore';
 import { useReconcileStore } from '@/stores/reconcileStore';
 import { useSchedulerStore } from '@/stores/schedulerStore';
@@ -2750,7 +2751,7 @@ describe('useProjectWebSocket — task-run lifecycle store effects', () => {
       project_id: 'proj-1',
     });
     dispatch('task_run_failed', { task_run_id: 'r' });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'] });
+    expect(rereadsMarker(invalidateSpy)).toBe(true);
   });
 
   it('re-reads the project on a successful recalculation only while the cached marker is set (#4831)', () => {
@@ -2766,13 +2767,13 @@ describe('useProjectWebSocket — task-run lifecycle store effects', () => {
     };
     qc.setQueryData(['project', 'proj-1'], { id: 'proj-1', schedule_failed_at: null });
     finish('ok-1');
-    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'] });
+    expect(rereadsMarker(invalidateSpy)).toBe(false);
     qc.setQueryData(['project', 'proj-1'], {
       id: 'proj-1',
       schedule_failed_at: '2026-12-01T00:00:00Z',
     });
     finish('ok-2');
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1'] });
+    expect(rereadsMarker(invalidateSpy)).toBe(true);
   });
 
   it('marks a run cancelled on task_run_cancelled', () => {
@@ -2786,6 +2787,193 @@ describe('useProjectWebSocket — task-run lifecycle store effects', () => {
     dispatch('task_run_cancelled', { task_run_id: 'r' });
 
     expect(useTaskRunStore.getState().runs['r'].status).toBe('cancelled');
+  });
+});
+
+/** True when a spied `invalidateQueries` call re-read proj-1's detail (the marker). */
+function rereadsMarker(spy: { mock: { calls: unknown[][] } }): boolean {
+  return spy.mock.calls.some(([filters]) => {
+    const predicate = (filters as { predicate?: (q: { queryKey: unknown[] }) => boolean })
+      ?.predicate;
+    return typeof predicate === 'function' && predicate({ queryKey: ['project', 'proj-1'] });
+  });
+}
+
+// --- #4831: the marker re-read survives the frame-before-write race -------
+// The server sends task_run_failed / task_run_completed BEFORE it writes
+// schedule_failed_at, so the first re-read can return the old value. The hook
+// keeps re-reading on a bounded backoff until the fetched marker agrees.
+describe('useProjectWebSocket — schedule_failed_at follow-up re-read', () => {
+  const originalWebSocket = globalThis.WebSocket;
+  let qc: QueryClient;
+
+  function dispatch(eventType: string, payload: Record<string, unknown>) {
+    act(() => {
+      MockWebSocket.instances[0].dispatch('message', {
+        data: JSON.stringify({ event_type: eventType, payload }),
+      });
+    });
+  }
+
+  async function flush(ms = 0) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  /** Mount the socket hook beside an observer of the detail, served by `markers`. */
+  async function mount(markers: (string | null)[]) {
+    let i = 0;
+    const fetchDetail = vi.fn(() => {
+      const value = markers[Math.min(i, markers.length - 1)];
+      i += 1;
+      return Promise.resolve({ id: 'proj-1', schedule_failed_at: value });
+    });
+    const view = renderHook(
+      ({ pid }: { pid: string }) => {
+        useProjectWebSocket(pid);
+        return useQuery({ queryKey: ['project', 'proj-1'], queryFn: fetchDetail });
+      },
+      { wrapper: makeWrapper(qc), initialProps: { pid: 'proj-1' } },
+    );
+    await flush();
+    fetchDetail.mockClear();
+    return { view, fetchDetail };
+  }
+
+  /** The detail the Schedule's banner reads, straight from the cache. */
+  function markerInCache() {
+    return qc.getQueryData<{ schedule_failed_at: string | null }>(['project', 'proj-1'])
+      ?.schedule_failed_at;
+  }
+
+  function startRecalc(id: string) {
+    dispatch('task_run_started', {
+      task_run_id: id,
+      task_name: 'scheduling.recalculate',
+      project_id: 'proj-1',
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    MockWebSocket.instances = [];
+    // @ts-expect-error — overriding WebSocket for the test environment
+    globalThis.WebSocket = MockWebSocket;
+    act(() => {
+      useAuthStore.setState({ accessToken: 'tok', isAuthenticated: true });
+      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalculatedAt: null });
+      useTaskRunStore.setState({ runs: {}, activeCount: 0 });
+    });
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+  });
+
+  afterEach(() => {
+    qc.clear();
+    vi.useRealTimers();
+    globalThis.WebSocket = originalWebSocket;
+    act(() => {
+      useAuthStore.setState({ accessToken: null, isAuthenticated: false });
+      useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalculatedAt: null });
+      useTaskRunStore.setState({ runs: {}, activeCount: 0 });
+    });
+  });
+
+  it('re-reads after a failure until the fetched marker is set, then stops', async () => {
+    // Mount read: clear. Immediate re-read: still clear (the write has not landed).
+    // First follow-up: still clear. Second follow-up: the new marker.
+    const { fetchDetail } = await mount([null, null, null, '2026-12-06T10:00:00Z']);
+    startRecalc('r');
+    dispatch('task_run_failed', { task_run_id: 'r' });
+    await flush();
+    expect(fetchDetail).toHaveBeenCalledTimes(1);
+    await flush(SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS[0]);
+    expect(fetchDetail).toHaveBeenCalledTimes(2);
+    await flush(SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS[1]);
+    expect(fetchDetail).toHaveBeenCalledTimes(3);
+    expect(markerInCache()).toBe('2026-12-06T10:00:00Z');
+    // Agreed: no further re-read however long we wait.
+    await flush(10_000);
+    expect(fetchDetail).toHaveBeenCalledTimes(3);
+  });
+
+  it('treats a re-read of the PREVIOUS failure time as stale on a new failure', async () => {
+    // A second failure must reach a fresher stamp, not settle on the old one.
+    const { fetchDetail } = await mount([
+      '2026-12-06T09:00:00Z',
+      '2026-12-06T09:00:00Z',
+      '2026-12-06T10:00:00Z',
+    ]);
+    startRecalc('r');
+    dispatch('task_run_failed', { task_run_id: 'r' });
+    await flush();
+    await flush(SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS[0]);
+    expect(fetchDetail).toHaveBeenCalledTimes(2);
+    await flush(10_000);
+    expect(fetchDetail).toHaveBeenCalledTimes(2);
+    expect(qc.getQueryData<{ schedule_failed_at: string }>(['project', 'proj-1'])).toMatchObject({
+      schedule_failed_at: '2026-12-06T10:00:00Z',
+    });
+  });
+
+  it('re-reads after a success until the fetched marker is cleared', async () => {
+    const { fetchDetail } = await mount(['2026-12-06T09:00:00Z', '2026-12-06T09:00:00Z', null]);
+    startRecalc('ok');
+    dispatch('task_run_completed', { task_run_id: 'ok', result_summary: null });
+    await flush();
+    expect(fetchDetail).toHaveBeenCalledTimes(1);
+    await flush(SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS[0]);
+    expect(fetchDetail).toHaveBeenCalledTimes(2);
+    expect(markerInCache()).toBeNull();
+    await flush(10_000);
+    expect(fetchDetail).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops at the cap when the marker never agrees', async () => {
+    const { fetchDetail } = await mount([null]);
+    dispatch('cpm_error', { error: 'timeout' });
+    await flush();
+    for (const delay of SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS) await flush(delay);
+    // The immediate re-read plus one per follow-up delay, and nothing after.
+    expect(fetchDetail).toHaveBeenCalledTimes(1 + SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS.length);
+    await flush(60_000);
+    expect(fetchDetail).toHaveBeenCalledTimes(1 + SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS.length);
+  });
+
+  it('cancels a pending follow-up on unmount', async () => {
+    const { view, fetchDetail } = await mount([null]);
+    dispatch('cpm_error', { error: 'timeout' });
+    await flush();
+    expect(fetchDetail).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await flush(60_000);
+    expect(fetchDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a pending follow-up on a project change', async () => {
+    const { view, fetchDetail } = await mount([null]);
+    dispatch('cpm_error', { error: 'timeout' });
+    await flush();
+    expect(fetchDetail).toHaveBeenCalledTimes(1);
+    view.rerender({ pid: 'proj-2' });
+    await flush(60_000);
+    expect(fetchDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the rest of the project prefix alone', async () => {
+    await mount([null, '2026-12-06T10:00:00Z']);
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    dispatch('cpm_error', { error: 'timeout' });
+    await flush();
+    const filters = invalidateSpy.mock.calls[0]?.[0] as unknown as {
+      predicate: (q: { queryKey: unknown[] }) => boolean;
+    };
+    expect(filters.predicate({ queryKey: ['project', 'proj-1'] })).toBe(true);
+    expect(
+      filters.predicate({ queryKey: ['project', 'proj-1', 'latest-failed-recalculation', null] }),
+    ).toBe(true);
+    expect(filters.predicate({ queryKey: ['project', 'proj-1', 'velocity'] })).toBe(false);
+    expect(filters.predicate({ queryKey: ['project', 'proj-2'] })).toBe(false);
   });
 });
 

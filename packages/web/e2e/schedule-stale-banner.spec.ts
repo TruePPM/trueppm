@@ -62,13 +62,30 @@ async function setup(page: import('@playwright/test').Page, selfRole: number) {
     tasks: TASKS,
     selfRole,
   });
-  const state: { failedAt: string | null; runReads: number } = {
+  const state: {
+    failedAt: string | null;
+    runReads: number;
+    detailReads: number;
+    /** A server write that lands after the frame: applied once this many more reads are served. */
+    pendingWrite: { value: string | null; afterReads: number } | null;
+  } = {
     failedAt: FAILED_AT,
     runReads: 0,
+    detailReads: 0,
+    pendingWrite: null,
   };
   // Registered after setupApiMocks so they win (Playwright matches in reverse order).
   await page.route(`**/api/v1/projects/${PROJECT_ID}/`, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
+    state.detailReads += 1;
+    const served = state.failedAt;
+    if (state.pendingWrite) {
+      state.pendingWrite.afterReads -= 1;
+      if (state.pendingWrite.afterReads <= 0) {
+        state.failedAt = state.pendingWrite.value;
+        state.pendingWrite = null;
+      }
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -78,7 +95,7 @@ async function setup(page: import('@playwright/test').Page, selfRole: number) {
         can_undo_batch_operations: true,
         can_subscribe_live: true,
         recalculated_at: '2026-11-30T09:00:00Z',
-        schedule_failed_at: state.failedAt,
+        schedule_failed_at: served,
       }),
     });
   });
@@ -105,6 +122,27 @@ async function setup(page: import('@playwright/test').Page, selfRole: number) {
     });
   });
   return state;
+}
+
+function sendFrames(
+  socket: WebSocketRoute,
+  frames: readonly (readonly [string, Record<string, unknown>])[],
+) {
+  for (const [eventType, payload] of frames) {
+    socket.send(JSON.stringify({ protocol_version: 1, event_type: eventType, payload, seq: null }));
+  }
+}
+
+async function connectedSocket(page: import('@playwright/test').Page) {
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket('**/ws/v1/projects/**', (ws) => {
+    socket = ws;
+  });
+  return async () => {
+    await expect.poll(() => socket !== undefined, { timeout: 10_000 }).toBe(true);
+    if (!socket) throw new Error('expected the project WebSocket to have connected');
+    return socket;
+  };
 }
 
 test.describe('Schedule stale-dates banner (#4831, #5186)', () => {
@@ -165,5 +203,54 @@ test.describe('Schedule stale-dates banner (#4831, #5186)', () => {
     );
     await expect(page.getByText(ENGINE_MESSAGE)).toHaveCount(0);
     expect(state.runReads).toBe(0);
+  });
+
+  // The server sends the frame BEFORE it writes schedule_failed_at, so the first
+  // re-read after the frame still serves the old marker. The hook must keep
+  // re-reading (bounded) until it agrees, with no reload.
+  test('a failure frame that beats the marker write still raises the banner', async ({ page }) => {
+    const state = await setup(page, 300);
+    state.failedAt = null;
+    const getSocket = await connectedSocket(page);
+    await page.goto(BASE_URL);
+    const banner = page.getByRole('status', { name: 'Schedule dates are out of date.' });
+    await expect(page.getByLabel(/^Project status: .*CPM healthy$/)).toBeVisible();
+    await expect(banner).toHaveCount(0);
+
+    const socket = await getSocket();
+    const readsBefore = state.detailReads;
+    // The write lands only after the first re-read has been served the old value.
+    state.pendingWrite = { value: FAILED_AT, afterReads: 1 };
+    sendFrames(socket, [
+      [
+        'task_run_started',
+        { task_run_id: 'run-bad', task_name: 'scheduling.recalculate', project_id: PROJECT_ID },
+      ],
+      ['task_run_failed', { task_run_id: 'run-bad', error_detail: '' }],
+    ]);
+    await expect(banner).toBeVisible();
+    expect(state.detailReads - readsBefore).toBeGreaterThanOrEqual(2);
+  });
+
+  test('a success frame that beats the marker clear still drops the banner', async ({ page }) => {
+    const state = await setup(page, 300);
+    const getSocket = await connectedSocket(page);
+    await page.goto(BASE_URL);
+    const banner = page.getByRole('status', { name: 'Schedule dates are out of date.' });
+    await expect(banner).toBeVisible();
+
+    const socket = await getSocket();
+    const readsBefore = state.detailReads;
+    state.pendingWrite = { value: null, afterReads: 1 };
+    sendFrames(socket, [
+      [
+        'task_run_started',
+        { task_run_id: 'run-ok', task_name: 'scheduling.recalculate', project_id: PROJECT_ID },
+      ],
+      ['task_run_completed', { task_run_id: 'run-ok', result_summary: null }],
+    ]);
+    await expect(banner).toHaveCount(0);
+    await expect(page.getByLabel(/^Project status: .*CPM healthy$/)).toBeVisible();
+    expect(state.detailReads - readsBefore).toBeGreaterThanOrEqual(2);
   });
 });
