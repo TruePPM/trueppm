@@ -462,7 +462,7 @@ class WebhookManageApiTokenAuthentication(OwnerScopedApiTokenAuthentication):
     ``DEFAULT_AUTHENTICATION_CLASSES``. That placement is the whole scoping
     mechanism: the default authenticator still answers 401 for a ``webhooks:manage``
     token on every other route, so the scope cannot reach anything the webhook
-    viewsets do not serve. It stays owner-scoped (``is_personal``), so the token acts
+    viewsets do not serve. A personal token (``is_personal``) acts
     as its owner under the owner's own project/program role — it can never exceed
     what that person's session could do (ADR-0112).
 

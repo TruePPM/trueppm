@@ -141,7 +141,9 @@ CI acceptance-result ingest endpoint, `POST /api/v1/projects/{id}/acceptance-res
 ADR-0148 — see [Acceptance criteria](/api/reference/tasks/#acceptance-criteria)) use a separate,
 non-JWT scheme. Mint a token in **Project settings → API tokens**; it is scoped
 to a single project (or, for `programs/{id}/api-tokens/`, to every project in a
-program) and authorizes only these two endpoints (ADR-0068). Send it as a
+program) and authorizes only these two endpoints (ADR-0068); from 0.5 a token minted with the
+`webhooks:manage` scope instead authorizes that one project's or program's webhook
+routes (see the note below). Send it as a
 bearer token:
 
 ```http
@@ -181,8 +183,9 @@ the same push succeeds unchanged. The `401` above is checked first, so a token
 that does not authorize the URL project never learns whether it is archived
 (#3413).
 
-The only scope this endpoint mints is the full-access scope (**`legacy:full`**;
-named `api:full` from 0.5, see the note below). Sending
+The only scope this endpoint mints in 0.4 is the full-access scope (**`legacy:full`**;
+named `api:full` from 0.5, see the note below); from 0.5 it also mints `webhooks:manage`
+(see the note below). Sending
 `{"scopes": ["mcp:read"]}` to `POST /api/v1/projects/{id}/api-tokens/` (or the
 program equivalent) is a `400`: a token minted at project or program scope has no
 owner, and the MCP read surface accepts owner-scoped (personal) tokens only, so
@@ -231,8 +234,10 @@ another scope. It is minted by API call only (`POST /api/v1/me/api-tokens/` from
 session or JWT; there is no settings-page control). The same scope can be minted on a
 project or program token (`POST /api/v1/projects/{id}/api-tokens/` or the program
 equivalent), where it authenticates only on that one project's or program's webhook
-routes, acts as its minter under the minter's current role, and is refused (`401`) once
-the minter loses Admin or their account is disabled or deleted. It cannot read past deliveries, but it can create a webhook or `PATCH` one's `url`
+routes, and acts as its minter under the minter's current role: once the minter loses
+Admin or is removed from the project or program, its writes are refused exactly as the
+minter's own session would be (`403` or `404`), and it answers `401` only once the
+minter's account is disabled or deleted. It cannot read past deliveries, but it can create a webhook or `PATCH` one's `url`
 and `events`, so whoever holds it can receive the full payload of every **future** event:
 treat it as access to future event data. Revoking it deactivates the webhooks it
 registered or repointed. A full-access token remains refused on webhook create and update. See

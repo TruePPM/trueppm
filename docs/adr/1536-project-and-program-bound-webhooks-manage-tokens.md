@@ -85,7 +85,9 @@ Concretely:
   program, or a program's member projects. Authority never exceeds the minter's live
   session.
 - **Tampering.** Repointing a webhook's URL is the durable-grant write the token exists
-  for; revocation, password reset and minter role loss all contain it.
+  for; revocation and password reset contain it. Minter role loss stops only webhooks the
+  minter registered (dispatch filters on `created_by`); a webhook another Admin created
+  and the token repointed keeps firing, exactly as it would under the minter's own session.
 - **Information disclosure.** The delivery log stays refused (#903).
 - **Repudiation.** Writes are attributed to the minter (`created_by`, `WebhookEditor`)
   and to the token (`WebhookTokenEditor`); revocation is audited with the deactivated
@@ -102,3 +104,4 @@ Concretely:
 - #4334: the `IsTokenForProject` last-recorded-role carve-out this deliberately avoids.
 - #2832: disabled-account guard.
 - #5285: revoking bound tokens on a minter's password reset (follow-up).
+- #5286: per-write audit and a written-webhooks inventory (open follow-up).
