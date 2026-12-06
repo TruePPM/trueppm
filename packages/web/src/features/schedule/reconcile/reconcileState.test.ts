@@ -67,6 +67,32 @@ describe('reconcileState — the marker lifecycle', () => {
     });
   });
 
+  it('diverged → diverged: a row that moves again restamps `since` and keeps `expected` (#4947)', () => {
+    const first = reconcile(
+      withPreview(),
+      [{ taskId: 'task-1', field: 'finish', value: '2026-10-16' }],
+      T0 + 1000,
+    );
+    const again = reconcile(
+      first,
+      [{ taskId: 'task-1', field: 'finish', value: '2026-10-20' }],
+      T0 + 5000,
+    );
+    expect(again[KEY]).toMatchObject({
+      status: 'diverged',
+      expected: '2026-10-13',
+      actual: '2026-10-20',
+      since: T0 + 5000,
+    });
+    // An unchanged observation is still a skip: it must not restamp.
+    const same = reconcile(
+      again,
+      [{ taskId: 'task-1', field: 'finish', value: '2026-10-20' }],
+      T0 + 9000,
+    );
+    expect(same[KEY]?.since).toBe(T0 + 5000);
+  });
+
   it('diverged → acknowledged: acknowledge evicts the entry', () => {
     let entries = reconcile(
       withPreview(),

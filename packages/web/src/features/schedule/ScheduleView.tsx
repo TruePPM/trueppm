@@ -5192,6 +5192,7 @@ export function ScheduleView() {
         <ScheduleStaleBanner
           projectId={projectId}
           scheduleFailedAt={projectDetail?.schedule_failed_at}
+          recalculatedAt={projectDetail?.recalculated_at}
           currentRole={currentRole}
         />
       )}

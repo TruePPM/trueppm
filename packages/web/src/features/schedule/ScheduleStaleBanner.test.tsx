@@ -78,6 +78,33 @@ describe('ScheduleStaleBanner (#4831, #5186)', () => {
     );
   });
 
+  it('falls back to the no-reason copy when the newest failed run predates the last good recalculation', async () => {
+    getMock.mockResolvedValue(runsPage(ENGINE_MESSAGE)); // completed 2026-12-01T10:00Z
+    render(
+      <ScheduleStaleBanner
+        projectId="p1"
+        scheduleFailedAt="2026-12-03T10:00:00Z"
+        recalculatedAt="2026-12-02T10:00:00Z"
+        currentRole={ROLE_ADMIN}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('schedule-stale-banner-detail')).toHaveTextContent(
+        "The server didn't record a reason.",
+      ),
+    );
+    expect(getMock).toHaveBeenCalledWith('/projects/p1/scheduler-runs/', {
+      params: { status: 'failed', ordering: '-created_at', started_after: '2026-12-02T10:00:00Z' },
+    });
+  });
+
+  it('shows no who-can-see sentence while the role is unresolved', () => {
+    render(<ScheduleStaleBanner projectId="p1" scheduleFailedAt={FAILED_AT} currentRole={null} />);
+    expect(screen.getByTestId('schedule-stale-banner-detail')).not.toHaveTextContent(
+      'A project admin can see why it failed.',
+    );
+  });
+
   it('does not fetch the reason while the role is unresolved', () => {
     render(<ScheduleStaleBanner projectId="p1" scheduleFailedAt={FAILED_AT} currentRole={null} />);
     expect(screen.getByTestId('schedule-stale-banner')).toBeInTheDocument();

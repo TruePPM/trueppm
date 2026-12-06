@@ -136,12 +136,19 @@ function delta(id: string, d: { start: string; finish: string }, duration: numbe
   };
 }
 
+/** A second one-week slip on top of AFTER (#4947). */
+const AFTER_AGAIN = {
+  design: { start: '2026-09-15', finish: '2026-09-18' },
+  build: { start: '2026-09-21', finish: '2026-09-25' },
+  ship: { start: '2026-09-28', finish: '2026-10-02' },
+};
+
 async function setupMovedAfterFrame(page: import('@playwright/test').Page) {
-  const state = { moved: false };
+  const state = { moved: false, movedAgain: false };
   await page.route('**/api/v1/tasks/**', async (route) => {
     const req = route.request();
     if (req.method() === 'GET' && req.url().includes('/tasks/')) {
-      const results = rows(state.moved ? AFTER : BEFORE);
+      const results = rows(state.movedAgain ? AFTER_AGAIN : state.moved ? AFTER : BEFORE);
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -215,5 +222,72 @@ test.describe('Reforecast panel — cascade onto untouched rows (#3160)', () => 
     );
     // The chip counts only the planner's OWN unconfirmed edits, and there are none.
     await expect(page.getByTestId('reconcile-count')).toHaveCount(0);
+  });
+  async function open(page: import('@playwright/test').Page) {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: PROJECTS,
+      projectId: PROJECT_ID,
+      tasks: rows(BEFORE),
+      dependencies: DEPENDENCIES,
+    });
+    const state = await setupMovedAfterFrame(page);
+    let socket: WebSocketRoute | undefined;
+    await page.routeWebSocket('**/ws/v1/projects/**', (ws) => {
+      socket = ws;
+    });
+    await page.goto(BASE_URL);
+    await expect(page.getByText('Design', { exact: true }).first()).toBeVisible();
+    await expect.poll(() => socket !== undefined, { timeout: 10_000 }).toBe(true);
+    return {
+      state,
+      send: (event_type: string, payload: unknown) => {
+        if (!socket) throw new Error('expected the project WebSocket to have connected');
+        socket.send(JSON.stringify({ protocol_version: 1, event_type, payload, seq: null }));
+      },
+    };
+  }
+
+  test('a row that moves again after Dismiss re-opens the panel (#4947)', async ({ page }) => {
+    const { state, send } = await open(page);
+    state.moved = true;
+    send('task_dates_updated', {
+      count: 3,
+      tasks: [
+        delta('c-design', AFTER.design, 4),
+        delta('c-build', AFTER.build, 5),
+        delta('c-ship', AFTER.ship, 5),
+      ],
+    });
+    const panel = page.getByRole('region', { name: 'What moved and why' });
+    await expect(panel).toBeVisible();
+    await panel.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(panel).toHaveCount(0);
+
+    state.movedAgain = true;
+    send('task_dates_updated', {
+      count: 3,
+      tasks: [
+        delta('c-design', AFTER_AGAIN.design, 4),
+        delta('c-build', AFTER_AGAIN.build, 5),
+        delta('c-ship', AFTER_AGAIN.ship, 5),
+      ],
+    });
+    await expect(panel).toBeVisible();
+  });
+
+  test('resync_required then a refetch that moves dates says some changes are not listed (#4949)', async ({
+    page,
+  }) => {
+    const { state, send } = await open(page);
+    await expect(page.getByRole('region', { name: 'What moved and why' })).toHaveCount(0);
+    // The frames that moved the dates were lost; the refetch the resync triggers
+    // is the only news, and there is nothing to itemize it from.
+    state.moved = true;
+    send('resync_required', { latest_seq: 10 });
+    const panel = page.getByRole('region', { name: 'What moved and why' });
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText('Some changes are not listed.');
   });
 });

@@ -27,20 +27,37 @@ export interface FailedRecalculationRun {
  *
  * @param projectId The project whose runs to read.
  * @param enabled True only while the marker is set and the caller is Admin+.
+ * @param recalculatedAt `Project.recalculated_at`, the last GOOD recalculation. A
+ *   failed run at or before it belongs to a failure that has since recovered, and
+ *   a program-pass timeout writes no failed run at all, so an older run must not
+ *   be shown as the reason for the current marker.
  * @returns The newest failed run, or `null` when there is none.
  */
 export function useLatestFailedRecalculation(
   projectId: string | null | undefined,
   enabled: boolean,
+  recalculatedAt?: string | null,
 ) {
   return useQuery({
-    queryKey: ['project', projectId, 'latest-failed-recalculation'],
+    queryKey: ['project', projectId, 'latest-failed-recalculation', recalculatedAt ?? null],
     queryFn: async (): Promise<FailedRecalculationRun | null> => {
       const res = await apiClient.get<PaginatedResponse<FailedRecalculationRun>>(
         `/projects/${projectId}/scheduler-runs/`,
-        { params: { status: 'failed', ordering: '-created_at' } },
+        {
+          params: {
+            status: 'failed',
+            ordering: '-created_at',
+            ...(recalculatedAt ? { started_after: recalculatedAt } : {}),
+          },
+        },
       );
-      return res.data.results[0] ?? null;
+      const run = res.data.results[0] ?? null;
+      if (run && recalculatedAt) {
+        // Belt and braces for a server that ignores `started_after`.
+        const doneAt = run.completed_at ? Date.parse(run.completed_at) : Number.NaN;
+        if (!Number.isNaN(doneAt) && doneAt <= Date.parse(recalculatedAt)) return null;
+      }
+      return run;
     },
     enabled: !!projectId && enabled,
   });

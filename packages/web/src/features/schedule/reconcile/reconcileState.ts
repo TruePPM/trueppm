@@ -320,7 +320,9 @@ function reconcileOpenEntry(
       // move away from what they typed, not a chain of machine states they never
       // saw (ADR-0784 §D1).
       actual: obs.value,
-      since: entry.status === 'preview' ? nowMs : entry.since,
+      // Restamped on every move, preview → diverged AND diverged → diverged: a
+      // row that moves again after Dismiss is news and re-opens the panel (#4947).
+      since: nowMs,
     },
   };
 }

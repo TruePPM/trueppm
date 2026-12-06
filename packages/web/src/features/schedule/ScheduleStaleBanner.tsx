@@ -7,6 +7,8 @@ interface ScheduleStaleBannerProps {
   projectId: string;
   /** `Project.schedule_failed_at` — the banner renders only while it is set. */
   scheduleFailedAt: string | null | undefined;
+  /** `Project.recalculated_at`: only a failed run newer than this explains the marker. */
+  recalculatedAt?: string | null;
   /** The caller's role on this project; `null` while loading. */
   currentRole: number | null;
 }
@@ -35,18 +37,22 @@ interface ScheduleStaleBannerProps {
 export function ScheduleStaleBanner({
   projectId,
   scheduleFailedAt,
+  recalculatedAt,
   currentRole,
 }: ScheduleStaleBannerProps) {
   const headlineId = useId();
   const isStale = !!scheduleFailedAt;
   const canSeeReason = currentRole !== null && currentRole >= ROLE_ADMIN;
-  const { data: run, isError } = useLatestFailedRecalculation(projectId, isStale && canSeeReason);
+  const { data: run, isError } = useLatestFailedRecalculation(projectId, isStale && canSeeReason, recalculatedAt);
 
   if (!isStale) return null;
 
   const detail = run?.error_detail?.trim() ?? '';
   let followUp: string;
-  if (!canSeeReason) {
+  if (currentRole === null) {
+    // Role still loading: an Admin must not briefly read "ask an admin".
+    followUp = '';
+  } else if (!canSeeReason) {
     followUp = 'A project admin can see why it failed.';
   } else if (detail) {
     followUp = `Reason: ${detail}`;
@@ -80,6 +86,7 @@ export function ScheduleStaleBanner({
         {/* Verbatim and unclamped, like every other server-error surface: a
             truncated diagnostic cannot be acted on. */}
         <p
+          hidden={followUp === ''}
           data-testid="schedule-stale-banner-detail"
           className="mt-0.5 break-words text-xs text-neutral-text-secondary"
         >
