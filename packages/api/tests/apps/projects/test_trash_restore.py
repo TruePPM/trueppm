@@ -562,3 +562,112 @@ def test_project_restore_does_not_refuse_a_project_that_was_already_cyclic(
     assert resp.status_code == 200, resp.content
     project.refresh_from_db()
     assert project.is_deleted is False
+
+
+def _summary_with_start_links(owner: Any, calendar: Calendar, n: int) -> tuple[Project, list[Any]]:
+    """A summary driving ``n`` SS links (ADR-0370 forbids it) plus one unrelated FS link."""
+    project = _make_project(owner, calendar, name="SS")
+    parent = Task.objects.create(project=project, name="P", duration=1, wbs_path="1")
+    Task.objects.create(project=project, name="C", duration=1, wbs_path="1.1")
+    bad = []
+    for i in range(n):
+        tgt = Task.objects.create(project=project, name=f"T{i}", duration=1, wbs_path=str(i + 2))
+        bad.append(Dependency.objects.create(predecessor=parent, successor=tgt, dep_type="SS"))
+    return project, bad
+
+
+@pytest.mark.django_db
+def test_project_restore_keeps_a_summary_start_link_tombstoned(
+    owner: Any, calendar: Calendar
+) -> None:
+    """End to end, an SS link out of a summary stays tombstoned and the restore succeeds.
+
+    The earlier ADR-0370 retire pass catches this one, so it is not listed under
+    ``skipped_links``; the shed pass below is its backstop.
+    """
+    project, (bad,) = _summary_with_start_links(owner, calendar, 1)
+    client = _client(owner)
+    _soft_delete(client, project)
+
+    resp = client.post(f"/api/v1/projects/{project.pk}/restore/")
+
+    assert resp.status_code == 200, resp.content
+    bad.refresh_from_db()
+    assert bad.is_deleted is True
+
+
+@pytest.mark.django_db
+def test_shed_unschedulable_links_sheds_summary_start_link(owner: Any, calendar: Calendar) -> None:
+    """The ``summary_start_link`` guard branch picks the link whose summary end is named."""
+    from trueppm_api.apps.projects.project_restore_guard import shed_unschedulable_links
+
+    project, (bad,) = _summary_with_start_links(owner, calendar, 1)
+
+    shed = shed_unschedulable_links(project.pk, {bad.pk})
+
+    assert [d.pk for d in shed] == [bad.pk]
+    bad.refresh_from_db()
+    assert bad.is_deleted is True
+
+
+@pytest.mark.django_db
+def test_shed_unschedulable_links_sheds_several_and_keeps_the_rest(
+    owner: Any, calendar: Calendar
+) -> None:
+    from trueppm_api.apps.projects.project_restore_guard import shed_unschedulable_links
+
+    project, bad = _summary_with_start_links(owner, calendar, 3)
+    keep_a = Task.objects.get(project=project, wbs_path="2")
+    keep_b = Task.objects.get(project=project, wbs_path="3")
+    good = Dependency.objects.create(predecessor=keep_a, successor=keep_b, dep_type="FS")
+
+    shed = shed_unschedulable_links(project.pk, {d.pk for d in bad} | {good.pk})
+
+    assert {d.pk for d in shed} == {d.pk for d in bad}
+    good.refresh_from_db()
+    assert good.is_deleted is False
+    assert Dependency.objects.filter(pk__in=[d.pk for d in bad], is_deleted=False).count() == 0
+
+
+@pytest.mark.django_db
+def test_project_restore_still_refuses_when_no_revived_link_is_implicated(
+    owner: Any, calendar: Calendar
+) -> None:
+    """A guard failure no revived link explains is refused as before, not looped on."""
+    from trueppm_api.apps.projects.task_grouping import GroupingRejected
+
+    project = _make_project(owner, calendar, name="Unexplained")
+    a = Task.objects.create(project=project, name="A", duration=1, wbs_path="1")
+    b = Task.objects.create(project=project, name="B", duration=1, wbs_path="2")
+    Dependency.objects.create(predecessor=a, successor=b, dep_type="FS")
+    client = _client(owner)
+    _soft_delete(client, project)
+
+    rejected = GroupingRejected(
+        "unschedulable_change", "nope", extra={"offending": ["not-a-revived-task"]}
+    )
+    with patch(
+        "trueppm_api.apps.projects.task_grouping.assert_graph_feasible", side_effect=rejected
+    ):
+        resp = client.post(f"/api/v1/projects/{project.pk}/restore/")
+
+    assert resp.status_code == 400, resp.content
+    assert resp.json()["code"] == "unschedulable_change"
+    project.refresh_from_db()
+    assert project.is_deleted is True
+
+
+def test_pick_victim_prefers_the_link_on_the_cycle_path() -> None:
+    """An unrelated link joining two nodes of the cycle must not be shed before the real edge."""
+    from types import SimpleNamespace
+
+    from trueppm_api.apps.projects.project_restore_guard import _pick_victim
+
+    chord = SimpleNamespace(predecessor_id="a", successor_id="c")  # not a path edge, sorts first
+    real = SimpleNamespace(predecessor_id="b", successor_id="c")
+    path = ["a", "b", "c"]  # cycle a -> b -> c -> a
+
+    assert _pick_victim([chord, real], path, {}, "cycle") is real
+    # With no path edge among the candidates the chord is still the fallback.
+    assert _pick_victim([chord], path, {}, "cycle") is chord
+    assert _pick_victim([chord, real], [], {}, "cycle") is None

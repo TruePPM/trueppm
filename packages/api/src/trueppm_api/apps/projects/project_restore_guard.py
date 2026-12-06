@@ -93,7 +93,7 @@ def shed_unschedulable_links(project_id: Any, revived_ids: set[uuid.UUID]) -> li
             assert_graph_feasible(project_id, state.flattened())
             return shed
         except GroupingRejected as rejected:
-            offending = {str(o) for o in rejected.body.get("offending") or []}
+            offending = [str(o) for o in rejected.body.get("offending") or []]
             victim = _pick_victim(
                 Dependency.objects.filter(pk__in=revived_ids, is_deleted=False).order_by("pk"),
                 offending,
@@ -111,24 +111,37 @@ def shed_unschedulable_links(project_id: Any, revived_ids: set[uuid.UUID]) -> li
 
 def _pick_victim(
     candidates: Iterable[Dependency],
-    offending: set[str],
+    offending: list[str],
     children_map: dict[str, list[str]],
     code: str,
 ) -> Dependency | None:
-    """The first revived link implicated by the guard's ``offending`` ids."""
+    """The revived link the guard's ``offending`` ids point at, preferring one on the path.
+
+    For a cycle, ``offending`` is the cycle path in order, so a link whose ends sit on
+    consecutive path nodes is the real edge; an unrelated revived link that merely
+    joins two nodes of the same leaf set is only a fallback. Shedding the wrong link
+    would leave the cycle in place and cost the user a link for nothing.
+    """
     if not offending:
         return None
+    offending_set = set(offending)
+    path_edges = {
+        (offending[i], offending[(i + 1) % len(offending)]) for i in range(len(offending))
+    }
+    fallback: Dependency | None = None
     for dep in candidates:
         pred, succ = str(dep.predecessor_id), str(dep.successor_id)
         if code == "summary_start_link":
             # ``offending`` names the summary end of the link directly.
-            hit = pred in offending or succ in offending
-        else:
-            # A cycle path is in leaf space: a link from a summary to its own
-            # descendant surfaces as the descendant looping on itself.
-            hit = bool(_leaves(pred, children_map) & offending) and bool(
-                _leaves(succ, children_map) & offending
-            )
-        if hit:
+            if pred in offending_set or succ in offending_set:
+                return dep
+            continue
+        # A cycle path is in leaf space: a link from a summary to its own
+        # descendant surfaces as the descendant looping on itself.
+        pred_leaves, succ_leaves = _leaves(pred, children_map), _leaves(succ, children_map)
+        if not (pred_leaves & offending_set and succ_leaves & offending_set):
+            continue
+        if any((x, y) in path_edges for x in pred_leaves for y in succ_leaves):
             return dep
-    return None
+        fallback = fallback or dep
+    return fallback

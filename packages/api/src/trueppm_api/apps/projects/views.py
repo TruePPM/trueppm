@@ -9808,6 +9808,16 @@ def _cycle_detected_response_body(exc: CycleDetectedError) -> dict[str, Any]:
     }
 
 
+#: The retryable 409 a PostgreSQL deadlock abort answers (#4911); raised by the global
+#: exception handler, so declared per operation that locks task and dependency rows.
+DEADLOCK_CONFLICT_RESPONSE = OpenApiResponse(
+    description=(
+        "``conflict``: the request lost a PostgreSQL deadlock to a concurrent change and "
+        "was rolled back with nothing saved. Retry it."
+    ),
+)
+
+
 @extend_schema_view(
     list=extend_schema(
         parameters=[
@@ -9836,6 +9846,11 @@ def _cycle_detected_response_body(exc: CycleDetectedError) -> dict[str, Any]:
                 ),
             ),
         ],
+    ),
+    create=extend_schema(responses={201: DependencySerializer, 409: DEADLOCK_CONFLICT_RESPONSE}),
+    update=extend_schema(responses={200: DependencySerializer, 409: DEADLOCK_CONFLICT_RESPONSE}),
+    partial_update=extend_schema(
+        responses={200: DependencySerializer, 409: DEADLOCK_CONFLICT_RESPONSE}
     ),
 )
 class DependencyViewSet(
@@ -11221,6 +11236,7 @@ def _require_wbs_restructure_permission(request: Request, task: Task) -> None:
                 ),
                 extra_properties=BLOCKING_DEPENDENCIES_SCHEMA,
             ),
+            409: DEADLOCK_CONFLICT_RESPONSE,
         },
     )
 )
@@ -11412,6 +11428,7 @@ class TaskIndentView(IdempotencyMixin, APIView):
                 ),
                 extra_properties=BLOCKING_DEPENDENCIES_SCHEMA,
             ),
+            409: DEADLOCK_CONFLICT_RESPONSE,
         },
     )
 )
@@ -11768,6 +11785,7 @@ def _new_reparent_ancestors(
                 "subtask link resolving to the same pair of tasks (#4828).",
                 extra_properties=BLOCKING_DEPENDENCIES_SCHEMA,
             ),
+            409: DEADLOCK_CONFLICT_RESPONSE,
         },
     )
 )
