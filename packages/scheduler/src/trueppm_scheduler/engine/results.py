@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import weakref
 from dataclasses import (
     dataclass,
     field,
@@ -231,6 +232,7 @@ class ScheduleResult:
         # or copied result drops it and derive_value replays the passes instead.
         state = dict(self.__dict__)
         state.pop(_MILESTONE_REPLAY_ATTR, None)
+        state.pop(_SCHEDULED_PROJECT_ATTR, None)
         return state
 
     def to_dict(self) -> dict[str, Any]:
@@ -667,3 +669,13 @@ class MonteCarloResult:
 
 
 _MILESTONE_REPLAY_ATTR = "_trueppm_milestone_replay"
+
+# A weak reference to the Project schedule() computed a result from (#4837). Like the
+# replay cache it is a private attribute off the dataclass, and dropped on pickle/copy.
+_SCHEDULED_PROJECT_ATTR = "_trueppm_scheduled_project"
+
+
+def _scheduled_from(result: object, project: object) -> bool:
+    """Whether :func:`schedule` produced ``result`` from this very ``project`` object."""
+    ref = getattr(result, _SCHEDULED_PROJECT_ATTR, None)
+    return isinstance(ref, weakref.ref) and ref() is project

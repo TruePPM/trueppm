@@ -659,7 +659,9 @@ or out-of-range value (`None`, a string, a `datetime`, a bare int where a list o
 `timedelta` is expected, an unhashable value, …) makes `schedule()` and
 `monte_carlo()` raise `InvalidScheduleInput`, not a bare Python exception.
 (`derive_value()` applies the same check when it schedules the project itself,
-i.e. when called without `result=`.)
+i.e. when called without `result=`. From 0.5 it will also apply it when called
+with a `result=` that `schedule()` did not return for that very project object,
+whether or not the project has a milestone.)
 
 So any project `schedule()` accepts round-trips: `Project.from_json(p.to_json())`
 loads it back unchanged and schedules it identically. `to_dict()` and `to_json()`

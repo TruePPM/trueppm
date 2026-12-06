@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import pickle
 import random
 from datetime import date, timedelta
 
@@ -283,7 +284,6 @@ def test_kept_state_is_invisible_to_the_public_surface() -> None:
 def test_a_pickled_or_copied_result_drops_the_kept_state() -> None:
     """The weak reference cannot be pickled; the result still pickles, minus the cache."""
     import copy
-    import pickle
 
     project = _milestone_project()
     result = schedule(project)
@@ -318,3 +318,55 @@ def test_replay_refuses_input_schedule_would_refuse(bad: float) -> None:
     )
     with pytest.raises(InvalidScheduleInput):
         derive_value(bad_project, "t0", Quantity.EARLY_START, result=result)
+
+
+def _plain(**task: object) -> Project:
+    return Project(
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[Task(id="t0", name="t0", duration=timedelta(days=2), **task)],  # type: ignore[arg-type]
+        dependencies=[],
+        calendar=Calendar(working_days=0b0011111),
+    )
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_supplied_result_validates_a_project_with_no_zero_duration_task(bad: float) -> None:
+    """With no milestone the replay never runs, and that was the only validation (#4837)."""
+    result = schedule(_plain())
+    with pytest.raises(InvalidScheduleInput):
+        derive_value(_plain(percent_complete=bad), "t0", Quantity.EARLY_START, result=result)
+
+
+def test_supplied_result_refuses_a_malformed_container() -> None:
+    """A non-list ``tasks`` or non-timedelta ``duration`` is a SchedulerError, not a bare one."""
+    result = schedule(_plain())
+    not_a_list = _plain()
+    not_a_list.tasks = tuple(not_a_list.tasks)  # type: ignore[assignment]
+    bad_duration = _plain()
+    bad_duration.tasks[0].duration = 2  # type: ignore[assignment]
+    for project in (not_a_list, bad_duration):
+        with pytest.raises(SchedulerError):
+            derive_value(project, "t0", Quantity.EARLY_START, result=result)
+
+
+def test_own_schedule_result_is_not_revalidated(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A result schedule() made from this very project skips the O(n) check (#4837)."""
+    import trueppm_scheduler.derive as derive_mod
+
+    project = _plain()
+    result = schedule(project)
+    calls = [0]
+
+    def counting(p: object) -> None:
+        calls[0] += 1
+
+    monkeypatch.setattr(derive_mod, "_validate_project", counting)
+    derive_value(project, "t0", Quantity.EARLY_START, result=result)
+    assert calls[0] == 0
+    derive_value(_plain(), "t0", Quantity.EARLY_START, result=result)  # an equal copy
+    assert calls[0] == 1
+    clone = pickle.loads(pickle.dumps(result))  # the reference does not survive a pickle
+    derive_value(project, "t0", Quantity.EARLY_START, result=clone)
+    assert calls[0] == 2
