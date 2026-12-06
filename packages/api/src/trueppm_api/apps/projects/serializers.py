@@ -7541,7 +7541,9 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         """
         if obj.seeded_at is None or obj.edited_at is not None:
             return False
-        cache: dict[Any, set[Any]] = self.context.setdefault("_deletable_untouched_seed_ids", {})
+        # DRF types ``context`` as a read-only Mapping, but it is the shared root dict.
+        context = cast("dict[str, Any]", self.context)
+        cache: dict[Any, set[Any]] = context.setdefault("_deletable_untouched_seed_ids", {})
         ids = cache.get(obj.project_id)
         if ids is None:
             from trueppm_api.apps.projects.models import rows_whose_delete_spares_all_others
