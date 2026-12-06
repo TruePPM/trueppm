@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { SeedBanner } from './SeedBanner';
 import { ROLE_ADMIN, ROLE_MEMBER } from '@/lib/roles';
 import type { Task } from '@/types';
@@ -166,6 +167,50 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
       }),
     );
     await waitFor(() => expect(toastMock.success).toHaveBeenCalled());
+  });
+
+  function refusal(detail: string): AxiosError {
+    return new AxiosError('Request failed', '400', undefined, undefined, {
+      status: 400,
+      data: { code: 'unschedulable_change', detail },
+    } as AxiosResponse);
+  }
+
+  it('Undo apply toasts the server detail when the undo is refused (#5046)', async () => {
+    mockGets();
+    const detail = 'Deleting these rows cannot be recalculated — the schedule would break.';
+    postMock.mockRejectedValue(refusal(detail));
+    render(
+      <SeedBanner
+        projectId="proj-1"
+        applicationId="app-1"
+        tasks={[]}
+        currentRole={ROLE_ADMIN}
+        onDismiss={vi.fn()}
+      />,
+      { wrapper },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Undo apply/ }));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(detail));
+  });
+
+  it('Delete untouched rows toasts the server detail when refused (#5046)', async () => {
+    mockGets();
+    const detail = 'Deleting these rows cannot be recalculated — the schedule would break.';
+    postMock.mockRejectedValue(refusal(detail));
+    render(
+      <SeedBanner
+        projectId="proj-1"
+        applicationId="app-1"
+        tasks={[t('a', { isUntouchedSeed: true })]}
+        currentRole={ROLE_ADMIN}
+        onDismiss={vi.fn()}
+      />,
+      { wrapper },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete untouched rows (1)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm delete (1)?' }));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(detail));
   });
 
   it('Undo apply POSTs the undo action and dismisses the banner on success', async () => {

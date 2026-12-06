@@ -30,10 +30,10 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, TypeVar
 
-from django.db.models import Q
+from django.db.models import F, Q
 from rest_framework.exceptions import APIException, ValidationError
 
 from trueppm_api.apps.scheduling.graph_guard import (
@@ -42,6 +42,7 @@ from trueppm_api.apps.scheduling.graph_guard import (
     TypedPair,
     find_summary_start_links,
     printable_label,
+    recalc_refusal,
     validate_graph_transition,
 )
 
@@ -451,6 +452,10 @@ class _FeedRow:
     is_subtask: bool
     name: str
     parent: str | None = None
+    #: Set on a row that became a container by gaining its first child; ``own_status`` is
+    #: the status it gets back when it loses its last one (``sync_structure_shadow_values``).
+    auto_container: bool = False
+    own_status: Any = None
 
 
 def _feed_graph(
@@ -513,55 +518,161 @@ def _feed_graph(
     return [e for e in edges if e[0] in included and e[1] in included], children_map
 
 
-def _cross_project_barred(project_id: Any) -> frozenset[str]:
+class _CrossLink(NamedTuple):
+    """A live link between tasks of two projects."""
+
+    predecessor_id: str
+    successor_id: str
+    dep_type: str
+    pending: bool
+    predecessor_project: str
+    successor_project: str
+
+    @property
+    def pair(self) -> TypedPair:
+        return (self.predecessor_id, self.successor_id, self.dep_type)
+
+
+def _cross_project_links(project_id: Any) -> tuple[_CrossLink, ...]:
+    """Every live link between a task of this project and a task of another one."""
+    from trueppm_api.apps.projects.models import Dependency
+
+    return tuple(
+        _CrossLink(str(p), str(s), str(t), bool(pending), str(pp), str(sp))
+        for p, s, t, pending, pp, sp in Dependency.live.filter(
+            Q(predecessor__project_id=project_id) | Q(successor__project_id=project_id)
+        )
+        .exclude(predecessor__project_id=F("successor__project_id"))
+        .order_by("pk")
+        .values_list(
+            "predecessor_id",
+            "successor_id",
+            "dep_type",
+            "pending_acceptance",
+            "predecessor__project_id",
+            "successor__project_id",
+        )
+    )
+
+
+def _cross_project_barred(project_id: Any, links: Iterable[_CrossLink]) -> frozenset[str]:
     """Ids of this project's tasks that a cross-project link forbids to be summaries.
 
     An FF or SF link from another project into the task, or an SS or SF link from it
     to another project. The single-project graph never holds these edges, but the
     program schedule expands them through the same summary rule and refuses them, so
     a task holding one must not become a summary (#5046).
-    """
-    from trueppm_api.apps.projects.models import Dependency
 
-    # ``pending_acceptance`` links are counted on purpose: one is inert today, but
-    # accepting it later makes it live with no structural write left to guard.
+    ``pending_acceptance`` links are counted on purpose: one is inert today, but
+    accepting it later makes it live with no structural write left to guard.
+    """
     barred: set[str] = set()
-    for pred_id, succ_id, dep_type, pred_project, succ_project in Dependency.live.filter(
-        Q(predecessor__project_id=project_id, dep_type__in=sorted(SUMMARY_FORBIDDEN_LINK_TYPES))
-        | Q(
-            successor__project_id=project_id,
-            dep_type__in=sorted(SUMMARY_FORBIDDEN_INBOUND_LINK_TYPES),
-        )
-    ).values_list(
-        "predecessor_id",
-        "successor_id",
-        "dep_type",
-        "predecessor__project_id",
-        "successor__project_id",
-    ):
-        if pred_project == succ_project:
-            continue
-        if str(pred_project) == str(project_id) and dep_type in SUMMARY_FORBIDDEN_LINK_TYPES:
-            barred.add(str(pred_id))
+    for link in links:
         if (
-            str(succ_project) == str(project_id)
-            and dep_type in SUMMARY_FORBIDDEN_INBOUND_LINK_TYPES
+            link.predecessor_project == str(project_id)
+            and link.dep_type in SUMMARY_FORBIDDEN_LINK_TYPES
         ):
-            barred.add(str(succ_id))
+            barred.add(link.predecessor_id)
+        if (
+            link.successor_project == str(project_id)
+            and link.dep_type in SUMMARY_FORBIDDEN_INBOUND_LINK_TYPES
+        ):
+            barred.add(link.successor_id)
     return frozenset(barred)
 
 
-def _load_feed(
-    project_id: Any,
-) -> tuple[dict[str, _FeedRow], dict[str, str], list[TypedPair], frozenset[str]]:
-    """The project's rows, ``{wbs_path: id}``, same-project edges and barred ids.
+_FEED_COLUMNS = (
+    "id",
+    "project_id",
+    "wbs_path",
+    "status",
+    "type",
+    "is_recurring",
+    "is_subtask",
+    "name",
+    "auto_container",
+    "own_status",
+)
 
-    Rows carry their parent resolved by path, which is the parenthood the CPM's own
-    children map reads. Returns no rows when the project has no dependencies and no
-    cross-project link that could be violated: such a graph cannot fail the
-    recalculation, so the row read is skipped.
+
+def _read_rows(project_ids: Iterable[Any]) -> tuple[dict[str, _FeedRow], dict[str, str]]:
+    """Live rows of ``project_ids`` with parents resolved, and each row's project id.
+
+    A parent is resolved by path within the row's own project, which is the parenthood
+    the CPM's own children map reads: paths repeat from one project to the next.
     """
-    from trueppm_api.apps.projects.models import Dependency, Task
+    from trueppm_api.apps.projects.models import Task
+
+    rows: dict[str, _FeedRow] = {}
+    owner: dict[str, str] = {}
+    by_path: dict[tuple[str, str], str] = {}
+    for (
+        pk,
+        project,
+        path,
+        status,
+        task_type,
+        is_recurring,
+        is_subtask,
+        name,
+        auto_container,
+        own_status,
+    ) in Task.objects.filter(project_id__in=list(project_ids), is_deleted=False).values_list(
+        *_FEED_COLUMNS
+    ):
+        key = str(pk)
+        rows[key] = _FeedRow(
+            path=str(path) if path else None,
+            status=status,
+            task_type=task_type,
+            is_recurring=bool(is_recurring),
+            is_subtask=bool(is_subtask),
+            name=name,
+            auto_container=bool(auto_container),
+            own_status=own_status,
+        )
+        owner[key] = str(project)
+    for key, row in rows.items():
+        if row.path:
+            by_path.setdefault((owner[key], row.path), key)
+    for key, row in rows.items():
+        if row.path and "." in row.path:
+            row.parent = by_path.get((owner[key], row.path.rpartition(".")[0]))
+    return rows, owner
+
+
+@dataclass(frozen=True)
+class _ProjectFeed:
+    """One project's rows and links, as the recalculation would read them."""
+
+    rows: dict[str, _FeedRow]
+    #: Same-project links, and cross-project ones the project drives (dropped by
+    #: :func:`_feed_graph` when only this project's rows are in play).
+    edges: list[TypedPair]
+    cross: tuple[_CrossLink, ...]
+    barred: frozenset[str]
+
+    @property
+    def linked(self) -> bool:
+        return bool(self.edges or self.cross)
+
+    def views(self) -> tuple[_FeedGraph, _FeedGraph]:
+        return _both_views(self.rows, self.edges)
+
+    def copy(self) -> _ProjectFeed:
+        """A snapshot the caller may edit without changing this one."""
+        return replace(
+            self, rows={tid: replace(row) for tid, row in self.rows.items()}, edges=[*self.edges]
+        )
+
+
+def _load_feed(project_id: Any) -> _ProjectFeed:
+    """Read the project's feed. Three queries, or two when the project has no link.
+
+    A project with no link, its own or cross-project, cannot fail the recalculation, so
+    its rows are not read.
+    """
+    from trueppm_api.apps.projects.models import Dependency
 
     edges: list[TypedPair] = [
         (str(p), str(s), str(t))
@@ -569,29 +680,13 @@ def _load_feed(
             "predecessor_id", "successor_id", "dep_type"
         )
     ]
-    barred = _cross_project_barred(project_id)
+    cross = _cross_project_links(project_id)
     rows: dict[str, _FeedRow] = {}
-    by_path: dict[str, str] = {}
-    if not edges and not barred:
-        return rows, by_path, edges, barred
-    for pk, path, status, task_type, is_recurring, is_subtask, name in Task.objects.filter(
-        project_id=project_id, is_deleted=False
-    ).values_list("id", "wbs_path", "status", "type", "is_recurring", "is_subtask", "name"):
-        rows[str(pk)] = _FeedRow(
-            path=str(path) if path else None,
-            status=status,
-            task_type=task_type,
-            is_recurring=bool(is_recurring),
-            is_subtask=bool(is_subtask),
-            name=name,
-        )
-    for key, feed_row in rows.items():
-        if feed_row.path:
-            by_path.setdefault(feed_row.path, key)
-    for feed_row in rows.values():
-        if feed_row.path and "." in feed_row.path:
-            feed_row.parent = by_path.get(feed_row.path.rpartition(".")[0])
-    return rows, by_path, edges, barred
+    if edges or cross:
+        rows, _ = _read_rows([project_id])
+    return _ProjectFeed(
+        rows=rows, edges=edges, cross=cross, barred=_cross_project_barred(project_id, cross)
+    )
 
 
 _FeedGraph = tuple[list[TypedPair], dict[str, list[str]]]
@@ -619,24 +714,23 @@ def newly_barred_summaries(
 
 
 def _transition_block(
-    before: tuple[_FeedGraph, _FeedGraph],
-    after: tuple[_FeedGraph, _FeedGraph],
-    names: Mapping[str, str],
-    barred: frozenset[str],
+    project_id: Any, before: _ProjectFeed, after: _ProjectFeed
 ) -> SummaryStartLinkBlock | None:
-    """Ask the engine about ``after`` against ``before`` in both views; render a refusal.
+    """Ask the engine about ``after`` against ``before``; render a refusal.
 
-    ``barred`` (see :func:`_cross_project_barred`) covers the links the
-    single-project graph cannot hold: a refusal is returned when the write makes one
-    of those tasks a summary that was not one before.
+    Three checks, narrowest first: the project's own graph in both views, the tasks a
+    cross-project link bars from being summaries (:func:`_cross_project_barred`), and
+    the program's merged graph (:func:`program_refusal`).
     """
     from trueppm_scheduler import CyclicDependencyError, InvalidScheduleInput
 
     from trueppm_api.apps.scheduling.graph_guard import InfeasibleGraphError
 
+    names = {tid: row.name for tid, row in after.rows.items()}
+    before_views, after_views = before.views(), after.views()
     try:
-        validate_graph_transition(before[0], after[0])
-        validate_graph_transition(before[1], after[1])
+        validate_graph_transition(before_views[0], after_views[0])
+        validate_graph_transition(before_views[1], after_views[1])
     except (InvalidScheduleInput, CyclicDependencyError, InfeasibleGraphError) as exc:
         # The engine names tasks by id. Every id it can name here is a row of this
         # project, which the caller is authorized on, so naming them discloses nothing.
@@ -655,7 +749,7 @@ def _transition_block(
             ),
             code=UNSCHEDULABLE_CHANGE_CODE,
         )
-    newly = newly_barred_summaries(before, after, barred)
+    newly = newly_barred_summaries(before_views, after_views, after.barred)
     if newly:
         return SummaryStartLinkBlock(
             detail=(
@@ -668,7 +762,173 @@ def _transition_block(
             ),
             code=UNSCHEDULABLE_CHANGE_CODE,
         )
+    detail = program_refusal(project_id, before, after)
+    if detail is not None:
+        return SummaryStartLinkBlock(
+            detail=f"{detail} Nothing was changed.", code=UNSCHEDULABLE_CHANGE_CODE
+        )
     return None
+
+
+def program_refusal(
+    project_id: Any, before: _ProjectFeed | None, after: _ProjectFeed
+) -> str | None:
+    """Why the program's merged graph would stop scheduling after this write, or ``None``.
+
+    The program recalculation merges every member project (``gather_program_schedule``),
+    so a cycle or a link-type collision can run through another project while each
+    project's own graph is fine. A write to one project can close it: indenting a task,
+    or committing one, changes what a link expands onto. Skipped, at no cost, when this
+    project has no cross-project link; otherwise three queries, reading the rows of only
+    the member projects that cross-project links connect to this one.
+
+    Checked twice. First with what the program schedule reads today: accepted links
+    between projects that are not drafts. Then with pending links and draft projects
+    too, because accepting a link or committing a draft makes it live with no structural
+    write left to guard. Each pass is differential on its own, so a pending link that
+    already breaks the second does not switch off the first.
+
+    The sentence names only this project's tasks. The caller is authorized on this
+    project and not necessarily on the others (ADR-0120 D5), so neither the engine's own
+    message nor any other project's task reaches it.
+
+    No lock is taken across projects: two writes in two projects of one program that
+    commit at the same moment are each checked without seeing the other.
+    """
+    from trueppm_api.apps.projects.models import ProjectLifecycle
+
+    if not after.cross:
+        return None
+    rest = _load_program_rest(project_id, after.cross)
+    if rest is None:
+        return None
+    baseline = before if before is not None else _ProjectFeed({}, [], (), frozenset())
+    drafts = {
+        pid for pid, lifecycle in rest.lifecycle.items() if lifecycle == ProjectLifecycle.DRAFT
+    }
+
+    for live_only in (True, False):
+        if live_only and str(project_id) in drafts:
+            continue  # the program schedule leaves this project out entirely
+
+        def merged(own: _ProjectFeed, live_only: bool = live_only) -> tuple[_FeedGraph, _FeedGraph]:
+            hidden = drafts if live_only else set()
+            # ``own.rows`` last: the write may have changed it. A link whose endpoint is
+            # not among the rows is dropped by ``_feed_graph``.
+            rows = {t: r for t, r in rest.rows.items() if rest.owner[t] not in hidden}
+            rows.update(own.rows)
+            links = [link for link in (*own.cross, *rest.cross) if not (live_only and link.pending)]
+            own_edges = [e for e in own.edges if e[1] in own.rows]
+            return _both_views(rows, [*own_edges, *rest.edges, *(link.pair for link in links)])
+
+        for view, after_view in enumerate(merged(after)):
+            failure = recalc_refusal(*after_view)
+            if failure is not None and recalc_refusal(*merged(baseline)[view]) is None:
+                return _program_refusal_detail(failure, after)
+    return None
+
+
+def _program_refusal_detail(failure: Exception, own: _ProjectFeed) -> str:
+    """The program refusal in words, naming only tasks of the project being written."""
+    from trueppm_scheduler import InvalidScheduleInput
+
+    ids = (
+        getattr(failure, "offending", None)
+        or getattr(failure, "cycle", None)
+        or _UUID.findall(str(failure))
+    )
+    named = [
+        f"“{printable_label(own.rows[tid].name)}”"
+        for tid in dict.fromkeys(str(i) for i in ids)
+        if tid in own.rows and own.rows[tid].name
+    ]
+    through = f" (through {_name_links(named)})" if named else ""
+    if not isinstance(failure, InvalidScheduleInput):
+        what = f"the links between projects would form a loop{through}"
+    elif "different types" in str(failure):
+        what = (
+            "a link between projects and another link of a different type would apply to "
+            f"the same two tasks{through}"
+        )
+    else:
+        what = f"the links between projects could not be applied to this outline{through}"
+    return (
+        f"This change would leave a program schedule that cannot be recalculated: {what}. "
+        "Change or delete one of those links first."
+    )
+
+
+@dataclass(frozen=True)
+class _ProgramRest:
+    """The part of a program's merged graph that a write to one project does not touch."""
+
+    rows: dict[str, _FeedRow]
+    owner: dict[str, str]
+    edges: list[TypedPair]
+    cross: list[_CrossLink]
+    #: ``{project_id: lifecycle}`` for every member project, the written one included.
+    lifecycle: dict[str, str]
+
+
+def _load_program_rest(project_id: Any, own_cross: Iterable[_CrossLink]) -> _ProgramRest | None:
+    """The member projects that cross-project links connect to ``project_id``.
+
+    ``None`` when the project is in no program. Same-project links of projects the links
+    do not reach cannot be part of a loop or collision through this one, so those
+    projects' rows are not read.
+    """
+    from trueppm_api.apps.projects.models import Dependency, Project
+
+    own = str(project_id)
+    lifecycle = {
+        str(pk): str(state)
+        for pk, state in Project.objects.filter(
+            program_id__in=Project.objects.filter(pk=project_id).values("program_id"),
+            is_deleted=False,
+        ).values_list("pk", "lifecycle")
+    }
+    if own not in lifecycle:
+        return None
+    links = [
+        _CrossLink(str(p), str(s), str(t), bool(pending), str(pp), str(sp))
+        for p, s, t, pending, pp, sp in Dependency.live.filter(
+            predecessor__project_id__in=list(lifecycle),
+            successor__project_id__in=list(lifecycle),
+        ).values_list(
+            "predecessor_id",
+            "successor_id",
+            "dep_type",
+            "pending_acceptance",
+            "predecessor__project_id",
+            "successor__project_id",
+        )
+    ]
+    neighbors: dict[str, set[str]] = {}
+    for link in (*own_cross, *links):
+        if link.predecessor_project != link.successor_project:
+            neighbors.setdefault(link.predecessor_project, set()).add(link.successor_project)
+            neighbors.setdefault(link.successor_project, set()).add(link.predecessor_project)
+    reached = {own}
+    frontier = [own]
+    while frontier:
+        for other in neighbors.get(frontier.pop(), ()):
+            if other in lifecycle and other not in reached:
+                reached.add(other)
+                frontier.append(other)
+    reached.discard(own)
+    rows, owner = _read_rows(reached)
+    inside = [
+        link
+        for link in links
+        if link.predecessor_project in reached and link.successor_project in reached
+    ]
+    return _ProgramRest(
+        rows=rows,
+        owner=owner,
+        edges=[link.pair for link in inside if link.predecessor_project == link.successor_project],
+        cross=[link for link in inside if link.predecessor_project != link.successor_project],
+        lifecycle=lifecycle,
+    )
 
 
 #: Stand-in id for the row a create is about to insert. Not a UUID, so it can never
@@ -682,6 +942,8 @@ def recalc_transition_block(
     reparent: Mapping[Any, str] | None = None,
     changes: Mapping[Any, Mapping[str, Any]] | None = None,
     add_child: tuple[str, Mapping[str, Any]] | None = None,
+    remove: Iterable[Any] = (),
+    restore_containers: bool = True,
 ) -> SummaryStartLinkBlock | None:
     """Refuse a write that would make the project's recalculation raise (#4828, #5046).
 
@@ -710,22 +972,54 @@ def recalc_transition_block(
             backlog, epic or recurring is a leaf to the engine, so its first
             *committed* child makes it a summary even though it "already has
             children" (#5046).
+        remove: ids of tasks about to be deleted, each with its subtree.
+        restore_containers: Whether the write repairs a parent it empties. True for a
+            restructure and for the single-task delete (REST and sync upload), which
+            run ``sync_structure_shadow_values`` on the former parent. False for the
+            deletes that only tombstone rows and leave the parent as stored
+            (``tasks/bulk``, the paste, import and template undos, the untouched-seeded
+            sweep): modeling a repair they do not run would refuse deletes that leave
+            the project schedulable.
+
+    A row moved or removed can be the last child of an accidental container, which then
+    gets its own status back and may re-enter the schedule; that is modeled too.
 
     Differential: a project whose recalculation already fails is not refused, so the
-    edits that repair it stay possible. Three queries; a project with no
-    dependencies returns after two.
+    edits that repair it stay possible. Three queries; a project with no dependencies
+    returns after two, and one with cross-project links adds three
+    (:func:`program_refusal`).
     """
     from trueppm_api.apps.projects.models import TaskStatus, TaskType
 
-    rows, by_path, edges, barred = _load_feed(project_id)
-    if not edges and not barred:
+    before = _load_feed(project_id)
+    if not before.linked:
         return None
-    before = _both_views(rows, edges)
+    after = before.copy()
+    rows = after.rows
+    by_path = {row.path: tid for tid, row in reversed(rows.items()) if row.path}
+    former_parents: set[str] = set()
 
     for tid, new_parent_path in (reparent or {}).items():
         moved = rows.get(str(tid))
         if moved is not None:
+            if moved.parent is not None and not moved.is_subtask:
+                former_parents.add(moved.parent)
             moved.parent = by_path.get(new_parent_path) if new_parent_path else None
+    for tid in remove:
+        gone = rows.get(str(tid))
+        if gone is None:
+            continue
+        if gone.parent is not None and not gone.is_subtask:
+            former_parents.add(gone.parent)
+        rows.pop(str(tid))
+        if gone.path:
+            # By path, as ``Task.soft_delete`` cascades.
+            for other in [
+                t for t, row in rows.items() if row.path and row.path.startswith(f"{gone.path}.")
+            ]:
+                rows.pop(other)
+    if restore_containers:
+        _restore_emptied_containers(rows, former_parents)
     for tid, fields in (changes or {}).items():
         changed = rows.get(str(tid))
         if changed is None:
@@ -748,9 +1042,93 @@ def recalc_transition_block(
             parent=parent_id,
         )
 
-    return _transition_block(
-        before, _both_views(rows, edges), {tid: row.name for tid, row in rows.items()}, barred
+    return _transition_block(project_id, before, after)
+
+
+def _restore_emptied_containers(rows: dict[str, _FeedRow], parents: Iterable[str]) -> None:
+    """Give each emptied accidental container its own status back, as the write will.
+
+    Mirrors ``sync_structure_shadow_values``, which every restructure and single-task
+    delete runs on the former parent.
+    """
+    for tid in parents:
+        row = rows.get(tid)
+        if row is None or row.is_subtask or not row.auto_container or row.own_status is None:
+            continue
+        if any(child.parent == tid and not child.is_subtask for child in rows.values()):
+            continue
+        row.status = row.own_status
+
+
+def task_delete_block(
+    task: Task, parent: Task | None, *, repairs_parent: bool = True
+) -> SummaryStartLinkBlock | None:
+    """The refusal for deleting ``task``, whose structural parent is ``parent`` (#5046).
+
+    Taking rows out of the feed cannot by itself make it unschedulable: the tasks and
+    links that remain, and what each link expands onto, are a subset of what already
+    scheduled (pinned in ``test_recalc_guard_removals``). One delete does more than
+    that: the one that takes the parent's last non-subtask child. The parent becomes a
+    leaf again, read by its own stored status (an accidental container first gets its
+    ``own_status`` back, ``resync_structural_parent_after_delete``), where the phase
+    rollup had read it as the status of its children. A parent the rollup parked in the
+    backlog can so re-enter the schedule, and the phase above it can become a summary
+    that an FF/SF link into it forbids. The stored status can say that while the rollup
+    does not, when it is out of date, so the stored value of neither task decides it.
+
+    Only that delete reads the graph. Any other costs no query here, and a delete under
+    a parent one ``exists()`` query.
+
+    ``repairs_parent`` is False for a caller that tombstones the row and does not run
+    ``resync_structural_parent_after_delete`` (``tasks/bulk``): the emptied parent then
+    keeps its stored status, and that is what is checked.
+    """
+    from django.db.models import BooleanField
+    from django.db.models.expressions import RawSQL
+
+    from trueppm_api.apps.projects.models import Task
+
+    if parent is None or task.is_subtask or parent.wbs_path is None:
+        return None
+    keeps_a_child = (
+        Task.objects.filter(project_id=parent.project_id, is_deleted=False, is_subtask=False)
+        .annotate(
+            # Parameterized ltree match on the direct children; the ORM cannot spell it.
+            # nosemgrep: avoid-raw-sql
+            _is_direct_child=RawSQL(
+                "wbs_path ~ (%s || '.*{1}')::lquery",
+                [str(parent.wbs_path)],
+                output_field=BooleanField(),
+            )
+        )
+        .filter(_is_direct_child=True)
+        .exclude(pk=task.pk)
+        .exists()
     )
+    if keeps_a_child:
+        return None
+    return recalc_transition_block(
+        task.project_id, remove=[task.pk], restore_containers=repairs_parent
+    )
+
+
+def refuse_unschedulable_set_delete(project_id: Any, task_ids: Iterable[Any]) -> None:
+    """Raise :class:`UnschedulableChange` when tombstoning ``task_ids`` would break the feed.
+
+    For the writes that delete a set of rows at once with no parent repair: the paste,
+    import and template undos and the untouched-seeded sweep (#5046). A row such a
+    write removes can be the only child of a parent it did not create, which is the
+    delete :func:`task_delete_block` describes. The set is checked once, as the whole
+    removal, and the write is refused whole: an undo that kept the one row would be
+    recorded as done with that row left behind and no way to finish it, and the
+    ``kept`` count it reports means "edited since", which this is not. Refused before
+    anything is written, the undo stays available once the link is fixed.
+
+    Call it before the first write. Three queries; two when the project has no links.
+    """
+    block = recalc_transition_block(project_id, remove=list(task_ids), restore_containers=False)
+    if block is not None:
+        raise UnschedulableChange(block)
 
 
 @dataclass(frozen=True)
@@ -758,8 +1136,20 @@ class RecalcState:
     """A project's recalculation graph captured before a write :func:`recalc_state_block` checks."""
 
     views: tuple[_FeedGraph, _FeedGraph]
-    #: :func:`_cross_project_barred` at capture time.
-    barred: frozenset[str] = frozenset()
+    feed: _ProjectFeed
+
+    @property
+    def barred(self) -> frozenset[str]:
+        """:func:`_cross_project_barred` at capture time."""
+        return self.feed.barred
+
+    def flattened(self) -> RecalcState:
+        """The same tasks and links with the outline removed."""
+        stored, rolled_up = self.views
+        flat = {tid: replace(row, parent=None) for tid, row in self.feed.rows.items()}
+        return RecalcState(
+            views=((stored[0], {}), (rolled_up[0], {})), feed=replace(self.feed, rows=flat)
+        )
 
 
 def capture_recalc_state(project_id: Any) -> RecalcState:
@@ -770,17 +1160,16 @@ def capture_recalc_state(project_id: Any) -> RecalcState:
     write, then call :func:`recalc_state_block` and roll back on a refusal. Three
     queries.
     """
-    rows, _, edges, barred = _load_feed(project_id)
-    return RecalcState(views=_both_views(rows, edges), barred=barred)
+    feed = _load_feed(project_id)
+    return RecalcState(views=feed.views(), feed=feed)
 
 
 def recalc_state_block(project_id: Any, before: RecalcState) -> SummaryStartLinkBlock | None:
     """:func:`recalc_transition_block` for a write already applied, against ``before``."""
-    rows, _, edges, barred = _load_feed(project_id)
-    if not edges and not barred:
+    after = _load_feed(project_id)
+    if not after.linked:
         return None
-    names = {tid: row.name for tid, row in rows.items()}
-    return _transition_block(before.views, _both_views(rows, edges), names, barred)
+    return _transition_block(project_id, before.feed, after)
 
 
 class UnschedulableChange(APIException):

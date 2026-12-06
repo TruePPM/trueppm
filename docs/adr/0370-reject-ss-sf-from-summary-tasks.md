@@ -150,6 +150,48 @@ refuses the link with a 400 through `validate_expansion_with_edge`, and the impo
 skip it with a warning through `find_summary_start_links`. Whether MS Project accepts
 FF/SF into a summary is unverified.
 
+## Amendment (2026-12-03, #5046): which writes are checked
+
+The API refuses (`unschedulable_change`) a write that would leave a graph this rule, or
+any other expansion rule, rejects. Three questions were settled last:
+
+- **Sprint close is not checked.** Returning tasks to the backlog only takes them out
+  of the feed, and that cannot break a graph that scheduled. The links left are a
+  subset. Map each leaf after the write onto a leaf that was under it before (itself,
+  if it was already one): every leaf pair a link expands onto afterwards maps onto a
+  pair the same link expanded onto before, so a loop or a type collision afterwards
+  implies one before, no task becomes a summary, and the fan-out does not grow. This
+  holds for the stored statuses, for the statuses after the phase rollup, and for the
+  program's merged graph. `test_recalc_guard_removals.py` pins it.
+- **Task delete is checked only when it also puts a task back.** The same argument
+  covers the removal. The exception is a parent losing its last non-subtask child: it
+  becomes a leaf read by its own stored status, not the rollup of its children (an
+  accidental container first gets its parked `own_status` back), so it can re-enter the
+  feed and make the phase above it a summary. A stored status can be out of date, so
+  the guard reads the graph for every such delete, not only under a parent stored in
+  the backlog; one `exists()` query decides it, and any other delete reads nothing.
+  Indent, outdent and reparent can empty one too and model it.
+- **The deletes that repair no parent are checked too.** A `tasks/bulk` delete, the
+  paste, import and template undos and the untouched-seeded sweep tombstone rows and
+  run no restore, so an emptied parent keeps its stored status. That makes them safe
+  under a parent the rollup has parked, and it does not make them safe: a stored
+  status that is out of date puts the parent back in the feed with no restore at all,
+  and a row an undo removes can be the only child of a parent it did not write. The
+  guard therefore models these without the restore. `tasks/bulk` checks each delete
+  against the ones before it in the batch and rejects the row that would empty the
+  parent; a row refused alone and then taken by a later delete of its ancestor is
+  reported as deleted. An undo or the sweep checks its whole removal once and is
+  refused whole with `unschedulable_change`: nothing is written, and the undo stays
+  available once the link is changed. Keeping the one row instead would record the
+  undo as done with a row left behind and no way to finish it.
+- **The program's merged graph is checked** by every write that uses the guard, and by
+  a same-project dependency write, when the project has a cross-project link. It is
+  checked with what is live today, then again with pending links and draft projects,
+  since accepting or committing one later writes no structure. Differential, like the
+  rest. The refusal names only tasks of the project being written (ADR-0120 D5).
+  Acceptance itself is therefore not guarded. No lock is held across projects: two
+  simultaneous writes in two projects of a program can each pass.
+
 ## Tracking
 
-Tracking: #1854, #4437.
+Tracking: #1854, #4437, #5046.

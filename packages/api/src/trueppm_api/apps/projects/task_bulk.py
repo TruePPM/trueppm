@@ -180,6 +180,10 @@ class BulkOutcome:
     updated_ids: list[uuid.UUID] = dataclasses.field(default_factory=list)
     deleted_ids: list[str] = dataclasses.field(default_factory=list)
     project_start_shifted: bool = False
+    #: ``(wbs_path, rejected entry)`` for each delete refused as unschedulable (#5046),
+    #: so a later delete of an ancestor in the same batch can report the row it takes
+    #: with it as deleted. See ``_settle_blocked_descendants``.
+    blocked_deletes: list[tuple[str, dict[str, Any]]] = dataclasses.field(default_factory=list)
 
     def reject(self, index: int, row_id: Any, code: str, message: str) -> None:
         self.rejected.append(
@@ -756,7 +760,18 @@ def _apply_update(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
 
 def _apply_delete(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOutcome) -> None:
     """Soft-delete one row, decided by the same ``can_user_edit_task`` predicate
-    ``IsProjectMemberWriteOrOwn`` enforces, so there is one rule (#2747)."""
+    ``IsProjectMemberWriteOrOwn`` enforces, so there is one rule (#2747).
+
+    A delete that takes its parent's last child can put that parent, and the phase
+    above it, back into the schedule, where a Finish-to-Finish or Start-to-Finish link
+    into the phase makes every recalculation raise (#5046). That row is rejected and
+    not written; the rest of the batch goes on. The check reads the database inside
+    the batch's transaction, so it sees the deletes earlier ops made: of several
+    children deleted together, only the one that would empty the parent is refused.
+    """
+    from trueppm_api.apps.projects.models import structural_parent
+    from trueppm_api.apps.projects.summary_link_guard import task_delete_block
+
     task = _resolve_target(index, op, ctx, out)
     if task is None:
         return
@@ -768,9 +783,46 @@ def _apply_delete(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
             "Only Project Managers and task assignees may delete tasks.",
         )
         return
+    # ``repairs_parent=False``: this path tombstones the row and runs no
+    # ``resync_structural_parent_after_delete``, so the emptied parent keeps its
+    # stored status. A parent already deleted by an earlier op resolves to None.
+    block = task_delete_block(task, structural_parent(task), repairs_parent=False)
+    if block is not None:
+        out.reject(index, task.pk, CODE_INVALID, block.detail)
+        if task.wbs_path is not None:
+            out.blocked_deletes.append((str(task.wbs_path), out.rejected[-1]))
+        return
     task.soft_delete()
     out.deleted_ids.append(str(task.pk))
     out.applied.append({"index": index, "id": str(task.pk), "op": "delete", "outcome": "deleted"})
+    # Last, after every write of this op: nothing below can roll the savepoint back.
+    _settle_blocked_descendants(task, out)
+
+
+def _settle_blocked_descendants(task: Task, out: BulkOutcome) -> None:
+    """Report as deleted the rows under ``task`` this batch had refused to delete alone.
+
+    A batch that deletes a subtree can name a child before its parent. The child's own
+    delete is refused when it would leave the parent a scheduled leaf (#5046), and the
+    parent's delete, checked on its own terms, then cascades over the child. The child
+    is gone, so its rejection would be a false report: move it to ``applied``, as it
+    is reported when the parent comes first. A refused row whose ancestor is not
+    deleted, or whose ancestor's delete is itself rejected, stays rejected and live.
+    """
+    if not out.blocked_deletes or task.wbs_path is None:
+        return
+    prefix = f"{task.wbs_path}."
+    still_blocked: list[tuple[str, dict[str, Any]]] = []
+    for path, entry in out.blocked_deletes:
+        if path.startswith(prefix) and entry in out.rejected:
+            out.rejected.remove(entry)
+            out.deleted_ids.append(entry["id"])
+            out.applied.append(
+                {"index": entry["index"], "id": entry["id"], "op": "delete", "outcome": "deleted"}
+            )
+        else:
+            still_blocked.append((path, entry))
+    out.blocked_deletes = still_blocked
 
 
 def _resolve_target(

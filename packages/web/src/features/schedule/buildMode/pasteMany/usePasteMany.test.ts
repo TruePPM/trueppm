@@ -1,4 +1,5 @@
 import { renderHook, act } from '@testing-library/react';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ProjectResource, Task } from '@/types';
 import { toast } from '@/components/Toast';
@@ -80,6 +81,41 @@ function paste(
     result.current.handlePaste('Survey\t5\nDesign\t3');
   });
 }
+
+
+const REFUSAL_DETAIL = 'Deleting this task cannot be recalculated — the schedule would break.';
+function refusal(): AxiosError {
+  return new AxiosError('Request failed', '400', undefined, undefined, {
+    status: 400,
+    data: { code: 'unschedulable_change', detail: REFUSAL_DETAIL },
+  } as AxiosResponse);
+}
+
+describe('usePasteMany undo refusal reason (#5046)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('toasts the server detail when the ledger undo is refused', () => {
+    h.undoOperation.mutate = vi.fn((_id, opts?: { onError?: (e: Error) => void }) => {
+      opts?.onError?.(refusal());
+    });
+    const { result } = setup();
+    paste(result, 'op-1');
+    act(() => result.current.undo());
+    expect(toast.error).toHaveBeenCalledWith(REFUSAL_DETAIL);
+  });
+
+  it('toasts the server detail when the raw bulk-delete fallback is refused', () => {
+    h.bulkDelete.mutate = vi.fn((_ids, opts?: { onError?: (e: Error) => void }) => {
+      opts?.onError?.(refusal());
+    });
+    const { result } = setup();
+    paste(result, null);
+    act(() => result.current.undo());
+    expect(toast.error).toHaveBeenCalledWith(REFUSAL_DETAIL);
+  });
+});
 
 describe('usePasteMany undo (ADR-0810, #2756)', () => {
   beforeEach(() => {

@@ -9960,6 +9960,14 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
 
         try:
             cycle_ids = find_cycle(edges, children_map=children_map).cycle
+            if cycle_ids is None and predecessor.project_id == successor.project_id:
+                # A same-project link can close a loop that runs through another project
+                # of the program (#5046), so one in a linked project is also checked
+                # against the merged graph.
+                program = self._program_graph(predecessor.project_id)
+                if program is not None:
+                    existing_rows, children_map = program
+                    cycle_ids = self._new_cycle(existing_rows, children_map, predecessor, successor)
         except InvalidScheduleInput as exc:
             # The scheduler caps how far a summary→summary dependency may fan out
             # to leaf level before cycle detection (trueppm_scheduler #357). A
@@ -10049,6 +10057,65 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             for t in (tasks_by_id.get(tid) for tid in cycle_ids)
         ]
         self._raise_cycle_error(ordered)
+
+    @staticmethod
+    def _new_cycle(
+        rows: list[tuple[Any, Any, str, int]],
+        children_map: dict[str, list[str]],
+        predecessor: Task,
+        successor: Task,
+    ) -> list[str] | None:
+        """The loop the proposed link closes over ``rows``, or ``None``.
+
+        Differential, unlike the single-project check: a loop already elsewhere in the
+        program is not this project's to refuse.
+        """
+        edges = sorted((str(p), str(s)) for p, s, _t, _lag in rows)
+        proposed = (str(predecessor.id), str(successor.id))
+        cycle = find_cycle([*edges, proposed], children_map=children_map).cycle
+        if cycle is None or find_cycle(edges, children_map=children_map).cycle is not None:
+            return None
+        return cycle
+
+    def _program_graph(
+        self, project_id: Any
+    ) -> tuple[list[tuple[Any, Any, str, int]], dict[str, list[str]]] | None:
+        """The merged program's links and children map, for a same-project link's check.
+
+        ``None`` when the project has no cross-project link, or is in no program: its
+        links cannot then be part of a loop or collision outside it. One query in that
+        case, four otherwise. The edited row is left out of the links, pending links are
+        counted, as the cross-project branch of :meth:`_check_no_cycle` does.
+        """
+        from django.db.models import F, Q
+
+        crosses = (
+            Dependency.live.filter(
+                Q(predecessor__project_id=project_id) | Q(successor__project_id=project_id)
+            )
+            .exclude(predecessor__project_id=F("successor__project_id"))
+            .exists()
+        )
+        if not crosses:
+            return None
+        member_ids = list(
+            Project.objects.filter(
+                program_id__in=Project.objects.filter(pk=project_id).values("program_id"),
+                is_deleted=False,
+            ).values_list("id", flat=True)
+        )
+        if not member_ids:
+            return None
+        task_ids, children_map = _load_program_tasks_and_children_map(member_ids)
+        links = Dependency.objects.filter(
+            is_deleted=False, predecessor_id__in=[uuid.UUID(t) for t in task_ids]
+        )
+        if self.instance is not None:
+            links = links.exclude(pk=self.instance.pk)
+        return (
+            list(links.values_list("predecessor_id", "successor_id", "dep_type", "lag")),
+            children_map,
+        )
 
     def _lock_endpoints_before_graph_check(self, predecessor: Task, successor: Task) -> None:
         """Hold both endpoints' row locks before reading the graph, for every link type.

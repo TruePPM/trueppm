@@ -27,7 +27,7 @@ Two invariants this module exists to hold that the naive composition cannot:
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from django.db.models import Q
@@ -322,18 +322,14 @@ class GraphState(NamedTuple):
         """The same edges with the outline removed, as a baseline for an adoption check."""
         if self.feed is None:
             return GraphState(self.edges, {}, None)
-        stored, rolled_up = self.feed.views
-        # replace() keeps ``barred``, which the outline does not change.
-        return GraphState(
-            self.edges, {}, replace(self.feed, views=((stored[0], {}), (rolled_up[0], {})))
-        )
+        return GraphState(self.edges, {}, self.feed.flattened())
 
 
 def capture_graph_state(project_id: Any) -> GraphState:
     """Read the guard's inputs. No cycle detection.
 
-    Five queries, or four when the project has no link of its own and no
-    cross-project link a summary cannot have (the feed then reads no rows).
+    Five queries, or four when the project has no link, its own or cross-project (the
+    feed then reads no rows).
     """
     from trueppm_api.apps.projects.models import Dependency
     from trueppm_api.apps.projects.serializers import _load_project_tasks_and_children_map
@@ -349,9 +345,9 @@ def capture_graph_state(project_id: Any) -> GraphState:
         ).values_list("predecessor_id", "successor_id", "dep_type")
     ]
     # Always read the feed: a project with no link of its own can still hold a
-    # cross-project one that forbids a task to become a summary (#5046).
+    # cross-project one that the program schedule cannot expand (#5046).
     feed = capture_recalc_state(project_id)
-    return GraphState(edges, children_map, feed if edges or feed.barred else None)
+    return GraphState(edges, children_map, feed if edges or feed.feed.linked else None)
 
 
 def _guard_errors() -> tuple[type[Exception], ...]:
@@ -398,7 +394,7 @@ def _assert_schedulable(state: GraphState) -> None:
         )
 
 
-def _assert_feed_transition(before: GraphState, after: GraphState) -> None:
+def _assert_feed_transition(project_id: Any, before: GraphState, after: GraphState) -> None:
     """The engine's typed expansion over the recalculation's own graph, differentially.
 
     #4828: a summary link and a differently typed leaf link that land on one leaf pair
@@ -410,6 +406,7 @@ def _assert_feed_transition(before: GraphState, after: GraphState) -> None:
     from trueppm_api.apps.projects.summary_link_guard import (
         UNSCHEDULABLE_CHANGE_CODE,
         newly_barred_summaries,
+        program_refusal,
     )
     from trueppm_api.apps.scheduling.graph_guard import validate_graph_transition
 
@@ -427,6 +424,11 @@ def _assert_feed_transition(before: GraphState, after: GraphState) -> None:
             "Start-to-Finish into it, or Start-to-Start or Start-to-Finish from it). "
             "Change that link to Finish-to-Start, or delete it, first. No rows were moved.",
         )
+    detail = program_refusal(
+        project_id, before.feed.feed if before.feed is not None else None, after.feed.feed
+    )
+    if detail is not None:
+        raise GroupingRejected(UNSCHEDULABLE_CHANGE_CODE, f"{detail} No rows were moved.")
 
 
 def _is_schedulable(state: GraphState) -> bool:
@@ -484,7 +486,7 @@ def assert_graph_feasible(project_id: Any, before: GraphState) -> None:
                 extra={"offending": offending} if offending is not None else None,
             ) from failure
     try:
-        _assert_feed_transition(before, after)
+        _assert_feed_transition(project_id, before, after)
     except _guard_errors() as failure:
         # The same refusal ``recalc_transition_block`` gives indent/outdent/reparent,
         # under the same code, so a client handles one code for one failure.

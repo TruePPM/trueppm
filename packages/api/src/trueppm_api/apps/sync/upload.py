@@ -49,6 +49,7 @@ from trueppm_api.apps.projects.models import (
     structural_parent,
 )
 from trueppm_api.apps.projects.services import soft_delete_task_with_cross_fanout
+from trueppm_api.apps.projects.summary_link_guard import task_delete_block
 
 if TYPE_CHECKING:
     from rest_framework.request import Request
@@ -502,6 +503,14 @@ def _apply_deleted_row(del_id: Any, ctx: _ApplyContext, result: BatchApplyResult
     if not can_user_edit_task(ctx.request, target, method="DELETE"):
         raise PermissionDenied("You may not delete this task.")
     parent = structural_parent(target)
+    # A delete the recalculation could not survive (#5046) is reported for this row and
+    # the rest of the batch commits, as for an updated row.
+    block = task_delete_block(target, parent)
+    if block is not None:
+        result.conflicts.append(
+            {"id": str(target.pk), "code": block.code, "detail": block.detail, "fields": []}
+        )
+        return
     # bumps server_version, sets deleted_version, cascades; also recalcs/notifies the far
     # side of any cascaded cross-project edge (#4592)
     soft_delete_task_with_cross_fanout(target)

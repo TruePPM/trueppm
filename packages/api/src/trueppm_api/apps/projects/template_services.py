@@ -115,6 +115,7 @@ def undo_template_application(application: TemplateApplication) -> dict[str, int
         bulk_soft_delete_tasks,
         rows_whose_delete_spares_all_others,
     )
+    from trueppm_api.apps.projects.summary_link_guard import refuse_unschedulable_set_delete
 
     # Lifecycle floor, mirroring `enqueue_template_apply` above and the two
     # `task_batch_services` undos: an undo soft-deletes rows, which is a write, and
@@ -136,6 +137,11 @@ def undo_template_application(application: TemplateApplication) -> dict[str, int
     # row (#2765): same edge + WBS-subtree reach, same version/cursor/tombstone
     # stamping, but O(1) queries in the number of rows. Every descendant of a row in
     # `to_delete` is itself in it, so `deleted` counts everything the cascade takes.
+    if to_delete:
+        # #5046: a seeded row can be the only child of a parent the template did not
+        # write. Refused whole, before any write, when the recalculation could not
+        # survive the removal; the application stays undoable.
+        refuse_unschedulable_set_delete(application.project_id, [row.pk for row in to_delete])
     bulk_soft_delete_tasks(to_delete)
     deleted = len(to_delete)
     # ADR-1477 §3: undoing a template apply retracts an `add`.

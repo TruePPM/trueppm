@@ -3,6 +3,7 @@ import { formatChord } from '@/lib/platform';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/Button';
 import { toast } from '@/components/Toast/toast';
+import { formatDrfErrorSummary } from '@/lib/apiError';
 import { describeUndo } from '@/hooks/useBatchOperations';
 import { useProject } from '@/hooks/useProject';
 import {
@@ -66,7 +67,8 @@ export function SeedBanner({
         void queryClient.invalidateQueries({ queryKey: ['dependencies', projectId] });
         onDismiss();
       },
-      onError: () => toast.error("Couldn't undo the template apply. Try again."),
+      onError: (err) =>
+        toast.error(formatDrfErrorSummary(err, "Couldn't undo the template apply. Try again.")),
     });
   }, [applicationId, undoMutation, queryClient, projectId, onDismiss]);
 
@@ -114,8 +116,8 @@ export function SeedBanner({
         void queryClient.invalidateQueries({ queryKey: ['dependencies', projectId] });
         setConfirmingDelete(false);
       },
-      onError: () => {
-        toast.error("Couldn't delete the untouched rows. Try again.");
+      onError: (err) => {
+        toast.error(formatDrfErrorSummary(err, "Couldn't delete the untouched rows. Try again."));
         setConfirmingDelete(false);
       },
     });

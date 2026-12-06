@@ -757,7 +757,15 @@ class CsvImportUndoView(IdempotencyMixin, APIView):
                 response=CsvImportUndoResponseSerializer,
                 description='{"status", "undo": {"deleted", "kept"}}.',
             ),
-            400: OpenApiResponse(description="Import is not in a completed (done) state."),
+            400: OpenApiResponse(
+                description=(
+                    "Import is not in a completed (done) state. Also `{code, detail}` "
+                    "with code `unschedulable_change` when removing the imported rows "
+                    "would leave a graph the recalculation refuses, such as an FF/SF "
+                    "link into a parent that an emptied task puts back in the schedule "
+                    "(#5046). Nothing is removed and the undo stays available."
+                )
+            ),
             403: OpenApiResponse(description="Caller lacks the Admin role on the project."),
             404: OpenApiResponse(description="No such import for this project."),
         },

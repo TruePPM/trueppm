@@ -367,8 +367,10 @@ from trueppm_api.apps.projects.summary_link_guard import (
     is_feed_eligible,
     recalc_state_block,
     recalc_transition_block,
+    refuse_unschedulable_set_delete,
     summary_descendant_link_block,
     summary_start_link_block,
+    task_delete_block,
 )
 from trueppm_api.apps.projects.task_bulk import (
     BulkOutcome,
@@ -7164,6 +7166,17 @@ class _NumericWbsOrderingFilter(filters.OrderingFilter):
             ),
         },
     ),
+    destroy=extend_schema(
+        responses={
+            204: OpenApiResponse(description="The task and its subtree are in the trash."),
+            400: state_refusal_400(
+                "Deleting the last subtask would give its parent back its own status, and "
+                "with the parent scheduled again the recalculation would refuse the plan "
+                "(#5046). Nothing is deleted.",
+                codes=(UNSCHEDULABLE_CHANGE_CODE,),
+            ),
+        },
+    ),
     partial_update=extend_schema(
         responses={
             200: TaskWriteResponseSerializer,
@@ -8073,6 +8086,13 @@ class TaskViewSet(
         project_id = str(instance.project_id)
         task_id = str(instance.pk)
         parent = structural_parent(instance)
+        # #5046: emptying a parent makes it a leaf read by its own status (an accidental
+        # container gets that status back), which can put it, and the phase above it,
+        # back into the schedule. Refuse, unwritten, when the recalculation could not
+        # survive that.
+        block = task_delete_block(instance, parent)
+        if block is not None:
+            raise UnschedulableChange(block)
         # The cascade enqueues the far side of each cross-project edge and this view
         # its own project: one sorted enqueue for all of them, after the parent repair,
         # which is the last write here that locks a task row.
@@ -8416,7 +8436,15 @@ class TaskViewSet(
         ),
         responses={
             200: OpenApiResponse(description='{"deleted": N}'),
-            400: OpenApiResponse(description="`project` is missing or not a UUID."),
+            400: OpenApiResponse(
+                description=(
+                    "`project` is missing or not a UUID. Also `{code, detail}` with code "
+                    "`unschedulable_change` when removing the rows would leave a graph "
+                    "the recalculation refuses, such as an FF/SF link into a parent "
+                    "that an emptied task puts back in the schedule (#5046). Nothing "
+                    "is deleted."
+                )
+            ),
         },
     )
     @action(detail=False, methods=["post"], url_path="delete-untouched-seeded")
@@ -8507,6 +8535,11 @@ class TaskViewSet(
         safe = rows_whose_delete_spares_all_others(row.pk for row in rows)
         deleted = 0
         with transaction.atomic():
+            if safe:
+                # #5046: a seeded row can be the only child of a row that stays (one a
+                # person edited, or added). Refused whole, before any write, when the
+                # recalculation could not survive the removal.
+                refuse_unschedulable_set_delete(project.pk, safe)
             for row in rows:
                 if row.pk in safe:
                     row.soft_delete()

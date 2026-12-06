@@ -1,3 +1,4 @@
+import { AxiosError, type AxiosResponse } from 'axios';
 import { useEffect, type ReactNode } from 'react';
 import { formatChord } from '@/lib/platform';
 import { render, screen, cleanup, waitFor, act, within, fireEvent } from '@testing-library/react';
@@ -2991,6 +2992,20 @@ describe('ScheduleView — Read mode refuses structural acts and renames, not si
     expect(screen.getByTestId('task-list-panel')).toHaveAttribute('data-read-only', 'false');
     act(() => capturedBuildMode!.deleteTask('t2'));
     expect(deleteTaskMutate).toHaveBeenCalled();
+  });
+
+  it('shows the server reason when a delete is refused (#5046)', () => {
+    renderSchedule();
+    act(() => capturedBuildMode!.deleteTask('t2'));
+    const options = deleteTaskMutate.mock.calls[0][1] as { onError: (e: Error) => void };
+    const refusal = new AxiosError('Request failed', undefined, undefined, undefined, {
+      status: 400,
+      data: { code: 'unschedulable_change', detail: 'The schedule cannot be recalculated.' },
+    } as AxiosResponse);
+    act(() => options.onError(refusal));
+    expect(useScheduleStore.getState().scheduleActionToast?.message).toBe(
+      'The schedule cannot be recalculated.',
+    );
   });
 });
 

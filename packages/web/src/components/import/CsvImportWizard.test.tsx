@@ -1,4 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
+import { AxiosError, type AxiosResponse } from 'axios';
+import { toast } from '@/components/Toast';
 import { formatChord } from '@/lib/platform';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -757,6 +759,27 @@ describe('CsvImportWizard (#746)', () => {
       expect(
         screen.getByText('Import undone — the rows it created were removed.'),
       ).toBeInTheDocument();
+    });
+
+    it('toasts the server detail when the undo is refused as unschedulable (#5046)', async () => {
+      const user = userEvent.setup();
+      const detail = 'Deleting these rows cannot be recalculated — the schedule would break.';
+      const spy = vi.spyOn(toast, 'error').mockImplementation(() => undefined as never);
+      h.undo.mutate = vi.fn((_id, opts?: { onError?: (e: Error) => void }) => {
+        opts?.onError?.(
+          new AxiosError('Request failed', '400', undefined, undefined, {
+            status: 400,
+            data: { code: 'unschedulable_change', detail },
+          } as AxiosResponse),
+        );
+      });
+      const { container } = renderWithProvidersAndRouter(
+        <CsvImportWizard projectId="p1" onClose={vi.fn()} />,
+      );
+      await advanceToResult(user, container, { tasks_created: 12, row_errors: [], warnings: [] });
+      await user.click(screen.getByRole('button', { name: `Undo import (${formatChord('mod+z')})` }));
+      expect(spy).toHaveBeenCalledWith(detail);
+      spy.mockRestore();
     });
 
     it('hides View schedule and the Undo button once the import is undone', async () => {

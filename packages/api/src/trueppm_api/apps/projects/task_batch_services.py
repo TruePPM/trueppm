@@ -157,6 +157,7 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
         Task,
         rows_whose_delete_spares_all_others,
     )
+    from trueppm_api.apps.projects.summary_link_guard import refuse_unschedulable_set_delete
 
     # Archived is *lifecycle state, not authority*, so it is a property of the plan
     # rather than of the caller and does not belong to the view layer alone (#3354).
@@ -179,6 +180,10 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
         kept = len(touched) + len(untouched) - len(safe)
         untouched = [pk for pk in untouched if pk in safe]
         if untouched:
+            # #5046: a row this undo removes can be the only child of a parent that
+            # was there before it. Refused whole, before any write, when the
+            # recalculation could not survive the removal; the undo stays available.
+            refuse_unschedulable_set_delete(operation.project_id, untouched)
             for row in Task.objects.filter(pk__in=untouched, is_deleted=False):
                 row.soft_delete()
             _broadcast_and_recalc(operation.project_id, untouched)
@@ -353,6 +358,7 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
     from trueppm_api.apps.access.permissions import assert_project_not_archived
     from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
     from trueppm_api.apps.projects.models import Task, rows_whose_delete_spares_all_others
+    from trueppm_api.apps.projects.summary_link_guard import refuse_unschedulable_set_delete
 
     # Same lifecycle floor as the two undos above (#3354). `CsvImportUndoView` has
     # always carried `IsProjectNotArchived`, so this closes no open hole — it is here
@@ -375,6 +381,10 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
         kept = len(touched) + len(untouched) - len(safe)
         untouched = [pk for pk in untouched if pk in safe]
         if untouched:
+            # #5046: a row this undo removes can be the only child of a parent that
+            # was there before it. Refused whole, before any write, when the
+            # recalculation could not survive the removal; the undo stays available.
+            refuse_unschedulable_set_delete(csv_import_request.project_id, untouched)
             for row in Task.objects.filter(pk__in=untouched, is_deleted=False):
                 row.soft_delete()
             _broadcast_and_recalc(csv_import_request.project_id, untouched)
