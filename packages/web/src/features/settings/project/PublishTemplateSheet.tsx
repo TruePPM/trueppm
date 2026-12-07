@@ -99,6 +99,9 @@ export function PublishTemplateSheet({
           void queryClient.invalidateQueries({ queryKey: ['project-templates'] });
           void queryClient.invalidateQueries({ queryKey: ['project-templates-from', projectId] });
         },
+        // Each kind of refusal renders on one step only, and either step can send
+        // the request, so move to the step that shows it.
+        onError: (err) => setStep(nameTaken(err) ? 'form' : 'confirm'),
       },
     );
   }
