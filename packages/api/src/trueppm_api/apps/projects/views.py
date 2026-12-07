@@ -8075,9 +8075,14 @@ class TaskViewSet(
         # is blocked at TaskSerializer.validate — it must go through accept/reject.
         from trueppm_api.apps.projects.services import (
             maybe_record_scope_injection,
+            maybe_record_scope_removal,
             notify_sprint_membership_change,
         )
 
+        # #5282: a task leaving an ACTIVE sprint records a REMOVAL (or reverts its
+        # undecided injection). Before the injection detector, which may set
+        # sprint_pending for the new sprint; this one reads it for the old one.
+        left_active = maybe_record_scope_removal(instance, before.sprint_id, actor)
         maybe_record_scope_injection(instance, before.sprint_id, actor)
 
         # ADR-0412 (#1946): a committed change to this task's sprint FK that enters
@@ -8085,7 +8090,13 @@ class TaskViewSet(
         # project leads — closing the "silent mid-sprint injection" audit gap. The
         # emitter self-guards (no-op PATCH / non-active sprint) and defers a
         # best-effort dispatch, so it can never fail or revert the task update.
-        notify_sprint_membership_change(instance, before.sprint_id, instance.sprint_id, actor)
+        #
+        # #5282: when the task left an ACTIVE sprint the removal recorder above has
+        # already noticed the leads (or, for an undecided injection, deliberately
+        # not), so only the enter half is left to this notice.
+        notify_sprint_membership_change(
+            instance, None if left_active else before.sprint_id, instance.sprint_id, actor
+        )
 
         # #2964 — tell the people whose committed work just moved. Never a block:
         # the edit is already saved, and the emitter defers a best-effort dispatch
@@ -8276,6 +8287,11 @@ class TaskViewSet(
         # its own project: one sorted enqueue for all of them, after the parent repair,
         # which is the last write here that locks a task row.
         with collect_recalculates():
+            # #5282: record what this delete takes out of an ACTIVE sprint while the
+            # subtree is still live. The receipt carrying ``sprint_impact`` is #1779's.
+            from trueppm_api.apps.projects.services import record_scope_removals_for_delete
+
+            record_scope_removals_for_delete(instance, self.request.user)
             # Collect BEFORE the cascade tombstones the edges: afterwards a live-edge
             # query finds nothing (#4592).
             soft_delete_task_with_cross_fanout(instance)
@@ -8567,6 +8583,13 @@ class TaskViewSet(
                 recalc_block = recalc_state_block(project_id, recalc_before)
                 if recalc_block is not None:
                     raise GroupingRejected(recalc_block.code, recalc_block.detail)
+                # #5282: back into an ACTIVE sprint is an addition, gated like any
+                # other injection. Last in the block, after every refusal above.
+                from trueppm_api.apps.projects.services import (
+                    record_scope_injections_for_restore,
+                )
+
+                record_scope_injections_for_restore(task, request.user)
                 cross_edges = cross_project_edge_rows(tasks=task_subtree(task))
         except GroupingRejected as rejected:
             # Raised inside the atomic block, so the restore is already rolled back.

@@ -323,7 +323,10 @@ def _apply_created_row(
     the same field-level conflict guard as the updated bucket).
     """
     from trueppm_api.apps.projects.serializers import TaskSerializer
-    from trueppm_api.apps.projects.services import maybe_record_scope_injection
+    from trueppm_api.apps.projects.services import (
+        maybe_record_scope_injection,
+        maybe_record_scope_removal,
+    )
     from trueppm_api.apps.sync.conflict import evaluate_row_conflict
 
     row_id = row.get("id")
@@ -374,6 +377,8 @@ def _apply_created_row(
                 {"id": str(existing.pk), "server_version": existing.server_version}
             )
             return
+        # #5282: removal first — it reads sprint_pending as the old sprint's state.
+        maybe_record_scope_removal(task, old_sprint_id, ctx.request.user)
         maybe_record_scope_injection(task, old_sprint_id, ctx.request.user)
         result.events.append(("task_updated", str(task.pk)))
     else:
@@ -404,7 +409,10 @@ def _apply_created_row(
 def _apply_updated_row(row: dict[str, Any], ctx: _ApplyContext, result: BatchApplyResult) -> None:
     """Apply one ``updated``-bucket row, honoring the field-level conflict guard."""
     from trueppm_api.apps.projects.serializers import TaskSerializer
-    from trueppm_api.apps.projects.services import maybe_record_scope_injection
+    from trueppm_api.apps.projects.services import (
+        maybe_record_scope_injection,
+        maybe_record_scope_removal,
+    )
     from trueppm_api.apps.sync.conflict import evaluate_row_conflict
 
     row_id = row.get("id")
@@ -453,6 +461,7 @@ def _apply_updated_row(row: dict[str, Any], ctx: _ApplyContext, result: BatchApp
         # client's base_version is simply the row's current one.
         result.updated.append({"id": str(target.pk), "server_version": target.server_version})
         return
+    maybe_record_scope_removal(saved, old_sprint_id, ctx.request.user)
     maybe_record_scope_injection(saved, old_sprint_id, ctx.request.user)
     entry: dict[str, Any] = {"id": str(saved.pk), "server_version": saved.server_version}
     if concurrent:
@@ -533,6 +542,10 @@ def _apply_deleted_row(del_id: Any, ctx: _ApplyContext, result: BatchApplyResult
             {"id": str(target.pk), "code": block.code, "detail": block.detail, "fields": []}
         )
         return
+    # #5282: what the delete takes out of an ACTIVE sprint, read before the cascade.
+    from trueppm_api.apps.projects.services import record_scope_removals_for_delete
+
+    record_scope_removals_for_delete(target, ctx.request.user)
     # bumps server_version, sets deleted_version, cascades; also recalcs/notifies the far
     # side of any cascaded cross-project edge (#4592)
     soft_delete_task_with_cross_fanout(target)

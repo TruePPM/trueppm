@@ -7953,6 +7953,13 @@ class ScopeChangeStatus(models.TextChoices):
     PENDING = "pending", "Pending acceptance"
     ACCEPTED = "accepted", "Accepted into commitment"
     REJECTED = "rejected", "Rejected — removed from sprint"
+    # Notify-only kinds (``REMOVAL``) are created RECORDED: there is nothing to
+    # decide, so they never enter the accept gate and never count as pending.
+    RECORDED = "recorded", "Recorded — no decision needed"
+    # A row that no longer applies (#5282): a REMOVAL undone inside the delete's
+    # undo window, or a PENDING INJECTION whose task was deleted or unassigned
+    # before anyone decided. Neither is decidable, so the gate skips both.
+    REVERTED = "reverted", "Reverted — no longer applies"
 
 
 class ScopeChangeKind(models.TextChoices):
@@ -7967,6 +7974,10 @@ class ScopeChangeKind(models.TextChoices):
 
     INJECTION = "injection", "Scope injection"
     SLIP = "slip", "Commitment slip"
+    # #5282: a committed task (``sprint_pending=False``) left an ACTIVE sprint —
+    # deleted, unassigned or moved to another sprint. Notify-only: created as
+    # ``RECORDED``, never ``PENDING``, so it has no accept/reject.
+    REMOVAL = "removal", "Scope removal"
 
 
 class SprintScopeChange(models.Model):
@@ -8069,6 +8080,11 @@ class SprintScopeChange(models.Model):
         related_name="sprint_scope_changes_decided",
     )
     decided_at = models.DateTimeField(null=True, blank=True)
+    # The task's ``story_points`` when the row was written (#5282). Display only —
+    # the removal text and a delete's ``sprint_impact`` read it after the task is
+    # gone. Never an input to ``current_points``, which is computed from live
+    # sprint membership.
+    points = models.IntegerField(null=True, blank=True)
 
     class Meta:
         db_table = "projects_sprintscopechange"

@@ -124,6 +124,8 @@ from trueppm_api.apps.projects.models import (
     RetroVisibility,
     Risk,
     RiskComment,
+    ScopeChangeKind,
+    ScopeChangeStatus,
     Sprint,
     SprintBurnSnapshot,
     SprintRetro,
@@ -12209,11 +12211,18 @@ class SprintScopeChangeEventSerializer(serializers.Serializer[dict[str, Any]]):
     added_by_name = serializers.CharField(read_only=True, allow_null=True)
     added_at = serializers.DateTimeField(read_only=True)
     goal_impact = serializers.BooleanField(read_only=True)
-    status = serializers.CharField(read_only=True)
+    status = serializers.ChoiceField(choices=ScopeChangeStatus.choices, read_only=True)
     # ADR-1485 D1: ``injection`` (counted in the summary) or ``slip`` (a proposed
     # date move on committed work; listed so it stays visible and decidable, never
     # counted as scope). ``proposed_*`` and ``decision_reason`` are set on slips.
-    kind = serializers.CharField(read_only=True)
+    # #5282: ``removal`` — a committed task left the sprint; ``recorded`` (notify-only)
+    # or ``reverted`` (undone), never decidable.
+    kind = serializers.ChoiceField(choices=ScopeChangeKind.choices, read_only=True)
+    points = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="The task's story points when the row was written; display only.",
+    )
     task_id = serializers.UUIDField(read_only=True)
     proposed_start = serializers.DateField(read_only=True, allow_null=True)
     proposed_finish = serializers.DateField(read_only=True, allow_null=True)
@@ -12558,11 +12567,11 @@ class SprintScopeChangeSerializer(serializers.Serializer[dict[str, Any]]):
     task = serializers.UUIDField(source="task_id", read_only=True)
     sprint = serializers.UUIDField(source="sprint_id", read_only=True)
     item_name = serializers.CharField(read_only=True)
-    status = serializers.CharField(read_only=True)
+    status = serializers.ChoiceField(choices=ScopeChangeStatus.choices, read_only=True)
     goal_impact = serializers.BooleanField(read_only=True)
     added_at = serializers.DateTimeField(read_only=True)
     # ADR-1485 D1: ``slip`` rows carry the proposed dates and the batch they share.
-    kind = serializers.CharField(read_only=True)
+    kind = serializers.ChoiceField(choices=ScopeChangeKind.choices, read_only=True)
     proposed_start = serializers.DateField(read_only=True, allow_null=True)
     proposed_finish = serializers.DateField(read_only=True, allow_null=True)
     batch_id = serializers.UUIDField(read_only=True, allow_null=True)

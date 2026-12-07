@@ -179,12 +179,16 @@ const STATUS_LABEL: Record<ScopeChangeEvent['status'], string> = {
   pending: 'Pending',
   accepted: 'Accepted',
   rejected: 'Removed',
+  recorded: 'Removed',
+  reverted: 'Reverted',
 };
 
 const SLIP_STATUS_LABEL: Record<ScopeChangeEvent['status'], string> = {
   pending: 'Pending',
   accepted: 'Accepted',
   rejected: 'Not applied',
+  recorded: 'Recorded',
+  reverted: 'Reverted',
 };
 
 /**
@@ -329,8 +333,11 @@ function ScopeChangeRow({
   const { formatInstantDate } = useUserDateFormat();
   const itl = useIterationLabel();
   if (event.kind === 'slip') return <SlipRow event={event} decision={decision} />;
-  const removed = event.status === 'rejected';
-  const points = event.story_points ?? 0;
+  // A `removal` row reads as removed scope; its points are the snapshot taken when
+  // the task left, because the task may be gone.
+  const isRemoval = event.kind === 'removal';
+  const removed = event.status === 'rejected' || isRemoval;
+  const points = (isRemoval ? event.points : event.story_points) ?? 0;
   const when = formatInstantDate(event.added_at, 'short');
   return (
     <li className="px-4 py-2.5 flex items-start gap-3 border-b border-neutral-border/60 last:border-b-0">

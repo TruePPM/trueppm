@@ -585,7 +585,10 @@ def _apply_recreate_as_edit(
     "create".
     """
     from trueppm_api.apps.projects.serializers import TaskSerializer
-    from trueppm_api.apps.projects.services import maybe_record_scope_injection
+    from trueppm_api.apps.projects.services import (
+        maybe_record_scope_injection,
+        maybe_record_scope_removal,
+    )
 
     if not can_user_edit_task(ctx.request, existing, method="PATCH"):
         out.reject(index, row_id, CODE_FORBIDDEN, "You may not edit this task.")
@@ -598,6 +601,8 @@ def _apply_recreate_as_edit(
     if not _validate_or_reject(ser, index, row_id, out):
         return
     task = ser.save()
+    # #5282: removal first — it reads sprint_pending as the old sprint's state.
+    maybe_record_scope_removal(task, old_sprint_id, ctx.request.user)
     maybe_record_scope_injection(task, old_sprint_id, ctx.request.user)
     out.updated_ids.append(task.pk)
     out.applied.append({"index": index, "id": str(task.pk), "op": "create", "outcome": "updated"})
@@ -607,7 +612,9 @@ def _apply_recreate_as_edit(
 def _apply_create(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOutcome) -> None:
     """Apply one ``create`` op, honoring the four client-minted-id guards."""
     from trueppm_api.apps.projects.serializers import TaskSerializer
-    from trueppm_api.apps.projects.services import maybe_record_scope_injection
+    from trueppm_api.apps.projects.services import (
+        maybe_record_scope_injection,
+    )
 
     data = dict(op.get("data") or {})
     raw_id = op.get("id")
@@ -718,7 +725,10 @@ def _apply_update(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
     accept or reject (#3152).
     """
     from trueppm_api.apps.projects.serializers import TaskSerializer
-    from trueppm_api.apps.projects.services import maybe_record_scope_injection
+    from trueppm_api.apps.projects.services import (
+        maybe_record_scope_injection,
+        maybe_record_scope_removal,
+    )
 
     task = _resolve_target(index, op, ctx, out)
     if task is None:
@@ -752,6 +762,7 @@ def _apply_update(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
     # Unconditional: the helper self-guards subtasks, unchanged links, rows that
     # are already pending, and non-ACTIVE targets, so there is no condition to
     # restate here that could drift from the one the other write paths use.
+    maybe_record_scope_removal(saved, old_sprint_id, ctx.request.user)
     maybe_record_scope_injection(saved, old_sprint_id, ctx.request.user)
     out.updated_ids.append(saved.pk)
     out.applied.append({"index": index, "id": str(saved.pk), "op": "update", "outcome": "updated"})
@@ -792,6 +803,10 @@ def _apply_delete(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
         if task.wbs_path is not None:
             out.blocked_deletes.append((str(task.wbs_path), out.rejected[-1]))
         return
+    # #5282: what the delete takes out of an ACTIVE sprint, read before the cascade.
+    from trueppm_api.apps.projects.services import record_scope_removals_for_delete
+
+    record_scope_removals_for_delete(task, ctx.request.user)
     task.soft_delete()
     out.deleted_ids.append(str(task.pk))
     out.applied.append({"index": index, "id": str(task.pk), "op": "delete", "outcome": "deleted"})
