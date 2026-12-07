@@ -9954,8 +9954,9 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             elif self._terms_changed(attrs) and not getattr(
                 self.instance, "pending_acceptance", False
             ):
-                # A pending edge stays pending whoever edits it: acceptance is
-                # only ever explicit, via ``accept/`` (ADR-0120 D2).
+                # A lag/dep_type edit never accepts a pending edge (ADR-0120 D2).
+                # Re-pointing an endpoint is different: it re-runs consent like
+                # a create (the branch above).
                 self._consent = self._resolve_edit_consent(successor)
 
         if predecessor and successor:

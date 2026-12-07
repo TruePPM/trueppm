@@ -10196,11 +10196,10 @@ class DependencyViewSet(
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_updated", {"id": dep_id})
         )
-        # The teams a re-point takes the edge away from are told too. The old
-        # predecessor's project is included only if the edge was live there.
-        notify_pids = {successor_pid, old_successor_pid}
-        if was_live:
-            notify_pids.add(old_predecessor_pid)
+        # The teams a re-point takes the edge away from are told too, pending or
+        # live: a pending edge is also listed under its predecessor's project.
+        # Only recalculation (above) depends on the edge having been live.
+        notify_pids = {successor_pid, old_successor_pid, old_predecessor_pid}
         for other_pid in sorted(notify_pids - {project_id}):
             transaction.on_commit(
                 lambda pid=other_pid: broadcast_board_event(  # type: ignore[misc]

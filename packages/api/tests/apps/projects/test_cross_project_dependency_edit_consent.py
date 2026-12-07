@@ -203,6 +203,36 @@ def test_repoint_of_the_predecessor_updates_the_old_predecessor(
 
 
 @pytest.mark.django_db
+def test_repoint_of_a_pending_edge_notifies_the_old_predecessor(
+    world: dict[str, Any], django_capture_on_commit_callbacks: CommitCapture
+) -> None:
+    Dependency.objects.filter(pk=world["edge"].pk).update(
+        pending_acceptance=True, accepted_by=None, accepted_at=None
+    )
+    c = Project.objects.create(
+        name="C", start_date=START, calendar=world["a"].calendar, program=world["program"]
+    )
+    ProjectMembership.objects.create(project=c, user=world["upstream"], role=Role.SCHEDULER)
+    # Read access to B without the right to accept there, so the edge stays pending.
+    ProjectMembership.objects.create(project=world["b"], user=world["upstream"], role=Role.VIEWER)
+    c1 = Task.objects.create(project=c, name="C1", duration=1)
+    with (
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as broadcast,
+        patch("trueppm_api.apps.projects.views._enqueue_recalculate") as enqueue,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        r = _client(world["upstream"]).patch(
+            world["url"], {"predecessor": str(c1.pk)}, format="json"
+        )
+    assert r.status_code == 200, r.data
+    assert r.data["pending_acceptance"] is True
+    notified = [c_.args[0] for c_ in broadcast.call_args_list if c_.args[1] == "dependency_updated"]
+    assert sorted(map(str, notified)) == sorted(str(p.pk) for p in (world["a"], world["b"], c))
+    # The edge never constrained A, so A is told but not recalculated.
+    assert set(_recalcs(enqueue)) == {str(c.pk)}
+
+
+@pytest.mark.django_db
 def test_editing_terms_does_not_accept_a_pending_edge(world: dict[str, Any]) -> None:
     Dependency.objects.filter(pk=world["edge"].pk).update(
         pending_acceptance=True, accepted_by=None, accepted_at=None
