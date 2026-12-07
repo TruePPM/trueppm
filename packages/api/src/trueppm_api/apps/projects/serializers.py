@@ -9951,7 +9951,11 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
                 self._consent = self._resolve_cross_project_consent(
                     self.context.get("request"), predecessor, successor
                 )
-            elif self._terms_changed(attrs):
+            elif self._terms_changed(attrs) and not getattr(
+                self.instance, "pending_acceptance", False
+            ):
+                # A pending edge stays pending whoever edits it: acceptance is
+                # only ever explicit, via ``accept/`` (ADR-0120 D2).
                 self._consent = self._resolve_edit_consent(successor)
 
         if predecessor and successor:

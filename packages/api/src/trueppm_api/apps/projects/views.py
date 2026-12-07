@@ -10166,13 +10166,14 @@ class DependencyViewSet(
         # schedule unasked.
         consent = getattr(serializer, "_consent", None)
         # Read before save(), which mutates the instance in place. An edge that was
-        # live constrained its old successor, so that project must recompute even
-        # if the edge has now left it or gone pending.
+        # live constrained the projects at both of its old ends, so they must
+        # recompute even if the edge has now left them or gone pending.
         before = serializer.instance
         assert before is not None
         was_live = not before.pending_acceptance
+        old_predecessor_pid = str(before.predecessor.project_id)
         old_successor_pid = str(before.successor.project_id)
-        was_accepted_cross = was_live and str(before.predecessor.project_id) != old_successor_pid
+        was_accepted_cross = was_live and old_predecessor_pid != old_successor_pid
         instance = serializer.save(**consent) if consent else serializer.save()
         project_id = str(instance.predecessor.project_id)
         successor_pid = str(instance.successor.project_id)
@@ -10184,7 +10185,7 @@ class DependencyViewSet(
         if accepted_cross:
             recalc_pids.add(successor_pid)
         if was_live:
-            recalc_pids.add(old_successor_pid)
+            recalc_pids.update((old_predecessor_pid, old_successor_pid))
         recalc_reason = (
             ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
             if accepted_cross or was_accepted_cross
@@ -10195,9 +10196,12 @@ class DependencyViewSet(
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_updated", {"id": dep_id})
         )
-        # The old successor's team is told too: a re-point takes the edge off
-        # their schedule.
-        for other_pid in sorted({successor_pid, old_successor_pid} - {project_id}):
+        # The teams a re-point takes the edge away from are told too. The old
+        # predecessor's project is included only if the edge was live there.
+        notify_pids = {successor_pid, old_successor_pid}
+        if was_live:
+            notify_pids.add(old_predecessor_pid)
+        for other_pid in sorted(notify_pids - {project_id}):
             transaction.on_commit(
                 lambda pid=other_pid: broadcast_board_event(  # type: ignore[misc]
                     pid, "dependency_updated", {"id": dep_id}

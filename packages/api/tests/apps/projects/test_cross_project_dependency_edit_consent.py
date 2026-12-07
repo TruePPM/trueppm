@@ -185,6 +185,40 @@ def test_repoint_inside_the_predecessor_project_updates_the_old_successor(
 
 
 @pytest.mark.django_db
+def test_repoint_of_the_predecessor_updates_the_old_predecessor(
+    world: dict[str, Any], django_capture_on_commit_callbacks: CommitCapture
+) -> None:
+    b2 = Task.objects.create(project=world["b"], name="B2", duration=1)
+    with (
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as broadcast,
+        patch("trueppm_api.apps.projects.views._enqueue_recalculate") as enqueue,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        r = _client(world["both"]).patch(world["url"], {"predecessor": str(b2.pk)}, format="json")
+    assert r.status_code == 200, r.data
+    both_projects = sorted(str(world[k].pk) for k in ("a", "b"))
+    assert sorted(str(c.args[0]) for c in enqueue.call_args_list) == both_projects
+    notified = [c.args[0] for c in broadcast.call_args_list if c.args[1] == "dependency_updated"]
+    assert sorted(map(str, notified)) == both_projects
+
+
+@pytest.mark.django_db
+def test_editing_terms_does_not_accept_a_pending_edge(world: dict[str, Any]) -> None:
+    Dependency.objects.filter(pk=world["edge"].pk).update(
+        pending_acceptance=True, accepted_by=None, accepted_at=None
+    )
+
+    r = _client(world["both"]).patch(world["url"], {"lag": 3}, format="json")
+
+    assert r.status_code == 200, r.data
+    edge = Dependency.objects.get(pk=world["edge"].pk)
+    assert edge.lag == 3
+    assert edge.pending_acceptance is True
+    assert edge.accepted_by is None
+    assert edge.accepted_at is None
+
+
+@pytest.mark.django_db
 def test_upstream_only_delete_is_still_allowed_and_recalculates_both(
     world: dict[str, Any],
 ) -> None:
