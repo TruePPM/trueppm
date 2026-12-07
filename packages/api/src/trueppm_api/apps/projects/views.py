@@ -9926,6 +9926,13 @@ DEADLOCK_CONFLICT_RESPONSE = OpenApiResponse(
                 description="Filter to dependencies whose predecessor is in this project.",
             ),
             OpenApiParameter(
+                name="pending_for_project",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Pending cross-project edges incoming to this project.",
+            ),
+            OpenApiParameter(
                 name="dep_type",
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,

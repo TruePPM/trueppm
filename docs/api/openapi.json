@@ -4870,6 +4870,15 @@
                     },
                     {
                         "in": "query",
+                        "name": "pending_for_project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Pending cross-project edges incoming to this project."
+                    },
+                    {
+                        "in": "query",
                         "name": "project",
                         "schema": {
                             "type": "string",
@@ -28042,7 +28051,20 @@
                         "in": "query",
                         "name": "quantity",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "early_finish",
+                                "early_start",
+                                "free_float",
+                                "late_finish",
+                                "late_start",
+                                "p50",
+                                "p80",
+                                "p95",
+                                "scheduled_start",
+                                "total_float"
+                            ],
+                            "x-trueppm-enum": "open"
                         },
                         "description": "Which computed value to explain: a CPM quantity (early_start, early_finish, late_start, late_finish, total_float, free_float, scheduled_start) or a Monte Carlo percentile (p50, p80, p95). CPM quantities return {task_id, task_name, quantity, value, pass, is_critical, binding, contributions[]}, each contribution carrying its source task, dep_type, lag_days, imposed_date, calendar_days_added, slack_days, and is_binding. Percentiles return {quantity, value, value_at_day_start, cpm_finish, cpm_finish_at_day_start, delta_vs_cpm_days (measured in working time, #4204), drivers[]} from the latest simulation.",
                         "required": true
@@ -32608,9 +32630,23 @@
                         "in": "query",
                         "name": "type",
                         "schema": {
-                            "type": "string"
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "comment_added",
+                                    "entered_sprint",
+                                    "exited_sprint",
+                                    "moved_sprint",
+                                    "task_created",
+                                    "task_deleted",
+                                    "task_updated"
+                                ],
+                                "x-trueppm-enum": "open"
+                            }
                         },
-                        "description": "Comma-separated event types: comment_added, entered_sprint, exited_sprint, moved_sprint, task_created, task_deleted, task_updated."
+                        "description": "Comma-separated event types: comment_added, entered_sprint, exited_sprint, moved_sprint, task_created, task_deleted, task_updated.",
+                        "explode": false
                     },
                     {
                         "in": "query",

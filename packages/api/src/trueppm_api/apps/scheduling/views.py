@@ -3164,6 +3164,7 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
                 required=True,
+                enum=sorted(_CPM_DERIVATION_QUANTITIES | _MC_DERIVATION_QUANTITIES),
                 description=(
                     "Which computed value to explain: a CPM quantity "
                     "(early_start, early_finish, late_start, late_finish, "
