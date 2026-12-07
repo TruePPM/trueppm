@@ -24,10 +24,16 @@
  * The guard stays in `web:test` rather than an `allow_failure` bench lane so
  * that a real regression still blocks. The frame-budget test alone is not a
  * complexity check: a light quadratic can stay inside the ceiling at 1000
- * tasks. The scaling-ratio test covers that. It compares the median pass time
- * at 4000 and 1000 tasks, so runner speed cancels out: linear work gives about
- * 4, quadratic work tends towards 16, and the limit is 8. The two sizes'
- * samples are interleaved so that load drift hits both.
+ * tasks. The scaling-ratio test adds a partial one. It divides the fastest pass
+ * at 4000 tasks by the fastest at 1000: linear work gives about 4, quadratic
+ * work tends towards 16, and the limit is 8. The fastest sample is used because
+ * CPU contention only ever adds time; a ratio of medians failed on the
+ * unmodified engine on a saturated machine. The minimum reduces that effect but
+ * does not rule it out.
+ *
+ * Detection floor: not every quadratic is caught. A quadratic term has to cost
+ * about half the linear work at 1000 tasks before the ratio reaches 8, and a
+ * cheap one (a native `indexOf` per task) sits at the limit, 7.7 to 8.5.
  */
 import process from 'node:process';
 import { describe, it, expect } from 'vitest';
@@ -73,10 +79,6 @@ function timePass({ tasks, edges }: { tasks: CpmTask[]; edges: CpmEdge[] }): num
   return performance.now() - t;
 }
 
-function median(values: number[]): number {
-  return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
-}
-
 describe('cpmEngine perf guard (ADR-0015 amendment)', () => {
   // The long timeout lets a real regression fail on the assert, with its
   // number, instead of on vitest's default 5 s test timeout.
@@ -117,7 +119,7 @@ describe('cpmEngine perf guard (ADR-0015 amendment)', () => {
         smallTimings.push(timePass(small));
         largeTimings.push(timePass(large));
       }
-      expect(median(largeTimings) / median(smallTimings)).toBeLessThan(MAX_SCALING_RATIO);
+      expect(Math.min(...largeTimings) / Math.min(...smallTimings)).toBeLessThan(MAX_SCALING_RATIO);
     },
   );
 });
