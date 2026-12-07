@@ -81,7 +81,10 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "load_pct": (
         "A person's booked hours on a working day divided by their capacity that day "
         "(hours per day times their units on this project), as a percentage; "
-        "non-working days and calendar time off carry no capacity and are omitted."
+        "non-working days and calendar time off carry no capacity and are omitted. "
+        "An open task whose assignee holds no resource assignment on it counts as a "
+        "full-time estimate on the resource linked to that person, and a day it "
+        "reaches is marked as including an estimate."
     ),
     # ── projects/{id}/overview ────────────────────────────────────────────
     "open_risk_count": "Risks in the register whose status is open or mitigating.",
@@ -249,7 +252,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "project's team has shared its capacity signal with your role band, divided "
         "by their default units on each working day of their own calendar (Monday to "
         "Friday when they have none), as a percentage. Bookings on other projects are "
-        "not counted."
+        "not counted. An open task whose assignee holds no resource assignment on it "
+        "counts as a full-time estimate, and a week it reaches is marked as including one."
     ),
     "people_load.over_allocated_count": (
         "People whose load is over 100% in at least one week of the range."
@@ -317,7 +321,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "own working days. Bookings on other projects are not counted, so this is not "
         "this week's team utilization. It can differ from the Resources page's "
         "over-allocated count, which applies the project roster's units override and "
-        "the project calendar instead of each person's default units and own calendar."
+        "the project calendar instead of each person's default units and own calendar, and "
+        "which is not served until the schedule has been computed."
     ),
     "changes_since": (
         "The start of this week (Monday 00:00, server time zone). The Overview's change "

@@ -4,7 +4,7 @@ Pins what the canvas and an agent both rely on:
 
 - neither mode writes anything (no row, no outbox entry: no write SQL at all);
 - the people-load figure is the Resources utilization figure for the same
-  person-week, sums ``TaskResource.units`` and never ``Task.assignee``, and covers
+  person-week, sums ``TaskResource.units`` plus the bare-assignee estimate (#4936), and covers
   only the moved tasks' people inside the caller's own readable projects;
 - a caller without the ``capacity`` signal gets the count-only shape;
 - ``commit_mode`` / ``review_reasons`` for each reason, and the recompute ceiling;
@@ -268,7 +268,7 @@ class TestPeopleLoad:
             0
         ]["util"]
 
-    def test_a_bare_assignee_carries_no_load(
+    def test_a_bare_assignee_with_no_linked_resource_carries_no_load(
         self, client: APIClient, viewer: Any, cal: Calendar
     ) -> None:
         project = _project(cal, viewer)
@@ -281,6 +281,21 @@ class TestPeopleLoad:
             "over_allocated_count": 0,
             "items": [],
         }
+
+    def test_a_bare_assignee_linked_to_a_resource_is_checked_as_an_estimate(
+        self, client: APIClient, viewer: Any, cal: Calendar
+    ) -> None:
+        """#4936: the what-if reads the same estimate as the heat map."""
+        project = _project(cal, viewer)
+        Resource.objects.create(name="Vic", max_units="1.0", calendar=cal, user=viewer)
+        moved = _task(project, MONDAY, MONDAY + timedelta(days=4), assignee=viewer)
+
+        body = _post(
+            client, project, [_move(moved, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))]
+        ).json()
+
+        items = {i["week"]: i["load_pct"] for i in body["verdict"]["people_load"]["items"]}
+        assert items == {MONDAY.isoformat(): 0, NEXT_MONDAY.isoformat(): 100}
 
     def test_no_leak_beyond_the_callers_projects_or_the_moved_people(
         self, client: APIClient, viewer: Any, cal: Calendar

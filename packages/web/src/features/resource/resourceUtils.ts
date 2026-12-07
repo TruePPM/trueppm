@@ -95,6 +95,8 @@ export interface UtilizationDayEntry {
   load_pct: number;
   load_band: LoadColor;
   overallocated: boolean;
+  /** The day's hours include a full-time estimate for an open task whose assignee has no resource assignment of theirs (#4936). */
+  includes_estimate?: boolean;
 }
 
 export interface UtilizationResource {
@@ -108,6 +110,8 @@ export interface UtilizationResource {
   calendar_differs_from_project: boolean;
   /** Server-owned: true when any day in the window exceeds 100% load (#989). */
   overallocated: boolean;
+  /** Any day in `days` includes a bare-assignee estimate. */
+  includes_estimate?: boolean;
   /** Sparse map: only days with load > 0 are present. Key = "YYYY-MM-DD" */
   days: Record<string, UtilizationDayEntry>;
 }
@@ -117,6 +121,10 @@ export interface UtilizationResponse {
   window: { start: string; end: string };
   resources: UtilizationResource[];
   unassigned_task_count: number;
+  /** Open tasks in the window loading their assignee as a full-time estimate (#4936). */
+  estimated_task_count?: number;
+  /** Open tasks whose assignee has no resource assignment and no linked resource: no load. */
+  unlinked_assignee_task_count?: number;
 }
 
 // ---------------------------------------------------------------------------

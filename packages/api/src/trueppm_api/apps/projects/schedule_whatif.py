@@ -184,13 +184,15 @@ def people_load(
     """Weekly load of the moved tasks' resources with the moves applied.
 
     Computed by :func:`utilization.compute_people_load`, which sums
-    ``TaskResource.units`` (a bare ``Task.assignee`` carries no load), over the weeks
-    the moved tasks covered before or after the move. ``over_allocated_count`` is the
-    number of those people over 100% in at least one of those weeks.
+    ``TaskResource.units`` plus a full-time estimate for a bare ``Task.assignee``
+    linked to a resource (#4936), over the weeks the moved tasks covered before or
+    after the move. The people checked are the moved tasks' resources, including the
+    resource a moved task's estimate lands on. ``over_allocated_count`` is the number
+    of those people over 100% in at least one of those weeks.
     """
     from trueppm_api.apps.resources.models import TaskResource
 
-    from .utilization import compute_people_load
+    from .utilization import bare_assignee_resource_ids, compute_people_load
 
     visibility, scope = access.visibility, list(access.scope)
     resource_ids = {
@@ -198,7 +200,7 @@ def people_load(
         for r in TaskResource.objects.active()
         .filter(task_id__in=list(tasks))
         .values_list("resource_id", flat=True)
-    }
+    } | bare_assignee_resource_ids(list(tasks))
     # ``_people_checked`` feeds ``classify`` and is dropped by the serializer: with
     # nobody booked on the moved tasks there is no one whose load went unchecked.
     empty = {

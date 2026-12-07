@@ -3,10 +3,24 @@
 Computes per-resource daily load for the resource view (issue #22).
 
 Design decisions:
-  - Uses TaskResource assignments, not Task.assignee — TaskResource carries
-    units (fractional allocation) and the resource's own calendar. The heat map
-    therefore counts tracked units only; #4936 tracks folding in bare-assignee
-    estimates.
+  - Load is TaskResource units first. A TaskResource row carries units
+    (fractional allocation) and, through its resource, the calendar.
+  - A bare ``Task.assignee`` is a full-time estimate (#4936, ADR-1552). An open
+    task (``Task.committed`` minus COMPLETE) whose assignee holds no TaskResource
+    row on it, active or not, loads the assignee's resource at
+    ``DEFAULT_MAX_UNITS`` over the task's span. The bridge is ``Resource.user``,
+    never the task's other rows: the estimate lands on the first live resource
+    linked to the assignee by (name, pk). This is #3059's rule (the task flag and
+    the attention feed). #3047's assignment warning differs for a person with several
+    resource rows: it suppresses only on a row of the resource being assigned and puts the
+    estimate on that resource, while the engine suppresses on a row of any resource linked
+    to the user and puts it on the first by (name, pk). Every surface built on this engine
+    (the daily utilization, the weekly heat map, ``resources/summary``, the Overview KPI,
+    the weekly digest, ``/me/people-load/`` and the schedule what-if) counts the
+    same load for the same person. An estimated day carries ``estimated: True``
+    so the payloads can say a figure includes one. An assignee with no live
+    resource has nowhere to put load; such tasks are counted
+    (``unlinked_assignee_task_count``) rather than dropped silently.
   - Load per working day = resource.calendar.hours_per_day × assignment.units.
     This is the standard resource planning convention: full allocation rate
     regardless of percent_complete; the scheduler decides what's "done".
@@ -311,20 +325,27 @@ def compute_utilization(
           "calendar_id": str | null,
           "calendar_differs_from_project": bool,
           "overallocated": bool,     # true if any day exceeds 100% load
+          "includes_estimate": bool, # true if any day carries a bare-assignee estimate
           "days": {
             "2026-03-03": {
               "hours": 6.4,
               "tasks": ["uuid", ...],
               "load_pct": 80.0,            # hours / (hours_per_day × max_units) × 100
               "load_band": "on-track",     # on-track | at-risk | critical (web rule 91)
-              "overallocated": false       # load_pct > 100
+              "overallocated": false,      # load_pct > 100
+              "includes_estimate": false   # a bare-assignee estimate is part of the hours
             },
             ...
           }
         }
       ],
-      "unassigned_task_count": int   # tasks with CPM dates in window but no assignments
+      "unassigned_task_count": int,  # tasks with CPM dates in window but no assignments
+      "estimated_task_count": int,   # open tasks loading their assignee as an estimate
+      "unlinked_assignee_task_count": int  # open bare-assignee tasks with no resource to load
     }
+
+    ``unassigned_task_count`` is unchanged by the estimate: a task with no
+    TaskResource row counts there even when its assignee's estimate loads it.
 
     Callers must ensure the queryset passed via project.tasks already has
     prefetch_related("assignments__resource__calendar__exceptions") applied.
@@ -335,7 +356,7 @@ def compute_utilization(
     from trueppm_api.apps.resources.models import TaskResource
 
     # Delegate to the internal engine, then count unassigned tasks separately.
-    rows = _compute_utilization_internal(project, window_start, window_end)
+    rows, estimate_counts = _engine_rows_and_counts(project, window_start, window_end)
 
     # Count tasks in window that have no assignments (unassigned_task_count).
     #
@@ -369,16 +390,19 @@ def compute_utilization(
         capacity = row["hours_per_day"] * max_units_f
         days_out: dict[str, Any] = {}
         resource_overallocated = False
+        resource_estimated = False
         for key, day in row["_days"].items():
             load_pct = round(100.0 * day["hours"] / capacity, 1) if capacity > 0 else 0.0
             day_over = load_pct > 100
             resource_overallocated = resource_overallocated or day_over
+            resource_estimated = resource_estimated or day["estimated"]
             days_out[key] = {
                 "hours": day["hours"],
                 "tasks": day["tasks"],
                 "load_pct": load_pct,
                 "load_band": _load_band(load_pct),
                 "overallocated": day_over,
+                "includes_estimate": day["estimated"],
             }
         resources_out.append(
             {
@@ -394,6 +418,7 @@ def compute_utilization(
                 "calendar_id": row["calendar_id"],
                 "calendar_differs_from_project": row["calendar_differs_from_project"],
                 "overallocated": resource_overallocated,
+                "includes_estimate": resource_estimated,
                 "days": days_out,
             }
         )
@@ -406,6 +431,7 @@ def compute_utilization(
         },
         "resources": resources_out,
         "unassigned_task_count": unassigned_count,
+        **estimate_counts,
     }
 
 
@@ -479,7 +505,9 @@ def aggregate_utilization_weekly(
           "job_role": str,
           "color": str,
           "calendar_differs_from_project": bool,
-          "util": [80, 90, 100, 110, 120, ...]   # integer percent per week
+          "util": [80, 90, 100, 110, 120, ...],  # integer percent per week
+          # per week, whether a bare-assignee estimate is part of that percent
+          "util_includes_estimate": [false, true, ...]
         }
       ]
     }
@@ -513,6 +541,7 @@ def aggregate_utilization_weekly(
             "color": _resource_color(row["resource_id"]),
             "calendar_differs_from_project": row["calendar_differs_from_project"],
             "util": _weekly_util_for_resource(row, week_dates),
+            "util_includes_estimate": _weekly_estimate_flags(row["_days"], week_dates),
         }
         for row in daily
     ]
@@ -555,6 +584,16 @@ def _sum_week_hours(days: dict[str, Any], wstart: datetime.date, wend: datetime.
     return total
 
 
+def _weekly_estimate_flags(
+    days: Mapping[str, Any], week_dates: list[tuple[datetime.date, datetime.date]]
+) -> list[bool]:
+    """Per week, whether any day in it carries a bare-assignee estimate."""
+    flagged = [
+        datetime.date.fromisoformat(iso) for iso, day in days.items() if day.get("estimated")
+    ]
+    return [any(wstart <= d <= wend for d in flagged) for wstart, wend in week_dates]
+
+
 def _weekly_util_for_resource(
     row: dict[str, Any], week_dates: list[tuple[datetime.date, datetime.date]]
 ) -> list[int]:
@@ -579,12 +618,117 @@ def _weekly_util_for_resource(
     return util_by_week
 
 
+@dataclasses.dataclass(frozen=True)
+class _Estimate:
+    """Stand-in for a TaskResource row: a bare assignee's full-time estimate.
+
+    Carries the two attributes :func:`_accumulate_assignment` reads from a real
+    assignment, so the estimate is windowed, calendar-resolved and capacity-
+    resolved by exactly the code that handles tracked units.
+    """
+
+    resource: Any
+    units: Decimal
+
+
+def _own_assignment_exists() -> Exists:
+    """Correlated EXISTS: the task's assignee holds a TaskResource row on it.
+
+    Any row, active or not, through any resource linked to the assignee: a
+    deactivated resource's retained row still suppresses the estimate, so the
+    person is not resurrected as an estimate (#3572), the same as #3059.
+    """
+    from trueppm_api.apps.resources.models import TaskResource
+
+    return Exists(
+        TaskResource.objects.filter(
+            task_id=OuterRef("pk"), resource__user_id=OuterRef("assignee_id")
+        )
+    )
+
+
+def _is_bare_assignee_task(task: Any) -> bool:
+    """Whether *task* loads its assignee by estimate (see the module docstring).
+
+    The open set is ``Task.committed`` minus COMPLETE, written out here because the
+    engine's task query is not on that manager: tracked units on a complete task
+    still draw historical load, while an estimate is only made for open work, as
+    in #3059's task flag and the attention feed. ``_has_own_row`` comes from
+    :func:`_own_assignment_exists`.
+    """
+    from trueppm_api.apps.projects.models import TaskStatus, TaskType
+
+    return (
+        task.assignee_id is not None
+        and not task._has_own_row
+        and not task.is_deleted
+        and not task.is_recurring
+        and task.type != TaskType.EPIC
+        and task.status not in (TaskStatus.BACKLOG, TaskStatus.COMPLETE)
+    )
+
+
+def _estimate_resources(user_ids: Collection[Any]) -> dict[Any, Any]:
+    """``{user_id: Resource}``: the live resource each assignee's estimate lands on.
+
+    First by (name, pk), the tie-break the attention feed and the task flag use, so
+    one person with several resource rows is loaded once and on the same row
+    everywhere. Calendars are loaded with the resource, so this is two queries
+    however many assignees there are, and none when there are no bare tasks.
+    """
+    from trueppm_api.apps.resources.models import Resource
+
+    if not user_ids:
+        return {}
+    out: dict[Any, Any] = {}
+    for res in (
+        Resource.objects.filter(is_deleted=False, user_id__in=set(user_ids))
+        .select_related("calendar")
+        .prefetch_related("calendar__exceptions")
+        .order_by("name", "pk")
+    ):
+        out.setdefault(res.user_id, res)
+    return out
+
+
+def bare_assignee_resource_ids(task_ids: Collection[Any]) -> set[str]:
+    """Resource ids that a bare-assignee estimate on any of *task_ids* loads.
+
+    For a caller that picks whose load to read from a set of tasks (the schedule
+    what-if): a moved task with only an assignee moves that person's load too.
+    Three queries at most, whatever the number of tasks.
+    """
+    from trueppm_api.apps.projects.models import Task
+
+    bare_users = {
+        task.assignee_id
+        for task in Task.objects.filter(pk__in=list(task_ids)).annotate(
+            _has_own_row=_own_assignment_exists()
+        )
+        if _is_bare_assignee_task(task)
+    }
+    return {str(res.pk) for res in _estimate_resources(bare_users).values()}
+
+
 def _compute_utilization_internal(
     project: Any,
     window_start: datetime.date,
     window_end: datetime.date,
 ) -> list[dict[str, Any]]:
+    """Resource rows of the daily engine; see :func:`_engine_rows_and_counts`."""
+    return _engine_rows_and_counts(project, window_start, window_end)[0]
+
+
+def _engine_rows_and_counts(
+    project: Any,
+    window_start: datetime.date,
+    window_end: datetime.date,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Internal variant of compute_utilization that returns raw resource rows.
+
+    Also returns ``{"estimated_task_count", "unlinked_assignee_task_count"}`` for
+    the in-window bare-assignee tasks: the ones folded in as an estimate, and the
+    ones whose assignee has no live resource to carry the load.
 
     Rows include the private ``_mask``, ``_exc_ranges``, and ``_days`` fields
     needed by ``aggregate_utilization_weekly``.  Not part of the public API.
@@ -621,6 +765,7 @@ def _compute_utilization_internal(
         project.tasks.filter(is_deleted=False, early_start__isnull=False)
         .annotate(_span_start=Coalesce("scheduled_start", "early_start", output_field=DateField()))
         .filter(_span_start__lte=window_end, early_finish__gte=window_start)
+        .annotate(_has_own_row=_own_assignment_exists())
         .prefetch_related(
             # The deactivation filter lives HERE and only here: narrowing the first
             # prefetch level is what keeps a deactivated person's retained assignment
@@ -638,16 +783,15 @@ def _compute_utilization_internal(
     )
 
     resource_rows: dict[str, dict[str, Any]] = {}
+    bare: list[tuple[Any, datetime.date, datetime.date]] = []
 
     for task in tasks:
-        assignments = list(task.assignments.all())
-        if not assignments:
-            continue
-
         task_start = max(task._span_start, window_start)
         task_end = min(task.early_finish, window_end)
+        if _is_bare_assignee_task(task):
+            bare.append((task, task_start, task_end))
 
-        for assignment in assignments:
+        for assignment in task.assignments.all():
             _accumulate_assignment(
                 resource_rows,
                 assignment,
@@ -661,7 +805,31 @@ def _compute_utilization_internal(
                 roster_units,
             )
 
-    return sorted(resource_rows.values(), key=lambda r: r["resource_name"])
+    from trueppm_api.apps.resources.capacity import DEFAULT_MAX_UNITS
+
+    linked = _estimate_resources({task.assignee_id for task, _s, _e in bare})
+    estimated = unlinked = 0
+    for task, task_start, task_end in bare:
+        resource = linked.get(task.assignee_id)
+        if resource is None:
+            unlinked += 1
+            continue
+        estimated += 1
+        _accumulate_assignment(
+            resource_rows,
+            _Estimate(resource=resource, units=DEFAULT_MAX_UNITS),
+            task,
+            task_start,
+            task_end,
+            project_cal,
+            proj_mask,
+            proj_exceptions,
+            proj_cal_id,
+            roster_units,
+        )
+
+    rows = sorted(resource_rows.values(), key=lambda r: r["resource_name"])
+    return rows, {"estimated_task_count": estimated, "unlinked_assignee_task_count": unlinked}
 
 
 def _resolve_project_calendar(
@@ -749,7 +917,8 @@ def _init_resource_row(
         # Internal fields used by aggregate_utilization_weekly
         "_mask": mask,
         "_exc_ranges": exc_ranges,
-        "_days": defaultdict(lambda: {"hours": 0.0, "tasks": []}),
+        # ``estimated`` is True on a day a bare-assignee estimate contributes to.
+        "_days": defaultdict(lambda: {"hours": 0.0, "tasks": [], "estimated": False}),
     }
 
 
@@ -761,8 +930,12 @@ def _accumulate_days(
     exc_ranges: list[tuple[datetime.date, datetime.date]],
     daily_hours: float,
     task_pk: str,
+    estimated: bool = False,
 ) -> None:
-    """Add ``daily_hours`` (and the task id) to every working day in the task window."""
+    """Add ``daily_hours`` (and the task id) to every working day in the task window.
+
+    ``estimated`` marks each such day as carrying a bare-assignee estimate.
+    """
     # TODO(#5009): per-day walk over the raw calendar; see the note on ``_is_working_day``.
     d = task_start
     while d <= task_end:
@@ -770,6 +943,8 @@ def _accumulate_days(
             key = d.isoformat()
             days[key]["hours"] = round(days[key]["hours"] + daily_hours, 4)
             days[key]["tasks"].append(task_pk)
+            if estimated:
+                days[key]["estimated"] = True
         d += datetime.timedelta(days=1)
 
 
@@ -785,7 +960,7 @@ def _accumulate_assignment(
     proj_cal_id: Any,
     roster_units: dict[str, Decimal] | None = None,
 ) -> None:
-    """Fold one TaskResource assignment's daily load into ``resource_rows``."""
+    """Fold one TaskResource assignment (or an :class:`_Estimate`) into ``resource_rows``."""
     resource = assignment.resource
     rid = str(resource.pk)
     mask, hrs, exc_ranges, cal_differs = _resolve_resource_calendar(
@@ -811,6 +986,7 @@ def _accumulate_assignment(
         exc_ranges,
         daily_hours,
         str(task.pk),
+        estimated=isinstance(assignment, _Estimate),
     )
 
 
@@ -983,6 +1159,7 @@ def _project_engine_rows(
         Task.objects.filter(project_id__in=project_ids, is_deleted=False)
         .annotate(_span_start=Coalesce("scheduled_start", "early_start", output_field=DateField()))
         .filter(in_window)
+        .annotate(_has_own_row=_own_assignment_exists())
         .prefetch_related(
             Prefetch(
                 "assignments", queryset=TaskResource.objects.active().select_related("resource")
@@ -991,6 +1168,7 @@ def _project_engine_rows(
         )
     )
     rows: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+    bare: list[tuple[str, Any, datetime.date, datetime.date]] = []
     for task in tasks:
         pid = str(task.project_id)
         project = projects.get(pid)
@@ -1006,6 +1184,8 @@ def _project_engine_rows(
             # ``early_finish`` is non-null here: the window filter above compared it.
             task_end = min(cast("datetime.date", task.early_finish), window_end)
             task_start = max(task._span_start, window_start)
+        if _is_bare_assignee_task(task):
+            bare.append((pid, task, task_start, task_end))
         for assignment in task.assignments.all():
             _accumulate_assignment(
                 rows[pid],
@@ -1018,6 +1198,27 @@ def _project_engine_rows(
                 proj_exceptions,
                 proj_cal_id,
             )
+
+    # Bare-assignee estimates, the same rule as the per-project engine (#4936).
+    from trueppm_api.apps.resources.capacity import DEFAULT_MAX_UNITS
+
+    linked = _estimate_resources({task.assignee_id for _p, task, _s, _e in bare})
+    for pid, task, task_start, task_end in bare:
+        resource = linked.get(task.assignee_id)
+        if resource is None:
+            continue
+        proj_mask, proj_exceptions, proj_cal_id = calendars[pid]
+        _accumulate_assignment(
+            rows[pid],
+            _Estimate(resource=resource, units=DEFAULT_MAX_UNITS),
+            task,
+            task_start,
+            task_end,
+            projects[pid].calendar,
+            proj_mask,
+            proj_exceptions,
+            proj_cal_id,
+        )
     return rows
 
 
@@ -1049,7 +1250,9 @@ def compute_people_load(
     - **Booked unit-days** come from the daily engine: each project's day hours
       divided by that row's hours per day, so a 10-hour project calendar and an
       8-hour one both count a full-time assignment as one unit-day. Summing hours
-      instead would read a full-time booking on a 10-hour calendar as 125%.
+      instead would read a full-time booking on a 10-hour calendar as 125%. They
+      include the engine's bare-assignee estimates (module docstring), and a cell
+      they reach carries ``includes_estimate: true``.
     - **Capacity** is the person's default units (``Resource.max_units``) on each
       working day of their own calendar, Monday to Friday when they have none.
       Calendar exceptions (time off) remove those days. A per-project
@@ -1086,8 +1289,8 @@ def compute_people_load(
     # Booked unit-days per person per day, and the projects that booked them.
     # Shaped like an engine row's ``_days`` (``{iso: {"hours": n}}``) so the weekly
     # sum reuses :func:`_sum_week_hours`; the "hours" here are unit-days.
-    unit_days: dict[str, dict[str, dict[str, float]]] = defaultdict(
-        lambda: defaultdict(lambda: {"hours": 0.0})
+    unit_days: dict[str, dict[str, dict[str, Any]]] = defaultdict(
+        lambda: defaultdict(lambda: {"hours": 0.0, "estimated": False})
     )
     booking_projects: dict[str, set[str]] = defaultdict(set)
     for pid, rows in rows_by_project.items():
@@ -1097,6 +1300,8 @@ def compute_people_load(
                 continue
             for iso, day in row["_days"].items():
                 unit_days[rid][iso]["hours"] += day["hours"] / hpd
+                if day["estimated"]:
+                    unit_days[rid][iso]["estimated"] = True
             booking_projects[rid].add(pid)
 
     # The population: everyone booked in the window plus the live roster of every
@@ -1124,9 +1329,10 @@ def compute_people_load(
             mask, exc_ranges = _DEFAULT_WORKING_DAYS, []
         units = float(res.max_units)
         days = unit_days.get(rid, {})
+        estimated_weeks = _weekly_estimate_flags(days, week_dates)
         cells: list[dict[str, Any]] = []
         peak = -1
-        for wstart, wend in week_dates:
+        for (wstart, wend), estimated in zip(week_dates, estimated_weeks, strict=True):
             booked = _sum_week_hours(days, wstart, wend)
             capacity = units * _count_working_days_in_range(mask, exc_ranges, wstart, wend)
             if capacity <= 0:
@@ -1135,6 +1341,7 @@ def compute_people_load(
                         "week_start": wstart.isoformat(),
                         "load_pct": None,
                         "overallocated": False,
+                        "includes_estimate": False,
                         "reason": PEOPLE_LOAD_NO_CAPACITY,
                     }
                 )
@@ -1146,6 +1353,7 @@ def compute_people_load(
                     "week_start": wstart.isoformat(),
                     "load_pct": pct,
                     "overallocated": pct > 100,
+                    "includes_estimate": estimated,
                     "reason": None,
                 }
             )
@@ -1156,6 +1364,7 @@ def compute_people_load(
                 "initials": _initials(res.name),
                 "job_role": res.job_role or "",
                 "overallocated": peak > 100,
+                "includes_estimate": any(c["includes_estimate"] for c in cells),
                 "peak_load_pct": peak if peak >= 0 else None,
                 "project_count": len(booking_projects.get(rid, ())),
                 "cells": cells,

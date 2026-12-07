@@ -69524,7 +69524,7 @@
                     },
                     "assigned_resource_count": {
                         "type": "integer",
-                        "description": "How many people have a resource assignment in the plan being committed. Counted from TaskResource, never Task.assignee — a bare assignee carries no load and may not reach the person at all. This is the audience the commit concerns, so a client can say who it affects; it is NOT a count of notifications sent. Committing sends none."
+                        "description": "How many people have a resource assignment in the plan being committed. Counted from TaskResource, never Task.assignee — a bare assignee carries only an estimated load and may not reach the person at all. This is the audience the commit concerns, so a client can say who it affects; it is NOT a count of notifications sent. Committing sends none."
                     }
                 },
                 "required": [
@@ -81224,7 +81224,7 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted."
+                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
                     },
                     "over_allocated_count": {
                         "type": "string",
@@ -87779,7 +87779,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar."
+                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "over_allocated_reason": {
                         "readOnly": true,
@@ -87913,7 +87913,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar."
+                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "changes_since": {
                         "type": "string",
@@ -88566,6 +88566,14 @@
                             "type": "integer"
                         },
                         "readOnly": true
+                    },
+                    "util_includes_estimate": {
+                        "type": "array",
+                        "items": {
+                            "type": "boolean"
+                        },
+                        "readOnly": true,
+                        "description": "One per entry of `util`: whether that week's percent includes a full-time estimate for an open task with an assignee and no resource assignment of theirs."
                     }
                 },
                 "required": [
@@ -88575,7 +88583,8 @@
                     "initials",
                     "job_role",
                     "name",
-                    "util"
+                    "util",
+                    "util_includes_estimate"
                 ]
             },
             "ProjectResourceRequest": {
@@ -88637,7 +88646,8 @@
                     },
                     "over_allocated_count": {
                         "type": "integer",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "People whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
                     },
                     "over_allocated_weeks": {
                         "type": "string",
@@ -89970,6 +89980,16 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "estimated_task_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "Open tasks in the window that load their assignee as a full-time estimate: the assignee holds no resource assignment on the task, and the estimate lands on the first live resource linked to their user account."
+                    },
+                    "unlinked_assignee_task_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "Open tasks in the window whose assignee holds no resource assignment on them and has no live resource linked to their user account, so they add no load anywhere. Link a resource to the person, or assign one with units."
+                    },
                     "as_of": {
                         "type": "string",
                         "format": "date-time",
@@ -89988,9 +90008,11 @@
                 "required": [
                     "as_of",
                     "definitions",
+                    "estimated_task_count",
                     "project_id",
                     "resources",
                     "unassigned_task_count",
+                    "unlinked_assignee_task_count",
                     "window"
                 ]
             },
@@ -90026,10 +90048,16 @@
                     "overallocated": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "includes_estimate": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "The day's hours include a full-time estimate for an open task this resource's person is the assignee of with no resource assignment of theirs."
                     }
                 },
                 "required": [
                     "hours",
+                    "includes_estimate",
                     "load_band",
                     "load_pct",
                     "overallocated",
@@ -90041,7 +90069,7 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "A person's booked hours on a working day divided by their capacity that day (hours per day times their units on this project), as a percentage; non-working days and calendar time off carry no capacity and are omitted."
+                        "description": "A person's booked hours on a working day divided by their capacity that day (hours per day times their units on this project), as a percentage; non-working days and calendar time off carry no capacity and are omitted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate on the resource linked to that person, and a day it reaches is marked as including an estimate."
                     }
                 },
                 "required": [
@@ -90082,6 +90110,11 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "includes_estimate": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Any day in `days` has `includes_estimate`."
+                    },
                     "days": {
                         "type": "object",
                         "additionalProperties": {
@@ -90095,6 +90128,7 @@
                     "calendar_id",
                     "days",
                     "hours_per_day",
+                    "includes_estimate",
                     "max_units",
                     "overallocated",
                     "resource_id",
@@ -106989,7 +107023,7 @@
                     "load_pct": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Booked units over capacity that week, as /utilization/ computes it, summing TaskResource.units. Null when the person has no working time that week."
+                        "description": "Booked units over capacity that week, as /utilization/ computes it, summing TaskResource.units plus a full-time estimate for open tasks whose assignee has no resource row on them. Null when the person has no working time that week."
                     }
                 },
                 "required": [
@@ -108403,6 +108437,10 @@
                         "type": "boolean",
                         "description": "`load_pct` is over 100."
                     },
+                    "includes_estimate": {
+                        "type": "boolean",
+                        "description": "The week's load includes a full-time estimate for an open task the person is the assignee of with no resource assignment of theirs. False when `load_pct` is null."
+                    },
                     "reason": {
                         "nullable": true,
                         "description": "Why `load_pct` is null (rule 119): `no_capacity` when the person has no working time that week (all of it time off, or zero units). Null when computed.\n\n* `no_capacity` - no_capacity",
@@ -108417,6 +108455,7 @@
                     }
                 },
                 "required": [
+                    "includes_estimate",
                     "load_pct",
                     "overallocated",
                     "reason",
@@ -108451,6 +108490,10 @@
                         "type": "boolean",
                         "description": "Over 100% in at least one week."
                     },
+                    "includes_estimate": {
+                        "type": "boolean",
+                        "description": "At least one week's load includes a bare-assignee estimate (see `cells`)."
+                    },
                     "peak_load_pct": {
                         "type": "integer",
                         "nullable": true,
@@ -108470,6 +108513,7 @@
                 },
                 "required": [
                     "cells",
+                    "includes_estimate",
                     "initials",
                     "job_role",
                     "name",

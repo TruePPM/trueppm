@@ -131,7 +131,7 @@ Capacity contention is caught at plan time, not discovered three sprints in. Mos
 :::
 
 :::note[Read the heat map at the scope it has]
-The heat map is **per project** — it sums the assignment units on one project's roster and answers "who is overcommitted *here*". Seeing the same person's commitments across every program at once is the **cross-portfolio** heat map, which is part of the Enterprise edition. It also reads assignments, not the `assignee` field: a task with a bare assignee and no resource assignment contributes zero load. Inside an active sprint, [capacity preflight](/features/capacity-preflight/) asks the same question of the sprint's committed hours.
+The heat map is **per project** — it sums the assignment units on one project's roster and answers "who is overcommitted *here*". Seeing the same person's commitments across every program at once is the **cross-portfolio** heat map, which is part of the Enterprise edition. It also reads assignments, not the `assignee` field: in 0.4 a task with a bare assignee and no resource assignment contributes zero load; 0.5 will count it as a full-time estimate. Inside an active sprint, [capacity preflight](/features/capacity-preflight/) asks the same question of the sprint's committed hours.
 :::
 
 → See [Capacity preflight](/features/capacity-preflight/)

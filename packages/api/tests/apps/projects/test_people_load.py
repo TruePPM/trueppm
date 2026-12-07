@@ -107,6 +107,7 @@ class TestCrossProjectSum:
             "week_start": "2026-03-02",
             "load_pct": 120,
             "overallocated": True,
+            "includes_estimate": False,
             "reason": None,
         }
         assert cells[1]["load_pct"] == 0
@@ -168,6 +169,7 @@ class TestCrossProjectSum:
             "week_start": MONDAY.isoformat(),
             "load_pct": None,
             "overallocated": False,
+            "includes_estimate": False,
             "reason": "no_capacity",
         }
         assert cells[1]["load_pct"] == 0 and cells[1]["reason"] is None
@@ -388,3 +390,52 @@ class TestSprintScopedFiguresAreNamed:
             )
         ]
         assert len(set(sentences)) == 4
+
+
+# ---------------------------------------------------------------------------
+# #4936: a bare Task.assignee loads the person's linked resource at full time,
+# the rule #3059 applies to the task flag and the attention feed.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestBareAssigneeEstimate:
+    def test_a_bare_assignee_task_loads_the_linked_resource_and_is_marked(
+        self, client: APIClient, viewer: object, cal: Calendar
+    ) -> None:
+        person = get_user_model().objects.create_user(username="bare-pl", password="x")
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal, user=person)
+        project = _project("A", cal, viewer)
+        _book(project, alice, "0.5", MONDAY, MONDAY + timedelta(days=4))
+        Task.objects.create(
+            project=project,
+            name="Bare",
+            duration=5,
+            early_start=MONDAY,
+            early_finish=MONDAY + timedelta(days=4),
+            assignee=person,
+        )
+
+        body = client.get(URL, {"week_start": MONDAY.isoformat(), "weeks": 2}).json()
+
+        cells = _week(body, "Alice")
+        assert cells[0]["load_pct"] == 150
+        assert cells[0]["includes_estimate"] is True
+        assert cells[1]["includes_estimate"] is False
+        row = next(p for p in body["people"] if p["name"] == "Alice")
+        assert row["includes_estimate"] is True and row["overallocated"] is True
+        assert body["over_allocated_count"] == 1
+
+    def test_a_row_of_the_assignee_suppresses_the_estimate(
+        self, viewer: object, cal: Calendar
+    ) -> None:
+        person = get_user_model().objects.create_user(username="tracked-pl", password="x")
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal, user=person)
+        project = _project("A", cal, viewer)
+        task = _book(project, alice, "0.5", MONDAY, MONDAY + timedelta(days=4))
+        Task.objects.filter(pk=task.pk).update(assignee=person)
+
+        cells = compute_people_load([project.pk], MONDAY, 1)["people"][0]["cells"]
+
+        assert cells[0]["load_pct"] == 50
+        assert cells[0]["includes_estimate"] is False

@@ -215,7 +215,7 @@ def assigned_recipient_ids(
     deliberately — and this is the one place in the codebase where the union is
     right rather than one or the other. ``notify_amend`` uses ``TaskResource``
     alone because it is talking about committed *load*, and a bare assignee
-    carries none. This is about the board a person works on, and a bare assignee
+    carries no tracked units. This is about the board a person works on, and a bare assignee
     looks at exactly the same board as a resourced one; using ``TaskResource``
     alone would silently tell nobody in a project imported from Jira (which
     writes neither) or seeded from a template (assignees, no assignments).

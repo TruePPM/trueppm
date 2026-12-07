@@ -3941,9 +3941,12 @@ api:mutation:
     REDIS_URL: "redis://valkey:6379"
   # Bounded well under the nightly schedule's shared window. Measured baseline
   # (serial, ~50 tests, ~800 mutants on this module): see the #4266 MR
-  # description. Headroom over the measured wall time, same reasoning as
-  # api:test's `timeout:`.
-  timeout: 30m
+  # description. The module has since grown to 1,346 mutants (the bare-assignee
+  # estimate, #4936): a run of ~8 min setup (stats + clean tests) plus ~24 min
+  # of serial mutants measured ~33 min, and 30m cut the job off at 1,224/1,346,
+  # so the score was never exported. Headroom over that measured wall time —
+  # re-measure and raise again if the mutant count grows past ~1,600.
+  timeout: 45m
   script:
     - cd packages/api
     - timeout 30 sh -c 'until pg_isready --dbname "$DATABASE_URL" >/dev/null 2>&1; do sleep 1; done' || echo "warning - postgres not ready after 30s, proceeding"

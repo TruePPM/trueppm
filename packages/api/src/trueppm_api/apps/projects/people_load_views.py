@@ -46,6 +46,13 @@ class _PeopleLoadCellSerializer(serializers.Serializer[dict[str, Any]]):
         allow_null=True, help_text="Whole-number percent; null when `reason` is set."
     )
     overallocated = serializers.BooleanField(help_text="`load_pct` is over 100.")
+    includes_estimate = serializers.BooleanField(
+        help_text=(
+            "The week's load includes a full-time estimate for an open task the person "
+            "is the assignee of with no resource assignment of theirs. False when "
+            "`load_pct` is null."
+        )
+    )
     reason = serializers.ChoiceField(
         choices=PEOPLE_LOAD_CELL_REASON_CHOICES,
         allow_null=True,
@@ -62,6 +69,9 @@ class _PeopleLoadPersonSerializer(serializers.Serializer[dict[str, Any]]):
     initials = serializers.CharField()
     job_role = serializers.CharField()
     overallocated = serializers.BooleanField(help_text="Over 100% in at least one week.")
+    includes_estimate = serializers.BooleanField(
+        help_text="At least one week's load includes a bare-assignee estimate (see `cells`)."
+    )
     peak_load_pct = serializers.IntegerField(
         allow_null=True, help_text="The highest weekly `load_pct`; null when no week is computable."
     )

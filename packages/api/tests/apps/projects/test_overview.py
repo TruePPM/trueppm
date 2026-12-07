@@ -1794,3 +1794,97 @@ class TestOverviewSupportingFacts:
         data = resp.json()
         assert data["over_allocated_count"] == expected
         assert data["over_allocated_reason"] == ("withheld" if expected is None else None)
+
+
+# ---------------------------------------------------------------------------
+# #4936: the Overview reads a bare assignee the way the heat map and the digest
+# do, with both sources counted once each.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_team_utilization_counts_a_bare_assignee_once_beside_a_tracked_row(
+    client: APIClient, project: Project, membership: ProjectMembership, other_user: object
+) -> None:
+    """A tracked row (0.5) on one task, a bare assignee on another (+1.0 estimate),
+    and a third task carrying both a 0.25 row and the same assignee, where the row
+    suppresses the estimate: 175%, not 275%."""
+    start, end = _this_week()
+    dana = Resource.objects.create(name="Dana", max_units=Decimal("1.0"), user=other_user)
+    ProjectResource.objects.create(project=project, resource=dana)
+    tracked = make_task(project, name="Tracked", early_start=start, early_finish=end)
+    TaskResource.objects.create(task=tracked, resource=dana, units=Decimal("0.5"))
+    # NOT_STARTED: the estimate covers open work, and a bare Task defaults to BACKLOG.
+    open_work = {"early_start": start, "early_finish": end, "status": TaskStatus.NOT_STARTED}
+    make_task(project, name="Bare", assignee=other_user, **open_work)
+    both = make_task(project, name="Both", assignee=other_user, **open_work)
+    TaskResource.objects.create(task=both, resource=dana, units=Decimal("0.25"))
+
+    data = client.get(f"/api/v1/projects/{project.pk}/overview/").json()
+
+    assert data["team_utilization_pct"] == 175.0
+
+
+# ---------------------------------------------------------------------------
+# #5206: the Resources KPI and the Overview tile are two metrics, and these are the
+# three places they differ (ADR-1314, amendment of 2026-12-06). Each case asserts
+# both sides so a silent reconciliation of either shows up here.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestResourcesSummaryVsOverviewOverAllocation:
+    def _scheduler(self, project: Project, other_user: object) -> APIClient:
+        ProjectMembership.objects.create(project=project, user=other_user, role=Role.SCHEDULER)
+        c = APIClient()
+        c.force_authenticate(user=other_user)
+        return c
+
+    def _counts(self, c: APIClient, project: Project) -> tuple[object, object]:
+        summary = c.get(f"/api/v1/projects/{project.pk}/resources/summary/")
+        overview = c.get(f"/api/v1/projects/{project.pk}/overview/").json()
+        return (
+            summary.json()["over_allocated_count"] if summary.status_code == 200 else 409,
+            overview["over_allocated_count"],
+        )
+
+    def test_part_time_roster_override(self, project: Project, other_user: object) -> None:
+        """0.6 on a 0.5 roster slot: over on Resources (the slot), not on the
+        Overview (default units across projects)."""
+        c = self._scheduler(project, other_user)
+        start, end = _this_week()
+        jo = Resource.objects.create(name="Jo", max_units=Decimal("1.0"))
+        ProjectResource.objects.create(project=project, resource=jo, units_override=Decimal("0.5"))
+        task = make_task(project, name="Work", early_start=start, early_finish=end)
+        TaskResource.objects.create(task=task, resource=jo, units=Decimal("0.6"))
+
+        assert self._counts(c, project) == (1, 0)
+
+    def test_project_holiday_week(
+        self, project: Project, calendar: Calendar, other_user: object
+    ) -> None:
+        """A person with no calendar of their own, 1.1 units through a week with a
+        project holiday: the project calendar gives 4 days of capacity (110%), the
+        person's Monday-to-Friday default gives 5 (88%)."""
+        from trueppm_api.apps.projects.models import CalendarException
+
+        c = self._scheduler(project, other_user)
+        start, end = _this_week()
+        wednesday = start + datetime.timedelta(days=2)
+        CalendarException.objects.create(calendar=calendar, exc_start=wednesday, exc_end=wednesday)
+        kim = Resource.objects.create(name="Kim", max_units=Decimal("1.0"))
+        ProjectResource.objects.create(project=project, resource=kim)
+        task = make_task(project, name="Work", early_start=start, early_finish=end)
+        TaskResource.objects.create(task=task, resource=kim, units=Decimal("1.1"))
+
+        assert self._counts(c, project) == (1, 0)
+
+    def test_no_cpm_result(self, project: Project, other_user: object) -> None:
+        """No computed dates: Resources refuses (409); the Overview reads 0."""
+        c = self._scheduler(project, other_user)
+        lee = Resource.objects.create(name="Lee", max_units=Decimal("1.0"))
+        ProjectResource.objects.create(project=project, resource=lee)
+        task = make_task(project, name="Unscheduled", early_start=None, early_finish=None)
+        TaskResource.objects.create(task=task, resource=lee, units=Decimal("1.5"))
+
+        assert self._counts(c, project) == (409, 0)

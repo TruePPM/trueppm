@@ -315,9 +315,9 @@ def apply_task_owners(
     The single primitive behind every Project Designer authoring surface that says
     "this person owns this row" — the ``@ana`` token, the import Owner column, the
     seeded-landing owner action (ADR-0774, #2718). It exists because the obvious
-    implementation, ``Task.assignee``, is silently wrong: every capacity, utilization,
-    heat-map and sprint-capacity computation sums ``TaskResource.units`` and never reads
-    ``assignee``, so a bare-assignee task contributes zero load forever with no warning.
+    implementation, ``Task.assignee``, carries no units: capacity reads count a
+    bare-assignee task only as a full-time estimate (ADR-1552), sprint capacity not at
+    all, and an assignee with no linked resource adds no load anywhere.
 
     **Upsert, never replace-set.** Applied through the ``(task, resource)`` unique
     constraint: a resource already assigned has its ``units`` updated, a new one is

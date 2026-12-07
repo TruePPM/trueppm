@@ -205,7 +205,7 @@ class CommitProjectResultSerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "How many people have a resource assignment in the plan being committed. "
             "Counted from TaskResource, never Task.assignee — a bare assignee carries "
-            "no load and may not reach the person at all. This is the audience the "
+            "only an estimated load and may not reach the person at all. This is the audience the "
             "commit concerns, so a client can say who it affects; it is NOT a count of "
             "notifications sent. Committing sends none."
         )
@@ -15459,6 +15459,13 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
     load_pct = serializers.FloatField(read_only=True)
     load_band = serializers.ChoiceField(choices=["on-track", "at-risk", "critical"], read_only=True)
     overallocated = serializers.BooleanField(read_only=True)
+    includes_estimate = serializers.BooleanField(
+        read_only=True,
+        help_text=(
+            "The day's hours include a full-time estimate for an open task this "
+            "resource's person is the assignee of with no resource assignment of theirs."
+        ),
+    )
 
 
 class ProjectUtilizationResourceSerializer(serializers.Serializer[dict[str, Any]]):
@@ -15471,6 +15478,9 @@ class ProjectUtilizationResourceSerializer(serializers.Serializer[dict[str, Any]
     calendar_id = serializers.CharField(read_only=True, allow_null=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)
     overallocated = serializers.BooleanField(read_only=True)
+    includes_estimate = serializers.BooleanField(
+        read_only=True, help_text="Any day in `days` has `includes_estimate`."
+    )
     days = serializers.DictField(child=ProjectUtilizationDaySerializer(), read_only=True)
 
 
@@ -15491,6 +15501,22 @@ class ProjectUtilizationSerializer(serializers.Serializer[dict[str, Any]]):
     window = ProjectUtilizationWindowSerializer(read_only=True)
     resources = ProjectUtilizationResourceSerializer(many=True, read_only=True)
     unassigned_task_count = serializers.IntegerField(read_only=True)
+    estimated_task_count = serializers.IntegerField(
+        read_only=True,
+        help_text=(
+            "Open tasks in the window that load their assignee as a full-time estimate: "
+            "the assignee holds no resource assignment on the task, and the estimate "
+            "lands on the first live resource linked to their user account."
+        ),
+    )
+    unlinked_assignee_task_count = serializers.IntegerField(
+        read_only=True,
+        help_text=(
+            "Open tasks in the window whose assignee holds no resource assignment on "
+            "them and has no live resource linked to their user account, so they add "
+            "no load anywhere. Link a resource to the person, or assign one with units."
+        ),
+    )
     as_of = serializers.DateTimeField(
         read_only=True,
         help_text=(
@@ -15544,6 +15570,14 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
     color = serializers.CharField(read_only=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)
     util = serializers.ListField(child=serializers.IntegerField(), read_only=True)
+    util_includes_estimate = serializers.ListField(
+        child=serializers.BooleanField(),
+        read_only=True,
+        help_text=(
+            "One per entry of `util`: whether that week's percent includes a full-time "
+            "estimate for an open task with an assignee and no resource assignment of theirs."
+        ),
+    )
 
 
 class ProjectResourceHeatmapSerializer(serializers.Serializer[dict[str, Any]]):
@@ -15566,7 +15600,23 @@ class ProjectResourcesSummarySerializer(serializers.Serializer[dict[str, Any]]):
     """
 
     avg_utilization_pct = serializers.IntegerField(read_only=True)
-    over_allocated_count = serializers.IntegerField(read_only=True)
+    # Deliberately not the Overview's over_allocated_count (#5206, ADR-1314 amendment
+    # of 2026-12-06): this one summarizes the per-project heat map beside it, so it
+    # must count against the same roster slot and project calendar (#3574).
+    over_allocated_count = serializers.IntegerField(
+        read_only=True,
+        help_text=(
+            "People whose load on this project is over 100% in at least one week of the "
+            "8 weeks from this Monday, as the resource heat map computes it: booked "
+            "hours divided by hours per day times the project roster's units override "
+            "(default units when none) times the working days of the person's calendar "
+            "(the project calendar when they have none). A task with only an assignee "
+            "counts as a full-time estimate. It can differ from the project Overview's "
+            "over_allocated_count, which divides by default units on each person's own "
+            "calendar (Monday to Friday when none) and reads 0 rather than 409 when no "
+            "schedule has been computed."
+        ),
+    )
     over_allocated_weeks = serializers.CharField(read_only=True)
     under_utilized_count = serializers.IntegerField(read_only=True)
     under_utilized_names = serializers.ListField(child=serializers.CharField(), read_only=True)
