@@ -3794,22 +3794,42 @@ scheduler:mutation:
     # allow_failure: this is informational, not a merge blocker — an ordinary
     # scheduler change still does not wait on a survivor to be re-triaged
     # before it can merge. It runs the identical script as every other rule
-    # here: the full mutmut suite, ~3,010 mutants, ~46 min on CI (job
-    # 17646281893, 2026-11-01) — there is no cheaper "just the changed lines"
-    # mode.
+    # here: the full mutmut suite, ~3,330 mutants, from ~30 min to over 90 min
+    # depending on the runner (see `timeout:` below) — there is no cheaper "just
+    # the changed lines" mode.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/scheduler/src/trueppm_scheduler/models.py
         - packages/scheduler/src/trueppm_scheduler/derive.py
         - packages/scheduler/src/trueppm_scheduler/cli.py
       allow_failure: true
-  # Measured 46 min (2,762 s, ~3,010 mutants at 1.18/s) against GitLab's 1 h
-  # default, and the mutant count keeps growing (~2,100 -> ~3,010), so a slow
-  # runner would time out and measure nothing. #2468's engine/ expansion
-  # will add more. If this passes ~75 min, or when #2468 lands, shard it
-  # (per-file parallel:matrix plus a stats-merge job) rather than raising this
-  # again (#4793).
-  timeout: 1h 30m
+  # SIZED FOR THE SLOWEST RUNNER THAT CAN PICK THIS UP (#5295). The job is
+  # untagged, so it lands on the nuc runners or on dell-runner-* (tag
+  # dell-small). 14 scheduled runs on main, 2026-12-01 to 12-07, ~3,330 mutants:
+  # 30-75 min on nuc-runner-2 / gitlab-runner-3-new, and 4 timeouts at the old
+  # 1h 30m, all on dell-runner-02/03.
+  #
+  # Where the time goes. The stats pass, clean-test run and forced-fail run are
+  # serial: 17-24 min on both runner classes. The mutant phase is parallel and
+  # is where the dells fall behind: dell-runner-03 needed 64-69 min to reach
+  # mutant 3,123 of ~3,330, which the nucs reached in 11-14 min. A complete dell
+  # run is therefore ESTIMATED, not observed, at ~1h50m to 2h15m, from the nucs'
+  # tail ratio (end / mutant 3,123 = 1.4-1.6x). Two gitlab-runner-3-new runs
+  # also spent 28-38 minutes on the last ~30 mutants (each had one timed-out
+  # mutant; mutmut allows 15x the covering tests' time). 3h covers the estimate
+  # plus one such tail, without much to spare.
+  #
+  # Not `tags:` — the only tag that excludes the dells (`fast`) names a single
+  # runner. Not --max-children: unset, mutmut forks os.cpu_count() workers, and
+  # the dells' CPU count and quota were not in any trace; the script now prints
+  # them. Not timeout_multiplier: a timeout counts as a kill, so lowering it can
+  # raise the score without a better test.
+  #
+  # #4793 asked for sharding past ~75 min instead of a higher timeout. Every
+  # shard would repeat the serial setup and the score would need a merge job, so
+  # the timeout was raised instead. Shard when #2468 (engine/ scope) lands, or
+  # if a run passes ~2h30m.
+  timeout: 3h
   variables:
     MUTATION_MIN: "0.95"
     # mutmut's stats pass runs the whole suite with `-x`, including
@@ -3837,6 +3857,10 @@ scheduler:mutation:
     - git fetch origin "+refs/heads/main:refs/remotes/origin/main"
     - 'git merge-base origin/main HEAD > /dev/null || { echo "ERROR: no merge base between origin/main and HEAD; the stats pass would die on test_result_stability and measure nothing (#5087)" >&2; exit 1; }'
     - cd packages/scheduler
+    # mutmut's default worker count is os.cpu_count(), which ignores a cgroup
+    # quota; both go in the trace so a slow runner can be diagnosed (#5295).
+    - 'python -c "import os; print(''os.cpu_count'', os.cpu_count(), ''affinity'', len(os.sched_getaffinity(0)))"'
+    - 'echo "cgroup cpu.max $(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo unknown)"'
     # `|| true` on both: a non-zero exit from `mutmut run` just means survivors
     # exist. It ALSO swallows a stats-collection crash, which is how this job
     # measured nothing for thirteen nightlies and stayed green (#3216) — the score
