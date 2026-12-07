@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+import { requireEnv } from '../fixtures/require-env';
+
 /**
  * Integration — Task CRUD golden path.
  *
@@ -11,7 +13,7 @@ import { test, expect } from '@playwright/test';
  */
 
 const EMAIL = process.env['INTEGRATION_USER_EMAIL'] ?? 'ci@trueppm.test';
-const PASSWORD = process.env['INTEGRATION_USER_PASSWORD'] ?? 'ci-integration-pw';
+const PASSWORD = requireEnv('INTEGRATION_USER_PASSWORD');
 const PROJECT_NAME = 'CI Integration Project';
 const TASK_NAME = `integration-task-${Date.now()}`;
 const UPDATED_TASK_NAME = `${TASK_NAME}-updated`;
