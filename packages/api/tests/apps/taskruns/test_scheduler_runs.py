@@ -159,13 +159,11 @@ def test_status_filter_accepts_multiple(
 
 
 @pytest.mark.django_db
-def test_invalid_status_is_ignored(
-    member_client: APIClient, project: Project, user: object
-) -> None:
+def test_invalid_status_is_a_400(member_client: APIClient, project: Project, user: object) -> None:
     _make_run(project, status=TaskRunStatus.SUCCESS, initiated_by=user)
     resp = member_client.get(_url(project) + "?status=garbage")
-    assert resp.status_code == 200
-    assert len(_results(resp)) == 1
+    assert resp.status_code == 400
+    assert "status" in resp.json()
 
 
 @pytest.mark.django_db
