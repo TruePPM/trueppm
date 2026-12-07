@@ -109,6 +109,15 @@ Rules:
   `SCHEDULER+` on the *counterpart* project. No auto-accept path exists
   (ADR-0102 precedent). Reject soft-deletes the edge. History rows audit both
   acts.
+- **Editing (#5301).** Consent covers one edge on specific terms. An update
+  that changes `lag` or `dep_type` on a cross-project edge, or re-points it,
+  re-runs the accept-or-pending rule: `SCHEDULER+` on the successor's project
+  keeps it accepted, anyone else returns it to pending. Any update is refused
+  while the stored successor's project is archived. The old successor's project
+  is recomputed when a live edge is re-pointed or returned to pending.
+- **Deleting** needs only `SCHEDULER+` on the predecessor's project, with no
+  downstream consent: removing an edge withdraws a constraint and injects
+  nothing into the successor's schedule.
 - If the successor task is in an ACTIVE sprint at accept time, acceptance
   additionally emits the sprint-conflict evaluation (D4) immediately.
 

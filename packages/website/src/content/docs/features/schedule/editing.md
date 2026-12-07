@@ -124,6 +124,10 @@ The task detail drawer's own **Dependencies** section lists existing predecessor
 
 For a standalone project, the picker searches only that project's tasks. For a project that belongs to a program, it gains a **This project / Program** toggle: Program scope searches every sibling project in the program and groups the results by project, so you can gate a task against work owned by another team. A cross-project link you create may land as **pending** rather than immediately active — see [Program schedule](/features/program-schedule/) for how the counterpart team accepts it and how the link is drawn once accepted.
 
+:::note[Ships in 0.5]
+Changing the type or lag of an accepted cross-project link sends it back to **pending** unless you have Resource Manager access or higher on the successor's project; it stops constraining that project until its team accepts it again. The link cannot be edited while the successor's project is archived. You can still remove it from the predecessor's side. In 0.4 such an edit takes effect without downstream acceptance.
+:::
+
 **Stating the link's terms.** Above the results sit three controls.
 
 **Dependency type** is the direction: whether the task you pick becomes this task's **successor** (the default — it runs after) or its **predecessor** (it runs before). Because it is a field rather than a consequence of which menu item you used, picking the wrong side costs one dropdown rather than closing the dialog and retyping the search.
