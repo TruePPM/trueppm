@@ -107,9 +107,6 @@ class BoardActivityView(APIView):
             OpenApiParameter(
                 "type",
                 str,
-                many=True,
-                explode=False,
-                enum=sorted(EVENT_TYPES),
                 description=f"Comma-separated event types: {', '.join(sorted(EVENT_TYPES))}.",
             ),
             OpenApiParameter("limit", int, description=f"Page size (1..{MAX_LIMIT}, default 50)."),

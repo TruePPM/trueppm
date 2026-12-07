@@ -117,7 +117,7 @@ def test_filter_params_are_declared_with_their_enums() -> None:
         "/api/v1/acceptance-criteria/": {"task": False},
         "/api/v1/dependencies/": {"pending_for_project": False},
         "/api/v1/projects/{id}/schedule/derivation/": {"quantity": True},
-        "/api/v1/projects/{project_pk}/board/activity/": {"type": True},
+        "/api/v1/projects/{project_pk}/board/activity/": {"type": False},
         "/api/v1/projects/{project_pk}/members/": {"self": False},
         "/api/v1/programs/{program_pk}/members/": {"self": False},
         "/api/v1/projects/{project_pk}/tasks/{task_pk}/attachments/{id}/signed-url/": {
