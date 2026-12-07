@@ -30,7 +30,8 @@ Creating and updating catalog rows, and every write on `/api/v1/skills/` and
 does not confer them, because any account can hold Owner on a project of its own. This
 covers the catalog endpoints only. The seed import (`POST /programs/import_seed/`) and
 the MS Project import can still create catalog rows without workspace Admin; that
-exception is tracked in #5216. From 0.4, deactivating and restoring a row, listing the
+exception is deliberate: an import has to land its people, and the per-import caps
+(`IMPORT_MAX_RESOURCES_CREATED`, `TRUEPPM_IMPORT_MAX_SKILLS_CREATED`) bound it. From 0.4, deactivating and restoring a row, listing the
 deactivated pool with `?include_deleted=true`, and reading `assignments/` also require
 the **workspace Admin** role.
 

@@ -1817,6 +1817,31 @@ class TestImportAPI:
 
         assert not ImportRequest.objects.filter(project=project).exists()
 
+    def test_project_admin_import_creates_resources_without_workspace_admin(
+        self, admin_client: APIClient, project: Project
+    ) -> None:
+        """The documented exception to "catalog writes are workspace-Admin only" (#5216).
+
+        A project Admin who holds no workspace Admin role is refused on the catalog
+        endpoint, but the import they are allowed to run creates its people.
+        """
+        refused = admin_client.post("/api/v1/resources/", {"name": "Direct"}, format="json")
+        assert refused.status_code == 403
+        data = ProjectData(
+            tasks=[
+                TaskData(
+                    uid=1,
+                    name="T",
+                    resource_assignments=[AssignmentData(task_uid=1, resource_uid=1)],
+                )
+            ],
+            resources=[ResourceData(uid=1, name="Imported Person")],
+        )
+        summary = import_project(str(project.pk), data)
+        assert summary["resources_created"] == 1
+        assert Resource.objects.filter(name="Imported Person").exists()
+        assert not Resource.objects.filter(name="Direct").exists()
+
     def test_import_no_file(self, admin_client: APIClient, project: Project) -> None:
         resp = admin_client.post(
             f"/api/v1/projects/{project.pk}/import/msproject/",

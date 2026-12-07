@@ -428,7 +428,7 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
    editing a catalog row needs the workspace Admin role (a Project Manager or Project
    Admin no longer can), and a write that includes `email` is held to the same floor
    that already governs reading it back. The seed import and MS Project import can
-   still create catalog rows without it; that is tracked in #5216. Anywhere the
+   still create catalog rows without it, by design (see the import exception below). Anywhere the
    resource serializer renders a resource — the Workspace catalog **and** a
    project's roster (`resource_detail` on `GET /api/v1/project-resources/` expands
    the same serializer) — email is not returned to anyone except a workspace Admin
@@ -484,7 +484,13 @@ tagging a resource with a skill) require the **workspace Admin** role rather tha
 project role, since a project role is self-grantable by creating a project. This
 applies to the catalog endpoints. Imports are a stated exception: the seed import
 (`POST /programs/import_seed/`) and the MS Project import can still create catalog
-resources, skills and skill tags without workspace Admin (tracked in #5216).
+resources, skills and skill tags without workspace Admin. An import has to land its
+people somewhere, and the importing account already holds the project role (or owns the
+program) the import runs under. The abuse bound is a per-import cap, not a role:
+`IMPORT_MAX_RESOURCES_CREATED` (default 200) for resources and
+`TRUEPPM_IMPORT_MAX_SKILLS_CREATED` (default 200) for skills on a JSON seed import;
+past a cap the import reuses existing rows, skips the rest and reports a warning. See
+[Import limits](/administration/configuration/limits/).
 
 In the web UI, the **+ Add resource** button, the resource edit form, skill tagging,
 and the roster's inline "Create as a new resource" option are shown only to a
