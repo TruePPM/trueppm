@@ -5492,6 +5492,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -5595,6 +5598,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -7121,7 +7127,14 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/KeyRequestError"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/KeyRequestError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
+                                        }
+                                    ]
                                 }
                             }
                         },
@@ -11475,6 +11488,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -13508,6 +13524,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -13618,6 +13637,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -26690,6 +26712,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -26800,6 +26825,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -27659,6 +27687,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -28887,6 +28918,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -29045,6 +29079,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -30816,6 +30853,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -46805,6 +46845,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -47337,7 +47380,14 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/KeyRequestError"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/KeyRequestError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
+                                        }
+                                    ]
                                 }
                             }
                         },
@@ -50645,6 +50695,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -55075,7 +55128,14 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TaskRelationListFilterRequired"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/TaskRelationListFilterRequired"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
+                                        }
+                                    ]
                                 }
                             }
                         },
@@ -57861,6 +57921,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -58310,6 +58373,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -59663,6 +59729,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -64507,6 +64576,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
                                         }
                                     ]
                                 }
@@ -76412,6 +76484,27 @@
                 },
                 "required": [
                     "preset"
+                ]
+            },
+            "NulByteError": {
+                "type": "object",
+                "description": "A refusal of a NUL (0x00) byte, which the database cannot store or compare: in the query string (refused before the endpoint runs) or in a text value the request carried.",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string",
+                        "enum": [
+                            "nul_byte"
+                        ],
+                        "description": "Stable refusal code — branch on this, not on ``detail``.",
+                        "x-trueppm-enum": "open"
+                    }
+                },
+                "required": [
+                    "detail",
+                    "code"
                 ]
             },
             "NullEnum": {
@@ -108690,7 +108783,14 @@
                 "content": {
                     "application/json": {
                         "schema": {
-                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/IdempotencyKeyError"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/NulByteError"
+                                }
+                            ]
                         }
                     }
                 }
@@ -108700,7 +108800,14 @@
                 "content": {
                     "application/json": {
                         "schema": {
-                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/IdempotencyKeyError"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/NulByteError"
+                                }
+                            ]
                         }
                     }
                 }

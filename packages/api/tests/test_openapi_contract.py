@@ -462,13 +462,15 @@ def test_ownership_guards_declare_their_403_and_no_stray_400(schema: dict) -> No
 #: view, so it is not a handler-reviewed state refusal and is excluded from that set.
 _IDEMPOTENCY_400 = {"$ref": "#/components/responses/IdempotencyKeyTooLong"}
 _IDEMPOTENCY_ERROR_REF = {"$ref": "#/components/schemas/IdempotencyKeyError"}
+_NUL_BYTE_ERROR_REF = {"$ref": "#/components/schemas/NulByteError"}
 
 
 def _declared_400_body(body: dict) -> dict:
-    """Strip the idempotency layer's ``anyOf`` branch to get the handler's own 400."""
+    """Strip the pre-handler layers' ``anyOf`` branches to get the handler's own 400."""
+    layers = (_IDEMPOTENCY_ERROR_REF, _NUL_BYTE_ERROR_REF)
     branches = body.get("anyOf")
-    if branches and _IDEMPOTENCY_ERROR_REF in branches:
-        rest = [b for b in branches if b != _IDEMPOTENCY_ERROR_REF]
+    if branches and any(layer in branches for layer in layers):
+        rest = [b for b in branches if b not in layers]
         if len(rest) == 1:
             return rest[0]
     return body
@@ -558,9 +560,13 @@ def test_the_bare_array_refusal_shape_is_declared_where_drf_emits_it(schema: dic
         body = schema["paths"][path][method]["responses"]["400"]["content"]["application/json"][
             "schema"
         ]
-        # The idempotency layer's object is admitted beside it (#5093), not instead.
+        # The pre-handler refusals are admitted beside it (#5093, #5294), not instead.
         assert body == {
-            "anyOf": [{"type": "array", "items": {"type": "string"}}, _IDEMPOTENCY_ERROR_REF]
+            "anyOf": [
+                {"type": "array", "items": {"type": "string"}},
+                _IDEMPOTENCY_ERROR_REF,
+                _NUL_BYTE_ERROR_REF,
+            ]
         }, (
             f"{method.upper()} {path} returns a bare array of messages; declaring an "
             "object there would make a generated client throw on parse (#3319)."

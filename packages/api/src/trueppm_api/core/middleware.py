@@ -25,6 +25,11 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 # folding needed); a raw ``\x00`` can also appear in a malformed query string.
 _NUL_MARKERS = ("\x00", "%00")
 
+#: Stable ``code`` for both NUL refusals: this one and the exception handler's
+#: body-text one. The published schema admits it on every declared 400
+#: (``openapi._declare_nul_byte_refusal``), because neither refusal is the view's (#5294).
+NUL_BYTE_CODE = "nul_byte"
+
 
 class RejectNullBytesMiddleware:
     """Return 400 for any ``/api/`` request whose query string carries a NUL byte.
@@ -45,7 +50,10 @@ class RejectNullBytesMiddleware:
                 # DRF-shaped body so API clients get the same error envelope they
                 # would for any other 400.
                 return JsonResponse(
-                    {"detail": "Query parameters must not contain NUL (0x00) bytes."},
+                    {
+                        "detail": "Query parameters must not contain NUL (0x00) bytes.",
+                        "code": NUL_BYTE_CODE,
+                    },
                     status=400,
                 )
         return self.get_response(request)

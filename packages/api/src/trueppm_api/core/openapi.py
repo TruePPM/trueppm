@@ -45,6 +45,7 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.settings import api_settings
 
 from trueppm_api.core.demo_read_only import DEMO_READ_ONLY_CODE
+from trueppm_api.core.middleware import NUL_BYTE_CODE
 
 # ---------------------------------------------------------------------------
 # Tag definitions
@@ -410,6 +411,8 @@ def postprocess_openapi(
     _register_validation_error_detail(result)
     _register_demo_read_only_error(result)
     _register_idempotency_conflict(result)
+    # After the shared 400s are registered, before the enum-openness pass.
+    _declare_nul_byte_refusal(result)
     _type_uuid_path_params(result)
     _rewrite_time_format(result)
     # Order matters: the role ordinal stops being an enum before the openness pass
@@ -1277,6 +1280,90 @@ def _register_idempotency_conflict(result: dict[str, Any]) -> None:
     components.setdefault("schemas", {})[IDEMPOTENCY_KEY_ERROR] = dict(
         _IDEMPOTENCY_KEY_ERROR_SCHEMA
     )
+
+
+#: Component name for the body both NUL-byte refusals write (#5294).
+NUL_BYTE_ERROR = "NulByteError"
+_NUL_BYTE_ERROR_REF: dict[str, Any] = {"$ref": f"#/components/schemas/{NUL_BYTE_ERROR}"}
+
+_NUL_BYTE_ERROR_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "A refusal of a NUL (0x00) byte, which the database cannot store or compare: "
+        "in the query string (refused before the endpoint runs) or in a text value "
+        "the request carried."
+    ),
+    "properties": {
+        "detail": {"type": "string"},
+        "code": {
+            "type": "string",
+            "enum": [NUL_BYTE_CODE],
+            "description": "Stable refusal code — branch on this, not on ``detail``.",
+        },
+    },
+    "required": ["detail", "code"],
+}
+
+
+def _admits_nul_byte_error(schema: dict[str, Any]) -> bool:
+    """Whether a declared 400 schema already accepts ``{"detail", "code": "nul_byte"}``.
+
+    Deliberately conservative: an open object that requires nothing and leaves ``code``
+    free. Anything it does not recognize (a ``$ref``, an array, a closed ``code``)
+    gets the explicit branch, which is redundant at worst and never wrong.
+    """
+    if "anyOf" in schema:
+        return any(_admits_nul_byte_error(branch) for branch in schema["anyOf"])
+    if schema.get("type") != "object" or "required" in schema:
+        return False
+    if schema.get("additionalProperties", {}) not in ({}, _VALIDATION_ERROR_DETAIL_REF):
+        return False
+    code = schema.get("properties", {}).get("code")
+    return code is None or code.get("allOf") == [_VALIDATION_ERROR_DETAIL_REF]
+
+
+def _admit_nul_byte_error(response: dict[str, Any]) -> None:
+    """Make one 400 response also admit :data:`NUL_BYTE_ERROR`.
+
+    ``content`` and the media dict are rebuilt rather than mutated: several operations
+    share the module-level response constants by reference.
+    """
+    media = response.get("content", {}).get(_JSON_MEDIA_TYPE)
+    if not isinstance(media, dict) or "schema" not in media:
+        return
+    declared = media["schema"]
+    branches = declared.get("anyOf", [declared])
+    if _admits_nul_byte_error(declared) or _NUL_BYTE_ERROR_REF in branches:
+        return
+    response["content"] = {
+        **response["content"],
+        _JSON_MEDIA_TYPE: {**media, "schema": {"anyOf": [*branches, _NUL_BYTE_ERROR_REF]}},
+    }
+
+
+def _declare_nul_byte_refusal(result: dict[str, Any]) -> None:
+    """Make every declared 400 admit the NUL-byte refusal (#5294).
+
+    The refusal is written by middleware and the exception handler, not by any view, so
+    it reaches the wire on operations whose 400 describes only the view's own refusals
+    (a required closed ``code``, a bare array). The nightly ``api:fuzz`` failed on
+    exactly that. Done here, over the finished document, so no operation can be missed
+    and the shared ``$ref`` responses are covered too. Operations that declare no 400
+    gain none.
+    """
+    components = result.setdefault("components", {})
+    components.setdefault("schemas", {})[NUL_BYTE_ERROR] = deepcopy(_NUL_BYTE_ERROR_SCHEMA)
+    for response in components.get("responses", {}).values():
+        # Of the shared component responses, only this one is referenced as a 400.
+        if response.get("content") == _IDEMPOTENCY_KEY_TOO_LONG_RESPONSE["content"]:
+            _admit_nul_byte_error(response)
+    for path_item in result.get("paths", {}).values():
+        for method, operation in path_item.items():
+            if method not in _HTTP_METHODS or not isinstance(operation, dict):
+                continue
+            response = operation.get("responses", {}).get("400")
+            if isinstance(response, dict):
+                _admit_nul_byte_error(response)
 
 
 class TruePPMAutoSchema(AutoSchema):

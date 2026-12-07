@@ -392,7 +392,10 @@ def test_commitment_risk_detection_locks_the_sprint_no_key_and_alone(project: Pr
 # A NUL inside a jsonb value: the exception handler's 400
 # ---------------------------------------------------------------------------
 
-_NUL_BODY = {"detail": "Text values must not contain NUL (0x00) characters."}
+_NUL_BODY = {
+    "detail": "Text values must not contain NUL (0x00) characters.",
+    "code": "nul_byte",
+}
 
 
 @pytest.mark.django_db
