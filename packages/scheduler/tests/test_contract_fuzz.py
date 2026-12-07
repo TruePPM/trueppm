@@ -1356,6 +1356,22 @@ _BASELINE = Project(
 _BASELINE_RESULT = schedule(_BASELINE)
 
 
+def _malformed_derive_project(kind: str) -> Project:
+    """A project whose container schedule() refuses, built past the dataclass (#4837)."""
+    project = Project(
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[Task(id="t0", name="t0", duration=timedelta(days=2))],
+        dependencies=[],
+    )
+    if kind == "tuple_tasks":
+        project.tasks = tuple(project.tasks)  # type: ignore[assignment]
+    else:
+        project.tasks[0].duration = 2  # type: ignore[assignment]
+    return project
+
+
 @example(
     project=Project(
         id="p",
@@ -1395,6 +1411,23 @@ _BASELINE_RESULT = schedule(_BASELINE)
     task_id="t0",
     quantity=Quantity.EARLY_START,
 )  # #4836: NaN percent_complete reached the replay unvalidated
+@example(
+    project=Project(
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[Task(id="t0", name="t0", duration=timedelta(days=2), percent_complete=float("nan"))],
+        dependencies=[],
+    ),
+    task_id="t0",
+    quantity=Quantity.EARLY_START,
+)  # #4837: no zero-duration task, so the replay never validated it
+@example(
+    project=_malformed_derive_project("tuple_tasks"), task_id="t0", quantity=Quantity.EARLY_START
+)  # #4837: a non-list tasks read before any validation
+@example(
+    project=_malformed_derive_project("int_duration"), task_id="t0", quantity=Quantity.EARLY_START
+)  # #4837: a non-timedelta duration read before any validation
 @given(
     project=_projects(),
     task_id=st.sampled_from(_BASELINE_IDS) | _ids,

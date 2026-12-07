@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 import time
 from collections.abc import (
@@ -57,6 +58,7 @@ from trueppm_scheduler.engine.montecarlo.forward import (
     _mc_progress_state,
     _mc_verbatim_actuals,
     _McIndex,
+    _VerbatimChunk,
 )
 from trueppm_scheduler.engine.montecarlo.index import (
     _MC_DAY_EPS,
@@ -67,6 +69,10 @@ from trueppm_scheduler.engine.montecarlo.index import (
     _mc_index_size,
     _mc_pre_start_pad_days,
     _raise_mc_index_overrun,
+)
+from trueppm_scheduler.engine.montecarlo.samples import (
+    _sample_collector,
+    _SampleCollector,
 )
 from trueppm_scheduler.engine.montecarlo.sampling import (
     _MAX_SAMPLE_CELLS,
@@ -89,7 +95,6 @@ from trueppm_scheduler.engine.montecarlo.targets import (
 )
 from trueppm_scheduler.engine.results import (
     MonteCarloResult,
-    MonteCarloSamples,
 )
 from trueppm_scheduler.engine.validate import (
     _validate_project,
@@ -155,107 +160,26 @@ _MC_MAX_RETURNED_SAMPLE_CELLS = 50_000_000
 _MC_DEADLINE_MIN_CHUNKS = 8
 
 
-def _mc_forward_chunk_rows(
-    runs: int, n_tasks: int, *, whole: bool, interruptible: bool = False
-) -> int:
-    """Runs per forward-pass chunk: all of them when ``whole``, else a cell budget's worth.
+def _mc_forward_chunk_rows(runs: int, n_tasks: int, *, interruptible: bool = False) -> int:
+    """Runs per forward-pass chunk: a cell budget's worth.
 
     Chunking is exact, not an approximation: every row of the forward pass is one run,
     computed from that run's sampled durations alone, and the durations are sampled
     for every run before the pass starts, so the seeded RNG stream is consumed in the
-    same order whatever the chunk size. The one place the pass reads *across* runs is
-    a milestone or zero-base task on a non-working ``actual_start``, which is shown on
-    that day only when every run shows it there (:func:`_mc_forward_pass`,
-    :func:`_mc_zero_base_column`). A chunk cannot see the other chunks' runs, so a
-    project with such a task (``whole``) runs in one chunk, as before.
+    same order whatever the chunk size. The one place the result reads *across* runs
+    is a milestone or zero-base task on a non-working ``actual_start``, which is shown
+    on that day only when every run shows it there. The pass leaves that column
+    undecided and :func:`_mc_chunked_finishes` reads it once every chunk has run
+    (#5269), so such a project is chunked like any other.
 
     ``interruptible`` (a deadline is set) further caps a chunk at
     ``ceil(runs / _MC_DEADLINE_MIN_CHUNKS)`` rows, so the deadline is checked inside
-    the pass and not only around it. A ``whole`` project still runs in one chunk: its
-    pass cannot be split without changing its result.
+    the pass and not only around it.
     """
-    if whole:
-        return runs
     rows = max(1, min(runs, _MC_FORWARD_CHUNK_CELLS // max(1, n_tasks)))
     if interruptible:
         rows = min(rows, max(1, -(-runs // _MC_DEADLINE_MIN_CHUNKS)))
     return rows
-
-
-class _SampleCollector:
-    """Fills the ``return_samples`` matrices one forward-pass chunk at a time (#4166).
-
-    The forward pass works in each task's own working-day offsets; this maps them to
-    dates on the task's calendar before the chunk's matrices are rewritten onto the
-    shared reference ruler and dropped. It only reads them.
-    """
-
-    def __init__(
-        self,
-        runs: int,
-        topo_order: list[str],
-        columns_by_cal: list[tuple[Calendar, np.ndarray, list[int]]],
-        completed_dates: dict[str, tuple[date, date]],
-    ) -> None:
-        shape = (runs, len(topo_order))
-        self._task_ids = tuple(topo_order)
-        self.durations = np.empty(shape, dtype=np.float32)
-        self.early_finish = np.empty(shape, dtype=np.int32)
-        self._columns_by_cal = columns_by_cal
-        self._completed = {
-            col: completed_dates[tid][1].toordinal()
-            for col, tid in enumerate(topo_order)
-            if tid in completed_dates
-        }
-        # Filled by the forward pass for each chunk (see ``_mc_forward_pass``).
-        self.verbatim_shown: dict[int, tuple[np.ndarray, int]] = {}
-
-    def add(self, lo: int, block: np.ndarray, ef_mat: np.ndarray) -> None:
-        """Record runs ``[lo, lo + len(block))`` from their durations and EF offsets."""
-        hi = lo + block.shape[0]
-        self.durations[lo:hi] = block
-        out = self.early_finish[lo:hi]
-        for cal, wd_ord, cols in self._columns_by_cal:
-            # Column by column, so no second runs x tasks matrix is built.
-            for col in cols:
-                # Same reading as ``_offset_to_date``: the day the offset falls in.
-                idx = np.ceil(ef_mat[:, col] - _MC_DAY_EPS).astype(np.int64) - 1
-                if idx.max() > len(wd_ord) - 1:
-                    _raise_mc_index_overrun()
-                out[:, col] = wd_ord[np.maximum(idx, 0)]
-                before = idx < 0
-                if before.any():
-                    # Ends before the index opens (a milestone at the project start).
-                    first = date.fromordinal(int(wd_ord[0]))
-                    prev = _prev_working_day(_safe_offset(first, -timedelta(days=1)), cal)
-                    out[before, col] = prev.toordinal()
-        for col, ordinal in self._completed.items():
-            out[:, col] = ordinal
-        for col, (mask, ordinal) in self.verbatim_shown.items():
-            out[mask, col] = ordinal
-        self.verbatim_shown.clear()
-
-    def result(self) -> MonteCarloSamples:
-        """The filled matrices, in the public shape."""
-        return MonteCarloSamples(self._task_ids, self.durations, self.early_finish)
-
-
-def _sample_collector(
-    runs: int,
-    topo_order: list[str],
-    cal_key_of: dict[str, int],
-    cal_of: dict[str, Calendar],
-    wd_ord_by_cal: dict[int, np.ndarray],
-    completed_dates: dict[str, tuple[date, date]],
-) -> _SampleCollector:
-    """A :class:`_SampleCollector` with the columns grouped by task calendar."""
-    cols_of: dict[int, list[int]] = {}
-    for col, tid in enumerate(topo_order):
-        cols_of.setdefault(cal_key_of[tid], []).append(col)
-    groups = [
-        (cal_of[topo_order[cols[0]]], wd_ord_by_cal[key], cols) for key, cols in cols_of.items()
-    ]
-    return _SampleCollector(runs, topo_order, groups, completed_dates)
 
 
 def _check_return_samples(return_samples: object, runs: int, n_tasks: int) -> None:
@@ -271,43 +195,55 @@ def _check_return_samples(return_samples: object, runs: int, n_tasks: int) -> No
         )
 
 
-def _sharing_verbatim(
-    forward: Callable[
-        [int, int, np.ndarray, dict[int, tuple[np.ndarray, int]]],
-        tuple[np.ndarray, np.ndarray, date | None, dict[str, np.ndarray]],
-    ],
-    samples: _SampleCollector | None,
-    targets: _TargetCollector | None,
-) -> Callable[
-    [int, int, np.ndarray], tuple[np.ndarray, np.ndarray, date | None, dict[str, np.ndarray]]
-]:
-    """Hand each chunk's verbatim-day columns to both optional collectors (#4135).
+_ForwardChunk = tuple[np.ndarray, np.ndarray, dict[str, np.ndarray], dict[int, _VerbatimChunk]]
+"""``(es_mat, ef_mat, instant_runs, verbatim)`` of one row chunk of the forward pass."""
 
-    The forward pass records the columns it shows on a non-working ``actual_start``;
-    the working-day index cannot hold that date, so each reader has to apply it.
+
+def _forward_chunks(
+    forward_pass: Callable[..., tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]],
+    velocity: _VelocityCapacity | None,
+) -> Callable[[int, int, np.ndarray], _ForwardChunk]:
+    """``forward(lo, hi, block)``: the forward pass over runs ``[lo, hi)``, durations ``block``.
+
+    ``forward_pass`` is :func:`_mc_forward_pass` with its run-invariant arguments
+    bound. Each chunk gets its own ``verbatim`` record of the columns shown on a
+    non-working actual, returned beside the matrices (#5269).
     """
 
-    def chunk(
-        lo: int, hi: int, block: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray, date | None, dict[str, np.ndarray]]:
-        verbatim_shown: dict[int, tuple[np.ndarray, int]] = {}
-        out = forward(lo, hi, block, verbatim_shown)
-        if targets is not None:
-            targets.note_verbatim(verbatim_shown)
-        if samples is not None:
-            samples.verbatim_shown.update(verbatim_shown)
-        return out
+    def forward(lo: int, hi: int, block: np.ndarray) -> _ForwardChunk:
+        verbatim: dict[int, _VerbatimChunk] = {}
+        es_mat, ef_mat, instant_runs = forward_pass(
+            runs=hi - lo,
+            dur_matrix=block,
+            velocity=None if velocity is None else velocity.rows(lo, hi),
+            verbatim=verbatim,
+        )
+        return es_mat, ef_mat, instant_runs, verbatim
 
-    return chunk
+    return forward
+
+
+def _apply_verbatim_days(
+    decided: dict[int, int],
+    samples: _SampleCollector | None,
+    targets: _TargetCollector | None,
+) -> None:
+    """Hand the columns shown on their non-working actual day to both collectors (#5269).
+
+    The working-day index cannot hold that date, so each reader applies it, and only
+    once every chunk has run is it known which columns are shown there.
+    """
+    if samples is not None:
+        samples.apply_verbatim(decided)
+    if targets is not None:
+        targets.note_verbatim(decided)
 
 
 def _replayed_chunks(
     durations: _SampledDurations,
-    forward: Callable[
-        [int, int, np.ndarray], tuple[np.ndarray, np.ndarray, date | None, dict[str, np.ndarray]]
-    ],
+    forward: Callable[[int, int, np.ndarray], _ForwardChunk],
     collector: _SampleCollector | None = None,
-) -> Callable[[int, int], tuple[np.ndarray, np.ndarray, date | None, dict[str, np.ndarray]]]:
+) -> Callable[[int, int], _ForwardChunk]:
     """``forward(lo, hi, block)`` over runs ``[lo, hi)`` of ``durations``, one block at a time.
 
     The forward pass writes velocity tasks' realized durations into ``block``
@@ -315,14 +251,12 @@ def _replayed_chunks(
     when the block is a replayed copy rather than a view of the held matrix.
     """
 
-    def chunk(
-        lo: int, hi: int
-    ) -> tuple[np.ndarray, np.ndarray, date | None, dict[str, np.ndarray]]:
+    def chunk(lo: int, hi: int) -> _ForwardChunk:
         block = durations.rows(lo, hi)
         out = forward(lo, hi, block)
         durations.keep_written(lo, block)
         if collector is not None:
-            collector.add(lo, block, out[1])
+            collector.add(lo, block, out[1], out[3])
         return out
 
     return chunk
@@ -453,7 +387,11 @@ def _offset_to_date(
     # last working day of the task, matching CPM's inclusive EF. A fractional offset
     # is shown on the day it falls in, the ceiling, never the nearest day (#4697):
     # work ending 0.3 into a day has not finished by the day before.
-    idx = math.ceil(offset - _MC_DAY_EPS) - 1
+    return _day_to_date(math.ceil(offset - _MC_DAY_EPS) - 1, wd_index, completed_finish_floor)
+
+
+def _day_to_date(idx: int, wd_index: Sequence[date], completed_finish_floor: date | None) -> date:
+    """:func:`_offset_to_date` from the zero-based index of the day the offset falls in."""
     if idx > len(wd_index) - 1:
         _raise_mc_index_overrun()
     if idx < 0 and completed_finish_floor is not None:
@@ -465,6 +403,28 @@ def _offset_to_date(
     if completed_finish_floor is not None and completed_finish_floor > resolved:
         return completed_finish_floor
     return resolved
+
+
+def _mc_distribution(
+    offsets: np.ndarray, wd_index: Sequence[date], completed_finish_floor: date | None
+) -> list[date]:
+    """Every run's shown finish day, sorted: :func:`_offset_to_date` of each offset (#5021).
+
+    A finish distribution spans tens of distinct days however many runs there are,
+    so each run's offset is reduced to the day it falls in (:func:`_finish_day_key`,
+    the same ceiling :func:`_offset_to_date` takes), the distinct days are counted
+    with ``np.unique`` (which returns them sorted) and each is converted to a date
+    once. The list then repeats one ``date`` object per run of that day instead of
+    boxing a new one and sorting ``runs`` of them in Python, which cost about 1.5
+    microseconds and ~145 bytes a run and could not be interrupted by a deadline.
+    The mapping from offset to date is non-decreasing, so the result is exactly the
+    sorted per-run conversion.
+    """
+    days, counts = np.unique(_finish_day_key(offsets), return_counts=True)
+    out: list[date] = []
+    for day, count in zip(days.tolist(), counts.tolist(), strict=True):
+        out.extend([_day_to_date(int(day) - 1, wd_index, completed_finish_floor)] * count)
+    return out
 
 
 def _validate_deadline(deadline: object) -> float | None:
@@ -487,10 +447,10 @@ def _check_deadline(deadline: float | None) -> None:
 
     The simulation is vectorized, so it cannot stop mid-array: it checks at phase
     boundaries (before and after sampling, before each forward-pass chunk, before the
-    tornado). With a deadline the pass runs in about ``_MC_DEADLINE_MIN_CHUNKS``
-    chunks of ``ceil(runs / 8)`` runs each (fewer for small run counts), except for a
-    project whose pass must run whole (a milestone or zero-base task on a non-working
-    ``actual_start``), which is one chunk.
+    distribution build and before the tornado). With a deadline the pass runs in
+    about ``_MC_DEADLINE_MIN_CHUNKS`` chunks of ``ceil(runs / 8)`` runs each (fewer
+    for small run counts), a project with a milestone or zero-base task on a
+    non-working ``actual_start`` included (#5269).
     A deadline is therefore a bound to within one phase or chunk, not to the
     millisecond. A call already past its deadline raises before it samples anything.
     """
@@ -502,9 +462,7 @@ def _check_deadline(deadline: float | None) -> None:
 
 
 def _mc_chunked_finishes(
-    forward_chunk: Callable[
-        [int, int], tuple[np.ndarray, np.ndarray, date | None, dict[str, np.ndarray]]
-    ],
+    forward_chunk: Callable[[int, int], _ForwardChunk],
     runs: int,
     chunk_rows: int,
     task_idx: dict[str, int],
@@ -512,7 +470,7 @@ def _mc_chunked_finishes(
     reference: tuple[np.ndarray | None, list[tuple[int, np.ndarray]], dict[int, np.ndarray]],
     deadline: float | None = None,
     on_chunk: Callable[[int, int, np.ndarray, np.ndarray], None] | None = None,
-) -> tuple[np.ndarray, np.ndarray, date | None]:
+) -> tuple[np.ndarray, np.ndarray, date | None, dict[int, int]]:
     """Each run's shown finish offset and working-time finish, one row chunk at a time (#3824).
 
     ``forward_chunk(lo, hi)`` is the forward pass over runs ``[lo, hi)``. Only each
@@ -524,27 +482,46 @@ def _mc_chunked_finishes(
     ``None`` ruler for a single-calendar project. ``deadline`` is checked before
     each chunk (#4496), so an overrun stops at the next chunk boundary.
 
+    A milestone or zero-base column on a non-working ``actual_start`` is shown on
+    that day only when every run shows it there (:data:`_VerbatimChunk`), which no
+    chunk can see alone (#5269). Its contribution to the per-run maximum is deferred
+    instead: each chunk keeps, per run, the maximum over every *other* column and
+    both readings of each such column -- the next working day (the EF the pass
+    wrote) and the working day before the actual (its working-time finish, the same
+    value). Once the last chunk has run, each column's flags are combined, one
+    reading is chosen and the maximum is completed. ``max`` is exact, so the result
+    is the one a single chunk gives, byte for byte. Subtracting a day from the
+    finished maximum would not be: lowering one column can change which column
+    holds a run's maximum. The extra memory is ``runs x (2k + 1)`` float64 for ``k``
+    such columns, and none for a project without them.
+
     ``on_chunk(lo, hi, ef_ref, wt_ref)`` (#4135), when given, sees each chunk's
     shown-day and working-time matrices on the reference ruler before the chunk is
-    dropped.
+    dropped, with such a column still at its next-working-day reading; the caller
+    corrects it from the returned decision.
 
-    Returns ``(shown_offsets, completion_offsets, milestone_finish_floor)``.
+    Returns ``(shown_offsets, completion_offsets, milestone_finish_floor, decided)``,
+    ``decided`` mapping each column shown on its non-working actual to that day's
+    ordinal.
     """
     milestone_cols, closed_positions = instants
     ref_ord, cal_col_groups, wd_ord_by_cal = reference
     shown_offsets = np.empty(runs, dtype=np.float64)  # the day each run is shown on
     completion_offsets = np.empty(runs, dtype=np.float64)  # its working-time position
-    milestone_finish_floor: date | None = None
+    # Deferred columns (#5269): the columns, their two readings, the rest's maximum.
+    cand: np.ndarray | None = None
+    cand_next = cand_before = rest = np.empty(0)
+    all_shown: dict[int, bool] = {}  # every instant run so far is shown on the actual
+    any_instant: dict[int, bool] = {}  # some run so far is an instant
+    ordinal_of: dict[int, int] = {}
     for lo in range(0, runs, chunk_rows):
         _check_deadline(deadline)
         hi = min(runs, lo + chunk_rows)
-        es_mat, ef_mat, chunk_floor, instant_runs = forward_chunk(lo, hi)
-        if chunk_floor is not None:
-            milestone_finish_floor = (
-                chunk_floor
-                if milestone_finish_floor is None
-                else max(milestone_finish_floor, chunk_floor)
-            )
+        es_mat, ef_mat, instant_runs, verbatim = forward_chunk(lo, hi)
+        for col, (_mask, ordinal, chunk_ok, chunk_any) in verbatim.items():
+            all_shown[col] = all_shown.get(col, True) and chunk_ok
+            any_instant[col] = any_instant.get(col, False) or chunk_any
+            ordinal_of[col] = ordinal
         # Working-time finish of each column (#4204): a live milestone's is its ES, a
         # closed start-of-day one's its instant, a zero-base column's its instant in
         # the runs that placed it (#4698); work's is its EF.
@@ -568,12 +545,36 @@ def _mc_chunked_finishes(
                     wd_ord_by_cal[cal_key],
                     ref_ord,
                 )
-        shown_offsets[lo:hi] = ef_mat.max(axis=1)
         completion_offsets[lo:hi] = wt_mat.max(axis=1)
+        if verbatim:
+            # Every chunk reports the same columns: they are the project's milestone
+            # and zero-base tasks on a non-working actual, whatever the runs drew.
+            if cand is None:
+                cand = np.asarray(sorted(verbatim), dtype=np.intp)
+                cand_next = np.empty((runs, len(cand)), dtype=np.float64)
+                cand_before = np.empty((runs, len(cand)), dtype=np.float64)
+                rest = np.empty(runs, dtype=np.float64)
+            # The working day before the actual is the column's working-time finish:
+            # its ES as a milestone, its instant (or its work's EF) as a zero-base task.
+            cand_next[lo:hi] = ef_mat[:, cand]
+            cand_before[lo:hi] = wt_mat[:, cand]
+            ef_mat[:, cand] = -np.inf
+            rest[lo:hi] = ef_mat.max(axis=1)
+            ef_mat[:, cand] = cand_next[lo:hi]
+        else:
+            shown_offsets[lo:hi] = ef_mat.max(axis=1)
         if on_chunk is not None:
             on_chunk(lo, hi, ef_mat, wt_mat)
         del es_mat, ef_mat, wt_mat
-    return shown_offsets, completion_offsets, milestone_finish_floor
+    decided = {col: ordinal_of[col] for col, ok in all_shown.items() if ok and any_instant[col]}
+    if cand is not None:
+        on_actual = np.asarray([int(col) in decided for col in cand.tolist()], dtype=bool)
+        chosen = np.where(on_actual, cand_before, cand_next)
+        np.maximum(rest, chosen.max(axis=1), out=shown_offsets)
+    milestone_finish_floor = (
+        max(date.fromordinal(ordinal) for ordinal in decided.values()) if decided else None
+    )
+    return shown_offsets, completion_offsets, milestone_finish_floor, decided
 
 
 def _mc_percentiles(
@@ -926,8 +927,9 @@ def monte_carlo(
         deadline:  A :func:`time.monotonic` timestamp after which the run stops
                    with :class:`SimulationTimeExceeded`, or ``None`` (the default)
                    for no time limit. Checked at phase boundaries — before and after
-                   sampling, before each forward-pass chunk and before the sensitivity
-                   tornado — so a run can overshoot it by up to one phase. An
+                   sampling, before each forward-pass chunk, before the distribution
+                   is built and before the sensitivity tornado — so a run can
+                   overshoot it by up to one phase. An
                    embedder on a request path passes ``time.monotonic() + budget``.
                    It does not change any computed value: a run that finishes in
                    time returns exactly what it would have without one.
@@ -1320,12 +1322,8 @@ def monte_carlo(
     # Only each run's finish survives a chunk: the ES/EF matrices are dropped once
     # the chunk's per-run maxima are taken, so peak memory is O(chunk x tasks) on top
     # of the sampled durations rather than O(runs x tasks) six times over.
-    whole = any(tid in verbatim_actuals for tid in milestone_ids | zero_base_ids)
-    durations.hold_whole_if(whole)
-    chunk_rows = _mc_forward_chunk_rows(
-        runs, n_tasks, whole=whole, interruptible=deadline is not None
-    )
-    if velocity is not None and not whole:
+    chunk_rows = _mc_forward_chunk_rows(runs, n_tasks, interruptible=deadline is not None)
+    if velocity is not None:
         # The chunk also holds its runs' capacity and claims, two (rows, sprints)
         # float matrices; keep them near the sampler's old 1M-cell budget (#4694),
         # in whole draw blocks so no block is drawn twice.
@@ -1340,31 +1338,27 @@ def monte_carlo(
     )
     target_collector = None if target_ids is None else _TargetCollector(target_ids, task_idx, runs)
 
-    shown_offsets, completion_offsets, milestone_finish_floor = _mc_chunked_finishes(
+    shown_offsets, completion_offsets, milestone_finish_floor, verbatim_days = _mc_chunked_finishes(
         _replayed_chunks(
             durations,
-            _sharing_verbatim(
-                lambda lo, hi, block, verbatim_shown: _mc_forward_pass(
-                    topo_order,
-                    hi - lo,
-                    g,
-                    task_idx,
-                    edge_lag_delta,
-                    block,
-                    es_floor,
-                    completed_offsets,
-                    completed_edge,
-                    elapsed_days,
-                    milestone_ids,
-                    mc_index,
-                    verbatim_actuals,
-                    milestone_floors,
-                    zero_base_ids,
-                    None if velocity is None else velocity.rows(lo, hi),
-                    verbatim_shown,
+            _forward_chunks(
+                functools.partial(
+                    _mc_forward_pass,
+                    topo_order=topo_order,
+                    g=g,
+                    task_idx=task_idx,
+                    edge_lag_delta=edge_lag_delta,
+                    es_floor=es_floor,
+                    completed_offsets=completed_offsets,
+                    completed_edge=completed_edge,
+                    elapsed_days=elapsed_days,
+                    milestone_ids=milestone_ids,
+                    index=mc_index,
+                    verbatim_actuals=verbatim_actuals,
+                    milestone_floors=milestone_floors,
+                    zero_base_ids=zero_base_ids,
                 ),
-                collector,
-                target_collector,
+                velocity,
             ),
             collector,
         ),
@@ -1376,6 +1370,7 @@ def monte_carlo(
         deadline,
         None if target_collector is None else target_collector.add,
     )
+    _apply_verbatim_days(verbatim_days, collector, target_collector)
     # The floor wins over the index only when it is later; it is a start-of-day
     # reading exactly when every source reaching it is a milestone shown at the start
     # of its day: a live one on its non-working actual day, or a closed one (#4601).
@@ -1396,10 +1391,10 @@ def monte_carlo(
             else max(completed_finish_floor, milestone_finish_floor)
         )
 
-    # Convert offsets back to dates via the working-day index (reused from above).
-    all_dates = sorted(
-        _offset_to_date(o, wd_index, completed_finish_floor) for o in shown_offsets.tolist()
-    )
+    # Convert offsets back to dates via the working-day index (reused from above). The
+    # pass checks the deadline before each chunk, not after the last one (#5021).
+    _check_deadline(deadline)
+    all_dates = _mc_distribution(shown_offsets, wd_index, completed_finish_floor)
     percentiles = _mc_percentiles(
         completion_offsets,
         shown_offsets,
@@ -1434,7 +1429,7 @@ def monte_carlo(
             lambda position, shown, floor: _mc_percentiles(
                 position, shown, wd_index, floor, floor is not None
             ),
-            lambda offset, floor: _offset_to_date(offset, wd_index, floor),
+            lambda offsets, floor: _mc_distribution(offsets, wd_index, floor),
             {
                 tid: (ef_date, tid in completed_start_ids)
                 for tid, (_es_date, ef_date) in completed_dates.items()

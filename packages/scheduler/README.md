@@ -629,7 +629,7 @@ each is individually catchable:
 |-----------|-------------|
 | `CyclicDependencyError` | The dependency graph contains a cycle. `.cycle` lists the task IDs forming it. From 0.5, it will be the full canonical path (deterministic, starts at its smallest ID, repeats it at the end), and the message will `repr()`-escape IDs and truncate after 10 with `… (+M more)`. |
 | `SimulationCapExceeded` | `monte_carlo(runs=…)` exceeds `max_runs`, or the project has more tasks than `max_tasks`. |
-| `SimulationTimeExceeded` | From 0.5: `monte_carlo(deadline=…)` passed its `time.monotonic()` deadline before the run finished. A subclass of `SimulationCapExceeded`, so a handler for the size caps catches it too. The deadline is checked at phase boundaries (sampling, each forward-pass chunk, the sensitivity tornado), so a run can overshoot it by up to one phase. |
+| `SimulationTimeExceeded` | From 0.5: `monte_carlo(deadline=…)` passed its `time.monotonic()` deadline before the run finished. A subclass of `SimulationCapExceeded`, so a handler for the size caps catches it too. The deadline is checked at phase boundaries (sampling, each forward-pass chunk, the distribution build, the sensitivity tornado), so a run can overshoot it by up to one phase. |
 | `InvalidScheduleInput` | The input is structurally valid but out of range, or the wrong type (see below), including `monte_carlo`'s own `sensitivity_cap`, `max_runs`, `max_tasks`, `max_lag_delta_cells` and (from 0.5) `max_index_cells`. From 0.5, messages that echo a value will cap it at 200 characters. |
 | `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project. From 0.5, it is also raised when (with a supplied `result`) a dependency of that task names a task the `result` lacks. |
 
@@ -650,7 +650,11 @@ or out-of-range value (`None`, a string, a `datetime`, a bare int where a list o
 `timedelta` is expected, an unhashable value, …) makes `schedule()` and
 `monte_carlo()` raise `InvalidScheduleInput`, not a bare Python exception.
 (`derive_value()` applies the same check when it schedules the project itself,
-i.e. when called without `result=`.)
+i.e. when called without `result=`. From 0.5 it will also apply it when called
+with a `result=` that `schedule()` did not return for that very project object,
+whether or not the project has a milestone. That check trusts the object
+`schedule()` returned, not its contents: a project changed after `schedule()` skips
+it, so re-run `schedule()` (or pass no `result`) after any change.)
 
 So any project `schedule()` accepts round-trips: `Project.from_json(p.to_json())`
 loads it back unchanged and schedules it identically. `to_dict()` and `to_json()`
@@ -740,7 +744,7 @@ application can check or re-enforce them without hand-copying a number:
 | `MC_SENSITIVITY_CAP` | `20` | Tasks returned by the sensitivity ("tornado") ranking |
 | `MC_TARGET_CAP` | `50` | From 0.5: most `targets` one `monte_carlo()` call reports per-task percentiles for; more raises `InvalidScheduleInput` |
 | `_MAX_RUNS_ABSOLUTE` | `100000000` | Hard ceiling on `monte_carlo(runs=…)`, enforced regardless of `max_runs`; over it `monte_carlo()` raises `InvalidScheduleInput`. A caller-supplied `max_runs` below `runs` is checked as well and raises `SimulationCapExceeded` instead. Not exported from the package: it is a private engine constant, listed so the number is documented |
-| `_MAX_SAMPLE_CELLS` | `250000000` | From 0.5, a hard ceiling on `runs x tasks`. It was sized for a sampled-duration matrix held in full (8 bytes a cell, about 2 GB at the ceiling); from 0.5 that matrix will be replayed a row block at a time above 32M cells, so the ceiling bounds the work rather than one allocation. Over it `monte_carlo()` will raise `SimulationCapExceeded` whatever `max_runs` says, instead of a bare `MemoryError`: 100,000 runs fit a 2,500-task project, 10,000 runs a 25,000-task one. Not exported from the package |
+| `_MAX_SAMPLE_CELLS` | `250000000` | From 0.5, a hard ceiling on `runs x tasks`. It was sized for a sampled-duration matrix held in full (8 bytes a cell, about 2 GB at the ceiling); from 0.5 that matrix will be replayed a row block at a time above 32M cells, so the ceiling bounds the work rather than one allocation. It does not count per-run memory, which dominates with few tasks: about 80 bytes a run for the per-run finish arrays and the result's `distribution` list (from 0.5, measured at 1 task: about 123 MB peak RSS at 1,000,000 runs and 430 MB at 5,000,000; before 0.5 the distribution cost about 145 bytes a run on its own, [#5021](https://gitlab.com/trueppm/trueppm/-/issues/5021)), so the ceiling's 100,000,000 runs of one task would need about 8 GB (extrapolated, not run). Pass `max_runs` to bound it. Over it `monte_carlo()` will raise `SimulationCapExceeded` whatever `max_runs` says, instead of a bare `MemoryError`: 100,000 runs fit a 2,500-task project, 10,000 runs a 25,000-task one. Not exported from the package |
 
 ```python
 from trueppm_scheduler import MAX_DEPENDENCIES, MAX_DURATION_DAYS, MAX_LAG_DAYS
@@ -1035,13 +1039,16 @@ release it is scheduled for:
   will apply to it. In 0.4 the span guard sums every task's duration. Scale benchmarks above
   5,000 tasks are tracked with the task-envelope work
   ([#3825](https://gitlab.com/trueppm/trueppm/-/issues/3825)); from 0.5, Monte Carlo
-  will run its forward pass over chunks of runs, and above 32M cells (runs × tasks)
+  will run its forward pass over chunks of runs, a project with a milestone or
+  zero-duration task recorded as started on a non-working day included, and above 32M cells (runs × tasks)
   will replay the float64 sampled-duration matrix a row block at a time instead of
   holding it, with seeded results byte-identical. Measured at 50,000 tasks × 1,000
   runs: about 475 MB peak RSS (about 785 MB with the matrix held, 2.1 GB unchunked),
   at the price of a slower run, about 6 s to about 9 s, because each sampled column is
   drawn three times. A milestone's or zero-duration task's per-run instant will be
-  held for those columns only, not for every task. The floor that remains is one
+  held for those columns only, not for every task, and for a non-working actual
+  start those columns hold `runs x (2k + 1)` float64 for `k` such tasks, so their
+  memory grows with runs, not with the chunk size. The floor that remains is one
   forward chunk (8M cells, about 130 MB of start and finish offsets) plus the
   project's own graph; the under-250 MB target and `MC_TASK_CAP` are tracked in
   [#4953](https://gitlab.com/trueppm/trueppm/-/issues/4953). From 0.5 the sprint

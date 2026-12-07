@@ -89,16 +89,23 @@ change between releases. Pin an exact version (e.g.
   `time.monotonic()` timestamp; past it the simulation raises
   `SimulationTimeExceeded`, a `SimulationCapExceeded` subclass exported from
   `trueppm_scheduler`, so existing cap handlers keep catching it. It is checked at
-  phase boundaries (before and after sampling, before each forward-pass chunk, and
-  before the sensitivity tornado), and with a deadline the forward pass runs in
+  phase boundaries (before and after sampling, before each forward-pass chunk, before the
+  distribution build, and before the sensitivity tornado), and with a deadline the forward pass runs in
   about eight chunks (`ceil(runs / 8)` runs each) so an overrun stops inside it. The
   split costs about 2x on the pass for large projects, and the result is unchanged. A project with a milestone or
-  zero-base task on a non-working `actual_start` still runs its pass as one chunk.
+  zero-base task on a non-working `actual_start` is chunked and checked the same way
+  ([#5269](https://gitlab.com/trueppm/trueppm/-/issues/5269)).
   The default `None` sets no limit, and a run that finishes in time returns exactly
   what it would have without one.
 
 ### Changed
 
+- **`monte_carlo()` builds `distribution` from the distinct finish days
+  ([#5275](https://gitlab.com/trueppm/trueppm/-/issues/5275)).** One date
+  conversion per distinct day instead of one per run, and no Python sort. At
+  1,000,000 runs of a one-task project the call drops from about 0.47 s to 0.05 s.
+  The list is unchanged: one date per run, sorted, for the result and for each
+  target.
 - **A start-to-start or start-to-finish link out of a task with
   `percent_complete` and no `actual_start` measures from where its remaining work
   resumes (`early_start`), not from the span start its elapsed days imply.** A
@@ -197,6 +204,27 @@ change between releases. Pin an exact version (e.g.
 
 ### Fixed
 
+- **`monte_carlo()` keeps its forward pass chunked when a milestone or zero-duration
+  task is recorded as started on a non-working day
+  ([#5269](https://gitlab.com/trueppm/trueppm/-/issues/5269)).** Such a project ran
+  the pass as one block, which switched off the `deadline` check inside the pass,
+  the sampled-duration replay above 32M cells and the velocity capacity chunk cap.
+  The deferred per-run columns cost `runs x (2k + 1)` float64 for `k` such tasks,
+  so their memory grows with runs, not with the chunk size. Seeded results are
+  unchanged.
+- **`monte_carlo()` checks its `deadline` before the distribution build
+  ([#5021](https://gitlab.com/trueppm/trueppm/-/issues/5021)).** A one-task,
+  2,000,000-run call with a 0.3 s deadline used to overshoot it about 3x. With the
+  build from distinct days (#5275) it finishes in about 0.1 s. Peak memory at
+  1,000,000 runs drops from about 179 MB to 123 MB. Seeded results are unchanged.
+- **`derive_value(project, ..., result=...)` validates `project` as `schedule()`
+  does ([#4837](https://gitlab.com/trueppm/trueppm/-/issues/4837)).** This applies
+  whenever `result` is not the one `schedule()` returned for that very project
+  object. A NaN `percent_complete` on a project with no zero-duration task, a
+  non-list `tasks` or a non-timedelta `duration` used to return a value or leak a
+  bare `TypeError`; each now raises `InvalidScheduleInput`. The trust is in the
+  object `schedule()` returned, not its contents: a project changed after
+  `schedule()` must be scheduled again before its result is passed in.
 - **A Monte Carlo milestone reads its pre-start non-working actual start verbatim
   under an SF link ([#5261](https://gitlab.com/trueppm/trueppm/-/issues/5261)).**
   A live milestone that is the successor of an SF link takes no project-start floor,

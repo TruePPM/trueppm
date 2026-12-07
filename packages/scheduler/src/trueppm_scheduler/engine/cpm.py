@@ -41,6 +41,7 @@ from trueppm_scheduler.engine.replay import (
 )
 from trueppm_scheduler.engine.results import (
     _MILESTONE_REPLAY_ATTR,
+    _SCHEDULED_PROJECT_ATTR,
     ScheduleResult,
 )
 from trueppm_scheduler.engine.validate import (
@@ -244,6 +245,9 @@ def schedule(project: Project) -> ScheduleResult:
         critical_path=critical_path,
         driving_edges=driving_edges,
     )
+    # derive_value(project, ..., result) trusts a result schedule() made from that
+    # very project object as already validated (#4837).
+    setattr(result, _SCHEDULED_PROJECT_ATTR, weakref.ref(project))
     if free_instants is not None:
         # Keep the pass state derive_value would otherwise replay (#4524). Nothing
         # after the backward pass writes to these maps, so they are exactly what

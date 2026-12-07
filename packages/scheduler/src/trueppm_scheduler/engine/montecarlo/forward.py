@@ -478,6 +478,20 @@ placed at (:func:`_mc_milestone_bounds`).
 """
 
 
+_VerbatimChunk = tuple[np.ndarray, int, bool, bool]
+"""``(mask, actual_ordinal, chunk_ok, chunk_any)`` of an instant column on a non-working actual.
+
+A milestone or zero-base task on a non-working ``actual_start`` is shown on that day
+only when EVERY run shows it there (#4175), a decision across runs that one row chunk
+cannot take (#5269). So the forward pass leaves it undecided: it fills the column with
+the reading for "not every run" and reports, per chunk, the runs that would be shown
+on the actual (``mask``), whether every run of the chunk that is an instant is shown
+there (``chunk_ok``) and whether the chunk holds any instant run (``chunk_any``). The
+caller ANDs ``chunk_ok`` and ORs ``chunk_any`` across chunks and reads the column
+once (:func:`~trueppm_scheduler.engine.montecarlo.run._mc_chunked_finishes`).
+"""
+
+
 _VerbatimActual = tuple[int, float, float]
 """``(actual_ordinal, snapped_offset, other_floor)`` of a live non-working actual start.
 
@@ -755,8 +769,8 @@ def _mc_forward_pass(
     milestone_floors: dict[str, _MilestoneFloors] | None = None,
     zero_base_ids: frozenset[str] = frozenset(),
     velocity: _VelocityCapacity | None = None,
-    verbatim_shown: dict[int, tuple[np.ndarray, int]] | None = None,  # return_samples
-) -> tuple[np.ndarray, np.ndarray, date | None, dict[str, _InstantRuns]]:
+    verbatim: dict[int, _VerbatimChunk] | None = None,
+) -> tuple[np.ndarray, np.ndarray, dict[str, _InstantRuns]]:
     """Vectorised forward pass — early-start/early-finish working-day offset matrices.
 
     ES and EF are floating-point working-day offsets (0 = project start); EF = ES +
@@ -791,11 +805,16 @@ def _mc_forward_pass(
     task's non-working ``actual_start`` so a milestone floored at it sits on that
     instant, as ``schedule()`` puts it (an SS/SF successor of started work reads the
     actual from a constant edge instead, #4523). A milestone shown on
-    its non-working actual day contributes that date as the returned finish floor
-    when it is shown there in *every* run — the offset index cannot hold the day,
-    so its column carries the working day before it and the caller floors the
-    percentiles at the date, as it does for completed work. Where only some runs
-    show it there, the column keeps the next working day (later, never earlier).
+    its non-working actual day floors the finish at that date when it is shown
+    there in *every* run — the offset index cannot hold the day, so its column then
+    carries the working day before it and the caller floors the percentiles at the
+    date, as it does for completed work. Where only some runs show it there, the
+    column keeps the next working day (later, never earlier). "Every run" spans
+    every chunk, so this pass does not decide it: it writes the next-working-day
+    reading and reports the chunk's part of the decision in ``verbatim``
+    (:data:`_VerbatimChunk`, #5269). No successor reads such a column's EF (a link
+    out of an instant measures from the instant), so the deferred reading moves
+    nothing else in the pass.
 
     ``zero_base_ids`` (#4698) are live zero-duration tasks with a positive estimate.
     Each of their runs is one or the other, because a draw that rounds away leaves
@@ -809,7 +828,7 @@ def _mc_forward_pass(
     sensitivity tornado ranks what the run actually did. See
     :mod:`~trueppm_scheduler.engine.montecarlo.capacity`.
 
-    Returns ``(es_mat, ef_mat, finish_floor, instant_runs)``.
+    Returns ``(es_mat, ef_mat, instant_runs)``.
     """
     n_tasks = len(topo_order)
     used = None if velocity is None else np.zeros_like(velocity.draws)
@@ -822,7 +841,7 @@ def _mc_forward_pass(
     )
     verbatim_actuals = verbatim_actuals or {}
     milestone_floors = milestone_floors or {}
-    finish_floor: date | None = None
+    verbatim = {} if verbatim is None else verbatim
     instant_runs: dict[str, _InstantRuns] = {}
 
     for col, tid in enumerate(topo_order):
@@ -861,15 +880,13 @@ def _mc_forward_pass(
             # reading, the last one before it otherwise.
             ef_mat[:, col] = position + start_display
             actual = verbatim_actuals.get(tid)
-            if actual is not None and bool(np.all(instant == actual[0]) and start_display.all()):
+            if actual is not None:
                 # _place_milestone shows a milestone its actual-start floor holds on
-                # that very (non-working) day. The column carries the working day
-                # before it and the date itself floors the finish (#4175).
-                ef_mat[:, col] = position
-                if verbatim_shown is not None:
-                    verbatim_shown[col] = (start_display, actual[0])  # all True here
-                floor_day = date.fromordinal(actual[0])
-                finish_floor = floor_day if finish_floor is None else max(finish_floor, floor_day)
+                # that very (non-working) day. When every run is, the column carries
+                # the working day before it (its ES) and the date itself floors the
+                # finish (#4175); the caller decides that across chunks (#5269).
+                ok = bool(np.all(instant == actual[0]) and start_display.all())
+                verbatim[col] = (start_display, actual[0], ok, True)
             continue
 
         actual = verbatim_actuals.get(tid)
@@ -926,7 +943,7 @@ def _mc_forward_pass(
                 )
             )
             instants.store(col, link, link_display, link_def)
-            es, ef, instant_runs[tid], actual_day = _mc_zero_base_column(
+            es, ef, is_instant, ok = _mc_zero_base_column(
                 es,
                 eff_dur,
                 instant,
@@ -934,15 +951,14 @@ def _mc_forward_pass(
                 index.next_wd_offset(col, instant).astype(np.float64) - shown_def,
                 actual,
             )
-            if actual_day is not None:
-                if verbatim_shown is not None:
-                    verbatim_shown[col] = (instant_runs[tid], actual_day.toordinal())
-                finish_floor = actual_day if finish_floor is None else max(finish_floor, actual_day)
+            instant_runs[tid] = is_instant
+            if actual is not None:
+                verbatim[col] = (is_instant, actual[0], ok, bool(is_instant.any()))
 
         es_mat[:, col] = es
         ef_mat[:, col] = ef
 
-    return es_mat, ef_mat, finish_floor, instant_runs
+    return es_mat, ef_mat, instant_runs
 
 
 def _mc_zero_base_column(
@@ -952,7 +968,7 @@ def _mc_zero_base_column(
     start_display: np.ndarray,
     position: np.ndarray,
     actual: _VerbatimActual | None,
-) -> tuple[np.ndarray, np.ndarray, _InstantRuns, date | None]:
+) -> tuple[np.ndarray, np.ndarray, _InstantRuns, bool]:
     """ES/EF of a zero-duration task with a positive estimate, run by run (#4698).
 
     The working-day offsets cannot say which midnight a start sits on, so a zero
@@ -977,28 +993,24 @@ def _mc_zero_base_column(
     ``position`` is the instant's offset. ``actual`` is the task's non-working
     recorded start, if any: it floors the finish, as for a milestone, when every
     instant run is shown on that day (:func:`_mc_forward_pass`). The other runs are
-    floored at the same recorded start, so none finishes before that date.
+    floored at the same recorded start, so none finishes before that date. Whether
+    every instant run is shown there spans every chunk (#5269), so the EF returned
+    is always the next-working-day reading; ``ok`` says whether every instant run
+    of these rows is shown on the actual, and the caller combines it across chunks.
 
-    Returns ``(es, ef, is_instant, actual_day)``.
+    Returns ``(es, ef, is_instant, ok)``.
     """
     ef = es + eff_dur
     # Rounds away whole (#4698, #4697): see _ZERO_BASE_ROUND_AWAY.
     is_instant = eff_dur < _ZERO_BASE_ROUND_AWAY
     instant_es = position
     instant_ef = instant_es + start_display
-    actual_day: date | None = None
-    if (
-        actual is not None
-        and is_instant.any()
-        and bool(np.all(~is_instant | ((instant == actual[0]) & start_display)))
-    ):
-        instant_ef = instant_es
-        actual_day = date.fromordinal(actual[0])
+    ok = actual is not None and bool(np.all(~is_instant | ((instant == actual[0]) & start_display)))
     return (
         np.where(is_instant, instant_es, es),
         np.where(is_instant, instant_ef, ef),
         is_instant,
-        actual_day,
+        ok,
     )
 
 

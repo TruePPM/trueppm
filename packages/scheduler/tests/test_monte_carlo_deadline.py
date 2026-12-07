@@ -173,3 +173,46 @@ def test_an_overrun_in_the_last_chunk_stops_before_the_tornado(
     with pytest.raises(SimulationTimeExceeded):
         monte_carlo(_project(), runs=80, seed=1, deadline=50.0)
     assert chunks[0] == n_chunks  # every chunk ran; the pre-tornado check refused
+
+
+def test_a_non_working_actual_milestone_is_checked_inside_the_pass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A milestone on a Saturday ``actual_start`` no longer runs the pass whole (#5269).
+
+    Such a milestone is shown on the Saturday only if every run shows it there, and
+    the pass used to run in one chunk to see every run, so a deadline was first
+    consulted after the costliest phase had finished. The clock passes the deadline
+    in the first chunk; the check before the second refuses.
+    """
+    project = _project()
+    project.tasks.append(
+        Task(id="m", name="m", duration=timedelta(0), actual_start=date(2026, 3, 7))
+    )
+    project.dependencies = [Dependency(predecessor_id="t0", successor_id="m")]
+    real_forward = mc_run._mc_forward_pass
+    real_percentiles = mc_run._mc_percentiles
+    clock = [0.0]
+    chunks = [0]
+    monkeypatch.setattr(mc_run.time, "monotonic", lambda: clock[0])
+
+    def _forward(*args: object, **kwargs: object) -> object:
+        chunks[0] += 1
+        clock[0] = 100.0  # this chunk overran
+        return real_forward(*args, **kwargs)  # type: ignore[arg-type]
+
+    def _no_percentiles(*_a: object, **_k: object) -> None:
+        raise AssertionError("finished the forward pass past the deadline")
+
+    monkeypatch.setattr(mc_run, "_mc_forward_pass", _forward)
+    monkeypatch.setattr(mc_run, "_mc_percentiles", _no_percentiles)
+    with pytest.raises(SimulationTimeExceeded):
+        monte_carlo(project, runs=800, seed=1, deadline=50.0)
+    assert chunks[0] == 1  # refused between forward-pass chunks, not after the pass
+
+    # With time to spare the same call runs in the deadline's chunk count.
+    clock[0], chunks[0] = 0.0, 0
+    monkeypatch.setattr(mc_run.time, "monotonic", lambda: 0.0)
+    monkeypatch.setattr(mc_run, "_mc_percentiles", real_percentiles)
+    monte_carlo(project, runs=800, seed=1, deadline=50.0)
+    assert chunks[0] == mc_run._MC_DEADLINE_MIN_CHUNKS

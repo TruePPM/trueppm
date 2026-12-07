@@ -78,6 +78,8 @@ from trueppm_scheduler.engine import (
 )
 from trueppm_scheduler.engine.calendar_math import _elapsed_working_days
 from trueppm_scheduler.engine.forward import _data_date_floor
+from trueppm_scheduler.engine.results import _scheduled_from
+from trueppm_scheduler.engine.validate import _validate_project
 from trueppm_scheduler.models import (
     Calendar,
     Dependency,
@@ -1595,6 +1597,25 @@ def _milestone_context(
     )
 
 
+def _resolve_result(project: Project, result: object) -> ScheduleResult:
+    """``result``, or :func:`schedule` of ``project`` when it is ``None``.
+
+    A supplied result skips the schedule() that validates ``project``, so refuse here
+    what schedule() refuses, before anything reads the project (#4837). A result
+    schedule() made from this very object was validated already, which keeps a loop
+    explaining every task of one schedule O(degree) per call.
+    """
+    if result is None:
+        return schedule(project)
+    if not isinstance(result, ScheduleResult):
+        raise InvalidScheduleInput(
+            f"result must be a ScheduleResult or None (got {type(result).__name__})."
+        )
+    if not _scheduled_from(result, project):
+        _validate_project(project)
+    return result
+
+
 def derive_value(
     project: Project,
     task_id: str,
@@ -1631,10 +1652,18 @@ def derive_value(
         InvalidScheduleInput: If ``project`` is not a :class:`Project`, or
             ``quantity`` is not a known quantity (the message lists the allowed
             values), or ``result`` is neither a :class:`ScheduleResult` nor ``None``.
-            Also raised when a supplied ``result`` reaches the milestone replay over a
-            ``project`` that :func:`schedule` would reject (for example a non-finite
-            ``percent_complete``): the replay validates ``project`` as :func:`schedule`
-            does.
+            Also raised, from 0.5, when ``result`` is supplied and ``project`` is one
+            :func:`schedule` would reject (for example a non-finite
+            ``percent_complete``, a non-list ``tasks`` or a non-timedelta
+            ``duration``): unless ``result`` is what :func:`schedule` returned for
+            this very ``project`` object, ``project`` is validated as
+            :func:`schedule` validates it, whether or not the project has a
+            zero-duration task. The shortcut trusts the *object* :func:`schedule`
+            returned, not its contents: changing ``project`` after
+            :func:`schedule` (a non-finite ``percent_complete``, a replaced
+            ``tasks`` tuple, ``p.tasks[1].duration = 2``) voids it and can raise a
+            bare ``AttributeError`` or return a stale value. Re-run :func:`schedule`
+            (or pass no ``result``) after any change.
         SchedulerError: Propagated from :func:`schedule` for a degenerate project,
             or from the milestone replay when a supplied ``result`` no longer
             matches ``project``.
@@ -1651,12 +1680,7 @@ def derive_value(
                 f"quantity must be one of {allowed} (got {_short_repr(quantity)})."
             ) from err
 
-    if result is None:
-        result = schedule(project)
-    elif not isinstance(result, ScheduleResult):
-        raise InvalidScheduleInput(
-            f"result must be a ScheduleResult or None (got {type(result).__name__})."
-        )
+    result = _resolve_result(project, result)
 
     task_map: dict[str, Task] = {t.id: t for t in result.tasks}
     task = task_map.get(task_id) if isinstance(task_id, str) else None
