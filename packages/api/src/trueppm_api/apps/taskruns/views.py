@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 from django.db.models import QuerySet
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
@@ -17,6 +23,7 @@ from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.taskruns.models import TaskRun, TaskRunStatus
 from trueppm_api.apps.taskruns.serializers import SchedulerRunSerializer, TaskRunSerializer
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
+from trueppm_api.core.query_params import require_known_value
 
 # Task name written by scheduling.tasks.recalculate_schedule via TaskRunTracker.
 # The scheduler-runs endpoint is a typed thin view over TaskRun filtered on this.
@@ -174,6 +181,38 @@ class GlobalTaskRunViewSet(ReadOnlyModelViewSet[TaskRun]):
         return Response(self.get_serializer(qs, many=True).data)
 
 
+@extend_schema_view(
+    list=extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="status",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=TaskRunStatus.values,
+                many=True,
+                description=(
+                    "Filter by run status; repeatable (?status=success&status=failed). An "
+                    "unknown value is a 400."
+                ),
+            ),
+            OpenApiParameter(
+                name="started_after",
+                type=OpenApiTypes.DATETIME,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Only runs with started_at at or after this ISO-8601 instant.",
+            ),
+            OpenApiParameter(
+                name="started_before",
+                type=OpenApiTypes.DATETIME,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Only runs with started_at at or before this ISO-8601 instant.",
+            ),
+        ],
+    ),
+)
 class ProjectSchedulerRunViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet[TaskRun]):
     """Scheduler recalculation history for a project.
 
@@ -198,8 +237,8 @@ class ProjectSchedulerRunViewSet(ListModelMixin, RetrieveModelMixin, GenericView
         ).select_related("initiated_by")
 
         statuses = self.request.query_params.getlist("status")
-        valid = {s.value for s in TaskRunStatus}
-        statuses = [s for s in statuses if s in valid]
+        for s in statuses:
+            require_known_value("status", s, TaskRunStatus.values)
         if statuses:
             qs = qs.filter(status__in=statuses)
 
