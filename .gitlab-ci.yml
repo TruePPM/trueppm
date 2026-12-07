@@ -1006,6 +1006,7 @@ lint:repo-static:
   before_script:
     - apk add --no-cache bash git grep sed gawk coreutils findutils python3 diffutils py3-yaml
   script:
+    - bash scripts/ci/step.sh ci:upload-generic-package python3 -m unittest scripts/tests/test_upload_generic_package.py
     - bash scripts/ci/step.sh lint:pairings python3 scripts/check-pairings.py --self-test
     - bash scripts/ci/step.sh lint:pairings python3 scripts/check-pairings.py
     - bash scripts/ci/step.sh boundary:imports bash scripts/check-enterprise-imports.sh --self-test
