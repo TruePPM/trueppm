@@ -77,6 +77,11 @@ def test_import_by_non_workspace_admin_creates_catalog_rows(user: Any, settings:
     assert ResourceSkill.objects.filter(resource__name="Alex Rivera").count() == 2
     assert not Skill.objects.filter(name="Direct").exists()
 
+    from trueppm_api.apps.projects.models import ProgramImportJob
+
+    job = ProgramImportJob.objects.get(pk=resp.data["import_request_id"])
+    assert job.result_summary["skills_refused_names"] == ["Skill 2", "Skill 3"]
+
 
 def test_import_requires_auth() -> None:
     resp = APIClient().post(IMPORT_URL, data=_seed(), format="json")
