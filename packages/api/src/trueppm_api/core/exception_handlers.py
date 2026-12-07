@@ -57,6 +57,7 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
+from trueppm_api.core.middleware import NUL_BYTE_CODE
 from trueppm_api.core.protect_conflict import protected_error_response
 
 #: Refusal codes that a raise site attaches with ``code=`` or a class
@@ -312,7 +313,7 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
         isinstance(exc, DataError) and _NUL_ERROR_MARKER in str(exc).lower()
     ) or _is_jsonb_nul_error(exc):
         # As a DRF exception it also marks the request's transaction for rollback.
-        exc = DRFValidationError({"detail": _NUL_DETAIL})
+        exc = DRFValidationError({"detail": _NUL_DETAIL, "code": NUL_BYTE_CODE})
     elif _is_deadlock_abort(exc):
         # As a DRF exception it also marks the request's transaction for rollback,
         # which the aborted PostgreSQL transaction needs before the request closes.

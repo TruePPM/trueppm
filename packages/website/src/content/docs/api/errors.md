@@ -179,6 +179,7 @@ the envelope uses; every other field key is unambiguous.
 | Code | Meaning | Extra keys |
 |------|---------|-----------|
 | `idempotency_key_too_long` | The `Idempotency-Key` header is longer than 255 characters. Raised by the idempotency layer before the endpoint runs, on any `POST`, `PUT`, `PATCH` or `DELETE`. See [Idempotency](/api/idempotency/) | — |
+| `nul_byte` | Ships in 0.5. The query string, or a text value in the request, carries a NUL (`0x00`) byte, which cannot be stored or compared. A query-string refusal happens before the endpoint runs, on any method, including `GET`. Remove the byte and resend. A field a serializer validates reports it as a Shape 1 field error instead, with no `code` | — |
 | `invalid_body` | The request body parsed as valid JSON but is not an **object** — a top-level array, string, or number. No field is at fault; the envelope is the wrong shape. See [Non-object request bodies](#non-object-request-bodies) | — |
 | `confirm_required` | `PATCH /workspace/` tried to turn Agile off while a sprint is active, without `confirm_text` set to the workspace's exact name. See [Workspace areas](/administration/workspace-areas/) (ships in 0.5) | `active_sprint_count` |
 | `invalid_project` | `GET /schedule-tasks/` was called without a valid `project` UUID (ships in 0.5) | — |

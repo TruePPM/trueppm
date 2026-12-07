@@ -46,7 +46,10 @@ from trueppm_api.apps.scheduling import forecast_history_settings
 from trueppm_api.core.dateparse import parse_date, parse_datetime
 from trueppm_api.core.exception_handlers import trueppm_exception_handler
 
-NUL_BODY = {"detail": "Text values must not contain NUL (0x00) characters."}
+NUL_BODY = {
+    "detail": "Text values must not contain NUL (0x00) characters.",
+    "code": "nul_byte",
+}
 SURROGATE_BODY = {"detail": "Text values must not contain unpaired surrogate characters."}
 
 
