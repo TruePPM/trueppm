@@ -64,7 +64,7 @@ RUN --mount=type=bind,from=prev,target=/prev \
 # maps are unchanged. Its layout is s2i-style, though — see nginx-main.conf for
 # why that file replaces the vendor /etc/nginx/nginx.conf, and for the three
 # writable paths (/var/cache/nginx, /var/run, /tmp) the chart and compose mount.
-FROM ${REDHAT_PREFIX}/ubi9/nginx-124@sha256:25689563c913e06be2879b36394e8a156b7a96ad1fd45e2cfcbf91dc5c071f70
+FROM ${REDHAT_PREFIX}/ubi9/nginx-124@sha256:49fbae3ebb6aa8be3944137abc5de4e6bca0b3aae731ef65797314eab65cf3ae
 
 # The pinned digest is immutable, so it cannot pick up an OS-package patch on
 # its own (#4335 was a CVE that sat unpatched in the pinned Alpine base). UBI is
