@@ -1726,3 +1726,17 @@ def test_fuzzed_400_bodies_match_the_published_schema(schema: dict) -> None:
             body,
             {**declared["application/json"]["schema"], "components": schema["components"]},
         )
+
+
+def test_only_the_400_shared_idempotency_response_admits_the_nul_byte_body(
+    schema: dict,
+) -> None:
+    """``IdempotencyKeyConflict`` is a 422 with the same content as the 400 (#5294).
+
+    Selecting the shared response by content widened both; the NUL-byte refusal is
+    only ever a 400.
+    """
+    responses = schema["components"]["responses"]
+    too_long = responses["IdempotencyKeyTooLong"]["content"]["application/json"]["schema"]
+    assert _NUL_BYTE_ERROR_REF in too_long["anyOf"]
+    assert "NulByteError" not in json.dumps(responses["IdempotencyKeyConflict"])

@@ -108783,14 +108783,7 @@
                 "content": {
                     "application/json": {
                         "schema": {
-                            "anyOf": [
-                                {
-                                    "$ref": "#/components/schemas/IdempotencyKeyError"
-                                },
-                                {
-                                    "$ref": "#/components/schemas/NulByteError"
-                                }
-                            ]
+                            "$ref": "#/components/schemas/IdempotencyKeyError"
                         }
                     }
                 }

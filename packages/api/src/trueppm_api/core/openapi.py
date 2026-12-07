@@ -1353,10 +1353,11 @@ def _declare_nul_byte_refusal(result: dict[str, Any]) -> None:
     """
     components = result.setdefault("components", {})
     components.setdefault("schemas", {})[NUL_BYTE_ERROR] = deepcopy(_NUL_BYTE_ERROR_SCHEMA)
-    for response in components.get("responses", {}).values():
-        # Of the shared component responses, only this one is referenced as a 400.
-        if response.get("content") == _IDEMPOTENCY_KEY_TOO_LONG_RESPONSE["content"]:
-            _admit_nul_byte_error(response)
+    # Of the shared component responses, only this one is referenced as a 400. Select
+    # it by name: the 422 conflict response has identical content.
+    too_long = components.get("responses", {}).get(IDEMPOTENCY_KEY_TOO_LONG)
+    if too_long is not None:
+        _admit_nul_byte_error(too_long)
     for path_item in result.get("paths", {}).values():
         for method, operation in path_item.items():
             if method not in _HTTP_METHODS or not isinstance(operation, dict):
