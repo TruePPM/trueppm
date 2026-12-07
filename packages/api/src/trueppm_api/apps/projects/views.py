@@ -10154,6 +10154,13 @@ DEADLOCK_CONFLICT_RESPONSE = OpenApiResponse(
                 ),
             ),
             OpenApiParameter(
+                name="pending_for_project",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Pending cross-project edges incoming to this project.",
+            ),
+            OpenApiParameter(
                 name="dep_type",
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
