@@ -385,7 +385,18 @@ class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Project
     # Paginated...List envelope the real body violates (#3649). Opt out so the
     # schema matches the response.
     @suppress_list_pagination
-    @extend_schema(parameters=UNDECLARE_FILTER_PARAMS)
+    @extend_schema(
+        parameters=[
+            *UNDECLARE_FILTER_PARAMS,
+            OpenApiParameter(
+                name="self",
+                type=OpenApiTypes.BOOL,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="When `true`, return only the caller's own membership row.",
+            ),
+        ]
+    )
     def list(self, request: Request, **kwargs: object) -> Response:
         project = self._get_project_or_404()
         # has_permission only checks authentication; enforce membership explicitly
@@ -1760,7 +1771,18 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
     # Paginated...List envelope the real body violates (#3649). Opt out so the
     # schema matches the response.
     @suppress_list_pagination
-    @extend_schema(parameters=UNDECLARE_FILTER_PARAMS)
+    @extend_schema(
+        parameters=[
+            *UNDECLARE_FILTER_PARAMS,
+            OpenApiParameter(
+                name="self",
+                type=OpenApiTypes.BOOL,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="When `true`, return only the caller's own membership row.",
+            ),
+        ]
+    )
     def list(self, request: Request, **kwargs: object) -> Response:
         program = self._get_program_or_404()
         # has_permission only checks authentication + membership-at-program-pk

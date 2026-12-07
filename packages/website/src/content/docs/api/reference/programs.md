@@ -339,7 +339,7 @@ here until one is **pulled** into a specific project's backlog as a task.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET / POST | `/api/v1/programs/{program_pk}/backlog-items/` | List / create (filters: `?item_type=`, `?status=`, repeatable `?tags=`, fuzzy `?q=`) |
+| GET / POST | `/api/v1/programs/{program_pk}/backlog-items/` | List / create (filters: `?item_type=`, `?status=`, repeatable `?tags=`, fuzzy `?q=`; an unknown `item_type` or `status` returns 400) |
 | GET / PATCH / DELETE | `/api/v1/programs/{program_pk}/backlog-items/{id}/` | Retrieve, edit, archive, or soft-delete one item |
 | POST | `/api/v1/programs/{program_pk}/backlog-items/{id}/pull/` | Pull a `PROPOSED` item into a project's backlog |
 
