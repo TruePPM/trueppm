@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import ast
 import datetime as dt
+import fnmatch
 import json
 import re
 import sys
@@ -189,6 +190,70 @@ def mutation_scope() -> list[str]:
     return [re.sub(r"^\*/", "", m) for m in cfg["only_mutate"]]
 
 
+ENGINE_DIR = f"{SCHED}/src/trueppm_scheduler/engine"
+
+
+def engine_scope(
+    only_mutate: list[str] | None = None, engine_files: list[str] | None = None
+) -> tuple[list[str], list[str]]:
+    """Split the ``engine/`` tree into (mutated, not mutated) by ``only_mutate``.
+
+    Derived from the globs matched against the files actually on disk, never from a
+    filename substring: the engine is a package (#4550), so a per-module entry such as
+    ``*/engine/cpm.py`` must flip exactly that module. Sub-packages (``montecarlo/``) are
+    reported as one ``dir/*`` group when no file in them is mutated, otherwise per file.
+    """
+    if only_mutate is None:
+        only_mutate = tomllib.loads(read(f"{SCHED}/pyproject.toml"))["tool"]["mutmut"][
+            "only_mutate"
+        ]
+    if engine_files is None:
+        root = REPO / ENGINE_DIR
+        engine_files = sorted(
+            p.relative_to(root).as_posix()
+            for p in root.rglob("*.py")
+            if p.name != "__init__.py"
+        )
+    mutated: list[str] = []
+    groups: dict[str, list[bool]] = {}
+    for rel in engine_files:
+        hit = any(
+            fnmatch.fnmatch(f"{ENGINE_DIR}/{rel}", g)
+            or fnmatch.fnmatch(f"src/trueppm_scheduler/engine/{rel}", g)
+            for g in only_mutate
+        )
+        head = rel.split("/")[0] if "/" in rel else ""
+        groups.setdefault(head, []).append(hit)
+        if hit:
+            mutated.append(rel)
+    unmutated: list[str] = []
+    for rel in engine_files:
+        head = rel.split("/")[0] if "/" in rel else ""
+        if rel in mutated:
+            continue
+        if head:
+            tag = f"{head}/*"
+            if not any(groups[head]) and tag not in unmutated:
+                unmutated.append(tag)
+            elif any(groups[head]):
+                unmutated.append(rel)
+        else:
+            unmutated.append(rel)
+    return mutated, unmutated
+
+
+def engine_scope_line(
+    only_mutate: list[str] | None = None, engine_files: list[str] | None = None
+) -> str:
+    mutated, unmutated = engine_scope(only_mutate, engine_files)
+    if not mutated:
+        return "No `engine/` module is mutated: its mutants are not scored."
+    line = "Engine modules mutated: " + ", ".join(f"`{m}`" for m in mutated)
+    if unmutated:
+        line += "; not mutated: " + ", ".join(f"`{m}`" for m in unmutated)
+    return line + "."
+
+
 def static_block() -> str:
     names = test_names(ORACLE_FILE)
     missing = [t for t in CITED if t not in names]
@@ -262,11 +327,7 @@ def static_block() -> str:
         "Mutated modules: "
         + ", ".join(f"`{m}`" for m in mutation_scope())
         + ". "
-        + (
-            "`engine.py` is **not** in scope: its mutants are not scored."
-            if "engine.py" not in mutation_scope()
-            else "`engine.py` is in scope."
-        ),
+        + engine_scope_line(),
     ]
     return "\n".join(lines)
 
@@ -335,11 +396,7 @@ def release_report(
     else:
         out.append(f"{NA}: no mutation stats artifact was supplied.")
     out.append("")
-    out.append(
-        "`engine.py` is **not** in scope: its mutants are not scored (#2468)."
-        if "engine.py" not in scope
-        else "`engine.py` is in scope."
-    )
+    out.append(engine_scope_line())
     out += ["", "### Benchmarks", ""]
     if benchmark and benchmark.is_file():
         data = json.loads(benchmark.read_text())
@@ -423,7 +480,28 @@ def self_test() -> int:
         )
     lenient = release_report(None, None, None, "abc", strict=False)
     check(NA + ": no mutation stats" in lenient, "lenient lacks explicit not-available")
-    check("`engine.py` is **not** in scope" in lenient, "mutation scope line missing")
+    check(engine_scope_line() in lenient, "mutation scope line missing")
+    files = ["cpm.py", "forward.py", "montecarlo/sampling.py", "montecarlo/run.py"]
+    none = engine_scope_line(["*/models.py"], files)
+    check(
+        none == "No `engine/` module is mutated: its mutants are not scored.",
+        f"beachhead config must report no engine module mutated: {none}",
+    )
+    one = engine_scope_line(["*/models.py", "*/engine/cpm.py"], files)
+    check(
+        "mutated: `cpm.py`" in one
+        and "`forward.py`" in one
+        and "`montecarlo/*`" in one
+        and "not mutated" in one
+        and "out of scope" not in one
+        and "No `engine/`" not in one,
+        f"per-module glob must name cpm.py as mutated: {one}",
+    )
+    check(
+        engine_scope(["*/engine/montecarlo/*.py"], files)[1]
+        == ["cpm.py", "forward.py"],
+        "a montecarlo glob must leave the top-level modules unmutated",
+    )
     check("not available in this build" not in lenient, "stale wording")
     ghost = Path("/nonexistent/benchmark.json")
     try:

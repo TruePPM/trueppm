@@ -122,7 +122,7 @@ relationship for a human to read; it does not reach the engine.
   every task it touches. The design closed as
   [#2556](https://gitlab.com/trueppm/trueppm/-/issues/2556) <!-- known-issues-ack:closed -->
   (that issue tracked the ADR, not the build — verified against `main` for #3628:
-  `engine.py` still has no `RiskDriver` concept).
+  the `engine/` package still has no `RiskDriver` concept).
 - **Cost impact is a separate axis and lands later.** ADR-0711 treats schedule and
   cost as the two axes a simulation can answer. The released versions have no cost
   data model. 0.5 ships a labor cost model: a project budget, a resource rate, and
@@ -386,8 +386,8 @@ therefore deterministic-only; every probabilistic answer requires the server.
 ### Mutation testing does not cover the engine core — planned for 0.5
 
 Mutation testing proves the suite's assertions catch regressions rather than merely
-executing lines. Its scope is `models.py`, `derive.py`, and `cli.py`. **`engine.py`
-— the CPM and Monte Carlo core — is out of scope.** The score floor within that
+executing lines. Its scope is `models.py`, `derive.py`, and `cli.py`. **The `engine/`
+package — the CPM and Monte Carlo core — is out of scope.** The score floor within that
 scope does gate: `MUTATION_MIN` is 0.95 against observed nightly scores of
 96.1–97.2%, and a nightly below it reds.
 
