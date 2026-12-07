@@ -1817,6 +1817,51 @@ class TestImportAPI:
 
         assert not ImportRequest.objects.filter(project=project).exists()
 
+    def test_project_admin_import_creates_resources_without_workspace_admin(
+        self,
+        admin_client: APIClient,
+        project: Project,
+        django_capture_on_commit_callbacks: object,
+    ) -> None:
+        """The documented exception to "catalog writes are workspace-Admin only" (#5216).
+
+        A project Admin who holds no workspace Admin role is refused on the catalog
+        endpoint, but the ``IsProjectAdmin``-gated import endpoint they are allowed
+        to call creates its people.
+        """
+        refused = admin_client.post("/api/v1/resources/", {"name": "Direct"}, format="json")
+        assert refused.status_code == 403
+
+        xml = _build_sample_xml(
+            tasks=[{"UID": "1", "Name": "Task A"}],
+            resources=[{"UID": "1", "Name": "Imported Person"}],
+            assignments=[{"TaskUID": "1", "ResourceUID": "1", "Units": "1"}],
+        )
+        buf = BytesIO(xml)
+        buf.name = "schedule.xml"
+        mock_result = MagicMock()
+        mock_result.id = "celery-task-5216"
+        with (
+            patch(
+                "trueppm_api.apps.msproject.tasks.import_msproject.delay",
+                return_value=mock_result,
+            ) as delay,
+            django_capture_on_commit_callbacks(execute=True),  # type: ignore[operator]
+        ):
+            resp = admin_client.post(
+                f"/api/v1/projects/{project.pk}/import/msproject/",
+                {"file": buf},
+                format="multipart",
+            )
+        assert resp.status_code == 202, resp.content
+        from trueppm_api.apps.msproject.tasks import import_msproject
+
+        # Run the queued job inline with exactly what the endpoint dispatched.
+        result = import_msproject.apply(args=delay.call_args.args, kwargs=delay.call_args.kwargs)
+        assert result.successful(), result.traceback
+        assert Resource.objects.filter(name="Imported Person").exists()
+        assert not Resource.objects.filter(name="Direct").exists()
+
     def test_import_no_file(self, admin_client: APIClient, project: Project) -> None:
         resp = admin_client.post(
             f"/api/v1/projects/{project.pk}/import/msproject/",

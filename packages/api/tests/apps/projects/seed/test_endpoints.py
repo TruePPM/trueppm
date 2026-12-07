@@ -16,8 +16,9 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.projects.models import Program, Task
 from trueppm_api.apps.projects.seed import import_seed
+from trueppm_api.apps.resources.models import Resource, ResourceSkill, Skill
 
-from .test_importer import _seed
+from .test_importer import _seed, _seed_with_skills
 
 pytestmark = pytest.mark.django_db
 
@@ -54,6 +55,32 @@ def user() -> Any:
 
 
 # --- import ----------------------------------------------------------------
+
+
+def test_import_by_non_workspace_admin_creates_catalog_rows(user: Any, settings: Any) -> None:
+    """The documented exception to "catalog writes are workspace-Admin only" (#5216).
+
+    The same account is refused on the catalog endpoints but its seed import lands
+    its people and skills; the per-import caps are the abuse bound, not the role.
+    """
+    settings.IMPORT_MAX_SKILLS_CREATED = 2
+    client = _client(user)
+    assert client.post("/api/v1/skills/", {"name": "Direct"}, format="json").status_code == 403
+    assert client.post("/api/v1/resources/", {"name": "Direct"}, format="json").status_code == 403
+
+    seed = _seed_with_skills(4)
+    resp = _run_queued_import(client.post(IMPORT_URL, data=seed, format="json"))
+    assert resp.status_code == 202, resp.content
+
+    assert Resource.objects.filter(name="Alex Rivera").exists()
+    assert set(Skill.objects.values_list("name", flat=True)) == {"Skill 0", "Skill 1"}
+    assert ResourceSkill.objects.filter(resource__name="Alex Rivera").count() == 2
+    assert not Skill.objects.filter(name="Direct").exists()
+
+    from trueppm_api.apps.projects.models import ProgramImportJob
+
+    job = ProgramImportJob.objects.get(pk=resp.data["import_request_id"])
+    assert job.result_summary["skills_refused_names"] == ["Skill 2", "Skill 3"]
 
 
 def test_import_requires_auth() -> None:

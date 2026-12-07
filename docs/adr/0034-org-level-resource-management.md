@@ -507,3 +507,18 @@ This entry is suppressed when `directorySync.enabled=true`.
 > they were written and are kept for history.
 >
 > The seed import and MS Project import can still create catalog rows without workspace Admin; that is tracked in #5216.
+
+> **Amendment 2026-12-06 (#5216).** Decision: the seed import
+> (`POST /programs/import_seed/`, `POST /programs/import/`) and the MS Project import
+> (`IsProjectAdmin` on the caller's own project) **keep** creating catalog `Resource`,
+> `Skill` and `ResourceSkill` rows without workspace Admin. This is the one deliberate
+> exception to "catalog writes are workspace-Admin only". An import has to land its people
+> somewhere (#2485, #4939), and requiring workspace Admin would make a project Admin's own
+> migration impossible. Options (b) reuse-or-queue and (c) require Admin were rejected for
+> that reason. The abuse bound is a per-import cap, not a role: `IMPORT_MAX_RESOURCES_CREATED`
+> (default 200) for Resources and `TRUEPPM_IMPORT_MAX_SKILLS_CREATED` (default 200, #5168)
+> for Skills on a generic seed import. Past a cap the importer reuses existing rows, creates
+> nothing new, skips the dependent links and adds a warning to the result. A bundled sample
+> load is server-curated and uncapped. The generic seed path never matches an existing
+> Resource by email, so an import cannot bind a real user's resource into a program. The
+> importing account still cannot edit or delete catalog rows through the catalog endpoints.

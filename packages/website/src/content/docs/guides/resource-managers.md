@@ -86,7 +86,7 @@ Within a program (one or more related projects), resource management will be ful
 - [API reference](/api/reference/) — the Resources and Task-Resources endpoints
 - [Resources](/features/resources/) — roster, capacity profiles, and allocation
 - [RBAC model](/administration/rbac/) — editing the Workspace resource catalog needs the workspace Admin role
-  (imports are a stated exception, tracked in #5216)
+  (imports are a stated exception, bounded by per-import caps)
 
 :::note[Ships in 0.5]
 The workspace Admin requirement for editing the resource catalog ships in 0.5. In the current release, editing it needs the Project Manager role or above on at least one active project.
