@@ -7,7 +7,7 @@
  * Supports all four dependency types: FS, SS, FF, SF.
  *
  * Progress semantics (ADR-0132, issue #2813). The engine applies the same three
- * floors the two server engines do (`engine.py::_forward_pass` /
+ * floors the two server engines do (`engine/forward.py::_forward_pass` /
  * `wasm-scheduler/src/forward.rs`), because a preview that ignores them shows
  * dates the server contradicts on commit — bars visibly snap back once the CPM
  * run lands, which reads as data corruption rather than as reconciliation:
@@ -248,7 +248,7 @@ function scanForWorkingDay(ms: number, forward: boolean): number {
  * the preview would place the bar a working day earlier than the CPM run that
  * follows, and the bar would visibly snap back on commit — which this file's
  * header names as reading like data corruption. There are three implementations
- * of this rule (Python `engine.py`, Rust `calendar.rs`, and this one); all three
+ * of this rule (Python `engine/`, Rust `calendar.rs`, and this one); all three
  * take it, or the preview drifts from the server for exactly the input #3963
  * fixed.
  */
@@ -931,7 +931,7 @@ function setEarlyWindow(task: TaskState, earlyStartMs: number, spanFloorMs: numb
  * critical-path case — stayed frozen at a slot the server was about to vacate,
  * and the user committed with no downstream signal at all. Taking the maximum
  * of the constraint set unconditionally is what the server's forward pass does
- * (`engine.py::_forward_pass` computes `ES = max(es_constraints)` with no
+ * (`engine/forward.py::_forward_pass` computes `ES = max(es_constraints)` with no
  * regard for where the task previously sat), so this is a convergence, not a
  * new rule.
  *

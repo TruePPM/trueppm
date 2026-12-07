@@ -68,7 +68,7 @@ longer matches the generator.
 
 ### Mutation testing scope
 
-Mutated modules: `models.py`, `derive.py`, `cli.py`. `engine.py` is **not** in scope: its mutants are not scored.
+Mutated modules: `models.py`, `derive.py`, `cli.py`. No `engine/` module is mutated: its mutants are not scored.
 
 <!-- generated:end -->
 
@@ -86,4 +86,4 @@ when any of those inputs is missing rather than publishing a partial page.
   the engine, but it is still code, written by the same project.
 - A cell marked *reference-checked* means the generator draws that shape, not that
   every value in it is drawn. Hypothesis samples; the budgets above say how much.
-- Mutation scoring covers the modules listed, not the CPM core in `engine.py`.
+- Mutation scoring covers the modules listed, not the CPM core in the `engine/` package.
