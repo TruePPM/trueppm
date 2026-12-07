@@ -607,7 +607,7 @@ capped sample naming them:
 | `not_live` | `409` | The planning-poker session is not live | — |
 | `not_revealed` | `409` | The planning-poker round has not been revealed yet | — |
 | `sprint_not_planned` | `409` | The sprint is not in the PLANNED state | — |
-| `name_taken` | `409` | A template with this name already exists in the pool you can see. Resend `publish` with `new_version: true` to extend that template's chain instead | `template`, `version`, `next_version` |
+| `name_taken` | `409` | A template with this name already exists in the pool you can see. If `next_version` is present, resend `publish` with `new_version: true` to extend that template's chain; otherwise choose a different name. Starting with 0.5 it will be omitted when you may not publish a new version of that template | `template`, `version`, `next_version` |
 | `seed_replace_required` | `409` | A live program you own already uses this seed's slug as its code, and the import did not confirm the replacement | `conflict` |
 | `seed_replace_mismatch` | `409` | `expected_program_id` does not name the program that would actually be replaced | `conflict` |
 | `seed_replace_ambiguous` | `409` | Two live programs you own already share this seed's slug as their `code` — a reload can't tell which one to replace | — |

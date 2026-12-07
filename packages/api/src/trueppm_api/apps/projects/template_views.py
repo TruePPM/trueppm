@@ -8,6 +8,11 @@ that program (#4005); a Member should be able to see what skeletons exist withou
 being able to fire one at a project, but only for programs they actually belong to.
 Workspace-wide templates (``program`` null) stay visible to every authenticated
 caller regardless of program membership.
+
+Publishing a **new version** of an existing template needs more than Admin on the
+source project, which any account can give itself by creating one (#5302): the
+caller must also be that row's publisher or a workspace admin, and the new row
+must land in the same pool (same program, or both workspace-wide).
 """
 
 from __future__ import annotations
@@ -123,6 +128,34 @@ def _publish_inputs(data: Any) -> tuple[Any, str, Any]:
     if not project_id or not name:
         raise ValidationError({"detail": "Both `project` and `name` are required."})
     return project_id, name, raw_description
+
+
+def _supersede_refusal(existing: ProjectTemplate, program: Any, user: Any) -> str | None:
+    """Why ``user`` may not publish a new version of ``existing``; None when they may.
+
+    Admin on the source project says nothing about authority over somebody else's
+    template, because anyone can create a project and own it (#5302). Two rules:
+
+    * **Same pool only**, for every caller including a workspace admin. A
+      program-scoped successor to a workspace-wide row would mark the original
+      superseded for everyone while the replacement is visible to one program.
+    * **Publisher or workspace admin.** ``owner`` stands in when ``published_by``
+      is empty; a row with neither (a bundled starter) is a workspace admin's
+      alone. The admin test is the stored workspace role, not the self-grantable
+      ``IsOrgAdmin`` derivation.
+    """
+    if existing.program_id != (program.pk if program is not None else None):
+        return (
+            f"“{existing.name}” is a workspace-wide template, and a project inside a "
+            "program cannot publish a new version of it. Give this one a different name."
+        )
+    publisher_id = existing.published_by_id or existing.owner_id
+    if publisher_id == user.pk or is_workspace_admin(user):
+        return None
+    return (
+        f"Only the publisher of “{existing.name}” or a workspace admin can publish a "
+        "new version of it. Give this one a different name."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -651,12 +684,23 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         request=_PublishRequestSerializer,
         responses={
             201: ProjectTemplateSerializer,
+            403: OpenApiResponse(
+                description=(
+                    "The caller is below Project Manager (Admin) on the source project; "
+                    "or sent ``new_version: true`` for a template they may not supersede "
+                    "(they are neither its publisher nor a workspace admin, or it is "
+                    "workspace-wide and the source project is in a program — choose a "
+                    "different name); or sent ``source_kind: community`` without being "
+                    "a workspace admin."
+                )
+            ),
             409: OpenApiResponse(
                 description=(
                     "A template with this name already exists in the pool the caller "
-                    "can see. Carries ``code: name_taken`` plus ``template``, "
-                    "``version`` and ``next_version`` — resend with "
-                    "``new_version: true`` to publish the next version of it."
+                    "can see. Carries ``code: name_taken`` plus ``template`` and "
+                    "``version``. ``next_version`` is present only when the caller may "
+                    "publish a new version of it — resend with ``new_version: true``. "
+                    "Without it, choose a different name."
                 )
             ),
         },
@@ -693,6 +737,10 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         source_kind = body.get("source_kind") or TemplateSource.WORKSPACE
         if source_kind not in TemplateSource.values:
             raise ValidationError({"source_kind": "Unknown provenance."})
+        # `community` is the chip the bundled starters wear: a provenance claim an
+        # ordinary publisher is not in a position to make (#5302).
+        if source_kind == TemplateSource.COMMUNITY and not is_workspace_admin(request.user):
+            raise PermissionDenied("Only a workspace admin can publish a community template.")
 
         # Republishing writes a NEW row and leaves the old one selectable, rather
         # than editing in place (#2909). The projects already created from v1 are
@@ -728,21 +776,26 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
             .first()
         )
         supersede = _flag(body.get("new_version"))
-        if existing is not None and not supersede:
-            return Response(
-                {
+        if existing is not None:
+            refusal = _supersede_refusal(existing, program, request.user)
+            if not supersede:
+                conflict = {
                     "code": "name_taken",
-                    "detail": (
+                    "detail": refusal
+                    or (
                         f"“{existing.name}” already exists in this workspace "
                         f"(v{existing.version}). Publish a new version of it, or "
                         f"give this one a different name."
                     ),
                     "template": str(existing.pk),
                     "version": existing.version,
-                    "next_version": existing.version + 1,
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
+                }
+                # Only offer the next version to a caller who may actually publish it.
+                if refusal is None:
+                    conflict["next_version"] = existing.version + 1
+                return Response(conflict, status=status.HTTP_409_CONFLICT)
+            if refusal is not None:
+                raise PermissionDenied(refusal)
 
         template = ProjectTemplate.objects.create(
             name=name[:200],

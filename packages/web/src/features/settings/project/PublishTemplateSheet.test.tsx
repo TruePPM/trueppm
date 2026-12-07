@@ -96,6 +96,24 @@ describe('PublishTemplateSheet — step 1', () => {
       expect.anything(),
     );
   });
+
+  it('makes no next-version offer when the server omits one', () => {
+    h.publish.error = {
+      response: {
+        status: 409,
+        data: {
+          code: 'name_taken',
+          detail: 'Only the publisher or a workspace admin can publish a new version of it.',
+          template: 't1',
+          version: 2,
+        },
+      },
+    };
+    open();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Only the publisher/);
+    expect(screen.queryByRole('button', { name: /of that template/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep editing the name' })).toBeInTheDocument();
+  });
 });
 
 describe('PublishTemplateSheet — step 2', () => {

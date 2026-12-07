@@ -130,14 +130,17 @@ export function PublishTemplateSheet({
               >
                 <p className="font-medium">{collision.detail}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => submit(true)}
-                    className="h-11 rounded-control border border-neutral-border px-3 text-sm font-medium
-                               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                  >
-                    Publish as v{collision.next_version} of that template
-                  </button>
+                  {/* No offer when the server would refuse it: not their template. */}
+                  {collision.next_version !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => submit(true)}
+                      className="h-11 rounded-control border border-neutral-border px-3 text-sm font-medium
+                                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                    >
+                      Publish as v{collision.next_version} of that template
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => publish.reset()}

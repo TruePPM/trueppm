@@ -281,13 +281,14 @@ export function usePublishPreview(
   });
 }
 
-/** A 409 from publish: the name exists, and this is the version that would replace it. */
+/** A 409 from publish: the name exists. `next_version` is the offer to replace it. */
 export interface TemplateNameTaken {
   code: 'name_taken';
   detail: string;
   template: string;
   version: number;
-  next_version: number;
+  /** Absent when the caller may not publish a new version of that template. */
+  next_version?: number;
 }
 
 /**

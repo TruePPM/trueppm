@@ -22484,8 +22484,11 @@
                             }
                         }
                     },
+                    "403": {
+                        "description": "The caller is below Project Manager (Admin) on the source project; or sent ``new_version: true`` for a template they may not supersede (they are neither its publisher nor a workspace admin, or it is workspace-wide and the source project is in a program — choose a different name); or sent ``source_kind: community`` without being a workspace admin."
+                    },
                     "409": {
-                        "description": "A template with this name already exists in the pool the caller can see. Carries ``code: name_taken`` plus ``template``, ``version`` and ``next_version`` — resend with ``new_version: true`` to publish the next version of it."
+                        "description": "A template with this name already exists in the pool the caller can see. Carries ``code: name_taken`` plus ``template`` and ``version``. ``next_version`` is present only when the caller may publish a new version of it — resend with ``new_version: true``. Without it, choose a different name."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
