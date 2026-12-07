@@ -6,8 +6,10 @@
  * This test enforces the frame-budget commitment made in that amendment:
  * a 1000-task FS chain preview must complete in < 33 ms p95 (≥30 fps).
  *
- * When this test fails, the amendment's trigger condition is met — consider
- * executing the WASM migration path documented in ADR-0015.
+ * When the frame-budget test fails, the amendment's trigger condition is met —
+ * consider executing the WASM migration path documented in ADR-0015. Note that
+ * in CI the trigger fires at the 49.5 ms ceiling below, not at 33 ms, and that
+ * CI times istanbul-instrumented code.
  *
  * Noise handling (#5296). A wall-clock assert in the blocking unit suite can
  * measure the runner's load instead of the code, so two things absorb that
@@ -20,9 +22,12 @@
  *    shared runner reported 35.5 ms. Locally the ceiling is the budget.
  *
  * The guard stays in `web:test` rather than an `allow_failure` bench lane so
- * that a real regression still blocks. It is a frame-budget guard, not a
- * complexity check: a slowdown that stays inside the ceiling passes, whatever
- * its big-O.
+ * that a real regression still blocks. The frame-budget test alone is not a
+ * complexity check: a light quadratic can stay inside the ceiling at 1000
+ * tasks. The scaling-ratio test covers that. It compares the median pass time
+ * at 4000 and 1000 tasks, so runner speed cancels out: linear work gives about
+ * 4, quadratic work tends towards 16, and the limit is 8. The two sizes'
+ * samples are interleaved so that load drift hits both.
  */
 import process from 'node:process';
 import { describe, it, expect } from 'vitest';
@@ -36,6 +41,9 @@ const CI_NOISE_FACTOR = 1.5;
 const CEILING_MS = FRAME_BUDGET_MS * (process.env.CI ? CI_NOISE_FACTOR : 1);
 const WARMUP_RUNS = 10;
 const SAMPLE_RUNS = 60;
+const SCALING_SAMPLE_RUNS = 15;
+/** Ceiling for t(4000) / t(1000): between linear (4) and quadratic (16). */
+const MAX_SCALING_RATIO = 8;
 
 function buildFsChain(size: number): { tasks: CpmTask[]; edges: CpmEdge[] } {
   const tasks: CpmTask[] = [];
@@ -59,6 +67,16 @@ function buildFsChain(size: number): { tasks: CpmTask[]; edges: CpmEdge[] } {
   return { tasks, edges };
 }
 
+function timePass({ tasks, edges }: { tasks: CpmTask[]; edges: CpmEdge[] }): number {
+  const t = performance.now();
+  runCpmForwardPass(tasks, edges, 't0', '2026-01-05');
+  return performance.now() - t;
+}
+
+function median(values: number[]): number {
+  return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+}
+
 describe('cpmEngine perf guard (ADR-0015 amendment)', () => {
   // The long timeout lets a real regression fail on the assert, with its
   // number, instead of on vitest's default 5 s test timeout.
@@ -79,6 +97,27 @@ describe('cpmEngine perf guard (ADR-0015 amendment)', () => {
       timings.sort((a, b) => a - b);
       const p95 = timings[Math.ceil(timings.length * 0.95) - 1];
       expect(p95).toBeLessThan(CEILING_MS);
+    },
+  );
+
+  it(
+    'scales close to linearly from a 1000-task to a 4000-task FS chain',
+    { timeout: 120_000 },
+    () => {
+      const small = buildFsChain(1000);
+      const large = buildFsChain(4000);
+      for (let i = 0; i < WARMUP_RUNS; i++) {
+        timePass(small);
+        timePass(large);
+      }
+
+      const smallTimings: number[] = [];
+      const largeTimings: number[] = [];
+      for (let i = 0; i < SCALING_SAMPLE_RUNS; i++) {
+        smallTimings.push(timePass(small));
+        largeTimings.push(timePass(large));
+      }
+      expect(median(largeTimings) / median(smallTimings)).toBeLessThan(MAX_SCALING_RATIO);
     },
   );
 });
