@@ -62,7 +62,8 @@ def _race(a: Task, b: Task, contender: Callable[[], Any]) -> dict[str, Any]:
             with transaction.atomic():
                 Dependency.objects.create(predecessor=a, successor=b, dep_type="FS")
                 holding.set()
-                assert ready.wait(_TIMEOUT)
+                if not ready.wait(_TIMEOUT):
+                    raise TimeoutError("contender never became blocked")
                 res["blocked"] = _blocked(pid[0])
             res["holder"] = "ok"
         except Exception as exc:

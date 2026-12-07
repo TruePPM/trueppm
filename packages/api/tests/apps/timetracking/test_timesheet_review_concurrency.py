@@ -65,7 +65,8 @@ def test_entry_edit_racing_approve_never_lands_in_an_approved_week() -> None:
 
     def approve() -> None:
         try:
-            assert edited.wait(timeout=5)
+            if not edited.wait(timeout=5):
+                raise TimeoutError("edit thread never signalled")
             review.approve_week(reviewer=manager, user_id=report.pk, week_start=monday)
             outcome.append("approved")
         except review.TimesheetStateConflict as exc:

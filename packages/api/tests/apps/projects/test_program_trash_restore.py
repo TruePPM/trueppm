@@ -416,7 +416,8 @@ def test_project_restore_waits_for_an_uncommitted_program_delete(
                     hold_locks()
                 else:
                     with patch.object(Program, "soft_delete", paused_soft_delete):
-                        assert _reap_empty_import_shell(ProgramImportJob(program=program))
+                        if not _reap_empty_import_shell(ProgramImportJob(program=program)):
+                            raise RuntimeError("reap of the empty import shell did not run")
         except BaseException as exc:  # surfaced by the assert below
             errors.append(exc)
         finally:

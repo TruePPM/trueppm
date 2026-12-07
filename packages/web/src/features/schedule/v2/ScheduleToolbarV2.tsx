@@ -150,11 +150,11 @@ function V2Menu({
   };
 
   const sectionOf: string[] = [];
-  items.reduce((current, it) => {
-    const next = it.kind === 'heading' ? it.label : current;
-    sectionOf.push(next);
-    return next;
-  }, '');
+  let currentSection = '';
+  for (const it of items) {
+    if (it.kind === 'heading') currentSection = it.label;
+    sectionOf.push(currentSection);
+  }
 
   // The hook's maxHeight is the real gap to the viewport edge (web-rule 351);
   // the design's own cap still applies on a tall window.

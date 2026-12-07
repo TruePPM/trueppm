@@ -36,6 +36,7 @@ import {
   PWA_PURGED_EVENT,
   type StoredOutboxEntry,
 } from '@/lib/pwa/pwaStore';
+import { mintIdempotencyKey as mintLibKey } from '@/lib/mintIdempotencyKey';
 import { isSameUser } from '@/lib/userId';
 import type { TaskStatus } from '@/types';
 
@@ -241,10 +242,7 @@ if (typeof window !== 'undefined') {
 // ── Writes ───────────────────────────────────────────────────────────────────
 
 function newId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return mintLibKey();
 }
 
 /** Mint an idempotency key for a time entry (the same key covers its replays). */

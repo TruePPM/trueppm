@@ -20,6 +20,13 @@ def main(argv: list[str]) -> int:
         sys.stderr.write(__doc__ or "")
         return 2
     url, path = argv[0], argv[1]
+    api = os.environ.get("CI_API_V4_URL", "").rstrip("/")
+    # CI_JOB_TOKEN is sent to this URL, so it must be this GitLab instance's API.
+    if not api or not url.startswith(api + "/"):
+        sys.stderr.write(
+            "refusing to send CI_JOB_TOKEN to a URL outside CI_API_V4_URL\n"
+        )
+        return 2
     content_type = argv[2] if len(argv) == 3 else "application/octet-stream"
     with open(path, "rb") as fh:
         payload = fh.read()
