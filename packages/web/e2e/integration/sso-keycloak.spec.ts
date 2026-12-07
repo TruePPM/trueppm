@@ -1,5 +1,7 @@
 import { test, expect, request as playwrightRequest } from '@playwright/test';
 
+import { requireEnv } from '../fixtures/require-env';
+
 /**
  * Integration — real OIDC handshake against a live Keycloak (#2274).
  *
@@ -31,7 +33,7 @@ const KC_PASSWORD = process.env['SSO_KEYCLOAK_TEST_PASSWORD'] ?? 'keycloak-user-
 // Workspace-admin seeded by seed_sso_keycloak, used for the admin-only
 // test-connection probe. Password is shared with the integration fixtures.
 const ADMIN_EMAIL = process.env['SSO_ADMIN_EMAIL'] ?? 'sso-admin@trueppm-ci.test';
-const ADMIN_PASSWORD = process.env['INTEGRATION_USER_PASSWORD'] ?? 'ci-integration-pw';
+const ADMIN_PASSWORD = requireEnv('INTEGRATION_USER_PASSWORD');
 
 // Tagged @sso so the Keycloak-less web:integration job can exclude it
 // (--grep-invert @sso); only the sso:integration job — which stands up a live

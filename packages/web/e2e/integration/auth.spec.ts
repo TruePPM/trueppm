@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+import { requireEnv } from '../fixtures/require-env';
+
 /**
  * Integration — Auth flow.
  *
@@ -10,7 +12,7 @@ import { test, expect } from '@playwright/test';
  */
 
 const EMAIL = process.env['INTEGRATION_USER_EMAIL'] ?? 'ci@trueppm.test';
-const PASSWORD = process.env['INTEGRATION_USER_PASSWORD'] ?? 'ci-integration-pw';
+const PASSWORD = requireEnv('INTEGRATION_USER_PASSWORD');
 
 test.describe('Integration — Auth flow', () => {
   test('unauthenticated visit redirects to /login', async ({ page }) => {

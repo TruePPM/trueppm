@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { setupApiMocks, setupCatchAll } from '../fixtures/api-mocks';
 import { setupAuth } from '../fixtures/auth';
+import { requireEnv } from '../fixtures/require-env';
 import {
   SLIM_CEILING,
   classifyBootstrap,
@@ -37,7 +38,8 @@ import {
  *   BENCH_DRY_RUN       `1`: no stack. Mocks the API with BENCH_DRY_TASKS (default
  *                       500) generated tasks to prove the harness runs end to end.
  *                       Its results are labeled dryRun and are NOT measurements.
- *   BENCH_EMAIL / BENCH_PASSWORD   login (defaults to the CI integration user)
+ *   BENCH_EMAIL / BENCH_PASSWORD   login. BENCH_EMAIL defaults to the CI integration user;
+ *                       the password has no default (BENCH_PASSWORD or INTEGRATION_USER_PASSWORD, required)
  *   BENCH_OUT           result directory (default test-results/bench)
  *
  * A wait that never reaches first bar writes `failure-<payload>.log` (console,
@@ -52,8 +54,6 @@ import {
 
 const EMAIL =
   process.env['BENCH_EMAIL'] ?? process.env['INTEGRATION_USER_EMAIL'] ?? 'ci@trueppm.test';
-const PASSWORD =
-  process.env['BENCH_PASSWORD'] ?? process.env['INTEGRATION_USER_PASSWORD'] ?? 'ci-integration-pw';
 const RAW_PAYLOAD = process.env['BENCH_PAYLOAD'] ?? 'slim';
 const PAYLOAD: BenchPayload = RAW_PAYLOAD === 'slim' ? 'slim' : 'full';
 const DRY_RUN = process.env['BENCH_DRY_RUN'] === '1';
@@ -77,9 +77,11 @@ declare global {
 }
 
 async function login(page: Page): Promise<string> {
+  // Read here, not at module load: BENCH_DRY_RUN=1 never logs in and needs no password.
+  const password = requireEnv('BENCH_PASSWORD', 'INTEGRATION_USER_PASSWORD');
   await page.goto('/login');
   await page.getByLabel('Email').fill(EMAIL);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   const tokenResponse = page.waitForResponse(
     (res) => res.url().includes('/api/v1/auth/token/') && res.request().method() === 'POST',
   );

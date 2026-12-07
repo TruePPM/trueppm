@@ -1,5 +1,7 @@
 import { test, expect, Browser } from '@playwright/test';
 
+import { requireEnv } from '../fixtures/require-env';
+
 /**
  * Integration — WebSocket broadcast.
  *
@@ -14,7 +16,7 @@ import { test, expect, Browser } from '@playwright/test';
  */
 
 const EMAIL = process.env['INTEGRATION_USER_EMAIL'] ?? 'ci@trueppm.test';
-const PASSWORD = process.env['INTEGRATION_USER_PASSWORD'] ?? 'ci-integration-pw';
+const PASSWORD = requireEnv('INTEGRATION_USER_PASSWORD');
 const PROJECT_NAME = 'CI Integration Project';
 
 /**
