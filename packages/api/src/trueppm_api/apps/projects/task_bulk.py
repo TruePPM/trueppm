@@ -612,9 +612,7 @@ def _apply_recreate_as_edit(
 def _apply_create(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOutcome) -> None:
     """Apply one ``create`` op, honoring the four client-minted-id guards."""
     from trueppm_api.apps.projects.serializers import TaskSerializer
-    from trueppm_api.apps.projects.services import (
-        maybe_record_scope_injection,
-    )
+    from trueppm_api.apps.projects.services import maybe_record_scope_injection
 
     data = dict(op.get("data") or {})
     raw_id = op.get("id")

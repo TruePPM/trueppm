@@ -3775,10 +3775,12 @@ def undo_sprint_scope_removals(scope_change_ids: Any) -> int:
                     event_type=NotificationEventType.SPRINT_MEMBERSHIP_CHANGED,
                     group_key=scope_removal_notification_group_key(row.pk),
                 )
-                notices.filter(is_read=False).update(is_read=True, read_at=timezone.now())
+                # Prefix the already-opened notices first, then mark the rest read:
+                # the other order would prefix the ones this call just marked read.
                 notices.filter(is_read=True).exclude(subject__startswith="Reverted · ").update(
                     subject=Concat(Value("Reverted · "), "subject")
                 )
+                notices.filter(is_read=False).update(is_read=True, read_at=timezone.now())
                 _on_commit_scope_webhook(row, "sprint.scope_changed")
             elif row.kind == ScopeChangeKind.INJECTION and row.status == ScopeChangeStatus.REVERTED:
                 row.status = ScopeChangeStatus.PENDING

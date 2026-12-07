@@ -315,6 +315,23 @@ def test_slack_render_scope_change_uses_item_name() -> None:
     }
 
 
+def test_slack_render_scope_removal_shows_kind() -> None:
+    payload = {
+        "id": "sc2",
+        "sprint": "s1",
+        "item_name": "Dropped task",
+        "kind": "removal",
+        "status": "recorded",
+    }
+    event = OutgoingChannelEvent(
+        event_type="sprint.scope_changed", project_id="p1", payload=payload
+    )
+    rendered = SlackOutgoingChannelProvider().render(event)
+    fields = {f["title"]: f["value"] for f in rendered["attachments"][0]["fields"]}
+    assert fields["Kind"] == "removal"
+    assert fields["Decision"] == "recorded"
+
+
 def test_slack_render_baseline_surfaces_zero_and_false() -> None:
     """A genuine 0/False must render, not vanish behind a truthiness check (#2883)."""
     payload = {"id": "b1", "name": "Rebaseline Q3", "task_count": 0, "has_cpm_dates": False}

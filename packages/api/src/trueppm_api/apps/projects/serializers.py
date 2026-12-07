@@ -7666,9 +7666,11 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         rows = self._scope_change_rows(obj)
         # A slip row (ADR-1485 D1) is a date decision on committed work, not a
         # mid-sprint addition: the chip (and the board's pending-review target
-        # derived from it) lists injections only. Slips are read and decided from
-        # ``sprints/{id}/scope-changes/``, where each event carries its ``kind``.
-        rows = [r for r in rows if r.kind != "slip"]
+        # derived from it) lists injections only. Slips and removals (#5282) are read
+        # from ``sprints/{id}/scope-changes/``, where each event carries its ``kind``.
+        # A REVERTED injection is closed by a delete or move-out and can no longer be
+        # decided, so it is not "added work awaiting review" either.
+        rows = [r for r in rows if r.kind == "injection" and r.status != "reverted"]
         return [
             {
                 # ADR-0102: the row id lets the client target the single
@@ -7679,7 +7681,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 "added_by_name": r.added_by.get_full_name() if r.added_by else None,
                 "added_at": r.added_at.isoformat(),
                 "goal_impact": r.goal_impact,
-                # ADR-0102: the accept-gate decision outcome (pending|accepted|rejected).
+                # ADR-0102: the accept-gate outcome (pending|accepted|rejected; reverted is
+                # filtered out above).
                 "status": r.status,
             }
             for r in rows

@@ -133,6 +133,38 @@ describe('ScopeChangeDrawer', () => {
     expect(screen.queryByLabelText(/^added/)).not.toBeInTheDocument();
     expect(screen.getByText('Removed')).toBeInTheDocument();
     expect(screen.getByText('Reverted')).toBeInTheDocument();
+    // A reverted row carries no signed points: the server counts it in neither total.
+    expect(screen.queryByLabelText('removed 2 points')).not.toBeInTheDocument();
+    expect(screen.queryByText('−2')).not.toBeInTheDocument();
+  });
+
+  it('shows no signed points for a reverted injection', () => {
+    setScope({
+      summary: {
+        points_added: 0,
+        points_removed: 0,
+        added_mid_sprint_count: 0,
+        pending_slip_count: 0,
+        total: 1,
+      },
+      events: [
+        {
+          id: 'i1',
+          item_name: 'Left again',
+          story_points: 4,
+          points: 4,
+          added_by_name: 'Sam',
+          added_at: '2026-04-10T09:00:00Z',
+          goal_impact: false,
+          status: 'reverted',
+          kind: 'injection',
+        },
+      ],
+    });
+    render(<ScopeChangeDrawer sprintId="sp-1" onClose={() => {}} />);
+    expect(screen.getByText('Left again')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/points$/)).not.toBeInTheDocument();
+    expect(screen.queryByText('+4')).not.toBeInTheDocument();
   });
 
   it('renders a commitment slip as a date slip, never as signed points (ADR-1485 D1)', () => {

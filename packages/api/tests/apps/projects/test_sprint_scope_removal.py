@@ -145,6 +145,20 @@ def test_rest_delete_records_removal_signal_and_notice(
     assert _removal_notices(owner) == []
 
 
+def test_scrum_master_facet_holder_is_told_of_a_removal(
+    client: APIClient, project: Project, sprint: Sprint, owner: Any
+) -> None:
+    sm = User.objects.create_user(username="sm", password="pw")
+    ProjectMembership.objects.create(project=project, user=sm, role=Role.MEMBER)
+    team = Team.objects.get(project=project, is_default=True)
+    TeamMembership.objects.create(team=team, user=sm, role=TeamRole.MEMBER, is_scrum_master=True)
+    task = _task(project, "Committed", sprint=sprint, story_points=5)
+    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 204
+    (notice,) = _removal_notices(sm)
+    assert "Committed" in notice.body
+    assert _removal_notices(owner) == []
+
+
 def test_rest_unassign_records_removal_and_one_notice(
     client: APIClient,
     project: Project,
@@ -313,6 +327,41 @@ def test_undo_marks_an_already_read_notice_reverted(
     undo_sprint_scope_removals([i["scope_change_id"] for i in impact])
     (notice,) = _removal_notices(po)
     assert notice.subject.startswith("Reverted · ")
+
+
+def test_undo_prefixes_only_the_already_opened_notice(
+    project: Project, sprint: Sprint, owner: Any, po: Any
+) -> None:
+    sm = User.objects.create_user(username="sm", password="pw")
+    ProjectMembership.objects.create(project=project, user=sm, role=Role.MEMBER)
+    team = Team.objects.get(project=project, is_default=True)
+    TeamMembership.objects.create(team=team, user=sm, role=TeamRole.MEMBER, is_scrum_master=True)
+    task = _task(project, "Committed", sprint=sprint)
+    impact = record_scope_removals_for_delete(task, owner)
+    Notification.objects.filter(recipient=po).update(is_read=True)
+    undo_sprint_scope_removals([i["scope_change_id"] for i in impact])
+    (opened,) = _removal_notices(po)
+    (unread,) = _removal_notices(sm)
+    assert opened.subject.startswith("Reverted · ")
+    assert unread.is_read and not unread.subject.startswith("Reverted")
+
+
+def test_removal_and_reverted_injection_stay_off_the_task_chip(
+    client: APIClient, project: Project, sprint: Sprint, owner: Any
+) -> None:
+    task = _task(project, "Committed", sprint=sprint, story_points=3)
+    assert (
+        client.patch(f"/api/v1/tasks/{task.pk}/", {"sprint": None}, format="json").status_code
+        == 200
+    )
+    assert _removals(sprint)
+    assert client.get(f"/api/v1/tasks/{task.pk}/").json()["sprint_scope_changes"] == []
+
+    late = _task(project, "Late", sprint=sprint, story_points=2, wbs_path="2")
+    injection = record_sprint_scope_change(task=late, sprint=sprint, by=owner)
+    injection.status = ScopeChangeStatus.REVERTED
+    injection.save(update_fields=["status"])
+    assert client.get(f"/api/v1/tasks/{late.pk}/").json()["sprint_scope_changes"] == []
 
 
 # --------------------------------------------------------------------------- #
