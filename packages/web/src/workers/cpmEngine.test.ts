@@ -481,7 +481,7 @@ describe('runCpmForwardPass', () => {
 // ADR-0132 progress semantics (issue #2813)
 //
 // Every expectation below is hand-computed against the server's forward pass
-// (`engine.py::_forward_pass` / `_pinned_placement` / `_effective_duration_days`
+// (`engine/forward.py::_forward_pass` / `_pinned_placement` / `engine/calendar_math.py::_effective_duration_days`
 // / `_compute_scheduled_start`), because the whole point of the fix is that the
 // preview and the commit agree. All dates are 2026: Jan 5 is a Monday, so
 // Mon–Fri weeks fall on 5/12/19/26 and the fixtures read cleanly.
@@ -1205,7 +1205,7 @@ describe('runCpmForwardPass — relaxation is bidirectional', () => {
 
 describe('runCpmForwardPass — a non-working actual never spends a working day (#3963)', () => {
   // The preview engine is the THIRD implementation of the working-day duration
-  // walk, beside the Python `engine.py` and the Rust `calendar.rs`. Before
+  // walk, beside the Python `engine/` package and the Rust `calendar.rs`. Before
   // #3963 all three began the walk on the raw start date and all three were
   // wrong together; the conformance harness could not see it, because it
   // compares engines to each other.

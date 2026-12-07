@@ -150,7 +150,7 @@ function collectLeaves(id: string, childrenByParent: Map<string, string[]>): str
 /**
  * Replace every link touching a summary with the leaf-level cross product of
  * its endpoints, mirroring the server's `expand_summary_dependencies`
- * (`packages/scheduler/src/trueppm_scheduler/engine.py`).
+ * (`packages/scheduler/src/trueppm_scheduler/engine/`).
  *
  * This is a deliberate MIRROR of a server rule, which carries drift risk — if
  * the server's expansion changes, this silently disagrees. It is the shape

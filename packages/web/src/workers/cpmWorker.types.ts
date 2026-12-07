@@ -65,7 +65,7 @@ export interface CpmTask {
   isComplete?: boolean;
   /**
    * ISO date string — recorded `actual_start`. Floors an in-progress task's
-   * early start (`engine.py:862-869`): work already underway is never smoothed
+   * early start (`engine/forward.py::_forward_pass`): work already underway is never smoothed
    * back to an earlier network slot. Also anchors a pinned task's span.
    */
   actualStart?: string | null;
@@ -82,7 +82,7 @@ export interface CpmTask {
   /**
    * ISO date string — the PM-committed `planned_start` (SNET). An additional
    * early-start LOWER bound the server applies to every task
-   * (`engine.py::_forward_pass`), snapped to the next working day.
+   * (`engine/forward.py::_forward_pass`), snapped to the next working day.
    *
    * Carrying it became load-bearing with issue #3535. While the pass only ever
    * pushed tasks forward, a task's current start already satisfied its own SNET

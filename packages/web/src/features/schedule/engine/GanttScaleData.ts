@@ -478,7 +478,7 @@ export function isoDayDelta(fromIso: string, toIso: string): number {
  * The scheduler's `early_finish` is inclusive — it is the last working day the
  * task is being worked, not the morning after. A 2-day task starting Jun 7 has
  * `finish = Jun 8` because it occupies all of BOTH Jun 7 and Jun 8 (scheduler
- * `engine.py::_finish_from_start`: "a duration of 1 means the task occupies only
+ * `engine/calendar_math.py::_finish_from_start`: "a duration of 1 means the task occupies only
  * the start day"). A bar must therefore paint through the END of the finish day
  * — one full day past `dateToLeft(finish)` — or it renders one day short and a
  * 2-day task collapses to a single column (#950).
