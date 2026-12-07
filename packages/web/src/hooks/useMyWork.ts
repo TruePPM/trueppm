@@ -118,7 +118,7 @@ export interface MyWorkTask {
    * for a payload from a server that hasn't shipped that guard yet. Absent on
    * a server that hasn't shipped #1753 — treated as "not a phase".
    */
-  is_phase?: boolean;
+  is_phase: boolean;
 }
 
 export interface MyWorkActiveSprint {

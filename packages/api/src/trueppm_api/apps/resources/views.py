@@ -61,6 +61,7 @@ from trueppm_api.apps.resources.serializers import (
     ResourceSerializer,
     ResourceSkillSerializer,
     SkillSerializer,
+    TaskResourceCreateResponseSerializer,
     TaskResourceSerializer,
     TaskSkillRequirementSerializer,
 )
@@ -1545,7 +1546,7 @@ class ResourceViewSet(
     ),
     create=extend_schema(
         responses={
-            201: TaskResourceSerializer,
+            201: TaskResourceCreateResponseSerializer,
             403: OpenApiResponse(
                 description=(
                     "Caller lacks the Resource Manager role on the target project, or that "

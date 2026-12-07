@@ -44,9 +44,13 @@ METRIC_DEFINITIONS: dict[str, str] = {
     ),
     "at_risk_count": (
         "Incomplete leaf tasks with 5 or fewer working days of total float, including "
-        "tasks already late (negative float)."
+        "tasks already late (negative float). Drawer subtasks are excluded, and a task whose "
+        "only children are epics or recurring tasks counts as a leaf."
     ),
-    "critical_count": "Incomplete leaf tasks on the critical path.",
+    "critical_count": (
+        "Incomplete leaf tasks on the critical path. Drawer subtasks are excluded, and a "
+        "task whose only children are epics or recurring tasks counts as a leaf."
+    ),
     "blocked_count": (
         "Live tasks flagged blocked (a blocked reason is recorded): the rule the blocked "
         "list uses, counted in full rather than capped at the list's row limit."

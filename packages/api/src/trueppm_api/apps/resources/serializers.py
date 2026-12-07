@@ -533,6 +533,25 @@ class TaskResourceSerializer(serializers.ModelSerializer[TaskResource]):
         return value
 
 
+class TaskResourceCreateResponseSerializer(TaskResourceSerializer):
+    """201 body of ``POST /task-resources/``: the saved assignment plus soft warnings."""
+
+    warnings = serializers.ListField(
+        child=serializers.DictField(),
+        read_only=True,
+        help_text=(
+            "Soft alerts about the assignment that was saved anyway (ADR-0028, ADR-0033), "
+            "never blocks. Empty when there are none. Each entry carries a `code` or "
+            "`type` naming the kind (`overallocation`, `skill_mismatch`) and a `detail` "
+            "sentence, plus kind-specific keys."
+        ),
+    )
+
+    class Meta(TaskResourceSerializer.Meta):
+        fields = [*TaskResourceSerializer.Meta.fields, "warnings"]
+        read_only_fields = ["warnings"]
+
+
 class ResourceAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
     """Read-only projection of one resource's task assignments across all projects.
 

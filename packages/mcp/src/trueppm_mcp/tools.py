@@ -597,19 +597,24 @@ async def _get_schedule_summary(client: TruePPMClient, project_id: str) -> dict[
     Carries a compact ``why`` (ADR-0368) citing the CPM finish and its critical-path
     driver count, with a pointer to ``get_schedule_derivation`` for the full chain.
 
-    ``is_phase=false`` (#4250) excludes phase rows from the critical-task count — a
-    phase's ``is_critical`` is a rollup of its children (ADR-0024/ADR-0293: "any
-    child critical"), not a fact about the phase row itself, so counting the phase
-    on top of the leaf whose criticality it rolled up would double-count that leaf.
+    ``is_cpm_rollup=false`` (#5225) excludes the rows whose CPM output is a rollup of
+    their structural children — a rollup's ``is_critical`` is "any child critical"
+    (ADR-0024/ADR-0293), not a fact about the row itself, so counting it on top of the
+    leaf whose criticality it rolled up would double-count that leaf. It is the same
+    leaf set the server's status-summary ``critical_count`` uses, so a task whose only
+    children are epics or recurring rows (a CPM leaf) is counted; ``is_phase=false``
+    (#4250) would have dropped it.
     ``is_subtask=false`` (#4277) does the same one level down: the CPM rolls a drawer
     subtask's criticality into its parent leaf, which is counted, so the subtask is not.
+    The engine never leaves a completed task critical, so no status filter is needed; between
+    marking a task complete and the next recalculation the list can still count it, where
+    status-summary excludes it.
 
-    Compatibility note: an older server that predates the ``is_phase`` filter
-    param (#4250) ignores the unknown query param rather than rejecting the
+    Compatibility note: an older server that predates the ``is_cpm_rollup`` filter
+    param (#5225) ignores the unknown query param rather than rejecting the
     request — DRF query-param filtering here has always matched on recognized
     names and passed unrecognized ones through unused — so this tool degrades to
-    the pre-#4250 (phase-inflated) count against such a server rather than
-    erroring.
+    a rollup-inflated count against such a server rather than erroring.
     """
     forecast = await client.get(f"projects/{project_id}/forecast/")
     critical = await client.get(
@@ -617,7 +622,7 @@ async def _get_schedule_summary(client: TruePPMClient, project_id: str) -> dict[
         params={
             "project": project_id,
             "is_critical": "true",
-            "is_phase": "false",
+            "is_cpm_rollup": "false",
             "is_subtask": "false",
         },
     )

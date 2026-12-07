@@ -30,15 +30,18 @@ Enum direction: a removed value is flagged in BOTH directions (a request can no 
 send it; a response consumer written against it loses a case). An added value is never
 flagged - stability.md calls it Additive.
 
-Deliberately out of scope (documented, not silent): ``oneOf``/``anyOf`` branches are
-not diffed as alternatives. ``allOf`` is flattened. ``anyOf`` is read as follows: the
+Deliberately out of scope (documented, not silent): ``anyOf`` branches are not diffed
+as alternatives. ``allOf`` is flattened. ``oneOf`` (#5203) IS diffed alternative by
+alternative: each baseline branch against the candidate branch with the same component
+name (else the one sharing the most properties); a property-less alternative such as a
+``NullEnum`` with no match is skipped. ``anyOf`` is read as follows: the
 properties are the union of its branches (so wrapping a declared body with an error
 branch is not a removal), but a baseline property must still be present in the branch
 with the largest property overlap with the baseline (another branch carrying the same
 key cannot mask a drop), and ``required`` is taken from that same best-matching branch
 only (another branch's ``required`` cannot mask a key made optional there). A literal
 intersection across branches was tried and rejected: it reads every declared required
-key as loosened as soon as an error branch is added. ``oneOf`` is NOT read at all (#5203). ``format``/``nullable``/constraint changes are
+key as loosened as soon as an error branch is added. ``format``/``nullable``/constraint changes are
 Behavioral per stability.md, and unknown vendor keys such as an ``x-extensible-enum``
 marker are ignored, so adding one never trips the gate.
 
@@ -167,7 +170,55 @@ class _Differ:
             out["required"] = req
         return out, name
 
+    def _one_of_branches(self, doc: dict[str, Any], node: Any) -> list[Any] | None:
+        node, _ = self._deref(doc, node)
+        if isinstance(node, dict) and isinstance(node.get("oneOf"), list):
+            return node["oneOf"]
+        return None
+
+    def _best_branch(self, bbranch: Any, cands: list[Any]) -> Any | None:
+        """The candidate alternative matching ``bbranch``: same component name, else
+        the one sharing the most properties; ``None`` when nothing can be matched
+        (a property-less alternative such as ``NullEnum`` renamed away)."""
+        _, bname = self._deref(self.base, bbranch)
+        if bname:
+            for cb in cands:
+                if self._deref(self.cand, cb)[1] == bname:
+                    return cb
+        bprops = set(self._flatten(self.base, bbranch)[0].get("properties") or {})
+        if not bprops:
+            return None
+        best = max(
+            cands,
+            key=lambda cb: len(
+                bprops & set(self._flatten(self.cand, cb)[0].get("properties") or {})
+            ),
+        )
+        return best
+
     def schema(self, b: Any, c: Any, loc: str, direction: str) -> None:
+        bbranches = self._one_of_branches(self.base, b)
+        if bbranches:
+            # ``oneOf`` is a set of ALTERNATIVES, so unioning the baseline's
+            # branches would read every property of the other alternative as
+            # dropped. Diff each baseline alternative against the candidate
+            # alternative that matches it best (#5203); a candidate that is not a
+            # ``oneOf`` is its own single alternative.
+            cbranches = self._one_of_branches(self.cand, c) or [c]
+            for i, bb in enumerate(bbranches):
+                match = self._best_branch(bb, cbranches)
+                if match is not None:
+                    self.schema(bb, match, f"{loc}|{i}", direction)
+            return
+        cbranches_only = self._one_of_branches(self.cand, c)
+        if cbranches_only:
+            # A declared body that became one alternative of a ``oneOf`` (a new
+            # alternative was added beside it) is not a removal: diff it against the
+            # alternative it matches.
+            match = self._best_branch(b, cbranches_only)
+            if match is None:
+                return
+            c = match
         bs, bname = self._flatten(self.base, b)
         cs, cname = self._flatten(self.cand, c)
         if bname and cname and bname != cname:

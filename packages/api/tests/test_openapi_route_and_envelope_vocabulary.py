@@ -62,6 +62,9 @@ _GRANDFATHERED_ENVELOPES: dict[str, str] = {
     # would cost every page load a round trip for data the shell always needs
     # alongside the task page.
     "/api/v1/me/work/": "aggregate + badge fields alongside the page envelope (#3650)",
+    # The label-tasks list is the standard page envelope plus the partial-visibility
+    # disclosure (`withheld_project_count`) the view has always sent; #5160 declared it.
+    "/api/v1/programs/{program_pk}/label-tasks/": "page envelope + withheld count (#5160)",
     # The program label catalog is one bounded document, not a paginated collection:
     # `results` is every label the viewer may see and `withheld_project_count` says
     # how many projects' labels visibility removed. There is no page 2 to follow, so

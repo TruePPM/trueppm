@@ -258,3 +258,8 @@ schema:ProjectBurnBaselinePoint
 /api/v1/me/timer/start
 /api/v1/me/timer/stop
 /api/v1/me/timesheets/{week_start}/submit
+
+# #5160 - the label-tasks and team-member partial_update responses now declare the
+# shapes the server sends (envelope with withheld_project_count; the read serializer).
+schema:PaginatedProgramLabelTaskList
+schema:TeamMembershipWrite

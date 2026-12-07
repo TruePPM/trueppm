@@ -76,6 +76,7 @@ const BASE: MyWorkTask = {
   // shape is exactly what hid the #2671 raw-hex leak (it already looks like a
   // nice identifier, so a render bug dumping the raw field passed silently).
   short_id: '00000001',
+  is_phase: false,
   short_id_display: 'T-1',
   qualified_id: 'PRJ-T-1',
   name: 'Build login',
@@ -257,7 +258,7 @@ describe('MyWorkTaskRow phase exclusion (issue #1754, ADR-0293)', () => {
     expect(screen.queryByText('Build login')).not.toBeInTheDocument();
   });
 
-  it('renders normally when is_phase is absent (legacy payload, #1753 not yet deployed)', () => {
+  it('renders normally when is_phase is false', () => {
     wrap(<MyWorkTaskRow task={BASE} />);
     expect(screen.getByText('Build login')).toBeInTheDocument();
   });

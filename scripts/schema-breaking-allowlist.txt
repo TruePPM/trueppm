@@ -169,3 +169,7 @@ became-optional | response DELETE /api/v1/projects/{project_pk}/tasks/{task_pk}/
 became-optional | response DELETE /api/v1/projects/{project_pk}/tasks/{task_pk}/notes/{id}/ 403.code | api-fuzz-declaration-corrections-5093 | the server already omits this key; the schema overclaimed it as required
 became-optional | response PATCH /api/v1/projects/{project_pk}/tasks/{task_pk}/comments/{id}/ 403.code | api-fuzz-declaration-corrections-5093 | the server already omits this key; the schema overclaimed it as required
 became-optional | response PATCH /api/v1/projects/{project_pk}/tasks/{task_pk}/notes/{id}/ 403.code | api-fuzz-declaration-corrections-5093 | the server already omits this key; the schema overclaimed it as required
+
+# #3246 / #5203 - baseline_series removed from the burn response (no consumer). The gate could not
+# see inside oneOf when it shipped; the removal is published retroactively in stability.md.
+property-removed | response #/ProjectBurnSeries.baseline_series | baselineseries-removed-from-the-burn-response | no consumer; removed in #3246, found when the gate learned oneOf

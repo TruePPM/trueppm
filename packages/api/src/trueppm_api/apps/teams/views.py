@@ -151,6 +151,7 @@ class TeamMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[TeamMember
             TeamMembershipReadSerializer(queryset, many=True, context={"request": request}).data
         )
 
+    @extend_schema(responses={200: TeamMembershipReadSerializer})
     def partial_update(self, request: Request, pk: object = None, **kwargs: object) -> Response:
         team = self._get_team_or_404()
         instance = self.get_object()

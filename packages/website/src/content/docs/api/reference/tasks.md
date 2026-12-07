@@ -8,7 +8,7 @@ documentedFor: "0.5"
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/tasks/` | List (filter: `?project=`, `?is_critical=true`, `?is_phase=true/false`) |
+| GET | `/api/v1/tasks/` | List (filter: `?project=`, `?is_critical=true`, `?is_phase=true/false`, `?is_cpm_rollup=true/false`) |
 | GET | `/api/v1/schedule-tasks/` | Slim Schedule bootstrap (required: `?project=<uuid>`; ships in 0.5): every live task of the project in one response, 47 fields per row, no pagination. Refuses with `400` `schedule_too_large` above 20,000 tasks. See [the API reference overview](/api/reference/) |
 | GET | `/api/v1/tasks/search/` | Board card search (required: `?project=`, `?q=`); returns slim `{id, name, status, short_id}` matches |
 | POST | `/api/v1/tasks/` | Create |
@@ -29,7 +29,7 @@ Assigning a **phase** (a task that rolls up one or more real child tasks) to a s
 
 Every task row carries a read-only `auto_container` boolean: `true` when the row became a container by gaining a child (an indent or a drag-into) rather than by declaration, which is also what lets it revert to a plain task when it loses its last child. Clients cannot set it.
 
-`?is_phase=false` excludes phase rows from the list — the rollup fields a phase carries (`status`, `is_critical`, `total_float`, and the rest) are derived from its children, not facts about the phase row itself, so a client counting or listing critical-path or at-risk work should filter it out to avoid double-counting a child's contribution. `?is_phase=true` returns only phase rows. A leaf whose only children are drawer subtasks (`is_subtask=true`) is **not** a phase — a drawer subtask is not structural work. The schedule recalculation does roll a drawer subtask's `is_critical` and `total_float` into that leaf, so a client counting critical-path or at-risk work once per chain should also pass `?is_subtask=false`, as the status summary, the health summary and the program totals do. Those server-side counts also treat a task as a leaf when its only children are epics or recurring tasks, which the recalculation never schedules; `?is_phase` still calls such a task a phase.
+`?is_phase=false` excludes phase rows from the list — the rollup fields a phase carries (`status`, `is_critical`, `total_float`, and the rest) are derived from its children, not facts about the phase row itself, so a client counting or listing critical-path or at-risk work should filter it out to avoid double-counting a child's contribution. `?is_phase=true` returns only phase rows. A leaf whose only children are drawer subtasks (`is_subtask=true`) is **not** a phase — a drawer subtask is not structural work. The schedule recalculation does roll a drawer subtask's `is_critical` and `total_float` into that leaf, so a client counting critical-path or at-risk work once per chain should also pass `?is_subtask=false`, as the status summary, the health summary and the program totals do. Those server-side counts also treat a task as a leaf when its only children are epics or recurring tasks, which the recalculation never schedules; `?is_phase` still calls such a task a phase. To count that same leaf set, pass `?is_cpm_rollup=false&is_subtask=false` instead: `is_cpm_rollup` is true only for a task with at least one committed structural child (not a drawer subtask, epic, recurring or backlog row), which is the set whose critical and float values the recalculation rolls up from its children. The MCP `get_schedule_summary` critical count uses it.
 
 ### Who may create a task
 

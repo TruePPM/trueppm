@@ -16,6 +16,7 @@ function task(overrides: Partial<MyWorkTask> = {}): MyWorkTask {
   return {
     id: Math.random().toString(36).slice(2),
     short_id: 'PRJ-1',
+    is_phase: false,
     name: 'A task',
     project_id: 'p1',
     project_name: 'Project One',

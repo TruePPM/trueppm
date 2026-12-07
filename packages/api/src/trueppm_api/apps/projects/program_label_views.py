@@ -23,7 +23,8 @@ from typing import Any
 
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.drainage import set_override
+from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
@@ -125,6 +126,12 @@ def _readable_project_ids(request: Request, program: Program) -> tuple[list[Any]
     return list(readable), len(all_ids - readable)
 
 
+def _single_object(serializer: serializers.Serializer[Any]) -> serializers.Serializer[Any]:
+    """Mark a hand-declared envelope as a single object, not a list to paginate again."""
+    set_override(serializer, "many", False)
+    return serializer
+
+
 class ProgramLabelTaskViewSet(mixins.ListModelMixin, viewsets.GenericViewSet[Task]):
     """Tasks across a program's projects carrying a given label name."""
 
@@ -161,6 +168,30 @@ class ProgramLabelTaskViewSet(mixins.ListModelMixin, viewsets.GenericViewSet[Tas
         readable_ids, _ = _readable_project_ids(self.request, self._program())
         return tasks_by_label_name(project_ids=readable_ids, label_name=label)
 
+    @extend_schema(
+        # The view adds `withheld_project_count` to the paginated envelope after
+        # serialization, so the generated `Paginated…List` does not declare it (#5160).
+        # `many=False` stops spectacular wrapping this complete envelope a second time.
+        responses={
+            200: _single_object(
+                inline_serializer(
+                    name="ProgramLabelTaskPage",
+                    fields={
+                        "count": serializers.IntegerField(),
+                        "next": serializers.URLField(allow_null=True),
+                        "previous": serializers.URLField(allow_null=True),
+                        "results": ProgramLabelTaskSerializer(many=True),
+                        "withheld_project_count": serializers.IntegerField(
+                            help_text=(
+                                "Projects in the program the caller cannot read, omitted "
+                                "from results."
+                            )
+                        ),
+                    },
+                )
+            )
+        }
+    )
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Standard paginated list, plus the partial-visibility disclosure."""
         _, withheld = _readable_project_ids(request, self._program())
