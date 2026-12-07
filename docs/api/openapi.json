@@ -32630,23 +32630,9 @@
                         "in": "query",
                         "name": "type",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "type": "string",
-                                "enum": [
-                                    "comment_added",
-                                    "entered_sprint",
-                                    "exited_sprint",
-                                    "moved_sprint",
-                                    "task_created",
-                                    "task_deleted",
-                                    "task_updated"
-                                ],
-                                "x-trueppm-enum": "open"
-                            }
+                            "type": "string"
                         },
-                        "description": "Comma-separated event types: comment_added, entered_sprint, exited_sprint, moved_sprint, task_created, task_deleted, task_updated.",
-                        "explode": false
+                        "description": "Comma-separated event types: comment_added, entered_sprint, exited_sprint, moved_sprint, task_created, task_deleted, task_updated."
                     },
                     {
                         "in": "query",
