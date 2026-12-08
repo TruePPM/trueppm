@@ -84,13 +84,15 @@ note() { printf '%s\n' "$*" >&2; }
 # children (`PYPI_ID_TOKEN:`, `name:`) at indent >= 4. That convention is
 # exercised by this script's own --self-test fixtures.
 scan_jobs() {
-  python3 - "$1" <<'PY'
+  python3 - "$@" <<'PY'
 import re
 import sys
 
-path = sys.argv[1]
-with open(path, encoding="utf-8") as fh:
-    lines = fh.readlines()
+lines = []
+for path in sys.argv[1:]:
+    with open(path, encoding="utf-8") as fh:
+        lines += fh.readlines()
+    lines.append("\n")
 
 jobs = {}  # name -> {"pypi": bool, "env": str|None}
 job = None
@@ -157,9 +159,9 @@ PY
 }
 
 run_scan() {
-  local ci_file="$1" violations=0
+  local ci_file="$*" violations=0
   local scan
-  scan="$(scan_jobs "$ci_file")"
+  scan="$(scan_jobs "$@")"
 
   # job -> env, restricted to jobs declaring id_tokens: PYPI_ID_TOKEN.
   local found_pypi=""
@@ -395,4 +397,11 @@ command -v python3 >/dev/null 2>&1 || {
   exit 2
 }
 
-run_scan "$CI_FILE"
+# With no path argument, also scan the includes under .gitlab/ci/: an id_tokens:
+# block in an included file mints exactly the same token (#5319).
+CI_FILES=("$CI_FILE")
+if [ -z "${1:-}" ]; then
+  for f in .gitlab/ci/*.yml; do [ -f "$f" ] && CI_FILES+=("$f"); done
+fi
+
+run_scan "${CI_FILES[@]}"

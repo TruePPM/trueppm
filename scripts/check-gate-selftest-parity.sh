@@ -108,11 +108,11 @@ gate_invocations() {
           print a[1] "\t" a[2] "\t" ((k in selftest) ? "yes" : "no")
         }
       }
-    ' "$1" | sort
+    ' "$@" | sort
 }
 
 run_scan() {
-    local ci="$1" proven=0 opted=0 missing=0 job script has reason
+    local proven=0 opted=0 missing=0 job script has reason
     while IFS=$'\t' read -r job script has; do
         [ -n "$script" ] || continue
         if [ "$has" = "yes" ]; then proven=$((proven + 1)); continue; fi
@@ -120,7 +120,7 @@ run_scan() {
         if [ -n "$reason" ]; then opted=$((opted + 1)); continue; fi
         missing=$((missing + 1))
         echo "check-gate-selftest-parity: FAIL  $job runs scripts/$script but never runs it with --self-test"
-    done <<< "$(gate_invocations "$ci")"
+    done <<< "$(gate_invocations "$@")"
 
     echo "check-gate-selftest-parity: $proven self-tested in-job, $opted opted out, $missing unproven."
 
@@ -215,4 +215,10 @@ self_test() {
 
 cd "$REPO_ROOT"
 if [ "${1:-}" = "--self-test" ]; then self_test; exit $?; fi
-run_scan "$CI_FILE"
+# The root pipeline file plus its includes under .gitlab/ci/: a job moved into an
+# include (#5319) must stay checked. An override names the whole input.
+CI_FILES=("$CI_FILE")
+if [ -z "${CI_FILE_OVERRIDE:-}" ]; then
+    for f in .gitlab/ci/*.yml; do [ -f "$f" ] && CI_FILES+=("$f"); done
+fi
+run_scan "${CI_FILES[@]}"
