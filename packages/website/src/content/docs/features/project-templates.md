@@ -254,6 +254,26 @@ A name that is already taken comes back as a conflict, not a silent overwrite,
 and offers to publish the next version instead. The earlier version stays
 published and selectable, marked **superseded**.
 
+:::note[Ships in 0.5]
+The current release does not check who published the earlier version: anyone with
+Project Manager role on their own source project can publish a new version of a
+template they can see. The rules below ship in 0.5.
+:::
+
+Starting with 0.5, publishing a new version will need more than the role on your
+source project:
+
+- **You published the version you are replacing, or you are a workspace admin.**
+  A bundled starter has no publisher, so only a workspace admin can publish a new
+  version of one. If a workspace admin publishes a new version of your template,
+  the version after that will be theirs or another workspace admin's to publish.
+- **The new version stays in the same pool.** A program's template is replaced
+  only from a project in that program. A workspace-wide template is replaced only
+  from a project that belongs to no program, whatever your role.
+
+If either rule is not met, there will be no offer of a next version: give your
+template a different name.
+
 That is deliberate. Projects already created from v1 are the only record of why
 they look the way they do, and a version edited underneath them turns that record
 into a lie.

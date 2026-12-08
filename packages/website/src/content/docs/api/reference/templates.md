@@ -54,6 +54,20 @@ it, anything else is false. Publishing under a name that already exists in the
 pool you can see returns **`409`** with `code: name_taken` and a `next_version` —
 resend with `new_version: true` to extend that template's chain.
 
+:::note[Ships in 0.5]
+The current release accepts `new_version` and any `source_kind` from anyone with
+the role on the source project, and every `name_taken` body carries
+`next_version`. The rules below ship in 0.5.
+:::
+
+Starting with 0.5, `new_version: true` will return **`403`** unless you published
+the row being replaced (or are a workspace admin) **and** the new row would land in
+the same pool: the same program, or both workspace-wide. A project inside a program
+will never supersede a workspace-wide template. In those cases the `409` will omit
+`next_version`, and the way forward is a different name. `source_kind: "community"`
+will also need a workspace admin (`403` otherwise); `workspace` and `personal` stay
+open to any publisher.
+
 `apply` returns **`202 {"queued": true, "application": "<uuid>"}`** — not a task id.
 Dispatch is best-effort behind a transactional outbox, so there may be no Celery id
 yet (or ever, for a delivery the drain re-dispatches). The **application id** is the

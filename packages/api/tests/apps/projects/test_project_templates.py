@@ -1476,6 +1476,171 @@ class TestUsageCount:
 
 
 @pytest.mark.django_db
+class TestSupersedeAuthority:
+    """A new version of a template needs authority over that template (#5302).
+
+    Admin on the source project is not it: anyone can create a project and own it.
+    """
+
+    NAME = "Standard Rollout"
+
+    def _client_with_project(
+        self,
+        calendar: Calendar,
+        username: str,
+        *,
+        program: Program | None = None,
+    ) -> tuple[Any, Project, APIClient]:
+        user = User.objects.create_user(username=username, password="pw")
+        project = Project.objects.create(
+            name=f"{username} project",
+            start_date=date(2026, 4, 1),
+            calendar=calendar,
+            program=program,
+        )
+        ProjectMembership.objects.create(project=project, user=user, role=Role.OWNER)
+        if program is not None:
+            ProgramMembership.objects.create(program=program, user=user, role=Role.OWNER)
+        _shape(project)
+        client = APIClient()
+        client.force_authenticate(user=user)
+        return user, project, client
+
+    def _publish(self, client: APIClient, project: Project, **extra: Any) -> Any:
+        return client.post(
+            "/api/v1/project-templates/publish/",
+            {"project": str(project.pk), "name": self.NAME, **extra},
+            format="json",
+        )
+
+    def _make_workspace_admin(self, user: Any) -> None:
+        # Workspace is a singleton; reuse any seeded row.
+        workspace = Workspace.objects.first() or Workspace.objects.create()
+        WorkspaceMembership.objects.create(workspace=workspace, user=user, role=WorkspaceRole.ADMIN)
+
+    def _assert_untouched(self, template_id: Any) -> None:
+        assert not ProjectTemplate.objects.filter(supersedes_id=template_id).exists()
+        assert ProjectTemplate.objects.filter(name=self.NAME).count() == 1
+
+    def test_another_publisher_cannot_supersede(self, calendar: Calendar) -> None:
+        _, a_project, a = self._client_with_project(calendar, "alice")
+        _, b_project, b = self._client_with_project(calendar, "bob")
+        first = self._publish(a, a_project).data
+
+        conflict = self._publish(b, b_project)
+        refused = self._publish(b, b_project, new_version=True)
+
+        assert conflict.status_code == 409
+        assert conflict.data["code"] == "name_taken"
+        assert "next_version" not in conflict.data
+        assert refused.status_code == 403, refused.data
+        assert "different name" in str(refused.data["detail"])
+        self._assert_untouched(first["id"])
+        assert AuditEvent.objects.filter(event_type="template_published").count() == 1
+
+    def test_the_publisher_supersedes_their_own(self, calendar: Calendar) -> None:
+        _, project, client = self._client_with_project(calendar, "alice")
+        first = self._publish(client, project).data
+
+        assert self._publish(client, project).data["next_version"] == 2
+        second = self._publish(client, project, new_version=True)
+
+        assert second.status_code == 201, second.data
+        assert second.data["version"] == 2
+        assert str(second.data["supersedes"]) == str(first["id"])
+
+    def test_owner_stands_in_when_published_by_is_empty(self, calendar: Calendar) -> None:
+        user, project, client = self._client_with_project(calendar, "alice")
+        row = ProjectTemplate.objects.create(name=self.NAME, owner=user, structure={})
+
+        resp = self._publish(client, project, new_version=True)
+
+        assert resp.status_code == 201, resp.data
+        assert str(resp.data["supersedes"]) == str(row.pk)
+
+    def test_published_by_outranks_owner(self, calendar: Calendar) -> None:
+        publisher = User.objects.create_user(username="publisher", password="pw")
+        user, project, client = self._client_with_project(calendar, "alice")
+        row = ProjectTemplate.objects.create(
+            name=self.NAME, owner=user, published_by=publisher, structure={}
+        )
+
+        assert self._publish(client, project, new_version=True).status_code == 403
+        self._assert_untouched(row.pk)
+
+    @pytest.mark.parametrize(("is_admin", "expected"), [(False, 403), (True, 201)])
+    def test_only_a_workspace_admin_supersedes_a_starter(
+        self, calendar: Calendar, is_admin: bool, expected: int
+    ) -> None:
+        user, project, client = self._client_with_project(calendar, "carol")
+        if is_admin:
+            self._make_workspace_admin(user)
+        starter = ProjectTemplate.objects.create(
+            name=self.NAME, source_kind="community", structure={}
+        )
+
+        resp = self._publish(client, project, new_version=True)
+
+        assert resp.status_code == expected, resp.data
+        assert ProjectTemplate.objects.filter(supersedes=starter).exists() is is_admin
+
+    @pytest.mark.parametrize("caller", ["stranger", "publisher", "workspace_admin"])
+    def test_a_program_publish_never_supersedes_a_workspace_wide_row(
+        self, calendar: Calendar, caller: str
+    ) -> None:
+        program = Program.objects.create(name="B program")
+        b_user, b_project, b = self._client_with_project(calendar, "bob", program=program)
+        if caller == "publisher":
+            row = ProjectTemplate.objects.create(
+                name=self.NAME, owner=b_user, published_by=b_user, structure={}
+            )
+        else:
+            _, a_project, a = self._client_with_project(calendar, "alice")
+            row = ProjectTemplate.objects.get(pk=self._publish(a, a_project).data["id"])
+        if caller == "workspace_admin":
+            self._make_workspace_admin(b_user)
+
+        conflict = self._publish(b, b_project)
+        refused = self._publish(b, b_project, new_version=True)
+
+        assert conflict.status_code == 409
+        assert "next_version" not in conflict.data
+        assert refused.status_code == 403, refused.data
+        self._assert_untouched(row.pk)
+
+    def test_a_program_colleague_cannot_supersede(self, calendar: Calendar) -> None:
+        program = Program.objects.create(name="Shared program")
+        _, a_project, a = self._client_with_project(calendar, "alice", program=program)
+        _, b_project, b = self._client_with_project(calendar, "bob", program=program)
+        first = self._publish(a, a_project).data
+
+        assert self._publish(b, b_project, new_version=True).status_code == 403
+        self._assert_untouched(first["id"])
+
+    def test_community_provenance_needs_a_workspace_admin(self, calendar: Calendar) -> None:
+        user, project, client = self._client_with_project(calendar, "alice")
+
+        refused = self._publish(client, project, source_kind="community")
+        assert refused.status_code == 403, refused.data
+        assert not ProjectTemplate.objects.filter(name=self.NAME).exists()
+
+        self._make_workspace_admin(user)
+        allowed = self._publish(client, project, source_kind="community")
+        assert allowed.status_code == 201, allowed.data
+        assert allowed.data["source_kind"] == "community"
+
+    @pytest.mark.parametrize("source_kind", ["workspace", "personal"])
+    def test_ordinary_provenance_stays_open(self, calendar: Calendar, source_kind: str) -> None:
+        _, project, client = self._client_with_project(calendar, "alice")
+        resp = self._publish(client, project, source_kind=source_kind)
+        assert resp.status_code == 201, resp.data
+
+    def test_unknown_provenance_is_still_a_400(self, calendar: Calendar) -> None:
+        _, project, client = self._client_with_project(calendar, "alice")
+        assert self._publish(client, project, source_kind="official").status_code == 400
+
+
+@pytest.mark.django_db
 class TestPublishIsAudited:
     """Publishing is a workspace-visible disclosure act, and must be legible after.
 

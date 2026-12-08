@@ -96,6 +96,24 @@ describe('PublishTemplateSheet — step 1', () => {
       expect.anything(),
     );
   });
+
+  it('makes no next-version offer when the server omits one', () => {
+    h.publish.error = {
+      response: {
+        status: 409,
+        data: {
+          code: 'name_taken',
+          detail: 'Only the publisher or a workspace admin can publish a new version of it.',
+          template: 't1',
+          version: 2,
+        },
+      },
+    };
+    open();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Only the publisher/);
+    expect(screen.queryByRole('button', { name: /of that template/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep editing the name' })).toBeInTheDocument();
+  });
 });
 
 describe('PublishTemplateSheet — step 2', () => {
@@ -123,6 +141,48 @@ describe('PublishTemplateSheet — step 2', () => {
       expect.objectContaining({ projectId: 'p1', newVersion: false }),
       expect.anything(),
     );
+  });
+
+  /** The next publish is refused: set the hook's error, then fire the caller's onError. */
+  function refuseNextPublish(error: unknown) {
+    h.publish.mutate.mockImplementationOnce(
+      (_vars: unknown, options: { onError?: (err: unknown) => void }) => {
+        h.publish.error = error;
+        options.onError?.(error);
+      },
+    );
+  }
+
+  it('shows a name refusal that arrives on the confirm step', async () => {
+    refuseNextPublish({
+      response: {
+        status: 409,
+        data: {
+          code: 'name_taken',
+          detail: 'Only the publisher or a workspace admin can publish a new version of it.',
+          template: 't1',
+          version: 2,
+        },
+      },
+    });
+    await toConfirm();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish v1' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Only the publisher/);
+    expect(screen.queryByRole('button', { name: /Publish as v/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /of that template/ })).not.toBeInTheDocument();
+  });
+
+  it('shows a 403 that arrives after publishing a new version from step 1', async () => {
+    h.publish.error = {
+      response: {
+        status: 409,
+        data: { code: 'name_taken', detail: 'Taken.', template: 't1', version: 2, next_version: 3 },
+      },
+    };
+    refuseNextPublish({ response: { status: 403 } });
+    open();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish as v3 of that template' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Nothing was written/);
   });
 
   it('keeps the draft on a non-field failure', async () => {
