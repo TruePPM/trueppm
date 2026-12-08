@@ -451,10 +451,10 @@ class WebhookViewSet(
             ),
             403: OpenApiResponse(
                 description=(
-                    "Caller lacks Admin on the webhook's scope. On a PROJECT webhook the "
-                    "same status is also how an archived project refuses (#3414); the "
-                    "program-scoped route has no archived state. Declared once because "
-                    "this handler is shared by both viewsets."
+                    "Caller lacks Admin on the webhook's scope. The same status is also "
+                    "how an archived project refuses (#3414), and a closed program "
+                    "refuses the same way. Declared once because this handler is shared "
+                    "by both viewsets."
                 )
             ),
         },

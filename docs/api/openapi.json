@@ -20846,7 +20846,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope. On a PROJECT webhook the same status is also how an archived project refuses (#3414); the program-scoped route has no archived state. Declared once because this handler is shared by both viewsets."
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. Declared once because this handler is shared by both viewsets."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -46009,7 +46009,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope. On a PROJECT webhook the same status is also how an archived project refuses (#3414); the program-scoped route has no archived state. Declared once because this handler is shared by both viewsets."
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. Declared once because this handler is shared by both viewsets."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
