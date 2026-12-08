@@ -10,8 +10,10 @@ it would do with the lock removed entirely.
 from __future__ import annotations
 
 import threading
+from io import StringIO
 from unittest import mock
 
+import psycopg
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -19,6 +21,7 @@ from django.db import connection, connections
 
 from trueppm_api.apps.access.management.commands.migrate_locked import (
     MIGRATION_ADVISORY_LOCK_KEY,
+    _ping_database,
 )
 
 pytestmark = pytest.mark.django_db
@@ -153,3 +156,93 @@ def test_lock_is_taken_on_the_direct_connection_not_the_pooled_one(
     assert len(holders) == 1, "the lock was not held during migrate"
     assert holders[0] != django_pid, "the lock sits on the (poolable) default connection"
     assert not _lock_is_held(), "the lock survived the command"
+
+
+_MODULE = "trueppm_api.apps.access.management.commands.migrate_locked"
+
+
+class _FakeClock:
+    """Stands in for the command's ``time`` module so no test really sleeps."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def _refused() -> psycopg.OperationalError:
+    return psycopg.OperationalError("connection failed:\nConnection refused")
+
+
+def _run_with_database(ping: object, *args: str) -> tuple[_FakeClock, mock.MagicMock, str]:
+    """Run the command with a faked database probe, clock, lock and migrate."""
+    clock = _FakeClock()
+    out = StringIO()
+    with (
+        mock.patch(f"{_MODULE}.time", clock),
+        mock.patch(f"{_MODULE}._ping_database", side_effect=ping),
+        mock.patch(f"{_MODULE}._lock_cursor"),
+        mock.patch(f"{_MODULE}.call_command") as migrate,
+    ):
+        call_command("migrate_locked", *args, stdout=out)
+    return clock, migrate, out.getvalue()
+
+
+def test_an_available_database_is_not_waited_for() -> None:
+    clock, migrate, output = _run_with_database(None)
+
+    assert clock.sleeps == []
+    assert "Waiting for the database" not in output
+    migrate.assert_called_once_with("migrate", "--noinput")
+
+
+def test_a_refused_database_is_retried_until_it_answers() -> None:
+    """#5314: the PostgreSQL pod is being replaced while this starts."""
+    clock, migrate, output = _run_with_database([_refused(), _refused(), None])
+
+    assert clock.sleeps == [2, 2]
+    assert "Waiting for the database: connection failed: Connection refused" in output
+    migrate.assert_called_once_with("migrate", "--noinput")
+
+
+def test_a_database_that_never_answers_fails_at_the_deadline() -> None:
+    clock = _FakeClock()
+    with (
+        mock.patch(f"{_MODULE}.time", clock),
+        mock.patch(f"{_MODULE}._ping_database", side_effect=_refused()),
+        mock.patch(f"{_MODULE}._lock_cursor") as lock,
+        mock.patch(f"{_MODULE}.call_command") as migrate,
+        pytest.raises(CommandError, match=r"still unavailable after 120s.*Connection refused"),
+    ):
+        call_command("migrate_locked", stdout=StringIO())
+
+    assert clock.now == 120
+    lock.assert_not_called()
+    migrate.assert_not_called()
+
+
+def test_db_wait_zero_tries_once() -> None:
+    with pytest.raises(CommandError, match="still unavailable after 0s"):
+        _run_with_database(_refused(), "--db-wait", "0")
+
+
+@pytest.mark.parametrize("direct_url", ["", "postgresql://u:p@direct.invalid:5432/db"])
+def test_the_probe_covers_every_connection_the_command_uses(
+    monkeypatch: pytest.MonkeyPatch, direct_url: str
+) -> None:
+    """#2275/#5314: the direct lock URL is probed as well as the default one."""
+    monkeypatch.setenv("DATABASE_DIRECT_URL", direct_url)
+    with mock.patch("psycopg.connect") as connect:
+        _ping_database(7)
+
+    assert connect.call_count == (2 if direct_url else 1)
+    assert connect.call_args_list[0].kwargs["dbname"] == connection.settings_dict["NAME"]
+    assert all(c.kwargs["connect_timeout"] == 7 for c in connect.call_args_list)
+    if direct_url:
+        assert connect.call_args_list[1].args == (direct_url,)

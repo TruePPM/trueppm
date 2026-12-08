@@ -20,6 +20,11 @@ Deliberately a separate command rather than an override of ``migrate``: an
 operator running ``manage.py migrate`` by hand should get Django's command with
 Django's semantics, and a wrapper that silently changed it would be a surprise
 in exactly the situation where surprises are expensive.
+
+Before taking the lock the command waits, bounded, for the database to answer
+(#5314). A ``helm upgrade`` can replace the PostgreSQL pod at the same moment it
+starts the pods and hook Jobs that run this, and a Job has only ``backoffLimit``
+attempts, so exiting on the first refused connection fails the whole release.
 """
 
 from __future__ import annotations
@@ -43,6 +48,38 @@ from django.db import connection
 #: fine through the pooler (each DDL statement runs in a transaction); only the
 #: lock needs the real database.
 DIRECT_URL_ENV = "DATABASE_DIRECT_URL"
+
+
+#: Default for ``--db-wait``. Long enough to cover a PostgreSQL pod replacement
+#: (start plus readiness probe). It adds to ``--lock-timeout`` (600s), and the sum
+#: must stay below the chart's ``demo.activeDeadlineSeconds`` (#4355, #5314).
+DEFAULT_DB_WAIT_SECONDS = 120
+
+#: Pause between connection attempts.
+DB_RETRY_INTERVAL_SECONDS = 2
+
+#: Per-attempt cap, so a black-holed address cannot sit in one connect() call for
+#: libpq's much longer default and overrun the deadline.
+DB_CONNECT_TIMEOUT_SECONDS = 10
+
+
+def _ping_database(connect_timeout: int) -> None:
+    """Open, query and close every database connection this command depends on.
+
+    Both are checked because they can fail independently: the lock uses
+    ``DATABASE_DIRECT_URL`` when set, while ``migrate`` always uses the default
+    connection. The query matters behind a pooler, which accepts connections
+    while the database behind it is still down.
+    """
+    import psycopg
+
+    options: dict[str, Any] = {"autocommit": True, "connect_timeout": connect_timeout}
+    with psycopg.connect(**{**connection.get_connection_params(), **options}) as default:
+        default.execute("SELECT 1")
+    direct_url = os.environ.get(DIRECT_URL_ENV, "").strip()
+    if direct_url:
+        with psycopg.connect(direct_url, **options) as direct:
+            direct.execute("SELECT 1")
 
 
 @contextlib.contextmanager
@@ -83,6 +120,43 @@ class Command(BaseCommand):
             ),
         )
 
+        parser.add_argument(
+            "--db-wait",
+            type=int,
+            default=DEFAULT_DB_WAIT_SECONDS,
+            help=(
+                "Seconds to keep retrying while the database refuses or drops "
+                "connections, before taking the lock. 0 tries once."
+            ),
+        )
+
+    def _wait_for_database(self, timeout: int) -> None:
+        """Retry until the database answers, or raise once ``timeout`` has passed.
+
+        Every ``OperationalError`` is retried, a wrong password included: libpq
+        does not reliably tell it apart from a server that is still starting, so
+        the last error is logged on each attempt and repeated in the failure.
+        """
+        import psycopg
+
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            # libpq treats a connect_timeout below 2s as 2s.
+            attempt_timeout = max(2, min(DB_CONNECT_TIMEOUT_SECONDS, int(remaining)))
+            try:
+                _ping_database(attempt_timeout)
+                return
+            except psycopg.OperationalError as exc:
+                reason = " ".join(str(exc).split())
+                if time.monotonic() >= deadline:
+                    raise CommandError(
+                        f"The database was still unavailable after {timeout}s "
+                        f"(--db-wait). Last error: {reason}"
+                    ) from exc
+                self.stdout.write(f"Waiting for the database: {reason}")
+                time.sleep(DB_RETRY_INTERVAL_SECONDS)
+
     def handle(self, *args: Any, **options: Any) -> None:
         if connection.vendor != "postgresql":
             # SQLite has no advisory locks, and a non-PostgreSQL backend is
@@ -90,6 +164,8 @@ class Command(BaseCommand):
             self.stdout.write("Not PostgreSQL — running migrate without a lock.")
             call_command("migrate", "--noinput")
             return
+
+        self._wait_for_database(int(options["db_wait"]))
 
         timeout = int(options["lock_timeout"])
         deadline = time.monotonic() + timeout if timeout else None

@@ -1554,6 +1554,19 @@ they acquire the lock the winner has finished, so their own `migrate` is a
 no-op. Advisory locks release automatically when the holder's connection dies,
 so a killed init container cannot wedge the next rollout.
 
+:::note[Ships in 0.5]
+The wait for the database ships in 0.5. On 0.4 `migrate_locked` exits on the
+first refused connection and relies on the container being restarted.
+:::
+
+Before it takes the lock, `migrate_locked` waits up to 120 seconds for the
+database to accept connections, so an upgrade that also replaces the PostgreSQL
+pod does not fail on a refused connection. It logs `Waiting for the database`
+with the last error on each retry, and exits non-zero if the database is still
+unavailable at the deadline. When `DATABASE_DIRECT_URL` is set, both that URL and
+`DATABASE_URL` must answer. `--db-wait <seconds>` changes the limit; `0` tries
+once.
+
 Nothing to configure. If a migration legitimately runs longer than ten minutes,
 raise the wait with `--lock-timeout` in the init container's command, or scale
 the API to one replica for that upgrade.
@@ -1566,8 +1579,9 @@ sample project and share links. Helm does **not** wait for the api
 Deployment to become `Ready` before firing that hook, so on every demo
 install or upgrade the hook's own `migrate` initContainer can genuinely
 contend for the advisory lock against the api Deployment's init container —
-and `migrate_locked`'s default wait for that lock is up to ten minutes,
-longer than Helm's own default `--timeout` of five minutes.
+and `migrate_locked`'s default wait for that lock is up to ten minutes (after
+up to two minutes waiting for the database), longer than Helm's own default
+`--timeout` of five minutes.
 
 Always run demo installs and upgrades with an explicit wait and a longer
 timeout:

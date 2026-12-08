@@ -1,7 +1,14 @@
 ---
 title: Durability & Redundancy
 description: What TruePPM keeps, what it rebuilds, and what it throws away — the durability contract, a per-tier redundancy matrix, the step-up ladder from an evaluation install to a redundant one, and what actually happens when each component fails.
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+One item on this page is not in 0.4: the `migrate_locked` wait for the database
+before it takes the migration lock. On 0.4 the init container exits on the first
+refused connection and is restarted.
+:::
 
 TruePPM has one authoritative store and a lot of state it can rebuild. Knowing
 which is which is the whole of operating it safely: it tells you what a backup
@@ -378,6 +385,10 @@ more replicas, and a killed init container cannot wedge the next rollout —
 PostgreSQL releases an advisory lock when the holder's connection dies. The
 mechanics are in
 [Concurrent migrations at `replicaCount >= 2`](/getting-started/upgrade/#concurrent-migrations-at-replicacount--2).
+
+Before taking the lock, `migrate_locked` waits up to 120 seconds
+(`--db-wait`) for the database to accept connections, and exits non-zero with the
+last connection error if it never does.
 
 What the lock does *not* buy you is bounded by two numbers:
 
