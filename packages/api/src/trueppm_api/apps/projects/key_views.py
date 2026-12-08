@@ -37,7 +37,14 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership
-from trueppm_api.apps.access.permissions import AgentControlGuard, AgentControlRefusalAuditMixin
+from trueppm_api.apps.access.permissions import (
+    AgentControlGuard,
+    AgentControlRefusalAuditMixin,
+    McpInstanceEnabled,
+    McpProjectEnabled,
+    McpScope,
+    TokenHasScope,
+)
 from trueppm_api.apps.projects.keys import (
     KIND_PROGRAM,
     KIND_PROJECT,
@@ -47,7 +54,9 @@ from trueppm_api.apps.projects.keys import (
     key_format_error,
     normalize_key,
 )
+from trueppm_api.apps.projects.mcp_settings import mcp_visible_project_ids
 from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
     ApiToken,
     ObjectKey,
     Program,
@@ -55,6 +64,7 @@ from trueppm_api.apps.projects.models import (
     Risk,
     Sprint,
     Task,
+    is_agent_token,
 )
 
 #: ``<KEY>-<T|SP|R>-<n>``. The greedy ``.+`` makes the match take the RIGHTMOST
@@ -192,6 +202,20 @@ def readable_programs(request: Request) -> QuerySet[Program]:
     return qs
 
 
+def _readable(request: Request, kind: str) -> QuerySet[Any]:
+    """What this caller may read of ``kind``, minus what is closed to agents (#5308)."""
+    if kind == KIND_PROGRAM:
+        programs = readable_programs(request)
+        if is_agent_token(request.auth):
+            programs = programs.exclude(mcp_enabled=False)
+        return programs
+    projects = readable_projects(request)
+    visible = mcp_visible_project_ids(request)
+    if visible is not None:
+        projects = projects.filter(pk__in=visible)
+    return projects
+
+
 def _match_key(qs: QuerySet[Any], kind: str, key: str) -> Any:
     """The object in ``qs`` whose current or retired key is ``key``, or ``None``.
 
@@ -288,14 +312,29 @@ class _TokenReachableView(AgentControlRefusalAuditMixin):
     or checking one reads the identity of schedule objects — the same area the MCP
     project and task reads fall in. A non-agent caller (JWT, full-scope or
     project/program token) passes the guard untouched.
+
+    It also carries the other token guards of the MCP reads (#5308): a read scope,
+    the instance and workspace kill switches, and refusal of a token whose resolved
+    user is disabled. ``AGGREGATE`` means the view applies the per-project and
+    per-program opt-out itself.
     """
 
     agent_area = "schedule"
+    mcp_scope = McpScope.AGGREGATE
+    permission_classes = [  # noqa: RUF012
+        IsAuthenticated,
+        McpInstanceEnabled,
+        AgentControlGuard,
+        McpProjectEnabled,
+        TokenHasScope(SCOPE_MCP_READ),
+    ]
 
     def get_authenticators(self) -> list[BaseAuthentication]:
         from trueppm_api.apps.projects.authentication import ProjectApiTokenAuthentication
 
-        return [ProjectApiTokenAuthentication(), *super().get_authenticators()]
+        token_auth = ProjectApiTokenAuthentication()
+        token_auth.requires_active_user = True
+        return [token_auth, *super().get_authenticators()]
 
 
 class ResolveView(_TokenReachableView):
@@ -305,7 +344,6 @@ class ResolveView(_TokenReachableView):
     — or that does not exist — is the same ``404 {"detail": "Not found."}``.
     """
 
-    permission_classes = [IsAuthenticated, AgentControlGuard]  # noqa: RUF012
     throttle_classes = [ScopedRateThrottle]  # noqa: RUF012
     throttle_scope = "resolve"
 
@@ -351,14 +389,14 @@ class ResolveView(_TokenReachableView):
 
     def _resolve(self, request: Request, kind: str, ref: str) -> dict[str, Any] | None:
         if kind == KIND_PROGRAM:
-            programs = readable_programs(request)
+            programs = _readable(request, kind)
             try:
                 program = programs.filter(pk=uuid.UUID(ref)).first()
             except ValueError:
                 program = _match_key(programs, KIND_PROGRAM, ref)
             return _program_body(program) if program is not None else None
 
-        projects = readable_projects(request)
+        projects = _readable(request, kind)
         try:
             project = projects.filter(pk=uuid.UUID(ref)).first()
         except ValueError:
@@ -390,7 +428,6 @@ class KeySuggestionView(_TokenReachableView):
     keys; do not "fix" it. Throttled in the same ``resolve`` bucket.
     """
 
-    permission_classes = [IsAuthenticated, AgentControlGuard]  # noqa: RUF012
     throttle_classes = [ScopedRateThrottle]  # noqa: RUF012
     throttle_scope = "resolve"
 
@@ -482,7 +519,5 @@ class KeySuggestionView(_TokenReachableView):
             pk = uuid.UUID(raw)
         except ValueError:
             return None
-        qs: QuerySet[Any] = (
-            readable_programs(request) if kind == KIND_PROGRAM else readable_projects(request)
-        )
+        qs: QuerySet[Any] = _readable(request, kind)
         return qs.filter(pk=pk).first()

@@ -75,6 +75,10 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
     # ``keys/``): a ``webhooks:manage`` token must answer 401 everywhere but the
     # webhook viewsets without every such surface having to remember it.
     admits_webhooks_manage = False
+    # Set per instance by a surface that reads as the token's resolved user (``resolve/``,
+    # ``keys/``, #5308): there a project/program token is refused when its minter is
+    # disabled, unlike the task-sync paths that keep the org-asset rule below.
+    requires_active_user = False
 
     def authenticate(self, request: Request) -> tuple[object, ProjectApiToken] | None:
         # Import here so the module can be imported during Django settings load
@@ -216,7 +220,7 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
         # org-asset rule above unchanged.
         webhooks_bound = not token.is_personal and _is_webhooks_manage_only(token.scopes)
         if (
-            (token.is_personal or webhooks_bound)
+            (token.is_personal or webhooks_bound or self.requires_active_user)
             and resolved is not None
             and not resolved.is_active
         ) or (webhooks_bound and resolved is None):
@@ -354,6 +358,13 @@ class ProjectApiTokenAuthentication(BaseAuthentication):
             summary = (
                 "Rejected a webhooks:manage API token whose minting account is disabled or deleted"
             )
+        elif (
+            self.requires_active_user
+            and dead.revoked_at is None
+            and dead.created_by is not None
+            and not dead.created_by.is_active
+        ):
+            summary = "Rejected an API token whose minting account is disabled"
         else:
             summary = "Rejected a revoked/expired/deleted API token"
 
