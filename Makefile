@@ -773,6 +773,7 @@ semgrep-freshness-check: ## Run the lint:semgrep-freshness check (in the lint:re
 	@# Exit 77 (a warning in CI) is not a failure of the push, so it is tolerated here.
 	@bash scripts/check-semgrep-freshness.sh --self-test
 	@bash scripts/refresh-semgrep-rules-mr.sh --self-test
+	@bash scripts/update-semgrep-rules.sh --self-test
 	@bash scripts/check-semgrep-freshness.sh || [ $$? -eq 77 ]
 
 e2e-schema-guard-check: ## Run the lint:e2e-schema-guard check (in the lint:repo-static CI job) locally (#3440)
