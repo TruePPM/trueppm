@@ -97,7 +97,8 @@ export interface TemplateCounts {
 /** The publish dry run, plus whether the proposed name is already taken. */
 export interface PublishPreview extends TemplateCounts {
   name_taken: boolean;
-  next_version: number;
+  /** Null when the name belongs to a template this user may not publish a new version of. */
+  next_version: number | null;
   existing_template: string | null;
 }
 
@@ -285,8 +286,9 @@ export function usePublishPreview(
 export interface TemplateNameTaken {
   code: 'name_taken';
   detail: string;
-  template: string;
-  version: number;
+  /** Absent, with `version`, when that template is in a program the caller cannot see. */
+  template?: string;
+  version?: number;
   /** Absent when the caller may not publish a new version of that template. */
   next_version?: number;
 }

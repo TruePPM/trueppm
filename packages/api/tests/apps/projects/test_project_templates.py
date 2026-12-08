@@ -970,11 +970,13 @@ class TestPublishPreview:
         assert resp.data["milestone_count"] == 1
 
     def test_it_reports_a_taken_name_before_the_form_is_filled_in(
-        self, admin_client: APIClient, source_project: Project
+        self, admin_client: APIClient, source_project: Project, owner: Any
     ) -> None:
         _shape(source_project)
         ProjectTemplate.objects.create(
             name="Delivery skeleton",
+            # A next version is offered only to someone who may publish it (#5306).
+            published_by=owner,
             version=2,
             structure={"version": STRUCTURE_VERSION, "tasks": []},
         )
@@ -1583,6 +1585,62 @@ class TestSupersedeAuthority:
 
         assert resp.status_code == expected, resp.data
         assert ProjectTemplate.objects.filter(supersedes=starter).exists() is is_admin
+
+    def _preview(self, client: APIClient, project: Project) -> Any:
+        return client.get(
+            "/api/v1/project-templates/publish-preview/",
+            {"project": str(project.pk), "name": self.NAME},
+        )
+
+    def test_preview_ignores_a_sibling_programs_template(self, calendar: Calendar) -> None:
+        _, a_project, a = self._client_with_project(
+            calendar, "alice", program=Program.objects.create(name="A")
+        )
+        _, b_project, b = self._client_with_project(
+            calendar, "bob", program=Program.objects.create(name="B")
+        )
+        assert self._publish(a, a_project).status_code == 201
+
+        preview = self._preview(b, b_project)
+
+        assert preview.status_code == 200
+        assert preview.data["name_taken"] is False
+        assert preview.data["existing_template"] is None
+        assert preview.data["next_version"] == 1
+
+    def test_preview_offers_no_version_the_caller_may_not_publish(self, calendar: Calendar) -> None:
+        _, a_project, a = self._client_with_project(calendar, "alice")
+        _, b_project, b = self._client_with_project(calendar, "bob")
+        first = self._publish(a, a_project).data
+
+        preview = self._preview(b, b_project).data
+
+        assert preview["name_taken"] is True
+        assert preview["existing_template"] == str(first["id"])
+        assert preview["next_version"] is None
+        assert self._preview(a, a_project).data["next_version"] == 2
+
+    def test_a_program_template_is_not_identified_to_a_non_member(self, calendar: Calendar) -> None:
+        program = Program.objects.create(name="A")
+        _, a_project, a = self._client_with_project(calendar, "alice", program=program)
+        first = self._publish(a, a_project).data
+        # Project Admin on a project in the program, but no program membership.
+        bob = User.objects.create_user(username="bob", password="pw")
+        ProjectMembership.objects.create(project=a_project, user=bob, role=Role.ADMIN)
+        b = APIClient()
+        b.force_authenticate(user=bob)
+
+        conflict = self._publish(b, a_project)
+        preview = self._preview(b, a_project).data
+
+        assert conflict.status_code == 409
+        assert conflict.data["code"] == "name_taken"
+        assert not {"template", "version", "next_version"} & set(conflict.data)
+        assert preview["name_taken"] is True
+        assert preview["existing_template"] is None
+        assert preview["next_version"] is None
+        assert self._publish(b, a_project, new_version=True).status_code == 403
+        self._assert_untouched(first["id"])
 
     @pytest.mark.parametrize("caller", ["stranger", "publisher", "workspace_admin"])
     def test_a_program_publish_never_supersedes_a_workspace_wide_row(

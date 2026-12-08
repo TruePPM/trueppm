@@ -68,6 +68,13 @@ will never supersede a workspace-wide template. In those cases the `409` will om
 will also need a workspace admin (`403` otherwise); `workspace` and `personal` stay
 open to any publisher.
 
+Starting with 0.5, `publish` and `publish-preview` will look for the name only in
+the source project's program and the workspace-wide pool. If the matching template
+belongs to a program you are not a member of (and you did not publish it), the `409`
+will omit `template` and `version`, and the preview will return
+`existing_template: null`. The preview's `next_version` will be `null` whenever the
+name is taken by a template you may not publish a new version of.
+
 `apply` returns **`202 {"queued": true, "application": "<uuid>"}`** — not a task id.
 Dispatch is best-effort behind a transactional outbox, so there may be no Celery id
 yet (or ever, for a delivery the drain re-dispatches). The **application id** is the
