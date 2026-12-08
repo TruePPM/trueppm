@@ -994,6 +994,7 @@ def redeem_invite_link(*, token: str, email: str) -> None:
         if known:
             # The real path nudges the drain (from create_invite), a broker round
             # trip inside the request. With nothing new queued the drain is a no-op.
+            # on-commit-ok: timing decoy with no work behind it, so nothing to lose (#5305)
             transaction.on_commit(drain_invite_emails_soon)
 
 
