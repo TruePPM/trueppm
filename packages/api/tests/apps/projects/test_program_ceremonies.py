@@ -402,3 +402,108 @@ def test_phase_gate_config_admin_can_patch(owner: object, program: Program) -> N
 def test_phase_gate_config_stranger_forbidden(stranger: object, program: Program) -> None:
     resp = _client(stranger).get(f"/api/v1/programs/{program.pk}/phase-gate-config/")
     assert resp.status_code in (403, 404)
+
+
+# ---------------------------------------------------------------------------
+# Duplicate active names answer 400, not an IntegrityError 500 (#5313)
+# ---------------------------------------------------------------------------
+
+
+def _ceremony(program: Program, name: str) -> CeremonyTemplate:
+    return CeremonyTemplate.objects.create(
+        program=program,
+        name=name,
+        cadence_type="weekly",
+        cadence_day="monday",
+        cadence_time="10:00",
+    )
+
+
+@pytest.mark.parametrize("name", ["Program sync", "  Program sync  "])
+@pytest.mark.django_db
+def test_create_duplicate_active_name_is_400(owner: object, program: Program, name: str) -> None:
+    _ceremony(program, "Program sync")
+    resp = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/ceremonies/",
+        _weekly_payload(name=name),
+        format="json",
+    )
+    assert resp.status_code == 400, resp.content
+    assert "already exists" in str(resp.data["name"])
+    assert CeremonyTemplate.objects.filter(program=program).count() == 1
+
+
+@pytest.mark.parametrize("method", ["put", "patch"])
+@pytest.mark.django_db
+def test_rename_onto_another_active_name_is_400(
+    owner: object, program: Program, method: str
+) -> None:
+    _ceremony(program, "Program sync")
+    other = _ceremony(program, "Steering committee")
+    payload = _weekly_payload() if method == "put" else {"name": "Program sync"}
+    resp = getattr(_client(owner), method)(
+        f"/api/v1/programs/{program.pk}/ceremonies/{other.pk}/", payload, format="json"
+    )
+    assert resp.status_code == 400, resp.content
+    assert "already exists" in str(resp.data["name"])
+    other.refresh_from_db()
+    assert other.name == "Steering committee"
+
+
+@pytest.mark.parametrize("method", ["put", "patch"])
+@pytest.mark.django_db
+def test_keeping_own_name_succeeds(owner: object, program: Program, method: str) -> None:
+    ceremony = _ceremony(program, "Program sync")
+    payload = _weekly_payload() if method == "put" else {"name": "Program sync"}
+    resp = getattr(_client(owner), method)(
+        f"/api/v1/programs/{program.pk}/ceremonies/{ceremony.pk}/", payload, format="json"
+    )
+    assert resp.status_code == 200, resp.content
+
+
+@pytest.mark.django_db
+def test_soft_deleted_name_is_free_to_rename_or_create(owner: object, program: Program) -> None:
+    _ceremony(program, "Program sync").soft_delete()
+    other = _ceremony(program, "Steering committee")
+    client = _client(owner)
+    url = f"/api/v1/programs/{program.pk}/ceremonies/"
+    resp = client.patch(f"{url}{other.pk}/", {"name": "Program sync"}, format="json")
+    assert resp.status_code == 200, resp.content
+    other.soft_delete()
+    resp = client.post(url, _weekly_payload(), format="json")
+    assert resp.status_code == 201, resp.content
+
+
+@pytest.mark.django_db
+def test_same_name_in_another_program_succeeds(owner: object, program: Program) -> None:
+    elsewhere = Program.objects.create(name="Phase 3")
+    _ceremony(elsewhere, "Program sync")
+    other = _ceremony(program, "Steering committee")
+    client = _client(owner)
+    url = f"/api/v1/programs/{program.pk}/ceremonies/"
+    resp = client.patch(f"{url}{other.pk}/", {"name": "Program sync"}, format="json")
+    assert resp.status_code == 200, resp.content
+    other.soft_delete()
+    resp = client.post(url, _weekly_payload(), format="json")
+    assert resp.status_code == 201, resp.content
+
+
+@pytest.mark.django_db
+def test_non_admin_cannot_probe_names_through_validation(member: object, program: Program) -> None:
+    _ceremony(program, "Program sync")
+    resp = _client(member).post(
+        f"/api/v1/programs/{program.pk}/ceremonies/", _weekly_payload(), format="json"
+    )
+    assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+def test_name_match_is_case_sensitive(owner: object, program: Program) -> None:
+    # The DB constraint compares exactly, so a name differing only in case is distinct.
+    _ceremony(program, "Program sync")
+    resp = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/ceremonies/",
+        _weekly_payload(name="program sync"),
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content

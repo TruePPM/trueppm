@@ -4323,7 +4323,7 @@ class ProgramRiskPolicySerializer(serializers.ModelSerializer[Program]):
 class CeremonyTemplateSerializer(serializers.ModelSerializer[CeremonyTemplate]):
     """Read/write serializer for program ceremony templates (ADR-0079).
 
-    Enforces three rules the API contract requires:
+    Enforces four rules the API contract requires:
 
     1. ``name`` is rejected if it matches the Scrum reserved-vocabulary list
        (Sprint Planning, Sprint Review, etc.) — those events belong to the
@@ -4334,6 +4334,7 @@ class CeremonyTemplateSerializer(serializers.ModelSerializer[CeremonyTemplate]):
        (cleared to ``""``/``None`` if supplied).
     3. ``duration_minutes`` is bounded to a sane meeting range (5–1440 min)
        so the UI does not have to defend against pathological values.
+    4. ``name`` is unique among the program's non-deleted ceremonies.
     """
 
     class Meta:
@@ -4372,6 +4373,25 @@ class CeremonyTemplateSerializer(serializers.ModelSerializer[CeremonyTemplate]):
                 "are configured per-sprint, not as program-level ceremonies. "
                 'Try a program-level name like "Program sync" or "Steering committee".'
             )
+        # ``program`` is read-only (bound from the URL), so DRF builds no validator
+        # for the partial (program, name) unique constraint and a duplicate would
+        # surface as an IntegrityError 500 (#5313). The match is exact, like the
+        # constraint's, which stays the backstop for concurrent writers.
+        program_id: object = None
+        if self.instance is not None:
+            program_id = self.instance.program_id
+        elif view := self.context.get("view"):
+            program_id = view.kwargs["program_pk"]
+        if program_id is not None:
+            clash = CeremonyTemplate.objects.filter(
+                program_id=str(program_id), name=normalized, is_deleted=False
+            )
+            if self.instance is not None:
+                clash = clash.exclude(pk=self.instance.pk)
+            if clash.exists():
+                raise serializers.ValidationError(
+                    "A ceremony with this name already exists in this program."
+                )
         return normalized
 
     def validate_duration_minutes(self, value: int) -> int:
