@@ -19,9 +19,10 @@
 #
 # Usage: scripts/refresh-semgrep-rules-mr.sh [--dry-run]   |   --self-test
 #   --dry-run  fetch and report what would be pushed; no branch, no MR, no token.
-# Needs (non-dry-run): SEMGREP_REFRESH_TOKEN (masked project access token,
-# scopes api + write_repository, Developer+), CI_SERVER_HOST, CI_PROJECT_PATH,
-# CI_API_V4_URL, CI_PROJECT_ID.
+# Needs (non-dry-run): SEMGREP_REFRESH_TOKEN (masked; a personal access token of
+# a bot account that is a Developer on this project only, since project and group
+# access tokens need Premium on GitLab.com; scopes api + write_repository),
+# CI_SERVER_HOST, CI_PROJECT_PATH, CI_API_V4_URL, CI_PROJECT_ID.
 # Test seams (used by --self-test): SEMGREP_UPDATE_CMD (default
 # `bash scripts/update-semgrep-rules.sh`), SEMGREP_REFRESH_ROOT, SEMGREP_PUSH_URL.
 set -euo pipefail
@@ -148,7 +149,7 @@ main() {
   fi
 
   if [ "$dry" -eq 0 ]; then
-    : "${SEMGREP_REFRESH_TOKEN:?SEMGREP_REFRESH_TOKEN is not set: create a masked project access token (api + write_repository, Developer+) as a CI/CD variable}"
+    : "${SEMGREP_REFRESH_TOKEN:?SEMGREP_REFRESH_TOKEN is not set: add a masked CI/CD variable holding a personal access token (api + write_repository) of a bot account that is a Developer on this project only; project and group access tokens need Premium on GitLab.com}"
     local api="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"
     local open
     open="$(curl -fsS --header "PRIVATE-TOKEN: ${SEMGREP_REFRESH_TOKEN}" \
