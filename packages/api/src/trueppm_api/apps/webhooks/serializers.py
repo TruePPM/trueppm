@@ -15,6 +15,7 @@ from trueppm_api.apps.webhooks.models import (
     WebhookDelivery,
     WebhookEventType,
 )
+from trueppm_api.core.url_redaction import redact_webhook_url
 
 logger = logging.getLogger(__name__)
 
@@ -24,20 +25,6 @@ logger = logging.getLogger(__name__)
 # chars is the floor; auto-generated secrets use token_urlsafe(32) (~43 chars,
 # 256 bits of entropy).
 MIN_WEBHOOK_SECRET_LENGTH = 32
-
-
-def redact_webhook_url(url: str) -> str:
-    """Reduce a webhook URL to scheme and host (#5307).
-
-    An incoming-webhook URL (Slack, Teams and similar) is a bearer credential: its
-    path, query or userinfo is the secret. Only readers below Admin get this form.
-    """
-    try:
-        parts = urlsplit(url)
-    except ValueError:
-        return ""
-    host = parts.netloc.rpartition("@")[2]
-    return f"{parts.scheme}://{host}" if parts.scheme and host else ""
 
 
 class WebhookSerializer(serializers.ModelSerializer[Webhook]):

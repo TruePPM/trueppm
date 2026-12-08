@@ -402,7 +402,6 @@ from trueppm_api.apps.webhooks.models import (
     Webhook,
     WebhookDelivery,
 )
-from trueppm_api.apps.webhooks.serializers import redact_webhook_url
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
@@ -417,6 +416,7 @@ from trueppm_api.core.openapi import (
 from trueppm_api.core.protect_conflict import describe_reference, protected_error_response
 from trueppm_api.core.request_body import object_body
 from trueppm_api.core.throttling import resolve_client_ip
+from trueppm_api.core.url_redaction import redact_webhook_url
 
 logger = logging.getLogger(__name__)
 

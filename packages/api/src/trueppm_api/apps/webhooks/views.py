@@ -304,7 +304,7 @@ class WebhookViewSet(
     url_reader_permission: type[BasePermission] = IsProjectAdmin
 
     def get_serializer_context(self) -> dict[str, Any]:
-        context = super().get_serializer_context()
+        context = dict(super().get_serializer_context())
         # Absent request = schema generation; the serializer redacts by default.
         if getattr(self, "request", None) is not None:
             context["show_full_url"] = self.url_reader_permission().has_permission(
