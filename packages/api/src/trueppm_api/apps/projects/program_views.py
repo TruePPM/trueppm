@@ -95,6 +95,7 @@ from trueppm_api.apps.projects.models import (
     TaskType,
     Visibility,
     format_short_id_display,
+    is_agent_token,
 )
 from trueppm_api.apps.projects.program_rollup import drift_counts_by_project
 from trueppm_api.apps.projects.seed.openapi import SEED_DOCUMENT_REF
@@ -3400,7 +3401,9 @@ class ProgramViewSet(
         try:
             sections["webhooks"] = _summarize_webhooks(
                 Q(program_id=program.id),
-                show_full_url=IsProgramAdmin().has_object_permission(request, self, program),
+                # Role alone would hand an Admin's agent token the credential (#5307).
+                show_full_url=not is_agent_token(request.auth)
+                and IsProgramAdmin().has_object_permission(request, self, program),
             )
         except Exception:
             logger.exception("program integrations-summary webhooks subservice failed")

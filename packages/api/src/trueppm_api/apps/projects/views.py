@@ -199,6 +199,7 @@ from trueppm_api.apps.projects.models import (
     cross_project_edge_rows,
     format_qualified_ref,
     format_short_id_display,
+    is_agent_token,
     resync_container_declarations,
     resync_structural_parent_after_delete,
     structural_parent,
@@ -5021,7 +5022,9 @@ class ProjectViewSet(
         try:
             sections["webhooks"] = _summarize_webhooks(
                 Q(project_id=project.id),
-                show_full_url=IsProjectAdmin().has_object_permission(request, self, project),
+                # Role alone would hand an Admin's agent token the credential (#5307).
+                show_full_url=not is_agent_token(request.auth)
+                and IsProjectAdmin().has_object_permission(request, self, project),
             )
         except Exception:
             logger.exception("integrations-summary webhooks subservice failed")

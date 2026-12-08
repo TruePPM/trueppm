@@ -56,7 +56,13 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.authentication import WebhookManageApiTokenAuthentication
-from trueppm_api.apps.projects.models import ApiToken, Program, Project
+from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
+    Program,
+    Project,
+    is_agent_token,
+)
 from trueppm_api.apps.webhooks.dispatch import build_delivery_body
 from trueppm_api.apps.webhooks.models import (
     PING_EVENT_TYPE,
@@ -307,8 +313,14 @@ class WebhookViewSet(
         context = dict(super().get_serializer_context())
         # Absent request = schema generation; the serializer redacts by default.
         if getattr(self, "request", None) is not None:
-            context["show_full_url"] = self.url_reader_permission().has_permission(
-                self.request, self
+            # An agent that reads is never handed the credential, whatever its owner's
+            # role. A token carrying only `webhooks:manage` manages these URLs and
+            # does not match.
+            auth = getattr(self.request, "auth", None)
+            reading_agent = is_agent_token(auth) and SCOPE_MCP_READ in auth.scopes
+            context["show_full_url"] = (
+                not reading_agent
+                and self.url_reader_permission().has_permission(self.request, self)
             )
         return context
 
