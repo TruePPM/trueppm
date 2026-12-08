@@ -108,6 +108,28 @@ describe('<RiskLinkedTasksSection> linked list', () => {
     expect(openTaskMock).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), 'p1');
   });
 
+  it('marks only a critical linked task, in the icon and the accessible name', () => {
+    useScheduleTasksMock.mockReturnValue({
+      tasks: [
+        makeTask('t1', 'Patch the firewall', { isCritical: true }),
+        makeTask('t2', 'Rotate credentials', { isCritical: false }),
+      ],
+      links: [],
+      isLoading: false,
+      error: null,
+    });
+    renderSection(makeRisk({ tasks: ['t1', 't2'] }));
+    expect(
+      screen.getByRole('button', {
+        name: 'Open task Patch the firewall, status In progress, on the critical path',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Open task Rotate credentials, status In progress' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId('linked-task-critical')).toHaveLength(1);
+  });
+
   it('renders an unresolved linked id as a non-interactive "Unavailable task" chip', () => {
     renderSection(makeRisk({ tasks: ['ghost'] }));
     expect(screen.getByText('Unavailable task')).toBeInTheDocument();
