@@ -113,6 +113,28 @@ parallel hole on the task serializer's own nullable `assignee` FK. The
 timer-start view carries the same `time_log_on_phase` guard so the timer-stop path
 (which never touches `TimeEntrySerializer`) cannot create a phase time entry.
 
+### Amendment (2026-12-08, #5211): estimate and assignee have no rollup
+
+The table above, and the Context section's "computed from the phase's children",
+were wrong for two values. `status` is materialized by
+`rollup_phase_statuses_detailed` (#3531) and `percent_complete` is a read-time
+rollup. **Nothing has ever written a phase's three-point estimate or assignee**: a
+row keeps whatever it carried before it gained its first child, and the lock then
+made that value impossible to remove.
+
+No rollup is added, because neither value has a sound aggregate. Child estimates do
+not add (children overlap and depend on one another; a phase range would need the
+engine to simulate it, and the API does not reimplement engine math). Several
+children have several assignees, and picking one would put the phase in that
+person's work list and capacity load.
+
+The lock is therefore lifted for **clearing** only. Setting a value on a phase is
+still refused with the same codes (`phase_estimate_rollup_locked`,
+`assignee_on_phase`; the names are kept because clients match on them). Writing
+`null` succeeds. Lifting the lock entirely was rejected: a phase estimate is read
+by no scheduler pass, so it would be a control with no effect, and a phase assignee
+would count as a full-time capacity estimate (ADR-1552) on top of the leaves.
+
 ### What a phase *keeps*
 
 Deliberately **not** restricted, because they are legitimately derived or

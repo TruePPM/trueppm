@@ -44,15 +44,16 @@ the outline becomes a phase and picks up the locks below.
 
 ### What a phase cannot carry
 
-A phase is a pure rollup — its status, estimate, and assignee are all computed
-from its children — so the API refuses a direct write to any of them, and
-refuses to let a checklist subtask be added straight into one:
+A phase groups work. Its status and percent complete are computed from its
+children. It has no estimate or assignee of its own: those belong to the tasks
+inside it, and nothing rolls them up. The API refuses to set any of these on a
+phase, and refuses to let a checklist subtask be added straight into one:
 
 | Write | Refusal message |
 |---|---|
 | `status` | "Phase status is rolled up from its children and cannot be set directly." |
-| the [three-point estimate](/features/monte-carlo/#step-1--add-three-point-estimates-to-tasks) (`optimistic_duration` / `most_likely_duration` / `pessimistic_duration`) | "Phase estimates are rolled up from its children and cannot be set directly." |
-| `assignee` | "A phase cannot be assigned — it is a rollup of its children, which carry their own assignees." |
+| the [three-point estimate](/features/monte-carlo/#step-1--add-three-point-estimates-to-tasks) (`optimistic_duration` / `most_likely_duration` / `pessimistic_duration`) | "A phase has no estimate of its own. Estimate the tasks inside it; a value left on the phase can only be cleared." |
+| `assignee` | "A phase cannot be assigned. Assign the tasks inside it; an assignee left on the phase can only be cleared." |
 | a logged time entry — manual, PATCH, or the running timer | "Time cannot be logged against a phase — it rolls up the logged time of its child tasks. Log against a leaf task instead." |
 | adding a drawer subtask under a phase | "Phases group work — add tasks inside the phase, not subtasks." |
 | `percent_complete` | the pre-existing summary-task lock above, unchanged |
@@ -77,9 +78,14 @@ action on the row. A phase with no tasks shows an em dash instead of a status.
 Each lock fires only when a write actually tries to *change* the locked
 value — a PATCH that omits the field, or resends the value already stored,
 still succeeds. Set the assignee and log time on the leaf tasks inside the
-phase instead; the phase rolls both up automatically. This is enforced in the
+phase instead. This is enforced in the
 API itself, so an MCP client or any other direct caller is refused identically
 to the UI.
+
+:::note[Ships in 0.5]
+From 0.5, a three-point estimate or assignee that a task carried before it became
+a phase will be removable: send `null` for the field. In 0.4 that write is refused.
+:::
 
 Each refusal above also carries a stable code (`phase_status_rollup_locked`,
 `phase_estimate_rollup_locked`, `assignee_on_phase`, `time_log_on_phase`,

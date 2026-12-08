@@ -6687,13 +6687,19 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 )
 
     def _enforce_phase_rollup_locks(self, attrs: dict[str, Any]) -> None:
-        """Phase rollup locks (ADR-0293): a phase's status/estimate/assignee are computed.
+        """Phase locks (ADR-0293): status is computed; a phase owns no estimate or assignee.
 
         A *phase* — a non-subtask task with at least one structural (non-subtask)
-        child — is a pure rollup. Its status, 3-point estimate, and assignee are all
-        computed from its children and can never be set directly; a manual write
-        would be silently discarded on the next rollup, so reject it here with a
-        stable error code. Enforcement lives entirely in this serializer (ADR-0112
+        child — is a pure rollup. Its status is materialized from its leaves
+        (``rollup_phase_statuses_detailed``) and can never be set directly.
+
+        The three-point estimate and the assignee have **no** rollup and nothing
+        writes them (#5211): neither has a sound aggregate. So setting one is refused,
+        but *clearing* it is allowed — a row keeps whatever it carried before it
+        gained its first child, and a lock on the clear would strand that value for
+        good (a stranded assignee still counts as capacity load, ADR-1552).
+
+        Enforcement lives entirely in this serializer (ADR-0112
         API-first single source of truth) so an MCP/agent caller is blocked
         identically to the UI. Each lock fires only when the request actually
         *changes* the locked attribute (a PATCH that omits it, or re-sends the same
@@ -6715,28 +6721,30 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                     }
                 )
             if estimate_lock and any(
-                field in attrs and attrs[field] != getattr(self.instance, field, None)
+                attrs.get(field) is not None and attrs[field] != getattr(self.instance, field, None)
                 for field in self._THREE_POINT_FIELDS
             ):
                 raise serializers.ValidationError(
                     {
                         field: serializers.ErrorDetail(
-                            "Phase estimates are rolled up from its children and cannot "
-                            "be set directly.",
+                            "A phase has no estimate of its own. Estimate the tasks inside "
+                            "it; a value left on the phase can only be cleared.",
                             code="phase_estimate_rollup_locked",
                         )
                         for field in self._THREE_POINT_FIELDS
                         if field in attrs
                     }
                 )
-            if assignee_lock and getattr(attrs.get("assignee"), "pk", None) != getattr(
-                self.instance, "assignee_id", None
+            if (
+                assignee_lock
+                and attrs["assignee"] is not None
+                and attrs["assignee"].pk != getattr(self.instance, "assignee_id", None)
             ):
                 raise serializers.ValidationError(
                     {
                         "assignee": serializers.ErrorDetail(
-                            "A phase cannot be assigned — it is a rollup of its children, "
-                            "which carry their own assignees.",
+                            "A phase cannot be assigned. Assign the tasks inside it; an "
+                            "assignee left on the phase can only be cleared.",
                             code="assignee_on_phase",
                         )
                     }

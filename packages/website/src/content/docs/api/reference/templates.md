@@ -132,10 +132,12 @@ The distinction matters: a leaf broken into drawer subtasks is `is_summary: true
 but `is_phase: false`, and stays fully writable. Only a task with real structural
 children is a phase.
 
-Writing a rolled-up attribute directly onto a phase returns `400` with a stable
+Writing one of these attributes onto a phase returns `400` with a stable
 error code. Each lock fires **only when the request actually changes the locked
 attribute** — a `PATCH` that omits the field, or re-sends its current value, still
-succeeds.
+succeeds. Nothing rolls up a phase's estimate or assignee, so from 0.5 writing
+`null` to either will also succeed, to remove a value left from before the task
+had children.
 
 | Write to a phase | Error code |
 |---|---|

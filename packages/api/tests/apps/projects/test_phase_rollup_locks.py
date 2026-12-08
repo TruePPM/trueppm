@@ -1,8 +1,9 @@
 """Tests for phase rollup hardening (ADR-0293, #1753).
 
 A *phase* is a non-subtask task with at least one structural (non-subtask) child.
-It is a pure rollup: its status, 3-point estimate, assignee, percent, and logged
-time are all computed from its children and cannot be set directly. The critical
+Its status, percent and logged time roll up from its children; its 3-point estimate
+and assignee have no rollup (#5211). None of them can be set directly, but a
+leftover estimate or assignee can be cleared. The critical
 distinction under test is phase vs. leaf-with-subtasks: a leaf whose only children
 are drawer subtasks is ``is_summary=True`` but ``is_phase=False`` and stays fully
 writable.
@@ -202,6 +203,23 @@ class TestPhaseEstimateLock:
         assert r.status_code == 400
         assert r.data["optimistic_duration"][0].code == "phase_estimate_rollup_locked"
 
+    def test_phase_leftover_estimate_survives_child_writes_and_can_be_cleared(
+        self, client: APIClient, project: Project, membership: ProjectMembership
+    ) -> None:
+        """#5211: no rollup writes it, so the clear is the only way to remove it."""
+        phase, child = _phase_with_child(project)
+        fields = ("optimistic_duration", "most_likely_duration", "pessimistic_duration")
+        Task.objects.filter(pk=phase.pk).update(**dict(zip(fields, (2, 3, 5), strict=True)))
+        r = client.patch(f"/api/v1/tasks/{child.id}/", {"most_likely_duration": 9}, format="json")
+        assert r.status_code == 200
+        phase.refresh_from_db()
+        assert phase.most_likely_duration == 3
+
+        r = client.patch(f"/api/v1/tasks/{phase.id}/", dict.fromkeys(fields), format="json")
+        assert r.status_code == 200, r.data
+        phase.refresh_from_db()
+        assert [getattr(phase, f) for f in fields] == [None, None, None]
+
     def test_phase_partial_update_without_estimate_succeeds(
         self, client: APIClient, project: Project, membership: ProjectMembership
     ) -> None:
@@ -252,6 +270,21 @@ class TestPhaseAssigneeLock:
         )
         assert r.status_code == 400
         assert r.data["assignee"][0].code == "assignee_on_phase"
+
+    def test_phase_leftover_assignee_can_be_cleared(
+        self,
+        client: APIClient,
+        project: Project,
+        membership: ProjectMembership,
+        assignee_user: object,
+        assignee_membership: ProjectMembership,
+    ) -> None:
+        phase, _ = _phase_with_child(project)
+        Task.objects.filter(pk=phase.pk).update(assignee=assignee_user)
+        r = client.patch(f"/api/v1/tasks/{phase.id}/", {"assignee": None}, format="json")
+        assert r.status_code == 200, r.data
+        phase.refresh_from_db()
+        assert phase.assignee_id is None
 
     def test_phase_partial_update_without_assignee_succeeds(
         self, client: APIClient, project: Project, membership: ProjectMembership
