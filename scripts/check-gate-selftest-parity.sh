@@ -145,6 +145,16 @@ MSG
     return 0
 }
 
+# The default input set, into CI_FILES: the root pipeline file plus its includes
+# under .gitlab/ci/, so a job moved into an include (#5319) stays checked.
+discover_ci_files() { # <repo-root>
+    local f
+    CI_FILES=("$1/.gitlab-ci.yml")
+    for f in "$1"/.gitlab/ci/*.yml; do
+        if [ -f "$f" ]; then CI_FILES+=("$f"); fi
+    done
+}
+
 self_test() {
     local tmp rc=0; tmp="$(mktemp -d)"
     # shellcheck disable=SC2064
@@ -189,6 +199,20 @@ self_test() {
     printf 'workflow:\n  rules:\n    - changes:\n        - scripts/check-zz-probe.sh\n' > "$tmp/changes.yml"
     _case "gate named in a changes: list" expect-pass "$tmp/changes.yml"
 
+    # A clean root file with the unproven gate only in an include, found through
+    # the default discovery the real run uses (#5319).
+    mkdir -p "$tmp/repo/.gitlab/ci"
+    cp "$tmp/ok.yml" "$tmp/repo/.gitlab-ci.yml"
+    printf 'lint:yy:\n  script:\n    - bash scripts/check-yy-probe.sh\n' > "$tmp/repo/.gitlab/ci/extra.yml"
+    local CI_FILES
+    discover_ci_files "$tmp/repo"
+    if run_scan "${CI_FILES[@]}" >/dev/null 2>&1; then
+        echo "SELF-TEST FAILED: unproven gate in an included .gitlab/ci/*.yml was accepted and must not be." >&2
+        rc=1
+    else
+        echo "SELF-TEST OK: unproven gate in an included .gitlab/ci/*.yml correctly rejected."
+    fi
+
     # #3321: opt_out_reason must not read OPT_OUT through a pipe. Its `return` fires on
     # the FIRST match, so a piped writer still holding the rest takes SIGPIPE, pipefail
     # promotes that to 141, and set -e aborts the gate with no output at all. The race is
@@ -215,10 +239,7 @@ self_test() {
 
 cd "$REPO_ROOT"
 if [ "${1:-}" = "--self-test" ]; then self_test; exit $?; fi
-# The root pipeline file plus its includes under .gitlab/ci/: a job moved into an
-# include (#5319) must stay checked. An override names the whole input.
+# An override names the whole input; without one, use the default set.
 CI_FILES=("$CI_FILE")
-if [ -z "${CI_FILE_OVERRIDE:-}" ]; then
-    for f in .gitlab/ci/*.yml; do [ -f "$f" ] && CI_FILES+=("$f"); done
-fi
+if [ -z "${CI_FILE_OVERRIDE:-}" ]; then discover_ci_files .; fi
 run_scan "${CI_FILES[@]}"

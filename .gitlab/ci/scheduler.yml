@@ -37,7 +37,8 @@
 
 # Version and dependency-floor legs (#5319): every MR still runs the 3.11 suite
 # (scheduler:test); these three jobs run before merge only when the declared
-# dependencies, the lock or their own definition move. A source-only change that
+# dependencies, the lock, their own definition or scripts/ci/pip-floor.sh (their
+# `before_script:` runs it) move. A source-only change that
 # breaks 3.12/3.13 or the numpy floor now goes red on `main` instead (and on the
 # nightly schedule, through the main rule). Accepted because the legs cost a
 # full suite each on every MR, and a break cannot reach a release unseen: the
@@ -54,6 +55,7 @@
         - packages/scheduler/pyproject.toml
         - packages/scheduler/uv.lock
         - .gitlab/ci/scheduler.yml
+        - scripts/ci/pip-floor.sh
 
 # Uses the custom ci-scheduler image (built by `ci:build-scheduler-image`)
 # which pre-bakes the scheduler[dev] wheel tree. The runtime `pip install -e`
