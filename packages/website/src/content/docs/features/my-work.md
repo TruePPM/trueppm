@@ -46,7 +46,7 @@ A `⚠` icon to the left of the row appears when the task is on the schedule's c
 The current release shows one list across every project.
 :::
 
-When your assigned work spans two or more projects, a **Filter by project** menu will appear at the top of the page. It starts on **All projects**. With one project, or none, there is no menu.
+When the rows loaded so far span two or more projects, a **Filter by project** menu will appear at the top of the page. It starts on **All projects**. While the loaded rows are all in one project, or there are none, there is no menu.
 
 - Picking a project narrows the assigned task list and the blocked-count chip to that project. Connected-tool items and retro action items belong to no project in this list, so they are hidden while a project is picked.
 - The greeting, the focus row and the side column keep covering all of your projects.

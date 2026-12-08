@@ -326,6 +326,115 @@ test.describe('My Work — contributor surface (#499, ADR-0065 Gap 2)', () => {
     await expect(assigned.getByRole('link', { name: 'Build the login form' })).toBeVisible();
   });
 
+  test('a linked project on page two loads every page and narrows the view (#2446)', async ({
+    page,
+  }) => {
+    await setupCatchAll(page);
+    await setupWithTasks(page);
+    const BAYSIDE_ID = '44444444-4444-4444-4444-444444444444';
+    const BLOCKED_ELSEWHERE = {
+      ...TASK,
+      id: '22222222-2222-2222-2222-222222222222',
+      short_id: 'PRJ-09z',
+      name: 'Wire the payments API',
+      is_critical: false,
+      is_blocked: true,
+      blocked_reason: 'Waiting on the vendor sandbox',
+      blocker_type: 'dependency',
+      blocked_age_seconds: 7200,
+    };
+    const PAGE_TWO = {
+      ...BLOCKED_ELSEWHERE,
+      id: '33333333-3333-3333-3333-333333333333',
+      short_id: 'PRJ-02b',
+      name: 'Pour the footings',
+      project_id: BAYSIDE_ID,
+      project_name: 'Bayside',
+    };
+    await page.route('**/api/v1/me/work/**', (route) => {
+      const second = new URL(route.request().url()).searchParams.get('page') === '2';
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          second
+            ? {
+                results: [PAGE_TWO],
+                next: null,
+                previous: null,
+                active_sprints: [],
+                due_today_count: 0,
+              }
+            : {
+                results: [TASK, BLOCKED_ELSEWHERE],
+                next: 'http://api.example.test/api/v1/me/work/?page=2',
+                previous: null,
+                active_sprints: [ACTIVE_SPRINT],
+                due_today_count: 0,
+                retro_action_items: [
+                  {
+                    suggestion_state: 'owned',
+                    suggestion_id: null,
+                    task_id: '55555555-5555-5555-5555-555555555555',
+                    task_status: 'NOT_STARTED',
+                    task_short_id: 'PRJ-77r',
+                    text: 'Tighten the review checklist',
+                    from_retro_id: '66666666-6666-6666-6666-666666666666',
+                    from_sprint_id: SPRINT_ID,
+                    from_sprint_short_id: 'SP-11',
+                    suggested_by_id: null,
+                    suggested_by_username: null,
+                    reason: '',
+                    age_days: 3,
+                    story_points: null,
+                  },
+                ],
+                external_items: [
+                  {
+                    id: 'ewi-1',
+                    source_type: 'jira',
+                    key: 'RIV-482',
+                    title: 'API gateway returns 502 under load',
+                    external_status: 'In Review',
+                    status_category: 'in_progress',
+                    due_date: null,
+                    url: 'https://truescope.atlassian.net/browse/RIV-482',
+                    synced_at: '2026-07-06T09:31:00Z',
+                  },
+                ],
+                external_sources: [
+                  {
+                    source_type: 'jira',
+                    label: 'Jira',
+                    site_url: 'truescope.atlassian.net',
+                    status: 'connected',
+                    last_synced_at: '2026-07-06T09:31:00Z',
+                  },
+                ],
+              },
+        ),
+      });
+    });
+    await page.goto(`/me/work?project=${BAYSIDE_ID}`);
+
+    const assigned = page.getByRole('region', { name: 'Assigned to me' });
+    await expect(assigned.getByRole('link', { name: 'Pour the footings' })).toBeVisible();
+    await expect(assigned.getByRole('link', { name: 'Build the login form' })).toHaveCount(0);
+    await expect(assigned.getByRole('link', { name: 'Wire the payments API' })).toHaveCount(0);
+    await expect(assigned.getByText('RIV-482')).toHaveCount(0);
+    await expect(assigned.getByText('Tighten the review checklist')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Filter to 1 blocked task/i })).toBeVisible();
+
+    // Control: the same rows are all there, and counted, with no project picked.
+    await page.getByRole('combobox', { name: 'Filter by project' }).selectOption({
+      label: 'All projects',
+    });
+    await expect(assigned.getByRole('link', { name: 'Wire the payments API' })).toBeVisible();
+    await expect(assigned.getByText('RIV-482')).toBeVisible();
+    await expect(assigned.getByText('Tighten the review checklist')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Filter to 2 blocked tasks/i })).toBeVisible();
+  });
+
   test('no project facet when the work is in one project (#2446)', async ({ page }) => {
     await setupCatchAll(page);
     await setupWithTasks(page);

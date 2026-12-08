@@ -137,7 +137,7 @@ Rightmost in the toolbar (above the Today + Zoom controls). Format: `{N} items �
 - **`{C} critical`**: rows on the critical path, excluding phase summaries.
 
   :::note[Ships in 0.5]
-  From 0.5 the count will match the project status summary's: a task whose only children are epics or recurring rows will be counted, because the scheduling engine treats it as a task and not a phase, and drawer subtasks will not be counted separately from their parent. The current release skips the former and counts the latter.
+  From 0.5, when no rows are filtered out or hidden, the count will match the project status summary's (the chip counts visible rows): a task whose only children are epics or recurring rows will be counted, because the scheduling engine treats it as a task and not a phase, and drawer subtasks will not be counted separately from their parent. The current release skips the former and counts the latter.
   :::
 - **`✓`** (green): CPM ran successfully against the current data.
 - **`⚠`** (amber): the scheduling engine reported an error — usually a cyclic dependency. Open the Schedule's status banner or check task dependencies.
