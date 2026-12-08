@@ -49,6 +49,7 @@ import { useCadenceRail, useChartHeaderHeight, useMarkerLane } from '@/hooks/use
 import { useRowHeight, useRowMetrics, useComfortableRows } from '@/hooks/useRowHeight';
 import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
+import { useCpmLeafSummaryIds } from './useCpmLeafSummaryIds';
 import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
 import { restoreRefusalMessage } from '@/hooks/restoreRefusal';
 import { formatDrfErrorSummary } from '@/lib/apiError';
@@ -1128,6 +1129,7 @@ export function ScheduleView() {
   } = useScheduleTasks(undefined, { bootstrap: true });
   const { data: mcResult } = useMonteCarloResult(projectIdUndef);
   const allTasks = useMemo(() => rawTasks ?? [], [rawTasks]);
+  const cpmLeafSummaryIds = useCpmLeafSummaryIds(projectIdUndef, allTasks);
 
   // The hosted read-only demo (ADR-1197). Everything gated on this is #4050's
   // first-screen work: five strips collapse into one bar, the tray starts
@@ -5103,6 +5105,7 @@ export function ScheduleView() {
           pendingCount={pendingTaskIds.size}
           projectDetail={projectDetail}
           visibleTasks={visibleTasks}
+          cpmLeafSummaryIds={cpmLeafSummaryIds}
           effectiveViewMode={effectiveViewMode}
           showCpOnly={showCpOnly}
           setShowCpOnly={setShowCpOnly}
@@ -6593,6 +6596,7 @@ interface ScheduleToolbarProps {
   pendingCount: number;
   projectDetail: ReturnType<typeof useProject>['data'];
   visibleTasks: Task[];
+  cpmLeafSummaryIds: ReadonlySet<string>;
   effectiveViewMode: 'grid' | 'timeline';
   showCpOnly: boolean;
   setShowCpOnly: Dispatch<SetStateAction<boolean>>;
@@ -6665,6 +6669,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
     pendingCount,
     projectDetail,
     visibleTasks,
+    cpmLeafSummaryIds,
     effectiveViewMode,
     showCpOnly,
     setShowCpOnly,
@@ -6939,6 +6944,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
       {/* Project-health summary chip (#248) — standalone read-only status. */}
       <ScheduleSummaryChip
         visibleTasks={visibleTasks}
+        cpmLeafSummaryIds={cpmLeafSummaryIds}
         density={composition.counts}
         scheduleStale={projectDetail?.schedule_failed_at != null}
       />

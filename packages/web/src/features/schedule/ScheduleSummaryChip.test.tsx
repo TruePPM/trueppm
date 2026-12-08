@@ -226,3 +226,22 @@ describe('ScheduleSummaryChip', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('ScheduleSummaryChip critical count matches the CPM leaf set (#5225)', () => {
+  it('counts a critical row with WBS children only when the server calls it a CPM leaf', () => {
+    render(
+      <ScheduleSummaryChip
+        visibleTasks={[
+          makeTask('phase', { isCritical: true, isSummary: true }),
+          makeTask('epicParent', { isCritical: true, isSummary: true }),
+          makeTask('leaf', { isCritical: true }),
+          makeTask('drawerSubtask', { isCritical: true, isSubtask: true }),
+        ]}
+        cpmLeafSummaryIds={new Set(['epicParent', 'leaf'])}
+      />,
+    );
+    expect(
+      screen.getByLabelText('Project status: 4 items, 0 in sprints, 2 critical, CPM healthy'),
+    ).toBeInTheDocument();
+  });
+});
