@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -31,9 +32,11 @@ from trueppm_api.apps.projects.models import (
     ProgramExportJob,
     Project,
     Task,
+    TaskAttachment,
 )
 from trueppm_api.apps.projects.seed.exporter import export_program
 from trueppm_api.apps.projects.tasks import run_program_export
+from trueppm_api.apps.timetracking.models import TimeEntry
 
 pytestmark = pytest.mark.django_db
 
@@ -92,8 +95,9 @@ def _client(user: Any) -> APIClient:
     return c
 
 
-def _grant_membership(project: Project, user: Any) -> None:
-    ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+def _grant_membership(project: Project, user: Any, role: int = Role.ADMIN) -> None:
+    # ADMIN by default: the async bundle includes a project only at that floor (#5303).
+    ProjectMembership.objects.create(project=project, user=user, role=role)
 
 
 def _run_export(job: ProgramExportJob) -> None:
@@ -214,12 +218,43 @@ def test_async_bundle_includes_member_project_when_requester_is_member(
     assert P_NAME in members["seed.json"].decode()
 
 
+@pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.SCHEDULER, Role.ADMIN])
+def test_async_bundle_applies_the_project_bundle_role_floor(
+    admin_user: Any, program: Program, project_p: Project, role: int
+) -> None:
+    """Below project Admin, none of a member project's content is bundled (#5303)."""
+    _grant_membership(project_p, admin_user, role)
+    task = Task.objects.get(project=project_p)
+    TimeEntry.objects.create(task=task, user=admin_user, minutes=30, note="kept-entry")
+    TimeEntry.objects.create(
+        task=task, user=admin_user, minutes=45, note="withdrawn-entry", is_deleted=True
+    )
+    TaskAttachment.objects.create(
+        task=task, file=ContentFile(b"bytes", name="a.txt"), file_name="a.txt", file_size=5
+    )
+    job = ProgramExportJob.objects.create(program=program, requested_by=admin_user)
+
+    _run_export(job)
+
+    names, members = _archive_members(job)
+    prefix = f"projects/{project_p.pk}/"
+    if role < Role.ADMIN:
+        assert not any(n.startswith(prefix) for n in names)
+        assert json.loads(members["manifest.json"])["project_ids"] == []
+        assert TASK_NAME not in members["seed.json"].decode()
+        return
+    assert any(n.startswith(f"{prefix}history/") for n in names)
+    assert any(n.startswith(f"{prefix}attachments/") for n in names)
+    entries = json.loads(members[f"{prefix}time_entries.json"])
+    assert [e["note"] for e in entries] == ["kept-entry"]
+
+
 def test_async_bundle_membership_is_evaluated_at_build_time(
     admin_user: Any, program: Program, project_p: Project
 ) -> None:
     """Captured requester, live check: a membership revoked while queued is not used."""
     membership = ProjectMembership.objects.create(
-        project=project_p, user=admin_user, role=Role.MEMBER
+        project=project_p, user=admin_user, role=Role.ADMIN
     )
     job = ProgramExportJob.objects.create(program=program, requested_by=admin_user)
     membership.is_deleted = True

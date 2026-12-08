@@ -226,6 +226,7 @@ def export_program(
     *,
     with_events: bool = False,
     requesting_user: Any = _NO_HTTP_CALLER,
+    min_project_role: int | None = None,
 ) -> dict[str, Any]:
     """Serialize ``program`` to a canonical seed document (a ``dict``).
 
@@ -250,6 +251,9 @@ def export_program(
             and email is included unredacted. A literal ``None`` (an async
             export job whose ``requested_by`` went ``NULL``) is deliberately
             *not* trusted and redacts.
+        min_project_role: when set, a member project is included only if
+            ``requesting_user`` holds at least this role on it (the async export
+            bundle passes ``Role.ADMIN``, #5303).
     """
     projects = list(
         Project.objects.filter(program=program, is_deleted=False).order_by("code", "name", "pk")
@@ -264,7 +268,9 @@ def export_program(
     if requesting_user is not _NO_HTTP_CALLER:
         from trueppm_api.apps.access.permissions import live_member_project_ids
 
-        readable = live_member_project_ids(requesting_user, [p.pk for p in projects])
+        readable = live_member_project_ids(
+            requesting_user, [p.pk for p in projects], min_role=min_project_role
+        )
         projects = [p for p in projects if p.pk in readable]
     return _Exporter(
         program=program,

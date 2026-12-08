@@ -241,6 +241,20 @@ POST /api/v1/me/timer/stop
 Display is `h:mm` everywhere; presets map `15m/30m/1h/2h/4h → 15/30/60/120/240`; the grid
 parses `2` / `2.5` / `2:30 → minutes` **client-side** before POSTing integer minutes.
 
+#### Amendment (0.5, #5303): the export bundle is the one cross-user reader
+
+Every endpoint above is caller-scoped: a user reads only their own `TimeEntry` rows.
+The async export bundles (ADR-0219, and its program-grain counterpart) are a
+deliberate exception: `time_entries.json` holds every member's raw rows, including
+`note` and `category`, because the bundle is the project's portable copy of its own
+data. The exception is bounded:
+
+- the requester must be **Admin or above on that project**, for the program bundle as
+  well as the project bundle, evaluated per member project when the bundle is built
+  (the project bundle's own gate is at enqueue);
+- soft-deleted entries are never exported;
+- no other surface may widen on the strength of this exception.
+
 ### 5. No board broadcast in 0.4
 
 A time entry mutates **no shared board state** — it does not touch the task, sprint,

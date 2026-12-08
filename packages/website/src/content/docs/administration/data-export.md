@@ -205,6 +205,25 @@ Inside the archive, each member project's contents are nested under
 `time_entries.json`, and `history/*.json`), with one program-wide `seed.json`,
 `manifest.json`, and `counts.json` at the top level.
 
+### Which member projects a program bundle includes
+
+:::note[Ships in 0.5]
+The per-project role rule ships in 0.5. In the current release a program bundle
+includes every member project you hold any membership on, Viewer included.
+:::
+
+From 0.5, a member project's content, in `projects/<project-id>/` and in the
+bundle's `seed.json`, will be included only where you could build that project's own
+bundle: you are **Project Manager or above** on it. Being Program Manager or Program
+Admin does not by itself reach a member project. A project where you are a Viewer,
+Member or Scheduler is left out and is not listed in `manifest.json`. The role is
+checked when the bundle is built, not when you request it. The synchronous program
+JSON export keeps its membership rule, described under
+[Export a program](#export-a-program).
+
+From 0.5, `time_entries.json` in both bundles will also leave out time entries that
+have been deleted. It still lists every member's live entries, with notes.
+
 ## Who can export, and where bundles are stored
 
 Exporting a full project or program — the JSON seed **and** the async bundle — is

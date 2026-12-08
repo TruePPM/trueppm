@@ -295,7 +295,10 @@ def _program_bundle_history(requester: Any, project: Project) -> list[dict[str, 
         default_storage.open(job.file_path, "rb") as fh,
         tarfile.open(fileobj=io.BytesIO(fh.read()), mode="r:gz") as tar,
     ):
-        member = tar.extractfile(f"projects/{project.pk}/history/project.json")
+        name = f"projects/{project.pk}/history/project.json"
+        if name not in tar.getnames():
+            return []
+        member = tar.extractfile(name)
         assert member is not None
         rows: list[dict[str, Any]] = json.loads(member.read())
     return rows
@@ -304,7 +307,10 @@ def _program_bundle_history(requester: Any, project: Project) -> list[dict[str, 
 def test_program_bundle_history_drops_budget_through_the_export_path(
     world: dict[str, Any],
 ) -> None:
-    """The async program bundle a project Viewer requests carries no budget (L8)."""
+    """The async program bundle a project Viewer requests carries no budget (L8).
+
+    Since #5303 it carries none of that project's history at all.
+    """
     from trueppm_api.apps.access.models import ProgramMembership
     from trueppm_api.apps.access.services import create_program
     from trueppm_api.apps.projects.models import Methodology
@@ -317,9 +323,7 @@ def test_program_bundle_history_drops_budget_through_the_export_path(
     p.save()  # a HistoricalProject row carrying the budget
     ProgramMembership.objects.create(program=prog, user=world["viewer"], role=Role.ADMIN)
 
-    viewer_rows = _program_bundle_history(world["viewer"], p)
-    assert viewer_rows, "the history table must not be empty, or the check is vacuous"
-    _no_cost(viewer_rows)
+    assert _program_bundle_history(world["viewer"], p) == []
 
     admin_rows = _program_bundle_history(world["admin"], p)
     assert any(r.get("budget") is not None for r in admin_rows)
