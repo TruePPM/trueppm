@@ -495,3 +495,15 @@ def test_non_admin_cannot_probe_names_through_validation(member: object, program
         f"/api/v1/programs/{program.pk}/ceremonies/", _weekly_payload(), format="json"
     )
     assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+def test_name_match_is_case_sensitive(owner: object, program: Program) -> None:
+    # The DB constraint compares exactly, so a name differing only in case is distinct.
+    _ceremony(program, "Program sync")
+    resp = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/ceremonies/",
+        _weekly_payload(name="program sync"),
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
