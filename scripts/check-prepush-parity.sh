@@ -95,7 +95,8 @@ opt_out_reason() {
 }
 
 run_scan() {
-    local ci="$1" makefile="$2"
+    local makefile="$1"
+    shift
     local ci_scripts script reason
     local missing=0 mirrored=0 opted=0
 
@@ -103,7 +104,7 @@ run_scan() {
     # from different working directories (the wasm jobs `cd packages/wasm-scheduler`
     # first, so they invoke ./scripts/check-dts-camelcase.sh, which lives under that
     # package), and a path-based match would silently treat those as absent.
-    ci_scripts="$({ grep -oE '[A-Za-z0-9_./-]*check-[a-z0-9-]+\.(sh|py)' "$ci" || true; } \
+    ci_scripts="$({ grep -ohE '[A-Za-z0-9_./-]*check-[a-z0-9-]+\.(sh|py)' "$@" || true; } \
         | xargs -n1 basename | sort -u)"
 
     while IFS= read -r script; do
@@ -142,6 +143,16 @@ MSG
     return 0
 }
 
+# The default input set, into CI_FILES: the root pipeline file plus its includes
+# under .gitlab/ci/, so a job moved into an include (#5319) stays checked.
+discover_ci_files() { # <repo-root>
+    local f
+    CI_FILES=("$1/.gitlab-ci.yml")
+    for f in "$1"/.gitlab/ci/*.yml; do
+        if [ -f "$f" ]; then CI_FILES+=("$f"); fi
+    done
+}
+
 # Prove this gate can still fail (#3195). Its failure mode is a green pipeline: the
 # whole defect it exists to catch — a CI gate nobody can run before pushing — is
 # invisible until an MR round-trips, so "it passed" is not evidence that it can still
@@ -153,7 +164,7 @@ self_test() {
     trap "rm -rf '$tmp'" EXIT
 
     _case() { # <name> <expect-pass|expect-fail> <ci-fixture> <makefile-fixture>
-        if run_scan "$3" "$4" >/dev/null 2>&1; then
+        if run_scan "$4" "$3" >/dev/null 2>&1; then
             if [ "$2" = "expect-pass" ]; then echo "SELF-TEST OK: $1 accepted."
             else echo "SELF-TEST FAILED: $1 was accepted and must not be." >&2; rc=1; fi
         else
@@ -185,6 +196,20 @@ self_test() {
     printf 'wasm:zz:\n  script:\n    - cd packages/wasm-scheduler && ./scripts/check-zz-probe.sh\n' > "$tmp/relpath.yml"
     _case "gate invoked under a different path in each file" expect-pass "$tmp/relpath.yml" "$tmp/mirrored.mk"
 
+    # A clean root file with the unmirrored gate only in an include, found through
+    # the default discovery the real run uses (#5319).
+    mkdir -p "$tmp/repo/.gitlab/ci"
+    cp "$tmp/gate.yml" "$tmp/repo/.gitlab-ci.yml"
+    printf 'lint:yy:\n  script:\n    - bash scripts/check-yy-probe.sh\n' > "$tmp/repo/.gitlab/ci/extra.yml"
+    local CI_FILES
+    discover_ci_files "$tmp/repo"
+    if run_scan "$tmp/mirrored.mk" "${CI_FILES[@]}" >/dev/null 2>&1; then
+        echo "SELF-TEST FAILED: unmirrored gate in an included .gitlab/ci/*.yml was accepted and must not be." >&2
+        rc=1
+    else
+        echo "SELF-TEST OK: unmirrored gate in an included .gitlab/ci/*.yml correctly rejected."
+    fi
+
     # #3321: opt_out_reason must not read OPT_OUT through a pipe. Its `return` fires on
     # the FIRST match, so a piped writer still holding the rest takes SIGPIPE, pipefail
     # promotes that to 141, and set -e aborts the gate with no output at all. The race is
@@ -211,4 +236,7 @@ self_test() {
 
 if [ "${1:-}" = "--self-test" ]; then self_test; exit $?; fi
 
-run_scan "$CI_FILE" "$MAKEFILE"
+# An override names the whole input; without one, use the default set.
+CI_FILES=("$CI_FILE")
+if [ -z "${CI_FILE_OVERRIDE:-}" ]; then discover_ci_files .; fi
+run_scan "$MAKEFILE" "${CI_FILES[@]}"

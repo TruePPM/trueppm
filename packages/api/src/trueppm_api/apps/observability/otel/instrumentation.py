@@ -114,7 +114,9 @@ def instrument(
         # instrumentor's process_request runs before AuthenticationMiddleware and
         # before DRF authenticates, so at request time there is no user and no
         # resolved RBAC role to read. See otel/request_attributes.py.
-        django = DjangoInstrumentor()
+        # opentelemetry-instrumentation >= 0.67b0 type-checks as an untyped call here
+        # and in PsycopgInstrumentor below; 0.66 does not, hence unused-ignore.
+        django = DjangoInstrumentor()  # type: ignore[no-untyped-call, unused-ignore]
         django.instrument(
             tracer_provider=tracer,
             meter_provider=meter,
@@ -129,7 +131,7 @@ def instrument(
         # run ObservabilityConfig.ready(), so both ends are patched and a task
         # enqueued under a request span becomes its child.
         # CeleryInstrumentor lacks a py.typed marker upstream, so its constructor
-        # is untyped to mypy --strict; the wiring is otherwise identical to Django.
+        # is untyped to mypy --strict.
         celery = CeleryInstrumentor()  # type: ignore[no-untyped-call]
         celery.instrument(tracer_provider=tracer, meter_provider=meter)
         _installed.append(celery)
@@ -142,7 +144,7 @@ def instrument(
         if traces_on:
             from opentelemetry.instrumentation.psycopg import PsycopgInstrumentor
 
-            psycopg = PsycopgInstrumentor()
+            psycopg = PsycopgInstrumentor()  # type: ignore[no-untyped-call, unused-ignore]
             psycopg.instrument(tracer_provider=tracer, enable_commenter=False)
             _installed.append(psycopg)
     except Exception:

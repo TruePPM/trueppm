@@ -84,13 +84,15 @@ note() { printf '%s\n' "$*" >&2; }
 # children (`PYPI_ID_TOKEN:`, `name:`) at indent >= 4. That convention is
 # exercised by this script's own --self-test fixtures.
 scan_jobs() {
-  python3 - "$1" <<'PY'
+  python3 - "$@" <<'PY'
 import re
 import sys
 
-path = sys.argv[1]
-with open(path, encoding="utf-8") as fh:
-    lines = fh.readlines()
+lines = []
+for path in sys.argv[1:]:
+    with open(path, encoding="utf-8") as fh:
+        lines += fh.readlines()
+    lines.append("\n")
 
 jobs = {}  # name -> {"pypi": bool, "env": str|None}
 job = None
@@ -157,9 +159,9 @@ PY
 }
 
 run_scan() {
-  local ci_file="$1" violations=0
+  local ci_file="$*" violations=0
   local scan
-  scan="$(scan_jobs "$ci_file")"
+  scan="$(scan_jobs "$@")"
 
   # job -> env, restricted to jobs declaring id_tokens: PYPI_ID_TOKEN.
   local found_pypi=""
@@ -236,6 +238,17 @@ run_scan() {
   return 0
 }
 
+# The default input set, into CI_FILES: the root pipeline file plus its includes
+# under .gitlab/ci/. An id_tokens: block in an included file mints exactly the
+# same token (#5319).
+discover_ci_files() { # <repo-root>
+  local f
+  CI_FILES=("$1/.gitlab-ci.yml")
+  for f in "$1"/.gitlab/ci/*.yml; do
+    if [ -f "$f" ]; then CI_FILES+=("$f"); fi
+  done
+}
+
 self_test() {
   local tmp rc=0
   tmp="$(mktemp -d)"
@@ -257,6 +270,16 @@ self_test() {
         echo "SELF-TEST FAILED: $1 — rejected, expected acceptance." >&2
         rc=1
       fi
+    fi
+  }
+
+  _case_files() { # <name> <fixture-file>... — must be rejected
+    local name="$1"; shift
+    if run_scan "$@" >/dev/null 2>&1; then
+      echo "SELF-TEST FAILED: $name — accepted, expected rejection." >&2
+      rc=1
+    else
+      echo "SELF-TEST OK: $name (correctly rejected)."
     fi
   }
 
@@ -372,6 +395,21 @@ with open(dst, "w") as f:
 PY
   _case "mcp:publish's whole block removed" expect-fail "$tmp/missing-job.yml"
 
+  # A clean root file with the violation only in an include, found through the
+  # default discovery the real run uses (#5319).
+  mkdir -p "$tmp/repo/.gitlab/ci"
+  cp "$tmp/good.yml" "$tmp/repo/.gitlab-ci.yml"
+  cat >"$tmp/repo/.gitlab/ci/extra.yml" <<'YAML'
+feat:probe:included:
+  stage: test
+  id_tokens:
+    PYPI_ID_TOKEN:
+      aud: pypi
+YAML
+  local CI_FILES
+  discover_ci_files "$tmp/repo"
+  _case_files "a non-allowlisted job only in an included .gitlab/ci/*.yml" "${CI_FILES[@]}"
+
   [ "$rc" -eq 0 ] && echo "SELF-TEST: all cases passed."
   return "$rc"
 }
@@ -395,4 +433,8 @@ command -v python3 >/dev/null 2>&1 || {
   exit 2
 }
 
-run_scan "$CI_FILE"
+# A path argument names the whole input; without one, use the default set.
+CI_FILES=("$CI_FILE")
+if [ -z "${1:-}" ]; then discover_ci_files .; fi
+
+run_scan "${CI_FILES[@]}"

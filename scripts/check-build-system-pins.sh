@@ -124,8 +124,15 @@ for name in ("publish-build.txt", "publish-upload.txt"):
         bad.append(f".gitlab/ci/{name}: contains no requirements")
 
 # 4 + 6: toolchain installs in the CI file (comments dropped, then continuations joined)
-ci = os.path.join(root, ".gitlab-ci.yml")
-if os.path.isfile(ci):
+# The root pipeline file and its includes under .gitlab/ci/ (#5319).
+includes = os.path.join(root, ".gitlab", "ci")
+ci_files = [os.path.join(root, ".gitlab-ci.yml")]
+if os.path.isdir(includes):
+    ci_files += [os.path.join(includes, f) for f in sorted(os.listdir(includes)) if f.endswith(".yml")]
+for ci in ci_files:
+    if not os.path.isfile(ci):
+        continue
+    ci_rel = os.path.relpath(ci, root)
     tool = re.compile(r"""(?<![\w./-])(build|twine|hatchling|pypi-attestations)(?![\w./-])""")
     PIP = re.compile(r"\bpip[0-9.]*\s+install\b")
     BUILD = re.compile(r"\bpython[0-9.]*\s+-m\s+build\b|\buv\s+build\b|\bpyproject-build\b")
@@ -150,13 +157,13 @@ if os.path.isfile(ci):
         if job and s.startswith("PYPI_ID_TOKEN:"):
             holds.add(job)
         if PIP.search(s) and tool.search(PIP.split(s, 1)[1]) and "--require-hashes" not in s:
-            bad.append(f".gitlab-ci.yml:{n}: unhashed install of the build/upload toolchain: {s}")
+            bad.append(f"{ci_rel}:{n}: unhashed install of the build/upload toolchain: {s}")
         if job and (PIP.search(s) or BUILD.search(s)):
             per_job.setdefault(job, []).append((n, s))
     for j in sorted(holds - EXEMPT):
         for n, s in per_job.get(j, []):
             if BUILD.search(s):
-                bad.append(f".gitlab-ci.yml:{n}: job {j} holds PYPI_ID_TOKEN but runs a build: {s}")
+                bad.append(f"{ci_rel}:{n}: job {j} holds PYPI_ID_TOKEN but runs a build: {s}")
                 continue
             ok = len(PIP.findall(s)) == 1
             if ok:
@@ -167,7 +174,7 @@ if os.path.isfile(ci):
                     rest = toks[:k] + toks[k + 2:]
                     ok = k + 1 < len(toks) and toks[k + 1] == UPLOAD and all(x in OKFLAGS for x in rest)
             if not ok:
-                bad.append(f".gitlab-ci.yml:{n}: job {j} holds PYPI_ID_TOKEN but installs more than the hashed upload tools: {s}")
+                bad.append(f"{ci_rel}:{n}: job {j} holds PYPI_ID_TOKEN but installs more than the hashed upload tools: {s}")
 for b in bad:
     print(b)
 PY
@@ -238,6 +245,8 @@ self_test() {
   expect "extra -r" fail "$tmp/extr"
   mk "$tmp/cmt"; printf 'j:\n  id_tokens:\n    PYPI_ID_TOKEN:\n      aud: pypi\n  script:\n    # note \\\n    - pip install requests\n' >"$tmp/cmt/.gitlab-ci.yml"
   expect "comment ending in a backslash must not hide the next line" fail "$tmp/cmt"
+  mk "$tmp/incl"; printf 'k:\n  script:\n    - pip install twine\n' >"$tmp/incl/.gitlab/ci/moved.yml"
+  expect "unhashed install in an included .gitlab/ci/*.yml" fail "$tmp/incl"
   [ "$rc" -eq 0 ] && echo "SELF-TEST: all cases passed."
   return "$rc"
 }

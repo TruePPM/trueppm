@@ -3750,8 +3750,10 @@ def test_the_no_remaining_generator_reaches_task_calendars_on_ff_sf_links() -> N
     assert hits >= _ACCEPTANCE_DRAWS // 50, hits
 
 
-#: A 25-task sparse network is ~4x the cost of a 6-task one per example, so it runs
-#: only under the scheduled ``scheduler:fuzz-deep`` profile (#4671), not the MR gate.
+#: A 25-task sparse network is ~4x the cost of a 6-task one per example, so every
+#: test that draws that profile (the comparisons below, #4671, and the generator's
+#: acceptance floor, #5319) runs only under the scheduled ``scheduler:fuzz-deep``
+#: profile, not the MR gate.
 _DEEP_ONLY = pytest.mark.skipif(
     os.environ.get("HYPOTHESIS_PROFILE") != "deep",
     reason="the 25-task profile runs under scheduler:fuzz-deep (HYPOTHESIS_PROFILE=deep)",
@@ -3781,11 +3783,11 @@ MIN_ACCEPTANCE_RATE = 0.8
 _ACCEPTANCE_DRAWS = 300
 
 
-@pytest.mark.fuzz
-def test_the_progress_generator_is_accepted_by_the_reference(
+def _assert_the_reference_accepts(
+    projects: st.SearchStrategy[RefProject],
     record_property: Callable[[str, object], None],
 ) -> None:
-    """Draw the generator and floor the share the reference models (scheduler-engine skill).
+    """Draw ``projects`` and floor the share the reference models (scheduler-engine skill).
 
     A draw is accepted when the reference models it. Self-contained and seeded, so
     it holds in any order, selection or worker.
@@ -3795,7 +3797,7 @@ def test_the_progress_generator_is_accepted_by_the_reference(
     outcomes: Counter[str] = Counter()
 
     @settings(max_examples=_ACCEPTANCE_DRAWS, derandomize=True, database=None)
-    @given(project=progress_projects(max_tasks=25, modeled=True))
+    @given(project=projects)
     def draw_projects(project: RefProject) -> None:
         try:
             reference_schedule(project)
@@ -3810,6 +3812,32 @@ def test_the_progress_generator_is_accepted_by_the_reference(
     summary = f"{rate:.1%} of {total} draws {dict(outcomes)}"
     record_property("acceptance_rate", summary)
     assert rate >= MIN_ACCEPTANCE_RATE, summary
+
+
+@pytest.mark.fuzz
+def test_the_default_progress_generator_is_accepted_by_the_reference(
+    record_property: Callable[[str, object], None],
+) -> None:
+    """The acceptance floor on the default-size progress generator, on every MR.
+
+    This is the size the MR-gate comparison properties draw, and it costs under a
+    second. The 25-task profile has its own floor below, which does not run here.
+    """
+    _assert_the_reference_accepts(progress_projects(modeled=True), record_property)
+
+
+@_DEEP_ONLY
+@pytest.mark.fuzz
+def test_the_progress_generator_is_accepted_by_the_reference(
+    record_property: Callable[[str, object], None],
+) -> None:
+    """The acceptance floor on the 25-task profile, under scheduler:fuzz-deep only.
+
+    It floors the generator the large sparse comparisons above draw, which are
+    deep-only too. 300 reference runs on 25-task networks took about 5 minutes
+    locally and about 42 under coverage in CI (#5319).
+    """
+    _assert_the_reference_accepts(progress_projects(max_tasks=25, modeled=True), record_property)
 
 
 # ---------------------------------------------------------------------------
