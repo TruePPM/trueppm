@@ -63389,7 +63389,7 @@
         "/api/v1/workspace/invites/accept/link/": {
             "post": {
                 "operationId": "v1_workspace_invites_accept_link_create",
-                "description": "POST /api/v1/workspace/invites/accept/link/ — request an invite via a shared link.\n\nPublic: the link token in the body is the credential. Mounted under\n``invites/accept/`` so the edge auth rate limit that covers the accept path\ncovers this one too. Success is always the same 202 whether or not an email was\nsent, so a link-holder cannot probe which addresses have accounts.",
+                "description": "POST /api/v1/workspace/invites/accept/link/ — request an invite via a shared link.\n\nPublic: the link token in the body is the credential. Mounted under\n``invites/accept/`` so the edge auth rate limit that covers the accept path\ncovers this one too. Success is always the same 202 whether or not an email was\nsent, so a link-holder cannot probe which addresses have accounts. The service\nalso does the same synchronous work either way (#5305).\n\nResidual: timing is equalized, not constant. A rolled-back write is not exactly\nas costly as a committed one, and a registered ``audit_event_created`` receiver\n(none in OSS) runs only when an invite is really created. The per-IP throttle and\nthe per-link redemption cap bound the number of samples.",
                 "tags": [
                     "workspace"
                 ],
