@@ -253,4 +253,9 @@ describe('PublishTemplateSheet — the gallery card preview (#2970)', () => {
     open({ next_version: 3 });
     expect(screen.getByTestId('template-card-preview')).toHaveTextContent('v3');
   });
+
+  it('shows no version when the server offers none', () => {
+    open({ name_taken: true, next_version: null, existing_template: null });
+    expect(screen.getByTestId('template-card-preview')).not.toHaveTextContent(/v\d|vnull/);
+  });
 });
