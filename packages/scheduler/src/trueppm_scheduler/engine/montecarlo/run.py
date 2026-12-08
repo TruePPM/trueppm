@@ -560,7 +560,9 @@ def _mc_chunked_finishes(
             cand_before[lo:hi] = wt_mat[:, cand]
             ef_mat[:, cand] = -np.inf
             rest[lo:hi] = ef_mat.max(axis=1)
-            ef_mat[:, cand] = cand_next[lo:hi]
+            # Restores the columns masked above. SonarPython reads it as a duplicate
+            # write (python:S4143) and misses the row max taken in between.
+            ef_mat[:, cand] = cand_next[lo:hi]  # NOSONAR
         else:
             shown_offsets[lo:hi] = ef_mat.max(axis=1)
         if on_chunk is not None:
