@@ -55,6 +55,16 @@ def suppress_commitment_detection() -> Iterator[None]:
         _suppressed.reset(token)
 
 
+def notices_suppressed() -> bool:
+    """Whether the running block is inside :func:`suppress_commitment_detection`.
+
+    The other schedule notices read it too (``projects.schedule_notices``, #1668):
+    a schedule run no person caused is noise for every one of them, not only for
+    at-risk detection.
+    """
+    return _suppressed.get()
+
+
 def _at_risk_queryset(sprint: Any) -> Any:
     """Committed, unfinished tasks whose recalculated finish is after the sprint's end.
 

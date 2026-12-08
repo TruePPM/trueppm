@@ -1634,6 +1634,11 @@ def _apply_cpm_results(
     )
 
 
+def _critical_snapshot(db_tasks: Iterable[Any]) -> dict[str, bool]:
+    """``{task_id: is_critical}`` as loaded, before the write-back overwrites it (#1668)."""
+    return {str(t.id): bool(t.is_critical) for t in db_tasks}
+
+
 _CPM_WRITE_FIELDS: tuple[str, ...] = (
     "early_start",
     "early_finish",
@@ -1943,6 +1948,7 @@ def _run_schedule(
     from django.utils import timezone as _tz
 
     from trueppm_api.apps.projects.amend import stamp_finish_after
+    from trueppm_api.apps.projects.schedule_notices import notify_schedule_transitions
 
     # The run's input snapshot time (ADR-1477 §4): taken before any input is read.
     run_snapshot_at = _tz.now()
@@ -2184,6 +2190,8 @@ def _run_schedule(
     # each task's dates before the overwrite so the shift-events helper can tell
     # which tasks actually moved (ADR-0207); moved_tasks is that same moved subset
     # as a list, and is what the ADR-0091 delta broadcast ships (#2573).
+    # #1668: criticality before the overwrite, for the became-critical notice.
+    old_critical = _critical_snapshot(db_tasks)
     (
         tasks_to_update,
         old_cpm_dates,
@@ -2286,6 +2294,14 @@ def _run_schedule(
             snapshot_at=run_snapshot_at,
             moved_tasks=moved_tasks,
             float_only_ids=float_only_ids,
+        )
+        # #1668: dependency-slip and became-critical notices, committed with the
+        # dates they describe. Not on the floor-arming run (ADR-0752 §7).
+        notify_schedule_transitions(
+            tasks_to_update,
+            old_cpm_dates,
+            old_critical,
+            skip_project_ids={project_id} if is_arming_status_date_floor else (),
         )
         delta_payload = _member_cpm_delta(moved_tasks, float_only_ids)
 
@@ -2963,6 +2979,7 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
     from django.utils import timezone as _tz
 
     from trueppm_api.apps.projects.amend import stamp_finish_after
+    from trueppm_api.apps.projects.schedule_notices import notify_schedule_transitions
 
     # The run's input snapshot time (ADR-1477 §4): taken before any input is read.
     run_snapshot_at = _tz.now()
@@ -3055,6 +3072,7 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
     # Snapshot CPM dates before overwrite, for the schedule-shift events (ADR-0207).
     old_cpm_dates: dict[str, tuple[Any, Any, Any, Any]] = {}
     old_day_end: dict[str, bool] = {}
+    old_critical: dict[str, bool] = {}
     # Summary-row working-day durations (#3530); empty when nothing was scheduled.
     summary_durations: dict[str, int] = {}
     if graph.result is not None:
@@ -3069,6 +3087,8 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
         summary_durations = summary_working_day_durations(
             result_map, summary_ids, graph.db_task_by_id, graph.calendars
         )
+        # #1668: criticality before the overwrite, for the became-critical notice.
+        old_critical = _critical_snapshot(graph.db_task_by_id.values())
         # Full write-back across every member project (the program pass is coarse;
         # incremental subgraph writes are a later optimization). Shared helper with
         # _run_schedule, so field assignment — milestone single-point normalisation
@@ -3155,6 +3175,10 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
             snapshot_at=run_snapshot_at,
             moved_tasks=moved_tasks,
             float_only_ids=float_only_ids,
+        )
+        # #1668, as in the single-project pass; arming members are skipped.
+        notify_schedule_transitions(
+            tasks_to_update, old_cpm_dates, old_critical, skip_project_ids=arming_ids
         )
 
         # #3531: phase status rollup for every member project, same transaction.

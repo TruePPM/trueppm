@@ -160,6 +160,32 @@ describe('NotificationPreferencesPage', () => {
     expect(screen.getAllByText('When a task you own goes stale').length).toBeGreaterThan(0);
   });
 
+  it('labels the schedule notices (#1668) and leaves them as ordinary switches', () => {
+    useNotificationPreferences.mockReturnValue({
+      preferences: [
+        ...PREFERENCES,
+        pref(30, 'task.dependency_slipped', 'in_app', true),
+        pref(31, 'task.became_critical', 'in_app', true),
+      ],
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <MemoryRouter>
+        <NotificationPreferencesPage />
+      </MemoryRouter>,
+    );
+    for (const title of [
+      'When work your task depends on slips and moves your task',
+      'When a task you own moves onto the critical path',
+    ]) {
+      const cells = screen.getAllByRole('switch', { name: `In-app notifications for ${title}` });
+      expect(cells[0]).toBeEnabled();
+    }
+    expect(screen.queryByText('task.dependency_slipped')).toBeNull();
+    expect(screen.queryByText('task.became_critical')).toBeNull();
+  });
+
   it('renders the unmutable sprint-commitment in-app rows as disabled "Always on" cells', () => {
     useNotificationPreferences.mockReturnValue({
       preferences: [

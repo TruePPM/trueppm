@@ -131,6 +131,8 @@ column automatically — this page needs no change to support it.
 | The board or views you work on are reconfigured | ON | OFF |
 | A task you own goes stale | ON | OFF |
 | A task you own is carried to another sprint | ON | OFF |
+| Work your task depends on slips and moves your task *(0.5)* | ON | OFF |
+| A task you own moves onto the critical path *(0.5)* | ON | OFF |
 | You're added to a project or program *(0.4)* | ON | OFF |
 | Your role on a project or program changes *(0.4)* | ON | OFF |
 | Weekly program health digest | OFF | OFF |
@@ -257,6 +259,32 @@ not a switch, the settings refuse to turn it off, and the inbox does not offer *
 for them. **Email and other channels follow your preferences** and are off by
 default; Do Not Disturb still holds back email. Everyone else follows their own
 preferences.
+
+## Schedule notices
+
+:::note[Ships in 0.5]
+The two notices below ship with 0.5. The current release sends neither.
+:::
+
+Two events tell you when a schedule recalculation changed something about your own
+work. Both read what the recalculation just wrote; neither computes a date.
+
+- **Work your task depends on slipped and moved your task** (`task.dependency_slipped`):
+  a predecessor's finish moved later, and your successor task moved later with it.
+  The notice names your task, its new finish and the predecessor that slipped. A
+  slip that your task's float absorbs sends nothing, because nothing changed for you.
+  A predecessor in another project of the program is not named; the notice says
+  "a task in another project", since you may not be a member of it.
+- **A task you own is now on the critical path** (`task.became_critical`): the task
+  was not critical before the recalculation and is now, so any delay to it moves
+  the project finish. A task that was already critical is not announced again.
+
+Both reach the people assigned to the task (its resource assignments), not the whole
+project. A project's first schedule sends neither, since there is no earlier schedule
+to compare with, and finished tasks are never told. One recalculation makes **one**
+notice per person per event: if it moved three of your tasks, you get one notice
+naming all three. In-app is on and email is off by default, and both follow your
+preferences and Do Not Disturb like any other row on the matrix.
 
 ## Config-change notices
 

@@ -62,6 +62,9 @@ _EVENT_TYPE_CATEGORY: dict[str, str] = {
     # reading as SPRINT_MEMBERSHIP_CHANGED above. `project` is for lifecycle
     # events that reach a whole membership, which this is not.
     NotificationEventType.PLAN_AMENDED.value: CATEGORY_TASKS,
+    # `tasks` (#1668): both reach the assignees of the task the notice names.
+    NotificationEventType.DEPENDENCY_SLIPPED.value: CATEGORY_TASKS,
+    NotificationEventType.TASK_BECAME_CRITICAL.value: CATEGORY_TASKS,
     NotificationEventType.MILESTONE_FORECAST_SHIFTED.value: CATEGORY_SIGNALS,
     NotificationEventType.PROJECT_END_DATE_SHIFTED.value: CATEGORY_SIGNALS,
     NotificationEventType.SIGNAL_CEILING_PROPOSAL_OPENED.value: CATEGORY_SIGNALS,

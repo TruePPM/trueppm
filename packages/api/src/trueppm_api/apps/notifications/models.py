@@ -148,6 +148,19 @@ class NotificationEventType(models.TextChoices):
     # prior snapshot. Reaches the PM/Owner cohort (role >= ADMIN), same targeting
     # as MILESTONE_FORECAST_SHIFTED (#861) — see notify_project_end_date_shift.
     PROJECT_END_DATE_SHIFTED = "project.end_date_shifted", "Project end date shifted"
+    # #1668, the other two #82 schedule-notification rules. Both fire from the CPM
+    # write-back (projects.schedule_notices) and reach the ASSIGNEES of the task the
+    # notice is about (TaskResource, not Task.assignee), batched to one row per
+    # recipient per recalculation. A dependency slip is told only when it actually
+    # moved the recipient's own task later: a slip float absorbed changes nothing
+    # for them. Became-critical fires on the transition only, never on a task that
+    # was already critical or on a project's first schedule. In-app ON, email
+    # opt-in OFF, like every other schedule-drift signal in the defaults table.
+    DEPENDENCY_SLIPPED = (
+        "task.dependency_slipped",
+        "Work my task depends on slipped and moved my task",
+    )
+    TASK_BECAME_CRITICAL = "task.became_critical", "A task I own is now on the critical path"
     # Amend on a committed plan (#2964). Fires when a structural edit lands on a
     # project that has been committed (lifecycle=active, ADR-0845 baseline taken).
     # Reaches the people whose work is affected — NEVER a block: the design is
@@ -545,6 +558,12 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
     # matching every other schedule-drift signal in this table.
     (NotificationEventType.PROJECT_END_DATE_SHIFTED, NotificationChannel.IN_APP, True),
     (NotificationEventType.PROJECT_END_DATE_SHIFTED, NotificationChannel.EMAIL, False),
+    # #1668 — dependency slip and became-critical, to the affected task's assignees.
+    # In-app ON, email opt-in OFF (Priya's un-opted-email hard-NO).
+    (NotificationEventType.DEPENDENCY_SLIPPED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.DEPENDENCY_SLIPPED, NotificationChannel.EMAIL, False),
+    (NotificationEventType.TASK_BECAME_CRITICAL, NotificationChannel.IN_APP, True),
+    (NotificationEventType.TASK_BECAME_CRITICAL, NotificationChannel.EMAIL, False),
     # #2972 — a board lane removed, a column or view hidden, or the methodology
     # preset switched. In-app ON so the people whose work moved learn it moved
     # without waiting to notice; email opt-in OFF, the same un-opted-email floor

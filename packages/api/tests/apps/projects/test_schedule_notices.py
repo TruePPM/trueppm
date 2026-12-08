@@ -1,0 +1,315 @@
+"""Dependency-slip and became-critical notices from the CPM write-back (#1668)."""
+
+from __future__ import annotations
+
+from datetime import date
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+
+from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.notifications.models import (
+    Notification,
+    NotificationChannel,
+    NotificationEventType,
+    NotificationPreference,
+)
+from trueppm_api.apps.projects.commitment_risk import suppress_commitment_detection
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Dependency,
+    Program,
+    Project,
+    Task,
+    TaskStatus,
+)
+from trueppm_api.apps.projects.schedule_notices import _transitions, notify_schedule_transitions
+from trueppm_api.apps.resources.models import Resource, TaskResource
+
+User = get_user_model()
+pytestmark = pytest.mark.django_db
+
+SLIP = NotificationEventType.DEPENDENCY_SLIPPED
+CRITICAL = NotificationEventType.TASK_BECAME_CRITICAL
+
+
+@pytest.fixture(autouse=True)
+def _no_broker() -> Any:
+    with (
+        patch("trueppm_api.apps.projects.views._enqueue_recalculate"),
+        patch("trueppm_api.apps.scheduling.services.enqueue_recalculate"),
+        patch("trueppm_api.apps.projects.views._dispatch_webhooks"),
+    ):
+        yield
+
+
+@pytest.fixture
+def project(db: object) -> Project:
+    cal = Calendar.objects.create(name="Standard")
+    return Project.objects.create(name="Notices", start_date=date(2026, 1, 1), calendar=cal)
+
+
+def _person(project: Project, name: str) -> Any:
+    user = User.objects.create_user(username=name, password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+    return user
+
+
+def _assign(task: Task, user: Any) -> None:
+    resource = Resource.objects.create(name=user.username, user=user)
+    TaskResource.objects.create(task=task, resource=resource, units="1.0")
+
+
+def _link(pred: Task, succ: Task) -> None:
+    Dependency.objects.create(
+        predecessor=pred, successor=succ, dep_type="FS", lag=0, accepted_at=timezone.now()
+    )
+
+
+def _recalc(project: Project, capture: Any) -> None:
+    from trueppm_api.apps.scheduling.tasks import recalculate_schedule
+
+    with capture(execute=True):
+        assert recalculate_schedule.apply(args=[str(project.pk)]).successful()
+
+
+def _grow(task: Task, days: int) -> None:
+    Task.objects.filter(pk=task.pk).update(duration=task.duration + days)
+
+
+def _notices(user: Any, event: str) -> list[Notification]:
+    return list(Notification.objects.filter(recipient=user, event_type=event))
+
+
+@pytest.fixture
+def diamond(project: Project) -> dict[str, Task]:
+    """``short`` and ``long`` both precede ``succ``; ``short`` starts with float."""
+    short = Task.objects.create(project=project, name="Short", duration=3)
+    long = Task.objects.create(project=project, name="Long", duration=10)
+    succ = Task.objects.create(project=project, name="Succ", duration=2)
+    _link(short, succ)
+    _link(long, succ)
+    return {"short": short, "long": long, "succ": succ}
+
+
+def test_a_first_schedule_sends_neither_notice(
+    project: Project, diamond: dict[str, Task], django_capture_on_commit_callbacks: Any
+) -> None:
+    owner = _person(project, "first_owner")
+    for t in diamond.values():
+        _assign(t, owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+    assert _notices(owner, SLIP) == []
+    assert _notices(owner, CRITICAL) == []
+
+
+def test_a_slip_float_absorbs_tells_nobody(
+    project: Project, diamond: dict[str, Task], django_capture_on_commit_callbacks: Any
+) -> None:
+    succ_owner = _person(project, "absorb_succ")
+    _assign(diamond["succ"], succ_owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+    before = Task.objects.get(pk=diamond["succ"].pk).early_finish
+
+    _grow(diamond["short"], 3)  # still finishes before "Long"
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    assert Task.objects.get(pk=diamond["succ"].pk).early_finish == before
+    assert _notices(succ_owner, SLIP) == []
+
+
+def test_a_slip_that_moves_the_successor_tells_its_assignees_only(
+    project: Project, diamond: dict[str, Task], django_capture_on_commit_callbacks: Any
+) -> None:
+    succ_owner = _person(project, "slip_succ")
+    short_owner = _person(project, "slip_short")
+    long_owner = _person(project, "slip_long")
+    _assign(diamond["succ"], succ_owner)
+    _assign(diamond["short"], short_owner)
+    _assign(diamond["long"], long_owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    _grow(diamond["short"], 20)  # now past "Long": drives the successor later
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    (notice,) = _notices(succ_owner, SLIP)
+    assert notice.task_id == diamond["succ"].pk
+    assert "“Short”" in notice.body and "“Long”" not in notice.body
+    assert _notices(short_owner, SLIP) == []
+    assert _notices(long_owner, SLIP) == []
+
+    # "Short" was off the critical path and is now on it; "Succ" was already on it.
+    (crit,) = _notices(short_owner, CRITICAL)
+    assert crit.task_id == diamond["short"].pk
+    assert _notices(succ_owner, CRITICAL) == []
+    assert _notices(long_owner, CRITICAL) == []
+
+
+def test_one_recipient_gets_one_notice_for_every_task_one_run_moved(
+    project: Project, django_capture_on_commit_callbacks: Any
+) -> None:
+    pred = Task.objects.create(project=project, name="Pred", duration=3)
+    a = Task.objects.create(project=project, name="A", duration=2)
+    b = Task.objects.create(project=project, name="B", duration=2)
+    _link(pred, a)
+    _link(pred, b)
+    owner = _person(project, "batch_owner")
+    _assign(a, owner)
+    _assign(b, owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    _grow(pred, 5)
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    (notice,) = _notices(owner, SLIP)
+    assert notice.task_id is None
+    assert notice.subject.startswith("2 of your tasks")
+    assert "“A”" in notice.body and "“B”" in notice.body and "“Pred”" in notice.body
+
+
+def test_the_preference_matrix_governs_both_events(
+    project: Project, diamond: dict[str, Task], django_capture_on_commit_callbacks: Any
+) -> None:
+    owner = _person(project, "muted_owner")
+    _assign(diamond["succ"], owner)
+    _assign(diamond["short"], owner)
+    for event in (SLIP, CRITICAL):
+        NotificationPreference.objects.create(
+            user=owner, event_type=event, channel=NotificationChannel.IN_APP, enabled=False
+        )
+    _recalc(project, django_capture_on_commit_callbacks)
+    _grow(diamond["short"], 20)
+    _recalc(project, django_capture_on_commit_callbacks)
+    assert _notices(owner, SLIP) == []
+    assert _notices(owner, CRITICAL) == []
+
+
+def test_a_suppressed_run_tells_nobody(
+    project: Project, diamond: dict[str, Task], django_capture_on_commit_callbacks: Any
+) -> None:
+    owner = _person(project, "suppressed_owner")
+    _assign(diamond["succ"], owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+    _grow(diamond["short"], 20)
+    with suppress_commitment_detection():
+        _recalc(project, django_capture_on_commit_callbacks)
+    assert _notices(owner, SLIP) == []
+
+
+def test_a_failing_notice_never_costs_the_schedule(
+    project: Project, diamond: dict[str, Task], django_capture_on_commit_callbacks: Any
+) -> None:
+    owner = _person(project, "fault_owner")
+    _assign(diamond["succ"], owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+    before = Task.objects.get(pk=diamond["succ"].pk).early_finish
+    _grow(diamond["short"], 20)
+    with patch(
+        "trueppm_api.apps.notifications.services.create_event_notifications_batch",
+        side_effect=RuntimeError("boom"),
+    ):
+        _recalc(project, django_capture_on_commit_callbacks)
+    assert Task.objects.get(pk=diamond["succ"].pk).early_finish > before
+    assert _notices(owner, SLIP) == []
+
+
+def _row(key: str, **kw: Any) -> SimpleNamespace:
+    base: dict[str, Any] = {
+        "id": key,
+        "pk": key,
+        "project_id": "p1",
+        "name": key,
+        "early_start": date(2026, 1, 10),
+        "early_finish": date(2026, 1, 12),
+        "is_critical": True,
+        "status": TaskStatus.IN_PROGRESS,
+        "percent_complete": 0,
+        "actual_finish": None,
+    }
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+def test_transitions_skip_finished_work_skipped_projects_and_unscheduled_rows() -> None:
+    before = (date(2026, 1, 5), date(2026, 1, 8), None, None)
+    tasks = [
+        _row("open"),
+        _row("done", status=TaskStatus.COMPLETE),
+        _row("full", percent_complete=100),
+        _row("armed", project_id="p2"),
+        _row("new"),
+    ]
+    old = {k: before for k in ("open", "done", "full", "armed")}
+    slipped, moved, critical = _transitions(
+        tasks, old, dict.fromkeys(old, False), skip_project_ids={"p2"}
+    )
+    assert set(moved) == {"open"}
+    assert set(critical) == {"open"}
+    # A finished task can still be the predecessor that slipped.
+    assert set(slipped) == {"open", "done", "full"}
+
+
+def test_notify_writes_nothing_for_a_skipped_project(project: Project) -> None:
+    task = Task.objects.create(project=project, name="T", duration=2, is_critical=True)
+    owner = _person(project, "skip_owner")
+    _assign(task, owner)
+    task.early_start, task.early_finish = date(2026, 1, 10), date(2026, 1, 12)
+    old = {str(task.pk): (date(2026, 1, 5), date(2026, 1, 8), None, None)}
+    assert (
+        notify_schedule_transitions(
+            [task], old, {str(task.pk): False}, skip_project_ids={project.pk}
+        )
+        == 0
+    )
+    assert notify_schedule_transitions([task], old, {str(task.pk): False}) == 1
+    assert _notices(owner, CRITICAL)[0].task_id == task.pk
+
+
+def test_a_cross_project_predecessor_is_not_named(project: Project) -> None:
+    other = Project.objects.create(name="Other", start_date=date(2026, 1, 1))
+    pred = Task.objects.create(project=other, name="Secret vendor work", duration=3)
+    succ = Task.objects.create(project=project, name="Mine", duration=2)
+    _link(pred, succ)
+    owner = _person(project, "cross_owner")
+    _assign(succ, owner)
+    before = (date(2026, 1, 5), date(2026, 1, 8), None, None)
+    pred.early_start, pred.early_finish = date(2026, 1, 5), date(2026, 1, 12)
+    succ.early_start, succ.early_finish = date(2026, 1, 13), date(2026, 1, 14)
+    old = {str(pred.pk): before, str(succ.pk): before}
+    notify_schedule_transitions([pred, succ], old, {str(pred.pk): True, str(succ.pk): True})
+    (notice,) = _notices(owner, SLIP)
+    assert "Secret vendor work" not in notice.body
+    assert "after a task in another project slipped" in notice.body
+
+
+def test_the_program_pass_tells_the_successor_in_another_project(
+    project: Project, django_capture_on_commit_callbacks: Any
+) -> None:
+    """A cross-project edge escalates to the program pass, which must notify too."""
+    from trueppm_api.apps.scheduling.tasks import recalculate_program_schedule
+
+    program = Program.objects.create(name="Program")
+    other = Project.objects.create(
+        name="Other", start_date=project.start_date, calendar=project.calendar, program=program
+    )
+    Project.objects.filter(pk=project.pk).update(program=program)
+    pred = Task.objects.create(project=project, name="Upstream", duration=3)
+    succ = Task.objects.create(project=other, name="Downstream", duration=2)
+    _link(pred, succ)
+    owner = _person(other, "program_owner")
+    _assign(succ, owner)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert recalculate_program_schedule.apply(args=[str(program.pk)]).successful()
+    assert _notices(owner, SLIP) == []
+
+    _grow(pred, 5)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert recalculate_program_schedule.apply(args=[str(program.pk)]).successful()
+
+    (notice,) = _notices(owner, SLIP)
+    assert notice.project_id == other.pk
+    assert "Upstream" not in notice.body
