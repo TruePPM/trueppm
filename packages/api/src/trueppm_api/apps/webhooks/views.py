@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import redis as redis_lib
 from django.db import transaction
@@ -298,6 +299,18 @@ class WebhookViewSet(
             ),
             *super().get_authenticators(),
         ]
+
+    #: The role that may read a webhook's full delivery URL (#5307).
+    url_reader_permission: type[BasePermission] = IsProjectAdmin
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        context = super().get_serializer_context()
+        # Absent request = schema generation; the serializer redacts by default.
+        if getattr(self, "request", None) is not None:
+            context["show_full_url"] = self.url_reader_permission().has_permission(
+                self.request, self
+            )
+        return context
 
     def get_permissions(self) -> list[BasePermission]:
         # `deliveries` exposes the full event payload (task notes, comment
@@ -710,6 +723,8 @@ class ProgramWebhookViewSet(WebhookViewSet):
     before validation — refused with 403 otherwise, including a no-op PATCH. The
     delivery log is likewise restricted to the registrant, not to Admin+ generally.
     """
+
+    url_reader_permission = IsProgramAdmin
 
     def get_permissions(self) -> list[BasePermission]:
         # `deliveries` exposes the full event payload (task notes, comment

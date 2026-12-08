@@ -26,6 +26,20 @@ logger = logging.getLogger(__name__)
 MIN_WEBHOOK_SECRET_LENGTH = 32
 
 
+def redact_webhook_url(url: str) -> str:
+    """Reduce a webhook URL to scheme and host (#5307).
+
+    An incoming-webhook URL (Slack, Teams and similar) is a bearer credential: its
+    path, query or userinfo is the secret. Only readers below Admin get this form.
+    """
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return ""
+    host = parts.netloc.rpartition("@")[2]
+    return f"{parts.scheme}://{host}" if parts.scheme and host else ""
+
+
 class WebhookSerializer(serializers.ModelSerializer[Webhook]):
     """Serializer for Webhook CRUD.
 
@@ -39,6 +53,10 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
     ``secret_set`` is the read-side counterpart: a boolean saying whether a secret
     is stored. The secret itself is encrypted at rest and there is no API path that
     reads the plaintext back.
+
+    ``url`` is returned in full only when the view sets ``show_full_url`` in the
+    serializer context (Admin and above); otherwise it is reduced to scheme and
+    host, because the rest of an incoming-webhook URL is a credential (#5307).
 
     The ``events`` field is validated against the known event type choices and is
     **required** — there is no "subscribe to everything" shorthand, so omitting it
@@ -213,6 +231,9 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
     def to_representation(self, instance: Webhook) -> dict[str, Any]:
         """Echo the secret once on create; never on any other read (#893)."""
         data = super().to_representation(instance)
+        # Fail closed: a caller that forgets the flag leaks nothing (#5307).
+        if not self.context.get("show_full_url"):
+            data["url"] = redact_webhook_url(data["url"])
         created_secret = getattr(self, "_created_secret", None)
         if created_secret is not None:
             data["secret"] = created_secret

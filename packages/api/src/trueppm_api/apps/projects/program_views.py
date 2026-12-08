@@ -3398,7 +3398,10 @@ class ProgramViewSet(
         sections: dict[str, Any] = {}
 
         try:
-            sections["webhooks"] = _summarize_webhooks(Q(program_id=program.id))
+            sections["webhooks"] = _summarize_webhooks(
+                Q(program_id=program.id),
+                show_full_url=IsProgramAdmin().has_object_permission(request, self, program),
+            )
         except Exception:
             logger.exception("program integrations-summary webhooks subservice failed")
             return Response(

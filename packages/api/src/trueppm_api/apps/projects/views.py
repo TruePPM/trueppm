@@ -402,6 +402,7 @@ from trueppm_api.apps.webhooks.models import (
     Webhook,
     WebhookDelivery,
 )
+from trueppm_api.apps.webhooks.serializers import redact_webhook_url
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
@@ -5018,7 +5019,10 @@ class ProjectViewSet(
         sections: dict[str, Any] = {}
 
         try:
-            sections["webhooks"] = _summarize_webhooks(Q(project_id=project.id))
+            sections["webhooks"] = _summarize_webhooks(
+                Q(project_id=project.id),
+                show_full_url=IsProjectAdmin().has_object_permission(request, self, project),
+            )
         except Exception:
             logger.exception("integrations-summary webhooks subservice failed")
             return Response(
@@ -5201,7 +5205,7 @@ _INTEGRATIONS_SUMMARY_ITEM_LIMIT = 5
 _INTEGRATIONS_RECENT_FAILURE_WINDOW = datetime.timedelta(days=7)
 
 
-def _summarize_webhooks(scope_filter: Q) -> dict[str, Any]:
+def _summarize_webhooks(scope_filter: Q, *, show_full_url: bool = False) -> dict[str, Any]:
     """Compact summary of a scope's outbound webhooks (ADR-0019).
 
     ``scope_filter`` is a Django Q expression that selects which webhooks to
@@ -5209,8 +5213,10 @@ def _summarize_webhooks(scope_filter: Q) -> dict[str, Any]:
     ``Q(program_id=...)`` for the program surface (ADR-0076).
 
     Returns the most recently created webhooks (up to ``_INTEGRATIONS_SUMMARY_ITEM_LIMIT``)
-    plus aggregate counts. The ``last_delivery`` per row is the most recent delivery
-    attempt's status + timestamp — non-null only when the webhook has fired at least once.
+    plus aggregate counts. ``url`` is reduced to scheme and host unless
+    ``show_full_url`` (Admin+ on the scope) is set (#5307). The ``last_delivery`` per row
+    is the most recent delivery attempt's status + timestamp —
+    non-null only when the webhook has fired at least once.
 
     The per-row latest-delivery and recent-failure-count fields are computed via
     ``Subquery``/``annotate`` so the entire summary uses a single underlying SQL
@@ -5250,7 +5256,7 @@ def _summarize_webhooks(scope_filter: Q) -> dict[str, Any]:
         items.append(
             {
                 "id": str(webhook.id),
-                "url": webhook.url,
+                "url": webhook.url if show_full_url else redact_webhook_url(webhook.url),
                 "is_active": webhook.is_active,
                 "events": list(webhook.events),
                 "created_at": webhook.created_at.isoformat(),
