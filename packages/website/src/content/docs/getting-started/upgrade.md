@@ -1574,7 +1574,7 @@ the API to one replica for that upgrade.
 ### Demo-mode upgrades: `--wait` and the seed hook timeout
 
 Demo mode (`demo.enabled`) adds a `post-install,post-upgrade` hook Job that
-runs the same `migrate_locked` wait described above before re-seeding the
+runs `migrate_locked`, including the advisory-lock wait described above, before re-seeding the
 sample project and share links. Helm does **not** wait for the api
 Deployment to become `Ready` before firing that hook, so on every demo
 install or upgrade the hook's own `migrate` initContainer can genuinely
@@ -1590,6 +1590,11 @@ timeout:
 helm upgrade trueppm ./packages/helm -f packages/helm/values-demo.yaml \
   --wait --timeout 15m
 ```
+
+:::note[Ships in 0.5]
+The default `demo.activeDeadlineSeconds` rises from `720` to `840` in 0.5. If you
+pin it at `720`, or upgrade with `--reuse-values`, raise it to `840`.
+:::
 
 Without `--wait`, Helm does not block on the hook at all, so a slow seed
 races the Deployments silently. With the default `--timeout`, a lock wait

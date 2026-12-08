@@ -541,6 +541,15 @@ surfaces there.
 1. **The database is not reachable yet.** The Compose API command retries
    `migrate` every 2 s until the database answers, which is normal for the first
    30–60 s and abnormal after that.
+
+   :::note[Ships in 0.5]
+   The Helm wait described here ships in 0.5. On 0.4 the `migrate` init container
+   exits on the first refused connection and is restarted.
+   :::
+
+   On Helm, the `migrate` init container waits up to 120 s, so the pod stays in
+   `Init` while it logs `Waiting for the database: ...`. It then exits with
+   `The database was still unavailable after 120s`, followed by the last error.
 2. **The image's migrations do not match the schema.** `/readyz` reports
    `migration_state` as one of `in_sync`, `behind`, `ahead`, or `unknown`, and a
    pod is only ready on `in_sync`. `behind` means this image ships migrations the

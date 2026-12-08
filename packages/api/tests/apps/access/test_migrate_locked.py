@@ -246,3 +246,5 @@ def test_the_probe_covers_every_connection_the_command_uses(
     assert all(c.kwargs["connect_timeout"] == 7 for c in connect.call_args_list)
     if direct_url:
         assert connect.call_args_list[1].args == (direct_url,)
+    executed = connect.return_value.__enter__.return_value.execute
+    assert executed.call_args_list == [mock.call("SELECT 1")] * connect.call_count
