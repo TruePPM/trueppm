@@ -17,9 +17,7 @@ export interface ProjectOption {
 export function projectOptions(tasks: MyWorkTask[]): ProjectOption[] {
   const byId = new Map<string, string>();
   for (const t of tasks) byId.set(t.project_id, t.project_name);
-  return [...byId]
-    .map(([id, name]) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

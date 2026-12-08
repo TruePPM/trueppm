@@ -409,8 +409,8 @@ export function MyWorkPage() {
               {!projectFilter &&
                 firstPage?.retro_action_items &&
                 firstPage.retro_action_items.length > 0 && (
-                <MyWorkRetroSection items={firstPage.retro_action_items} />
-              )}
+                  <MyWorkRetroSection items={firstPage.retro_action_items} />
+                )}
               {workGroups.map((group) => (
                 <section
                   key={group.group}

@@ -15,7 +15,7 @@ const NONE: ReadonlySet<string> = new Set();
  * are not marked), so this asks rather than guesses.
  *
  * Asks only when a critical summary row exists. The key covers those rows and
- * their direct children, so a child added or retyped refetches the answer.
+ * their direct children, so a child added, retyped or made recurring refetches the answer.
  */
 export function useCpmLeafSummaryIds(
   projectId: string | undefined,
@@ -28,7 +28,11 @@ export function useCpmLeafSummaryIds(
     if (candidates.size === 0) return '';
     const children = tasks
       .filter((t) => t.parentId != null && candidates.has(t.parentId))
-      .map((t) => `${t.id}:${t.status}:${t.taskType ?? ''}`);
+      // Everything on the row that decides whether it counts as a CPM child.
+      .map(
+        (t) =>
+          `${t.id}:${t.status}:${t.taskType ?? ''}:${String(t.hasRecurrence)}:${String(t.isSubtask)}`,
+      );
     return [...candidates, ...children].sort().join('|');
   }, [tasks]);
 
