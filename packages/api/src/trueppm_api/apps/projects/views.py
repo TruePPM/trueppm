@@ -3732,9 +3732,9 @@ class ProjectViewSet(
         """GET: synchronous JSON seed (#967). POST: queue the async bundle (#1266).
 
         The GET path mirrors program export (#616): a synchronous JSON attachment built
-        from ``export_project`` + ``dump_seed``, open to any project member, available on
-        archived projects. The POST path (ADR-0219) enqueues the richer async ``.tar.gz``
-        bundle and returns ``202`` with the job row; it is Admin+ (see get_permissions).
+        from ``export_project`` + ``dump_seed``, available on archived projects. The POST
+        path (ADR-0219) enqueues the richer async ``.tar.gz`` bundle and returns ``202``
+        with the job row. Both methods are Admin+ (see get_permissions).
         """
         project = self.get_object()
 

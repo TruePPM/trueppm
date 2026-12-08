@@ -32,6 +32,12 @@ acceptance-result ingest) follow this rule too — see
 [Upgrading to 0.4](/getting-started/upgrade/#program-exports-and-program-and-project-webhooks-honor-project-membership)
 for what changed from earlier betas.
 
+:::note[Ships in 0.5]
+Both program exports, the synchronous JSON seed and the async bundle, will include a
+member project only where the requester is Project Manager or above on it. See
+[Which member projects a program export includes](/administration/data-export/#which-member-projects-a-program-export-includes).
+:::
+
 The two token write endpoints enforce this rule more tightly than "a member". A write
 is accepted only when the token's minter holds a live `ProjectMembership` on the
 specific target project *and* that membership's role is Member or above. A minter who

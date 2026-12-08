@@ -127,8 +127,8 @@ bundle**. A finished bundle's download link stays valid for a few days (see
 [retention](/administration/retention/)); use **Rebuild** to make a fresh one.
 
 Exporting a bundle requires **Project Manager** or above — it aggregates the full change
-history, every member's time entries, and all attachment binaries, so it sits a
-tier above the Viewer-and-above JSON export.
+history, every member's time entries, and all attachment binaries. The synchronous
+JSON export of a project requires the same role.
 
 ### API
 

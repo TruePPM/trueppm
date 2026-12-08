@@ -263,8 +263,10 @@ def export_program(
     # trusted operator path (management command, shell access) and exports every
     # member project; any real caller, including a literal None from a deleted
     # requester, is intersected with its live project memberships. Filtering here
-    # rather than in the view means the async bundle and any future caller inherit
-    # the same boundary.
+    # rather than in the view means every caller inherits that membership boundary.
+    # The role floor is not inherited: min_project_role=None means any role, so an
+    # HTTP-originated caller (sync seed GET, async bundle) must pass it. Only the
+    # operator management command omits it.
     if requesting_user is not _NO_HTTP_CALLER:
         from trueppm_api.apps.access.permissions import live_member_project_ids
 
