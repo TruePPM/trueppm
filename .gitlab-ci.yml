@@ -5411,21 +5411,28 @@ sonar:scan:
     GIT_DEPTH: "0"
     # Keep the analysis cache inside the workspace so it can be cached below.
     SONAR_USER_HOME: "$CI_PROJECT_DIR/.sonar"
-    # Pin the scanner JVM heap instead of inheriting the JDK default (25% of the
-    # container's memory), which made the scan depend on which runner picked it
-    # up (#4956). The dell runners cap the container at 8 GB, so the default
-    # heap is 2 GB. The python security sensor alone peaks around 2.0-2.3 GB, and
-    # the 2026-11-11 nightly hit `OutOfMemoryError: Java heap space` in the later
+    # Pin the analysis JVM heap instead of inheriting the JDK default (25% of the
+    # container's memory), which makes the scan depend on which runner picks it up
+    # (#4956). The dell runners cap the container at 8 GB, so the default heap is
+    # 2 GB. The python security sensor alone peaks around 2.0-2.3 GB, and the
+    # 2026-11-11 nightly hit `OutOfMemoryError: Java heap space` in the later
     # JS/TS pass. Because this job is allow_failure, that left the SonarCloud
     # dashboard on the previous analysis with nothing going red.
     #
+    # Sonar documents that from SonarScanner CLI 6.0 the analysis JVM takes its
+    # options from SONAR_SCANNER_JAVA_OPTS, not SONAR_SCANNER_OPTS. The earlier pin
+    # used the latter, so it most likely never reached the analysis JVM and the
+    # analysis ran on the default heap (#5312). That is read from the docs, not
+    # verified from a run. This is the first pin expected to apply, and only a
+    # scheduled run proves it.
+    #
     # The 8 GB is shared with the scanner's Node.js process, whose default heap
-    # limit there (2240 MB) ran out in the JS/TS pass (#5312). That heap is now
-    # set to 3 GB by `sonar.javascript.node.maxspace` in sonar-project.properties,
-    # so the JVM is pinned at 3 GB: 3 + 3 GB leaves about 2 GB for the non-heap
-    # memory of both processes, and 3 GB still clears the 2.3 GB peak. Change the
-    # two numbers together.
-    SONAR_SCANNER_OPTS: "-Xmx3g"
+    # limit there (2240 MB) ran out in the JS/TS pass (#5312). That heap is set to
+    # 3 GB by `sonar.javascript.node.maxspace` in sonar-project.properties, so the
+    # JVM is pinned at 3 GB: 3 + 3 GB leaves about 2 GB for the non-heap memory of
+    # both processes, and 3 GB still clears the 2.3 GB peak. Change the two numbers
+    # together.
+    SONAR_SCANNER_JAVA_OPTS: "-Xmx3g"
   cache:
     key: sonar-scanner
     paths:
