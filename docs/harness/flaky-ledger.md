@@ -55,8 +55,10 @@ re-fetches nightly while stale, and the 45-day warning can still fire after a
 long unchanged upstream. If upstream stays unchanged for 90 days the job goes
 RED even though the refresh job is healthy; that is accepted as unlikely. It skips while a refresh MR is open or was closed in
 the last 7 days, and fails loudly without `SEMGREP_REFRESH_TOKEN`
-(masked project access token, `api` + `write_repository`, Developer+; an
-operator creates it). The MR pipeline's `security:semgrep` runs the new packs
+(a masked CI/CD variable holding a personal access token, `api` +
+`write_repository`, of a bot account that is a Developer on this project only,
+because project and group access tokens need Premium on GitLab.com; an operator
+creates it). The MR pipeline's `security:semgrep` runs the new packs
 against the tree, so a rule that newly flags code reds the MR rather than main.
 
 The job has schedule-only `rules:` and cannot run on an MR pipeline. What is

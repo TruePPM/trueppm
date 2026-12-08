@@ -1280,9 +1280,11 @@ semgrep:refresh-mr:
   # security:semgrep proves the new rules against the tree. Fails loudly when it
   # cannot work (missing token, fetch/push/API error).
   #
-  # OPERATOR STEP: create a masked SEMGREP_REFRESH_TOKEN CI/CD variable (project
-  # access token, `api` + `write_repository`, Developer+). Until it exists the job
-  # fails on the first write it needs and says so.
+  # OPERATOR STEP: create a masked SEMGREP_REFRESH_TOKEN CI/CD variable holding a
+  # personal access token of a bot account that is a Developer on this project
+  # only (project and group access tokens need Premium on GitLab.com), scopes
+  # `api` + `write_repository`. Until it exists the job fails on the first write
+  # it needs and says so.
   #
   # Not provable on an MR pipeline (schedule-only rules:). `--self-test` and
   # `--dry-run` run locally; see docs/harness/flaky-ledger.md.
@@ -3614,6 +3616,16 @@ scheduler:fuzz-deep:
   # empty and seeds from the fallback, so its first run starts cold; pinned
   # @example cases do not depend on the corpus. No example count was lowered.
   #
+  # `oracle-sparse` took the large-sparse-network properties out of `oracle`
+  # (#5312), which hit the 45m budget in pipeline 3166646027: the Python one alone
+  # took 1998s (~33 min) of a 2712s run and the other five timed
+  # `engine_matches_reference` properties ~12 min together. `oracle-sparse` takes
+  # `engine_matches_reference and large_sparse_network` and `oracle` takes
+  # `engine_matches_reference and not large_sparse_network`, so a new reference
+  # property still lands in exactly one shard. The new shard's corpus starts cold,
+  # as above. It holds one timed property, so if it hits the budget there is no
+  # further split by name. No example count was lowered.
+  #
   # A timeout now REPORTS (#5258). pytest runs under `timeout --signal=INT`,
   # 5 minutes inside the job's 50m limit: SIGINT makes pytest stop, print its
   # failure summary and write the Hypothesis database, where the job-level kill
@@ -3622,7 +3634,7 @@ scheduler:fuzz-deep:
   # budget is unchanged. When it fires, split the shard again.
   parallel:
     matrix:
-      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-2, oracle-3, invariants, derive, monte-carlo, floor-float, other]
+      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, floor-float, other]
   timeout: 50m
   # Persist Hypothesis's example database across scheduled runs so the search
   # accumulates a shrinking corpus of interesting inputs rather than starting
@@ -3659,7 +3671,8 @@ scheduler:fuzz-deep:
         contract)          set -- tests/test_contract_fuzz.py -k conforms ;;
         contract-semantic) set -- tests/test_contract_fuzz.py -k "not conforms" ;;
         milestone)         set -- tests/test_milestone_instant.py ;;
-        oracle)            set -- tests/test_cpm_oracle.py -k engine_matches_reference ;;
+        oracle)            set -- tests/test_cpm_oracle.py -k "engine_matches_reference and not large_sparse_network" ;;
+        oracle-sparse)     set -- tests/test_cpm_oracle.py -k "engine_matches_reference and large_sparse_network" ;;
         oracle-2)          set -- tests/test_cpm_oracle.py -k "not engine_matches_reference and not (progress or perturbation or percent_only or forecast)" ;;
         oracle-3)          set -- tests/test_cpm_oracle.py -k "not engine_matches_reference and (progress or perturbation or percent_only or forecast)" ;;
         invariants)        set -- tests/test_cpm_invariants.py ;;
@@ -5404,11 +5417,15 @@ sonar:scan:
     # heap is 2 GB. The python security sensor alone peaks around 2.0-2.3 GB, and
     # the 2026-11-11 nightly hit `OutOfMemoryError: Java heap space` in the later
     # JS/TS pass. Because this job is allow_failure, that left the SonarCloud
-    # dashboard on the previous analysis with nothing going red. The uncapped
-    # runners defaulted to about 6-7 GB. 4 GB clears the observed peak with
-    # margin and still fits the 8 GB cap next to the scanner's Node.js process,
-    # which takes about 2.2 GB there.
-    SONAR_SCANNER_OPTS: "-Xmx4g"
+    # dashboard on the previous analysis with nothing going red.
+    #
+    # The 8 GB is shared with the scanner's Node.js process, whose default heap
+    # limit there (2240 MB) ran out in the JS/TS pass (#5312). That heap is now
+    # set to 3 GB by `sonar.javascript.node.maxspace` in sonar-project.properties,
+    # so the JVM is pinned at 3 GB: 3 + 3 GB leaves about 2 GB for the non-heap
+    # memory of both processes, and 3 GB still clears the 2.3 GB peak. Change the
+    # two numbers together.
+    SONAR_SCANNER_OPTS: "-Xmx3g"
   cache:
     key: sonar-scanner
     paths:
@@ -6470,8 +6487,10 @@ renovate:
   # (no auto-merge — project policy; major bumps are opt-in via the dashboard).
   #
   # ONE-TIME SETUP (a maintainer must do this — the runner stays dormant until):
-  #   1. Create a GitLab access token (project or group) with `api` +
-  #      `write_repository` scope. Add it as a MASKED CI/CD variable RENOVATE_TOKEN.
+  #   1. Create a personal access token of a bot account that is a Developer on this
+  #      project only (project and group access tokens need Premium on GitLab.com),
+  #      with `api` + `write_repository` scope. Add it as a MASKED CI/CD variable
+  #      RENOVATE_TOKEN.
   #      `api` is not optional and is not implied by `write_repository`: Renovate's
   #      GitLab init calls GET /user before it does anything else, and a token that
   #      cannot reach it aborts the run with a bare "Authentication failure" (#3915).
