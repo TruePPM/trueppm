@@ -241,7 +241,7 @@ def test_partly_done_velocity_task_prices_its_realized_days(
 def _parallel_stories(rates: dict[str, float]) -> tuple[Project, CostModel]:
     """Three independent 20-point stories on a 20-point-per-sprint team."""
     project = _project(
-        *(_task(tid, 10, story_points=20.0, delivery_mode=DeliveryMode.SCRUM) for tid in rates),
+        *(_task(tid, 7, story_points=20.0, delivery_mode=DeliveryMode.SCRUM) for tid in rates),
         status_date=MON,
         velocity_samples=[20.0],
         sprint_length_days=10,
