@@ -73,9 +73,9 @@ beforeEach(() => {
 
 describe('linkDisplayTitle (#970 precedence)', () => {
   it('prefers the user-supplied custom_title above all', () => {
-    expect(
-      linkDisplayTitle(link({ custom_title: 'My MR', title: 'Provider title' })),
-    ).toBe('My MR');
+    expect(linkDisplayTitle(link({ custom_title: 'My MR', title: 'Provider title' }))).toBe(
+      'My MR',
+    );
   });
 
   it('falls back to the provider title when no custom_title is set', () => {
@@ -189,9 +189,11 @@ describe('useDeleteTaskLink', () => {
 });
 
 describe('useRefreshTaskLink', () => {
-  it('refreshes the link and invalidates the links key on success', async () => {
+  it('writes the returned link into the list cache without refetching', async () => {
     postMock.mockResolvedValueOnce({ data: link({ status: 'open', title: 'Fetched' }) });
     const qc = makeQC();
+    const other = link({ id: 'l2', title: 'Other' });
+    qc.setQueryData(['task-links', 't1'], [link({ title: 'Stored' }), other]);
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     const { result } = renderHook(() => useRefreshTaskLink(), { wrapper: makeWrapper(qc) });
 
@@ -199,7 +201,11 @@ describe('useRefreshTaskLink', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(postMock).toHaveBeenCalledWith('/projects/p1/tasks/t1/links/l1/refresh/');
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['task-links', 't1'] });
+    expect(qc.getQueryData(['task-links', 't1'])).toEqual([
+      link({ status: 'open', title: 'Fetched' }),
+      other,
+    ]);
+    expect(invalidateSpy).not.toHaveBeenCalled();
   });
 
   it('surfaces the 422 credential_required rejection to the caller verbatim', async () => {
@@ -217,8 +223,7 @@ describe('useRefreshTaskLink', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(
-      (result.current.error as { response?: { data?: { code?: string } } })?.response?.data
-        ?.code,
+      (result.current.error as { response?: { data?: { code?: string } } })?.response?.data?.code,
     ).toBe('credential_required');
     // A failed refresh must not invalidate (no cache change to re-derive).
     expect(invalidateSpy).not.toHaveBeenCalled();
