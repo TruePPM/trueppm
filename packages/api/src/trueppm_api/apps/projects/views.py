@@ -10158,14 +10158,22 @@ class DependencyViewSet(
     def perform_update(self, serializer: BaseSerializer[Dependency]) -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        # Apply the consent decision when an update repoints an endpoint into a
-        # new cross-project relationship (ADR-0120 D2). Without this, a
-        # predecessor-side Scheduler could PATCH the successor to a project they
-        # cannot schedule and have the edge land live, bypassing the consent gate
-        # — the create path resolves consent but the update path must too. The
-        # serializer only sets ``_consent`` when the endpoints actually changed,
-        # so an in-place lag/dep_type edit preserves the existing acceptance state.
+        # Apply the consent decision resolved in validate() (ADR-0120 D2). It is set
+        # when an update re-points an endpoint into a cross-project relationship,
+        # or changes lag/dep_type on a cross-project edge: consent covers one edge
+        # on specific terms, so a caller without Scheduler+ on the successor's
+        # project sends it back to pending rather than moving that project's
+        # schedule unasked.
         consent = getattr(serializer, "_consent", None)
+        # Read before save(), which mutates the instance in place. An edge that was
+        # live constrained the projects at both of its old ends, so they must
+        # recompute even if the edge has now left them or gone pending.
+        before = serializer.instance
+        assert before is not None
+        was_live = not before.pending_acceptance
+        old_predecessor_pid = str(before.predecessor.project_id)
+        old_successor_pid = str(before.successor.project_id)
+        was_accepted_cross = was_live and old_predecessor_pid != old_successor_pid
         instance = serializer.save(**consent) if consent else serializer.save()
         project_id = str(instance.predecessor.project_id)
         successor_pid = str(instance.successor.project_id)
@@ -10173,24 +10181,40 @@ class DependencyViewSet(
         # Mirrors perform_create: an *accepted* cross-project edge constrains both
         # sides, so both recompute and the coalescing dispatch runs one program pass.
         accepted_cross = project_id != successor_pid and not instance.pending_acceptance
+        recalc_pids = {project_id}
+        if accepted_cross:
+            recalc_pids.add(successor_pid)
+        if was_live:
+            recalc_pids.update((old_predecessor_pid, old_successor_pid))
         recalc_reason = (
             ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
-            if accepted_cross
+            if accepted_cross or was_accepted_cross
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
-        for pid in recalc_lock_order(
-            (project_id, successor_pid) if accepted_cross else (project_id,)
-        ):
+        for pid in recalc_lock_order(recalc_pids):
             _enqueue_recalculate(pid, reason=recalc_reason)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_updated", {"id": dep_id})
         )
-        if successor_pid != project_id:
+        # The teams a re-point takes the edge away from are told too, pending or
+        # live: a pending edge is also listed under its predecessor's project.
+        # Only recalculation (above) depends on the edge having been live.
+        notify_pids = {successor_pid, old_successor_pid, old_predecessor_pid}
+        for other_pid in sorted(notify_pids - {project_id}):
             transaction.on_commit(
-                lambda: broadcast_board_event(successor_pid, "dependency_updated", {"id": dep_id})
+                lambda pid=other_pid: broadcast_board_event(  # type: ignore[misc]
+                    pid, "dependency_updated", {"id": dep_id}
+                )
             )
 
     def perform_destroy(self, instance: Dependency) -> None:
+        """Soft-delete an edge and recompute what it constrained.
+
+        Deleting deliberately needs no downstream consent: Scheduler+ on the
+        predecessor's project is enough, even for an accepted cross-project edge.
+        Consent (ADR-0120 D2) guards against injecting a constraint into the
+        successor's schedule; removing one withdraws it.
+        """
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         predecessor_pid = str(instance.predecessor.project_id)

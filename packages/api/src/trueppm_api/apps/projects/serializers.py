@@ -9713,8 +9713,9 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
     predecessor_qualified_id = serializers.SerializerMethodField()
     successor_qualified_id = serializers.SerializerMethodField()
 
-    # Consent decision resolved in validate() for a cross-project create, applied
-    # by the viewset's perform_create. ``None`` for same-project edges.
+    # Consent decision resolved in validate() for a cross-project create, re-point
+    # or change of terms, applied by the viewset's perform_create/perform_update.
+    # ``None`` for same-project edges and for writes that leave the edge as it was.
     _consent: dict[str, Any] | None = None
 
     class Meta:
@@ -9830,16 +9831,84 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
     def _endpoints_repointed(self, predecessor: Task, successor: Task) -> bool:
         """Whether this write creates or moves the edge, rather than editing it.
 
-        Consent is resolved on create, or when an *update* repoints an endpoint
-        into a (new) cross-project relationship — repointing is itself a
-        scope-injection vector and must re-earn downstream consent. A
-        no-endpoint-change update (e.g. an FS→SS or lag edit on an existing cross
-        edge) must NOT re-run consent, or it would silently reset an
-        already-accepted edge back to pending.
+        A create, or an *update* that repoints an endpoint into a (new)
+        cross-project relationship, runs the full consent resolution — repointing
+        is itself a scope-injection vector and must re-earn downstream consent. An
+        update that keeps both endpoints is handled by :meth:`_terms_changed`.
         """
         return self.instance is None or (
             predecessor.pk != self.instance.predecessor_id
             or successor.pk != self.instance.successor_id
+        )
+
+    def _terms_changed(self, attrs: dict[str, Any]) -> bool:
+        """Whether an update changes the stored edge's ``lag`` or ``dep_type``.
+
+        Downstream consent is given to an edge *on specific terms*, so changing
+        either must earn it again; otherwise an accepted edge could be turned into
+        a different constraint without the successor's team (ADR-0120 D2).
+        Re-sending the stored values (a PUT, or an idempotent PATCH) changes
+        nothing and leaves the acceptance state alone.
+        """
+        return self.instance is not None and any(
+            field in attrs and attrs[field] != getattr(self.instance, field)
+            for field in ("lag", "dep_type")
+        )
+
+    def _refuse_archived_successor(self) -> None:
+        """Refuse any update of a cross-project edge whose successor is archived.
+
+        The viewset's object permissions resolve a dependency to its
+        *predecessor's* project, so ``IsProjectNotArchived`` never sees the other
+        end. Checked against the **stored** successor: re-pointing an edge away
+        from an archived project changes that project's schedule too.
+        """
+        from rest_framework.exceptions import PermissionDenied
+
+        from trueppm_api.apps.access.permissions import IsProjectNotArchived, _is_project_archived
+
+        request = self.context.get("request")
+        instance = self.instance
+        if request is None or not isinstance(instance, Dependency):
+            return
+        succ_proj = instance.successor.project_id
+        if instance.predecessor.project_id == succ_proj:
+            return
+        if _is_project_archived(request, succ_proj):
+            raise PermissionDenied(IsProjectNotArchived.message)
+
+    @staticmethod
+    def _consent_for_successor(request: Any, successor_role: int | None) -> dict[str, Any]:
+        """Classify consent from the caller's role on the successor's project (C2).
+
+        Scheduler+ there means the caller is the consenting team; anyone else
+        leaves the edge pending until that team accepts it.
+        """
+        if successor_role is not None and successor_role >= Role.SCHEDULER:
+            return {
+                "pending_acceptance": False,
+                "accepted_by": request.user,
+                "accepted_at": timezone.now(),
+            }
+        return {"pending_acceptance": True, "accepted_by": None, "accepted_at": None}
+
+    def _resolve_edit_consent(self, successor: Task) -> dict[str, Any]:
+        """Re-run downstream consent for a change of terms on a cross-project edge.
+
+        Applies the create path's accept-or-pending rule. The create path's
+        eligibility checks are not repeated: the edge already exists and the
+        viewset has already required Scheduler+ on its predecessor.
+        """
+        from trueppm_api.apps.access.permissions import effective_project_role
+
+        request = self.context.get("request")
+        if request is None:
+            # No identity to grant consent with — refuse rather than keep it.
+            raise serializers.ValidationError(
+                "Cross-project dependencies can only be edited through the API."
+            )
+        return self._consent_for_successor(
+            request, effective_project_role(request, successor.project_id)
         )
 
     def _validate_span_with_lag(self, attrs: dict[str, Any], predecessor: Task) -> None:
@@ -9869,15 +9938,26 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             predecessor and successor and predecessor.project_id != successor.project_id
         )
 
+        self._refuse_archived_successor()
+
         if not cross_project:
             self._authorize_same_project_edge(predecessor, successor)
-        elif predecessor and successor and self._endpoints_repointed(predecessor, successor):
-            # Cross-project edge within one program (ADR-0120 D1/D2): authorize,
-            # reject cross-PROGRAM edges, and classify the consent state. Recorded
-            # on the serializer for perform_create/perform_update to persist.
-            self._consent = self._resolve_cross_project_consent(
-                self.context.get("request"), predecessor, successor
-            )
+        elif predecessor and successor:
+            # Cross-project edge within one program (ADR-0120 D1/D2). The consent
+            # state is recorded on the serializer for perform_create /
+            # perform_update to persist. A new or re-pointed edge is also
+            # authorized and checked for the cross-PROGRAM boundary.
+            if self._endpoints_repointed(predecessor, successor):
+                self._consent = self._resolve_cross_project_consent(
+                    self.context.get("request"), predecessor, successor
+                )
+            elif self._terms_changed(attrs) and not getattr(
+                self.instance, "pending_acceptance", False
+            ):
+                # A lag/dep_type edit never accepts a pending edge (ADR-0120 D2).
+                # Re-pointing an endpoint is different: it re-runs consent like
+                # a create (the branch above).
+                self._consent = self._resolve_edit_consent(successor)
 
         if predecessor and successor:
             self._check_no_cycle(predecessor, successor, attrs)
@@ -10002,13 +10082,7 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         if _is_project_archived(request, pred_proj) or _is_project_archived(request, succ_proj):
             raise PermissionDenied("Cannot link a dependency on an archived project.")
 
-        if succ_sched:
-            return {
-                "pending_acceptance": False,
-                "accepted_by": request.user,
-                "accepted_at": timezone.now(),
-            }
-        return {"pending_acceptance": True, "accepted_by": None, "accepted_at": None}
+        return self._consent_for_successor(request, succ_role)
 
     def _check_no_cycle(
         self, predecessor: Task, successor: Task, attrs: dict[str, Any] | None = None
