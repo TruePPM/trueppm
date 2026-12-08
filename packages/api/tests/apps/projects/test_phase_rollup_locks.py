@@ -3,7 +3,7 @@
 A *phase* is a non-subtask task with at least one structural (non-subtask) child.
 Its status, percent and logged time roll up from its children; its 3-point estimate
 and assignee have no rollup (#5211). None of them can be set directly, but a
-leftover estimate or assignee can be cleared. The critical
+leftover three-point estimate or assignee can be cleared. The critical
 distinction under test is phase vs. leaf-with-subtasks: a leaf whose only children
 are drawer subtasks is ``is_summary=True`` but ``is_phase=False`` and stays fully
 writable.

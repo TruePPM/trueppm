@@ -2818,10 +2818,17 @@ class VelocitySuggestionViewSet(
         responses={
             200: VelocitySuggestionSerializer,
             400: OpenApiResponse(
+                response=inline_serializer(
+                    name="VelocitySuggestionAcceptPhaseRefusal",
+                    fields={
+                        "detail": serializers.CharField(),
+                        "code": serializers.ChoiceField(choices=["phase_estimate_rollup_locked"]),
+                    },
+                ),
                 description=(
                     "The task is a phase (code phase_estimate_rollup_locked), or the "
                     "Idempotency-Key header is too long."
-                )
+                ),
             ),
             409: OpenApiResponse(description="Suggestion has already been dismissed."),
             422: OpenApiResponse(
@@ -2863,7 +2870,10 @@ class VelocitySuggestionViewSet(
         if task_is_phase(task):
             return Response(
                 {
-                    "detail": ("A phase has no estimate of its own. Estimate the tasks inside it."),
+                    "detail": (
+                        "A phase has no three-point estimate of its own. "
+                        "Estimate the tasks inside it."
+                    ),
                     "code": "phase_estimate_rollup_locked",
                 },
                 status=status.HTTP_400_BAD_REQUEST,

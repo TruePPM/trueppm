@@ -520,6 +520,8 @@ def test_accept_suggestion_does_not_assign_a_phase(
     )
     assert resp.status_code == 200, resp.data
     assert resp.data["state"] == SuggestionState.ACCEPTED
+    assert resp.data["assigned"] is False
+    assert "phase cannot be assigned" in resp.data["detail"]
     assert Task.objects.get(pk=task_id).assignee_id is None
 
 

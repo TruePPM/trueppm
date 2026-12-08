@@ -3548,8 +3548,8 @@ def task_is_phase(task: Task) -> bool:
 
     A phase is a non-subtask task that has at least one **structural** (non-subtask)
     child in the WBS. A phase's status, percent, and logged time roll up from its
-    children. Its 3-point estimate and assignee have no rollup (#5211). None of
-    them may be set on a phase; a leftover estimate or assignee may be cleared.
+    children. Its three-point estimate and assignee have no rollup (#5211). None of
+    them may be set on a phase; a leftover one may be cleared.
 
     This is the runtime single-source-of-truth probe behind every phase rollup lock
     (``phase_status_rollup_locked``, ``phase_estimate_rollup_locked``,

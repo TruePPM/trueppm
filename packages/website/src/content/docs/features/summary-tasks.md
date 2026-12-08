@@ -45,14 +45,14 @@ the outline becomes a phase and picks up the locks below.
 ### What a phase cannot carry
 
 A phase groups work. Its status and percent complete are computed from its
-children. It has no estimate or assignee of its own: those belong to the tasks
+children. It has no three-point estimate (optimistic / most likely / pessimistic) or assignee of its own: those belong to the tasks
 inside it, and nothing rolls them up. The API refuses to set any of these on a
 phase, and refuses to let a checklist subtask be added straight into one:
 
 | Write | Refusal message |
 |---|---|
 | `status` | "Phase status is rolled up from its children and cannot be set directly." |
-| the [three-point estimate](/features/monte-carlo/#step-1--add-three-point-estimates-to-tasks) (`optimistic_duration` / `most_likely_duration` / `pessimistic_duration`) | "A phase has no estimate of its own. Estimate the tasks inside it; a value left on the phase can only be cleared." |
+| the [three-point estimate](/features/monte-carlo/#step-1--add-three-point-estimates-to-tasks) (`optimistic_duration` / `most_likely_duration` / `pessimistic_duration`) | "A phase has no three-point estimate of its own. Estimate the tasks inside it; a value left on the phase can only be cleared." |
 | `assignee` | "A phase cannot be assigned. Assign the tasks inside it; an assignee left on the phase can only be cleared." |
 | a logged time entry — manual, PATCH, or the running timer | "Time cannot be logged against a phase — it rolls up the logged time of its child tasks. Log against a leaf task instead." |
 | adding a drawer subtask under a phase | "Phases group work — add tasks inside the phase, not subtasks." |

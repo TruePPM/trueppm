@@ -113,14 +113,16 @@ parallel hole on the task serializer's own nullable `assignee` FK. The
 timer-start view carries the same `time_log_on_phase` guard so the timer-stop path
 (which never touches `TimeEntrySerializer`) cannot create a phase time entry.
 
-### Amendment (2026-12-08, #5211): estimate and assignee have no rollup
+### Amendment (2026-12-08, #5211): three-point estimate and assignee have no rollup
 
 The table above, and the Context section's "computed from the phase's children",
 were wrong for two values. `status` is materialized by
 `rollup_phase_statuses_detailed` (#3531) and `percent_complete` is a read-time
 rollup. **No rollup has ever written a phase's three-point estimate or assignee**: a
 row keeps whatever it carried before it gained its first child, and the lock then
-made that value impossible to remove.
+made that value impossible to remove. "Estimate" in this amendment means the
+three-point estimate (optimistic / most likely / pessimistic) only; a container's
+`duration` is handled by ADR-0844 (`own_estimate`).
 
 No rollup is added, because neither value has a sound aggregate. Child estimates do
 not add (children overlap and depend on one another; a phase range would need the
@@ -138,7 +140,7 @@ accepting a velocity suggestion is refused (`400`, `phase_estimate_rollup_locked
 accepting a suggested assignee resolves the suggestion without assigning; inbound
 task sync leaves the assignee unset and returns a warning. This is not a
 database-level invariant: seed loading and file importers were not changed, and a
-task that gains its first child keeps the values it already had. Lifting the lock entirely was rejected: a phase estimate is read
+task that gains its first child keeps the values it already had. Lifting the lock entirely was rejected: a phase three-point estimate is read
 by no scheduler pass, so it would be a control with no effect, and a phase assignee
 would count as a full-time capacity estimate (ADR-1552) on top of the leaves.
 

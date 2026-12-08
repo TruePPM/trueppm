@@ -5009,7 +5009,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     is_summary = serializers.BooleanField(read_only=True, default=False)
     # is_phase — computed: a non-subtask task with >=1 structural (non-subtask)
     # child (ADR-0293). Status, percent, and logged time roll up from its children;
-    # estimate and assignee have no rollup (#5211). None can be set on a phase.
+    # three-point estimate and assignee have no rollup (#5211). None can be set on a phase.
     # Distinct from is_summary: a leaf-with-subtasks is is_summary=True
     # but is_phase=False (its only children are drawer subtasks, not structure).
     is_phase = serializers.BooleanField(read_only=True, default=False)
@@ -6687,7 +6687,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 )
 
     def _enforce_phase_rollup_locks(self, attrs: dict[str, Any]) -> None:
-        """Phase locks (ADR-0293): status is computed; a phase owns no estimate or assignee.
+        """Phase locks (ADR-0293): status is computed; no three-point estimate or assignee.
 
         A *phase* — a non-subtask task with at least one structural (non-subtask)
         child — is a pure rollup. Its status is materialized from its leaves
@@ -6727,8 +6727,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 raise serializers.ValidationError(
                     {
                         field: serializers.ErrorDetail(
-                            "A phase has no estimate of its own. Estimate the tasks inside "
-                            "it; a value left on the phase can only be cleared.",
+                            "A phase has no three-point estimate of its own. Estimate the tasks "
+                            "inside it; a value left on the phase can only be cleared.",
                             code="phase_estimate_rollup_locked",
                         )
                         for field in self._THREE_POINT_FIELDS

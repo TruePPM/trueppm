@@ -5399,7 +5399,7 @@ def annotate_tasks_queryset(
         ),
         # is_phase = has at least one direct child that is NOT a subtask, i.e.
         # a structural (WBS) child. A phase's status, percent, and time roll up from
-        # its children; its estimate and assignee have no rollup (#5211). None of
+        # its children; its three-point estimate and assignee have no rollup (#5211). None of
         # them is set directly on a phase (ADR-0293). This refines is_summary:
         # a leaf-with-subtasks is
         # is_summary=True but is_phase=False, because its only children are drawer
@@ -8930,6 +8930,16 @@ class TaskViewSet(
                     "id": serializers.UUIDField(),
                     "state": serializers.CharField(),
                     "accepted_at": serializers.DateTimeField(),
+                    "assigned": serializers.BooleanField(
+                        help_text=(
+                            "Whether the task is assigned to the suggested user after this "
+                            "call. False when the suggestion was resolved without binding."
+                        )
+                    ),
+                    "detail": serializers.CharField(
+                        required=False,
+                        help_text="Why nothing was bound. Present only when assigned is false.",
+                    ),
                 },
             ),
             409: OpenApiResponse(
@@ -9053,14 +9063,16 @@ class TaskViewSet(
                 },
                 status=status.HTTP_409_CONFLICT,
             )
-        return Response(
-            {
-                "id": str(suggestion.pk),
-                "state": suggestion.state,
-                "accepted_at": suggestion.accepted_at,
-            },
-            status=status.HTTP_200_OK,
-        )
+        body: dict[str, Any] = {
+            "id": str(suggestion.pk),
+            "state": suggestion.state,
+            "accepted_at": suggestion.accepted_at,
+            "assigned": task.assignee_id == suggestion.suggested_user_id,
+        }
+        if not body["assigned"]:
+            # Only the phase skip reaches here: another assignee returned 409 above.
+            body["detail"] = "A phase cannot be assigned. Suggestion resolved without assigning."
+        return Response(body, status=status.HTTP_200_OK)
 
     # Routed explicitly in urls.py (see accept_suggestion) — not an @action so
     # no parameterless ghost route is generated (#846).
