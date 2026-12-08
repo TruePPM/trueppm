@@ -283,6 +283,59 @@ test.describe('My Work — contributor surface (#499, ADR-0065 Gap 2)', () => {
     await expect(assigned.getByRole('link', { name: 'Build the login form' })).toBeVisible();
   });
 
+  test('project facet narrows the list and survives a reload (#2446)', async ({ page }) => {
+    await setupCatchAll(page);
+    await setupWithTasks(page);
+    const OTHER = {
+      ...TASK,
+      id: '33333333-3333-3333-3333-333333333333',
+      short_id: 'PRJ-02b',
+      name: 'Pour the footings',
+      project_id: '44444444-4444-4444-4444-444444444444',
+      project_name: 'Bayside',
+      is_critical: false,
+    };
+    await page.route('**/api/v1/me/work/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: [TASK, OTHER],
+          next: null,
+          previous: null,
+          active_sprints: [ACTIVE_SPRINT],
+          due_today_count: 1,
+        }),
+      }),
+    );
+    await page.goto('/me/work');
+
+    const assigned = page.getByRole('region', { name: 'Assigned to me' });
+    const facet = page.getByRole('combobox', { name: 'Filter by project' });
+    await expect(assigned.getByRole('link', { name: 'Build the login form' })).toBeVisible();
+    await facet.selectOption({ label: 'Bayside' });
+    await expect(assigned.getByRole('link', { name: 'Pour the footings' })).toBeVisible();
+    await expect(assigned.getByRole('link', { name: 'Build the login form' })).toHaveCount(0);
+    await expect(page).toHaveURL(/[?&]project=44444444/);
+
+    await page.reload();
+    await expect(assigned.getByRole('link', { name: 'Pour the footings' })).toBeVisible();
+    await expect(assigned.getByRole('link', { name: 'Build the login form' })).toHaveCount(0);
+
+    await facet.selectOption({ label: 'All projects' });
+    await expect(assigned.getByRole('link', { name: 'Build the login form' })).toBeVisible();
+  });
+
+  test('no project facet when the work is in one project (#2446)', async ({ page }) => {
+    await setupCatchAll(page);
+    await setupWithTasks(page);
+    await page.goto('/me/work');
+
+    const assigned = page.getByRole('region', { name: 'Assigned to me' });
+    await expect(assigned.getByRole('link', { name: 'Build the login form' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Filter by project' })).toHaveCount(0);
+  });
+
   test('no “blocked” chip when nothing is blocked (#1198)', async ({ page }) => {
     // Shared 404 catch-all (issue 1513): unmocked endpoints 404 loudly instead
     // of being masked by a permissive 200-list body (the #1190 flake class).

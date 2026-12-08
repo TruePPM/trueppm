@@ -40,6 +40,19 @@ Each row shows:
 
 A `⚠` icon to the left of the row appears when the task is on the schedule's critical path — a delay on that task delays the whole project. The icon's tooltip explains it in plain English; the words "critical path" never appear on the page.
 
+## Narrowing to one project *(ships in 0.5)*
+
+:::note[Ships in 0.5]
+The current release shows one list across every project.
+:::
+
+When your assigned work spans two or more projects, a **Filter by project** menu will appear at the top of the page. It starts on **All projects**. With one project, or none, there is no menu.
+
+- Picking a project narrows the assigned task list and the blocked-count chip to that project. Connected-tool items and retro action items belong to no project in this list, so they are hidden while a project is picked.
+- The greeting, the focus row and the side column keep covering all of your projects.
+- The choice is kept in the page address (`/me/work?project=…`), so a reload or a bookmark brings it back. A link to a project you have no work in shows all projects.
+- Picking a project loads the rest of your list, so the narrowed view is complete. The menu itself lists the projects in the rows loaded so far; on a long list, **Load more** can add to it.
+
 ## Groupings
 
 Tasks are grouped into three sections, computed on the server so every client groups them the same way:
