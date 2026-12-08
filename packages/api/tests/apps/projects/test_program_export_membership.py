@@ -96,7 +96,7 @@ def _client(user: Any) -> APIClient:
 
 
 def _grant_membership(project: Project, user: Any, role: int = Role.ADMIN) -> None:
-    # ADMIN by default: the async bundle includes a project only at that floor (#5303).
+    # ADMIN by default: program exports include a project only at that floor (#5303).
     ProjectMembership.objects.create(project=project, user=user, role=role)
 
 
@@ -148,6 +148,19 @@ def test_sync_export_includes_member_project_when_admin_is_member(
     body = resp.content.decode()
     assert P_NAME in body
     assert TASK_NAME in body
+
+
+@pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.SCHEDULER, Role.ADMIN])
+def test_sync_export_applies_the_project_bundle_role_floor(
+    admin_user: Any, program: Program, project_p: Project, role: int
+) -> None:
+    """The sync seed withholds what the bundle's seed.json withholds (#5303)."""
+    _grant_membership(project_p, admin_user, role)
+
+    resp = _client(admin_user).get(f"/api/v1/programs/{program.pk}/export/")
+
+    assert resp.status_code == 200
+    assert (TASK_NAME in resp.content.decode()) is (role >= Role.ADMIN)
 
 
 def test_export_program_trusted_operator_sentinel_includes_every_project(

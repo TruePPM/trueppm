@@ -1083,7 +1083,7 @@ class ProgramViewSet(
             #
             # Program Admin authority does not extend to a member project's content
             # (#4310, ADR-0161 amendment): the export body includes only the member
-            # projects the caller holds live ProjectMembership on, enforced in
+            # projects the caller holds project Admin or above on (#5303), enforced in
             # ``export_program`` and the async bundle builder, not here.
             return [IsAuthenticated(), IsProgramAdmin(), McpProgramExportConsent()]
         if self.action in ("export_jobs", "export_job_detail"):
@@ -1837,8 +1837,8 @@ class ProgramViewSet(
                 response=SEED_DOCUMENT_REF,
                 description=(
                     "A downloadable canonical JSON seed document describing this program "
-                    "and the member projects the caller holds project membership on "
-                    "(member projects the caller cannot read are omitted entirely; "
+                    "and the member projects where the caller is project Admin or above "
+                    "(other member projects are omitted entirely; "
                     "program-level blocks are always included). Delivered as a file "
                     "attachment. Round-trips "
                     "back through the importer. `resources[].email` and `accounts[].email` "
@@ -1879,8 +1879,8 @@ class ProgramViewSet(
                 description=(
                     "An async program export job (ADR-0219, #1958). The job builds a "
                     ".tar.gz containing the canonical JSON seed plus, per member project "
-                    "the requester holds project membership on, MS Project XML, task "
-                    "attachments, time entries, and the audit/change history. Membership "
+                    "where the requester is project Admin or above, MS Project XML, task "
+                    "attachments, time entries, and the audit/change history. The role "
                     "is evaluated when the bundle is built. Poll GET .../export/jobs/{job_id}/ "
                     "until status is 'success', "
                     "then fetch download_url. Admin+ only; an in-flight job is returned "
@@ -1895,8 +1895,9 @@ class ProgramViewSet(
 
         Both paths are Admin+ (#1957, see get_permissions). The GET path returns the
         canonical JSON seed as a synchronous attachment; the POST path (ADR-0219)
-        enqueues the richer async ``.tar.gz`` bundle across every member project the
-        requester holds project membership on (#4310) and returns ``202`` with the job row.
+        enqueues the richer async ``.tar.gz`` bundle and returns ``202`` with the job row.
+        Both include only member projects where the requester is project Admin or above
+        (#4310, #5303).
         """
         program = self.get_object()
 
@@ -1926,7 +1927,11 @@ class ProgramViewSet(
 
         from trueppm_api.apps.projects.seed.exporter import dump_seed, export_program
 
-        body = dump_seed(export_program(program, requesting_user=request.user))
+        # Same per-project floor as the bundle's seed.json (#5303): otherwise the sync
+        # GET hands out the project content the bundle withholds.
+        body = dump_seed(
+            export_program(program, requesting_user=request.user, min_project_role=Role.ADMIN)
+        )
         filename = f"{program.code or program.pk}.json"
         response = HttpResponse(body, content_type="application/json")
         response["Content-Disposition"] = f'attachment; filename="{filename}"'

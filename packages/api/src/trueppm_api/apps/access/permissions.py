@@ -1389,7 +1389,7 @@ def live_member_project_ids(
     stops counting once the work that depends on it actually runs.
 
     ``min_role`` raises the floor from membership to a role ordinal, for content a
-    project itself gates above Viewer (the export bundle needs ``Role.ADMIN``, #5303).
+    project itself gates above Viewer (program exports need ``Role.ADMIN``, #5303).
     """
     if not project_ids or user is None or not getattr(user, "is_active", False):
         return set()

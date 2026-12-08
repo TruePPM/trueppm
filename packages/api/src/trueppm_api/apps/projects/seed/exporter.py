@@ -252,8 +252,8 @@ def export_program(
             export job whose ``requested_by`` went ``NULL``) is deliberately
             *not* trusted and redacts.
         min_project_role: when set, a member project is included only if
-            ``requesting_user`` holds at least this role on it (the async export
-            bundle passes ``Role.ADMIN``, #5303).
+            ``requesting_user`` holds at least this role on it (the sync seed GET
+            and the async export bundle both pass ``Role.ADMIN``, #5303).
     """
     projects = list(
         Project.objects.filter(program=program, is_deleted=False).order_by("code", "name", "pk")

@@ -561,7 +561,13 @@ class PublicStatusUpdateShareView(APIView):
                     name="PublicStatusUpdateShare",
                     fields={
                         "content_kind": serializers.CharField(),
-                        "project": serializers.DictField(),
+                        "project": inline_serializer(
+                            name="PublicStatusUpdateProject",
+                            fields={
+                                "name": serializers.CharField(),
+                                "short_id": serializers.CharField(allow_blank=True),
+                            },
+                        ),
                         "seq": serializers.IntegerField(),
                         "rag": serializers.ChoiceField(choices=["green", "amber", "red"]),
                         "narrative": serializers.CharField(),
@@ -571,14 +577,38 @@ class PublicStatusUpdateShareView(APIView):
                         "as_of": serializers.CharField(),
                         "forecast": _public_status_forecast_schema(),
                         "counts": _public_status_counts_schema(),
-                        "milestones": serializers.ListField(
-                            child=serializers.DictField(), allow_null=True
+                        "milestones": inline_serializer(
+                            name="PublicStatusUpdateMilestone",
+                            fields={
+                                "name": serializers.CharField(),
+                                "cpm_finish": serializers.CharField(allow_null=True),
+                                "baseline_finish": serializers.CharField(allow_null=True),
+                                "variance_days": serializers.IntegerField(allow_null=True),
+                            },
+                            many=True,
+                            allow_null=True,
                         ),
-                        "risks": serializers.ListField(
-                            child=serializers.DictField(), allow_null=True
+                        "risks": inline_serializer(
+                            name="PublicStatusUpdateRisk",
+                            fields={
+                                "title": serializers.CharField(),
+                                "probability": serializers.IntegerField(),
+                                "impact": serializers.IntegerField(),
+                                "severity": serializers.IntegerField(),
+                                "owner": serializers.CharField(allow_null=True),
+                            },
+                            many=True,
+                            allow_null=True,
                         ),
-                        "decisions": serializers.ListField(
-                            child=serializers.DictField(), allow_null=True
+                        "decisions": inline_serializer(
+                            name="PublicStatusUpdateDecision",
+                            fields={
+                                "title": serializers.CharField(),
+                                "due_date": serializers.CharField(allow_null=True),
+                                "owner": serializers.CharField(allow_null=True),
+                            },
+                            many=True,
+                            allow_null=True,
                         ),
                         "show_assignees": serializers.BooleanField(),
                         "show_milestone_dates": serializers.BooleanField(),

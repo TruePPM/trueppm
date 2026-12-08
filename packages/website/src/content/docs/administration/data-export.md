@@ -57,10 +57,20 @@ being open to every member. The response is a JSON attachment.
 
 A program export includes only the member projects you hold project membership on.
 A Program Admin who is not a member of a project does not receive that project's content.
+
+:::note[Ships in 0.5]
+The project Admin floor ships in 0.5. In the current release membership at any role,
+Viewer included, is enough.
+:::
+
+From 0.5, both the JSON seed and the bundle will include a member project only where you
+are **Project Manager or above** on it. See
+[Which member projects a program export includes](#which-member-projects-a-program-export-includes).
+
 A bundle's download link is shown only to the admin who requested it. A requester removed
 from a member project can still download their own bundle until its `expires_at`; the
 download is not re-checked against current membership.
-A backlog item that was pulled into a project you cannot read exports with status `archived`
+A backlog item that was pulled into a project the export leaves out exports with status `archived`
 and no `pulled_to` reference, because its target task is withheld. See
 [Upgrading to 0.4](/getting-started/upgrade/#program-exports-and-program-and-project-webhooks-honor-project-membership)
 for what changed from earlier betas.
@@ -205,19 +215,19 @@ Inside the archive, each member project's contents are nested under
 `time_entries.json`, and `history/*.json`), with one program-wide `seed.json`,
 `manifest.json`, and `counts.json` at the top level.
 
-### Which member projects a program bundle includes
+### Which member projects a program export includes
 
 :::note[Ships in 0.5]
-The per-project role rule ships in 0.5. In the current release a program bundle
+The per-project role rule ships in 0.5. In the current release a program export
 includes every member project you hold any membership on, Viewer included.
 :::
 
-From 0.5, in a program **bundle**, a member project's content, in `projects/<project-id>/` and in the
-bundle's `seed.json`, will be included only where you could build that project's own
-bundle: you are **Project Manager or above** on it. Being Program Manager or Program
+From 0.5, a member project's content, in the synchronous JSON seed, in the bundle's
+`seed.json` and in its `projects/<project-id>/` folder, will be included only where you
+could build that project's own bundle: you are **Project Manager or above** on it. Being Program Manager or Program
 Admin does not by itself reach a member project. A project where you are a Viewer,
-Member or Scheduler is left out and is not listed in `manifest.json`. The role is
-checked when the bundle is built, not when you request it.
+Member or Scheduler is left out, and the bundle does not list it in `manifest.json`.
+For a bundle, the role is checked when it is built, not when you request it.
 
 From 0.5, `time_entries.json` in both bundles will also leave out time entries that
 have been deleted. It still lists every member's live entries, with notes.
