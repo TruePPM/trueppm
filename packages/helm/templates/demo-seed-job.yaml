@@ -27,10 +27,11 @@ Three details that are load-bearing and must not be "simplified" away:
      rather than a generated fallback.
 
   4. `spec.activeDeadlineSeconds` (#4355) bounds the whole Job, not just the
-     migrate step. Without it, a hung advisory-lock wait in the `migrate`
-     initContainer (up to migrate_locked's own --lock-timeout, 600s/10m by
-     default) could run past Helm's default --timeout (5m) while the api/web/
-     worker Deployments have ALREADY been applied — Helm then marks the release
+     migrate step. Without it, a hung wait in the `migrate` initContainer (up to
+     migrate_locked's --db-wait, 120s, for a PostgreSQL pod being replaced by the
+     same upgrade, #5314, then its --lock-timeout, 600s) could run past
+     Helm's default --timeout (5m) while the api/web/worker Deployments have
+     ALREADY been applied — Helm then marks the release
      `failed` with the pods already on the new version, and the orphaned Job
      keeps running until the next upgrade's before-hook-creation deletes it. See
      getting-started/upgrade.md's "Demo-mode upgrades" section for the
@@ -84,8 +85,8 @@ spec:
   {{- end }}
   backoffLimit: {{ $demoBackoffLimit }}
   # See values.yaml's demo.activeDeadlineSeconds comment for the ordering this
-  # number depends on (#4355): migrate_locked's lock-timeout < this value <
-  # the documented `helm upgrade --wait --timeout`.
+  # number depends on (#4355, #5314): migrate_locked's db-wait + lock-timeout <
+  # this value < the documented `helm upgrade --wait --timeout`.
   activeDeadlineSeconds: {{ .Values.demo.activeDeadlineSeconds }}
   template:
     metadata:
