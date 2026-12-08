@@ -342,6 +342,9 @@ _STATE_REFUSAL_OPERATIONS: frozenset[tuple[str, str]] = frozenset(
         ("post", "/api/v1/cascade-classification-operations/{id}/undo/"),
         ("post", "/api/v1/dependencies/{id}/accept/"),
         ("post", "/api/v1/dependencies/{id}/reject/"),
+        # #5211: accept refuses with phase_estimate_rollup_locked when the task has
+        # become a phase (state, not body).
+        ("post", "/api/v1/velocity-suggestions/{id}/accept/"),
         ("post", "/api/v1/me/connections/{source}/sync/"),
         ("post", "/api/v1/me/timesheets/{week_start}/submit/"),
         ("post", "/api/v1/paste-many-operations/{id}/undo/"),

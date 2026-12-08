@@ -442,6 +442,36 @@ def test_pending_assignee_resolves_on_member_join(
     assert link.pending_assignee_email is None
 
 
+@pytest.mark.django_db
+def test_repush_does_not_assign_a_task_that_became_a_phase(
+    project: Project, admin_user: Any, member_user: Any
+) -> None:
+    """#5211: the rest of the push lands; the assignee is skipped with a warning."""
+    _token, raw = _mint_token(project, admin_user)
+    client = _bearer(APIClient(), raw)
+    url = f"/api/v1/projects/{project.pk}/task-sync/"
+    created = client.post(url, {"source": "jira", "external_id": "X-1"}, format="json")
+    task_id = created.data["task_id"]
+    Task.objects.filter(pk=task_id).update(wbs_path="900")
+    Task.objects.create(project=project, name="Child", duration=1, wbs_path="900.1")
+
+    resp = client.post(
+        url,
+        {
+            "source": "jira",
+            "external_id": "X-1",
+            "name": "Renamed",
+            "assignee_email": member_user.email,
+        },
+        format="json",
+    )
+    assert resp.status_code == 200, resp.data
+    assert "Assignee not set. A phase cannot be assigned." in resp.data["warnings"]
+    task = Task.objects.get(pk=task_id)
+    assert task.assignee_id is None
+    assert task.name == "Renamed"
+
+
 # ---------------------------------------------------------------------------
 # Parent attach
 # ---------------------------------------------------------------------------

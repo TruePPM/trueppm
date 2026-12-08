@@ -120,8 +120,9 @@ the seed and spreadsheet import paths carry.
 ### Phase rollup locks
 
 A **phase** is a non-subtask task with at least one *structural* (non-subtask)
-child. A phase is a pure rollup: its status, estimate, assignee, percent-complete,
-and logged time are all computed from its children and cannot be set directly. The
+child. A phase's status, percent-complete, and logged time roll up from its
+children. Its estimate and assignee have no rollup: they belong to the tasks inside
+it. None of them can be set directly on a phase. The
 task serializer exposes a read-only computed boolean, `is_phase`, alongside the
 existing `is_summary`:
 
@@ -138,6 +139,12 @@ attribute** — a `PATCH` that omits the field, or re-sends its current value, s
 succeeds. Nothing rolls up a phase's estimate or assignee, so from 0.5 writing
 `null` to either will also succeed, to remove a value left from before the task
 had children.
+
+From 0.5, three other write paths will honor the same rule when a task has become a
+phase: accepting a velocity suggestion will return `400`
+`phase_estimate_rollup_locked`, accepting a suggested assignment will resolve the
+suggestion without assigning, and an inbound task sync will leave the assignee unset
+and add a warning.
 
 | Write to a phase | Error code |
 |---|---|

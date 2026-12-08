@@ -183,7 +183,7 @@ All three are absent entirely for the **Viewer** role, and present-but-disabled 
 
 ### Group — `⌥⌘G` / `Alt + Ctrl + G`
 
-Puts a phase *around* the selected rows and drops straight into naming it. The phase's dates, status and estimate roll up from the work inside, so there is nothing else to fill in — which is why the name comes last.
+Puts a phase *around* the selected rows and drops straight into naming it. The phase's dates, status, percent complete and logged time roll up from the work inside, and estimates and assignees stay on the tasks themselves (neither rolls up), so there is nothing else to fill in — which is why the name comes last.
 
 Two rules decide what actually gets wrapped, and TruePPM tells you when they applied:
 

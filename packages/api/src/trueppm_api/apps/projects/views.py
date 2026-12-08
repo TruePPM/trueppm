@@ -203,6 +203,7 @@ from trueppm_api.apps.projects.models import (
     resync_structural_parent_after_delete,
     structural_parent,
     sync_structure_shadow_values,
+    task_is_phase,
     task_subtree,
     task_subtrees,
 )
@@ -5397,9 +5398,10 @@ def annotate_tasks_queryset(
             output_field=BooleanField(),
         ),
         # is_phase = has at least one direct child that is NOT a subtask, i.e.
-        # a structural (WBS) child. A phase is a rollup: its status, estimate,
-        # assignee, percent, and time are computed from its children, never set
-        # directly (ADR-0293). This refines is_summary — a leaf-with-subtasks is
+        # a structural (WBS) child. A phase's status, percent, and time roll up from
+        # its children; its estimate and assignee have no rollup (#5211). None of
+        # them is set directly on a phase (ADR-0293). This refines is_summary:
+        # a leaf-with-subtasks is
         # is_summary=True but is_phase=False, because its only children are drawer
         # subtasks, not structural work. Same ltree shape as is_summary with an
         # added ``c.is_subtask = false`` on the child.
@@ -9004,11 +9006,13 @@ class TaskViewSet(
             task = Task.objects.select_for_update().get(pk=suggestion.task_id)
             assignee_conflict = False
             assigned_now = False
-            if task.assignee_id is None:
+            # A phase cannot be assigned (ADR-0293). The suggestion still resolves,
+            # without binding, if the task gained a child since it was made.
+            if task.assignee_id is None and not task_is_phase(task):
                 task.assignee_id = suggestion.suggested_user_id
                 task.save(update_fields=["assignee", "server_version"])
                 assigned_now = True
-            elif task.assignee_id != suggestion.suggested_user_id:
+            elif task.assignee_id not in (None, suggestion.suggested_user_id):
                 assignee_conflict = True
             suggestion.state = SuggestionState.ACCEPTED
             suggestion.accepted_at = timezone.now()

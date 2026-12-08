@@ -220,6 +220,31 @@ class TestPhaseEstimateLock:
         phase.refresh_from_db()
         assert [getattr(phase, f) for f in fields] == [None, None, None]
 
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"most_likely_duration": 9},
+            {"optimistic_duration": None, "most_likely_duration": 9},
+        ],
+        ids=["change-leftover", "clear-and-set"],
+    )
+    def test_phase_leftover_estimate_cannot_be_changed(
+        self,
+        client: APIClient,
+        project: Project,
+        membership: ProjectMembership,
+        payload: dict[str, int | None],
+    ) -> None:
+        phase, _ = _phase_with_child(project)
+        Task.objects.filter(pk=phase.pk).update(
+            optimistic_duration=2, most_likely_duration=3, pessimistic_duration=10
+        )
+        r = client.patch(f"/api/v1/tasks/{phase.id}/", payload, format="json")
+        assert r.status_code == 400, r.data
+        assert r.data["most_likely_duration"][0].code == "phase_estimate_rollup_locked"
+        phase.refresh_from_db()
+        assert (phase.optimistic_duration, phase.most_likely_duration) == (2, 3)
+
     def test_phase_partial_update_without_estimate_succeeds(
         self, client: APIClient, project: Project, membership: ProjectMembership
     ) -> None:
@@ -285,6 +310,23 @@ class TestPhaseAssigneeLock:
         assert r.status_code == 200, r.data
         phase.refresh_from_db()
         assert phase.assignee_id is None
+
+    def test_phase_leftover_assignee_cannot_be_changed(
+        self,
+        client: APIClient,
+        user: object,
+        project: Project,
+        membership: ProjectMembership,
+        assignee_user: object,
+        assignee_membership: ProjectMembership,
+    ) -> None:
+        phase, _ = _phase_with_child(project)
+        Task.objects.filter(pk=phase.pk).update(assignee=assignee_user)
+        r = client.patch(f"/api/v1/tasks/{phase.id}/", {"assignee": str(user.pk)}, format="json")
+        assert r.status_code == 400, r.data
+        assert r.data["assignee"][0].code == "assignee_on_phase"
+        phase.refresh_from_db()
+        assert phase.assignee_id == assignee_user.pk
 
     def test_phase_partial_update_without_assignee_succeeds(
         self, client: APIClient, project: Project, membership: ProjectMembership

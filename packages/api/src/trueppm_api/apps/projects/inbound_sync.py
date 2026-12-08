@@ -23,6 +23,7 @@ from trueppm_api.apps.projects.models import (
     ProjectApiToken,
     Task,
     TaskStatus,
+    task_is_phase,
 )
 
 if TYPE_CHECKING:
@@ -342,7 +343,11 @@ def _update_inbound_task(
     }
     # Only set assignee on resolve — never overwrite an existing assignment.
     if task.assignee_id is None and resolved.assignee is not None:
-        update_fields["assignee"] = resolved.assignee
+        # A phase cannot be assigned (ADR-0293): skip and say so, keep the rest.
+        if task_is_phase(task):
+            warnings.append("Assignee not set. A phase cannot be assigned.")
+        else:
+            update_fields["assignee"] = resolved.assignee
     if status_changed:
         update_fields.update(
             _status_transition_fields(task, old_status, new_status, resolved.story_points)

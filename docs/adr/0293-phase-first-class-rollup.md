@@ -118,7 +118,7 @@ timer-start view carries the same `time_log_on_phase` guard so the timer-stop pa
 The table above, and the Context section's "computed from the phase's children",
 were wrong for two values. `status` is materialized by
 `rollup_phase_statuses_detailed` (#3531) and `percent_complete` is a read-time
-rollup. **Nothing has ever written a phase's three-point estimate or assignee**: a
+rollup. **No rollup has ever written a phase's three-point estimate or assignee**: a
 row keeps whatever it carried before it gained its first child, and the lock then
 made that value impossible to remove.
 
@@ -128,10 +128,17 @@ engine to simulate it, and the API does not reimplement engine math). Several
 children have several assignees, and picking one would put the phase in that
 person's work list and capacity load.
 
-The lock is therefore lifted for **clearing** only. Setting a value on a phase is
-still refused with the same codes (`phase_estimate_rollup_locked`,
+The lock is therefore lifted for **clearing** only. Setting a value through the
+task serializer is still refused with the same codes (`phase_estimate_rollup_locked`,
 `assignee_on_phase`; the names are kept because clients match on them). Writing
-`null` succeeds. Lifting the lock entirely was rejected: a phase estimate is read
+`null` succeeds.
+
+Three writers bypass that serializer and now repeat the check with `task_is_phase`:
+accepting a velocity suggestion is refused (`400`, `phase_estimate_rollup_locked`);
+accepting a suggested assignee resolves the suggestion without assigning; inbound
+task sync leaves the assignee unset and returns a warning. This is not a
+database-level invariant: seed loading and file importers were not changed, and a
+task that gains its first child keeps the values it already had. Lifting the lock entirely was rejected: a phase estimate is read
 by no scheduler pass, so it would be a control with no effect, and a phase assignee
 would count as a full-time capacity estimate (ADR-1552) on top of the leaves.
 

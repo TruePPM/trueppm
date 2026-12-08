@@ -5008,9 +5008,9 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     )
     is_summary = serializers.BooleanField(read_only=True, default=False)
     # is_phase — computed: a non-subtask task with >=1 structural (non-subtask)
-    # child. A phase is a pure rollup (ADR-0293): status, estimate, assignee,
-    # percent, and logged time are computed from its children and cannot be set
-    # directly. Distinct from is_summary: a leaf-with-subtasks is is_summary=True
+    # child (ADR-0293). Status, percent, and logged time roll up from its children;
+    # estimate and assignee have no rollup (#5211). None can be set on a phase.
+    # Distinct from is_summary: a leaf-with-subtasks is is_summary=True
     # but is_phase=False (its only children are drawer subtasks, not structure).
     is_phase = serializers.BooleanField(read_only=True, default=False)
     # Provenance of ``status`` (#3531): 'derived' on a phase (rolled up from its
@@ -6693,11 +6693,11 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         child — is a pure rollup. Its status is materialized from its leaves
         (``rollup_phase_statuses_detailed``) and can never be set directly.
 
-        The three-point estimate and the assignee have **no** rollup and nothing
-        writes them (#5211): neither has a sound aggregate. So setting one is refused,
-        but *clearing* it is allowed — a row keeps whatever it carried before it
-        gained its first child, and a lock on the clear would strand that value for
-        good (a stranded assignee still counts as capacity load, ADR-1552).
+        The three-point estimate and the assignee have **no** rollup (#5211):
+        neither has a sound aggregate. So setting one is refused, but *clearing* it is
+        allowed — a row keeps whatever it carried before it gained its first child,
+        and a lock on the clear would strand that value for good (a stranded assignee
+        still counts as capacity load, ADR-1552).
 
         Enforcement lives entirely in this serializer (ADR-0112
         API-first single source of truth) so an MCP/agent caller is blocked

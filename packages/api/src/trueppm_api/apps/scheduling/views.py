@@ -65,6 +65,7 @@ from trueppm_api.apps.projects.models import (
     Project,
     Task,
     qualified_task_refs,
+    task_is_phase,
     three_point_estimates_ordered,
 )
 from trueppm_api.apps.scheduling.calendars import compose_project_calendar
@@ -2816,6 +2817,12 @@ class VelocitySuggestionViewSet(
         request=None,
         responses={
             200: VelocitySuggestionSerializer,
+            400: OpenApiResponse(
+                description=(
+                    "The task is a phase (code phase_estimate_rollup_locked), or the "
+                    "Idempotency-Key header is too long."
+                )
+            ),
             409: OpenApiResponse(description="Suggestion has already been dismissed."),
             422: OpenApiResponse(
                 description="Accepting would violate the task's three-point estimate ordering."
@@ -2850,6 +2857,17 @@ class VelocitySuggestionViewSet(
 
         task = suggestion.task
         project_id = task.project_id
+
+        # This save bypasses TaskSerializer, so the phase lock (ADR-0293) has to be
+        # repeated here: a task can gain a child after the suggestion was made.
+        if task_is_phase(task):
+            return Response(
+                {
+                    "detail": ("A phase has no estimate of its own. Estimate the tasks inside it."),
+                    "code": "phase_estimate_rollup_locked",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # A velocity suggestion writes most_likely_duration alone. When the task
         # already carries a complete three-point estimate, overwriting the middle
