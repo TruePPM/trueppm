@@ -2289,11 +2289,13 @@ def _run_schedule(
         # ADR-1477 §4/§6: stamp open changeset entries and tell downstream
         # assignees, in this write transaction. Every run, even one that re-dated
         # nothing. No new task, no new dispatch.
+        already_told: set[tuple[Any, str]] = set()
         stamp_finish_after(
             [project_id],
             snapshot_at=run_snapshot_at,
             moved_tasks=moved_tasks,
             float_only_ids=float_only_ids,
+            told=already_told,
         )
         # #1668: dependency-slip and became-critical notices, committed with the
         # dates they describe. Not on the floor-arming run (ADR-0752 §7).
@@ -2302,6 +2304,7 @@ def _run_schedule(
             old_cpm_dates,
             old_critical,
             skip_project_ids={project_id} if is_arming_status_date_floor else (),
+            already_told=already_told,
         )
         delta_payload = _member_cpm_delta(moved_tasks, float_only_ids)
 
@@ -3170,15 +3173,21 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
             Task, summary_durations, moved_tasks, float_only_ids, link_only_tasks
         )
         # ADR-1477 §4/§6, as in the single-project pass: every member, every run.
+        already_told: set[tuple[Any, str]] = set()
         stamp_finish_after(
             member_ids,
             snapshot_at=run_snapshot_at,
             moved_tasks=moved_tasks,
             float_only_ids=float_only_ids,
+            told=already_told,
         )
         # #1668, as in the single-project pass; arming members are skipped.
         notify_schedule_transitions(
-            tasks_to_update, old_cpm_dates, old_critical, skip_project_ids=arming_ids
+            tasks_to_update,
+            old_cpm_dates,
+            old_critical,
+            skip_project_ids=arming_ids,
+            already_told=already_told,
         )
 
         # #3531: phase status rollup for every member project, same transaction.

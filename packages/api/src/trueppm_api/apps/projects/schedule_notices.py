@@ -63,7 +63,7 @@ def _transitions(
     tasks: Iterable[Any],
     old_dates: Mapping[str, tuple[Any, Any, Any, Any]],
     old_critical: Mapping[str, bool],
-    skip_project_ids: set[Any],
+    skip_project_ids: set[str],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """``(slipped, moved_later, became_critical)``, each ``{task_id: task}``.
 
@@ -75,7 +75,7 @@ def _transitions(
     moved_later: dict[str, Any] = {}
     critical: dict[str, Any] = {}
     for t in tasks:
-        if t.project_id in skip_project_ids:
+        if str(t.project_id) in skip_project_ids:
             continue
         key = str(t.id)
         old = old_dates.get(key)
@@ -94,32 +94,51 @@ def _transitions(
 
 
 def _slip_rows(
-    slipped: dict[str, Any], moved_later: dict[str, Any]
+    slipped: dict[str, Any],
+    moved_later: dict[str, Any],
+    already_told: set[tuple[Any, str]],
 ) -> dict[Any, list[tuple[Any, str, str, Any]]]:
     """Per project, one ``(user, subject, body, task)`` row per successor assignee."""
     from trueppm_api.apps.projects.amend import _assignee_pairs
-    from trueppm_api.apps.projects.models import Dependency
+    from trueppm_api.apps.projects.models import Dependency, Project, SlipPropagation
 
     if not slipped or not moved_later:
         return {}
     # One query: the live links from a slipped task to a successor that moved later.
     # A pending cross-project link is not yet in the schedule, so it moved nothing.
-    links = Dependency.objects.filter(
+    edges = Dependency.objects.filter(
         predecessor_id__in=list(slipped),
         successor_id__in=list(moved_later),
         is_deleted=False,
         pending_acceptance=False,
     ).values_list("predecessor_id", "successor_id")
+    links = list(edges)
+    # A program whose slip propagation is "none" opted out of cross-project slip
+    # notifications (the successor's program decides). Links inside one project
+    # are not what that policy governs.
+    crossing = {
+        moved_later[str(s)].project_id
+        for p, s in links
+        if slipped[str(p)].project_id != moved_later[str(s)].project_id
+    }
+    silenced: set[Any] = set()
+    if crossing:
+        silenced = set(
+            Project.objects.filter(
+                pk__in=crossing, program__risk_slip_propagation=SlipPropagation.NONE
+            ).values_list("pk", flat=True)
+        )
     waited_on: dict[str, list[str]] = {}
     for pred_id, succ_id in links:
-        names = waited_on.setdefault(str(succ_id), [])
         pred = slipped[str(pred_id)]
+        succ_project_id = moved_later[str(succ_id)].project_id
+        if pred.project_id != succ_project_id and succ_project_id in silenced:
+            continue
+        names = waited_on.setdefault(str(succ_id), [])
         # A cross-project predecessor (program pass) is not named: the notice is
         # filed on the successor's project, and its recipient may not be a member of
         # the predecessor's.
-        name = (
-            pred.name if pred.project_id == moved_later[str(succ_id)].project_id else _OTHER_PROJECT
-        )
+        name = pred.name if pred.project_id == succ_project_id else _OTHER_PROJECT
         if name not in names:
             names.append(name)
     if not waited_on:
@@ -127,6 +146,8 @@ def _slip_rows(
 
     by_user: dict[tuple[Any, Any], list[str]] = {}
     for uid, tid in _assignee_pairs(list(waited_on)):
+        if (uid, tid) in already_told:
+            continue
         task = moved_later[tid]
         tids = by_user.setdefault((task.project_id, uid), [])
         if tid not in tids:
@@ -193,6 +214,7 @@ def notify_schedule_transitions(
     old_critical: Mapping[str, bool],
     *,
     skip_project_ids: Iterable[Any] = (),
+    already_told: set[tuple[Any, str]] | None = None,
 ) -> int:
     """Write the dependency-slip and became-critical notices for one CPM write-back.
 
@@ -200,7 +222,8 @@ def notify_schedule_transitions(
     ``old_dates`` and ``old_critical`` are what the run loaded before overwriting
     them. ``skip_project_ids`` are member projects whose movement this run must not
     report: the one-shot status-date floor arming run (ADR-0752 §7), an engine
-    correction no person caused.
+    correction no person caused. ``already_told`` holds the ``(user_id, task_id)``
+    pairs this run's plan-amended notices covered; no slip notice repeats them.
 
     Runs inside the recalculation's write transaction, so a notice commits with the
     dates it describes and a rolled-back run tells nobody; the email, when a
@@ -218,10 +241,13 @@ def notify_schedule_transitions(
     try:
         with transaction.atomic():
             slipped, moved_later, critical = _transitions(
-                tasks, old_dates, old_critical, set(skip_project_ids)
+                tasks, old_dates, old_critical, {str(p) for p in skip_project_ids}
             )
             for event_type, by_project in (
-                (NotificationEventType.DEPENDENCY_SLIPPED, _slip_rows(slipped, moved_later)),
+                (
+                    NotificationEventType.DEPENDENCY_SLIPPED,
+                    _slip_rows(slipped, moved_later, already_told or set()),
+                ),
                 (NotificationEventType.TASK_BECAME_CRITICAL, _critical_rows(critical)),
             ):
                 for project_id, rows in by_project.items():

@@ -271,10 +271,15 @@ work. Both read what the recalculation just wrote; neither computes a date.
 
 - **Work your task depends on slipped and moved your task** (`task.dependency_slipped`):
   a predecessor's finish moved later, and your successor task moved later with it.
-  The notice names your task, its new finish and the predecessor that slipped. A
+  The notice names your task and the predecessor that slipped, and its new finish
+  date when one task moved. A
   slip that your task's float absorbs sends nothing, because nothing changed for you.
   A predecessor in another project of the program is not named; the notice says
-  "a task in another project", since you may not be a member of it.
+  "a task in another project", since you may not be a member of it. A program whose
+  [slip propagation](/features/settings/program-risk-policy/) is `none` sends no
+  notice for a slip that crosses projects. On a committed plan, if the same
+  recalculation already told you through a "committed plan changed" notice that the
+  task moved, you do not get this one as well.
 - **A task you own is now on the critical path** (`task.became_critical`): the task
   was not critical before the recalculation and is now, so any delay to it moves
   the project finish. A task that was already critical is not announced again.
@@ -284,7 +289,8 @@ project. A project's first schedule sends neither, since there is no earlier sch
 to compare with, and finished tasks are never told. One recalculation makes **one**
 notice per person per event: if it moved three of your tasks, you get one notice
 naming all three. In-app is on and email is off by default, and both follow your
-preferences and Do Not Disturb like any other row on the matrix.
+preferences like any other row on the matrix. Do Not Disturb holds back the email,
+not the in-app row.
 
 ## Config-change notices
 

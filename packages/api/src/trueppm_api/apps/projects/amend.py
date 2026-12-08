@@ -458,7 +458,7 @@ def _notify_entry(entry: Any, task_ids: list[str], *, actor: Any) -> None:
     _defer_amend_notifications(str(entry.project_id), rows, entry.pk)
 
 
-def notify_downstream(entries: list[Any], moved: dict[Any, dict[str, str]]) -> int:
+def notify_downstream(entries: list[Any], moved: dict[Any, dict[str, str]]) -> set[tuple[Any, str]]:
     """Tell the assignees of tasks a stamped entry re-dated (ADR-1477 §6).
 
     ``moved`` maps a project id to ``{task_id: name}`` for the tasks the run
@@ -466,16 +466,22 @@ def notify_downstream(entries: list[Any], moved: dict[Any, dict[str, str]]) -> i
     were told by :func:`_notify_entry`. Runs synchronously inside the recalc's
     write transaction, so the rows commit or roll back with the stamp, but in a
     savepoint: a notification fault must never roll back a schedule. Returns the
-    number of rows written.
+    ``(user_id, task_id)`` pairs a notice row now covers, so the run's slip notices
+    do not report the same movement twice (#1668). A recipient who muted this event
+    in-app got no row and is not in the set.
     """
-    from trueppm_api.apps.notifications.models import NotificationEventType
+    from trueppm_api.apps.notifications.models import (
+        NotificationChannel,
+        NotificationEventType,
+        NotificationPreference,
+    )
     from trueppm_api.apps.notifications.services import create_event_notifications_batch
 
     all_ids = [tid for names in moved.values() for tid in names]
     if not entries or not all_ids:
-        return 0
+        return set()
     pairs = _assignee_pairs(all_ids)
-    written = 0
+    told: set[tuple[Any, str]] = set()
     for entry in entries:
         names_by_id = moved.get(entry.project_id) or moved.get(str(entry.project_id)) or {}
         own = set(entry.task_ids)
@@ -492,7 +498,7 @@ def notify_downstream(entries: list[Any], moved: dict[Any, dict[str, str]]) -> i
             continue
         try:
             with transaction.atomic():
-                written += create_event_notifications_batch(
+                create_event_notifications_batch(
                     event_type=NotificationEventType.PLAN_AMENDED,
                     project_id=str(entry.project_id),
                     rows=rows,
@@ -502,7 +508,20 @@ def notify_downstream(entries: list[Any], moved: dict[Any, dict[str, str]]) -> i
             raise
         except Exception:
             logger.exception("notify_downstream: emit failed for entry %s", entry.pk)
-    return written
+        else:
+            recipients = {row[0] for row in rows}
+            told.update((u, t) for u, t in down if u in recipients)
+    if not told:
+        return told
+    muted = set(
+        NotificationPreference.objects.filter(
+            user_id__in={u for u, _ in told},
+            event_type=NotificationEventType.PLAN_AMENDED,
+            channel=NotificationChannel.IN_APP,
+            enabled=False,
+        ).values_list("user_id", flat=True)
+    )
+    return {(u, t) for u, t in told if u not in muted}
 
 
 def broadcast_changeset(project_id: Any) -> None:
@@ -591,6 +610,7 @@ def stamp_finish_after(
     snapshot_at: Any = None,
     moved_tasks: list[Any] | None = None,
     float_only_ids: set[str] | None = None,
+    told: set[tuple[Any, str]] | None = None,
 ) -> list[Any]:
     """Stamp ``finish_after`` from the recalculation that follows an act (ADR-1477 §4).
 
@@ -600,8 +620,9 @@ def stamp_finish_after(
     Conditional on ``finish_after IS NULL`` so a re-run is a no-op, and on
     ``last_act_at <= snapshot_at`` (the run's input snapshot): an act that landed
     after the run read its inputs is not in this run's dates, and the recalc that
-    act enqueued stamps it instead. Then tells downstream assignees (§6). Returns
-    the stamped entries.
+    act enqueued stamps it instead. Then tells downstream assignees (§6), adding
+    the ``(user_id, task_id)`` pairs told to ``told`` when given. Returns the
+    stamped entries.
     """
     from .models import ChangesetEntry
 
@@ -629,7 +650,9 @@ def stamp_finish_after(
             if str(t.pk) in skip:
                 continue
             moved.setdefault(t.project_id, {})[str(t.pk)] = getattr(t, "name", "") or ""
-        notify_downstream(stamped, moved)
+        pairs = notify_downstream(stamped, moved)
+        if told is not None:
+            told.update(pairs)
     return stamped
 
 

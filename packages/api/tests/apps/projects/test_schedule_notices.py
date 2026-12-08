@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.notifications.models import (
@@ -18,12 +19,15 @@ from trueppm_api.apps.notifications.models import (
     NotificationEventType,
     NotificationPreference,
 )
+from trueppm_api.apps.projects.commit_moment import commit_project
 from trueppm_api.apps.projects.commitment_risk import suppress_commitment_detection
 from trueppm_api.apps.projects.models import (
     Calendar,
     Dependency,
     Program,
     Project,
+    ProjectLifecycle,
+    SlipPropagation,
     Task,
     TaskStatus,
 )
@@ -138,6 +142,7 @@ def test_a_slip_that_moves_the_successor_tells_its_assignees_only(
 
     (notice,) = _notices(succ_owner, SLIP)
     assert notice.task_id == diamond["succ"].pk
+    assert notice.email_pending is False  # email is opt-in
     assert "“Short”" in notice.body and "“Long”" not in notice.body
     assert _notices(short_owner, SLIP) == []
     assert _notices(long_owner, SLIP) == []
@@ -286,13 +291,14 @@ def test_a_cross_project_predecessor_is_not_named(project: Project) -> None:
     assert "after a task in another project slipped" in notice.body
 
 
+@pytest.mark.parametrize("policy", [SlipPropagation.WARN, SlipPropagation.NONE])
 def test_the_program_pass_tells_the_successor_in_another_project(
-    project: Project, django_capture_on_commit_callbacks: Any
+    project: Project, django_capture_on_commit_callbacks: Any, policy: str
 ) -> None:
     """A cross-project edge escalates to the program pass, which must notify too."""
     from trueppm_api.apps.scheduling.tasks import recalculate_program_schedule
 
-    program = Program.objects.create(name="Program")
+    program = Program.objects.create(name="Program", risk_slip_propagation=policy)
     other = Project.objects.create(
         name="Other", start_date=project.start_date, calendar=project.calendar, program=program
     )
@@ -310,6 +316,88 @@ def test_the_program_pass_tells_the_successor_in_another_project(
     with django_capture_on_commit_callbacks(execute=True):
         assert recalculate_program_schedule.apply(args=[str(program.pk)]).successful()
 
+    if policy == SlipPropagation.NONE:
+        assert _notices(owner, SLIP) == []
+        return
     (notice,) = _notices(owner, SLIP)
     assert notice.project_id == other.pk
     assert "Upstream" not in notice.body
+
+
+@pytest.mark.parametrize("program_pass", [False, True])
+def test_the_floor_arming_run_sends_neither_notice(
+    project: Project,
+    diamond: dict[str, Task],
+    django_capture_on_commit_callbacks: Any,
+    program_pass: bool,
+) -> None:
+    """ADR-0752 section 7: the one-shot arming run moves dates nobody moved."""
+    from trueppm_api.apps.scheduling.tasks import recalculate_program_schedule
+
+    program = Program.objects.create(name="Arming")
+    Project.objects.filter(pk=project.pk).update(program=program)
+    owner = _person(project, "arming_owner")
+    _assign(diamond["succ"], owner)
+    _assign(diamond["short"], owner)
+
+    def run() -> None:
+        if not program_pass:
+            _recalc(project, django_capture_on_commit_callbacks)
+            return
+        with django_capture_on_commit_callbacks(execute=True):
+            assert recalculate_program_schedule.apply(args=[str(program.pk)]).successful()
+
+    run()
+    # A project scheduled before the floor existed: dated, never armed.
+    Project.objects.filter(pk=project.pk).update(status_date_floor_armed_at=None)
+    before = Task.objects.get(pk=diamond["succ"].pk).early_finish
+    _grow(diamond["short"], 20)
+    run()
+
+    assert Task.objects.get(pk=diamond["succ"].pk).early_finish > before
+    assert Project.objects.get(pk=project.pk).status_date_floor_armed_at is not None
+    assert _notices(owner, SLIP) == []
+    assert _notices(owner, CRITICAL) == []
+
+
+@pytest.mark.parametrize("muted", [False, True])
+def test_a_committed_plan_movement_reaches_an_assignee_once(
+    project: Project, django_capture_on_commit_callbacks: Any, muted: bool
+) -> None:
+    """The plan-amended notice covers the movement; the slip notice only fills in
+    when the recipient muted that one and so got no row."""
+    planner = User.objects.create_user(username="planner", password="pw")
+    ProjectMembership.objects.create(project=project, user=planner, role=Role.OWNER)
+    pred = Task.objects.create(project=project, name="Permits", duration=3, wbs_path="1")
+    succ = Task.objects.create(project=project, name="Survey", duration=2, wbs_path="2")
+    _link(pred, succ)
+    owner = _person(project, "committed_owner")
+    _assign(succ, owner)
+    if muted:
+        NotificationPreference.objects.create(
+            user=owner,
+            event_type=NotificationEventType.PLAN_AMENDED,
+            channel=NotificationChannel.IN_APP,
+            enabled=False,
+        )
+    Project.objects.filter(pk=project.pk).update(lifecycle=ProjectLifecycle.DRAFT)
+    _recalc(project, django_capture_on_commit_callbacks)
+    project.refresh_from_db()
+    commit_project(project, user=planner)
+
+    client = APIClient()
+    client.force_authenticate(user=planner)
+    with django_capture_on_commit_callbacks(execute=True):
+        # A structural act opens the changeset entry; the duration edit moves the work.
+        added = client.post(
+            "/api/v1/tasks/",
+            {"project": str(project.pk), "name": "Inspection", "duration": 1},
+            format="json",
+        )
+        response = client.patch(f"/api/v1/tasks/{pred.pk}/", {"duration": 12}, format="json")
+    assert added.status_code == 201, added.content
+    assert response.status_code == 200, response.content
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    (notice,) = Notification.objects.filter(recipient=owner)
+    assert notice.event_type == (SLIP if muted else NotificationEventType.PLAN_AMENDED)
