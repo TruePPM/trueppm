@@ -1261,12 +1261,13 @@ lint:semgrep-freshness:
     - apk add --no-cache bash coreutils git grep
   script:
     - bash scripts/check-semgrep-freshness.sh --self-test
-    - bash scripts/check-semgrep-freshness.sh
     # The refresh job is schedule-only; its self-test (git + stubbed curl) and
     # the update script's (stubbed curl) run here so an MR that breaks either is
-    # caught before the next night.
+    # caught before the next night. They precede the real freshness check, whose
+    # non-zero exit (77 warning, or stale failure) would otherwise skip them.
     - bash scripts/refresh-semgrep-rules-mr.sh --self-test
     - bash scripts/update-semgrep-rules.sh --self-test
+    - bash scripts/check-semgrep-freshness.sh
 
 semgrep:refresh-mr:
   extends: .fast-job
