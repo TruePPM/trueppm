@@ -1262,9 +1262,11 @@ lint:semgrep-freshness:
   script:
     - bash scripts/check-semgrep-freshness.sh --self-test
     - bash scripts/check-semgrep-freshness.sh
-    # The refresh job is schedule-only; its self-test (git + stubbed curl) runs
-    # here so an MR that breaks the script is caught before the first night.
+    # The refresh job is schedule-only; its self-test (git + stubbed curl) and
+    # the update script's (stubbed curl) run here so an MR that breaks either is
+    # caught before the next night.
     - bash scripts/refresh-semgrep-rules-mr.sh --self-test
+    - bash scripts/update-semgrep-rules.sh --self-test
 
 semgrep:refresh-mr:
   extends: .fast-job

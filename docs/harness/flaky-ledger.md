@@ -61,6 +61,13 @@ because project and group access tokens need Premium on GitLab.com; an operator
 creates it). The MR pipeline's `security:semgrep` runs the new packs
 against the tree, so a rule that newly flags code reds the MR rather than main.
 
+The update script checks that each download starts with `rules:`. The registry
+CDN has served a pack as JSON (#5315), so a download that fails the check is
+retried once with `Accept-Encoding: br`; the job log says when that fallback
+fired, and a second bad response still fails the job. It is a workaround for the
+CDN's current behavior. `bash scripts/update-semgrep-rules.sh --self-test`
+covers it offline.
+
 The job has schedule-only `rules:` and cannot run on an MR pipeline. What is
 checkable locally: `bash scripts/refresh-semgrep-rules-mr.sh --self-test` (age
 gate, unchanged vs. changed packs, open/closed-MR dedupe, against a stubbed
