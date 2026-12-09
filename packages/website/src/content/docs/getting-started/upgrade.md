@@ -429,6 +429,11 @@ Reversing it will fail once any deleted link and a live link share the same pred
 successor and type, because the old constraint also counted deleted rows. To go back
 past this migration, restore the pre-upgrade backup.
 
+### A start-date change during the rolling update can still send schedule notices
+
+During a rolling upgrade to 0.5, a project start-date change served by a not-yet-upgraded
+web pod will still send dependency-slip and became-critical notices for that run.
+
 ---
 
 ## Upgrading to 0.4

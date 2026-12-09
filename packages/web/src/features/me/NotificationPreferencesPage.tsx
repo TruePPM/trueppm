@@ -124,6 +124,15 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When a returned week is resubmitted',
     example: '“Alex Kim resubmitted the week of 2026-11-23”',
   },
+  // #1668: read off the schedule recalculation, sent to the task's assignees.
+  'task.dependency_slipped': {
+    title: 'When work your task depends on slips and moves your task',
+    example: '“Wiring” moved later because work it depends on slipped',
+  },
+  'task.became_critical': {
+    title: 'When a task you own moves onto the critical path',
+    example: '“Foundation pour” is now on the critical path',
+  },
   // ADR-1485 D8: sent to whoever can accept a change to a sprint commitment.
   'sprint.scope_change_requested': {
     title: 'When a change to a sprint commitment awaits your decision',

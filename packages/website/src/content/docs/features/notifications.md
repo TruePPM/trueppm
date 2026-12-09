@@ -131,6 +131,8 @@ column automatically — this page needs no change to support it.
 | The board or views you work on are reconfigured | ON | OFF |
 | A task you own goes stale | ON | OFF |
 | A task you own is carried to another sprint | ON | OFF |
+| Work your task depends on slips and moves your task *(0.5)* | ON | OFF |
+| A task you own moves onto the critical path *(0.5)* | ON | OFF |
 | You're added to a project or program *(0.4)* | ON | OFF |
 | Your role on a project or program changes *(0.4)* | ON | OFF |
 | Weekly program health digest | OFF | OFF |
@@ -257,6 +259,50 @@ not a switch, the settings refuse to turn it off, and the inbox does not offer *
 for them. **Email and other channels follow your preferences** and are off by
 default; Do Not Disturb still holds back email. Everyone else follows their own
 preferences.
+
+## Schedule notices
+
+:::note[Ships in 0.5]
+The two notices below ship with 0.5. The current release sends neither.
+:::
+
+Two events tell you when a schedule recalculation changed something about your own
+work. Both read what the recalculation just wrote; neither computes a date.
+
+- **Work your task depends on slipped and moved your task** (`task.dependency_slipped`):
+  a predecessor's finish moved later, your task's finish moved later too, and the
+  link between them is a *driving* one after the recalculation: the predecessor is
+  what now sets your task's dates, as the scheduling engine reports it. The notice
+  names your task and the predecessor that slipped, and its new finish date when
+  one task moved. A slip that
+  your task's float absorbs sends nothing, because nothing changed for you, and a
+  predecessor that slipped but still has slack is not named even when your task
+  moved for another reason. A task that is already under way is judged by its
+  finish: its start date follows the remaining work, so a start that moved on its
+  own is not a slip.
+  A predecessor in another project of the program is not named; the notice says
+  "a task in another project", since you may not be a member of it. A program whose
+  [slip propagation](/features/settings/program-risk-policy/) is `none` sends no
+  notice for a slip that crosses projects. On a committed plan, if the same
+  recalculation already told you through a "committed plan changed" notice that the
+  task moved, you do not get this one as well.
+- **A task you own is now on the critical path** (`task.became_critical`): the task
+  was not critical before the recalculation and is now, so any delay to it moves
+  the project finish. A task that was already critical is not announced again.
+
+Both reach the people assigned to the task (its resource assignments), not the whole
+project. A project's first schedule sends neither, since there is no earlier schedule
+to compare with, and finished tasks are never told. A recalculation caused by a
+change that moves the whole schedule sends neither notice: changing the project's
+start date, changing its working calendar, or shifting a sample program's dates to
+today. Those move every task, and no piece of work slipped. If an ordinary edit is
+waiting on the same recalculation as one of those changes, that recalculation also
+sends nothing, because it cannot tell which change moved which task. One
+recalculation makes **one**
+notice per person per event: if it moved three of your tasks, you get one notice
+naming all three. In-app is on and email is off by default, and both follow your
+preferences like any other row on the matrix. Do Not Disturb holds back the email,
+not the in-app row.
 
 ## Config-change notices
 

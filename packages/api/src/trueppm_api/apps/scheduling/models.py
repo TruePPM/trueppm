@@ -37,6 +37,26 @@ class ScheduleRequestReason(models.TextChoices):
     CROSS_PROJECT_DEPENDENCY = "cross_project_dependency", "Cross-Project Dependency"
     SPRINT_CLOSED = "sprint_closed", "Sprint Closed"
     MANUAL = "manual", "Manual"
+    # The project's start date moved: every task moves with it, so nothing slipped.
+    PROJECT_START_CHANGE = "project_start_change", "Project Start Change"
+    # The demo sample program's dates were re-anchored (``seed.reanchor``): the inputs
+    # moved and the engine output was left for this run to catch up.
+    SAMPLE_REANCHOR = "sample_reanchor", "Sample Re-anchor"
+
+
+#: Reasons whose run moves the whole schedule rather than one piece of work, so its
+#: movement is not reported as a dependency slip or a newly critical task (#1668).
+#: Unlike the other reasons these change behavior, not just forensics: one of them
+#: on any outbox row a run claims silences that run's movement notices, and
+#: ``ensure_pending_schedule_request`` lets one replace an ordinary reason on a row it
+#: coalesces into, because that run cannot tell the two causes apart.
+MOVEMENT_SILENT_REASONS: frozenset[str] = frozenset(
+    {
+        ScheduleRequestReason.CALENDAR_CHANGE,
+        ScheduleRequestReason.PROJECT_START_CHANGE,
+        ScheduleRequestReason.SAMPLE_REANCHOR,
+    }
+)
 
 
 class ScheduleRequest(models.Model):

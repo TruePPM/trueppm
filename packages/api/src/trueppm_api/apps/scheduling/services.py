@@ -38,7 +38,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 
-from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+from trueppm_api.apps.scheduling.models import MOVEMENT_SILENT_REASONS, ScheduleRequestReason
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -155,7 +155,8 @@ def collect_recalculates() -> Iterator[None]:
     therefore ends after the last write that locks task rows. Nothing is enqueued
     when the block raises, which is also when the transaction rolls back. A nested
     block defers to the outermost one. The first reason recorded for a project wins,
-    as it does on an adopted row.
+    as it does on an adopted row, except that a movement-silent reason replaces an
+    ordinary one (see :func:`ensure_pending_schedule_request`).
     """
     if _COLLECTING.get() is not None:
         yield
@@ -188,11 +189,13 @@ def enqueue_recalculate(
     find the row invisible, or recompute from data without the write. Outside any transaction
     (a Celery task body after its writes) ``on_commit`` runs the send at once.
 
-    The ``reason`` is recorded on the outbox row purely for forensics — it does
-    not change dispatch behavior. When the same project already has a PENDING
-    row, the existing row's reason is preserved (whatever triggered the queue
-    first wins) so debugging "why did this recalc fire?" still points at the
-    initial cause rather than the last edit to pile on.
+    The ``reason`` is recorded on the outbox row for forensics and does not change
+    dispatch behavior. When the same project already has a PENDING row, the
+    existing row's reason is preserved (whatever triggered the queue first wins)
+    so debugging "why did this recalc fire?" still points at the initial cause
+    rather than the last edit to pile on. The exception is a reason in
+    ``MOVEMENT_SILENT_REASONS``, which the run reads to withhold its dependency-slip
+    and became-critical notices (#1668): see :func:`ensure_pending_schedule_request`.
 
     If a pending row already exists for the project we adopt it — coalescing
     every edit that happened while it was waiting into a single CPM run — and
@@ -211,11 +214,23 @@ def enqueue_recalculate(
     """
     held = _COLLECTING.get()
     if held is not None:
-        held.setdefault(str(project_id), reason)
+        if _silent_reason_wins(held.get(str(project_id)), reason):
+            held[str(project_id)] = reason
+        else:
+            held.setdefault(str(project_id), reason)
         return
     req, adopted = ensure_pending_schedule_request(project_id, reason)
     transaction.on_commit(
         functools.partial(dispatch_schedule_request, project_id, req, adopted=adopted)
+    )
+
+
+def _silent_reason_wins(current: str | None, incoming: str) -> bool:
+    """Whether ``incoming`` should replace ``current`` on a coalesced request (#1668)."""
+    return (
+        current is not None
+        and incoming in MOVEMENT_SILENT_REASONS
+        and current not in MOVEMENT_SILENT_REASONS
     )
 
 
@@ -241,6 +256,12 @@ def ensure_pending_schedule_request(
     Raises :class:`PendingScheduleRequestLost` when no row can be secured within a
     few attempts, so the request fails rather than committing an edit no outbox row
     describes.
+
+    Adopting a row with a movement-silent ``reason`` (a calendar or project start
+    change, a sample re-anchor) stamps that reason over an ordinary one. The one run
+    serves both writes and cannot tell which of them moved a task, so it reports no
+    movement at all: a coalesced task edit loses its slip notice rather than every
+    assignee in the project getting one for a start-date shift.
     """
     from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
 
@@ -265,6 +286,9 @@ def ensure_pending_schedule_request(
                     .filter(project_id=project_id, status=ScheduleRequestStatus.PENDING)
                     .first()
                 )
+                if existing is not None and _silent_reason_wins(existing.reason, reason):
+                    existing.reason = reason
+                    existing.save(update_fields=["reason"])
             if existing is not None:
                 return existing, True
             # A worker claimed the row between the conflicting insert and the lookup.

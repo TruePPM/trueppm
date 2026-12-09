@@ -633,7 +633,9 @@ def shift_sample_dates(program: Program, *, actor: Any = None) -> ShiftReport:
     # attempts an immediate dispatch, falling back to the 30 s drain if the broker
     # is down (ADR-1175 Durable Execution §1/§2).
     for project_id in project_ids:
-        enqueue_recalculate(project_id, reason=ScheduleRequestReason.MANUAL)
+        # SAMPLE_REANCHOR, not MANUAL: this run moves every task by ``days`` and must
+        # not tell every assignee their work slipped (#1668).
+        enqueue_recalculate(project_id, reason=ScheduleRequestReason.SAMPLE_REANCHOR)
 
     return ShiftReport(
         shifted=True,

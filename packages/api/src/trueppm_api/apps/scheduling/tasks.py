@@ -1634,6 +1634,11 @@ def _apply_cpm_results(
     )
 
 
+def _critical_snapshot(db_tasks: Iterable[Any]) -> dict[str, bool]:
+    """``{task_id: is_critical}`` as loaded, before the write-back overwrites it (#1668)."""
+    return {str(t.id): bool(t.is_critical) for t in db_tasks}
+
+
 _CPM_WRITE_FIELDS: tuple[str, ...] = (
     "early_start",
     "early_finish",
@@ -1943,6 +1948,7 @@ def _run_schedule(
     from django.utils import timezone as _tz
 
     from trueppm_api.apps.projects.amend import stamp_finish_after
+    from trueppm_api.apps.projects.schedule_notices import notify_schedule_transitions
 
     # The run's input snapshot time (ADR-1477 §4): taken before any input is read.
     run_snapshot_at = _tz.now()
@@ -2184,6 +2190,8 @@ def _run_schedule(
     # each task's dates before the overwrite so the shift-events helper can tell
     # which tasks actually moved (ADR-0207); moved_tasks is that same moved subset
     # as a list, and is what the ADR-0091 delta broadcast ships (#2573).
+    # #1668: criticality before the overwrite, for the became-critical notice.
+    old_critical = _critical_snapshot(db_tasks)
     (
         tasks_to_update,
         old_cpm_dates,
@@ -2281,11 +2289,26 @@ def _run_schedule(
         # ADR-1477 §4/§6: stamp open changeset entries and tell downstream
         # assignees, in this write transaction. Every run, even one that re-dated
         # nothing. No new task, no new dispatch.
+        already_told: set[tuple[Any, str]] = set()
         stamp_finish_after(
             [project_id],
             snapshot_at=run_snapshot_at,
             moved_tasks=moved_tasks,
             float_only_ids=float_only_ids,
+            told=already_told,
+        )
+        # #1668: dependency-slip and became-critical notices, committed with the
+        # dates they describe. Not on the floor-arming run (ADR-0752 §7), nor on a
+        # run a calendar, start-date or re-anchor request caused.
+        notify_schedule_transitions(
+            tasks_to_update,
+            old_cpm_dates,
+            old_critical,
+            skip_project_ids=(
+                {project_id} if is_arming_status_date_floor or _movement_silent(claimed_ids) else ()
+            ),
+            already_told=already_told,
+            driving_edges=result.driving_edges,
         )
         delta_payload = _member_cpm_delta(moved_tasks, float_only_ids)
 
@@ -2573,6 +2596,24 @@ def _finalize_status_date_floor_arming(
 # ---------------------------------------------------------------------------
 # Program-scoped CPM dispatch pass — ADR-0120 D3 (#1117)
 # ---------------------------------------------------------------------------
+
+
+def _movement_silent(claimed_ids: Iterable[Any]) -> bool:
+    """Whether a run serving ``claimed_ids`` reports no task movement (#1668).
+
+    True when any claimed outbox row carries a ``MOVEMENT_SILENT_REASONS`` reason (a
+    calendar or project start change, a sample re-anchor). Read by id, whatever the
+    row's status: the escalated program pass claims the single-project rows still
+    DISPATCHED, so the reason reaches both passes. A run with no claimed row (a direct
+    call) is not silenced.
+    """
+    from trueppm_api.apps.scheduling.models import MOVEMENT_SILENT_REASONS, ScheduleRequest
+
+    ids = list(claimed_ids)
+    return (
+        bool(ids)
+        and ScheduleRequest.objects.filter(id__in=ids, reason__in=MOVEMENT_SILENT_REASONS).exists()
+    )
 
 
 def _escalate_to_program(project_id: str, program_id: object) -> bool:
@@ -2963,6 +3004,7 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
     from django.utils import timezone as _tz
 
     from trueppm_api.apps.projects.amend import stamp_finish_after
+    from trueppm_api.apps.projects.schedule_notices import notify_schedule_transitions
 
     # The run's input snapshot time (ADR-1477 §4): taken before any input is read.
     run_snapshot_at = _tz.now()
@@ -3055,6 +3097,7 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
     # Snapshot CPM dates before overwrite, for the schedule-shift events (ADR-0207).
     old_cpm_dates: dict[str, tuple[Any, Any, Any, Any]] = {}
     old_day_end: dict[str, bool] = {}
+    old_critical: dict[str, bool] = {}
     # Summary-row working-day durations (#3530); empty when nothing was scheduled.
     summary_durations: dict[str, int] = {}
     if graph.result is not None:
@@ -3069,6 +3112,8 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
         summary_durations = summary_working_day_durations(
             result_map, summary_ids, graph.db_task_by_id, graph.calendars
         )
+        # #1668: criticality before the overwrite, for the became-critical notice.
+        old_critical = _critical_snapshot(graph.db_task_by_id.values())
         # Full write-back across every member project (the program pass is coarse;
         # incremental subgraph writes are a later optimization). Shared helper with
         # _run_schedule, so field assignment — milestone single-point normalisation
@@ -3150,11 +3195,25 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
             Task, summary_durations, moved_tasks, float_only_ids, link_only_tasks
         )
         # ADR-1477 §4/§6, as in the single-project pass: every member, every run.
+        already_told: set[tuple[Any, str]] = set()
         stamp_finish_after(
             member_ids,
             snapshot_at=run_snapshot_at,
             moved_tasks=moved_tasks,
             float_only_ids=float_only_ids,
+            told=already_told,
+        )
+        # #1668, as in the single-project pass; arming members are skipped. A
+        # movement-silent request on any member silences every member: the program
+        # pass moves them as one network, so a start-date shift in one project is what
+        # moved its cross-project successors in another.
+        notify_schedule_transitions(
+            tasks_to_update,
+            old_cpm_dates,
+            old_critical,
+            skip_project_ids=member_ids if _movement_silent(claimed_ids) else arming_ids,
+            already_told=already_told,
+            driving_edges=graph.result.driving_edges if graph.result is not None else (),
         )
 
         # #3531: phase status rollup for every member project, same transaction.
