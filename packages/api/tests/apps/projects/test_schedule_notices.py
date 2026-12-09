@@ -563,3 +563,29 @@ def test_a_coalesced_request_keeps_a_movement_silent_reason(
     services.enqueue_recalculate.assert_called_once_with(  # type: ignore[attr-defined]
         str(project.pk), reason=expected
     )
+
+
+def test_a_512_character_name_costs_nobody_their_notice(
+    project: Project, django_capture_on_commit_callbacks: Any
+) -> None:
+    pred = Task.objects.create(project=project, name="Pred", duration=5)
+    long_named = Task.objects.create(project=project, name="x" * 512, duration=2)
+    short_named = Task.objects.create(project=project, name="Brief", duration=2)
+    long_owner = _person(project, "long_name_owner")
+    short_owner = _person(project, "short_name_owner")
+    for succ, owner in ((long_named, long_owner), (short_named, short_owner)):
+        _link(pred, succ)
+        _assign(succ, owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+    # Both start off the critical path again, so this run tells both events.
+    Task.objects.filter(pk__in=[long_named.pk, short_named.pk]).update(is_critical=False)
+
+    _grow(pred, 3)
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    for owner in (long_owner, short_owner):
+        for event in (SLIP, CRITICAL):
+            (notice,) = _notices(owner, event)
+            assert len(notice.subject) <= 255
+    assert "…”" in _notices(long_owner, SLIP)[0].subject
+    assert "…”" in _notices(long_owner, CRITICAL)[0].subject

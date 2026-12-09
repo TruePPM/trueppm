@@ -40,6 +40,9 @@ logger = logging.getLogger(__name__)
 #: Task names a notice body lists before it says "and N more".
 _NAME_LIMIT = 5
 
+#: ``Notification.subject`` is varchar(255) while ``Task.name`` allows 512.
+_SUBJECT_LIMIT = 255
+
 #: How a notice refers to a predecessor in a project its recipient may not see.
 _OTHER_PROJECT = "a task in another project"
 
@@ -50,6 +53,19 @@ def _names(names: list[str]) -> str:
     )
     extra = len(names) - _NAME_LIMIT
     return f"{shown} and {extra} more" if extra > 0 else shown
+
+
+def _task_subject(name: str, suffix: str) -> str:
+    """``“name” suffix``, with the name cut so the subject fits its column.
+
+    The batch insert skips field validation, so an over-long subject raises a
+    DataError that costs every notice of the run, not only this one.
+    """
+    name = name or "Untitled"
+    room = min(200, _SUBJECT_LIMIT - len(f"“…” {suffix}"))
+    if len(name) > room:
+        name = name[:room].rstrip() + "…"
+    return f"“{name}” {suffix}"
 
 
 def _is_done(task: Any) -> bool:
@@ -171,7 +187,7 @@ def _slip_rows(
     for (project_id, uid), tids in by_user.items():
         if len(tids) == 1:
             task = moved_later[tids[0]]
-            subject = f"“{task.name or 'Untitled'}” moved later because work it depends on slipped"
+            subject = _task_subject(task.name, "moved later because work it depends on slipped")
             body = (
                 f"{_names([task.name])} now finishes on {task.early_finish.isoformat()}, "
                 f"after {_names(waited_on[tids[0]])} slipped."
@@ -206,7 +222,7 @@ def _critical_rows(critical: dict[str, Any]) -> dict[Any, list[tuple[Any, str, s
     for (project_id, uid), tids in by_user.items():
         names = [critical[t].name for t in tids]
         if len(tids) == 1:
-            subject = f"“{names[0] or 'Untitled'}” is now on the critical path"
+            subject = _task_subject(names[0], "is now on the critical path")
             body = (
                 f"{_names(names)} has no slack left: any delay to it now moves the project finish."
             )
