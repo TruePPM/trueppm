@@ -69,11 +69,12 @@ measures its successors' lags from the recorded day once it is closed, started
 (`actual_start`) or pinned (`planned_start`) on that day, and the same happens
 when the data date is that day or a non-working day just before it. A lagged successor can then
 move up to two working days later, and the project finish with it. For a
-milestone closed while one of its predecessors is still open, the fix depends on
-the link-instant hand-back: a caller that hands the previous run's
+milestone closed while one of its predecessors is still open, the fix will depend
+on the link-instant hand-back: a caller that hands the previous run's
 `milestone_link_on` back as `live_link_on` (#5089, #4740, as the TruePPM API
-does) keeps the milestone's live link, so nothing moves; an embedder that hands
-nothing back keeps the old behavior, and a lagged successor can still move. This callout covers only the
+will) will keep the milestone's live link, so nothing moves; an embedder that
+hands nothing back will keep the old behavior, and a lagged successor can still
+move. This callout covers only the
 #4690 rule, its #4883 correction and its #5094 extension; other rows name the issue behind any change
 of their own.
 
