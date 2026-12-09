@@ -270,4 +270,11 @@ describe('LocationSegment (#1643)', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('never hides the current name behind a breakpoint — no chevron-only segment at tablet width (#3615)', () => {
+    renderSegment();
+    const name = screen.getByText('Apollo');
+    expect(name.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    expect(name.className).not.toContain('lg:inline');
+  });
 });
