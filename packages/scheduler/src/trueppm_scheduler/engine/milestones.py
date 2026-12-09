@@ -1225,9 +1225,11 @@ def _closed_milestone_link(
     Open work is not a fact (#4525): reading its forecast would let a slip of it
     move a closed milestone's successors. So while any predecessor is still open
     the milestone links from the start of its recorded day, as it did before #4690,
-    and a lag out of it can count from a different midnight than it did live — the
-    open residual (#4740). Linking from the close of the working day before
-    instead matched the live instant on some shapes and broke more than it fixed.
+    and a lag out of it can count from a different midnight than it did live. The
+    hand-back above is the fix for that case (#4740); without one there is no fact
+    to recover the live midnight from. Linking from the close of the working day
+    before instead matched the live instant on some shapes and broke more than it
+    fixed.
     ``start_floor`` is the project-start floor, ``None`` for an SF-linked milestone
     (#4218), as :func:`_place_milestone` takes it.
 
