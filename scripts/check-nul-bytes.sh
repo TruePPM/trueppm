@@ -205,6 +205,8 @@ self_test() {
 }
 
 if [ "${1:-}" = "--self-test" ]; then
+  # Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+  unset $(git rev-parse --local-env-vars)
   self_test
 else
   run_check "$REPO_ROOT"

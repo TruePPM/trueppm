@@ -197,6 +197,8 @@ run_scan() { # <docs_root> <website_root> <source_root>
 }
 
 self_test() {
+  # Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+  unset $(git rev-parse --local-env-vars)
   local tmp; tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" EXIT

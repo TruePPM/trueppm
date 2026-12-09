@@ -61,6 +61,8 @@ set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib/git-ignored.sh"
 
 if [ "${1:-}" = "--self-test" ]; then
+  # Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+  unset $(git rev-parse --local-env-vars)
   # The comment on --list below says a marker the regex stops matching "fails
   # open and silently, which is the exact failure mode this gate was written to
   # end". That is precisely what happened: the CI image's BusyBox grep rejects

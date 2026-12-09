@@ -11,7 +11,7 @@
 #
 # Run: bash scripts/tests/check-settings-contract.test.sh
 set -euo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR
+unset $(git rev-parse --local-env-vars)
 # $TMP is not a git repo: with a CI base ref set, the gate (correctly) fails closed.
 # The base-ref ratchet is covered by --self-test, so run the copies without one.
 unset CI_MERGE_REQUEST_DIFF_BASE_SHA TRUEPPM_SETTINGS_CONTRACT_BASE_REF

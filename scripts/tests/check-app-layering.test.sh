@@ -11,7 +11,7 @@
 set -euo pipefail
 
 # A git hook exports these; fixtures must not inherit the real repository.
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR
+unset $(git rev-parse --local-env-vars)
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GATE="$REPO_ROOT/scripts/check-app-layering.py"

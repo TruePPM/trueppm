@@ -73,6 +73,8 @@ ISSUE_URL_RE='trueppm/trueppm/-/issues/[0-9]+'
 EXEMPT_TYPE_RE='^(test|feat|chore|docs|perf|ci|refactor|build)(\(|:)'
 
 if [ "${1:-}" = "--self-test" ]; then
+  # Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+  unset $(git rev-parse --local-env-vars)
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
 

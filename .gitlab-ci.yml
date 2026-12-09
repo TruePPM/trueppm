@@ -729,6 +729,7 @@ scripts:test:
         - scripts/tests/wt-prune.test.sh
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
+        - scripts/tests/git-env-isolation.test.sh
         - scripts/tests/wt-testdb.test.sh
         - scripts/tests/osv-severity-gate.test.sh
         - scripts/tests/backup-s3.test.sh
@@ -783,6 +784,7 @@ scripts:test:
         - scripts/tests/wt-prune.test.sh
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
+        - scripts/tests/git-env-isolation.test.sh
         - scripts/tests/wt-testdb.test.sh
         - scripts/tests/osv-severity-gate.test.sh
         - scripts/tests/backup-s3.test.sh
@@ -819,6 +821,7 @@ scripts:test:
     - bash scripts/tests/wt-prune.test.sh
     - bash scripts/tests/wt-reserve.test.sh
     - bash scripts/tests/wt-stash.test.sh
+    - bash scripts/tests/git-env-isolation.test.sh
     - bash scripts/tests/wt-testdb.test.sh
     - bash scripts/tests/osv-severity-gate.test.sh
     - bash scripts/tests/scorecard-report.test.sh
