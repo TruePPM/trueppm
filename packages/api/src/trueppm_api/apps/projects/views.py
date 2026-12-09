@@ -3318,6 +3318,20 @@ class ProjectViewSet(
         if request.method == "DELETE":
             set_pin(request.user, project=project, pinned=False)
             return Response(status=status.HTTP_204_NO_CONTENT)
+        # Lock the live row before the insert (#5320): a concurrent
+        # ``DELETE ?force=true`` can commit after get_object(), and the pin's deferred
+        # FK would then fail at COMMIT, outside any savepoint, as a 500. NO KEY UPDATE
+        # still conflicts with the delete but not with other rows' key-share FK inserts.
+        if (
+            Project.objects.select_for_update(no_key=True)
+            .filter(pk=project.pk, is_deleted=False)
+            .first()
+            is None
+        ):
+            return Response(
+                {"detail": "No Project matches the given query."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         try:
             set_pin(request.user, project=project, pinned=True)
         except PinLimitReached as exc:

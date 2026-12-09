@@ -1813,6 +1813,11 @@ class ProgramViewSet(
         if request.method == "DELETE":
             set_pin(request.user, program=program, pinned=False)
             return Response(status=status.HTTP_204_NO_CONTENT)
+        # Lock the live row before the insert (#5320): a concurrent hard delete can
+        # commit after get_object(), and the pin's deferred FK would then fail at
+        # COMMIT, outside any savepoint, as a 500. Locked, the delete waits or we 404.
+        if _lock_live_program(program.pk) is None:
+            return _program_gone_response()
         try:
             set_pin(request.user, program=program, pinned=True)
         except PinLimitReached as exc:
