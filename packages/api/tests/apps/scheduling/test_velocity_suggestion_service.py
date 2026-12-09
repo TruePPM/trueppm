@@ -395,3 +395,30 @@ def test_no_op_on_non_completed_sprint(project: Project) -> None:
 def test_threshold_constant(project: Project) -> None:
     """Sanity: ADR-0065 requires a 3-sprint minimum."""
     assert MIN_CLOSED_SPRINTS_FOR_SUGGESTION == 3
+
+
+@pytest.mark.django_db
+def test_compute_skips_a_phase(project: Project) -> None:
+    """#5211: a suggestion on a phase could never be accepted, so none is made."""
+    for n, start in enumerate((date(2026, 1, 5), date(2026, 1, 19), date(2026, 2, 2)), 1):
+        _closed_sprint(
+            project,
+            name=f"S{n}",
+            start=start,
+            finish=start + timedelta(days=13),
+            completed_points=20,
+        )
+    closing = _closed_sprint(
+        project,
+        name="S4",
+        start=date(2026, 2, 16),
+        finish=date(2026, 3, 1),
+        completed_points=20,
+    )
+    phase = Task.objects.create(
+        project=project, name="Phase", duration=5, story_points=8, sprint=closing, wbs_path="1"
+    )
+    Task.objects.create(project=project, name="Child", duration=1, wbs_path="1.1")
+
+    assert compute_velocity_suggestions(closing.pk) == 0
+    assert not VelocitySuggestion.objects.filter(task=phase).exists()

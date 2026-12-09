@@ -744,7 +744,8 @@ def compute_velocity_suggestions(sprint_id: str | uuid.UUID) -> int:
       completed sprints, or zero/negative average). The PM will simply not
       see a prompt until enough history accumulates.
     - For each non-deleted task in the closing sprint with ``story_points``
-      set, computes ``suggested_duration = round(story_points / velocity)``,
+      set, other than a phase (ADR-0293: accepting it would always be refused),
+      computes ``suggested_duration = round(story_points / velocity)``,
       clamped to at least 1 working day.
     - Skips tasks whose current ``most_likely_duration`` already equals the
       suggestion (no point prompting the PM to accept a value already in
@@ -761,6 +762,7 @@ def compute_velocity_suggestions(sprint_id: str | uuid.UUID) -> int:
         SprintState,
         Task,
     )
+    from trueppm_api.apps.projects.program_rollup import task_is_phase_expr
     from trueppm_api.apps.scheduling.models import VelocitySuggestion
 
     try:
@@ -793,6 +795,8 @@ def compute_velocity_suggestions(sprint_id: str | uuid.UUID) -> int:
             story_points__isnull=False,
             story_points__gt=0,
         )
+        .annotate(is_phase_row=task_is_phase_expr())
+        .filter(is_phase_row=False)
     )
 
     # Pre-load existing suggestions for the (sprint, task ∈ tasks) set in a

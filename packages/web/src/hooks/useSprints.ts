@@ -1703,6 +1703,9 @@ interface SuggestionMutationResponse {
   state: 'pending' | 'accepted' | 'declined' | 'revoked';
   accepted_at?: string | null;
   declined_at?: string | null;
+  /** Accept only: false when the suggestion resolved without assigning (a phase). */
+  assigned?: boolean;
+  detail?: string;
 }
 
 function useSuggestionAction(action: 'accept' | 'decline' | 'revoke') {

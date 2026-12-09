@@ -498,6 +498,34 @@ def test_accept_suggestion_binds_assignee(
 
 
 @pytest.mark.django_db
+def test_accept_suggestion_does_not_assign_a_phase(
+    project: Project, member: object, member_other: object
+) -> None:
+    """#5211: the task gained a child after the suggestion, so nothing is bound."""
+    sprint, _, item = _retro_with_item(project, assignee=member_other)
+    promote_resp = _client(member).post(
+        f"/api/v1/sprints/{sprint.pk}/retrospective/action-items/{item.pk}/promote/",
+        {},
+        format="json",
+    )
+    task_id = promote_resp.data["task"]["id"]
+    suggestion = TaskSuggestedAssignee.objects.get(task_id=task_id)
+    Task.objects.filter(pk=task_id).update(wbs_path="900")
+    Task.objects.create(project=project, name="Child", duration=1, wbs_path="900.1")
+
+    resp = _client(member_other).post(
+        f"/api/v1/tasks/{task_id}/suggestions/{suggestion.pk}/accept/",
+        {},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.data
+    assert resp.data["state"] == SuggestionState.ACCEPTED
+    assert resp.data["assigned"] is False
+    assert "phase cannot be assigned" in resp.data["detail"]
+    assert Task.objects.get(pk=task_id).assignee_id is None
+
+
+@pytest.mark.django_db
 def test_accept_suggestion_forbidden_for_non_target(
     project: Project, member: object, member_other: object
 ) -> None:

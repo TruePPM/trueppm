@@ -198,6 +198,26 @@ def test_admin_accept_writes_duration_and_enqueues_cpm(
 
 
 @pytest.mark.django_db
+def test_accept_refuses_when_the_task_became_a_phase(
+    project: Project, task: Task, suggestion: VelocitySuggestion
+) -> None:
+    """#5211: accept saves the task directly, so it repeats the phase lock."""
+    Task.objects.filter(pk=task.pk).update(wbs_path="1")
+    Task.objects.create(project=project, name="Child", duration=1, wbs_path="1.1")
+    pm = User.objects.create_user(username="pm", password="pw")
+    ProjectMembership.objects.create(project=project, user=pm, role=Role.ADMIN)
+
+    resp = _client_for(pm).post(f"/api/v1/velocity-suggestions/{suggestion.id}/accept/")
+
+    assert resp.status_code == 400
+    assert resp.data["code"] == "phase_estimate_rollup_locked"
+    task.refresh_from_db()
+    suggestion.refresh_from_db()
+    assert task.most_likely_duration == 2
+    assert suggestion.accepted_at is None
+
+
+@pytest.mark.django_db
 def test_accept_refuses_when_it_would_break_three_point_ordering(
     project: Project, task: Task, suggestion: VelocitySuggestion
 ) -> None:

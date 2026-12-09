@@ -60038,6 +60038,26 @@
                             }
                         }
                     },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/VelocitySuggestionAcceptPhaseRefusal"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The task is a phase (code phase_estimate_rollup_locked), or the Idempotency-Key header is too long."
+                    },
                     "409": {
                         "description": "Suggestion has already been dismissed."
                     },
@@ -60059,9 +60079,6 @@
                                 }
                             }
                         }
-                    },
-                    "400": {
-                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
                     }
                 }
             }
@@ -104013,10 +104030,19 @@
                     "accepted_at": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "assigned": {
+                        "type": "boolean",
+                        "description": "Whether the task is assigned to the suggested user after this call. False when the suggestion was resolved without binding."
+                    },
+                    "detail": {
+                        "type": "string",
+                        "description": "Why nothing was bound. Present only when assigned is false."
                     }
                 },
                 "required": [
                     "accepted_at",
+                    "assigned",
                     "id",
                     "state"
                 ]
@@ -106571,6 +106597,29 @@
                     "task",
                     "team_velocity_per_day"
                 ]
+            },
+            "VelocitySuggestionAcceptPhaseRefusal": {
+                "type": "object",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/VelocitySuggestionAcceptPhaseRefusalCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail"
+                ]
+            },
+            "VelocitySuggestionAcceptPhaseRefusalCodeEnum": {
+                "enum": [
+                    "phase_estimate_rollup_locked"
+                ],
+                "type": "string",
+                "description": "* `phase_estimate_rollup_locked` - phase_estimate_rollup_locked",
+                "x-trueppm-enum": "open"
             },
             "VisibilityEnum": {
                 "enum": [

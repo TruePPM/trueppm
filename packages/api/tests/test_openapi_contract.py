@@ -342,6 +342,9 @@ _STATE_REFUSAL_OPERATIONS: frozenset[tuple[str, str]] = frozenset(
         ("post", "/api/v1/cascade-classification-operations/{id}/undo/"),
         ("post", "/api/v1/dependencies/{id}/accept/"),
         ("post", "/api/v1/dependencies/{id}/reject/"),
+        # #5211: accept refuses with phase_estimate_rollup_locked when the task has
+        # become a phase (state, not body).
+        ("post", "/api/v1/velocity-suggestions/{id}/accept/"),
         ("post", "/api/v1/me/connections/{source}/sync/"),
         ("post", "/api/v1/me/timesheets/{week_start}/submit/"),
         ("post", "/api/v1/paste-many-operations/{id}/undo/"),
@@ -541,6 +544,19 @@ def test_every_state_refusal_400_uses_one_of_the_three_real_wire_shapes(schema: 
         if not (is_messages or is_detail or is_fields):
             offenders.append(f"{method.upper()} {path}: {body}")
     assert not offenders, f"400 declared in a shape the API never returns (#3319): {offenders}"
+
+
+def test_velocity_accept_400_admits_the_phase_refusal_and_the_idempotency_error(
+    schema: dict,
+) -> None:
+    """#5211: a declared 400 body, so the idempotency refusal is anyOf'd in beside it."""
+    op = schema["paths"]["/api/v1/velocity-suggestions/{id}/accept/"]["post"]
+    body = op["responses"]["400"]["content"]["application/json"]["schema"]
+    assert _IDEMPOTENCY_ERROR_REF in body["anyOf"]
+    refusal = _declared_400_body(body)
+    if "$ref" in refusal:
+        refusal = schema["components"]["schemas"][refusal["$ref"].rsplit("/", 1)[-1]]
+    assert {"detail", "code"} <= set(refusal["properties"])
 
 
 def test_the_bare_array_refusal_shape_is_declared_where_drf_emits_it(schema: dict) -> None:
