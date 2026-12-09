@@ -14860,13 +14860,22 @@ class BoardSavedViewDetailView(IdempotencyMixin, APIView):
             # migration chain would skip backfilling the newer keys on the next
             # read (#1918).
             save_kwargs["schema_version"] = current_version(SURFACE_BOARD_SAVED_VIEW)
-        with transaction.atomic():
-            saved_view = serializer.save(**save_kwargs)
-            view_id = str(saved_view.id)
-            project_id = str(pk)
-            transaction.on_commit(
-                lambda: broadcast_board_event(project_id, "board_view_updated", {"id": view_id})
-            )
+        # Same sibling-name collision as create: the DB constraint is the only
+        # arbiter of uniqueness, so a rename onto a taken name must surface as a
+        # 400 on `name`, not an unhandled IntegrityError (#5316). The atomic block
+        # sits inside the try so the failed statement rolls back its savepoint.
+        try:
+            with transaction.atomic():
+                saved_view = serializer.save(**save_kwargs)
+                view_id = str(saved_view.id)
+                project_id = str(pk)
+                transaction.on_commit(
+                    lambda: broadcast_board_event(project_id, "board_view_updated", {"id": view_id})
+                )
+        except IntegrityError:
+            raise DRFValidationError(
+                {"name": "A saved view with this name already exists in this project."}
+            ) from None
         return Response(BoardSavedViewSerializer(saved_view).data, status=status.HTTP_200_OK)
 
     def delete(self, request: Request, pk: str, view_pk: str) -> Response:
