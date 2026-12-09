@@ -156,3 +156,39 @@ def test_repeat_visits_upsert_single_row(calendar: Calendar) -> None:
     client.post(f"/api/v1/projects/{proj.pk}/visit/")
 
     assert ProjectVisit.objects.filter(user=user, project=proj).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("mode", ["hard", "soft"])
+def test_visit_deleted_mid_request_is_404(calendar: Calendar, mode: str) -> None:
+    """A delete committing between get_object() and the insert answers 404, not a
+    COMMIT-time deferred-FK 500 (#5320). The delete fires just before the row lock."""
+    from django.db import connection
+
+    from trueppm_api.apps.access.services import hard_delete_projects
+
+    proj = _project(calendar)
+    user = _member(proj, Role.MEMBER, "racer")
+
+    def delete() -> None:
+        if mode == "hard":
+            hard_delete_projects([proj.pk])
+        else:
+            Project.objects.filter(pk=proj.pk).update(is_deleted=True)
+
+    fired: list[bool] = []
+
+    def wrapper(execute, sql, params, many, context):  # type: ignore[no-untyped-def]
+        locks = "FOR NO KEY UPDATE" in sql or "FOR UPDATE" in sql
+        if not fired and locks and 'FROM "projects_project"' in sql:
+            fired.append(True)
+            delete()
+        return execute(sql, params, many, context)
+
+    with connection.execute_wrapper(wrapper):
+        resp = _client(user).post(f"/api/v1/projects/{proj.pk}/visit/")
+
+    assert fired, resp.content
+    assert resp.status_code == 404, resp.content
+    assert resp.json() == {"detail": "No Project matches the given query."}
+    assert not ProjectVisit.objects.filter(user=user).exists()
