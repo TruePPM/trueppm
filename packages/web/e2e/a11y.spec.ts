@@ -594,7 +594,8 @@ test.describe('accessibility @a11y — routes', () => {
   // #4669: axe `color-contrast` is theme-sensitive, and every route scan above is
   // light-only. These re-scan the surfaces that carry filled semantic/brand
   // controls with the dark palette applied. The dark Settings scans that #4669
-  // asks for are still open: `text-brand-primary` on `bg-brand-primary-light`
+  // asks for are partly open: Workspace Settings is scanned in dark below; the project
+  // Settings page is not, because `text-brand-primary` on `bg-brand-primary-light`
   // chips measures 3.49:1 there, pending a token decision.
   for (const [name, path, ready] of [
     ['Schedule', 'schedule', { role: 'treegrid', name: 'Item list' }],
@@ -960,124 +961,135 @@ test.describe('accessibility @a11y — expanded route coverage (#3482)', () => {
     await setupShell(page);
   });
 
-  test('Workspace Settings has no critical/serious WCAG violations', async ({ page }, testInfo) => {
-    // RequireWorkspaceAdmin gates on `/auth/me`'s `workspace_role`
-    // (useWorkspaceAdminStatus) — the shell's DEFAULT_USER fixture carries no
-    // numeric role, which resolves to the 'unknown' verdict and renders
-    // QueryErrorState instead of the page. Override AFTER setupShell so this
-    // route wins (Playwright matches last-registered first).
-    await page.route('**/api/v1/auth/me/', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          id: 'e2e-user',
-          username: 'e2euser',
-          display_name: 'E2E User',
-          initials: 'EU',
-          email: 'e2e@example.com',
-          default_landing: 'my_work',
-          landing: { intent: 'my_work', path: '/me/work', resolved_by: 'preference' },
-          hidden_views: [],
-          role_context: 'unified',
-          can_access_admin_settings: true,
-          workspace_role: 300,
+  // #4669: the page also carries the Danger zone and Retention purge buttons, so it is
+  // scanned in the dark palette too (filled critical/brand fills flip light there).
+  for (const theme of ['light', 'dark'] as const) {
+    test(`Workspace Settings${theme === 'dark' ? ' in dark mode' : ''} has no critical/serious WCAG violations`, async ({
+      page,
+    }, testInfo) => {
+      if (theme === 'dark') {
+        await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+        await page.emulateMedia({ colorScheme: 'dark' });
+      }
+      // RequireWorkspaceAdmin gates on `/auth/me`'s `workspace_role`
+      // (useWorkspaceAdminStatus) — the shell's DEFAULT_USER fixture carries no
+      // numeric role, which resolves to the 'unknown' verdict and renders
+      // QueryErrorState instead of the page. Override AFTER setupShell so this
+      // route wins (Playwright matches last-registered first).
+      await page.route('**/api/v1/auth/me/', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: 'e2e-user',
+            username: 'e2euser',
+            display_name: 'E2E User',
+            initials: 'EU',
+            email: 'e2e@example.com',
+            default_landing: 'my_work',
+            landing: { intent: 'my_work', path: '/me/work', resolved_by: 'preference' },
+            hidden_views: [],
+            role_context: 'unified',
+            can_access_admin_settings: true,
+            workspace_role: 300,
+          }),
         }),
-      }),
-    );
-    // `/programs/samples/` is a bare array (WorkspaceSettingsPage's onboarding
-    // banner), NOT the paginated list envelope setupShell's broader
-    // `**/api/v1/programs/**` catch-all serves every prefixed path — register
-    // the more specific route so it wins.
-    await page.route('**/api/v1/programs/samples/', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
-    );
-    // Real programs so the Programs section's BulkFieldsMatrix renders rows
-    // instead of the empty state (registered after setupShell's empty default).
-    await page.route('**/api/v1/programs/', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          count: WORKSPACE_PROGRAMS.length,
-          next: null,
-          previous: null,
-          results: WORKSPACE_PROGRAMS,
+      );
+      // `/programs/samples/` is a bare array (WorkspaceSettingsPage's onboarding
+      // banner), NOT the paginated list envelope setupShell's broader
+      // `**/api/v1/programs/**` catch-all serves every prefixed path — register
+      // the more specific route so it wins.
+      await page.route('**/api/v1/programs/samples/', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
+      );
+      // Real programs so the Programs section's BulkFieldsMatrix renders rows
+      // instead of the empty state (registered after setupShell's empty default).
+      await page.route('**/api/v1/programs/', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            count: WORKSPACE_PROGRAMS.length,
+            next: null,
+            previous: null,
+            results: WORKSPACE_PROGRAMS,
+          }),
         }),
-      }),
-    );
-    // `/workspace/members/` is a cursor-paginated envelope (#1317). Left
-    // unmocked, the Members section's title never mounts and its
-    // `aria-labelledby` dangles — axe `aria-prohibited-attr` on the now-
-    // unnamed `<section>` (same class of bug #2969 fixed for Methodology,
-    // recurring here because this route never mocked it, #3482).
-    await page.route('**/api/v1/workspace/members/', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ results: [], next: null }),
-      }),
-    );
-    // `useWorkspaceMembers` combines members + pending invites into one
-    // `isLoading` — mocking only `/members/` still left the section's title
-    // (and its `settings-heading-members` id) skeleton-gated on this one too.
-    await page.route('**/api/v1/workspace/invites/', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ results: [], next: null }),
-      }),
-    );
-    // Retention & purge renders inline on the consolidated page. Left
-    // unmocked, its loading skeleton (`aria-label` on a plain `role`-less
-    // `<div>`) never clears — axe `aria-prohibited-attr` (#3482). Shape
-    // mirrors `retention-purge.spec.ts`'s fixture.
-    await page.route('**/api/v1/health/retention/', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          policies: [
-            {
-              key: 'HISTORY_RETENTION_DAYS',
-              label: 'Event history',
-              note: 'Event history note',
-              unit: 'days',
-              value: 90,
-              enabled: true,
-              row_count: 100,
-              bytes: 1_000_000,
+      );
+      // `/workspace/members/` is a cursor-paginated envelope (#1317). Left
+      // unmocked, the Members section's title never mounts and its
+      // `aria-labelledby` dangles — axe `aria-prohibited-attr` on the now-
+      // unnamed `<section>` (same class of bug #2969 fixed for Methodology,
+      // recurring here because this route never mocked it, #3482).
+      await page.route('**/api/v1/workspace/members/', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ results: [], next: null }),
+        }),
+      );
+      // `useWorkspaceMembers` combines members + pending invites into one
+      // `isLoading` — mocking only `/members/` still left the section's title
+      // (and its `settings-heading-members` id) skeleton-gated on this one too.
+      await page.route('**/api/v1/workspace/invites/', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ results: [], next: null }),
+        }),
+      );
+      // Retention & purge renders inline on the consolidated page. Left
+      // unmocked, its loading skeleton (`aria-label` on a plain `role`-less
+      // `<div>`) never clears — axe `aria-prohibited-attr` (#3482). Shape
+      // mirrors `retention-purge.spec.ts`'s fixture.
+      await page.route('**/api/v1/health/retention/', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            policies: [
+              {
+                key: 'HISTORY_RETENTION_DAYS',
+                label: 'Event history',
+                note: 'Event history note',
+                unit: 'days',
+                value: 90,
+                enabled: true,
+                row_count: 100,
+                bytes: 1_000_000,
+              },
+            ],
+            schedule: {
+              frequency: 'daily',
+              time_of_day_utc: '02:00:00',
+              day_of_week: null,
+              on_failure: 'continue',
             },
-          ],
-          schedule: {
-            frequency: 'daily',
-            time_of_day_utc: '02:00:00',
-            day_of_week: null,
-            on_failure: 'continue',
-          },
-          runs: [],
+            runs: [],
+          }),
         }),
-      }),
-    );
-    await page.route('**/api/v1/health/retention/impact/**', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ eligible_rows: 0, eligible_bytes: 0 }),
-      }),
-    );
+      );
+      await page.route('**/api/v1/health/retention/impact/**', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ eligible_rows: 0, eligible_bytes: 0 }),
+        }),
+      );
 
-    await page.goto('/settings');
-    // The General section is the first on the consolidated scroll page and
-    // always renders once `/workspace/` resolves — a stable gate independent
-    // of the Programs section further down.
-    await expect(page.getByRole('heading', { name: 'General' })).toBeVisible({ timeout: 10_000 });
-    // Confirm the Programs section actually mounted its matrix rows — the
-    // scan is worthless against the empty state.
-    await expect(page.getByText('Apollo', { exact: true })).toBeVisible();
+      await page.goto('/settings');
+      // The General section is the first on the consolidated scroll page and
+      // always renders once `/workspace/` resolves — a stable gate independent
+      // of the Programs section further down.
+      await expect(page.getByRole('heading', { name: 'General' })).toBeVisible({ timeout: 10_000 });
+      // Confirm the Programs section actually mounted its matrix rows — the
+      // scan is worthless against the empty state.
+      await expect(page.getByText('Apollo', { exact: true })).toBeVisible();
 
-    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
-  });
+      if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
+      await expectNoA11yViolations(page, testInfo, { gateModerate: true });
+    });
+  }
 
   test('project Sprints (active) has no critical/serious WCAG violations', async ({
     page,

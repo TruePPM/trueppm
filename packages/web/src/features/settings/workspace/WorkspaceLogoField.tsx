@@ -105,9 +105,15 @@ export function WorkspaceLogoField({ logoUrl, name }: Props) {
           } ${hasLogo ? 'border border-neutral-border bg-neutral-surface-raised' : 'bg-brand-primary'}`}
         >
           {hasLogo ? (
-            <img src={logoUrl ?? undefined} alt="Workspace logo" className="w-full h-full object-contain" />
+            <img
+              src={logoUrl ?? undefined}
+              alt="Workspace logo"
+              className="w-full h-full object-contain"
+            />
           ) : (
-            <span className="text-white text-xl font-bold">{initialsFor(name)}</span>
+            <span className="text-white dark:text-navy-900 text-xl font-bold">
+              {initialsFor(name)}
+            </span>
           )}
           {busy && (
             <span className="absolute inset-0 grid place-items-center bg-neutral-surface-sunken/70">
