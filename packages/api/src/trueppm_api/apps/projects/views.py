@@ -469,6 +469,33 @@ PIN_LIMIT_RESPONSE = inline_serializer(
 )
 
 
+def _lock_live_project(project_id: uuid.UUID) -> Project | None:
+    """Lock a project row that is still live; ``None`` if it was deleted (#5320).
+
+    Needs an open transaction (``ATOMIC_REQUESTS`` supplies it). ``FOR NO KEY UPDATE``
+    on purpose: the caller then inserts a row referencing the project (``FOR KEY
+    SHARE``), and a plain ``FOR UPDATE`` would conflict with other writers' key
+    shares and invite deadlocks. It still conflicts with both the soft and the hard
+    delete, so the delete waits for us or we see it gone.
+    """
+    return (
+        Project.objects.select_for_update(no_key=True)
+        .filter(pk=project_id, is_deleted=False)
+        .first()
+    )
+
+
+def _project_gone_response() -> Response:
+    """404 for a project deleted between ``get_object()`` and the row lock.
+
+    Same body as ``get_object()``'s own miss, so losing the race is
+    indistinguishable from arriving after the delete.
+    """
+    return Response(
+        {"detail": "No Project matches the given query."}, status=status.HTTP_404_NOT_FOUND
+    )
+
+
 def pin_limit_detail(limit: int) -> str:
     """Human copy for a 400 on either pin endpoint, naming the operator's cap.
 
@@ -3282,6 +3309,9 @@ class ProjectViewSet(
 
         project = self.get_object()
         if claim_visit_window(request.user.pk, project.pk):
+            # Same deferred-FK race as pin (#5320): the visit row's FK is checked at COMMIT.
+            if _lock_live_project(project.pk) is None:
+                return _project_gone_response()
             record_project_visit(request.user, project)
             return Response({"recorded": True}, status=status.HTTP_200_OK)
         return Response({"recorded": False}, status=status.HTTP_200_OK)
@@ -3318,6 +3348,10 @@ class ProjectViewSet(
         if request.method == "DELETE":
             set_pin(request.user, project=project, pinned=False)
             return Response(status=status.HTTP_204_NO_CONTENT)
+        # Lock before the insert (#5320): a concurrent hard delete would otherwise fail
+        # the pin's deferred FK at COMMIT, as a 500.
+        if _lock_live_project(project.pk) is None:
+            return _project_gone_response()
         try:
             set_pin(request.user, project=project, pinned=True)
         except PinLimitReached as exc:

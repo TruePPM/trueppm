@@ -426,3 +426,80 @@ def test_program_projects_pin_does_not_leak_across_users(
     rows = _client(other_program_project_member).get(_program_projects_url(str(program.pk))).data
     assert rows[0]["is_pinned"] is False
     assert "pinned_at" not in rows[0]
+
+
+# ---------------------------------------------------------------------------
+# Delete racing the pin (#5320): the deferred FK fails at COMMIT, so an unlocked
+# insert surfaced as a 500. The delete is fired just before the pin's first INSERT.
+# ---------------------------------------------------------------------------
+
+
+def _delete_before_pin_insert(delete):
+    from django.db import connection
+
+    fired: list[bool] = []
+
+    def wrapper(execute, sql, params, many, context):
+        if not fired and sql.startswith('INSERT INTO "profiles_userpin"'):
+            fired.append(True)
+            delete()
+        return execute(sql, params, many, context)
+
+    return connection.execute_wrapper(wrapper), fired
+
+
+def _delete_before_lock(table: str, delete):
+    from django.db import connection
+
+    fired: list[bool] = []
+
+    def wrapper(execute, sql, params, many, context):
+        locks = "FOR NO KEY UPDATE" in sql or "FOR UPDATE" in sql
+        if not fired and locks and f'FROM "{table}"' in sql:
+            fired.append(True)
+            delete()
+        return execute(sql, params, many, context)
+
+    return connection.execute_wrapper(wrapper), fired
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("mode", ["hard", "soft"])
+def test_program_pin_deleted_mid_request_is_404(program_member, program, mode):
+    from trueppm_api.apps.access.services import hard_delete_program
+
+    def delete():
+        if mode == "hard":
+            hard_delete_program(program.pk)
+        else:
+            Program.objects.filter(pk=program.pk).update(is_deleted=True)
+
+    racing, fired = _delete_before_lock("projects_program", delete)
+    with racing:
+        resp = _client(program_member).post(_program_pin_url(str(program.pk)))
+
+    assert fired, resp.content
+    assert resp.status_code == 404, resp.content
+    assert resp.json() == {"detail": "No Program matches the given query."}
+    assert not UserPin.objects.filter(user=program_member).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("mode", ["hard", "soft"])
+def test_project_pin_deleted_mid_request_is_404(member, project, mode):
+    from trueppm_api.apps.access.services import hard_delete_projects
+
+    def delete():
+        if mode == "hard":
+            hard_delete_projects([project.pk])
+        else:
+            Project.objects.filter(pk=project.pk).update(is_deleted=True)
+
+    racing, fired = _delete_before_lock("projects_project", delete)
+    with racing:
+        resp = _client(member).post(_pin_url(str(project.pk)))
+
+    assert fired, resp.content
+    assert resp.status_code == 404, resp.content
+    assert resp.json() == {"detail": "No Project matches the given query."}
+    assert not UserPin.objects.filter(user=member).exists()
