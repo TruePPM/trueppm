@@ -256,6 +256,14 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
         # allow-list (EGRESS_ALLOWLISTED_HOSTS_WEBHOOKS), which assert_url_allowed
         # otherwise exempts. The SSO allow-list never applies here (#2851).
         unchanged = self.instance is not None and value == getattr(self.instance, "url", None)
+        # A reader handed the redacted form can write it straight back, which would
+        # silently repoint delivery to the bare host (#5307).
+        stored = getattr(self.instance, "url", None)
+        if not unchanged and stored and value == redact_webhook_url(stored):
+            raise serializers.ValidationError(
+                "This is the redacted form of the current URL. Send the full URL, "
+                "or leave url out of a PATCH to keep it."
+            )
         if not unchanged and urlsplit(value).scheme.lower() != "https":
             raise serializers.ValidationError(
                 "Webhook URLs must use https://. Plaintext http:// receivers expose "

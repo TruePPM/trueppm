@@ -62,6 +62,7 @@ from trueppm_api.apps.projects.models import (
     Program,
     Project,
     is_agent_token,
+    normalize_token_scopes,
 )
 from trueppm_api.apps.webhooks.dispatch import build_delivery_body
 from trueppm_api.apps.webhooks.models import (
@@ -317,7 +318,9 @@ class WebhookViewSet(
             # role. A token carrying only `webhooks:manage` manages these URLs and
             # does not match.
             auth = getattr(self.request, "auth", None)
-            reading_agent = is_agent_token(auth) and SCOPE_MCP_READ in auth.scopes
+            reading_agent = is_agent_token(auth) and SCOPE_MCP_READ in normalize_token_scopes(
+                auth.scopes
+            )
             context["show_full_url"] = (
                 not reading_agent
                 and self.url_reader_permission().has_permission(self.request, self)

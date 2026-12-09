@@ -571,6 +571,8 @@ host (for example `https://hooks.slack.com`), with no path, query or user info.
 Because redaction keeps the scheme and host, a service that puts its secret in the
 subdomain will still show that secret to roles below Admin. An API token carrying the `mcp:read` scope will get the same reduced form,
 whatever role its owner holds.
+Writing that reduced form back as `url` will be refused with `400`, so a read
+followed by an update cannot repoint delivery to the bare host.
 
 On a closed program, a test ping will be refused from 0.5, as it is on an archived
 project. Deleting a program webhook stays allowed on a closed program, because the

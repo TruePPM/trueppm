@@ -99,10 +99,54 @@ def test_agent_token_of_an_admin_reads_only_the_redacted_url(
         assert summary.status_code == 200
         assert [i["url"] for i in summary.data["webhooks"]["items"]] == [_REDACTED_URL]
     else:
-        # The extra scope opens the webhook routes; the summary refuses nothing new.
+        # New mints cannot combine these two scopes, so this branch covers tokens
+        # minted before that rule. The extra scope opens the webhook routes.
         assert [r["url"] for r in listed.data["results"]] == [_REDACTED_URL]
         assert detail.data["url"] == _REDACTED_URL
-        if summary.status_code == 200:
-            assert [i["url"] for i in summary.data["webhooks"]["items"]] == [_REDACTED_URL]
-        else:
-            assert summary.status_code == 401
+        # integrations-summary does not authenticate the combined token at all.
+        assert summary.status_code == 401
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("scope", ["project", "program"])
+@pytest.mark.parametrize("method", ["put", "patch"])
+def test_writing_the_redacted_url_back_is_refused(scope: str, method: str) -> None:
+    user = get_user_model().objects.create_user(username="trip5307", password="pw")
+    calendar = Calendar.objects.create(name="Std5307t")
+    if scope == "project":
+        target = Project.objects.create(name="P5307t", calendar=calendar, start_date="2026-01-05")
+        ProjectMembership.objects.create(project=target, user=user, role=Role.ADMIN)
+    else:
+        target = Program.objects.create(name="Pg5307t")
+        ProgramMembership.objects.create(program=target, user=user, role=Role.ADMIN)
+    hook = Webhook.objects.create(
+        url=_SECRET_URL,
+        events=["task.created"],
+        secret="s" * 32,
+        # A program webhook is editable only by its creator.
+        created_by=user,
+        **{scope: target},
+    )
+    # An older token holding both scopes: it may write, but reads the redacted URL.
+    raw = "tppm_" + "c" * 64
+    ApiToken.objects.create(
+        name="t5307",
+        token_prefix=raw[:8],
+        token_hash=sha256_hex(raw),
+        scopes=[SCOPE_MCP_READ, SCOPE_WEBHOOKS_MANAGE],
+        owner=user,
+        created_by=user,
+    )
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    url = f"/api/v1/{scope}s/{target.pk}/webhooks/{hook.pk}/"
+
+    read = client.get(url)
+    assert read.data["url"] == _REDACTED_URL
+    body = {"url": read.data["url"], "events": read.data["events"]}
+    written = getattr(client, method)(url, body, format="json")
+
+    assert written.status_code == 400, written.data
+    assert "url" in written.data
+    hook.refresh_from_db()
+    assert hook.url == _SECRET_URL
