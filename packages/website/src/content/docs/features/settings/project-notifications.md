@@ -158,7 +158,7 @@ Worked example with the default **20:00 → 07:00** window:
 If you instead set a same-day window such as **09:00 → 17:00** (from earlier than until, no wrap), only times *between* 09:00 and 17:00 are quiet.
 
 :::note
-Critical-path slips and risk escalations are surfaced immediately regardless of quiet hours — the quiet window only affects the lower-signal transient channels.
+Critical-path slips and risk escalations are surfaced immediately regardless of quiet hours — the quiet window only affects the lower-signal transient channels. This does not cover the [schedule notices](/features/notifications/#schedule-notices) planned for 0.5 ("Work your task depends on slipped" and "A task you own is now on the critical path"): when they ship, they will follow the quiet window like any other notification.
 :::
 
 ## Pause all notifications

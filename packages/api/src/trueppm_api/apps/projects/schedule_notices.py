@@ -3,16 +3,23 @@
 Two of the #82 schedule-notification rules, read off the transition a recalculation
 has just written:
 
-* ``task.dependency_slipped``: a predecessor's finish moved later, and so did its
-  successor. The successor's assignees are told which of their tasks moved and what
-  it waited on. A slip that float absorbed is not told: nothing changed for them.
+* ``task.dependency_slipped``: a predecessor's finish moved later, so did its
+  successor's, and the link between them is one the engine reports as driving after
+  the run. The successor's assignees are told which of their tasks moved and what it
+  waited on. A slip that float absorbed is not told (nothing changed for them), and
+  neither is a successor that moved for some other reason while the slipped link
+  still had slack.
 * ``task.became_critical``: a task that was not on the critical path now is. Its
   assignees are told it has no slack left.
 
-Both compare the values the run loaded with the values it wrote, so neither computes
-a date or a float: the engine did. Neither fires on a task with no prior schedule (a
+Both compare the values the run loaded with the values it wrote, and the driving
+links are the engine's own ``driving_edges``, so neither computes a date, a float or
+a binding: the engine did. Neither fires on a task with no prior schedule (a
 project's first run, or a task scheduled for the first time), because there is no
-"before" to have slipped from or to have been off the critical path in.
+"before" to have slipped from or to have been off the critical path in. Neither
+fires on a run whose request was a calendar or project start-date change or a
+sample re-anchor (``scheduling.models.MOVEMENT_SILENT_REASONS``): the caller passes
+those projects in ``skip_project_ids``.
 
 Assignees are the user-linked ``TaskResource`` rows, as for every other per-task
 notice (see :func:`trueppm_api.apps.projects.amend._assignee_pairs`). Each recipient
@@ -68,8 +75,11 @@ def _transitions(
     """``(slipped, moved_later, became_critical)``, each ``{task_id: task}``.
 
     ``slipped`` is every task whose finish moved later (a candidate predecessor);
-    ``moved_later`` is the open subset whose start or finish moved later (a candidate
-    successor). A task with no prior finish has no "before" and is in none of them.
+    ``moved_later`` is its open subset (a candidate successor). Both key on the
+    finish alone: ``early_start`` is the start of the REMAINING work (ADR-0752), so an
+    in-progress task's start moves with the data date while its finish does not, and
+    that is not a slip. A task with no prior finish has no "before" and is in none
+    of them.
     """
     slipped: dict[str, Any] = {}
     moved_later: dict[str, Any] = {}
@@ -81,12 +91,12 @@ def _transitions(
         old = old_dates.get(key)
         if old is None or old[1] is None:
             continue
-        old_start, old_finish = old[0], old[1]
-        if _later(old_finish, t.early_finish):
+        finished_later = _later(old[1], t.early_finish)
+        if finished_later:
             slipped[key] = t
         if _is_done(t):
             continue
-        if _later(old_finish, t.early_finish) or _later(old_start, t.early_start):
+        if finished_later:
             moved_later[key] = t
         if t.is_critical and not old_critical.get(key, True):
             critical[key] = t
@@ -97,22 +107,26 @@ def _slip_rows(
     slipped: dict[str, Any],
     moved_later: dict[str, Any],
     already_told: set[tuple[Any, str]],
+    driving_edges: Iterable[Any],
 ) -> dict[Any, list[tuple[Any, str, str, Any]]]:
-    """Per project, one ``(user, subject, body, task)`` row per successor assignee."""
+    """Per project, one ``(user, subject, body, task)`` row per successor assignee.
+
+    The links are the engine's driving edges for this run, on leaf task ids (a
+    summary-level link arrives expanded). The engine built them from the live graph
+    it scheduled, so a deleted or still-pending cross-project link is not among them.
+    """
     from trueppm_api.apps.projects.amend import _assignee_pairs
-    from trueppm_api.apps.projects.models import Dependency, Project, SlipPropagation
+    from trueppm_api.apps.projects.models import Project, SlipPropagation
 
     if not slipped or not moved_later:
         return {}
-    # One query: the live links from a slipped task to a successor that moved later.
-    # A pending cross-project link is not yet in the schedule, so it moved nothing.
-    edges = Dependency.objects.filter(
-        predecessor_id__in=list(slipped),
-        successor_id__in=list(moved_later),
-        is_deleted=False,
-        pending_acceptance=False,
-    ).values_list("predecessor_id", "successor_id")
-    links = list(edges)
+    links = list(
+        dict.fromkeys(
+            (str(e.predecessor_id), str(e.successor_id))
+            for e in driving_edges
+            if str(e.predecessor_id) in slipped and str(e.successor_id) in moved_later
+        )
+    )
     # A program whose slip propagation is "none" opted out of cross-project slip
     # notifications (the successor's program decides). Links inside one project
     # are not what that policy governs.
@@ -215,6 +229,7 @@ def notify_schedule_transitions(
     *,
     skip_project_ids: Iterable[Any] = (),
     already_told: set[tuple[Any, str]] | None = None,
+    driving_edges: Iterable[Any] = (),
 ) -> int:
     """Write the dependency-slip and became-critical notices for one CPM write-back.
 
@@ -224,6 +239,9 @@ def notify_schedule_transitions(
     report: the one-shot status-date floor arming run (ADR-0752 §7), an engine
     correction no person caused. ``already_told`` holds the ``(user_id, task_id)``
     pairs this run's plan-amended notices covered; no slip notice repeats them.
+    ``driving_edges`` is the engine result's ``driving_edges`` (objects with
+    ``predecessor_id`` and ``successor_id``); a slip is told only along one of them,
+    so with none, no ``task.dependency_slipped`` notice is written.
 
     Runs inside the recalculation's write transaction, so a notice commits with the
     dates it describes and a rolled-back run tells nobody; the email, when a
@@ -246,7 +264,7 @@ def notify_schedule_transitions(
             for event_type, by_project in (
                 (
                     NotificationEventType.DEPENDENCY_SLIPPED,
-                    _slip_rows(slipped, moved_later, already_told or set()),
+                    _slip_rows(slipped, moved_later, already_told or set(), driving_edges),
                 ),
                 (NotificationEventType.TASK_BECAME_CRITICAL, _critical_rows(critical)),
             ):

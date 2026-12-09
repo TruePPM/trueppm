@@ -33,6 +33,12 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.projects.schedule_notices import _transitions, notify_schedule_transitions
 from trueppm_api.apps.resources.models import Resource, TaskResource
+from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestReason
+from trueppm_api.apps.scheduling.services import (
+    collect_recalculates,
+    enqueue_recalculate,
+    ensure_pending_schedule_request,
+)
 
 User = get_user_model()
 pytestmark = pytest.mark.django_db
@@ -222,6 +228,11 @@ def test_a_failing_notice_never_costs_the_schedule(
     assert _notices(owner, SLIP) == []
 
 
+def _edge(pred: Any, succ: Any) -> SimpleNamespace:
+    """A driving edge as the engine reports it (string task ids)."""
+    return SimpleNamespace(predecessor_id=str(pred.pk), successor_id=str(succ.pk), dep_type="FS")
+
+
 def _row(key: str, **kw: Any) -> SimpleNamespace:
     base: dict[str, Any] = {
         "id": key,
@@ -285,7 +296,12 @@ def test_a_cross_project_predecessor_is_not_named(project: Project) -> None:
     pred.early_start, pred.early_finish = date(2026, 1, 5), date(2026, 1, 12)
     succ.early_start, succ.early_finish = date(2026, 1, 13), date(2026, 1, 14)
     old = {str(pred.pk): before, str(succ.pk): before}
-    notify_schedule_transitions([pred, succ], old, {str(pred.pk): True, str(succ.pk): True})
+    notify_schedule_transitions(
+        [pred, succ],
+        old,
+        {str(pred.pk): True, str(succ.pk): True},
+        driving_edges=[_edge(pred, succ)],
+    )
     (notice,) = _notices(owner, SLIP)
     assert "Secret vendor work" not in notice.body
     assert "after a task in another project slipped" in notice.body
@@ -401,3 +417,149 @@ def test_a_committed_plan_movement_reaches_an_assignee_once(
 
     (notice,) = Notification.objects.filter(recipient=owner)
     assert notice.event_type == (SLIP if muted else NotificationEventType.PLAN_AMENDED)
+
+
+def test_a_slip_on_a_link_with_slack_is_not_named(
+    project: Project, diamond: dict[str, Task], django_capture_on_commit_callbacks: Any
+) -> None:
+    """Driving links only: "Short" slipped and "Succ" moved, but "Long" moved it."""
+    owner = _person(project, "driving_owner")
+    _assign(diamond["succ"], owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    _grow(diamond["short"], 2)  # slips, still inside its slack before "Long"
+    _grow(diamond["long"], 5)  # drives "Succ" later
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    (notice,) = _notices(owner, SLIP)
+    assert "“Long”" in notice.body
+    assert "“Short”" not in notice.body
+
+
+def test_without_a_driving_edge_no_slip_is_told(project: Project) -> None:
+    pred = Task.objects.create(project=project, name="P", duration=3)
+    succ = Task.objects.create(project=project, name="S", duration=2)
+    _link(pred, succ)
+    owner = _person(project, "nodrive_owner")
+    _assign(succ, owner)
+    before = (date(2026, 1, 5), date(2026, 1, 8), None, None)
+    pred.early_start, pred.early_finish = date(2026, 1, 5), date(2026, 1, 12)
+    succ.early_start, succ.early_finish = date(2026, 1, 13), date(2026, 1, 14)
+    old = {str(pred.pk): before, str(succ.pk): before}
+    flags = {str(pred.pk): True, str(succ.pk): True}
+    tasks = [pred, succ]
+    assert notify_schedule_transitions(tasks, old, flags) == 0
+    assert notify_schedule_transitions(tasks, old, flags, driving_edges=[_edge(succ, pred)]) == 0
+    assert notify_schedule_transitions(tasks, old, flags, driving_edges=[_edge(pred, succ)]) == 1
+
+
+def test_an_in_progress_start_that_moved_alone_is_not_a_slip(project: Project) -> None:
+    """ADR-0752: ``early_start`` is the remaining-work start, so it moves with the data
+    date while the finish holds. That successor did not move later."""
+    pred = Task.objects.create(project=project, name="P", duration=3)
+    succ = Task.objects.create(project=project, name="Underway", duration=5)
+    owner = _person(project, "inprogress_owner")
+    _assign(succ, owner)
+    pred.early_start, pred.early_finish = date(2026, 1, 5), date(2026, 1, 12)
+    succ.status, succ.percent_complete = TaskStatus.IN_PROGRESS, 40
+    succ.early_start, succ.early_finish = date(2026, 1, 13), date(2026, 1, 20)
+    old = {
+        str(pred.pk): (date(2026, 1, 5), date(2026, 1, 8), None, None),
+        str(succ.pk): (date(2026, 1, 9), date(2026, 1, 20), None, None),
+    }
+    slipped, moved, _ = _transitions([pred, succ], old, {}, set())
+    assert set(slipped) == {str(pred.pk)}
+    assert str(succ.pk) not in moved
+    notify_schedule_transitions(
+        [pred, succ],
+        old,
+        {str(pred.pk): True, str(succ.pk): True},
+        driving_edges=[_edge(pred, succ)],
+    )
+    assert _notices(owner, SLIP) == []
+
+
+def _queue(project: Project, reason: str) -> None:
+    """A PENDING outbox row the next run claims, as an edit would leave."""
+    ScheduleRequest.objects.create(project=project, reason=reason)
+
+
+@pytest.mark.parametrize(
+    ("reason", "silent"),
+    [
+        (ScheduleRequestReason.CALENDAR_CHANGE, True),
+        (ScheduleRequestReason.PROJECT_START_CHANGE, True),
+        (ScheduleRequestReason.SAMPLE_REANCHOR, True),
+        (ScheduleRequestReason.TASK_CHANGE, False),
+        (ScheduleRequestReason.MANUAL, False),
+    ],
+)
+@pytest.mark.parametrize("program_pass", [False, True])
+def test_a_run_a_schedule_wide_change_caused_reports_no_movement(
+    project: Project,
+    diamond: dict[str, Task],
+    django_capture_on_commit_callbacks: Any,
+    reason: str,
+    silent: bool,
+    program_pass: bool,
+) -> None:
+    """The reason on the claimed outbox row reaches both passes."""
+    from trueppm_api.apps.scheduling.tasks import recalculate_program_schedule
+
+    program = Program.objects.create(name="Reasons")
+    Project.objects.filter(pk=project.pk).update(program=program)
+    owner = _person(project, "reason_owner")
+    _assign(diamond["succ"], owner)
+    _assign(diamond["short"], owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    _grow(diamond["short"], 20)
+    _queue(project, reason)
+    if program_pass:
+        # What an escalated single-project run leaves for the program pass.
+        ScheduleRequest.objects.filter(project=project).update(status="dispatched")
+        with django_capture_on_commit_callbacks(execute=True):
+            assert recalculate_program_schedule.apply(args=[str(program.pk)]).successful()
+    else:
+        _recalc(project, django_capture_on_commit_callbacks)
+
+    assert (
+        not ScheduleRequest.objects.filter(project=project, reason=reason)
+        .exclude(status="done")
+        .exists()
+    ), "the run did not claim the row"
+    got = len(_notices(owner, SLIP)) + len(_notices(owner, CRITICAL))
+    assert (got == 0) is silent
+
+
+@pytest.mark.parametrize(
+    ("first", "then", "kept"),
+    [
+        (ScheduleRequestReason.TASK_CHANGE, ScheduleRequestReason.PROJECT_START_CHANGE, "silent"),
+        (ScheduleRequestReason.CALENDAR_CHANGE, ScheduleRequestReason.TASK_CHANGE, "first"),
+        (ScheduleRequestReason.TASK_CHANGE, ScheduleRequestReason.MANUAL, "first"),
+        (ScheduleRequestReason.CALENDAR_CHANGE, ScheduleRequestReason.SAMPLE_REANCHOR, "first"),
+    ],
+)
+def test_a_coalesced_request_keeps_a_movement_silent_reason(
+    project: Project, first: ScheduleRequestReason, then: ScheduleRequestReason, kept: str
+) -> None:
+    """One run serves both writes and cannot tell which moved a task, so a silent
+    reason wins whichever came first; otherwise the first reason stays."""
+    expected = then if kept == "silent" else first
+    ensure_pending_schedule_request(str(project.pk), first)
+    row, adopted = ensure_pending_schedule_request(str(project.pk), then)
+    assert adopted
+    assert ScheduleRequest.objects.get(pk=row.pk).reason == expected
+
+    # The same rule inside a collect_recalculates block, before any row exists. The
+    # block's exit call reaches the module's enqueue_recalculate, which the autouse
+    # fixture replaced with a mock; the two held calls used the real one.
+    from trueppm_api.apps.scheduling import services
+
+    with collect_recalculates():
+        enqueue_recalculate(str(project.pk), first)
+        enqueue_recalculate(str(project.pk), then)
+    services.enqueue_recalculate.assert_called_once_with(  # type: ignore[attr-defined]
+        str(project.pk), reason=expected
+    )

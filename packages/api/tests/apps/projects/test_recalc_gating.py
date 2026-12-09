@@ -320,7 +320,14 @@ def test_project_start_or_status_date_change_recalcs(
         client, "patch", f"/api/v1/projects/{project.pk}/", body, django_capture_on_commit_callbacks
     )
     assert status == 200
-    recalc.assert_called_once_with(str(project.pk), reason=ScheduleRequestReason.TASK_CHANGE)
+    # A start-date move shifts the whole schedule, so its run reports no task as
+    # slipped (#1668); a status-date move is an ordinary input change.
+    expected = (
+        ScheduleRequestReason.PROJECT_START_CHANGE
+        if "start_date" in body
+        else ScheduleRequestReason.TASK_CHANGE
+    )
+    recalc.assert_called_once_with(str(project.pk), reason=expected)
 
 
 @pytest.mark.django_db

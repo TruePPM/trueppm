@@ -2298,13 +2298,17 @@ def _run_schedule(
             told=already_told,
         )
         # #1668: dependency-slip and became-critical notices, committed with the
-        # dates they describe. Not on the floor-arming run (ADR-0752 §7).
+        # dates they describe. Not on the floor-arming run (ADR-0752 §7), nor on a
+        # run a calendar, start-date or re-anchor request caused.
         notify_schedule_transitions(
             tasks_to_update,
             old_cpm_dates,
             old_critical,
-            skip_project_ids={project_id} if is_arming_status_date_floor else (),
+            skip_project_ids=(
+                {project_id} if is_arming_status_date_floor or _movement_silent(claimed_ids) else ()
+            ),
             already_told=already_told,
+            driving_edges=result.driving_edges,
         )
         delta_payload = _member_cpm_delta(moved_tasks, float_only_ids)
 
@@ -2592,6 +2596,24 @@ def _finalize_status_date_floor_arming(
 # ---------------------------------------------------------------------------
 # Program-scoped CPM dispatch pass — ADR-0120 D3 (#1117)
 # ---------------------------------------------------------------------------
+
+
+def _movement_silent(claimed_ids: Iterable[Any]) -> bool:
+    """Whether a run serving ``claimed_ids`` reports no task movement (#1668).
+
+    True when any claimed outbox row carries a ``MOVEMENT_SILENT_REASONS`` reason (a
+    calendar or project start change, a sample re-anchor). Read by id, whatever the
+    row's status: the escalated program pass claims the single-project rows still
+    DISPATCHED, so the reason reaches both passes. A run with no claimed row (a direct
+    call) is not silenced.
+    """
+    from trueppm_api.apps.scheduling.models import MOVEMENT_SILENT_REASONS, ScheduleRequest
+
+    ids = list(claimed_ids)
+    return (
+        bool(ids)
+        and ScheduleRequest.objects.filter(id__in=ids, reason__in=MOVEMENT_SILENT_REASONS).exists()
+    )
 
 
 def _escalate_to_program(project_id: str, program_id: object) -> bool:
@@ -3181,13 +3203,17 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
             float_only_ids=float_only_ids,
             told=already_told,
         )
-        # #1668, as in the single-project pass; arming members are skipped.
+        # #1668, as in the single-project pass; arming members are skipped. A
+        # movement-silent request on any member silences every member: the program
+        # pass moves them as one network, so a start-date shift in one project is what
+        # moved its cross-project successors in another.
         notify_schedule_transitions(
             tasks_to_update,
             old_cpm_dates,
             old_critical,
-            skip_project_ids=arming_ids,
+            skip_project_ids=member_ids if _movement_silent(claimed_ids) else arming_ids,
             already_told=already_told,
+            driving_edges=graph.result.driving_edges if graph.result is not None else (),
         )
 
         # #3531: phase status rollup for every member project, same transaction.

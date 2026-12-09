@@ -2309,6 +2309,10 @@ class ProjectViewSet(
 
         if instance.calendar_id != old_calendar_id:
             _enqueue_recalculate(project_id, reason=ScheduleRequestReason.CALENDAR_CHANGE)
+        elif old_schedule_inputs is not None and old_schedule_inputs[0] != instance.start_date:
+            # Its own reason, so the run reports no task as slipped or newly critical:
+            # the whole schedule moved, no piece of work did (#1668).
+            _enqueue_recalculate(project_id, reason=ScheduleRequestReason.PROJECT_START_CHANGE)
         elif old_schedule_inputs is not None and old_schedule_inputs != (
             instance.start_date,
             instance.status_date,

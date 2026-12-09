@@ -625,6 +625,59 @@ def test_shift_enqueues_a_recalculation_for_every_project(
     assert len(recalc_spy) == len(expected), "each project should be requested exactly once"
 
 
+@pytest.mark.parametrize("silenced", [True, False])
+def test_the_recalculation_a_shift_requests_tells_nobody_their_work_slipped(
+    aged: Program,
+    monkeypatch: pytest.MonkeyPatch,
+    django_capture_on_commit_callbacks: Any,
+    silenced: bool,
+) -> None:
+    """The shift moves every task by the same offset; nobody's work slipped (#1668).
+
+    ``silenced=False`` replays the same run under the reason the shift used before,
+    so a test that passes because the run moved nothing cannot pass here.
+    """
+    from trueppm_api.apps.notifications.models import Notification, NotificationEventType
+    from trueppm_api.apps.scheduling import services
+    from trueppm_api.apps.scheduling.models import (
+        ScheduleRequest,
+        ScheduleRequestReason,
+        ScheduleRequestStatus,
+    )
+    from trueppm_api.apps.scheduling.tasks import recalculate_program_schedule
+
+    def program_pass() -> None:
+        with django_capture_on_commit_callbacks(execute=True):
+            assert recalculate_program_schedule.apply(args=[str(aged.pk)]).successful()
+
+    program_pass()  # the engine output the shift leaves alone, as a real sample has
+    asked: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        services,
+        "enqueue_recalculate",
+        lambda project_id, reason=None: asked.append((str(project_id), reason)),
+    )
+    assert shift_sample_dates(aged).shifted
+    assert asked and {r for _, r in asked} == {ScheduleRequestReason.SAMPLE_REANCHOR}
+
+    # Each request as the drain would hand it to the program pass.
+    for project_id, reason in asked:
+        ScheduleRequest.objects.create(
+            project_id=project_id,
+            reason=reason if silenced else ScheduleRequestReason.MANUAL,
+            status=ScheduleRequestStatus.DISPATCHED,
+        )
+    program_pass()
+
+    told = Notification.objects.filter(
+        event_type__in=[
+            NotificationEventType.DEPENDENCY_SLIPPED,
+            NotificationEventType.TASK_BECAME_CRITICAL,
+        ]
+    ).count()
+    assert (told == 0) is silenced
+
+
 def test_a_no_op_shift_does_not_request_a_recalculation(
     program: Program, recalc_spy: list[str]
 ) -> None:

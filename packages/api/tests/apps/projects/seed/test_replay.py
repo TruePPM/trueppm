@@ -1571,6 +1571,9 @@ def test_only_live_dispatcher_event_types_are_emitted(program: Any) -> None:
         NotificationEventType.PROJECT_END_DATE_SHIFTED.value,
         NotificationEventType.TASK_STALE.value,
         NotificationEventType.PROGRAM_HEALTH_DIGEST.value,
+        # Written by the CPM write-back (#1668), which a replayed program may run.
+        NotificationEventType.DEPENDENCY_SLIPPED.value,
+        NotificationEventType.TASK_BECAME_CRITICAL.value,
     }
     emitted = set(Notification.objects.exclude(event_type="").values_list("event_type", flat=True))
     assert emitted <= live_dispatchers, (
