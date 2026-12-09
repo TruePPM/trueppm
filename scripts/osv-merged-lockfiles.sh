@@ -80,6 +80,8 @@ swap() {
 }
 
 self_test() {
+  # Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+  unset $(git rev-parse --local-env-vars)
   local root origin work fail=0 out
   root="$(mktemp -d)"
   origin="$root/origin.git"

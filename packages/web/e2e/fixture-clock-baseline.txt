@@ -1,0 +1,45 @@
+# Specs with absolute 2026-10/11 fixture dates and no pinned clock (#5120).
+# Ratchet: entries may only be removed. See scripts/check-e2e-fixture-clock.sh.
+# The 22 specs named in #5120 plus schedule-sprint-bands were run with the browser
+# clock at 2027-08-01 and are independent of initial framing; the rest are grandfathered unmeasured.
+a11y.spec.ts
+attachment-policy.spec.ts
+baseline-changeset.spec.ts
+baseline-manage.spec.ts
+clipped-content.spec.ts
+csv-import-wizard.spec.ts
+demo-landing-dashboard.spec.ts
+mobile-schedule.spec.ts
+msproject-import-export.spec.ts
+overview.spec.ts
+phone-quick-log-sheet.spec.ts
+program-decisions.spec.ts
+program-overview-empty-rollup.spec.ts
+program-overview-v2.spec.ts
+project-calendars.spec.ts
+project-views-seed.spec.ts
+pwa-offline.spec.ts
+pwa-outbox.spec.ts
+resource-assignment.spec.ts
+schedule-deeplink-pulse.spec.ts
+schedule-display-menu.spec.ts
+schedule-forced-colors.spec.ts
+schedule-milestone-add.spec.ts
+schedule-reconcile-markers.spec.ts
+schedule-reforecast-cascade.spec.ts
+schedule-stale-banner.spec.ts
+schedule-toolbar-responsive.spec.ts
+schedule-v2-opening.spec.ts
+schedule-velocity-saturation.spec.ts
+shell-v2-forecast.spec.ts
+shell-v2-home.spec.ts
+shell-v2-role-homes-content.spec.ts
+status-update-share.spec.ts
+status-updates-v2.spec.ts
+task-collaboration.spec.ts
+task-drawer-redesign.spec.ts
+task-notes.spec.ts
+task-recurrence.spec.ts
+today-view-mobile.spec.ts
+wave1-topbar.spec.ts
+workspace-agents.spec.ts

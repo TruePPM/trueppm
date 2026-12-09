@@ -26,6 +26,9 @@
 
 set -euo pipefail
 
+# Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+unset $(git rev-parse --local-env-vars)
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WT="$REPO_ROOT/scripts/wt"
 

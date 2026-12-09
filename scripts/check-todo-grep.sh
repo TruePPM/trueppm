@@ -88,6 +88,8 @@
 set -euo pipefail
 
 if [ "${1:-}" = "--self-test" ]; then
+  # Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+  unset $(git rev-parse --local-env-vars)
   export GITLAB_ISSUES_SLEEP_OVERRIDE=0
   # Legacy cases are full-state (drift); diff-mode cases (#4925) set it per call.
   export TRACKER_GATE_MODE=drift

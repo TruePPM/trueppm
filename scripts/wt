@@ -93,6 +93,11 @@
 
 set -euo pipefail
 
+# `make pre-push` runs from a linked worktree's hook, where git exports GIT_DIR and
+# GIT_INDEX_FILE for that worktree. Left set, every `git -C <other worktree>` below
+# (prune, doctor, list) reads the PUSHING worktree's branch and index (#5198).
+unset $(git rev-parse --local-env-vars)
+
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------

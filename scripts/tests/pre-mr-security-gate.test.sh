@@ -19,6 +19,9 @@
 # shellcheck disable=SC2016
 set -uo pipefail
 
+# Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+unset $(git rev-parse --local-env-vars)
+
 HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.claude/hooks/pre-mr-security-gate.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

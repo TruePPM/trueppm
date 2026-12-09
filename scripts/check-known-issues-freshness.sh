@@ -95,6 +95,8 @@ CLAIM_RE='(planned for|stretch goal for|targeted at|ships in) v?0\.[0-9]+'
 ISSUE_URL_RE='trueppm/trueppm/-/issues/[0-9]+'
 
 if [ "${1:-}" = "--self-test" ]; then
+  # Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+  unset $(git rev-parse --local-env-vars)
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   # Legacy cases are full-state (drift); diff-mode cases (#4925) set it per call.

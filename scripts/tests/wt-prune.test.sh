@@ -25,6 +25,9 @@
 
 set -euo pipefail
 
+# Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+unset $(git rev-parse --local-env-vars)
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WT="$REPO_ROOT/scripts/wt"
 
@@ -181,6 +184,25 @@ echo "local edit" >> "$Q/README.md"
 prune_in "$D"
 check "a merged worktree with only a modified tracked .envrc is removed" "$([[ ! -d "$P" ]]; echo $?)"
 check "a merged worktree with a modified tracked source file is kept"   "$([[ -d "$Q" ]]; echo $?)"
+
+# --- Case 8: prune run from a linked worktree's hook (#5198) ---------------
+# `make pre-push` ends with `wt prune`, run by git's pre-push hook, which exports
+# GIT_DIR and GIT_INDEX_FILE for the PUSHING worktree. Inherited, `git -C <other>`
+# reads the pushing worktree's branch and index, so a merged sibling is misjudged.
+echo "Case 8: prune under an inherited GIT_DIR/GIT_INDEX_FILE"
+D="$TMP/c8"; mk_repo "$D"
+M="$(add_wt "$D" feat/8-merged 1)"
+H="$(add_wt "$D" feat/8-pusher 1)"
+git -C "$D" merge -q --no-ff feat/8-merged -m "Merge feat/8-merged"
+land "$D" feat/8-merged
+H_GITDIR="$(git -C "$H" rev-parse --absolute-git-dir)"
+set +e
+RUN_OUT="$( cd "$H" && GIT_DIR="$H_GITDIR" GIT_INDEX_FILE="$H_GITDIR/index" \
+  GLAB_STUB_JSON='[]' bash "$WT" prune 2>&1 )"
+set -e
+check "a merged sibling is removed when prune inherits GIT_DIR"  "$([[ ! -d "$M" ]]; echo $?)"
+check "the pushing worktree is kept"                             "$([[ -d "$H" ]]; echo $?)"
+check "the pushing worktree's branch still resolves"             "$(git -C "$D" rev-parse -q --verify feat/8-pusher >/dev/null; echo $?)"
 
 # --- Case 7: the new code stays bash-3.2 clean -----------------------------
 echo "Case 7: bash-3.2 constructs"

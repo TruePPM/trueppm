@@ -729,6 +729,7 @@ scripts:test:
         - scripts/tests/wt-prune.test.sh
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
+        - scripts/tests/git-env-isolation.test.sh
         - scripts/tests/wt-testdb.test.sh
         - scripts/tests/osv-severity-gate.test.sh
         - scripts/tests/backup-s3.test.sh
@@ -783,6 +784,7 @@ scripts:test:
         - scripts/tests/wt-prune.test.sh
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
+        - scripts/tests/git-env-isolation.test.sh
         - scripts/tests/wt-testdb.test.sh
         - scripts/tests/osv-severity-gate.test.sh
         - scripts/tests/backup-s3.test.sh
@@ -819,6 +821,7 @@ scripts:test:
     - bash scripts/tests/wt-prune.test.sh
     - bash scripts/tests/wt-reserve.test.sh
     - bash scripts/tests/wt-stash.test.sh
+    - bash scripts/tests/git-env-isolation.test.sh
     - bash scripts/tests/wt-testdb.test.sh
     - bash scripts/tests/osv-severity-gate.test.sh
     - bash scripts/tests/scorecard-report.test.sh
@@ -1032,6 +1035,8 @@ lint:repo-static:
     - bash scripts/ci/step.sh lint:design-system-v2 bash scripts/check-design-system-v2.sh
     - bash scripts/ci/step.sh lint:e2e-catchall bash scripts/check-e2e-catchall.sh --self-test
     - bash scripts/ci/step.sh lint:e2e-catchall bash scripts/check-e2e-catchall.sh
+    - bash scripts/ci/step.sh lint:e2e-fixture-clock bash scripts/check-e2e-fixture-clock.sh --self-test
+    - bash scripts/ci/step.sh lint:e2e-fixture-clock bash scripts/check-e2e-fixture-clock.sh
     - bash scripts/ci/step.sh lint:dropdown-scroll bash scripts/check-dropdown-scroll.sh --self-test
     - bash scripts/ci/step.sh lint:dropdown-scroll bash scripts/check-dropdown-scroll.sh
     - bash scripts/ci/step.sh lint:focus-trap-focuskey bash scripts/check-focus-trap-focuskey.sh --self-test

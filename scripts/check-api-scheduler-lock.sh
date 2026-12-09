@@ -313,6 +313,8 @@ check() {
 }
 
 if [ "${1:-}" = "--self-test" ]; then
+  # Fixture repos must not inherit a hook's GIT_DIR/GIT_INDEX_FILE (#5198).
+  unset $(git rev-parse --local-env-vars)
   tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
   st_fail() { echo "self-test FAIL: $1" >&2; exit 1; }
   # tree <scheduler> <api floor> <api ceiling> <lock> [mcp version, default = scheduler]
