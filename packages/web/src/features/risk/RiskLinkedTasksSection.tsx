@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { CriticalDotIcon } from '@/components/Icons';
+import { Tooltip } from '@/components/Tooltip';
 import type { Risk } from '@/api/types';
 import type { Task } from '@/types';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
@@ -127,27 +129,47 @@ export function RiskLinkedTasksSection({
                 </li>
               );
             }
+            const row = (
+              <button
+                type="button"
+                onClick={() => handleOpenTask(task)}
+                aria-label={`Open task ${task.name}, status ${formatTaskStatus(task.status)}${
+                  task.isCritical ? ', on the critical path' : ''
+                }`}
+                className="w-full flex items-center gap-2 min-h-11 md:min-h-9 px-2 rounded-control text-left
+                  hover:bg-neutral-row-hover
+                  focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset"
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${taskStatusDotClass(task.status)}`}
+                  aria-hidden="true"
+                />
+                <span className="flex-1 min-w-0 truncate text-sm text-neutral-text-primary">
+                  {task.name}
+                </span>
+                {task.isCritical && (
+                  <CriticalDotIcon
+                    className="h-2 w-2 shrink-0 text-semantic-critical"
+                    aria-hidden="true"
+                    data-testid="linked-task-critical"
+                  />
+                )}
+                <span className="text-xs text-neutral-text-secondary shrink-0">
+                  {formatTaskStatus(task.status)}
+                </span>
+              </button>
+            );
             return (
               <li key={id}>
-                <button
-                  type="button"
-                  onClick={() => handleOpenTask(task)}
-                  aria-label={`Open task ${task.name}, status ${formatTaskStatus(task.status)}`}
-                  className="w-full flex items-center gap-2 min-h-11 md:min-h-9 px-2 rounded-control text-left
-                    hover:bg-neutral-row-hover
-                    focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset"
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${taskStatusDotClass(task.status)}`}
-                    aria-hidden="true"
-                  />
-                  <span className="flex-1 min-w-0 truncate text-sm text-neutral-text-primary">
-                    {task.name}
-                  </span>
-                  <span className="text-xs text-neutral-text-secondary shrink-0">
-                    {formatTaskStatus(task.status)}
-                  </span>
-                </button>
+                {task.isCritical ? (
+                  // The dot alone is color and shape; the tooltip says what it means
+                  // on hover and keyboard focus (rule 287). The label already says it.
+                  <Tooltip content="On the critical path" describe={false}>
+                    {row}
+                  </Tooltip>
+                ) : (
+                  row
+                )}
               </li>
             );
           })}

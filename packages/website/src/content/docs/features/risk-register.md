@@ -95,7 +95,13 @@ and [#3660](https://gitlab.com/trueppm/trueppm/-/issues/3660).
 
 ### From the risk
 
-The risk drawer has a **Linked tasks** section. In the read-only detail view it lists each linked task with its board status; selecting one opens that task in the app-wide task drawer so you can act on it. When you create or edit a risk, a **task picker** lets you attach or detach existing project tasks — search by name or ID, and remove a linked task with its chip's **×**. The picker enforces the same 10-task, same-project limit as the API.
+The risk drawer has a **Linked tasks** section. In the read-only detail view it lists each linked task with its board status; selecting one opens that task in the app-wide task drawer so you can act on it.
+
+:::note[Ships in 0.5]
+From 0.5, a linked task on the critical path will carry a red dot in this list, with the label "On the critical path", so you can tell a risk touches the plan's finish date without opening the Schedule. The current release shows the status only.
+:::
+
+When you create or edit a risk, a **task picker** lets you attach or detach existing project tasks — search by name or ID, and remove a linked task with its chip's **×**. The picker enforces the same 10-task, same-project limit as the API.
 
 ![The risk editor: title, status, probability and impact selects, the derived severity chip, description, and the linked-tasks picker](../../../assets/screenshots/risk-editor.webp)
 

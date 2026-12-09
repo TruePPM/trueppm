@@ -67,7 +67,7 @@ function apiTask(id: string, name: string) {
     planned_start: null,
     duration: 1,
     percent_complete: 0,
-    is_critical: false,
+    is_critical: true,
     status: 'NOT_STARTED',
     is_milestone: false,
     is_summary: false,
@@ -227,7 +227,7 @@ test.describe('#2156 risk → linked tasks', () => {
     // that opens the global task drawer.
     await expect(drawer.getByText('Linked tasks (1)')).toBeVisible();
     await expect(
-      drawer.getByRole('button', { name: /Open task Integrate vendor API/ }),
+      drawer.getByRole('button', { name: /Open task Integrate vendor API.*on the critical path/ }),
     ).toBeVisible();
   });
 

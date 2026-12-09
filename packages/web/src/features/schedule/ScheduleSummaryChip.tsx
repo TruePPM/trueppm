@@ -26,6 +26,11 @@ export interface ScheduleSummaryChipProps {
    * reload instead of reading healthy.
    */
   scheduleStale?: boolean;
+  /**
+   * Rows with WBS children that CPM nevertheless scheduled as leaves, from the
+   * server (#5225). See `useCpmLeafSummaryIds`.
+   */
+  cpmLeafSummaryIds?: ReadonlySet<string>;
 }
 
 /**
@@ -45,7 +50,7 @@ export interface ScheduleSummaryChipProps {
  * (#3139 item 2 pins that gutter as a WCAG 1.4.1 requirement, so it is not
  * coming back) — but the readout that was supposed to replace it never shipped,
  * leaving a hybrid plan with nowhere on the Schedule to say how much of itself
- * runs in sprints. The predicate mirrors `criticalCount`: summaries are excluded,
+ * runs in sprints. Summaries are excluded,
  * because a phase is not itself in a sprint even when its children are.
  *
  * It renders at zero, exactly as `critical` does. A readout whose tokens appear
@@ -74,6 +79,7 @@ export function ScheduleSummaryChip({
   visibleTasks,
   density = 'full',
   scheduleStale = false,
+  cpmLeafSummaryIds,
 }: ScheduleSummaryChipProps) {
   const isRecalculating = useSchedulerStore((s) => s.isRecalculating);
   // The live store and the persisted fact (#4831): `cpmError` is set by this tab's
@@ -83,7 +89,11 @@ export function ScheduleSummaryChip({
   const inIterations = `in ${itl.lowerPlural}`;
 
   const rowCount = visibleTasks.length;
-  const criticalCount = visibleTasks.filter((t) => t.isCritical && !t.isSummary).length;
+  // The server's critical count (#4277, #5225): CPM leaves only, and no drawer
+  // subtasks, whose criticality is already rolled into the parent leaf.
+  const criticalCount = visibleTasks.filter(
+    (t) => t.isCritical && !t.isSubtask && (!t.isSummary || cpmLeafSummaryIds?.has(t.id)),
+  ).length;
   const inSprintCount = visibleTasks.filter((t) => t.sprintId != null && !t.isSummary).length;
 
   const status: 'loading' | 'ok' | 'error' = isRecalculating

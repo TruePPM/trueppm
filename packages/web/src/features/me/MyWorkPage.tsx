@@ -29,7 +29,8 @@
  * Status updates from this surface go through the existing task PATCH path
  * with header ``X-Source: my_work`` (see ``useMyWorkStatusUpdate``).
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { type MyWorkGroup, type MyWorkTask, type MyWorkExternalItem } from '@/hooks/useMyWork';
 import { useTimeRollup } from '@/hooks/useTimeEntry';
 import { useMyWorkWithOfflineSnapshot } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
@@ -44,6 +45,7 @@ import { useProjects } from '@/hooks/useProjects';
 import { isMemberProject } from '@/lib/projectMembership';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { MyWorkTaskRow } from './MyWorkTaskRow';
+import { MyWorkProjectFacet, projectOptions, resolveProjectFilter } from './MyWorkProjectFacet';
 import { ExternalWorkItemRow } from './ExternalWorkItemRow';
 import { MyWorkSourceFreshness } from './MyWorkSourceFreshness';
 import { MyWorkEmptyState } from './MyWorkEmptyState';
@@ -194,26 +196,56 @@ export function MyWorkPage() {
   const dueTodayCount = firstPage?.due_today_count ?? 0;
   const criticalCount = useMemo(() => allTasks.filter((t) => t.is_critical).length, [allTasks]);
 
+  // Project facet (#2446), held in the URL so it survives a reload and can be
+  // shared. It narrows the assigned list only: the greeting, focus cards and side
+  // column stay cross-project answers.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const projectParam = searchParams.get('project');
+  const facetOptions = useMemo(() => projectOptions(allTasks), [allTasks]);
+  const projectFilter = resolveProjectFilter(projectParam, facetOptions);
+  const projectTasks = useMemo(
+    () => (projectFilter ? allTasks.filter((t) => t.project_id === projectFilter) : allTasks),
+    [allTasks, projectFilter],
+  );
+  const chooseProject = (id: string | null) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set('project', id);
+        else next.delete('project');
+        return next;
+      },
+      { replace: true },
+    );
+  // The list is paginated across projects, so a narrowed view has to load every
+  // page: otherwise it would show part of a project's work as if it were all of
+  // it, and a linked project that starts on page two would never be selected.
+  useEffect(() => {
+    if (projectParam && hasNextPage && !isFetchingNextPage && !error) void fetchNextPage();
+  }, [projectParam, hasNextPage, isFetchingNextPage, error, fetchNextPage]);
+
   // Blocked quick-filter: a top-of-page "N blocked" chip the contributor
   // taps to narrow the list to flagged-blocked tasks. Reads `is_blocked` already
   // on each row — no extra request. The filter auto-clears if the count falls to
   // zero (chip hides), so we never strand the user on an empty filtered view.
-  const blockedCount = useMemo(() => countBlocked(allTasks), [allTasks]);
+  const blockedCount = useMemo(() => countBlocked(projectTasks), [projectTasks]);
   // Logged-time rollup for the header (#1234) — the current week's own totals, read
   // from the shared weekly-timesheet query so the header and per-row chips agree.
   const timeRollup = useTimeRollup();
   const [blockedOnly, setBlockedOnly] = useState(false);
   const filteringBlocked = blockedOnly && blockedCount > 0;
   const visibleTasks = useMemo(
-    () => selectVisibleTasks(allTasks, filteringBlocked),
-    [allTasks, filteringBlocked],
+    () => selectVisibleTasks(projectTasks, filteringBlocked),
+    [projectTasks, filteringBlocked],
   );
 
-  // When the blocked-only filter is active, hide external items too — they have
-  // no blocked concept, so a "show only blocked" view should not carry them.
+  // When the blocked-only or project filter is active, hide external items too —
+  // they have no blocked concept and belong to no project, so a narrowed view
+  // should not carry them.
+  const hideExternal = filteringBlocked || projectFilter !== null;
   const externalByGroup = useMemo(
-    () => groupExternalItems(filteringBlocked ? [] : externalItems, localTodayIso()),
-    [externalItems, filteringBlocked],
+    () => groupExternalItems(hideExternal ? [] : externalItems, localTodayIso()),
+    [externalItems, hideExternal],
   );
   const workGroups = useMemo(
     () => groupByBucket(visibleTasks, externalByGroup),
@@ -242,7 +274,12 @@ export function MyWorkPage() {
             {greetingSubline(dueTodayCount, criticalCount)}
           </p>
         </div>
-        <div className="flex shrink-0 items-baseline gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <MyWorkProjectFacet
+            options={facetOptions}
+            selected={projectFilter}
+            onChange={chooseProject}
+          />
           {blockedCount > 0 && (
             <button
               type="button"
@@ -369,9 +406,11 @@ export function MyWorkPage() {
               full width for a calm contributor. */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.55fr_1fr]">
             <section aria-label="Assigned to me" className="flex flex-col gap-1">
-              {firstPage?.retro_action_items && firstPage.retro_action_items.length > 0 && (
-                <MyWorkRetroSection items={firstPage.retro_action_items} />
-              )}
+              {!projectFilter &&
+                firstPage?.retro_action_items &&
+                firstPage.retro_action_items.length > 0 && (
+                  <MyWorkRetroSection items={firstPage.retro_action_items} />
+                )}
               {workGroups.map((group) => (
                 <section
                   key={group.group}
