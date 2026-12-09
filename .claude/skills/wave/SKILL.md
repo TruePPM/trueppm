@@ -598,6 +598,13 @@ Only once this clears does the Step 5 agent, resumed, finish the branch:
    The PreToolUse hook `pre-mr-security-gate.sh` denies `glab mr create` on an API diff until
    the required gates are run and `record ran|na|skipped` is recorded for the current HEAD —
    see the "pre-MR security gate hook" subsection of `mr/SKILL.md` — then retry.
+   **Word the description so `lint:mr-followups` has nothing to trip on** (the job stays;
+   other contributors rely on it). Its trigger words (follow-up, deferred, left open, out of
+   scope, not yet fixed, tracked separately, punted) fire on technical prose too, e.g. "deferred
+   FK constraint" or "a follow-up commit fixes it" (!3755). Rephrase ("the FK Postgres checks at
+   commit", "commit `<sha>` on this branch fixed it") instead of adding `followup-ok`. A genuine
+   follow-up names an open issue on the same line. Before `glab mr create`, run
+   `scripts/check-mr-followups.sh --file <draft>`.
 10. Include `Closes #NNN` in the MR description, a `## Gates` section with one
    `gate: <name> — <N> findings` line per gate run, including every
    completeness-check line from this step (`0 findings` is a real outcome; never
