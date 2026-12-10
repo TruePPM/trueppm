@@ -21,6 +21,8 @@ Mon 2026-03-02, network ``A (1d) -FS+lag-> M (0d) -FS+2d-> B (1d)``:
 
 from __future__ import annotations
 
+import copy
+import itertools
 from datetime import date, timedelta
 
 import pytest
@@ -282,3 +284,122 @@ def test_closed_ahead_of_open_work_keeps_its_live_link_with_a_hand_back() -> Non
     the no-hand-back answer (Wed 03-11).
     """
     assert _run_closed_ahead_of_open_work(SAT)["B"].early_start == MON
+
+
+_SWEEP_CALENDARS = {
+    "five-day": Calendar(),
+    "four-day": Calendar(working_days=0b0001111),  # Monday..Thursday
+    "seven-day": Calendar(working_days=0b1111111),
+}
+
+
+def _closed_ahead_sweep_failures(
+    cal: Calendar, start: date, a_started: bool, recorded: str, live_link_on: bool = True
+) -> list[str]:
+    """Every in/out link type and lag, ``M`` closed on its shown day with ``A`` open.
+
+    ``A (3d, open) -in-> M (0d) -out-> B (1d)``, plus ``M -FS-> C (1d)`` so an
+    unlagged successor is compared beside the lagged one. The hand-back is what the
+    API persists from the live run: ``live_link_on`` = its ``milestone_link_on``, and
+    ``live_day_end_on`` = the shown day when it showed ``M`` at the end of it.
+    ``live_link_on=False`` withholds the link hand-back (the negative control).
+    """
+    failures: list[str] = []
+    types = list(DependencyType)
+    for in_type, out_type, lag_in, lag_out in itertools.product(
+        types, types, (-6, -3, -1, 0, 1, 2, 3), (-2, 0, 1, 2)
+    ):
+        a = Task(id="A", name="A", duration=timedelta(days=3))
+        if a_started:
+            a.percent_complete = 50.0
+            a.actual_start = start
+
+        deps = [
+            Dependency("A", "M", dep_type=in_type, lag=timedelta(days=lag_in)),
+            Dependency("M", "B", dep_type=out_type, lag=timedelta(days=lag_out)),
+            Dependency("M", "C", dep_type=DependencyType.FS),
+        ]
+
+        def run(
+            m: Task, a: Task = a, deps: list[Dependency] = deps
+        ) -> tuple[dict[str, Task], date | None]:
+            project = Project(
+                id="p",
+                name="p",
+                start_date=start,
+                tasks=[
+                    copy.copy(a),
+                    m,
+                    Task(id="B", name="B", duration=timedelta(days=1)),
+                    Task(id="C", name="C", duration=timedelta(days=1)),
+                ],
+                dependencies=deps,
+                calendar=cal,
+            )
+            result = schedule(project)
+            return {t.id: t for t in result.tasks}, result.project_finish
+
+        live, live_finish = run(Task(id="M", name="M", duration=timedelta(0)))
+        shown = live["M"].early_start
+        assert shown is not None
+        closed = Task(
+            id="M",
+            name="M",
+            duration=timedelta(0),
+            percent_complete=100.0,
+            actual_start=None if recorded == "finish-only" else shown,
+            actual_finish=shown,
+            live_day_end_on=shown if live["M"].milestone_at_day_end else None,
+            live_link_on=live["M"].milestone_link_on if live_link_on else None,
+        )
+        after, after_finish = run(closed)
+        moved = [
+            tid
+            for tid in ("A", "M", "B", "C")
+            if (after[tid].early_start, after[tid].early_finish, after[tid].milestone_at_day_end)
+            != (live[tid].early_start, live[tid].early_finish, live[tid].milestone_at_day_end)
+        ]
+        if moved or after_finish != live_finish:
+            failures.append(f"{in_type.name}{lag_in:+} {out_type.name}{lag_out:+}: {moved}")
+    return failures
+
+
+@pytest.mark.parametrize("cal_name", sorted(_SWEEP_CALENDARS))
+@pytest.mark.parametrize("start", [date(2026, 8, 3), date(2026, 8, 5), date(2026, 8, 8)])
+@pytest.mark.parametrize("a_started", [False, True], ids=["a-unstarted", "a-in-progress"])
+@pytest.mark.parametrize("recorded", ["start-and-finish", "finish-only"])
+def test_closing_ahead_of_open_work_moves_nothing_on_every_link_shape(
+    cal_name: str, start: date, a_started: bool, recorded: str
+) -> None:
+    """#4740 across the class: FS/SS/SF/FF in and out, leads and lags, three calendars.
+
+    Project starts on a Monday, a Wednesday and a Saturday (a non-working start on
+    the five- and four-day calendars, so a milestone floored at it is in play), with
+    ``A`` unstarted or in progress, and ``M`` recorded with both actuals or only an
+    ``actual_finish``. Closing ``M`` on the day the live run showed it, with the
+    hand-back the API persists, moves no task and not the project finish.
+    """
+    failures = _closed_ahead_sweep_failures(_SWEEP_CALENDARS[cal_name], start, a_started, recorded)
+    assert failures == []
+
+
+def test_the_sweep_sees_the_residual_without_a_hand_back() -> None:
+    """Negative control: the sweep itself fails when no ``live_link_on`` is handed back.
+
+    A green sweep is therefore the hand-back's doing, not a comparison that cannot fail.
+    """
+    failures = [
+        failure
+        for cal in _SWEEP_CALENDARS.values()
+        for start in (date(2026, 8, 3), date(2026, 8, 5), date(2026, 8, 8))
+        for a_started in (False, True)
+        for recorded in ("start-and-finish", "finish-only")
+        for failure in _closed_ahead_sweep_failures(
+            cal, start, a_started, recorded, live_link_on=False
+        )
+    ]
+    assert failures
+    # The #4740 shape itself still differs run to run without the hand-back.
+    assert _run_closed_ahead_of_open_work(None)["B"].early_start != (
+        _run_closed_ahead_of_open_work(SAT)["B"].early_start
+    )

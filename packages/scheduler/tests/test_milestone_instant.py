@@ -2419,8 +2419,8 @@ def test_issue_4690_repro_below_the_start_started_ahead_of_work() -> None:
     Monday 03-02 start it is shown at (#4225), so ``B`` is Monday 03-02. Starting
     ``M`` on 03-02 with ``A`` still open moved ``B`` to Wednesday 03-04.
 
-    Closing it there with ``A`` open still does; that is the residual (#4740), pinned
-    by :func:`test_issue_4690_closed_with_open_work_behaves_as_main`.
+    Closing it there with ``A`` open did too until the link hand-back (#4740,
+    :func:`test_issue_4740_closed_with_open_work_keeps_the_live_link_with_a_hand_back`).
     """
 
     def b_start(milestone: Task) -> date | None:
@@ -2449,21 +2449,32 @@ def test_issue_4690_repro_below_the_start_started_ahead_of_work() -> None:
     ],
     ids=["fs+1-out", "fs+2-out", "pre-start", "deeper-lead"],
 )
-def test_issue_4690_closed_with_open_work_behaves_as_main(
-    start: date, a_days: int, lag_in: int, lag_out: int, live_b: date, closed_b: date
+@pytest.mark.parametrize("recorded", ["start-and-finish", "finish-only", "start-only"])
+def test_issue_4740_closed_with_open_work_keeps_the_live_link_with_a_hand_back(
+    start: date,
+    a_days: int,
+    lag_in: int,
+    lag_out: int,
+    live_b: date,
+    closed_b: date,
+    recorded: str,
 ) -> None:
-    """A milestone closed ahead of an OPEN predecessor keeps the pre-#4690 rule.
+    """A milestone closed ahead of an OPEN predecessor moves nothing with the hand-back.
 
     A closed milestone reads only facts (#4525), and an open predecessor's forecast
-    is not one, so it links from the start of its recorded day, as it did before
-    #4690. Where the live milestone linked from an earlier midnight (Sunday 00:00,
-    or a point below the project start), closing it still moves a lagged successor.
-    That is the open residual #4740; ``closed_b`` is what ``main`` computes, pinned
-    so the case cannot drift silently. When #4740 lands, ``closed_b`` becomes
-    ``live_b``.
+    is not one. So the caller hands back the midnight its previous run linked the
+    milestone from (``live_link_on`` = that run's ``milestone_link_on``, #5089, as
+    the TruePPM API does), and the closed milestone links from it whatever its
+    predecessors' state: every task and the project finish keep their live dates
+    (#4740). Recorded with an ``actual_finish`` alone, or an ``actual_start`` alone
+    at 100%, it is the same sign-off (the 2026-11-15 audit's finish-only variant).
+
+    A caller that hands nothing back gets the documented fallback, the start of the
+    recorded day, so a lag out of the milestone can count from a later midnight than
+    it did live: ``closed_b``, pinned so that path cannot drift silently.
     """
 
-    def b_start(milestone: Task) -> date | None:
+    def run(milestone: Task) -> tuple[dict[str, Task], date | None]:
         p = Project(
             id="p",
             name="p",
@@ -2471,29 +2482,32 @@ def test_issue_4690_closed_with_open_work_behaves_as_main(
             tasks=[_task("A", a_days), milestone, _task("B", 1)],
             dependencies=[_dep("A", "M", lag=lag_in), _dep("M", "B", lag=lag_out)],
         )
-        return {t.id: t for t in schedule(p).tasks}["B"].early_start
+        result = schedule(p)
+        return {t.id: t for t in result.tasks}, result.project_finish
 
-    live = schedule(
-        Project(
-            id="p",
-            name="p",
-            start_date=start,
-            tasks=[_task("A", a_days), _task("M", 0), _task("B", 1)],
-            dependencies=[_dep("A", "M", lag=lag_in), _dep("M", "B", lag=lag_out)],
-        )
-    )
-    shown = {t.id: t for t in live.tasks}["M"].early_start
+    live, live_finish = run(_task("M", 0))
+    shown = live["M"].early_start
     assert shown is not None
-    closed = Task(
-        id="M",
-        name="M",
-        duration=timedelta(0),
-        percent_complete=100.0,
-        actual_start=shown,
-        actual_finish=shown,
-    )
-    assert b_start(_task("M", 0)) == live_b
-    assert b_start(closed) == closed_b
+    assert live["B"].early_start == live_b
+
+    def closed(hand_back: date | None) -> Task:
+        return Task(
+            id="M",
+            name="M",
+            duration=timedelta(0),
+            percent_complete=100.0,
+            actual_start=None if recorded == "finish-only" else shown,
+            actual_finish=None if recorded == "start-only" else shown,
+            live_link_on=hand_back,
+        )
+
+    without, _ = run(closed(None))
+    assert without["B"].early_start == closed_b
+    handed, handed_finish = run(closed(live["M"].milestone_link_on))
+    for tid in ("A", "M", "B"):
+        got = (handed[tid].early_start, handed[tid].early_finish)
+        assert got == (live[tid].early_start, live[tid].early_finish), tid
+    assert handed_finish == live_finish
 
 
 @pytest.mark.parametrize("status_date", [date(2026, 8, 8), date(2026, 8, 9), date(2026, 8, 10)])

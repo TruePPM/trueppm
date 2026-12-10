@@ -921,7 +921,8 @@ fn live_milestone_edge(task: &Task, recorded: NaiveDate) -> bool {
 /// midnight, as it did live (#5094); a milestone a later floor held links from the
 /// recorded day. While any
 /// predecessor is still open (#4525: not a fact) it links from the start of the
-/// recorded day, as before #4690 — the open residual (#4740). This does not
+/// recorded day, as before #4690; the `live_link_on` hand-back is the fix for that
+/// case (#4740). This does not
 /// reopen the sign-off pin (ADR-0136, #5017): the pin fixes the working-time
 /// point, and this only picks which midnight equivalent to it a calendar-day lag
 /// counts from. The pick is non-decreasing in every proposal, and a proposal shown

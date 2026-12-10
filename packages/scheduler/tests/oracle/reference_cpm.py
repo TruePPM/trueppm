@@ -166,10 +166,10 @@ Not modeled, and refused by :func:`reference_schedule` rather than answered:
   types, at every lag (:func:`link_need`).
 
 Summary tasks are expanded to their leaf network by :func:`expand_summaries` and
-scheduled like any other network (#4684). ``live_day_end_on`` is read only on the
-refused completed milestone with actuals, so this module never reads it: the
-generators draw it everywhere else and expect it to change nothing (#4684). Out of
-scope: Monte Carlo.
+scheduled like any other network (#4684). ``live_day_end_on`` and ``live_link_on``
+are read only on the refused completed milestone with actuals, so this module never
+reads them: the generators draw ``live_day_end_on`` everywhere else and expect it to
+change nothing (#4684). Out of scope: Monte Carlo.
 
 Late dates and float are read from where a milestone is *shown* (Scheduler
 Conventions, the float rows; #4079, #4173, #4183), and since #4275 the oracle
@@ -258,6 +258,10 @@ class RefProject:
     # only: the reference refuses a completed milestone with actuals, the one task
     # that reads it. The close-or-start property supplies it the way the API does.
     live_day_end_on: dict[str, date] = field(default_factory=dict)
+    # The previous run's link-instant hand-back (``Task.live_link_on``, #5089), engine
+    # input only, for the same reason: only a completed milestone with actuals reads
+    # it. The close-or-start property supplies it the way the API does (#4740).
+    live_link_on: dict[str, date] = field(default_factory=dict)
 
     def calendar_of(self, tid: str) -> RefCalendar:
         """The calendar ``tid`` works on: its registry entry, else the project's."""

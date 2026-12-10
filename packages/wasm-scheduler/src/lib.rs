@@ -1649,7 +1649,7 @@ mod tests {
 
     /// #5089 with open work: `A (2d, 50% done, started Thu 03-05) -FS-> M (closed
     /// Mon 03-09) -FS+2d-> B (1d)`. With no hand-back `M` links from the start of its
-    /// recorded day while `A` is open (#4740's residual): Mon 00:00 + 2 days is B on
+    /// recorded day while `A` is open (the no-hand-back fallback, #4740): Mon 00:00 + 2 days is B on
     /// Wed 03-11. With `live_link_on` Sat 03-07 it keeps its live link: Sat + 2 days
     /// is B on Mon 03-09. Hand-computed; mirrors
     /// `test_closed_ahead_of_open_work_*` in `test_closed_milestone_link_hand_back.py`.
@@ -1688,6 +1688,118 @@ mod tests {
         };
         assert_eq!(run(None), d(3, 11));
         assert_eq!(run(Some(d(3, 7))), d(3, 9));
+    }
+
+    /// #4740's four counterexamples: `A (open) -FS+lag_in-> M -FS+lag_out-> B (1d)`
+    /// on Mon-Fri, `M` closed on the day the live run shows it while `A` is open.
+    /// Live, `M` links from `link` (A's finish midnight plus `lag_in` calendar days:
+    /// Sun 08-09 behind a Friday finish, Sat 02-28 / Fri 02-27 below the Mon 03-02
+    /// project start, #4225) and `B` = `link` + `lag_out`. Closed with that midnight
+    /// handed back, `B` stays at its live day, recorded with both actuals or with an
+    /// `actual_finish` alone; without it `M` links from the start of its recorded day
+    /// and `B` lands at `closed_b`. Hand-computed; mirrors
+    /// `test_issue_4740_closed_with_open_work_keeps_the_live_link_with_a_hand_back`.
+    #[test]
+    fn test_issue_4740_rows_keep_their_live_successor_with_a_hand_back() {
+        let d = |y, m, dd| NaiveDate::from_ymd_opt(y, m, dd).unwrap();
+        let run = |start: NaiveDate,
+                   a_days: i32,
+                   lag_in: f64,
+                   lag_out: f64,
+                   closed_on: Option<(NaiveDate, bool)>,
+                   hand_back: Option<NaiveDate>| {
+            let mut m = make_task("M", 0);
+            if let Some((day, with_start)) = closed_on {
+                m.percent_complete = 100.0;
+                m.actual_start = with_start.then_some(day);
+                m.actual_finish = Some(day);
+            }
+            m.live_link_on = hand_back;
+            let project = Project {
+                id: "p".to_string(),
+                name: "p".to_string(),
+                start_date: start,
+                tasks: vec![make_task("A", a_days), m, make_task("B", 1)],
+                dependencies: vec![
+                    Dependency {
+                        lag: lag_in * 86400.0,
+                        ..dep("A", "M")
+                    },
+                    Dependency {
+                        lag: lag_out * 86400.0,
+                        ..dep("M", "B")
+                    },
+                ],
+                calendar: Calendar::default(),
+                status_date: None,
+                calendars: None,
+                velocity_samples: None,
+                sprint_length_days: None,
+            };
+            let r = schedule_impl(&project).unwrap();
+            let shown = r.tasks.iter().find(|t| t.id == "M").unwrap().early_start;
+            let b = r.tasks.iter().find(|t| t.id == "B").unwrap().early_start;
+            (shown, b)
+        };
+        // (start, A days, lag in, lag out, live link, shown, live B, closed B unhanded)
+        for (start, a_days, lag_in, lag_out, link, shown, live_b, closed_b) in [
+            (
+                d(2026, 8, 3),
+                5,
+                1.0,
+                1.0,
+                d(2026, 8, 9),
+                d(2026, 8, 10),
+                d(2026, 8, 10),
+                d(2026, 8, 11),
+            ),
+            (
+                d(2026, 8, 3),
+                5,
+                1.0,
+                2.0,
+                d(2026, 8, 9),
+                d(2026, 8, 10),
+                d(2026, 8, 11),
+                d(2026, 8, 12),
+            ),
+            (
+                d(2026, 3, 2),
+                3,
+                -5.0,
+                2.0,
+                d(2026, 2, 28),
+                d(2026, 3, 2),
+                d(2026, 3, 2),
+                d(2026, 3, 4),
+            ),
+            (
+                d(2026, 3, 2),
+                3,
+                -6.0,
+                4.0,
+                d(2026, 2, 27),
+                d(2026, 3, 2),
+                d(2026, 3, 3),
+                d(2026, 3, 6),
+            ),
+        ] {
+            assert_eq!(
+                run(start, a_days, lag_in, lag_out, None, None),
+                (shown, live_b)
+            );
+            for with_start in [true, false] {
+                let closed = Some((shown, with_start));
+                assert_eq!(
+                    run(start, a_days, lag_in, lag_out, closed, None),
+                    (shown, closed_b)
+                );
+                assert_eq!(
+                    run(start, a_days, lag_in, lag_out, closed, Some(link)),
+                    (shown, live_b)
+                );
+            }
+        }
     }
 
     /// #5089 on the project-start day: `P0 (0d) -FF{lag}-> M (0d) -SF+0-> B (1d)`,

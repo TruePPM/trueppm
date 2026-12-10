@@ -67,13 +67,13 @@ the engine's own floats against what the slip actually does — by its total flo
 finishes (on non-working days and before the project start), a data date, SNETs,
 and four-, five- and seven-day per-task calendars with exceptions. Not generated
 there: summary tasks, ``live_day_end_on``, Monte Carlo. The close-or-start-at-forecast
-property (#4690) hands ``live_day_end_on`` back on the milestone it closes, as the API
-does, and excludes one region by name the same way, owned by an open issue: when a
-predecessor that was the last open one of a milestone already closed with actuals
-closes, what follows that milestone, whose lags now count from a re-read link
-instant (#4740, ``_released_link_shadow``). Every other task is compared. A closed
-milestone's day edge reads no predecessor since #5017 (the sign-off pin, ADR-0136),
-so the #4574 frozen-edge region it once also excluded no longer moves.
+property (#4690) hands ``live_day_end_on`` back on the milestone it closes, and
+``live_link_on`` back on every closed milestone (#5089), as the API does, and
+compares every task: it closes a milestone ahead of open predecessors as well as
+after them (#4740). A closed milestone's day edge reads no predecessor since #5017
+(the sign-off pin, ADR-0136), and with the link hand-back neither does the midnight
+its lags count from, so the #4574 frozen-edge region and the #4740 released-link
+region it once excluded by name no longer move.
 
 A slip oracle sees only float that disagrees with what slipping does. A bug that
 moves early dates while keeping floats consistent is invisible to it: #4433 (a
@@ -277,6 +277,7 @@ def _engine_task(project: RefProject, tid: str, n: int) -> Task:
         actual_finish=progress.actual_finish,
         calendar_id=project.task_calendar.get(tid),
         live_day_end_on=project.live_day_end_on.get(tid),
+        live_link_on=project.live_link_on.get(tid),
         zero_remaining=progress.zero_remaining,
     )
 
@@ -334,6 +335,8 @@ def _task_document(project: RefProject, tid: str, n: int) -> dict[str, Any]:
         row["calendar_id"] = project.task_calendar[tid]
     if tid in project.live_day_end_on:
         row["live_day_end_on"] = project.live_day_end_on[tid].isoformat()
+    if tid in project.live_link_on:
+        row["live_link_on"] = project.live_link_on[tid].isoformat()
     return row
 
 
@@ -2800,18 +2803,11 @@ def test_rust_closing_a_milestone_on_the_data_date_moves_nothing(
 
 def _closed_heads(project: RefProject, tid: str) -> set[str]:
     """The milestones already closed with recorded actuals that ``tid`` precedes."""
-    heads = set()
-    for link in project.links:
-        recorded = project.progress.get(link.succ)
-        if (
-            link.pred == tid
-            and project.durations[link.succ] == 0
-            and recorded is not None
-            and recorded.complete
-            and (recorded.actual_start is not None or recorded.actual_finish is not None)
-        ):
-            heads.add(link.succ)
-    return heads
+    return {
+        link.succ
+        for link in project.links
+        if link.pred == tid and _is_closed_milestone(project, link.succ)
+    }
 
 
 def _downstream(project: RefProject, heads: set[str]) -> set[str]:
@@ -2826,54 +2822,63 @@ def _downstream(project: RefProject, heads: set[str]) -> set[str]:
     return seen
 
 
-def _released_link_shadow(project: RefProject, tid: str) -> set[str]:
-    """TODO(#4740): the open residual of #4690, excluded by name until it is fixed.
+def _is_closed_milestone(project: RefProject, tid: str) -> bool:
+    """Whether the engine reads ``live_link_on`` on ``tid``, as the API decides it.
 
-    Closing ``tid`` completes the last open predecessor of a milestone ``M``
-    already closed with recorded actuals. While a predecessor was open, ``M``
-    linked from the start of its recorded day; once all are complete it re-reads
-    its live link instant from them (``_closed_milestone_link``), which can be an
-    earlier midnight (Sunday 00:00 shown on Monday), so a calendar-day lag out of
-    ``M`` counts from a different day and ``M``'s successors move while ``M``
-    stays put. #4740 and the ADR-0136 amendment of 2026-10-31 both say #4574 does
-    not cover this, and ``live_day_end_on`` cannot help: ``M``'s live edge was the
-    start of its day. The shadow is what follows such an ``M``, not ``M`` itself.
-    Delete this when #4740 closes.
+    The API's ``_is_closed_milestone`` (``apps/scheduling/services.py``): a milestone
+    that is complete and has a recorded day.
     """
-    released = {
-        head
-        for head in _closed_heads(project, tid)
-        if all(
-            _complete(project, link.pred)
-            for link in project.links
-            if link.succ == head and link.pred != tid
-        )
+    recorded = project.progress.get(tid)
+    return (
+        project.durations[tid] == 0
+        and recorded is not None
+        and recorded.complete
+        and (recorded.actual_start is not None or recorded.actual_finish is not None)
+    )
+
+
+def _link_hand_back(project: RefProject, after: RefProject) -> dict[str, date]:
+    """The ``live_link_on`` the API hands ``after`` from a run of ``project`` (#5089).
+
+    The API persists each milestone's ``milestone_link_on`` and hands it back on the
+    next recalculation to every milestone closed by then. It runs the Python engine,
+    so the value is read from that engine whichever engine is under test.
+    """
+    links = {t.id: t.milestone_link_on for t in schedule(to_engine_project(project)).tasks}
+    return {
+        tid: link
+        for tid, link in links.items()
+        if link is not None and _is_closed_milestone(after, tid)
     }
-    return _downstream(project, released) - released
 
 
 def forecast_record_violations(
     project: RefProject,
     run: Callable[[RefProject], EngineRun],
-    exclude_4740: bool = True,
+    hand_back_links: bool = True,
+    settled_predecessors_only: bool = False,
 ) -> list[str]:
     """Closing or starting a live milestone on the day it is shown moves nothing (#4690).
 
     For each live milestone with no recorded start: record ``actual_start`` on its shown
-    day, and — when every predecessor is complete — close it there (``actual_start`` =
-    ``actual_finish``), handing back ``live_day_end_on`` when the live run showed it at
-    the end of that day, as the API does: the sign-off pin, hand-back included, is all a
-    closed milestone's edge reads (#5017). Each records what the forecast already said,
-    so every task's early dates, the milestone's own edge of its day, and the project
-    finish must stay put. A model-free metamorphic relation, like the slip oracle, so it
-    covers the shapes the reference refuses — a completed milestone with recorded
-    actuals among them.
+    day, and close it there (``actual_start`` = ``actual_finish``), whether or not its
+    predecessors are complete (#4740). The next run gets what the API hands back:
+    ``live_day_end_on`` on the closed milestone when the live run showed it at the end
+    of that day (the sign-off pin's edge, #5017), and ``live_link_on`` on every closed
+    milestone, the ``milestone_link_on`` the live run returned for it (#5089). Each
+    records what the forecast already said, so every task's early dates, the
+    milestone's own edge of its day, and the project finish must stay put. A
+    model-free metamorphic relation, like the slip oracle, so it covers the shapes the
+    reference refuses — a completed milestone with recorded actuals among them.
 
-    Closing one sets aside one named region, owned by an open issue: what follows
-    a closed milestone whose last open predecessor this was
-    (:func:`_released_link_shadow`, #4740). When it applies the project finish is
-    not compared, since one of its tasks may decide it; every task outside it
-    still is.
+    ``hand_back_links=False`` withholds ``live_link_on``, the caller that persists
+    nothing: a closed milestone then links from the start of its recorded day while a
+    predecessor is open, so the property fails on #4740's shapes. It is the negative
+    control that proves the property sees them.
+
+    ``settled_predecessors_only`` skips closing a milestone that has an open direct
+    predecessor, leaving the shapes a caller handing nothing back is promised (#4690):
+    closing a milestone whose predecessors are all complete, and starting one.
     """
     base = run(project)
     want = {tid: _record_position(t) for tid, t in base.tasks.items()}
@@ -2886,30 +2891,34 @@ def forecast_record_violations(
             continue
         shown = base.tasks[tid].early_start
         pct = 0.0 if recorded is None else recorded.percent_complete
-        variants = {"started": RefProgress(percent_complete=pct, actual_start=shown)}
-        if all(_complete(project, link.pred) for link in project.links if link.succ == tid):
-            variants["closed"] = RefProgress(100.0, actual_start=shown, actual_finish=shown)
+        variants = {
+            "started": RefProgress(percent_complete=pct, actual_start=shown),
+            "closed": RefProgress(100.0, actual_start=shown, actual_finish=shown),
+        }
         hand_back = (
             {**project.live_day_end_on, tid: shown}
             if base.tasks[tid].milestone_at_day_end
             else project.live_day_end_on
         )
+        open_pred = any(
+            not (project.progress.get(link.pred) or RefProgress()).complete
+            for link in project.links
+            if link.succ == tid
+        )
         for name, progress in variants.items():
-            after = run(
-                replace(
-                    project,
-                    progress={**project.progress, tid: progress},
-                    live_day_end_on=hand_back if name == "closed" else project.live_day_end_on,
-                )
+            if settled_predecessors_only and name == "closed" and open_pred:
+                continue
+            after = replace(
+                project,
+                progress={**project.progress, tid: progress},
+                live_day_end_on=hand_back if name == "closed" else project.live_day_end_on,
             )
-            got = {t_id: _record_position(t) for t_id, t in after.tasks.items()}
-            changed = {k for k in want if got[k] != want[k]}
-            ignored: set[str] = set()
-            if name == "closed" and exclude_4740:
-                ignored = _released_link_shadow(project, tid)
-            moved = sorted(changed - ignored)
-            finish_moved = not ignored and after.project_finish != base.project_finish
-            if moved or finish_moved:
+            if hand_back_links:
+                after = replace(after, live_link_on=_link_hand_back(project, after))
+            after_run = run(after)
+            got = {t_id: _record_position(t) for t_id, t in after_run.tasks.items()}
+            moved = sorted(k for k in want if got[k] != want[k])
+            if moved or after_run.project_finish != base.project_finish:
                 problems.append(f"{tid} {name} on {shown}: moved {moved}")
     return problems
 
@@ -2985,7 +2994,7 @@ def test_the_4574_frozen_edge_shapes_no_longer_move() -> None:
         (CLOSING_ONE_OF_TWO_PREDECESSORS_OF_A_CLOSED_MILESTONE, "T0", "T5"),
     ):
         assert _closed_heads(project, closing) == {head}
-        assert forecast_record_violations(project, python_run, exclude_4740=False) == []
+        assert forecast_record_violations(project, python_run) == []
         assert python_run(project).tasks[head].milestone_at_day_end is False
     # Another successor of T2 is compared as well.
     beside = replace(
@@ -3036,9 +3045,9 @@ def test_closing_beside_a_frozen_edge_moves_nothing_with_its_history() -> None:
 
 #: #4740's shape, reached through the close-or-start property: ``A(5d)`` done
 #: Mon 08-03..Fri 08-07, ``A -FS-> K -FS+1d-> M -FS+2d-> B(1d)``, ``M`` closed on
-#: Mon 08-10 while ``K`` is open. ``M`` links from Monday 00:00; closing ``K`` on its
-#: forecast Friday lets ``M`` re-read Sunday 00:00, and ``B`` moves a day earlier
-#: while ``M`` stays put.
+#: Mon 08-10 while ``K`` is open. With no hand-back ``M`` links from Monday 00:00;
+#: closing ``K`` on its forecast Friday let ``M`` re-read Sunday 00:00, and ``B``
+#: moved a day earlier, Tue 08-11 to Mon 08-10, while ``M`` stayed put.
 CLOSING_RELEASES_A_CLOSED_LINK_INSTANT = RefProject(
     start=date(2026, 8, 3),
     durations={"A": 5, "K": 0, "M": 0, "B": 1},
@@ -3053,44 +3062,62 @@ CLOSING_RELEASES_A_CLOSED_LINK_INSTANT = RefProject(
     },
 )
 
-
-def test_the_4740_exclusion_is_what_hides_the_released_link_shape() -> None:
-    """The #4740 shadow covers what follows ``M``, not ``M``, and is what hides it."""
-    project = CLOSING_RELEASES_A_CLOSED_LINK_INSTANT
-    assert _released_link_shadow(project, "K") == {"B"}
-    assert forecast_record_violations(project, python_run) == []
-    # Not #4574's shape: M itself stays put, so that exclusion does not apply.
-    assert forecast_record_violations(project, python_run, exclude_4740=False) == [
-        "K closed on 2026-08-07: moved ['B']"
-    ]
-    # With another predecessor of M still open, closing K releases nothing.
-    held = replace(
-        project,
-        durations={**project.durations, "L": 0},
-        links=(*project.links, RefLink("L", "M", "FS", 0)),
-    )
-    assert _released_link_shadow(held, "K") == set()
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="TODO(#4740): a milestone closed ahead of an open predecessor links from its "
-    "recorded day until that predecessor closes; when this XPASSes, delete "
-    "_released_link_shadow",
+#: #4740's own first row: ``A(5d) -FS+1d-> M -FS+1d-> B(1d)``, ``A`` open with no
+#: actuals. Live, ``A`` ends Fri 08-07, ``M`` is Sun 08-09 00:00 shown Mon 08-10, and
+#: ``B`` = Sun + 1 = Mon 08-10. Closing ``M`` on Mon 08-10 with no hand-back links it
+#: from Mon 00:00, so ``B`` moved to Tue 08-11.
+CLOSED_AHEAD_OF_OPEN_WORK = RefProject(
+    start=date(2026, 8, 3),
+    durations={"A": 5, "M": 0, "B": 1},
+    links=(RefLink("A", "M", "FS", 1), RefLink("M", "B", "FS", 1)),
 )
-def test_closing_the_open_predecessor_of_a_milestone_closed_ahead_of_it() -> None:
-    problems = forecast_record_violations(
-        CLOSING_RELEASES_A_CLOSED_LINK_INSTANT, python_run, exclude_4740=False
+
+
+def test_closing_ahead_of_open_work_moves_nothing_with_the_link_hand_back() -> None:
+    """#4740: both shapes move nothing once the API's ``live_link_on`` is handed back.
+
+    Withholding it is the negative control: the property then reports exactly the
+    moves #4740 describes, so it is the hand-back, not a blind spot, that clears them.
+    """
+    for project in (CLOSING_RELEASES_A_CLOSED_LINK_INSTANT, CLOSED_AHEAD_OF_OPEN_WORK):
+        assert forecast_record_violations(project, python_run) == []
+    assert forecast_record_violations(
+        CLOSING_RELEASES_A_CLOSED_LINK_INSTANT, python_run, hand_back_links=False
+    ) == ["K closed on 2026-08-07: moved ['B']"]
+    assert forecast_record_violations(
+        CLOSED_AHEAD_OF_OPEN_WORK, python_run, hand_back_links=False
+    ) == ["M closed on 2026-08-10: moved ['B']"]
+    # The hand-back the property supplies is the live link, Sun 08-09, on M alone.
+    after = replace(
+        CLOSED_AHEAD_OF_OPEN_WORK,
+        progress={"M": RefProgress(100.0, date(2026, 8, 10), date(2026, 8, 10))},
     )
-    assert not problems, "\n".join(problems)
+    assert _link_hand_back(CLOSED_AHEAD_OF_OPEN_WORK, after) == {"M": date(2026, 8, 9)}
 
 
 @pytest.mark.fuzz
 @given(progress_projects())
 @example(CLOSING_RELEASES_A_FROZEN_EDGE)
 @example(CLOSING_ONE_OF_TWO_PREDECESSORS_OF_A_CLOSED_MILESTONE)
+@example(CLOSING_RELEASES_A_CLOSED_LINK_INSTANT)
+@example(CLOSED_AHEAD_OF_OPEN_WORK)
 def test_python_close_or_start_at_forecast_moves_nothing(project: RefProject) -> None:
     problems = forecast_record_violations(project, python_run)
+    assert not problems, "\n".join([repr(project), *problems])
+
+
+@pytest.mark.fuzz
+@given(progress_projects())
+@example(MILESTONE_AT_A_SUNDAY_INSTANT)
+@example(CLOSING_RELEASES_A_FROZEN_EDGE)
+@example(CLOSED_AHEAD_OF_OPEN_WORK)
+def test_python_close_with_no_hand_back_moves_nothing_once_predecessors_are_complete(
+    project: RefProject,
+) -> None:
+    """#4690 for a library caller that hands nothing back: all-complete closures and starts."""
+    problems = forecast_record_violations(
+        project, python_run, hand_back_links=False, settled_predecessors_only=True
+    )
     assert not problems, "\n".join([repr(project), *problems])
 
 
@@ -3098,12 +3125,17 @@ def test_rust_recording_a_milestone_on_its_forecast_moves_nothing(
     rust_engine: RustRunner,
 ) -> None:
     assert forecast_record_violations(MILESTONE_AT_A_SUNDAY_INSTANT, rust_engine.run) == []
+    # #4740 on the Rust engine, with the hand-back the API takes from the Python run.
+    for project in (CLOSING_RELEASES_A_CLOSED_LINK_INSTANT, CLOSED_AHEAD_OF_OPEN_WORK):
+        assert forecast_record_violations(project, rust_engine.run) == []
 
 
 @pytest.mark.fuzz
 @given(project=progress_projects())
 @example(project=CLOSING_RELEASES_A_FROZEN_EDGE)
 @example(project=CLOSING_ONE_OF_TWO_PREDECESSORS_OF_A_CLOSED_MILESTONE)
+@example(project=CLOSING_RELEASES_A_CLOSED_LINK_INSTANT)
+@example(project=CLOSED_AHEAD_OF_OPEN_WORK)
 def test_rust_close_or_start_at_forecast_moves_nothing(
     rust_engine: RustRunner, project: RefProject
 ) -> None:

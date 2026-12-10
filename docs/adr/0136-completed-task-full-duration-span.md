@@ -73,6 +73,15 @@ Accepted — refines ADR-0132 (Data-Date-Aware Forecasting) and amends ADR-0023
 > they use the reading without a hand-back and can place a lagged successor of a
 > signed-off milestone up to two working days from the server's date until the
 > server reconciles — the preview/offline stand-in ADR-0599 permits.*
+>
+> *Note, 2026-12-09 (#4740): the same hand-back closes the open-predecessor case.* A
+> milestone closed ahead of an open predecessor reads the hand-back too, since the
+> engine reads it before looking at any predecessor, so closing it on the day it is
+> shown keeps its live link and moves nothing; the residual this ADR names below as
+> #4740 now holds only for a caller that hands nothing back. No rule changed: this
+> records the maintainer's 2026-11-29 decision that #4740 is closed by the hand-back,
+> and the close-or-start oracle property now closes milestones ahead of open work
+> with the hand-back the API supplies.
 > See the dated bullet under Decision → Rules.
 
 > **The conformance-fixture constraint below is superseded by shipped practice** (verified
