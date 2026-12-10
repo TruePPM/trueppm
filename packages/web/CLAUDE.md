@@ -379,3 +379,4 @@ the surfaces they govern; they are simply not part of the set indexed above.
 - Seeded-hidden and user-hidden are distinct states with the same control and position: label them `◌ Suggested for {lens}` and `⊖ Hidden by you`, with the glyph `aria-hidden` and the words carrying the meaning, and no new color.
 - A row-3 control that removes itself when used (Apply suggestions…, Show all) must leave focus on a stable target. The diff confirm seats focus on its own action.
 
+484. **Text on `bg-brand-primary-light` is `text-brand-primary`, never `text-brand-primary-dark` (4.1:1 in dark).** → [rule](../../docs/design/invariants/484-text-on-bg-brand-primary-light-is-text-brand-primary.md)

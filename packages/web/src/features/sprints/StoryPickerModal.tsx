@@ -396,7 +396,7 @@ function StoryPickerPickFooter({
             className={`tppm-mono text-xs px-2 py-0.5 rounded-full border shrink-0 ${
               pointsChip.variant === 'critical'
                 ? 'bg-semantic-critical-bg border-semantic-critical/40 text-semantic-critical'
-                : 'bg-brand-primary-light border-brand-primary/30 text-brand-primary-dark'
+                : 'bg-brand-primary-light border-brand-primary/30 text-brand-primary'
             }`}
             aria-label={`If committed: ${pointsChip.total} of ${pointsChip.capacity} ${iterationLower} points, ${pointsChip.pct} percent of capacity`}
           >

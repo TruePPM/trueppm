@@ -13,7 +13,7 @@ const STATUS_STYLES: Record<BacklogItemStatus, { label: string; className: strin
   },
   PULLED: {
     label: 'Pulled',
-    className: 'border border-brand-primary bg-brand-primary-light text-brand-primary-dark',
+    className: 'border border-brand-primary bg-brand-primary-light text-brand-primary',
   },
   ARCHIVED: {
     label: 'Archived',

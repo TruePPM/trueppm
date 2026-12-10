@@ -593,10 +593,8 @@ test.describe('accessibility @a11y — routes', () => {
 
   // #4669: axe `color-contrast` is theme-sensitive, and every route scan above is
   // light-only. These re-scan the surfaces that carry filled semantic/brand
-  // controls with the dark palette applied. The dark Settings scans that #4669
-  // asks for are partly open: Workspace Settings is scanned in dark below; the project
-  // Settings page is not, because `text-brand-primary` on `bg-brand-primary-light`
-  // chips measures 3.49:1 there, pending a token decision.
+  // controls with the dark palette applied. The Settings pages are scanned in
+  // dark by their own light/dark loops (Workspace and project General).
   for (const [name, path, ready] of [
     ['Schedule', 'schedule', { role: 'treegrid', name: 'Item list' }],
     ['Board', 'board', { role: 'button', name: /^Technical Design, \d/ }],
@@ -670,15 +668,23 @@ test.describe('accessibility @a11y — routes', () => {
     });
   });
 
-  test('project Settings (General) has no critical/serious WCAG violations', async ({
-    page,
-  }, testInfo) => {
-    await page.goto(`/projects/${PROJECT_ID}/settings/general`);
-    await expect(page.getByRole('heading', { name: 'General' })).toBeVisible({ timeout: 10_000 });
+  // #5224: dark too — `text-brand-primary` on `bg-brand-primary-light` chips.
+  for (const theme of ['light', 'dark'] as const) {
+    test(`project Settings (General)${theme === 'dark' ? ' in dark mode' : ''} has no critical/serious WCAG violations`, async ({
+      page,
+    }, testInfo) => {
+      if (theme === 'dark') {
+        await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+        await page.emulateMedia({ colorScheme: 'dark' });
+      }
+      await page.goto(`/projects/${PROJECT_ID}/settings/general`);
+      await expect(page.getByRole('heading', { name: 'General' })).toBeVisible({ timeout: 10_000 });
+      if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
 
-    // Chip/label contrast fixed (#2265); the settings surface is fully clean.
-    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
-  });
+      // Chip/label contrast fixed (#2265); the settings surface is fully clean.
+      await expectNoA11yViolations(page, testInfo, { gateModerate: true });
+    });
+  }
 
   test('task drawer (open) has no critical/serious WCAG violations', async ({ page }, testInfo) => {
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
