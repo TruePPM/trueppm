@@ -821,13 +821,9 @@ async def _get_workspace_capabilities(client: TruePPMClient) -> dict[str, Any]:
 
 
 async def _list_dependencies(client: TruePPMClient, project_id: str) -> dict[str, Any]:
-    """Outgoing dependency edges: those whose predecessor is in this project.
-
-    Incoming cross-project edges (successor here, predecessor elsewhere) are not
-    returned yet (#5051).
-    """
+    """Dependency edges with either end in this project (outgoing and incoming)."""
     rows, total, truncated = await client.get_paginated(
-        "dependencies/", params={"project": project_id}
+        "dependencies/", params={"involves_project": project_id}
     )
     return _list_result(rows, total, truncated)
 
@@ -1424,11 +1420,13 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
     @server.tool()
     async def list_dependencies(project_id: str) -> dict[str, Any]:
-        """The outgoing dependency edges of a project (predecessor, successor, type, lag).
+        """The dependency edges touching a project (predecessor, successor, type, lag).
 
-        Outgoing edges: those whose predecessor is in this project. Incoming
-        cross-project edges (successor here, predecessor in another project) are not
-        returned yet (#5051). Lag is in CALENDAR days. Each row names both ends as
+        Outgoing and incoming: every edge whose predecessor OR successor is in this
+        project, so incoming cross-project edges that constrain its tasks are included.
+        An edge is returned only when both end projects are visible to the token. A row
+        with ``pending_acceptance: true`` is a proposal that does not drive dates yet.
+        Lag is in CALENDAR days. Each row names both ends as
         ``predecessor_qualified_id`` / ``successor_qualified_id`` (``PLAT-T-10``): cite
         a task by that, not by its UUID. Returns an ``{items, total_count}``
         envelope (``truncated: true`` when more rows exist than returned). Read-only.

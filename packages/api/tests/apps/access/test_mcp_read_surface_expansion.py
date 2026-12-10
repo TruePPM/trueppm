@@ -305,21 +305,55 @@ def test_cross_project_dependency_honors_an_opt_out_on_either_end(
     assert _human(owner).get(f"/api/v1/dependencies/{dep.pk}/").status_code == 200
 
 
-def test_dependencies_project_filter_returns_outgoing_edges_only(
+def test_dependencies_project_filters_outgoing_and_either_end(
     calendar: Calendar, project: Project, owner: Any
 ) -> None:
-    """Pins CURRENT behavior: ``?project=`` matches the predecessor's project only, so an
-    incoming cross-project edge (successor here, predecessor elsewhere) is not returned.
-    The tool docs say "outgoing"; widening the filter is #5051 — flip this assertion then."""
+    """#5051: ``?project=`` stays predecessor-only; ``?involves_project=`` also returns the
+    incoming cross-project edge, still withheld when either end opted out."""
     other = _project("IncomingPredecessor", calendar, owner)
-    pred = Task.objects.create(project=other, name="Pred", duration=1)
-    succ = Task.objects.create(project=project, name="Succ", duration=1)
-    dep = Dependency.objects.create(predecessor=pred, successor=succ, dep_type="FS")
-    rows = _rows(_agent(owner).get(f"/api/v1/dependencies/?project={project.pk}"))
-    assert str(dep.pk) not in {str(r["id"]) for r in rows}
-    # It is returned from the predecessor's side.
-    rows = _rows(_agent(owner).get(f"/api/v1/dependencies/?project={other.pk}"))
-    assert str(dep.pk) in {str(r["id"]) for r in rows}
+    third = _project("Unrelated", calendar, owner)
+    incoming = Dependency.objects.create(
+        predecessor=Task.objects.create(project=other, name="Pred", duration=1),
+        successor=Task.objects.create(project=project, name="Succ", duration=1),
+        dep_type="FS",
+    )
+    outgoing = Dependency.objects.create(
+        predecessor=Task.objects.create(project=project, name="Out", duration=1),
+        successor=Task.objects.create(project=other, name="OutSucc", duration=1),
+        dep_type="FS",
+    )
+    unrelated = Dependency.objects.create(
+        predecessor=Task.objects.create(project=third, name="A", duration=1),
+        successor=Task.objects.create(project=third, name="B", duration=1),
+        dep_type="FS",
+    )
+    agent = _agent(owner)
+
+    def ids(query: str) -> set[str]:
+        return {str(r["id"]) for r in _rows(agent.get(f"/api/v1/dependencies/?{query}"))}
+
+    assert str(incoming.pk) not in ids(f"project={project.pk}")
+    either = ids(f"involves_project={project.pk}")
+    assert {str(incoming.pk), str(outgoing.pk)} <= either
+    assert str(unrelated.pk) not in either
+    assert agent.get("/api/v1/dependencies/?involves_project=nope").status_code == 400
+
+    _opt_out(other)
+    hidden = ids(f"involves_project={project.pk}")
+    assert not hidden & {str(incoming.pk), str(outgoing.pk)}
+
+
+def test_involves_project_does_not_widen_a_non_members_view(
+    calendar: Calendar, project: Project, owner: Any
+) -> None:
+    outsider = User.objects.create_user(username="dep_outsider", password="pw")
+    Dependency.objects.create(
+        predecessor=Task.objects.create(project=project, name="P", duration=1),
+        successor=Task.objects.create(project=project, name="S", duration=1),
+        dep_type="FS",
+    )
+    resp = _human(outsider).get(f"/api/v1/dependencies/?involves_project={project.pk}")
+    assert resp.status_code == 403 or not _rows(resp)
 
 
 @pytest.mark.parametrize("scope_kind", ["project", "program"])

@@ -1753,7 +1753,7 @@ async def test_list_dependencies_filters_by_project(settings: Settings) -> None:
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request.url.params.get("project", ""))
+        seen.append(request.url.params.get("involves_project", ""))
         return httpx.Response(200, json=_page([row]))
 
     # #3888: both ends ride the row as citable references, not only as UUIDs.
@@ -1766,8 +1766,7 @@ async def test_list_dependencies_filters_by_project(settings: Settings) -> None:
     routes: Routes = {"dependencies/": handler}
     async with _client(settings, routes) as client:
         result = await _list_dependencies(client, "p-1")
-    # The API's ``project`` filter matches the PREDECESSOR's project only, so the tool
-    # returns outgoing edges; incoming cross-project edges are #5051.
+    # #5051: either-end filter, so incoming cross-project edges are returned too.
     assert seen == ["p-1"]
     assert result == {"items": [row], "total_count": 1}
 

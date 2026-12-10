@@ -9968,7 +9968,20 @@ DEADLOCK_CONFLICT_RESPONSE = OpenApiResponse(
                 type=OpenApiTypes.UUID,
                 location=OpenApiParameter.QUERY,
                 required=False,
-                description="Filter to dependencies whose predecessor is in this project.",
+                description=(
+                    "Filter to dependencies whose predecessor is in this project (outgoing "
+                    "edges only). Use `involves_project` to include incoming edges."
+                ),
+            ),
+            OpenApiParameter(
+                name="involves_project",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Filter to dependencies with either end in this project: outgoing, "
+                    "internal and incoming cross-project edges."
+                ),
             ),
             OpenApiParameter(
                 name="dep_type",
@@ -10112,6 +10125,14 @@ class DependencyViewSet(
         project_id = self.request.query_params.get("project")
         if project_id:
             qs = qs.filter(predecessor__project_id=project_id)
+        # ?involves_project=<uuid> — either end (#5051): an incoming cross-project
+        # edge constrains this project's tasks. Layered on the member-scope filter
+        # above (and the MCP opt-out lookups), so it only narrows.
+        from trueppm_api.apps.projects.template_views import _uuid_query_param
+
+        involved = _uuid_query_param(self.request, "involves_project")
+        if involved:
+            qs = qs.filter(Q(predecessor__project_id=involved) | Q(successor__project_id=involved))
         dep_type = self.request.query_params.get("dep_type")
         if dep_type:
             _require_known_value("dep_type", dep_type, [v for v, _ in DEPENDENCY_TYPE_CHOICES])
