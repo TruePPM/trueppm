@@ -305,10 +305,8 @@ gate described in [RBAC and permission architecture](/architecture/rbac/#websock
 before admitting the connection — minting a ticket proves who you are, not
 that you may join this particular project's channel.
 
-A raw `?token=<jwt>` query parameter is still accepted as a deliberately
-temporary, off-by-default fallback (behind an operator flag), logged as a
-deprecation warning whenever it's used, so operators can find any client
-still depending on it before it is removed.
+0.5 will make the ticket the only handshake credential: the off-by-default
+`?token=<jwt>` fallback that releases before it carry will be removed.
 
 ## Outbound requests are never trusted by default
 

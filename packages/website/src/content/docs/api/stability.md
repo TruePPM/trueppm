@@ -462,18 +462,28 @@ for removal at 1.0. Recipes and a verification sample are in
 These were deprecated in code comments or field descriptions only (#4090). They are
 registered here so the list is complete, each with the issue that schedules its removal.
 `subtask_name` is also marked `deprecated: true` in the OpenAPI schema.
-None has a `Deprecation` header yet. Two more entries from the same registration, the sync
-`has_more` flag and the retrospective `task_id` alias, are removed under the headings
-below.
+None has a `Deprecation` header yet. Three more entries from the same registration, the sync
+`has_more` flag, the retrospective `task_id` alias and the WebSocket `?token=` parameter, are
+removed under the headings below.
 
 | Element | Replacement | Removal |
 |---------|-------------|---------|
 | `subtask_name` on sprint scope-change rows (ADR-0101) | `item_name`, which carries the same value | no date set; announced as "one release"; tracked in #4992 |
-| `?token=<access_token>` on the WebSocket handshake | the `?ticket=` flow in [WebSocket API](/api/websockets/#authentication) | off by default; removed in the next release; tracked in #4989 |
 
 Also deprecated, outside that table: `detail` and `cycle` on the `cyclic_dependency` 400
 (#3800) are replaced by `code` and `offending`. No removal date is set; it was announced
 as "one minor".
+
+### WebSocket `?token=` fallback removed (#4989)
+
+The WebSocket handshake will accept only `?ticket=` from 0.5. The `?token=<access_token>`
+fallback and `TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED` will both be removed. This is a
+**Breaking** removal, taken pre-GA at the end of the announced window.
+
+| | |
+|---|---|
+| Announced | 0.4 (off by default and documented as deprecated) |
+| Migration | mint a ticket with `POST /api/v1/ws/ticket/` and connect with `?ticket=`; see [WebSocket API](/api/websockets/#authentication) |
 
 ### Sync delta `has_more` removed (#4990)
 

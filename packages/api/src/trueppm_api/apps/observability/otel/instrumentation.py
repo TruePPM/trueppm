@@ -260,7 +260,8 @@ def _redact_ws_credential_span(span: Any, scope: dict[str, Any]) -> None:
     ``OpenTelemetryMiddleware`` records the raw request query string into the
     span's URL/target attributes (``collect_request_attributes`` in
     ``opentelemetry.instrumentation.asgi``). For a WS upgrade that query string
-    *is* the credential — ``?ticket=`` and the legacy ``?token=<jwt>`` — so
+    *is* the credential — ``?ticket=``, or a ``?token=<jwt>`` an old client still
+    sends even though the server no longer reads it — so
     exporting those attributes ships a live, replayable credential to anyone with
     read access to the trace store, re-opening the credential-in-URL leak (#818)
     that the ADR-0141 ticket scheme closed.

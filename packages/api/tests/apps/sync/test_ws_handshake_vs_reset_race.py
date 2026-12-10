@@ -171,25 +171,10 @@ async def test_handshake_with_no_reset_is_accepted(user: Any, project: Project) 
 
 
 async def test_recheck_refuses_a_deactivated_account(user: Any) -> None:
-    result = ws_auth.WsAuthResult(user=user, via="ticket", issued_at=time.time())
+    result = ws_auth.WsAuthResult(user=user, issued_at=time.time())
     await database_sync_to_async(User.objects.filter(pk=user.pk).update)(is_active=False)
 
     assert await ws_auth.recheck_after_join(result) is False
-
-
-async def test_recheck_compares_a_legacy_jwt_on_the_whole_second(user: Any) -> None:
-    """The ``?token=`` path's ``iat`` has second precision, as the authenticator treats it."""
-    now = time.time()
-    stamped = await database_sync_to_async(mark_credentials_revoked)(user)
-    inside = ws_auth.WsAuthResult(
-        user=user, via="token", issued_at=float(int(stamped.timestamp())), whole_seconds=True
-    )
-    after = ws_auth.WsAuthResult(
-        user=user, via="token", issued_at=float(int(now) + 5), whole_seconds=True
-    )
-
-    assert await ws_auth.recheck_after_join(inside) is False
-    assert await ws_auth.recheck_after_join(after) is True
 
 
 def _revoke_after_first_role_read(revoke: Any) -> Any:

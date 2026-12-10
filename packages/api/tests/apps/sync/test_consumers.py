@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from collections.abc import Iterator
 from contextlib import ExitStack
 from datetime import date
@@ -18,7 +19,7 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Project
 from trueppm_api.apps.sync.broadcast import group_name_for_project
 from trueppm_api.apps.sync.sequence import BOARD_EVENT_SEQ_UPGRADE_OFFSET
-from trueppm_api.apps.sync.ws_auth import WsAuthResult
+from trueppm_api.apps.sync.ws_auth import TicketClaim, WsAuthResult
 
 User = get_user_model()
 
@@ -28,9 +29,9 @@ User = get_user_model()
 # ---------------------------------------------------------------------------
 
 
-def _make_scope(project_pk: str, token: str = "") -> dict:
+def _make_scope(project_pk: str, ticket: str = "") -> dict:
     """Build a minimal ASGI scope dict for a WebSocket connection."""
-    query_string = f"token={token}".encode() if token else b""
+    query_string = f"ticket={ticket}".encode() if ticket else b""
     return {
         "type": "websocket",
         "path": f"/ws/v1/projects/{project_pk}/",
@@ -72,11 +73,11 @@ def project(calendar: Calendar) -> Project:
 
 @pytest.mark.django_db
 @pytest.mark.asyncio
-async def test_connect_no_token_rejected(project: Project) -> None:
-    """Connection without ?token= is rejected with close code 4001."""
+async def test_connect_no_ticket_rejected(project: Project) -> None:
+    """Connection without ?ticket= is rejected with close code 4001."""
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="")
+    scope = _make_scope(str(project.pk), ticket="")
     consumer = ProjectConsumer()
     consumer.scope = scope
     consumer.channel_layer = AsyncMock()
@@ -92,66 +93,43 @@ async def test_connect_no_token_rejected(project: Project) -> None:
 
 @pytest.mark.django_db
 @pytest.mark.asyncio
-async def test_connect_invalid_token_rejected(project: Project, settings: Any) -> None:
-    """Connection with an invalid JWT is rejected with close code 4001.
-
-    Exercises the legacy ?token= path itself, so the opt-in flag is enabled here
-    (#1723) — with it off the token is ignored entirely, which also 4001s but for a
-    different reason. This asserts the JWT validation branch still rejects garbage.
-    """
-    settings.TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED = True
+async def test_connect_spent_ticket_rejected(project: Project) -> None:
+    """A spent or never-issued ticket is rejected with close code 4001."""
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="not.a.valid.jwt")
     consumer = ProjectConsumer()
-    consumer.scope = scope
+    consumer.scope = _make_scope(str(project.pk), ticket="spent")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
-
-    close_mock = AsyncMock()
-    consumer.close = close_mock
+    consumer.close = AsyncMock()
     consumer.accept = AsyncMock()
 
-    await consumer.websocket_connect({"type": "websocket.connect"})
-    close_mock.assert_called_once_with(code=4001)
+    with patch("trueppm_api.apps.sync.ws_auth.consume_ticket", new=AsyncMock(return_value=None)):
+        await consumer.websocket_connect({"type": "websocket.connect"})
+    consumer.close.assert_called_once_with(code=4001)
 
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.asyncio
-async def test_connect_inactive_user_rejected(project: Project, settings: Any) -> None:
-    """A deactivated user with an otherwise-valid JWT cannot connect (#888).
-
-    _authenticate resolves the user with is_active=True; a JWT issued before the
-    account was disabled must no longer resolve, so the socket is rejected (4001)
-    instead of streaming board events to a deactivated account.
-
-    The is_active filter lives on the legacy ?token= path, so the opt-in flag is
-    enabled here (#1723) to exercise it directly.
-    """
-    settings.TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED = True
-    from rest_framework_simplejwt.tokens import AccessToken
+async def test_connect_inactive_user_rejected(project: Project) -> None:
+    """A user deactivated inside the ticket's lifetime cannot connect (#888)."""
+    from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     inactive = await database_sync_to_async(User.objects.create_user)(
         username="ws_inactive", password="pw", is_active=False
     )
-    # A genuine, unexpired access token for the now-inactive user.
-    token = await database_sync_to_async(lambda u: str(AccessToken.for_user(u)))(inactive)
+    claim = TicketClaim(user_id=str(inactive.pk), issued_at=time.time())
 
-    from trueppm_api.apps.sync.consumers import ProjectConsumer
-
-    scope = _make_scope(str(project.pk), token=token)
     consumer = ProjectConsumer()
-    consumer.scope = scope
+    consumer.scope = _make_scope(str(project.pk), ticket="tk")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
-    close_mock = AsyncMock()
-    consumer.close = close_mock
+    consumer.close = AsyncMock()
     consumer.accept = AsyncMock()
 
-    await consumer.websocket_connect({"type": "websocket.connect"})
-
-    # _authenticate returned None (inactive filtered out) → 4001.
-    close_mock.assert_called_once_with(code=4001)
+    with patch("trueppm_api.apps.sync.ws_auth.consume_ticket", new=AsyncMock(return_value=claim)):
+        await consumer.websocket_connect({"type": "websocket.connect"})
+    consumer.close.assert_called_once_with(code=4001)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -164,7 +142,7 @@ async def test_connect_viewer_rejected(user: object, project: Project) -> None:
 
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="valid.token")
+    scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer = ProjectConsumer()
     consumer.scope = scope
     consumer.channel_layer = AsyncMock()
@@ -178,7 +156,7 @@ async def test_connect_viewer_rejected(user: object, project: Project) -> None:
     with (
         patch(
             "trueppm_api.apps.sync.consumers.authenticate_scope",
-            new=AsyncMock(return_value=WsAuthResult(user=user, via="ticket")),
+            new=AsyncMock(return_value=WsAuthResult(user=user)),
         ),
         patch.object(consumer, "_get_role", new=AsyncMock(return_value=Role.VIEWER)),
     ):
@@ -193,7 +171,7 @@ async def test_connect_non_member_rejected(user: object, project: Project) -> No
     """A user with no membership cannot connect."""
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="valid.token")
+    scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer = ProjectConsumer()
     consumer.scope = scope
     consumer.channel_layer = AsyncMock()
@@ -206,7 +184,7 @@ async def test_connect_non_member_rejected(user: object, project: Project) -> No
     with (
         patch(
             "trueppm_api.apps.sync.consumers.authenticate_scope",
-            new=AsyncMock(return_value=WsAuthResult(user=user, via="ticket")),
+            new=AsyncMock(return_value=WsAuthResult(user=user)),
         ),
         patch.object(consumer, "_get_role", new=AsyncMock(return_value=None)),
     ):
@@ -225,7 +203,7 @@ async def test_connect_member_accepted(user: object, project: Project) -> None:
 
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="valid.token")
+    scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer = ProjectConsumer()
     consumer.scope = scope
     channel_layer = AsyncMock()
@@ -245,7 +223,7 @@ async def test_connect_member_accepted(user: object, project: Project) -> None:
     with (
         patch(
             "trueppm_api.apps.sync.consumers.authenticate_scope",
-            new=AsyncMock(return_value=WsAuthResult(user=user, via="ticket")),
+            new=AsyncMock(return_value=WsAuthResult(user=user)),
         ),
         patch.object(consumer, "_get_role", new=AsyncMock(return_value=Role.MEMBER)),
         patch(
@@ -300,7 +278,7 @@ def _connect_ctx(user: object) -> list:
     return [
         patch(
             "trueppm_api.apps.sync.consumers.authenticate_scope",
-            new=AsyncMock(return_value=WsAuthResult(user=user, via="ticket")),
+            new=AsyncMock(return_value=WsAuthResult(user=user)),
         ),
         patch(
             "channels.generic.websocket.AsyncJsonWebsocketConsumer.websocket_connect",
@@ -325,7 +303,7 @@ async def test_connect_member_accepted_real_role_query(user: object, project: Pr
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     channel_layer = AsyncMock()
     consumer.channel_layer = channel_layer
     consumer.channel_name = "test.channel"
@@ -353,7 +331,7 @@ async def test_connect_viewer_rejected_real_role_query(
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
     close_mock = AsyncMock()
@@ -374,7 +352,7 @@ async def test_connect_non_member_rejected_real_role_query(user: object, project
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
     close_mock = AsyncMock()
@@ -406,7 +384,7 @@ async def test_connect_soft_deleted_member_rejected_real_role_query(
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
     close_mock = AsyncMock()
@@ -441,7 +419,7 @@ async def test_connect_membership_other_project_rejected_real_role_query(
 
     # Connecting to `project`, but membership is on `other_project`.
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
     close_mock = AsyncMock()
@@ -513,7 +491,7 @@ async def test_disconnect_leaves_group(user: object, project: Project) -> None:
     """Disconnecting removes the channel from the project group."""
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="valid.token")
+    scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer = ProjectConsumer()
     consumer.scope = scope
     channel_layer = AsyncMock()
@@ -533,7 +511,7 @@ async def test_board_event_forwarded_to_client(user: object, project: Project) -
     """board.event channel messages are forwarded to the WebSocket client."""
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="valid.token")
+    scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer = ProjectConsumer()
     consumer.scope = scope
     consumer.channel_layer = AsyncMock()
@@ -568,7 +546,7 @@ async def _forward(project: Project, message: dict) -> list[dict]:
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
     consumer.group_name = f"project_{project.pk}"
@@ -654,7 +632,7 @@ async def test_board_event_on_closed_socket_is_dropped(user: object, project: Pr
     """
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="valid.token")
+    scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer = ProjectConsumer()
     consumer.scope = scope
     consumer.channel_layer = AsyncMock()
@@ -749,7 +727,7 @@ async def test_presence_join_broadcast_on_connect(user: object, project: Project
 
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="valid.token")
+    scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer = ProjectConsumer()
     consumer.scope = scope
     channel_layer = AsyncMock()
@@ -771,7 +749,7 @@ async def test_presence_join_broadcast_on_connect(user: object, project: Project
     with (
         patch(
             "trueppm_api.apps.sync.consumers.authenticate_scope",
-            new=AsyncMock(return_value=WsAuthResult(user=user, via="ticket")),
+            new=AsyncMock(return_value=WsAuthResult(user=user)),
         ),
         patch.object(consumer, "_get_role", new=AsyncMock(return_value=Role.MEMBER)),
         patch(
@@ -801,7 +779,7 @@ async def test_presence_leave_broadcast_on_disconnect(user: object, project: Pro
     """When a user disconnects, a presence_leave event is broadcast to the project group."""
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
-    scope = _make_scope(str(project.pk), token="valid.token")
+    scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer = ProjectConsumer()
     consumer.scope = scope
     channel_layer = AsyncMock()
@@ -852,7 +830,7 @@ async def test_connection_evict_closes_matching_user(user: object, project: Proj
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
     consumer._user = user  # type: ignore[attr-defined]
@@ -962,7 +940,7 @@ async def test_single_redis_client_reused_across_frames_and_closed_on_disconnect
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
     consumer.close = AsyncMock()
@@ -975,7 +953,7 @@ async def test_single_redis_client_reused_across_frames_and_closed_on_disconnect
     with (
         patch(
             "trueppm_api.apps.sync.consumers.authenticate_scope",
-            new=AsyncMock(return_value=WsAuthResult(user=user, via="ticket")),
+            new=AsyncMock(return_value=WsAuthResult(user=user)),
         ),
         patch.object(consumer, "_get_role", new=AsyncMock(return_value=Role.MEMBER)),
         patch(
@@ -1013,7 +991,7 @@ async def test_disconnect_before_connect_does_not_close_missing_client(
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
 
@@ -1397,7 +1375,7 @@ async def test_accepted_connect_and_disconnect_balance_connection_gauge(
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="valid.token")
+    consumer.scope = _make_scope(str(project.pk), ticket="valid-ticket")
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
     consumer.close = AsyncMock()
@@ -1432,7 +1410,7 @@ async def test_rejected_connect_does_not_discount_gauge(project: Project) -> Non
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()
-    consumer.scope = _make_scope(str(project.pk), token="")  # no credential → 4001
+    consumer.scope = _make_scope(str(project.pk), ticket="")  # no credential → 4001
     consumer.channel_layer = AsyncMock()
     consumer.channel_name = "test.channel"
     consumer.close = AsyncMock()
@@ -1728,7 +1706,7 @@ async def test_viewer_connect_is_accepted_then_closed_4003(
     )
     with patch(
         "trueppm_api.apps.sync.consumers.authenticate_scope",
-        new=AsyncMock(return_value=WsAuthResult(user=viewer_user, via="ticket")),
+        new=AsyncMock(return_value=WsAuthResult(user=viewer_user)),
     ):
         connected, detail, close_frame = await _connect_and_read_close(
             f"/ws/v1/projects/{project.pk}/?ticket=t"
@@ -1751,7 +1729,7 @@ async def test_non_member_and_missing_project_refuse_identically(user: object) -
     missing = "00000000-0000-4000-8000-000000000000"
     with patch(
         "trueppm_api.apps.sync.consumers.authenticate_scope",
-        new=AsyncMock(return_value=WsAuthResult(user=user, via="ticket")),
+        new=AsyncMock(return_value=WsAuthResult(user=user)),
     ):
         real = await _connect_and_read_close(f"/ws/v1/projects/{other.pk}/?ticket=t")
         absent = await _connect_and_read_close(f"/ws/v1/projects/{missing}/?ticket=t")
@@ -1821,7 +1799,7 @@ async def test_membership_revoked_while_connected_closes_the_live_socket_4003(
     }
     with patch(
         "trueppm_api.apps.sync.consumers.authenticate_scope",
-        new=AsyncMock(return_value=WsAuthResult(user=user, via="ticket")),
+        new=AsyncMock(return_value=WsAuthResult(user=user)),
     ):
         communicator = ApplicationCommunicator(_ws_app(), scope)
         await communicator.send_input({"type": "websocket.connect"})
@@ -1873,7 +1851,7 @@ async def test_revoke_api_tokens_user_sweep_closes_the_live_socket_4003(
     }
     with patch(
         "trueppm_api.apps.sync.consumers.authenticate_scope",
-        new=AsyncMock(return_value=WsAuthResult(user=user, via="ticket")),
+        new=AsyncMock(return_value=WsAuthResult(user=user)),
     ):
         communicator = ApplicationCommunicator(_ws_app(), scope)
         await communicator.send_input({"type": "websocket.connect"})
