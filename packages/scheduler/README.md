@@ -1065,10 +1065,6 @@ release it is scheduled for:
   [#4319](https://gitlab.com/trueppm/trueppm/-/issues/4319)). Moving the
   project start later can still move a floored milestone's successors earlier
   ([#5055](https://gitlab.com/trueppm/trueppm/-/issues/5055)).
-- **Engine/reference agreement** — the engine and the independent reference
-  oracle are known to disagree on some milestone floats and late dates in chains
-  and networks outside the seeded test corpus, and which side is wrong is not yet
-  settled ([#5221](https://gitlab.com/trueppm/trueppm/-/issues/5221)).
 - **Scale / performance** — from 0.5 the engine will bound the longest dependency chain, not
   the task count, so a 100,000-task project of ordinary parallel work will schedule;
   only the total work ceiling (`MAX_PROJECT_WORK_DAYS`, see Project work above)
@@ -1097,9 +1093,7 @@ release it is scheduled for:
 new scheduling features; the following are `release::committed` for 0.5 —
 they will ship with 0.5 or that release will slip:
 
-- **Correctness hardening** — settling the
-  remaining engine/reference disagreements on milestone late dates and floats
-  ([#5221](https://gitlab.com/trueppm/trueppm/-/issues/5221)); mutation-testing
+- **Correctness hardening** — mutation-testing
   phase 2 brings the engine itself into scope
   ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468)).
 - **Progress and actuals correctness** — the CPM defects above that move a

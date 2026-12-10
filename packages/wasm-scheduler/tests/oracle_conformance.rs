@@ -18,8 +18,9 @@
 //! and progress (#5221) alike; for a milestone, the two shown readings of its
 //! working-time position, either of which is accepted, and a `milestone_late` entry
 //! with its shown late start and finish and its total and free float in days.
-//! The corpus agreeing is not proof of agreement on every network: known
-//! engine/reference disagreements are open in #5221.
+//! The corpus agreeing is not proof of agreement on every network: the
+//! disagreements found outside it were settled in #5221, #5227 and #5229, and a new
+//! one is a new `correctness` issue.
 
 use std::fs;
 use std::path::PathBuf;

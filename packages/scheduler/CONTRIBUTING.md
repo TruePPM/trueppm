@@ -65,9 +65,13 @@ What is compared:
 | `scheduled_start`, `critical_path`, `driving_edges` | Not compared |
 | Monte Carlo | Not compared. Only the Python engine runs it; the Rust engine is deterministic CPM only |
 
-"Compared" is not "agrees on every network": the seeded corpus agrees, and known
-engine/reference disagreements on milestone late dates and floats, found outside
-it, are open in #5221.
+"Compared" is not "agrees on every network": the seeded corpus and the gate
+profile's draws agree. The engine/reference disagreements on milestone late dates
+and floats that a wider probe found outside them were classified and settled
+(#5221: two display rules the reference now models; #5227: an engine defect,
+fixed; #5229: a third display rule, a slipped milestone's new edge passed down its
+chain, which the reference now models). A disagreement found outside the corpus is a new `correctness`
+issue, fixed in the engine as a class, not patched in the reference.
 
 The reference also models progress (ADR-0132, ADR-0136; #4633): remaining
 duration, the data-date and SNET floors, a verbatim `actual_start` as a floor,
@@ -87,12 +91,14 @@ like any other work: pinned, zero float, never critical.
 
 Summary tasks are generated: `expand_summary_dependencies` is compared with the
 reference's own expansion (`expand_summaries`), refusals included, and the leaf
-network it returns is scheduled against the reference (Python only, #4684). Not
-generated: `live_day_end_on`. Two inputs the reference refuses rather than answer, so the
-progress generator does not draw them: an FF or SF link between tasks on
-different calendars (the generator makes it FS/SS — which calendar reads its
-anchor is not documented, #4639) and a completed milestone with recorded actuals
-(the generator drops the actuals — its day edge is a display rule, #4433/#4525, #5052).
+network it returns is scheduled against the reference (Python only, #4684).
+`live_day_end_on` is generated on every task the documented contract says does not
+read it, and must change nothing (#4684). Two inputs the reference refuses rather
+than answer, so the progress generator does not draw them: an FF or SF link between
+tasks on different calendars (the generator makes it FS/SS — which calendar reads its
+anchor is not documented, #4639) and a completed milestone with recorded actuals, the
+one task that reads `live_day_end_on` (the generator drops the actuals — its day edge
+is a display rule, #4433/#4525; whether the reference models it is #5052).
 Every link shape is otherwise generated, and none is excluded: when the engines
 disagree with the reference on one, fix the engine (or, with a concrete reason,
 the documented rule and the reference together) — do not carve the shape out of

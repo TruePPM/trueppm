@@ -33,17 +33,19 @@ What is compared, exactly
 * Generated for the reference comparison: every link shape with leads and lags,
   any working-day calendar, milestones, and — in the ``*_with_progress``
   properties (#4633) — percent complete, actual starts and finishes (on
-  non-working days and before the project start), a data date, SNETs, and four-,
-  five- and seven-day per-task calendars with exceptions. Not generated there:
-  ``live_day_end_on`` (#4684); and, because the reference refuses them, an
-  FF/SF link across two calendars (``_on_one_calendar`` makes it FS/SS; the rule is
-  undecided, #4639) and a completed milestone with recorded actuals (its actuals are
-  dropped; it keeps the day edge it had live, which is ``live_day_end_on`` history,
-  #4684). A link out of a non-working actual is read in working time by all three
-  (#4631, #4702) and compared like any other input. The last planning-network shapes
-  the engines disagreed with the reference on — a lagged FF/SF link into a milestone
-  (#4272) and an FF link out of one (#4273) — were fixed in the engines, not
-  excluded here.
+  non-working days and before the project start), a data date, SNETs, four-,
+  five- and seven-day per-task calendars with exceptions, and ``live_day_end_on``
+  hand-backs on every kind of task the documented contract says does not read one
+  (``_inert_hand_backs``, #4684), which must leave the schedule unchanged. Not
+  generated there, because the reference refuses them: an FF/SF link across two
+  calendars (``_on_one_calendar`` makes it FS/SS; the rule is undecided, #4639) and
+  a completed milestone with recorded actuals, the one task that reads the
+  hand-back (its actuals are dropped; whether the reference models the day edge it
+  keeps from its live run is #5052). A link out of a non-working actual is read in
+  working time by all three (#4631, #4702) and compared like any other input. The
+  last planning-network shapes the engines disagreed with the reference on — a
+  lagged FF/SF link into a milestone (#4272) and an FF link out of one (#4273) —
+  were fixed in the engines, not excluded here.
 * Summary tasks (#4684): a summary tree over a planning network, with links at a
   summary end of every type, is expanded by ``expand_summary_dependencies`` and
   scheduled, against :func:`tests.oracle.reference_cpm.expand_summaries` — the same
@@ -1616,7 +1618,8 @@ def progress_projects(
     ``modeled`` keeps to what the reference models (:func:`reference_schedule`
     refuses the rest): an FF or SF link only between two tasks on one calendar
     (the project's, or one per-task calendar; #4639), and a completed milestone
-    only without recorded actuals.
+    only without recorded actuals (#5052). It also draws ``live_day_end_on``
+    hand-backs, which on such a network nothing reads (:func:`_inert_hand_backs`).
 
     ``no_remaining`` also marks some open tasks with work as having no remaining
     work (``Task.zero_remaining``, ADR-1474), with and without a recorded start or
@@ -1685,17 +1688,45 @@ def progress_projects(
             progress[tid] = recorded
     # Monday-to-Friday, every day, and a scattered week with two holes in it.
     project_mask = draw(st.sampled_from((MON_TO_FRI, _SEVEN_DAY, 0b1011101)))
+    calendar = draw(_calendar_with_exceptions(project_mask, near))
+    # Drawn after every other input, so the earlier draws keep their bytes.
+    live_day_end_on = draw(_inert_hand_backs(start, list(durations), progress)) if modeled else {}
     return RefProject(
         start=start,
         durations=durations,
         links=tuple(links),
-        calendar=draw(_calendar_with_exceptions(project_mask, near)),
+        calendar=calendar,
         status_date=status_date,
         planned_start=planned_start,
         progress=progress,
         calendars=calendars,
         task_calendar=task_calendar,
+        live_day_end_on=live_day_end_on,
     )
+
+
+@st.composite
+def _inert_hand_backs(
+    draw: st.DrawFn, start: date, tids: list[str], progress: dict[str, RefProgress]
+) -> dict[str, date]:
+    """``live_day_end_on`` on tasks where the documented contract says it is not read.
+
+    ``Task.live_day_end_on`` is read on a completed milestone with recorded actuals and
+    nowhere else (#4525, #5017). A ``modeled`` network has no such milestone (the
+    reference refuses it, #5052), so every hand-back drawn here must leave the schedule
+    unchanged, and the reference, which never reads it, is the oracle for that. The day
+    is often the task's own recorded day (``actual_finish``, else ``actual_start``), the
+    one value an engine reading the hand-back on the wrong task would act on (#4684).
+    """
+    out: dict[str, date] = {}
+    for tid in tids:
+        if draw(st.integers(0, 2)) != 0:
+            continue
+        recorded = progress.get(tid, RefProgress())
+        recorded_day = recorded.actual_finish or recorded.actual_start
+        near_start = st.integers(-5, 30).map(lambda d: start + timedelta(days=d))
+        out[tid] = draw(near_start if recorded_day is None else st.just(recorded_day) | near_start)
+    return out
 
 
 def _complete(project: RefProject, tid: str) -> bool:
@@ -3748,6 +3779,28 @@ def test_the_no_remaining_generator_reaches_task_calendars_on_ff_sf_links() -> N
 
     draw_projects()
     assert hits >= _ACCEPTANCE_DRAWS // 50, hits
+
+
+@pytest.mark.fuzz
+def test_the_progress_generator_hands_back_a_task_its_own_recorded_day() -> None:
+    """Non-vacuity for #4684: the modeled draw reaches a ``live_day_end_on`` hand-back
+    that lands on the task's own recorded day (``actual_finish``, else ``actual_start``),
+    the one value an engine reading the hand-back on the wrong task would act on. A
+    generator that drew only nearby days would pass every comparison without it."""
+    hits = 0
+
+    @settings(max_examples=_ACCEPTANCE_DRAWS, derandomize=True, database=None)
+    @given(project=progress_projects(modeled=True))
+    def draw_projects(project: RefProject) -> None:
+        nonlocal hits
+        for tid, day in project.live_day_end_on.items():
+            recorded = project.progress.get(tid)
+            if recorded is not None and day == (recorded.actual_finish or recorded.actual_start):
+                hits += 1
+                return
+
+    draw_projects()
+    assert hits >= _ACCEPTANCE_DRAWS // 20, hits
 
 
 #: A 25-task sparse network is ~4x the cost of a 6-task one per example, so every

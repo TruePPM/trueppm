@@ -154,9 +154,10 @@ Not modeled, and refused by :func:`reference_schedule` rather than answered:
 
 * an FF or SF link between two tasks on different calendars — which calendar
   reads its zero-lag close and snaps its finish is not documented, and the
-  engines' choice is not one the docs let this module derive;
+  engines' choice is not one the docs let this module derive (#4639);
 * a completed milestone with recorded actuals, which keeps the day edge it had
-  live (#4433, #4525) — a display convention this oracle does not model.
+  live (#4433, #4525) through the caller's ``live_day_end_on`` hand-back — a
+  display convention this oracle does not model; whether it should is #5052.
 
 * **Non-working actuals are read in working time (#4631, #4702).** A link out of
   work whose recorded ``actual_finish`` falls on a non-working day measures from
@@ -165,8 +166,10 @@ Not modeled, and refused by :func:`reference_schedule` rather than answered:
   types, at every lag (:func:`link_need`).
 
 Summary tasks are expanded to their leaf network by :func:`expand_summaries` and
-scheduled like any other network (#4684). Out of scope: ``live_day_end_on``, Monte
-Carlo.
+scheduled like any other network (#4684). ``live_day_end_on`` is read only on the
+refused completed milestone with actuals, so this module never reads it: the
+generators draw it everywhere else and expect it to change nothing (#4684). Out of
+scope: Monte Carlo.
 
 Late dates and float are read from where a milestone is *shown* (Scheduler
 Conventions, the float rows; #4079, #4173, #4183), and since #4275 the oracle
