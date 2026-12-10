@@ -176,7 +176,8 @@ type InvalidateKey =
   | 'cp-tasks'
   | 'monte-carlo-latest'
   | 'project-resource-pool'
-  | 'sprints';
+  | 'sprints'
+  | 'project-phases';
 // Whole-project multi-page loads: invalidating one mid-flight stacks overlapping fetches.
 const SLOW_LOAD_KEYS: ReadonlySet<InvalidateKey> = new Set(['tasks', 'dependencies']);
 type ScheduleInvalidateFn = (...keys: InvalidateKey[]) => void;
@@ -745,6 +746,15 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       // it is deliberately not invalidated per task event.
       scheduleInvalidate('sprints');
     }
+    // The board colors its phase rails from the phases read, not the task rows
+    // (#5210), so a recolor in Settings must refetch it.
+    if (
+      !isDuplicate &&
+      Array.isArray(payload.changed_fields) &&
+      payload.changed_fields.includes('color')
+    ) {
+      scheduleInvalidate('project-phases');
+    }
     // The board activity feed is an append-only audit log, so it refetches
     // even for the originating client's own edit (you want your action to land
     // in the feed) — only a true duplicate/replay at an already-seen version is
@@ -763,7 +773,15 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
     }
   });
   on(['task_created', 'task_deleted', 'task_restored'], (payload) => {
-    scheduleInvalidate('tasks', 'board-activity', 'standup', 'sprints', ...OVERVIEW_KEYS);
+    // 'project-phases': a new or restored phase brings its saved color (#5210).
+    scheduleInvalidate(
+      'tasks',
+      'board-activity',
+      'standup',
+      'sprints',
+      'project-phases',
+      ...OVERVIEW_KEYS,
+    );
     // The drawer Activity tab merges the per-task history feed (#1867) —
     // create/delete/restore all append a history record for the affected task.
     const historyTaskId = typeof payload.id === 'string' ? payload.id : null;
