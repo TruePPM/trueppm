@@ -1191,6 +1191,17 @@ class TestUnderscoreWrappedMentionResolution:
         resolved = resolve_parsed_mentions(parse_mentions(body), project.pk)
         assert resolved.user_targets == [other]
 
+    def test_member_whose_username_ends_in_underscore_dot_wins(
+        self,
+        project: Project,
+        alice: object,
+        memberships: dict[str, ProjectMembership],
+    ) -> None:
+        other = User.objects.create_user(username="alice_.", password="pw")
+        ProjectMembership.objects.create(project=project, user=other, role=Role.MEMBER)
+        resolved = resolve_parsed_mentions(parse_mentions("hi @alice_."), project.pk)
+        assert resolved.user_targets == [other]
+
     def test_wrapped_group_key_resolves_to_the_group(
         self,
         project: Project,

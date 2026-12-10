@@ -659,9 +659,11 @@ def unwrap_underscored(
     out: dict[tuple[str, str], ParsedMention] = {}
     for m in parsed:
         if m.unwrapped:
-            name = m.value.rstrip(".-")
+            name = m.value
             if name not in members and name.lower() not in groups:
-                name = m.unwrapped
+                name = m.value.rstrip(".-")
+                if name not in members and name.lower() not in groups:
+                    name = m.unwrapped
             if name.lower() in ALL_AUTO_GROUP_KEYS:
                 m = ParsedMention(kind="group", value=name.lower())
             else:
