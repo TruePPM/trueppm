@@ -294,6 +294,9 @@ Rules:
   `<k>` is what it confirmed, or `no report`. `/kaizen` counts these apart from completed runs.
   Each such agent also counts in the `budget-exceeded:` line (`.claude/skills/wave/SKILL.md`
   § Per-agent budget).
+- **Rigor floor.** If `python3 scripts/check-rigor-floor.py --list` reports a floor path, add
+  `rigor: strict (floor: <path>)` and the strict gate lines (`docs/harness/rigor.md`), even on
+  a chore MR; `lint:rigor-floor` fails the MR otherwise.
 - **`n/a` and `skipped` are different.** `n/a` means the fast-path table or the gate's own
   scope excludes this diff (no models changed → `migration-check — n/a`). `skipped` means
   the gate applied and was deliberately not run — only ever at the user's request, and

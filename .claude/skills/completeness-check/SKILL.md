@@ -70,6 +70,8 @@ If the type is not registered (the session started before it merged, so the spaw
   sync protocol, or touches an authorization boundary. Every finding in the table above
   came from an Opus audit, including the ones no test could see (a phantom drag move, a
   borrowable release exemption, a refresh/edit race). Say which criterion applies.
+- **`opus`** also when `scripts/check-rigor-floor.py --list` reports a floor path
+  (`docs/harness/rigor.md`).
 - **`sonnet`** otherwise. Its yield on this gate is **unmeasured**; the ledger line below
   records the model (`… — N findings (sonnet)`) so `/kaizen` can compare the two rather
   than either being assumed. The brief must say: read-only, no

@@ -1254,6 +1254,24 @@ lint:mr-followups:
     - bash scripts/check-mr-followups.sh --self-test
     - bash scripts/check-mr-followups.sh
 
+lint:rigor-floor:
+  extends: .fast-job
+  # Release, security-gate, image-signing and CI-image changes need a strict `## Gates`
+  # ledger (#4874, docs/harness/rigor.md). Reads the MR description from the API, only
+  # when the diff touches the floor, and fails closed; so it is its own job. Fix the
+  # description and retry. GIT_DEPTH 0 gives the diff its base.
+  stage: lint
+  image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  before_script:
+    - apk add --no-cache git python3
+  script:
+    - python3 scripts/check-rigor-floor.py --self-test
+    - python3 scripts/check-rigor-floor.py
+
 lint:negated-closing-keywords:
   extends: .fast-job
   # A negated GitLab closing keyword ("does not fix #4883") in the MR description or a

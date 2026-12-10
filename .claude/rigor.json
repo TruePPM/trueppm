@@ -1,0 +1,32 @@
+{
+  "_doc": "The rigor floor (macrodream/blueprint#234, ported in #4874): docs/harness/rigor.md. An MR whose diff adds, changes, renames away or deletes a floor path must record `rigor: strict` and the strict gate lines in its `## Gates` ledger; scripts/check-rigor-floor.py fails it otherwise. `strict` is a list of globs (`*` stays inside one directory, `**` crosses them). `tag_jobs` lists CI files where only a change to a tag-triggered job (or a block it extends) counts. `content` counts a path only when a changed line matches `pattern`. This file is read from the MR's BASE version, so removing an entry takes effect only after that MR merges.",
+  "strict": [
+    "scripts/release*.sh",
+    "scripts/release-*.py",
+    "scripts/resolve-prev-web-image.sh",
+    "scripts/check-release-images.sh",
+    "scripts/assemble-changelog.sh",
+    ".claude/skills/release/**",
+    ".claude/skills/pre-release/**",
+    "scripts/osv*.sh",
+    "scripts/check-suppression-issues.sh",
+    "scripts/check-package-licenses.sh",
+    ".gitleaks.toml",
+    "packages/wasm-scheduler/deny.toml",
+    "scripts/attest-*",
+    "scripts/backfill-sbom-attestation.sh",
+    ".gitlab/ci-images/**",
+    ".claude/settings.json",
+    ".claude/hooks/**",
+    ".claude/rigor.json",
+    "scripts/check-rigor-floor.py",
+    "scripts/lib/ledger_lines.py"
+  ],
+  "tag_jobs": [".gitlab-ci.yml", ".gitlab/ci/*.yml"],
+  "content": [
+    {
+      "paths": "packages/helm/**",
+      "pattern": "securityContext|runAsNonRoot|runAsUser|runAsGroup|fsGroup|allowPrivilegeEscalation|readOnlyRootFilesystem|privileged|capabilities|seccompProfile|appArmorProfile|automountServiceAccountToken|hostNetwork|hostPID|hostPath"
+    }
+  ]
+}
