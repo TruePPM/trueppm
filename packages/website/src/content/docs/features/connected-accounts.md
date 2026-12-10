@@ -378,6 +378,8 @@ The add/edit body accepts `url`, `custom_title`, and `labels` (`provider`,
 `title`, `status`, and the cloud-file preview fields `description`,
 `thumbnail_url`, and `preview_type` are server-owned). Adding, editing, and
 removing follow task-edit permission; listing and refreshing follow task-read.
+From 0.5 a refresh by a Viewer will return the fetched status without saving it
+or notifying other users; saving will need Team Member or above.
 Links inherit offline-sync parity with tasks, so add/remove/status changes — and
 the cached preview — ride the project sync delta and will reach an offline client
 when one ships (see [Offline sync](/features/offline-sync/)).
