@@ -514,7 +514,6 @@ export function SsoProviderPanel({
   const [clientSecret, setClientSecret] = useState('');
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(seed.values);
   const [rawIssuerMode, setRawIssuerMode] = useState(seed.raw);
-  const [issuerEdited, setIssuerEdited] = useState(false);
   const [allowedDomains, setAllowedDomains] = useState(
     (existing?.allowed_email_domains ?? []).join(', '),
   );
@@ -549,7 +548,6 @@ export function SsoProviderPanel({
   const setField = useCallback(
     (id: string, value: string) => {
       setFieldValues((prev) => ({ ...prev, [id]: value }));
-      if (id !== 'org') setIssuerEdited(true);
       // The oauth `org` input feeds `github_org`; every other composition input
       // feeds the single `server_url` payload key.
       clearError(id === 'org' ? 'github_org' : 'server_url');
@@ -608,9 +606,14 @@ export function SsoProviderPanel({
     if (def.kind === 'oauth') {
       body.github_org = (fieldValues.org ?? '').trim();
     } else {
-      // Untouched issuer inputs send the stored value: recomposing it can add or
-      // drop a trailing slash, which the server treats as a new issuer.
-      body.server_url = existing && !issuerEdited ? existing.server_url : composedIssuer;
+      // Inputs that are untouched or restored send the stored value: recomposing
+      // it can change it (e.g. a trailing slash), which the server treats as a
+      // new issuer. Compared by value, so editing and undoing is not an edit.
+      const unchanged =
+        existing &&
+        (stripTrailingSlash(composedIssuer) === stripTrailingSlash(existing.server_url) ||
+          (!rawIssuerMode && composedIssuer === resolvedIssuer(def, seed.values)));
+      body.server_url = unchanged ? existing.server_url : composedIssuer;
     }
     try {
       if (mode === 'add') {
@@ -644,7 +647,8 @@ export function SsoProviderPanel({
     def,
     fieldValues,
     composedIssuer,
-    issuerEdited,
+    rawIssuerMode,
+    seed,
     existing,
     mode,
     create,

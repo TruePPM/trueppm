@@ -312,6 +312,22 @@ def test_resubmitting_unchanged_provider_allowed_for_acting_admin(admin: Any) ->
 
 
 @pytest.mark.django_db
+def test_secret_rotation_on_auto_create_admin_provider_allowed_for_acting_admin(
+    admin: Any,
+) -> None:
+    client = api_client(admin)
+    assert client.post(COLLECTION, _full_config(), format="json").status_code == 201
+    SsoProviderPolicy.objects.filter(slug="generic").update(
+        auto_create_members=True, default_role=WorkspaceRole.ADMIN
+    )
+
+    resp = client.put(DETAIL, {"client_secret": "new-secret"}, format="json")
+
+    assert resp.status_code == 200, resp.data
+    assert SsoProviderPolicy.objects.get(slug="generic").get_client_secret() == "new-secret"
+
+
+@pytest.mark.django_db
 def test_create_with_auto_create_and_omitted_role_allowed_for_acting_admin(admin: Any) -> None:
     body = {**_full_config(), "auto_create_members": True}
 

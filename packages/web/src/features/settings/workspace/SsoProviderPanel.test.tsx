@@ -487,6 +487,19 @@ describe('SsoProviderPanel — Edit mode', () => {
     expect(arg.body.server_url).toBe(stored);
   });
 
+  it('sends the stored issuer when an edited issuer input is restored', async () => {
+    const user = userEvent.setup();
+    const stored = 'https://id.acme.io/';
+    renderPanel({ mode: 'edit', existing: { ...KEYCLOAK, slug: 'generic', server_url: stored } });
+    const issuer = screen.getByLabelText('Issuer URL');
+    await user.type(issuer, 'x');
+    await user.type(issuer, '{Backspace}');
+    await user.click(screen.getByRole('button', { name: /^save/i }));
+    expect(h.updateMutateAsync).toHaveBeenCalledTimes(1);
+    const arg = h.updateMutateAsync.mock.calls[0][0] as { body: Record<string, unknown> };
+    expect(arg.body.server_url).toBe(stored);
+  });
+
   it('omits default_role on save when auto-create is off, even though a higher role is stored (#3950)', async () => {
     const user = userEvent.setup();
     // Stored by an Owner (or seed_sso_keycloak) at ADMIN — at/above what the
