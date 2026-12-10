@@ -793,6 +793,41 @@ def test_creator_refresh_persists_and_broadcasts(
     assert bcast.call_args.args[1] == "task_link_updated"
 
 
+def test_viewer_creator_refresh_with_credential_is_preview_only(
+    viewer: object,
+    project: Project,
+    task: Task,
+    memberships: None,
+    monkeypatch: pytest.MonkeyPatch,
+    django_capture_on_commit_callbacks: object,
+) -> None:
+    """#5310: creating the link does not let a (since demoted) Viewer write through
+    refresh on a provider that needs a connected account."""
+    IntegrationCredential.upsert(user=viewer, provider="github", secret="ghp-x")
+    link = TaskLink.objects.create(
+        task=task, url="https://github.com/acme/api/pull/5", provider="github", created_by=viewer
+    )
+
+    def _fake_get(url: str, **kwargs: object) -> http.EgressResponse:
+        body = json.dumps({"state": "closed", "merged": True, "title": "Land it"}).encode()
+        return http.EgressResponse(status=200, body=body, headers={})
+
+    monkeypatch.setattr(http, "get", _fake_get)
+    version = link.server_version
+    with (
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as bcast,
+        django_capture_on_commit_callbacks(execute=True),  # type: ignore[operator]
+    ):
+        r = _client(viewer).post(_refresh_url(project, task, link.pk))
+    assert r.status_code == 200
+    assert r.data["title"] == "Land it"
+    bcast.assert_not_called()
+    link.refresh_from_db()
+    assert link.title == ""
+    assert link.fetched_at is None
+    assert link.server_version == version
+
+
 def test_viewer_refresh_of_credential_free_provider_is_preview_only(
     viewer: object,
     member: object,
