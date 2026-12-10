@@ -84,15 +84,19 @@ describe('comment Markdown (#5259)', () => {
     expect(c.textContent).toBe('@ana @bob \\@cy');
   });
 
-  it('falls back to the typed text when nesting overflows the parser', () => {
+  it('falls back to the typed text when rendering overflows the stack', () => {
+    // Thrown by hand: whether deep nesting really overflows depends on the
+    // runtime's stack size, which differs between machines and CI.
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const body = `${'- '.repeat(4999)}x`;
+    function Overflow(): never {
+      throw new RangeError('Maximum call stack size exceeded');
+    }
     const { container } = render(
-      <CommentBodyBoundary body={body}>
-        <RestrictedMarkdown value={body} remarkPlugins={[remarkComment]} />
+      <CommentBodyBoundary body="- - - x">
+        <Overflow />
       </CommentBodyBoundary>,
     );
-    expect(container.textContent).toContain('x');
+    expect(container.textContent).toBe('- - - x');
     vi.restoreAllMocks();
   });
 });
