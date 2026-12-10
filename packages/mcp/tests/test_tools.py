@@ -855,6 +855,7 @@ async def test_get_schedule_driving_chain_keeps_provenance_and_depth(settings: S
                         "direction": "self",
                         "total_float": {"value": 0, "unit": "working_days"},
                         "band": "critical",
+                        "sprint": {"id": "sp-4", "name": "Sprint 4", "finish_date": "2027-03-07"},
                     }
                 ],
                 "edges": [
@@ -882,6 +883,8 @@ async def test_get_schedule_driving_chain_keeps_provenance_and_depth(settings: S
     # ADR-1381 amendment: units travel with the number; the band is passed through verbatim.
     assert result["nodes"][0]["total_float"]["unit"] == "working_days"
     assert result["nodes"][0]["band"] == "critical"
+    # #4980: a sprint-bound node names its sprint (user text, so marked untrusted).
+    assert "Sprint 4" in result["nodes"][0]["sprint"]["name"]
     assert result["edges"][0]["lag"]["unit"] == "calendar_days"
     assert result["edges"][0]["via_summary"] == [{"task_id": "s-1", "name": "Phase"}]
 

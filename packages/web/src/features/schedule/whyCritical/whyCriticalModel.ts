@@ -144,10 +144,9 @@ export function composeSentence(chain: ScheduleDrivingChain, today: Date): Sente
           } `;
     segments.push({ text: `Can't ${finishSide ? 'finish' : 'start'} until ${lagPhrase}` });
     if (pred?.sprint) {
-      // TODO(#4980): the payload carries no sprint name, so the subject is "the
-      // sprint" rather than "Sprint N" — never invent a number client-side.
+      // The server's sprint name, verbatim: never derive a number client-side.
       const sprintDate = formatShortDate(pred.sprint.finish_date, today);
-      segments.push({ text: `the sprint ends on ${sprintDate}.` });
+      segments.push({ text: `${pred.sprint.name || 'the sprint'} ends on ${sprintDate}.` });
     } else {
       const verbOne = predUsesStart ? 'starts' : 'finishes';
       const verbMany = predUsesStart ? 'start' : 'finish';
@@ -325,8 +324,7 @@ export function buildWhyCriticalView(
         key: `sprint-${head.sprint.id}-${head.task_id}`,
         kind: 'sprint',
         taskId: null,
-        // TODO(#4980): "Sprint N" once the payload carries the sprint name.
-        title: `Sprint · team-owned · ends ${formatShortDate(head.sprint.finish_date, today)}`,
+        title: `${head.sprint.name || 'Sprint'} · team-owned · ends ${formatShortDate(head.sprint.finish_date, today)}`,
         subtitle: `${stepsBack(minHops)} · work inside the sprint is planned by the team`,
         float: minFloat,
         band: bandKind(minNode.band),
