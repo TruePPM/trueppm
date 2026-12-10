@@ -15238,10 +15238,33 @@ class ProjectCustomFieldSerializer(serializers.ModelSerializer[ProjectCustomFiel
     def update(
         self, instance: ProjectCustomField, validated_data: dict[str, Any]
     ) -> ProjectCustomField:
+        # Same case-insensitive uniqueness check as create, excluding this row so
+        # renaming to its own current name (or recasing it) still succeeds (#5316).
+        if "name" in validated_data and (
+            ProjectCustomField.objects.filter(
+                project_id=instance.project_id, name__iexact=validated_data["name"]
+            )
+            .exclude(pk=instance.pk)
+            .exists()
+        ):
+            raise serializers.ValidationError(
+                {"name": f"A custom field named {validated_data['name']!r} already exists."}
+            )
         # Bump server_version on every write so optimistic-lock-aware clients
         # (the Workflow drag-to-reorder hook) can detect concurrent edits.
         instance.server_version = (instance.server_version or 0) + 1
-        return super().update(instance, validated_data)
+        # The pre-check above is check-then-act: a concurrent rename can still hit
+        # unique_custom_field_name_per_project_ci, so map that to the same 400. The
+        # savepoint keeps the request transaction usable after the IntegrityError.
+        from django.db import IntegrityError, transaction
+
+        try:
+            with transaction.atomic():
+                return super().update(instance, validated_data)
+        except IntegrityError as exc:
+            raise serializers.ValidationError(
+                {"name": f"A custom field named {validated_data.get('name')!r} already exists."}
+            ) from exc
 
 
 # ---------------------------------------------------------------------------

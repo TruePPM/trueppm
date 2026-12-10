@@ -597,3 +597,35 @@ def test_field_cross_project_isolation(scheduler_user, calendar):
     resp = client.get(f"/api/v1/projects/{project_b.pk}/fields/")
     assert resp.status_code == 200
     assert resp.data == []
+
+
+@pytest.mark.django_db
+def test_rename_custom_field_onto_sibling_name_is_400(scheduler_client, project):
+    """PATCH onto a taken name (any case) is a 400 on `name`, row unchanged (#5316)."""
+    url = f"/api/v1/projects/{project.pk}/fields/"
+    scheduler_client.post(url, data={"name": "A", "field_type": "TEXT"}, format="json")
+    b = scheduler_client.post(url, data={"name": "B", "field_type": "TEXT"}, format="json")
+    assert b.status_code == 201, b.data
+    resp = scheduler_client.patch(f"{url}{b.data['id']}/", data={"name": "a"}, format="json")
+    assert resp.status_code == 400
+    assert "name" in resp.data
+    again = scheduler_client.patch(f"{url}{b.data['id']}/", data={"name": "B"}, format="json")
+    assert again.status_code == 200
+    recase = scheduler_client.patch(f"{url}{b.data['id']}/", data={"name": "b"}, format="json")
+    assert recase.status_code == 200
+    assert recase.data["name"] == "b"
+
+
+@pytest.mark.django_db
+def test_rename_custom_field_race_integrity_error_is_400(scheduler_client, project):
+    """A concurrent rename that slips past the exists() pre-check still answers 400 (#5316)."""
+    from unittest import mock
+
+    url = f"/api/v1/projects/{project.pk}/fields/"
+    scheduler_client.post(url, data={"name": "A", "field_type": "TEXT"}, format="json")
+    b = scheduler_client.post(url, data={"name": "B", "field_type": "TEXT"}, format="json")
+    with mock.patch("django.db.models.query.QuerySet.exists", return_value=False):
+        resp = scheduler_client.patch(f"{url}{b.data['id']}/", data={"name": "a"}, format="json")
+    assert resp.status_code == 400
+    assert "name" in resp.data
+    assert ProjectCustomField.objects.get(pk=b.data["id"]).name == "B"

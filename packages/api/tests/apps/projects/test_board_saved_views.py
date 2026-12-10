@@ -708,3 +708,18 @@ def test_facet_entry_length_cap(pm_client, project, key):
         format="json",
     )
     assert over.status_code == 400
+
+
+def test_patch_rename_onto_sibling_name_is_400(pm_client, pm, project, saved_view):
+    """Renaming onto a taken name answers 400 on `name` and leaves the row alone (#5316)."""
+    BoardSavedView.objects.create(project=project, name="Taken", config=VALID_CONFIG, created_by=pm)
+    resp = pm_client.patch(_url(project.pk, saved_view.pk), {"name": "Taken"}, format="json")
+    assert resp.status_code == 400
+    assert "name" in resp.json()
+    saved_view.refresh_from_db()
+    assert saved_view.name == "Original"
+
+
+def test_patch_rename_to_own_name_succeeds(pm_client, project, saved_view):
+    resp = pm_client.patch(_url(project.pk, saved_view.pk), {"name": "Original"}, format="json")
+    assert resp.status_code == 200
