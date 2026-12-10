@@ -60,7 +60,7 @@ function Chip({
         'h-7 rounded-full border px-2.5 text-xs font-medium transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
         active
-          ? 'border-brand-primary bg-brand-primary-light text-brand-primary-dark'
+          ? 'border-brand-primary bg-brand-primary-light text-brand-primary'
           : 'border-neutral-border bg-neutral-surface text-neutral-text-secondary hover:bg-neutral-surface-raised',
       ].join(' ')}
     >

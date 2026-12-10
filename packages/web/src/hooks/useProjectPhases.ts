@@ -51,6 +51,9 @@ export interface UpdatePhasePayload {
   color?: string | null;
 }
 
+/** Stable empty value: consumers memoize on `phases`. */
+const NO_PHASES: ProjectPhase[] = [];
+
 const PHASES_KEY = (projectId: string) => ['project-phases', projectId] as const;
 
 export function useProjectPhases(projectId: string | null | undefined) {
@@ -129,7 +132,7 @@ export function useProjectPhases(projectId: string | null | undefined) {
   });
 
   return {
-    phases: query.data ?? [],
+    phases: query.data ?? NO_PHASES,
     isLoading: query.isLoading,
     error: query.error,
     create,

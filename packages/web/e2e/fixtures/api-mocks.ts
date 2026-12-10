@@ -517,6 +517,8 @@ export async function setupApiMocks(page: Page, opts: ApiMockOptions = {}): Prom
   // ----- Project-scoped (any project id, glob) -----
   // Registered with a wildcard so multiple project IDs in one test still match.
   await page.route('**/api/v1/projects/*/presence/', (route) => route.fulfill(jsonResponse([])));
+  // The board reads phases for its rail colors (#5210); no saved phases by default.
+  await page.route('**/api/v1/projects/*/phases/', (route) => route.fulfill(jsonResponse([])));
   await page.route('**/api/v1/projects/*/attention/', (route) =>
     route.fulfill(jsonResponse({ items: [] })),
   );

@@ -100,6 +100,11 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
   useScheduleTasks: () => ({ tasks: mockTasks, isLoading: mockIsLoading, error: mockError }),
 }));
 
+let mockPhases: { id: string; color: string | null }[] = [];
+vi.mock('@/hooks/useProjectPhases', () => ({
+  useProjectPhases: () => ({ phases: mockPhases }),
+}));
+
 vi.mock('@/hooks/useBoardTasks', () => ({
   useUpdateTaskStatus: () => ({ mutate: updateMutate }),
 }));
@@ -2395,6 +2400,40 @@ describe('board zoom stepper', () => {
 // Queue layout (effectiveLayout === 'queue') — the flat, priority-ordered list
 // alternative to the phase × status grid.
 // ---------------------------------------------------------------------------
+describe('saved phase color (#5210)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetMocks();
+  });
+
+  it('colors the lane rail, the card stream dot and the backlog card alike', () => {
+    // A red the hashed rail palette never assigns, so a match cannot be luck.
+    mockPhases = [{ id: 't1', color: '#c00000' }];
+    mockTasks = [
+      ...FIXTURE_TASKS,
+      {
+        ...FIXTURE_TASKS[1],
+        id: 'idea-1',
+        name: 'Polish onboarding copy',
+        parentId: 't1',
+        status: 'BACKLOG',
+        progress: 0,
+      },
+    ];
+    const { container } = renderBoard();
+    const lane = screen.getByRole('group', { name: 'Alpha Platform Upgrade swimlane' });
+    const rail = lane.querySelector<HTMLElement>('[aria-hidden="true"].w-\\[3px\\]');
+    // jsdom keeps these inline colors as typed.
+    expect(rail?.style.background).toBe('#c00000');
+    const dot = container.querySelector<HTMLElement>('[title="Stream"]');
+    expect(dot?.style.backgroundColor).toBe('#c00000');
+    expect(
+      screen.getByRole('button', { name: 'Polish onboarding copy, backlog idea' }).style.borderLeft,
+    ).toBe('3px solid #c00000');
+    mockPhases = [];
+  });
+});
+
 describe('queue layout', () => {
   beforeEach(() => {
     vi.clearAllMocks();

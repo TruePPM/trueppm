@@ -1134,3 +1134,81 @@ class TestFanOutReadsTheWorkspaceOnce:
             f"workspace reads scaled with recipient count: {two} for 2 recipients, "
             f"{five} for 5 — the singleton is being loaded per recipient"
         )
+
+
+# ---------------------------------------------------------------------------
+# Underscore-wrapped mentions (#5259): `_@ana_` is emphasis around `@ana`
+# ---------------------------------------------------------------------------
+
+
+class TestParseUnderscoreWrappedMentions:
+    @pytest.mark.parametrize("body", ["_@alice_", "__@alice__", "_cc @alice_", "_@alice_."])
+    def test_keeps_the_typed_name_and_offers_the_unwrapped_one(self, body: str) -> None:
+        [mention] = parse_mentions(body)
+        assert mention.value.rstrip("_.") == "alice"
+        assert mention.value != "alice"
+        assert mention.unwrapped == "alice"
+
+    def test_plain_name_has_no_unwrapped_form(self) -> None:
+        assert parse_mentions("@alice")[0].unwrapped is None
+
+
+@pytest.mark.django_db
+class TestUnderscoreWrappedMentionResolution:
+    @pytest.mark.parametrize(
+        "body", ["_@alice_", "__@alice__", "__@alice__ and @alice", "_@alice_."]
+    )
+    def test_notifies_the_unwrapped_member_once(
+        self,
+        body: str,
+        project: Project,
+        author: object,
+        alice: object,
+        comment: TaskComment,
+        memberships: dict[str, ProjectMembership],
+    ) -> None:
+        resolved = resolve_parsed_mentions(parse_mentions(body), project.pk)
+        assert resolved.skipped_users == []
+        created = create_mention_notifications(
+            task_comment=comment,
+            mentioner=author,
+            parsed_result=resolved,
+            project_id=project.pk,
+        )
+        assert created == 1
+        assert Notification.objects.filter(recipient=alice).count() == 1
+
+    @pytest.mark.parametrize("body", ["hi @alice_", "hi @alice_."])
+    def test_member_whose_username_ends_in_underscore_wins(
+        self,
+        body: str,
+        project: Project,
+        alice: object,
+        memberships: dict[str, ProjectMembership],
+    ) -> None:
+        other = User.objects.create_user(username="alice_", password="pw")
+        ProjectMembership.objects.create(project=project, user=other, role=Role.MEMBER)
+        resolved = resolve_parsed_mentions(parse_mentions(body), project.pk)
+        assert resolved.user_targets == [other]
+
+    def test_member_whose_username_ends_in_underscore_dot_wins(
+        self,
+        project: Project,
+        alice: object,
+        memberships: dict[str, ProjectMembership],
+    ) -> None:
+        other = User.objects.create_user(username="alice_.", password="pw")
+        ProjectMembership.objects.create(project=project, user=other, role=Role.MEMBER)
+        resolved = resolve_parsed_mentions(parse_mentions("hi @alice_."), project.pk)
+        assert resolved.user_targets == [other]
+
+    def test_wrapped_group_key_resolves_to_the_group(
+        self,
+        project: Project,
+        memberships: dict[str, ProjectMembership],
+    ) -> None:
+        resolved = resolve_parsed_mentions(
+            parse_mentions("__@all__"), project.pk, actor_role=Role.ADMIN
+        )
+        assert [key for key, _ in resolved.group_targets] == ["all"]
+        assert resolved.skipped_users == []

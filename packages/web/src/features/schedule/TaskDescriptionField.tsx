@@ -1,40 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import Markdown from 'react-markdown';
+import { MarkdownSyntaxHint, RestrictedMarkdown } from '@/components/markdown/RestrictedMarkdown';
 import { UnsavedDot } from '@/components/dialog';
-
-/**
- * Markdown subset the Description renders (issue 1048, MVP scope): paragraphs,
- * bold, italic, bullet/numbered lists, inline code, and hard breaks. Anything
- * outside this whitelist is unwrapped to its text content — a task description
- * is not a document, and a narrow allow-list is the XSS floor. `skipHtml` drops
- * any raw HTML nodes entirely (react-markdown never executes raw HTML without
- * rehype-raw, which is deliberately not enabled — this is belt-and-suspenders).
- */
-const ALLOWED_MARKDOWN_ELEMENTS = ['p', 'strong', 'em', 'ul', 'ol', 'li', 'code', 'br'] as const;
-
-// Style the rendered nodes with arbitrary child variants rather than
-// react-markdown's `components` override, so no custom element functions (and
-// no unused `node` params) are needed. Tailwind's JIT compiles each `[&_x]:`.
-const RENDERED_MARKDOWN_CLASSES = [
-  'text-sm leading-relaxed text-neutral-text-primary',
-  '[&_p]:mb-2 [&_p:last-child]:mb-0',
-  '[&_ul]:mb-2 [&_ul:last-child]:mb-0 [&_ul]:list-disc [&_ul]:pl-5',
-  '[&_ol]:mb-2 [&_ol:last-child]:mb-0 [&_ol]:list-decimal [&_ol]:pl-5',
-  '[&_li]:my-0.5',
-  '[&_strong]:font-semibold',
-  '[&_code]:rounded [&_code]:bg-neutral-surface-sunken [&_code]:px-1 [&_code]:py-0.5',
-  '[&_code]:tppm-mono [&_code]:text-[0.85em]',
-].join(' ');
-
-function RenderedMarkdown({ value }: { value: string }) {
-  return (
-    <div className={RENDERED_MARKDOWN_CLASSES}>
-      <Markdown allowedElements={[...ALLOWED_MARKDOWN_ELEMENTS]} unwrapDisallowed skipHtml>
-        {value}
-      </Markdown>
-    </div>
-  );
-}
 
 export interface TaskDescriptionFieldProps {
   value: string;
@@ -122,7 +88,7 @@ export function TaskDescriptionField({
       <div>
         {label}
         {hasContent ? (
-          <RenderedMarkdown value={value} />
+          <RestrictedMarkdown value={value} />
         ) : (
           <p className="text-sm italic text-neutral-text-secondary">No description</p>
         )}
@@ -154,11 +120,7 @@ export function TaskDescriptionField({
             'resize-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
           ].join(' ')}
         />
-        <p className="mt-1 text-xs text-neutral-text-secondary">
-          Markdown supported: <span className="tppm-mono">**bold**</span>,{' '}
-          <span className="tppm-mono">- lists</span>, <span className="tppm-mono">1. numbered</span>
-          , <span className="tppm-mono">`code`</span>
-        </p>
+        <MarkdownSyntaxHint />
         {changedElsewhere && (
           <p role="status" className="mt-1.5 text-xs text-semantic-at-risk">
             Updated by someone else since you started editing — saving will overwrite their change.
@@ -202,7 +164,7 @@ export function TaskDescriptionField({
         ].join(' ')}
       >
         {hasContent ? (
-          <RenderedMarkdown value={value} />
+          <RestrictedMarkdown value={value} />
         ) : (
           <p className="text-sm text-neutral-text-secondary">Add a description…</p>
         )}

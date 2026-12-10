@@ -23942,12 +23942,16 @@ class TaskCommentViewSet(
         """
         from django.contrib.auth.models import User as _User
 
+        from trueppm_api.apps.notifications.services import unwrap_underscored
+
         author = cast(_User, self.request.user)
         author_id = str(author.pk)
         assignee_id = str(task.assignee_id) if task.assignee_id else None
         if not assignee_id or assignee_id == author_id or not task.assignee:
             return
-        mentioned_usernames = {p.value for p in parsed if p.kind == "user"}
+        mentioned_usernames = {
+            p.value for p in unwrap_underscored(parsed, project_id_str) if p.kind == "user"
+        }
         if task.assignee.username in mentioned_usernames:
             return
         author_name = author.get_full_name() or author.username

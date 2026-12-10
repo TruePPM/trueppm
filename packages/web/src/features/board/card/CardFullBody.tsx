@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { Task } from '@/types';
 import type { EstimationScale } from '@/api/types';
 import { formatRelative } from '@/lib/formatRelative';
@@ -10,7 +10,7 @@ import { BoardProgressRing } from '../BoardProgressRing';
 import { ReadinessChip } from '../ReadinessChip';
 import { TypeBadge } from '@/features/project/backlog/components/TypeBadge';
 import { CustomFieldMarks } from '../CustomFieldMarks';
-import { phaseColor } from '../phaseColors';
+import { PhaseColorContext } from '../phaseColors';
 import { CardBadgeRow } from './CardBadgeRow';
 import { CardHealthPeek } from './CardHealthPeek';
 import { CardTitleButton } from './CardTitleButton';
@@ -33,7 +33,8 @@ function CardIdentityRow({
   estimationScale: EstimationScale;
 }) {
   const streamKey = task.parentEpic ?? task.parentId ?? null;
-  const streamColor = streamKey ? phaseColor(streamKey) : null;
+  const colorFor = useContext(PhaseColorContext);
+  const streamColor = streamKey ? colorFor(streamKey) : null;
   // Prefer the project-qualified reference ("ENG-2026-T-8"), then the compact one
   // ("T-8"). Never the raw `shortId`: the stored value is zero-padded hex, so the
   // card used to read "0000000A" — an internal identifier leaking into the UI,

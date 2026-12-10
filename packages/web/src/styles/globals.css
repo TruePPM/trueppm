@@ -144,7 +144,7 @@
   .dark {
     --brand-primary:        102 185 152;  /* sage-400 #66B998 — affordance on dark */
     --brand-primary-dark:   79 168 132;   /* sage-500 #4FA884 */
-    --brand-primary-light:  39 88 68;     /* sage-800 #275844 */
+    --brand-primary-light:  27 61 47;     /* sage-900 #1B3D2F — tint; brand-primary text on it is 5.1:1 (sage-800 was 3.49:1, #5224) */
   }
 
   /* ── Semantic status tokens ───────────────────────────────────────────────
