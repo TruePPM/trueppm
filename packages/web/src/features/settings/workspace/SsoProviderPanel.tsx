@@ -22,6 +22,7 @@ import {
   type SsoProviderWrite,
 } from '@/hooks/useSso';
 import { ROLE_ADMIN, ROLE_MEMBER } from '@/lib/roles';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { stripTrailingSlash } from '@/lib/stripTrailingSlash';
 import { FieldRow } from '../SettingsShell';
 import { Toggle } from '../components/Toggle';
@@ -522,6 +523,10 @@ export function SsoProviderPanel({
   // server holds, not an unsaved draft. The draft (`defaultRole`) is kept, so
   // toggling auto-create back on restores the in-progress edit.
   const storedDefaultRole = existing?.default_role ?? ROLE_MEMBER;
+  // Mirrors the server's actor ceiling (#3626): a default role at or above the
+  // viewer's own workspace role is refused. Unknown role: leave it to the server.
+  const { user } = useCurrentUser();
+  const adminAboveCeiling = user?.workspace_role != null && user.workspace_role <= ROLE_ADMIN;
   const [enabled, setEnabled] = useState(existing?.enabled ?? false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Per-field DRF 400 messages, keyed by serializer field name. Drives the
@@ -583,7 +588,12 @@ export function SsoProviderPanel({
       // trip the server's `default_role >= actor_role` ceiling guard (#3626)
       // on a save that never touched it. The server's own `"default_role" not
       // in validated_data` early-out (views.py) exists for exactly this.
-      ...(autoCreate ? { default_role: defaultRole } : {}),
+      // An unchanged stored Admin the viewer could not set is omitted too, so
+      // saving other fields is not refused (#3673).
+      ...(autoCreate &&
+      !(adminAboveCeiling && defaultRole === ROLE_ADMIN && storedDefaultRole === ROLE_ADMIN)
+        ? { default_role: defaultRole }
+        : {}),
       ...(clientSecret ? { client_secret: clientSecret } : {}),
     };
     if (def.kind === 'oauth') {
@@ -885,7 +895,9 @@ export function SsoProviderPanel({
           label="Default role"
           hint={
             autoCreate
-              ? 'Role granted to auto-created members.'
+              ? adminAboveCeiling
+                ? 'Role granted to auto-created members. Only a workspace Owner can set Admin.'
+                : 'Role granted to auto-created members.'
               : mode === 'add'
                 ? 'Applies only when Auto-create members is on. New members default to Member.'
                 : 'Applies only when Auto-create members is on. Showing the stored role.'
@@ -919,7 +931,9 @@ export function SsoProviderPanel({
                 style={SELECT_STYLE}
               >
                 <option value={ROLE_MEMBER}>Member</option>
-                <option value={ROLE_ADMIN}>Admin</option>
+                <option value={ROLE_ADMIN} disabled={adminAboveCeiling}>
+                  Admin
+                </option>
               </select>
             </>
           )}

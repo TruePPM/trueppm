@@ -120,6 +120,7 @@ holding a token cannot list, add, edit, delete, or test a provider; it receives
    an Owner can set it to Admin — the same ceiling that applies when changing an
    existing member's role or sending an invite, so SSO auto-provisioning cannot be
    used to create a peer administrator.
+   From 0.5 the **Admin** choice will be unavailable unless you are a workspace Owner.
    While auto-create is off, the **Default role** field stays visible but disabled,
    showing the stored role; it is kept unchanged and applies only once auto-create
    is turned on.

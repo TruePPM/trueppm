@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { AxiosError, type AxiosResponse } from 'axios';
 import { SsoProviderPanel } from './SsoProviderPanel';
 import type { SsoProvider, SsoTestResult } from '@/hooks/useSso';
@@ -22,6 +22,11 @@ const h = vi.hoisted(() => ({
   updatePending: false,
   testPending: false,
   testData: undefined as SsoTestResult | undefined,
+}));
+
+let workspaceRole: number | null = 400;
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { workspace_role: workspaceRole }, isLoading: false }),
 }));
 
 vi.mock('@/hooks/useSso', () => ({
@@ -827,5 +832,27 @@ describe('SsoProviderPanel — copy confirmation lifetime', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('SsoProviderPanel — default role ceiling (#3673)', () => {
+  afterEach(() => {
+    workspaceRole = 400;
+  });
+
+  it('offers Admin to a workspace Owner', () => {
+    renderPanel({ mode: 'edit', existing: KEYCLOAK });
+    expect(screen.getByRole('option', { name: 'Admin' })).toBeEnabled();
+  });
+
+  it('disables Admin for an Admin, and does not resubmit a stored Admin', async () => {
+    workspaceRole = 300;
+    const user = userEvent.setup();
+    renderPanel({ mode: 'edit', existing: { ...KEYCLOAK, default_role: 300 } });
+    expect(screen.getByRole('option', { name: 'Admin' })).toBeDisabled();
+    expect(screen.getByText(/Only a workspace Owner can set Admin\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const arg = h.updateMutateAsync.mock.calls[0][0] as { body: Record<string, unknown> };
+    expect(arg.body).not.toHaveProperty('default_role');
   });
 });
