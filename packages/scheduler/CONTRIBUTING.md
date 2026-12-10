@@ -35,6 +35,13 @@ monorepo checkout a missing fixture still fails the run: the module recognizes
 the checkout's layout, and `TRUEPPM_MONOREPO=1` (set by CI and
 `make test-scheduler`) enforces the same thing independently.
 
+### The correctness ledger
+
+The published [scheduler correctness ledger](https://docs.trueppm.com/architecture/scheduler-correctness-ledger/)
+gives every scheduling behavior one status and cites its evidence. A change that adds
+an oracle, fixes a defect or documents a new limitation updates its row in the same MR;
+`tests/test_correctness_ledger.py` fails on a cited path that no longer exists.
+
 ### The independent CPM oracle
 
 The conformance fixtures above prove the Python and Rust engines **agree**. They

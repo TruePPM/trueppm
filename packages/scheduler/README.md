@@ -601,6 +601,9 @@ that decided it. **Differs** marks the rules where a schedule built in MS Projec
 or Primavera P6 can come out differently here; everything else follows their
 convention. The same list, with the comparison spelled out, is on
 [Scheduler Conventions](https://docs.trueppm.com/features/scheduler-conventions/).
+Which of these behaviors are independently verified, which are known defects and
+which are deliberate limitations is on the
+[Scheduler correctness ledger](https://docs.trueppm.com/architecture/scheduler-correctness-ledger/).
 
 > **This list describes `main`, which ships as 0.5.** Several rules below changed
 > after the 0.4.0 tag, mainly the milestone, completed-task and in-progress rules,
