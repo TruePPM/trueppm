@@ -270,4 +270,60 @@ describe('LocationSegment (#1643)', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('never hides the current name behind a breakpoint — no chevron-only segment at tablet width (#3615)', () => {
+    renderSegment();
+    const name = screen.getByText('Apollo');
+    expect(name.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    expect(name.className).not.toContain('lg:inline');
+  });
+  // #3615: every span that draws the current name must be visible at every width.
+  describe('name is never breakpoint-hidden (#3615)', () => {
+    const expectAlwaysVisible = (el: HTMLElement) => {
+      expect(el.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+      expect(el.className).not.toContain('lg:inline');
+    };
+
+    it('StaticLocationRow plain-span branch', () => {
+      renderSegment([OPTIONS[0]], 'p1');
+      expectAlwaysVisible(screen.getByText('Apollo'));
+    });
+
+    it('StaticLocationRow link branch', () => {
+      renderWithRouter(
+        <LocationSegment
+          noun="program"
+          options={[{ id: 'prog-1', name: 'Apollo', to: '/programs/prog-1/overview' }]}
+          currentId="prog-1"
+          currentName="Apollo"
+          linkToCurrent
+        />,
+      );
+      expect(screen.getByRole('link', { name: /Open program/ })).toBeInTheDocument();
+      expectAlwaysVisible(screen.getByText('Apollo'));
+    });
+
+    it('TriggerLabel (no linkToCurrent, picker trigger)', () => {
+      renderSegment();
+      const trigger = screen.getByRole('button', { name: /Switch project/ });
+      expectAlwaysVisible(within(trigger).getByText('Apollo'));
+    });
+
+    it('linkToCurrent Link beside the switcher chevron', () => {
+      renderWithRouter(
+        <LocationSegment
+          noun="program"
+          options={[
+            { id: 'prog-1', name: 'Apollo', to: '/programs/prog-1/overview' },
+            { id: 'prog-2', name: 'Gemini', to: '/programs/prog-2/overview' },
+          ]}
+          currentId="prog-1"
+          currentName="Apollo"
+          linkToCurrent
+        />,
+      );
+      const link = screen.getByRole('link', { name: 'Current program: Apollo. Open program.' });
+      expectAlwaysVisible(within(link).getByText('Apollo'));
+    });
+  });
 });

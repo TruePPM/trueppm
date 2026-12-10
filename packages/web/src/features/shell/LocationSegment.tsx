@@ -132,14 +132,14 @@ function StaticLocationRow({
         className="inline-flex min-w-0 items-center gap-1.5 h-8 -mx-2 px-2 rounded-control text-sm font-medium text-chrome-text-secondary hover:text-chrome-text-primary hover:bg-neutral-text-primary/5 focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:ring-offset-chrome-surface"
       >
         {leading}
-        {currentName && <span className="hidden truncate lg:inline">{currentName}</span>}
+        {currentName && <span className="truncate">{currentName}</span>}
       </Link>
     );
   }
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-medium text-chrome-text-secondary">
       {leading}
-      {currentName && <span className="hidden truncate lg:inline">{currentName}</span>}
+      {currentName && <span className="truncate">{currentName}</span>}
     </span>
   );
 }
@@ -173,7 +173,7 @@ function TriggerLabel({
     <>
       {leading}
       {currentName ? (
-        <span className="hidden truncate lg:inline">{currentName}</span>
+        <span className="truncate">{currentName}</span>
       ) : (
         // The placeholder is the segment's only label, so unlike a current name
         // it never hides below lg — a bare chevron would be unguessable.
@@ -346,7 +346,7 @@ export function LocationSegment({
           className="inline-flex max-w-[11rem] items-center gap-1.5 h-8 pl-2 pr-1 rounded-control text-sm font-medium text-chrome-text-secondary hover:text-chrome-text-primary hover:bg-neutral-text-primary/5 focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:ring-offset-chrome-surface"
         >
           {leading}
-          <span className="hidden truncate lg:inline">{currentName}</span>
+          <span className="truncate">{currentName}</span>
         </Link>
       )}
       <button

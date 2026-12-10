@@ -370,3 +370,70 @@ test.describe('Program breadcrumb — direct link to the current program (#2669)
     await expect(page.getByRole('navigation', { name: 'Program' })).toBeVisible();
   });
 });
+
+/**
+ * Tablet-width fit with long names (#3615). Below lg the segment names are always
+ * drawn (they used to be `hidden lg:inline`, leaving chevrons with no text), so a
+ * program + project + leaf of maximum length must not push the pinned right cluster
+ * (the account chip) off the bar at md widths.
+ */
+test.describe('Location switcher fits the md range with long names (#3615)', () => {
+  const PROGRAM_ID = 'e2e-loc-prog-00000000-0000-0000-0000-00000003615';
+  const PROJECT_ID = 'e2e-loc-proj-00000000-0000-0000-0000-00000003615';
+  const LONG_PROGRAM = 'Enterprise Resource Planning Consolidation Programme';
+  const LONG_PROJECT = 'Regional Warehouse Management System Migration Wave Three';
+
+  const PROGRAM = {
+    id: PROGRAM_ID,
+    server_version: 1,
+    name: LONG_PROGRAM,
+    description: '',
+    methodology: 'HYBRID',
+    effective_methodology: 'HYBRID',
+    created_by: 1,
+    created_at: '2026-05-18T00:00:00Z',
+    updated_at: '2026-05-18T00:00:00Z',
+    my_role: 400,
+    my_role_label: 'Program Admin',
+    project_count: 2,
+    member_count: 1,
+  };
+  const OTHER_PROGRAM = { ...PROGRAM, id: `${PROGRAM_ID}-b`, name: 'Second Program' };
+
+  for (const width of [768, 820, 1023]) {
+    test(`header does not overflow and the account chip stays on screen at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const project: ProjectFixture = {
+        ...projectFixture(PROJECT_ID, LONG_PROJECT),
+        program: PROGRAM_ID,
+        program_detail: { id: PROGRAM_ID, name: LONG_PROGRAM },
+      };
+      const other = projectFixture(`${PROJECT_ID}-b`, 'Sibling Project');
+      await setupBothProjects(page, [project, other]);
+      await page.route('**/api/v1/programs/', (route) =>
+        route.fulfill(
+          json({ results: [PROGRAM, OTHER_PROGRAM], count: 2, next: null, previous: null }),
+        ),
+      );
+      await page.route(`**/api/v1/programs/${PROGRAM_ID}/`, (route) => route.fulfill(json(PROGRAM)));
+      await page.goto(`/projects/${PROJECT_ID}/overview`);
+
+      const header = page.locator('header').first();
+      const location = header.getByRole('navigation', { name: 'Location' });
+      await expect(location).toBeVisible({ timeout: 10_000 });
+      // The names are drawn, not collapsed to chevrons.
+      await expect(location.getByText(LONG_PROGRAM)).toBeVisible();
+      await expect(location.getByText(LONG_PROJECT)).toBeVisible();
+
+      const userMenu = header.getByRole('button', { name: 'Account — E2E User' });
+      await expect(userMenu).toBeVisible();
+      const overflow = await header.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+      const box = await userMenu.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
+    });
+  }
+});
