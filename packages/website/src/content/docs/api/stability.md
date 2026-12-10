@@ -457,14 +457,14 @@ for removal at 1.0. Recipes and a verification sample are in
 | Earliest removal | 1.0 |
 | Migration | verify `X-TruePPM-Signature-V2` and add the timestamp check; reject deliveries that lack it |
 
-### Deprecated aliases kept for a release (#4090)
+### Deprecated aliases registered in #4090
 
 These were deprecated in code comments or field descriptions only (#4090). They are
 registered here so the list is complete. Their removals, along with the sync `has_more`
 flag and the retrospective `task_id` alias from the same registration, are recorded under
 the headings below.
 
-Also deprecated, outside that table: `detail` and `cycle` on the `cyclic_dependency` 400
+Still deprecated: `detail` and `cycle` on the `cyclic_dependency` 400
 (#3800) are replaced by `code` and `offending`. No removal date is set; it was announced
 as "one minor".
 
