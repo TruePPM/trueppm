@@ -347,6 +347,8 @@ export default defineConfig({
             { slug: "getting-started/first-run-setup", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/bring-your-plan-in", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/waterfall-day-one" },
+            { slug: "getting-started/agile-day-one" },
+            { slug: "getting-started/hybrid-setup" },
             { slug: "getting-started/migrating-from-project-online", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/try-it", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/install-on-your-phone", badge: { text: "0.5", variant: "caution" } },

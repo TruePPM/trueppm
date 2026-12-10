@@ -164,6 +164,8 @@ system *does*: scheduling, permissions, and the API are untouched. Existing proj
 "Sprint", so nothing changes unless a team opts in. Locking a term workspace-wide so lower
 scopes cannot override it (**Enforce**) will be a TruePPM Enterprise capability.
 
+To build a hybrid project from nothing, follow [Hybrid setup](/getting-started/hybrid-setup/).
+
 ## API endpoints
 
 | Method | Endpoint | Purpose |
