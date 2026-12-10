@@ -360,8 +360,9 @@ def _refuse_default_role_at_or_above_actor(
     ADMIN account through a second IdP identity — a grant the member-PATCH and
     invite paths both refuse outright.
 
-    Checked when the client sent ``default_role``, and when the write turns
-    ``auto_create_members`` on, in which case the role that takes effect is the
+    Checked when the client sent ``default_role``, and when the write puts
+    auto-provisioning into effect: it turns ``auto_create_members`` on, or enables
+    a provider that has (or will have) it on. In those cases the role that takes effect is the
     stored one (``policy``; ``None`` on create) even though it was not submitted.
     A partial ``PUT`` that does neither must not fail on a value it never
     submitted. ``resolve_user``'s auto-create branch is
@@ -369,9 +370,10 @@ def _refuse_default_role_at_or_above_actor(
     policy, not at sign-in time, so an existing over-privileged policy keeps
     provisioning at its stored role until an OWNER edits it down.
     """
-    turning_on = bool(validated_data.get("auto_create_members")) and not (
-        policy is not None and policy.auto_create_members
-    )
+    was_auto = policy is not None and policy.auto_create_members
+    now_auto = bool(validated_data.get("auto_create_members", was_auto))
+    enabling = bool(validated_data.get("enabled")) and not (policy is not None and policy.enabled)
+    turning_on = now_auto and (not was_auto or enabling)
     if "default_role" in validated_data:
         role = validated_data["default_role"]
     elif turning_on:

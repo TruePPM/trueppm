@@ -185,6 +185,21 @@ test.describe('Workspace Single sign-on — admin (multi-provider)', () => {
     await expect(role).toHaveValue('100');
   });
 
+  test('edit panel: a workspace Admin cannot pick Admin as the default role (#3673)', async ({
+    page,
+  }) => {
+    await setup(page, [KEYCLOAK], 300);
+    await page.goto('/settings#sso');
+
+    await expect(page.getByText('SSO sign-in is live')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit' }).click();
+
+    const role = page.getByLabel('Default role for auto-created members');
+    await expect(role).toBeEnabled();
+    await expect(role.locator('option[value="300"]')).toBeDisabled();
+    await expect(page.getByText('Only a workspace Owner can set Admin.')).toBeVisible();
+  });
+
   test('test connection: a reachable issuer reports success inline', async ({ page }) => {
     await setup(page, [KEYCLOAK]);
     await page.route('**/api/v1/workspace/sso/providers/keycloak/test-connection/', (r) =>

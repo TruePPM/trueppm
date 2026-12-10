@@ -222,6 +222,47 @@ def test_edits_not_turning_auto_create_on_ignore_stored_admin_role(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(("actor", "expected"), [("admin", 403), ("owner", 200)])
+def test_enabling_an_auto_create_provider_applies_ceiling_to_stored_role(
+    request: pytest.FixtureRequest, actor: str, expected: int
+) -> None:
+    client = api_client(request.getfixturevalue(actor))
+    assert client.post(COLLECTION, _full_config(), format="json").status_code == 201
+    SsoProviderPolicy.objects.filter(slug="generic").update(
+        enabled=False, auto_create_members=True, default_role=WorkspaceRole.ADMIN
+    )
+
+    resp = client.put(DETAIL, {"enabled": True}, format="json")
+
+    assert resp.status_code == expected, resp.data
+    assert SsoProviderPolicy.objects.get(slug="generic").enabled is (expected == 200)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"display_name": "Renamed"},
+        {"enabled": False, "display_name": "Renamed"},
+        {"enabled": True, "default_role": int(WorkspaceRole.MEMBER)},
+        {"enabled": True, "auto_create_members": False},
+    ],
+)
+def test_edits_on_disabled_auto_create_provider_allowed_for_acting_admin(
+    admin: Any, body: dict[str, Any]
+) -> None:
+    client = api_client(admin)
+    assert client.post(COLLECTION, _full_config(), format="json").status_code == 201
+    SsoProviderPolicy.objects.filter(slug="generic").update(
+        enabled=False, auto_create_members=True, default_role=WorkspaceRole.ADMIN
+    )
+
+    resp = client.put(DETAIL, body, format="json")
+
+    assert resp.status_code == 200, resp.data
+
+
+@pytest.mark.django_db
 def test_create_with_auto_create_and_omitted_role_allowed_for_acting_admin(admin: Any) -> None:
     body = {**_full_config(), "auto_create_members": True}
 
