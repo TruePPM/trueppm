@@ -27,8 +27,9 @@ Webhooks are scoped to a project or a program:
 On a **closed program**, creating or updating a program webhook returns `403`.
 Deleting one still works: the program's projects keep accepting writes, so its
 webhooks keep delivering, and deleting is how you stop that without reopening the
-program. The test ping and delivery history also stay available, and from 0.5 so will
-replaying a dead letter, on a closed program's webhook and on an archived project's
+program. The delivery history also stays available. From 0.5 a test ping on a closed
+program's webhook will return `403` (0.4 still sends it), and you will be able to
+replay a dead letter on a closed program's webhook and on an archived project's
 (the webhook may keep failing after close, and those failures stay recoverable).
 
 TruePPM emits **19 event types** across tasks, dependencies, schedule, projects,
