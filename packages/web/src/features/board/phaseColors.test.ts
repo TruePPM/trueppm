@@ -8,7 +8,7 @@
  * rail.
  */
 import { describe, expect, it } from 'vitest';
-import { phaseColor, RAIL_PALETTE } from './phaseColors';
+import { phaseColor, phaseColorResolver, RAIL_PALETTE } from './phaseColors';
 
 /** Hue angle in degrees of a `#RRGGBB` color. */
 function hue(hex: string): number {
@@ -73,5 +73,18 @@ describe('phaseColor', () => {
     const ids = Array.from({ length: 50 }, (_, i) => `phase-${i}`);
     const distinct = new Set(ids.map(phaseColor));
     expect(distinct.size).toBeGreaterThan(1);
+  });
+});
+
+describe('phaseColorResolver', () => {
+  // #5210: a color picked in project settings wins over the hash, gray included.
+  it('prefers the saved color over the hash', () => {
+    const resolve = phaseColorResolver(new Map([['phase-a', '#64748B']]));
+    expect(phaseColor('phase-a')).not.toBe('#64748B');
+    expect(resolve('phase-a')).toBe('#64748B');
+  });
+
+  it('keeps the hashed color for a phase with none saved', () => {
+    expect(phaseColorResolver(new Map())('phase-b')).toBe(phaseColor('phase-b'));
   });
 });

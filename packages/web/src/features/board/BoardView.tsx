@@ -46,10 +46,13 @@ import {
   useEffect,
   useRef,
   useCallback,
+  useContext,
   useMemo,
   type CSSProperties,
   type RefObject,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ComponentProps,
+  type ReactNode,
 } from 'react';
 import { setChangesetSurface } from '@/lib/changesetHints';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -99,7 +102,8 @@ import { readinessIsInformative } from './card/cardFormat';
 import { useBoardOffline } from './offline/useBoardOffline';
 import { LaneMeta } from './LaneMeta';
 import { PhaseMilestoneRail } from './PhaseMilestoneRail';
-import { phaseColor } from './phaseColors';
+import { PhaseColorContext, phaseColorResolver } from './phaseColors';
+import { useProjectPhases } from '@/hooks/useProjectPhases';
 import { BACKLOG_BAND_DROPPABLE_ID, type FileUnderTarget } from './BacklogBand';
 import { MobileComposeBar } from './MobileComposeBar';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
@@ -1200,7 +1204,7 @@ function PhaseLaneImpl({
 }: PhaseLaneProps) {
   const avg = phaseProgress(phase);
   const committedTaskCount = phase.tasks.filter(isTaskScheduled).length;
-  const color = phaseColor(phase.id);
+  const color = useContext(PhaseColorContext)(phase.id);
   // Backlog-only project (#386 / #387): the only way the root lane renders with
   // zero cards is the `phases` useMemo injecting it because the project has no
   // committed structure at all but does have a BACKLOG card to promote. A root
@@ -1673,6 +1677,23 @@ function MobileComposeControls({
     >
       +
     </button>
+  );
+}
+
+/** The board-wide card lookups, in one wrapper so the tree below nests once. */
+function BoardContexts({
+  crumbs,
+  colorFor,
+  children,
+}: {
+  crumbs: ComponentProps<typeof LaneCrumbProvider>['value'];
+  colorFor: (id: string) => string;
+  children: ReactNode;
+}) {
+  return (
+    <PhaseColorContext.Provider value={colorFor}>
+      <LaneCrumbProvider value={crumbs}>{children}</LaneCrumbProvider>
+    </PhaseColorContext.Provider>
   );
 }
 
@@ -2166,6 +2187,17 @@ export function BoardView() {
     activeSprintId,
   );
   const { projectName, methodology, boardCadence } = boardProjectMeta(projectDetail);
+
+  // The task payload carries no color; the phases read (the one Settings writes
+  // through, so the cache is shared) does. Until it resolves, rails are hashed.
+  const { phases: savedPhases } = useProjectPhases(projectId);
+  const colorFor = useMemo(
+    () =>
+      phaseColorResolver(
+        new Map(savedPhases.flatMap((p) => (p.color ? [[p.id, p.color] as const] : []))),
+      ),
+    [savedPhases],
+  );
   // Map a pending card to its latest pending scope-change row id (the
   // accept/reject target) before firing the mutation. ADR-0102.
   const pendingScopeChangeId = useCallback((task: Task): string | undefined => {
@@ -3317,7 +3349,7 @@ export function BoardView() {
   }
 
   return (
-    <LaneCrumbProvider value={laneCrumbs}>
+    <BoardContexts crumbs={laneCrumbs} colorFor={colorFor}>
       {/* aria-live region for status change announcements (rule 105) */}
       <div ref={ariaLiveRef} aria-live="polite" className="sr-only" />
       <h1 className="sr-only">Board</h1>
@@ -3478,7 +3510,7 @@ export function BoardView() {
             boardCadence={boardCadence}
             queueTasks={queueTasks}
             phaseNameFor={(parentId) => phaseNameMap.get(parentId ?? 'root') ?? 'Project'}
-            phaseColorFor={(parentId) => phaseColor(parentId ?? 'root')}
+            phaseColorFor={(parentId) => colorFor(parentId ?? 'root')}
             canReorder={canManageBacklog}
             onReorderGroup={(entries) => queueReorder.mutate(entries)}
             backlogTasks={backlogTasks}
@@ -3664,6 +3696,6 @@ export function BoardView() {
         canManageScope={canManageScope}
         onCloseScopeReview={() => setScopeReviewOpen(false)}
       />
-    </LaneCrumbProvider>
+    </BoardContexts>
   );
 }

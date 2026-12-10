@@ -100,6 +100,10 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
   useScheduleTasks: () => ({ tasks: mockTasks, isLoading: mockIsLoading, error: mockError }),
 }));
 
+vi.mock('@/hooks/useProjectPhases', () => ({
+  useProjectPhases: () => ({ phases: [] }),
+}));
+
 vi.mock('@/hooks/useBoardTasks', () => ({
   useUpdateTaskStatus: () => ({ mutate: updateMutate }),
 }));

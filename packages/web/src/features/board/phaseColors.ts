@@ -1,3 +1,4 @@
+import { createContext } from 'react';
 import { PHASE_SWATCHES } from '@/lib/identityColors';
 
 /**
@@ -28,3 +29,15 @@ export function phaseColor(id: string): string {
   }
   return RAIL_PALETTE[hash % RAIL_PALETTE.length];
 }
+
+/**
+ * A color a user picked for a phase in project settings wins over the hash,
+ * including the reds and grays the hashed set leaves out: those are excluded
+ * so they are never assigned by chance, and a saved one was chosen on purpose.
+ */
+export function phaseColorResolver(saved: ReadonlyMap<string, string>): (id: string) => string {
+  return (id) => saved.get(id) ?? phaseColor(id);
+}
+
+/** Board-wide resolver, so cards agree with the lane rail. Hash-only outside a provider. */
+export const PhaseColorContext = createContext<(id: string) => string>(phaseColor);
