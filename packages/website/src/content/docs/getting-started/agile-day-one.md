@@ -20,11 +20,11 @@ methodology is **Agile** or **Hybrid**. A Waterfall project hides Sprints. Check
 
 ## 2. Make stories Ready
 
-Open a story to see its detail drawer. Enter its story points, add acceptance criteria
-(**Add a criterion…**), and tick each one as met. Then, under **Definition of Ready**,
-choose **Ready**. The drawer refuses **Ready** until the story has points, at least one
-criterion, and every criterion met. Stories you cannot size yet can be pulled into a
-sprint first and estimated with poker (step 4).
+Open a story to see its detail drawer. Enter its story points and select **Save**, then
+add acceptance criteria (**Add a criterion…**) and tick each one as met. Then, under
+**Definition of Ready**, choose **Ready**. The drawer refuses **Ready** until the story
+has saved points, at least one criterion, and every criterion met. Stories you cannot size
+yet can be pulled into a sprint first and estimated with poker (step 4).
 
 ## 3. Plan the sprint
 

@@ -62,8 +62,8 @@ On 0.4, these have no button:
 
 - **Program-scope Monte Carlo** is not in 0.4; it is planned for 0.5.
 - **MCP opt-out at program scope**: the project has a setting; for a program, set
-  `mcp_enabled` through the API (`PATCH /api/v1/programs/{id}/`). See
-  [Connect an MCP client](/features/mcp-connect/).
+  `mcp_enabled` through the API (`PATCH /api/v1/programs/{id}/`). 0.5 will add this to
+  the program's **Agents** settings. See [Connect an MCP client](/features/mcp-connect/).
 
 Unlinking a milestone from a sprint does have a button: **Change milestone** on the
 sprint's *Advancing to milestone* card, then **Unbind**.
