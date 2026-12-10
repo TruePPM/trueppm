@@ -12,6 +12,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
 import { Button } from '@/components/Button';
+import { MarkdownSyntaxHint } from '@/components/markdown/RestrictedMarkdown';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useProject } from '@/hooks/useProject';
 import { useProjectMembers } from '@/hooks/useProjectMembers';
@@ -299,6 +300,7 @@ export function CommentComposer({ projectId, taskId, parentId, onSubmitted, onCa
           disabled:opacity-50 resize-y min-h-[60px]"
         maxLength={MAX_BODY_CHARS}
       />
+      <MarkdownSyntaxHint />
       {activeToken && (
         <MentionAutocomplete
           query={activeToken.query}

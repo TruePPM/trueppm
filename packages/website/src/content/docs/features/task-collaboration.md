@@ -1,6 +1,7 @@
 ---
 title: Task collaboration — notes, attachments, comments, mentions
 description: A per-author decision log, per-task attachments, threaded comments, @mention notifications, and a per-user inbox bring the reasoning and the conversation onto the work. Powered by ADR-0075 and ADR-0143.
+documentedFor: "0.5"
 ---
 
 
@@ -172,6 +173,16 @@ The comment thread lives in the task drawer's **Activity** tab, alongside the
 visible at the bottom. Top-level comments support a single level of inline
 replies — click **↩ Reply** on any top-level row to open a scoped reply
 composer beneath it.
+
+### Formatting
+
+:::note[Ships in 0.5]
+The current release shows comments as plain text. Everything in this section arrives with TruePPM 0.5; the rest of this page describes the current release.
+:::
+
+New comments, replies and edits will accept the same Markdown subset as the task description: `**bold**`, `*italic*`, bulleted and numbered lists, `` `inline code` `` and line breaks. Mentions and attachment references will keep working inside bold text and lists.
+
+Headings, quotes, links, images and raw HTML are not supported and will stay on screen exactly as typed. Comments written earlier will also be formatted if they contain this subset, for example a line starting with `- ` will become a list item. Notification emails, the inbox and API or MCP clients will receive the Markdown source.
 
 ### Mentions
 

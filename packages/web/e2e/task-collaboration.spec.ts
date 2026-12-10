@@ -1382,3 +1382,40 @@ test.describe('Task collaboration — notification preferences (#311)', () => {
     await expect(page.getByRole('table')).toHaveCount(0);
   });
 });
+
+test.describe('Task collaboration — Markdown comments (#5259)', () => {
+  test('a comment renders the Description Markdown subset and keeps plain symbols', async ({
+    page,
+  }) => {
+    await bootProjectPage(page, {
+      comments: [selfComment({ body: '**Ship** it @sarah\n- one\n# 3 left <b>raw</b>' })],
+      unreadCount: 0,
+    });
+    const drawer = await openDrawer(page);
+    await openSection(drawer, 'Comments');
+
+    await expect(drawer.locator('strong', { hasText: 'Ship' })).toBeVisible();
+    await expect(drawer.getByTitle('Mention: @sarah')).toBeVisible();
+    await expect(drawer.getByRole('listitem').filter({ hasText: '# 3 left <b>raw</b>' }).first()).toBeVisible();
+    await expect(drawer.getByText('Markdown supported:').first()).toBeVisible();
+  });
+
+  test('a failed post keeps the Markdown draft in the composer', async ({ page }) => {
+    await bootProjectPage(page, { comments: [], unreadCount: 0 });
+    await page.route('**/comments/', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
+        : route.fallback(),
+    );
+    const drawer = await openDrawer(page);
+    await openSection(drawer, 'Comments');
+
+    const textarea = drawer.getByLabel('Comment body');
+    await textarea.fill('**keep me**');
+    await textarea.blur();
+    await drawer.getByRole('button', { name: 'Post' }).click();
+
+    await expect(drawer.getByText("Couldn't post. Try again.")).toBeVisible();
+    await expect(textarea).toHaveValue('**keep me**');
+  });
+});

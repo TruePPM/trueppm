@@ -10,11 +10,11 @@
  * in frontend phase 2.
  */
 
-import type { ReactElement } from 'react';
 import { useMemo, useState } from 'react';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import { canEditTask, ROLE_ADMIN } from '@/lib/roles';
 import { PaperclipIcon } from '@/components/Icons';
+import { MarkdownSyntaxHint, RestrictedMarkdown } from '@/components/markdown/RestrictedMarkdown';
 import {
   useAcknowledgeComment,
   useDeleteComment,
@@ -27,121 +27,72 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { formatRelative } from '@/lib/formatRelative';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import type { TaskAttachment, TaskComment } from '@/types';
+import { CommentBodyBoundary } from './CommentBodyBoundary';
 import { CommentComposer } from './CommentComposer';
+import { escapeMentions, remarkComment } from './commentMarkdown';
 import { useDemoMode } from '@/hooks/useDemoMode';
-
-const ATTACHMENT_REF_RE = /\[\[attachment:([0-9a-f-]{36})\]\]/g;
-const MENTION_RE = /(^|\s)(\\?)@([A-Za-z0-9_.-]+)/g;
 
 /** ADR-0075 #11 — the author's self-edit window (mirrors COMMENT_EDIT_WINDOW_SECONDS). */
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 /** Mirrors the composer/server body cap (MAX_COMMENT_BODY_CHARS) so inline edits stay in bounds. */
 const MAX_BODY_CHARS = 10_000;
 
-/**
- * Renders comment body into JSX, expanding:
- *   - `[[attachment:uuid]]` → AttachmentChip
- *   - `@username` / `@group-key` → highlighted span
- *   - `\@name` → literal text
- *
- * Returns a list of nodes; React's default escape behavior handles XSS.
- */
-function renderBody(body: string, attachmentIndex: Map<string, TaskAttachment>): ReactElement[] {
-  // Split on attachment refs first; preserve order, render each segment.
-  const parts: { kind: 'text' | 'attachment'; value: string }[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  ATTACHMENT_REF_RE.lastIndex = 0;
-  while ((match = ATTACHMENT_REF_RE.exec(body)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push({ kind: 'text', value: body.slice(lastIndex, match.index) });
-    }
-    parts.push({ kind: 'attachment', value: match[1] });
-    lastIndex = match.index + match[0].length;
+function AttachmentRef({ attachment }: { attachment: TaskAttachment | undefined }) {
+  if (!attachment) {
+    // No `title` (#2454, rule 287) — the visible text already says it.
+    return (
+      <span className="text-xs text-neutral-text-secondary italic">
+        <PaperclipIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+        (deleted attachment)
+      </span>
+    );
   }
-  if (lastIndex < body.length) {
-    parts.push({ kind: 'text', value: body.slice(lastIndex) });
-  }
-  if (parts.length === 0) parts.push({ kind: 'text', value: body });
-
-  return parts.flatMap((part, idx) => {
-    if (part.kind === 'attachment') {
-      const att = attachmentIndex.get(part.value);
-      if (!att) {
-        return [
-          // No `title` (#2454, rule 287) — the visible "(deleted attachment)"
-          // text already says the same thing.
-          <span key={`att-${idx}`} className="text-xs text-neutral-text-secondary italic">
-            <PaperclipIcon
-              className="inline-block h-3 w-3 align-[-0.125em] mr-1"
-              aria-hidden="true"
-            />
-            (deleted attachment)
-          </span>,
-        ];
-      }
-      const name = att.external_url ? att.external_title || att.external_url : att.file_name;
-      return [
-        <span
-          key={`att-${idx}`}
-          className="inline-block text-xs px-2 py-0.5 rounded-chip border
-            border-neutral-border bg-neutral-surface align-baseline"
-          title={`Attachment: ${name}`}
-        >
-          <PaperclipIcon
-            className="inline-block h-3 w-3 align-[-0.125em] mr-1"
-            aria-hidden="true"
-          />
-          {name}
-        </span>,
-      ];
-    }
-    // Text segment — expand @mentions with highlighting.
-    return renderTextWithMentions(part.value, `txt-${idx}`);
-  });
+  const name = attachment.external_url
+    ? attachment.external_title || attachment.external_url
+    : attachment.file_name;
+  return (
+    <span
+      className="inline-block text-xs px-2 py-0.5 rounded-chip border
+        border-neutral-border bg-neutral-surface align-baseline"
+      title={`Attachment: ${name}`}
+    >
+      <PaperclipIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+      {name}
+    </span>
+  );
 }
 
-function renderTextWithMentions(text: string, keyPrefix: string): ReactElement[] {
-  const out: ReactElement[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  MENTION_RE.lastIndex = 0;
-  let i = 0;
-  while ((match = MENTION_RE.exec(text)) !== null) {
-    const fullMatch = match[0];
-    const leadingWs = match[1];
-    const escapeChar = match[2];
-    const name = match[3];
-    if (match.index > lastIndex) {
-      out.push(<span key={`${keyPrefix}-pre-${i}`}>{text.slice(lastIndex, match.index)}</span>);
-    }
-    if (escapeChar === '\\') {
-      // \@name renders literal @name
-      out.push(
-        <span key={`${keyPrefix}-esc-${i}`}>
-          {leadingWs}@{name}
-        </span>,
-      );
-    } else {
-      out.push(
-        <span key={`${keyPrefix}-ws-${i}`}>{leadingWs}</span>,
-        <span
-          key={`${keyPrefix}-m-${i}`}
-          className="text-brand-primary font-medium"
-          title={`Mention: @${name}`}
-        >
-          @{name}
-        </span>,
-      );
-    }
-    lastIndex = match.index + fullMatch.length;
-    i++;
-  }
-  if (lastIndex < text.length) {
-    out.push(<span key={`${keyPrefix}-tail`}>{text.slice(lastIndex)}</span>);
-  }
-  if (out.length === 0) out.push(<span key={`${keyPrefix}-only`}>{text}</span>);
-  return out;
+/**
+ * The Description's Markdown subset plus highlighted `@mentions` and attachment
+ * chips. React escapes every text node; no raw HTML path exists.
+ */
+function CommentBody({
+  body,
+  attachmentIndex,
+}: {
+  body: string;
+  attachmentIndex: Map<string, TaskAttachment>;
+}) {
+  return (
+    <RestrictedMarkdown
+      value={escapeMentions(body)}
+      remarkPlugins={[remarkComment]}
+      components={{
+        span({ node, children }) {
+          const { dataAttachment, dataMention } = node?.properties ?? {};
+          if (typeof dataAttachment === 'string') {
+            return <AttachmentRef attachment={attachmentIndex.get(dataAttachment)} />;
+          }
+          if (typeof dataMention !== 'string') return <>{children}</>;
+          return (
+            <span className="text-brand-primary font-medium" title={`Mention: @${dataMention}`}>
+              {children}
+            </span>
+          );
+        },
+      }}
+    />
+  );
 }
 
 interface CommentRowProps {
@@ -283,6 +234,7 @@ function CommentRow({
               focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none
               resize-y min-h-[60px]"
           />
+          <MarkdownSyntaxHint />
           {update.isError && (
             <span className="text-xs text-semantic-critical" role="alert">
               Couldn&apos;t save — the 15-minute edit window may have closed.
@@ -317,9 +269,9 @@ function CommentRow({
           </div>
         </div>
       ) : (
-        <div className="text-sm text-neutral-text-primary whitespace-pre-wrap break-words">
-          {renderBody(comment.body, attachmentIndex)}
-        </div>
+        <CommentBodyBoundary key={comment.body} body={comment.body}>
+          <CommentBody body={comment.body} attachmentIndex={attachmentIndex} />
+        </CommentBodyBoundary>
       )}
       {/* The action bar holds only write affordances (reply / ack / react / edit /
           delete); a non-editor sees the comment body but none of these controls. */}
