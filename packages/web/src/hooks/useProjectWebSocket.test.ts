@@ -814,6 +814,20 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ['no changed_fields', {}],
+    ['empty changed_fields', { changed_fields: [] }],
+  ])('refetches the phases read on a frame with %s, which may be a recolor', (_, frame) => {
+    vi.useFakeTimers();
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatchTaskUpdated({ id: 't1', version: 1, ...frame });
+    act(() => void vi.runOnlyPendingTimers());
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-phases', 'proj-1'] });
+    vi.useRealTimers();
+  });
+
   it('suppresses a self-echo task_updated (actor is the current user)', () => {
     qc.setQueryData(['current-user'], { id: 'me' });
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');

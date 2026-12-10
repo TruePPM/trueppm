@@ -282,6 +282,39 @@ def test_comment_notifies_task_assignee(
     assert Notification.objects.filter(recipient=bob, event_type="comment_on_my_task").count() == 1
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("body", "underscored_member", "expected"),
+    [
+        # `bob_` is a real member, so `@bob_` is not a mention of bob.
+        ("ping @bob_", True, 1),
+        ("ping @bob_.", True, 1),
+        # No `bob_`: emphasis around `@bob`, so the mention path already notified him.
+        ("_ping @bob_.", False, 0),
+    ],
+)
+def test_comment_assignee_dedup_follows_underscore_mention_resolution(
+    client: APIClient,
+    project: Project,
+    admin: Any,
+    bob: Any,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+    body: str,
+    underscored_member: bool,
+    expected: int,
+) -> None:
+    if underscored_member:
+        other = User.objects.create_user(username=f"{bob.username}_", password="pw")
+        ProjectMembership.objects.create(project=project, user=other, role=Role.MEMBER)
+    task = Task.objects.create(project=project, name="Foundation pour", duration=1, assignee=bob)
+    url = f"/api/v1/projects/{project.pk}/tasks/{task.pk}/comments/"
+    with django_capture_on_commit_callbacks(execute=True):
+        resp = client.post(url, {"body": body.replace("bob", bob.username)}, format="json")
+    assert resp.status_code == 201, resp.data
+    got = Notification.objects.filter(recipient=bob, event_type="comment_on_my_task").count()
+    assert got == expected
+
+
 # ---------------------------------------------------------------------------
 # task.blocked transition (#855 / #476)
 # ---------------------------------------------------------------------------

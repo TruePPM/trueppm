@@ -1142,10 +1142,10 @@ class TestFanOutReadsTheWorkspaceOnce:
 
 
 class TestParseUnderscoreWrappedMentions:
-    @pytest.mark.parametrize("body", ["_@alice_", "__@alice__", "_cc @alice_"])
+    @pytest.mark.parametrize("body", ["_@alice_", "__@alice__", "_cc @alice_", "_@alice_."])
     def test_keeps_the_typed_name_and_offers_the_unwrapped_one(self, body: str) -> None:
         [mention] = parse_mentions(body)
-        assert mention.value.rstrip("_") == "alice"
+        assert mention.value.rstrip("_.") == "alice"
         assert mention.value != "alice"
         assert mention.unwrapped == "alice"
 
@@ -1155,7 +1155,9 @@ class TestParseUnderscoreWrappedMentions:
 
 @pytest.mark.django_db
 class TestUnderscoreWrappedMentionResolution:
-    @pytest.mark.parametrize("body", ["_@alice_", "__@alice__", "__@alice__ and @alice"])
+    @pytest.mark.parametrize(
+        "body", ["_@alice_", "__@alice__", "__@alice__ and @alice", "_@alice_."]
+    )
     def test_notifies_the_unwrapped_member_once(
         self,
         body: str,
@@ -1176,15 +1178,17 @@ class TestUnderscoreWrappedMentionResolution:
         assert created == 1
         assert Notification.objects.filter(recipient=alice).count() == 1
 
+    @pytest.mark.parametrize("body", ["hi @alice_", "hi @alice_."])
     def test_member_whose_username_ends_in_underscore_wins(
         self,
+        body: str,
         project: Project,
         alice: object,
         memberships: dict[str, ProjectMembership],
     ) -> None:
         other = User.objects.create_user(username="alice_", password="pw")
         ProjectMembership.objects.create(project=project, user=other, role=Role.MEMBER)
-        resolved = resolve_parsed_mentions(parse_mentions("hi @alice_"), project.pk)
+        resolved = resolve_parsed_mentions(parse_mentions(body), project.pk)
         assert resolved.user_targets == [other]
 
     def test_wrapped_group_key_resolves_to_the_group(

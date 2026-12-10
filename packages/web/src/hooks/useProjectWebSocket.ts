@@ -747,12 +747,10 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       scheduleInvalidate('sprints');
     }
     // The board colors its phase rails from the phases read, not the task rows
-    // (#5210), so a recolor in Settings must refetch it.
-    if (
-      !isDuplicate &&
-      Array.isArray(payload.changed_fields) &&
-      payload.changed_fields.includes('color')
-    ) {
+    // (#5210), so a recolor in Settings must refetch it. A frame that names no
+    // fields (legacy emitters such as sync upload) may be a recolor too.
+    const changed = Array.isArray(payload.changed_fields) ? payload.changed_fields : [];
+    if (!isDuplicate && (changed.length === 0 || changed.includes('color'))) {
       scheduleInvalidate('project-phases');
     }
     // The board activity feed is an append-only audit log, so it refetches

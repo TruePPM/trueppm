@@ -798,7 +798,11 @@ def _notify_comment_on_assignee(
     assignee = task.assignee
     if assignee is None or assignee.pk == getattr(beat.actor, "pk", None):
         return
-    mentioned_usernames = {n for p in parsed if p.kind == "user" for n in (p.value, p.unwrapped)}
+    from trueppm_api.apps.notifications.services import unwrap_underscored
+
+    mentioned_usernames = {
+        p.value for p in unwrap_underscored(parsed, task.project_id) if p.kind == "user"
+    }
     if assignee.username in mentioned_usernames:
         return
 
