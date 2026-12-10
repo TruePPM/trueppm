@@ -294,7 +294,7 @@ _SWEEP_CALENDARS = {
 
 
 def _closed_ahead_sweep_failures(
-    cal: Calendar, start: date, a_started: bool, recorded: str
+    cal: Calendar, start: date, a_started: bool, recorded: str, live_link_on: bool = True
 ) -> list[str]:
     """Every in/out link type and lag, ``M`` closed on its shown day with ``A`` open.
 
@@ -302,6 +302,7 @@ def _closed_ahead_sweep_failures(
     unlagged successor is compared beside the lagged one. The hand-back is what the
     API persists from the live run: ``live_link_on`` = its ``milestone_link_on``, and
     ``live_day_end_on`` = the shown day when it showed ``M`` at the end of it.
+    ``live_link_on=False`` withholds the link hand-back (the negative control).
     """
     failures: list[str] = []
     types = list(DependencyType)
@@ -349,7 +350,7 @@ def _closed_ahead_sweep_failures(
             actual_start=None if recorded == "finish-only" else shown,
             actual_finish=shown,
             live_day_end_on=shown if live["M"].milestone_at_day_end else None,
-            live_link_on=live["M"].milestone_link_on,
+            live_link_on=live["M"].milestone_link_on if live_link_on else None,
         )
         after, after_finish = run(closed)
         moved = [
@@ -383,8 +384,22 @@ def test_closing_ahead_of_open_work_moves_nothing_on_every_link_shape(
 
 
 def test_the_sweep_sees_the_residual_without_a_hand_back() -> None:
-    """Negative control: the #4740 shape fails the sweep's comparison when no
-    ``live_link_on`` is handed back, so a green sweep is the hand-back's doing."""
+    """Negative control: the sweep itself fails when no ``live_link_on`` is handed back.
+
+    A green sweep is therefore the hand-back's doing, not a comparison that cannot fail.
+    """
+    failures = [
+        failure
+        for cal in _SWEEP_CALENDARS.values()
+        for start in (date(2026, 8, 3), date(2026, 8, 5), date(2026, 8, 8))
+        for a_started in (False, True)
+        for recorded in ("start-and-finish", "finish-only")
+        for failure in _closed_ahead_sweep_failures(
+            cal, start, a_started, recorded, live_link_on=False
+        )
+    ]
+    assert failures
+    # The #4740 shape itself still differs run to run without the hand-back.
     assert _run_closed_ahead_of_open_work(None)["B"].early_start != (
         _run_closed_ahead_of_open_work(SAT)["B"].early_start
     )

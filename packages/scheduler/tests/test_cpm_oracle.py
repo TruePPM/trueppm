@@ -2856,6 +2856,7 @@ def forecast_record_violations(
     project: RefProject,
     run: Callable[[RefProject], EngineRun],
     hand_back_links: bool = True,
+    settled_predecessors_only: bool = False,
 ) -> list[str]:
     """Closing or starting a live milestone on the day it is shown moves nothing (#4690).
 
@@ -2874,6 +2875,10 @@ def forecast_record_violations(
     nothing: a closed milestone then links from the start of its recorded day while a
     predecessor is open, so the property fails on #4740's shapes. It is the negative
     control that proves the property sees them.
+
+    ``settled_predecessors_only`` skips closing a milestone that has an open direct
+    predecessor, leaving the shapes a caller handing nothing back is promised (#4690):
+    closing a milestone whose predecessors are all complete, and starting one.
     """
     base = run(project)
     want = {tid: _record_position(t) for tid, t in base.tasks.items()}
@@ -2895,7 +2900,14 @@ def forecast_record_violations(
             if base.tasks[tid].milestone_at_day_end
             else project.live_day_end_on
         )
+        open_pred = any(
+            not (project.progress.get(link.pred) or RefProgress()).complete
+            for link in project.links
+            if link.succ == tid
+        )
         for name, progress in variants.items():
+            if settled_predecessors_only and name == "closed" and open_pred:
+                continue
             after = replace(
                 project,
                 progress={**project.progress, tid: progress},
@@ -3094,6 +3106,21 @@ def test_python_close_or_start_at_forecast_moves_nothing(project: RefProject) ->
     assert not problems, "\n".join([repr(project), *problems])
 
 
+@pytest.mark.fuzz
+@given(progress_projects())
+@example(MILESTONE_AT_A_SUNDAY_INSTANT)
+@example(CLOSING_RELEASES_A_FROZEN_EDGE)
+@example(CLOSED_AHEAD_OF_OPEN_WORK)
+def test_python_close_with_no_hand_back_moves_nothing_once_predecessors_are_complete(
+    project: RefProject,
+) -> None:
+    """#4690 for a library caller that hands nothing back: all-complete closures and starts."""
+    problems = forecast_record_violations(
+        project, python_run, hand_back_links=False, settled_predecessors_only=True
+    )
+    assert not problems, "\n".join([repr(project), *problems])
+
+
 def test_rust_recording_a_milestone_on_its_forecast_moves_nothing(
     rust_engine: RustRunner,
 ) -> None:
@@ -3107,6 +3134,8 @@ def test_rust_recording_a_milestone_on_its_forecast_moves_nothing(
 @given(project=progress_projects())
 @example(project=CLOSING_RELEASES_A_FROZEN_EDGE)
 @example(project=CLOSING_ONE_OF_TWO_PREDECESSORS_OF_A_CLOSED_MILESTONE)
+@example(project=CLOSING_RELEASES_A_CLOSED_LINK_INSTANT)
+@example(project=CLOSED_AHEAD_OF_OPEN_WORK)
 def test_rust_close_or_start_at_forecast_moves_nothing(
     rust_engine: RustRunner, project: RefProject
 ) -> None:

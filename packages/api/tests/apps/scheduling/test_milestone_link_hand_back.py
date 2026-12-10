@@ -260,3 +260,50 @@ def test_clearing_uncommitted_output_clears_the_hand_back() -> None:
     Task.objects.filter(pk=tasks["M"].pk).update(status=TaskStatus.BACKLOG)
     clear_uncommitted_cpm_output(Task, project_ids=[project.pk])
     assert Task.objects.get(pk=tasks["M"].pk).milestone_link_on is None
+
+
+def test_closing_a_milestone_ahead_of_open_work_moves_nothing() -> None:
+    """#4740 through the API: M closed on its shown day while its predecessor A is open.
+
+    ``A (3d, open) -FS+1-> M (0d) -FS+2-> B (1d)``. The live recalc persists M's link
+    instant; closing M on the day it was shown, with A still open, hands that instant
+    back, so B and the project finish stay where the live run put them. Without the
+    hand-back M would link from the start of its recorded day and B would move.
+    """
+    calendar = Calendar.objects.create(name="Standard")
+    project = Project.objects.create(
+        name="Open pred",
+        start_date=date(2026, 8, 3),
+        status_date=date(2026, 8, 3),
+        calendar=calendar,
+    )
+    a = Task.objects.create(project=project, name="A", duration=5, wbs_path="1")
+    m = Task.objects.create(
+        project=project,
+        name="M",
+        duration=0,
+        wbs_path="2",
+        is_milestone=True,
+        delivery_mode=DeliveryMode.MILESTONE,
+    )
+    b = Task.objects.create(project=project, name="B", duration=1, wbs_path="3")
+    Dependency.objects.create(predecessor=a, successor=m, lag=1)
+    Dependency.objects.create(predecessor=m, successor=b, lag=1)
+    tasks = {"A": a, "M": m, "B": b}
+
+    sched_tasks._run_schedule(str(project.pk))
+    live = _reload(tasks)
+    shown = live["M"].early_start
+    assert live["M"].milestone_link_on is not None
+    live_finish = max(t.early_finish for t in _reload(tasks).values())
+
+    Task.objects.filter(pk=m.pk).update(
+        percent_complete=100, actual_start=shown, actual_finish=shown
+    )
+    sched_tasks._run_schedule(str(project.pk))
+    after = _reload(tasks)
+    assert after["B"].early_start == live["B"].early_start
+    assert after["B"].early_finish == live["B"].early_finish
+    assert after["A"].early_finish == live["A"].early_finish
+    assert after["M"].milestone_link_on == live["M"].milestone_link_on
+    assert max(t.early_finish for t in _reload(tasks).values()) == live_finish
