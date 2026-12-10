@@ -538,6 +538,40 @@ def test_share_serves_the_frozen_snapshot_only(project: Project, pm_client: APIC
 
 
 @pytest.mark.django_db
+def test_share_forecast_forwards_only_allowlisted_keys(
+    project: Project, pm_client: APIClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#5304: a key a later release adds to the snapshot stays private by default."""
+    from trueppm_api.apps.projects import status_update_services as services
+
+    _milestone(project, "Gate A", date(2026, 3, 2))
+    real = services._forecast
+
+    def with_sentinels(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        out = real(*args, **kwargs)
+        out["cpm_finish"]["run_id"] = "SENTINEL-METRIC"
+        out["baseline_id"] = "SENTINEL-KEY"
+        return out
+
+    monkeypatch.setattr(services, "_forecast", with_sentinels)
+    created = _post(pm_client, project).json()
+    resp = _share(_mint(pm_client, project, created["id"]).json()["token"])
+
+    assert resp.status_code == 200
+    assert "SENTINEL" not in str(resp.json())
+    forecast = resp.json()["forecast"]
+    assert set(forecast) == {
+        "p50",
+        "p80",
+        "cpm_finish",
+        "baseline_finish",
+        "baseline_finish_variance_days",
+    }
+    assert set(forecast["cpm_finish"]) == {"value", "as_of", "definition"}
+    assert forecast["cpm_finish"]["value"] == "2026-03-02"
+
+
+@pytest.mark.django_db
 def test_share_reveals_are_opt_in_and_enforced(project: Project, pm_client: APIClient) -> None:
     owner = User.objects.create_user(username="ro", first_name="Rita", last_name="Owner")
     Risk.objects.create(project=project, title="Vendor", probability=5, impact=5, owner=owner)

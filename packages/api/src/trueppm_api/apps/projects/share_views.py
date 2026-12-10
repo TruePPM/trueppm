@@ -463,6 +463,41 @@ def _status_update_servable(link: ShareLink) -> bool:
     return update is not None and snapshot_verified(update)
 
 
+def _public_status_forecast_schema() -> serializers.Serializer[Any]:
+    """OpenAPI shape of the share's ``forecast`` block (#5304).
+
+    Mirrors the allowlist in ``status_update_services._public_forecast``. Every key is
+    optional because an older snapshot may not carry it.
+    """
+
+    def metric(name: str, value: serializers.Field[Any, Any, Any, Any]) -> Any:
+        return inline_serializer(
+            name=name,
+            required=False,
+            fields={
+                "value": value,
+                "as_of": serializers.CharField(allow_null=True),
+                "definition": serializers.CharField(),
+                "reason": serializers.CharField(required=False, allow_null=True),
+            },
+        )
+
+    return inline_serializer(
+        name="PublicStatusForecast",
+        fields={
+            "p50": metric("PublicStatusP50Metric", serializers.CharField(allow_null=True)),
+            "p80": metric("PublicStatusP80Metric", serializers.CharField(allow_null=True)),
+            "cpm_finish": metric(
+                "PublicStatusCpmFinishMetric", serializers.CharField(allow_null=True)
+            ),
+            "baseline_finish": serializers.CharField(required=False, allow_null=True),
+            "baseline_finish_variance_days": metric(
+                "PublicStatusVarianceMetric", serializers.IntegerField(allow_null=True)
+            ),
+        },
+    )
+
+
 class PublicStatusUpdateShareView(APIView):
     """GET ``/api/v1/share/status-update/{token}/`` — public, unauthenticated, read-only.
 
@@ -513,7 +548,7 @@ class PublicStatusUpdateShareView(APIView):
                         "author": serializers.CharField(allow_null=True),
                         "computed_health": serializers.CharField(),
                         "as_of": serializers.CharField(),
-                        "forecast": serializers.DictField(),
+                        "forecast": _public_status_forecast_schema(),
                         "counts": serializers.DictField(),
                         "milestones": serializers.ListField(
                             child=serializers.DictField(), allow_null=True

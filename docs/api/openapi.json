@@ -90545,6 +90545,102 @@
                     }
                 }
             },
+            "PublicStatusCpmFinishMetric": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "definition": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "definition",
+                    "value"
+                ]
+            },
+            "PublicStatusForecast": {
+                "type": "object",
+                "properties": {
+                    "p50": {
+                        "$ref": "#/components/schemas/PublicStatusP50Metric"
+                    },
+                    "p80": {
+                        "$ref": "#/components/schemas/PublicStatusP80Metric"
+                    },
+                    "cpm_finish": {
+                        "$ref": "#/components/schemas/PublicStatusCpmFinishMetric"
+                    },
+                    "baseline_finish": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "baseline_finish_variance_days": {
+                        "$ref": "#/components/schemas/PublicStatusVarianceMetric"
+                    }
+                }
+            },
+            "PublicStatusP50Metric": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "definition": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "definition",
+                    "value"
+                ]
+            },
+            "PublicStatusP80Metric": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "definition": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "definition",
+                    "value"
+                ]
+            },
             "PublicStatusUpdateShare": {
                 "type": "object",
                 "properties": {
@@ -90579,8 +90675,7 @@
                         "type": "string"
                     },
                     "forecast": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/PublicStatusForecast"
                     },
                     "counts": {
                         "type": "object",
@@ -90653,6 +90748,31 @@
                 "type": "string",
                 "description": "* `green` - green\n* `amber` - amber\n* `red` - red",
                 "x-trueppm-enum": "open"
+            },
+            "PublicStatusVarianceMetric": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "definition": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "definition",
+                    "value"
+                ]
             },
             "PullActionItemToSprintBodyRequest": {
                 "type": "object",
