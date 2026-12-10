@@ -470,7 +470,7 @@ Open a critical or near-critical task from the Schedule, and the first section o
 
 The header badge (**Critical · 0 wd float** or **Near-critical · 6 wd float**) is a button that jumps to the section. You can share a link to it: the drawer adds `drawerSection=why-critical` to the page address.
 
-**Show technical detail** lists the driving chain, nearest first. Every number carries its unit: float in working days (**wd**) and lag in calendar days (**cal d**). Link types are spelled out (Finish-to-start, Start-to-start, Finish-to-finish, Start-to-finish). Links that do not drive any date are dashed and labeled **Not driving**. Tasks committed to a sprint collapse into one team-owned card that shows only the sprint's end date. When the chain is cut at its depth or task limit, the section says so and how many links it shows.
+**Show technical detail** lists the driving chain, nearest first. Every number carries its unit: float in working days (**wd**) and lag in calendar days (**cal d**). Link types are spelled out (Finish-to-start, Start-to-start, Finish-to-finish, Start-to-finish). Links that do not drive any date are dashed and labeled **Not driving**. Tasks committed to a sprint collapse into one team-owned card that shows only the sprint's name and end date. When the chain is cut at its depth or task limit, the section says so and how many links it shows.
 
 - **Copy as text** copies the whole chain as plain text, wrapped at 60 characters, for a status report. It includes everything the screen shows, plus the near-critical threshold, the unit key and when the schedule was computed.
 - **Open network view** (screens 768 px and wider) draws the upstream chain as a diagram you can move through with the arrow keys.

@@ -4784,6 +4784,15 @@
                         "description": "Filter by dependency type. Exact; an unknown value is a 400."
                     },
                     {
+                        "in": "query",
+                        "name": "involves_project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Filter to dependencies with either end in this project: outgoing, internal and incoming cross-project edges."
+                    },
+                    {
                         "name": "ordering",
                         "required": false,
                         "in": "query",
@@ -4817,7 +4826,7 @@
                             "type": "string",
                             "format": "uuid"
                         },
-                        "description": "Filter to dependencies whose predecessor is in this project."
+                        "description": "Filter to dependencies whose predecessor is in this project (outgoing edges only). Use `involves_project` to include incoming edges."
                     },
                     {
                         "in": "query",
@@ -100299,11 +100308,6 @@
                                 "item_name": {
                                     "type": "string"
                                 },
-                                "subtask_name": {
-                                    "type": "string",
-                                    "deprecated": true,
-                                    "description": "Deprecated alias of `item_name` (ADR-0101); same value."
-                                },
                                 "added_by_name": {
                                     "type": "string",
                                     "nullable": true
@@ -104766,11 +104770,6 @@
                                 },
                                 "item_name": {
                                     "type": "string"
-                                },
-                                "subtask_name": {
-                                    "type": "string",
-                                    "deprecated": true,
-                                    "description": "Deprecated alias of `item_name` (ADR-0101); same value."
                                 },
                                 "added_by_name": {
                                     "type": "string",

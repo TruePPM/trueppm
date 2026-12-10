@@ -855,6 +855,7 @@ async def test_get_schedule_driving_chain_keeps_provenance_and_depth(settings: S
                         "direction": "self",
                         "total_float": {"value": 0, "unit": "working_days"},
                         "band": "critical",
+                        "sprint": {"id": "sp-4", "name": "Sprint 4", "finish_date": "2027-03-07"},
                     }
                 ],
                 "edges": [
@@ -882,6 +883,8 @@ async def test_get_schedule_driving_chain_keeps_provenance_and_depth(settings: S
     # ADR-1381 amendment: units travel with the number; the band is passed through verbatim.
     assert result["nodes"][0]["total_float"]["unit"] == "working_days"
     assert result["nodes"][0]["band"] == "critical"
+    # #4980: a sprint-bound node names its sprint (user text, so marked untrusted).
+    assert "Sprint 4" in result["nodes"][0]["sprint"]["name"]
     assert result["edges"][0]["lag"]["unit"] == "calendar_days"
     assert result["edges"][0]["via_summary"] == [{"task_id": "s-1", "name": "Phase"}]
 
@@ -1750,7 +1753,7 @@ async def test_list_dependencies_filters_by_project(settings: Settings) -> None:
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request.url.params.get("project", ""))
+        seen.append(request.url.params.get("involves_project", ""))
         return httpx.Response(200, json=_page([row]))
 
     # #3888: both ends ride the row as citable references, not only as UUIDs.
@@ -1763,8 +1766,7 @@ async def test_list_dependencies_filters_by_project(settings: Settings) -> None:
     routes: Routes = {"dependencies/": handler}
     async with _client(settings, routes) as client:
         result = await _list_dependencies(client, "p-1")
-    # The API's ``project`` filter matches the PREDECESSOR's project only, so the tool
-    # returns outgoing edges; incoming cross-project edges are #5051.
+    # #5051: either-end filter, so incoming cross-project edges are returned too.
     assert seen == ["p-1"]
     assert result == {"items": [row], "total_count": 1}
 

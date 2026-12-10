@@ -364,18 +364,3 @@ async def test_ticket_of_unknowable_age_is_refused_under_a_cutoff(user: Any) -> 
     with patch.object(ws_auth, "consume_ticket", return_value=_claim(user, float("-inf"))):
         result = await ws_auth.authenticate_scope(_scope("ticket=tk"))
     assert result.user is None
-
-
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.asyncio
-async def test_legacy_token_handshake_honors_the_cutoff(user: Any) -> None:
-    from channels.db import database_sync_to_async
-
-    cutoff = timezone.now() - timedelta(seconds=5)
-    await database_sync_to_async(_set_cutoff)(user, cutoff)
-    stale = _access_issued_at(user, int(cutoff.timestamp()) - 1)
-    fresh = _access_issued_at(user, int(cutoff.timestamp()) + 1)
-
-    assert await ws_auth.authenticate_token(stale) is None
-    resolved = await ws_auth.authenticate_token(fresh)
-    assert resolved is not None and resolved.pk == user.pk

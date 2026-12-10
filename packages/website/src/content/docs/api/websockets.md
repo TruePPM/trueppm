@@ -65,15 +65,12 @@ The ticket is valid for 30 seconds and is consumed on first use — request a fr
 one before every connection, including each reconnect. It carries authentication
 only; the server still enforces project membership and role before accepting.
 
-:::caution[Deprecated and off by default: `?token=<access_token>`]
-Passing the raw access token as `?token=` is a deprecated fallback that is now
-**disabled by default** — a raw JWT in the URL leaks into proxy and server access
-logs, so the ticket flow above is the only path that reaches production. An
-operator who still has clients on the old path can re-enable it for one last
-release by setting `TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED=true`; the server logs a
-deprecation warning for each such connection. With the flag off, a `?token=`
-handshake is treated as no credential and closed with `4001`. The fallback is
-removed entirely next release. Migrate clients to the ticket flow above.
+:::caution[Removed in 0.5: `?token=<access_token>`]
+0.5 will remove the old fallback that passed the raw access token as `?token=`,
+and the `TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED` setting that re-enabled it. The
+server will not read the parameter, so a handshake that carries only `?token=`
+will be closed with `4001`. Use the ticket flow above. Releases before 0.5 still
+accept the parameter when an operator turns the setting on.
 :::
 
 ## Close codes

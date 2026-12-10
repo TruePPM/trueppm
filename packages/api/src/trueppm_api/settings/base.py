@@ -556,17 +556,6 @@ CHANNEL_LAYERS = {
     },
 }
 
-# Legacy WebSocket ?token=<jwt> handshake (ADR-0141, #1723). The single-use
-# ?ticket= scheme replaced it: a raw JWT in the URL leaks verbatim into
-# reverse-proxy / ingress / Daphne access logs (the credential-in-URL class of
-# #818). The fallback shipped deprecated-but-live for one release; it is now
-# OFF by default and must be explicitly opted into by an operator who still has
-# clients on the old path. It is removed entirely next release.
-# TODO(#4989): remove the setting and the legacy branch.
-TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED: bool = env.bool(
-    "TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED", default=False
-)
-
 # WebSocket handshake Origin allowlist (#1729). The ASGI websocket branch is wrapped
 # in an Origin validator that accepts any host in ALLOWED_HOSTS; these two settings
 # widen/narrow it. Auth is ticket-in-query (not cookie-borne), so this is

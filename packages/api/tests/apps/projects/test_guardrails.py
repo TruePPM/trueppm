@@ -565,7 +565,7 @@ def test_scope_change_payload_has_goal_impact_and_item_name(
     changes = TaskSerializer().get_sprint_scope_changes(task)
     assert len(changes) == 1
     assert changes[0]["item_name"] == "Late add"
-    assert changes[0]["subtask_name"] == "Late add"  # deprecated alias retained
+    assert "subtask_name" not in changes[0]
     assert changes[0]["goal_impact"] is True
 
 

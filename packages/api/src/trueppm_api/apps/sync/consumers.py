@@ -20,7 +20,6 @@ from trueppm_api.apps.sync.broadcast import group_name_for_project
 from trueppm_api.apps.sync.ws_auth import (
     authenticate_scope,
     recheck_after_join,
-    warn_if_legacy,
 )
 
 logger = logging.getLogger(__name__)
@@ -144,10 +143,8 @@ class ProjectConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
 
     Authentication:  A single-use ticket supplied as `?ticket=<id>` (ADR-0141),
                      issued by `POST /api/v1/ws/ticket/` and consumed from Redis
-                     on connect. The legacy `?token=<jwt>` query param is disabled
-                     by default and opt-in only via
-                     `TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED` (#1723). Connection is
-                     refused (4001) if no valid credential is present.
+                     on connect. No other credential is read. Connection is
+                     refused (4001) if no valid ticket is present.
 
     Authorization:   The user must clear ``role_can_subscribe_live`` (Member+) on
                      the requested project; anyone else is refused (4003). The
@@ -218,8 +215,7 @@ class ProjectConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
     async def websocket_connect(self, message: dict[str, Any]) -> None:
         """Override to run sync DB queries before accepting the socket."""
         # Authenticate the handshake before calling super() which sends ACCEPT.
-        # Prefers the single-use ?ticket= (ADR-0141); the ?token=<jwt> fallback is
-        # off by default, opt-in via TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED (#1723).
+        # The single-use ?ticket= (ADR-0141) is the only credential.
         scope = self.scope
         auth = await authenticate_scope(scope)
         if auth.user is None:
@@ -229,7 +225,6 @@ class ProjectConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
 
         # Resolve project PK from URL route kwargs.
         project_pk = str(scope["url_route"]["kwargs"]["pk"])
-        warn_if_legacy(auth, consumer="ProjectConsumer", project_pk=project_pk)
 
         # Live-update floor (Member+; Viewers and non-members are refused). The
         # predicate is shared with ProjectSerializer.can_subscribe_live so the client

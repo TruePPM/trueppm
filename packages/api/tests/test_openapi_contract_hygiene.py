@@ -185,9 +185,11 @@ def test_exempt_and_safe_operations_do_not_declare_idempotency_key() -> None:
     assert "Idempotency-Key" not in _header_names(safe)
 
 
-def test_deprecated_aliases_are_marked_deprecated() -> None:
+def test_scope_change_rows_name_the_item_only_as_item_name() -> None:
+    """#4992: the `subtask_name` alias is gone from the declared row shape."""
     task = _SCHEMA["components"]["schemas"]["Task"]["properties"]["sprint_scope_changes"]
-    assert task["items"]["properties"]["subtask_name"]["deprecated"] is True
+    assert "item_name" in task["items"]["properties"]
+    assert "subtask_name" not in task["items"]["properties"]
 
 
 def test_sync_pull_response_has_no_has_more() -> None:

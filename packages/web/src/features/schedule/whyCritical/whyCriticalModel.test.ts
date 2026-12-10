@@ -171,11 +171,11 @@ describe('composeSentence', () => {
     );
   });
 
-  it('a sprint driver names the sprint end, never a member or a sprint number', () => {
+  it('a sprint driver names the sprint and its end, never a member', () => {
     const c = chain({ edges: [edge('s1', 'self')] });
     const text = sentenceText(composeSentence(c, TODAY));
     expect(text).toBe(
-      "Can't start until the sprint ends on Mar 7. A delay to any step in this chain moves it.",
+      "Can't start until Sprint 4 ends on Mar 7. A delay to any step in this chain moves it.",
     );
     expect(text).not.toContain('Sprint task A');
   });
@@ -235,7 +235,7 @@ describe('buildWhyCriticalView', () => {
 
   it('collapses consecutive sprint members to one team-owned card', () => {
     const sprint = view.cards.find((c) => c.kind === 'sprint')!;
-    expect(sprint.title).toBe('Sprint · team-owned · ends Mar 7');
+    expect(sprint.title).toBe('Sprint 4 · team-owned · ends Mar 7');
     expect(sprint.taskId).toBeNull();
     expect(sprint.memberIds).toEqual(['s1', 's2']);
     expect(sprint.float).toBe(0);

@@ -396,7 +396,8 @@ class TestSprintScopeChange:
         assert r.status_code == 200
         changes = r.data["sprint_scope_changes"]
         assert len(changes) == 1
-        assert changes[0]["subtask_name"] == "Sprint subtask"
+        assert changes[0]["item_name"] == "Sprint subtask"
+        assert "subtask_name" not in changes[0]
 
 
 # ---------------------------------------------------------------------------

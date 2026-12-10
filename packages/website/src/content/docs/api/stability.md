@@ -457,23 +457,38 @@ for removal at 1.0. Recipes and a verification sample are in
 | Earliest removal | 1.0 |
 | Migration | verify `X-TruePPM-Signature-V2` and add the timestamp check; reject deliveries that lack it |
 
-### Deprecated aliases kept for a release (#4090)
+### Deprecated aliases registered in #4090
 
 These were deprecated in code comments or field descriptions only (#4090). They are
-registered here so the list is complete, each with the issue that schedules its removal.
-`subtask_name` is also marked `deprecated: true` in the OpenAPI schema.
-None has a `Deprecation` header yet. Two more entries from the same registration, the sync
-`has_more` flag and the retrospective `task_id` alias, are removed under the headings
-below.
+registered here so the list is complete. Their removals, along with the sync `has_more`
+flag and the retrospective `task_id` alias from the same registration, are recorded under
+the headings below.
 
-| Element | Replacement | Removal |
-|---------|-------------|---------|
-| `subtask_name` on sprint scope-change rows (ADR-0101) | `item_name`, which carries the same value | no date set; announced as "one release"; tracked in #4992 |
-| `?token=<access_token>` on the WebSocket handshake | the `?ticket=` flow in [WebSocket API](/api/websockets/#authentication) | off by default; removed in the next release; tracked in #4989 |
-
-Also deprecated, outside that table: `detail` and `cycle` on the `cyclic_dependency` 400
+Still deprecated: `detail` and `cycle` on the `cyclic_dependency` 400
 (#3800) are replaced by `code` and `offending`. No removal date is set; it was announced
 as "one minor".
+
+### WebSocket `?token=` fallback removed (#4989)
+
+The WebSocket handshake will accept only `?ticket=` from 0.5. The `?token=<access_token>`
+fallback and `TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED` will both be removed. This is a
+**Breaking** removal, taken pre-GA at the end of the announced window.
+
+| | |
+|---|---|
+| Announced | 0.4 (off by default and documented as deprecated) |
+| Migration | mint a ticket with `POST /api/v1/ws/ticket/` and connect with `?ticket=`; see [WebSocket API](/api/websockets/#authentication) |
+
+### Sprint scope-change `subtask_name` alias removed (#4992)
+
+The `sprint_scope_changes[]` rows on a task will no longer carry `subtask_name` from 0.5.
+`item_name` holds the same value. This is a **Breaking** removal, taken pre-GA at the end of
+the announced window.
+
+| | |
+|---|---|
+| Announced | 0.4 (`deprecated: true` in the OpenAPI schema) |
+| Migration | read `item_name` |
 
 ### Sync delta `has_more` removed (#4990)
 

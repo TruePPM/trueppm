@@ -306,7 +306,6 @@ async def test_authenticate_scope_ticket_path(user: object) -> None:
     claim = ws_auth.TicketClaim(user_id=str(user.pk), issued_at=time.time())
     with patch.object(ws_auth, "consume_ticket", new=AsyncMock(return_value=claim)):
         result = await ws_auth.authenticate_scope(_scope("ticket=tk"))
-    assert result.via == "ticket"
     assert result.user is not None
     assert result.user.pk == user.pk
 
@@ -316,55 +315,22 @@ async def test_authenticate_scope_ticket_path(user: object) -> None:
 async def test_authenticate_scope_spent_ticket_rejected() -> None:
     with patch.object(ws_auth, "consume_ticket", new=AsyncMock(return_value=None)):
         result = await ws_auth.authenticate_scope(_scope("ticket=spent"))
-    assert result.via == "ticket"
     assert result.user is None
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.asyncio
-async def test_authenticate_scope_token_fallback_when_enabled(user: object, settings: Any) -> None:
-    """With the opt-in flag on, ?token= still resolves (last-release fallback)."""
-    settings.TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED = True
-    with patch.object(ws_auth, "authenticate_token", new=AsyncMock(return_value=user)):
-        result = await ws_auth.authenticate_scope(_scope("token=jwt"))
-    assert result.via == "token"
-    assert result.user is user
+async def test_authenticate_scope_ignores_a_valid_jwt_in_the_query(user: object) -> None:
+    """#4989: a genuine access token in ``?token=`` is no credential at all."""
+    from channels.db import database_sync_to_async
+    from rest_framework_simplejwt.tokens import AccessToken
 
-
-@pytest.mark.django_db
-@pytest.mark.asyncio
-async def test_authenticate_scope_token_ignored_by_default(user: object, settings: Any) -> None:
-    """Default (#1723): ?token= is not consulted — no raw JWT can enter the URL path.
-
-    A client presenting only ?token= is treated as unauthenticated (via=None),
-    which the consumer closes as 4001. authenticate_token must never be called.
-    """
-    settings.TRUEPPM_WS_LEGACY_TOKEN_AUTH_ENABLED = False
-    token = AsyncMock(return_value=user)
-    with patch.object(ws_auth, "authenticate_token", new=token):
-        result = await ws_auth.authenticate_scope(_scope("token=jwt"))
+    token = await database_sync_to_async(lambda: str(AccessToken.for_user(user)))()
+    result = await ws_auth.authenticate_scope(_scope(f"token={token}"))
     assert result.user is None
-    assert result.via is None
-    token.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_authenticate_scope_no_credential() -> None:
     result = await ws_auth.authenticate_scope(_scope(""))
     assert result.user is None
-    assert result.via is None
-
-
-def test_warn_if_legacy_only_warns_on_token(caplog: pytest.LogCaptureFixture) -> None:
-    import logging
-
-    with caplog.at_level(logging.WARNING):
-        ws_auth.warn_if_legacy(
-            ws_auth.WsAuthResult(user=None, via="ticket"), consumer="C", project_pk="p"
-        )
-    assert not caplog.records
-    with caplog.at_level(logging.WARNING):
-        ws_auth.warn_if_legacy(
-            ws_auth.WsAuthResult(user=None, via="token"), consumer="C", project_pk="p"
-        )
-    assert any("Deprecated WebSocket auth" in r.message for r in caplog.records)
