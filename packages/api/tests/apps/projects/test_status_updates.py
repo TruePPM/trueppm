@@ -572,6 +572,33 @@ def test_share_forecast_forwards_only_allowlisted_keys(
 
 
 @pytest.mark.django_db
+def test_share_counts_forwards_only_allowlisted_keys(
+    project: Project, pm_client: APIClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#5304: the same default-private rule for the ``counts`` block."""
+    from trueppm_api.apps.projects import status_update_services as services
+
+    real = services._counts
+
+    def with_sentinels(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        out = real(*args, **kwargs)
+        out["completed_since_previous"]["task_ids"] = "SENTINEL-METRIC"
+        out["added_since_previous"] = "SENTINEL-KEY"
+        return out
+
+    monkeypatch.setattr(services, "_counts", with_sentinels)
+    created = _post(pm_client, project).json()
+    resp = _share(_mint(pm_client, project, created["id"]).json()["token"])
+
+    assert resp.status_code == 200
+    assert "SENTINEL" not in str(resp.json())
+    counts = resp.json()["counts"]
+    assert set(counts) == {"completed_since_previous", "slipped_since_previous"}
+    assert set(counts["completed_since_previous"]) == {"value", "as_of", "definition", "reason"}
+    assert counts["completed_since_previous"]["reason"] == "no_previous_update"
+
+
+@pytest.mark.django_db
 def test_share_reveals_are_opt_in_and_enforced(project: Project, pm_client: APIClient) -> None:
     owner = User.objects.create_user(username="ro", first_name="Rita", last_name="Owner")
     Risk.objects.create(project=project, title="Vendor", probability=5, impact=5, owner=owner)

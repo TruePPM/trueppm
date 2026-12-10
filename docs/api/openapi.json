@@ -90545,6 +90545,42 @@
                     }
                 }
             },
+            "PublicStatusCompletedMetric": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "definition": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "definition",
+                    "value"
+                ]
+            },
+            "PublicStatusCounts": {
+                "type": "object",
+                "properties": {
+                    "completed_since_previous": {
+                        "$ref": "#/components/schemas/PublicStatusCompletedMetric"
+                    },
+                    "slipped_since_previous": {
+                        "$ref": "#/components/schemas/PublicStatusSlippedMetric"
+                    }
+                }
+            },
             "PublicStatusCpmFinishMetric": {
                 "type": "object",
                 "properties": {
@@ -90641,6 +90677,31 @@
                     "value"
                 ]
             },
+            "PublicStatusSlippedMetric": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "definition": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "definition",
+                    "value"
+                ]
+            },
             "PublicStatusUpdateShare": {
                 "type": "object",
                 "properties": {
@@ -90678,8 +90739,7 @@
                         "$ref": "#/components/schemas/PublicStatusForecast"
                     },
                     "counts": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/PublicStatusCounts"
                     },
                     "milestones": {
                         "type": "array",

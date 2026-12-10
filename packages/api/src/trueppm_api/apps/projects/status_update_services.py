@@ -54,6 +54,7 @@ SNAPSHOT_MAX_DECISIONS = 10
 _FORECAST_KEYS = ("p50", "p80", "cpm_finish", "baseline_finish_variance_days")
 #: The only metric fields an anonymous share forwards (#5304), see `_public_forecast`.
 _PUBLIC_METRIC_FIELDS = ("value", "as_of", "definition", "reason")
+_PUBLIC_COUNT_KEYS = ("completed_since_previous", "slipped_since_previous")
 
 
 def _metric(value: Any, as_of: str | None, key: str, reason: str | None = None) -> dict[str, Any]:
@@ -548,6 +549,18 @@ def _public_forecast(frozen: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _public_counts(frozen: dict[str, Any]) -> dict[str, Any]:
+    """Rebuild the share's ``counts`` block from an explicit key list (#5304).
+
+    Same rule as :func:`_public_forecast`.
+    """
+    return {
+        key: {f: frozen[key][f] for f in _PUBLIC_METRIC_FIELDS if f in frozen[key]}
+        for key in _PUBLIC_COUNT_KEYS
+        if key in frozen
+    }
+
+
 def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
     """The share projection of ONE update's frozen snapshot (#4803).
 
@@ -575,7 +588,7 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
         "computed_health": update.computed_health,
         "as_of": snap.get("as_of"),
         "forecast": _public_forecast(snap.get("forecast") or {}),
-        "counts": snap.get("counts") or {},
+        "counts": _public_counts(snap.get("counts") or {}),
         "milestones": None,
         "risks": None,
         "decisions": None,
