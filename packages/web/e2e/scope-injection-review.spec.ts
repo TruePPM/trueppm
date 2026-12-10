@@ -97,7 +97,6 @@ const PENDING_TASK = {
   sprint_scope_changes: [
     {
       id: 'sc-1',
-      subtask_name: 'Urgent hotfix',
       item_name: 'Urgent hotfix',
       added_by_name: 'PM',
       added_at: '2026-04-05T09:00:00Z',

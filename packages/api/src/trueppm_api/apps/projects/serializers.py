@@ -7650,11 +7650,6 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 "properties": {
                     "id": {"type": "string", "format": "uuid"},
                     "item_name": {"type": "string"},
-                    "subtask_name": {
-                        "type": "string",
-                        "deprecated": True,
-                        "description": "Deprecated alias of `item_name` (ADR-0101); same value.",
-                    },
                     "added_by_name": {"type": "string", "nullable": True},
                     "added_at": {"type": "string", "format": "date-time"},
                     "goal_impact": {"type": "boolean"},
@@ -7678,11 +7673,6 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 # accept/reject endpoints (POST /scope-changes/{id}/accept|reject/)
                 # for a per-item affordance on the board card and review panel.
                 "id": str(r.pk),
-                # ADR-0101: `item_name` is the forward-looking key; `subtask_name`
-                # is kept as a deprecated alias for one release so existing clients
-                # don't break. Both carry the same value.
-                # TODO(#4992): remove the alias (its OpenAPI entry is `deprecated`).
-                "subtask_name": r.subtask_name,
                 "item_name": r.item_name,
                 "added_by_name": r.added_by.get_full_name() if r.added_by else None,
                 "added_at": r.added_at.isoformat(),

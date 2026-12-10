@@ -100299,11 +100299,6 @@
                                 "item_name": {
                                     "type": "string"
                                 },
-                                "subtask_name": {
-                                    "type": "string",
-                                    "deprecated": true,
-                                    "description": "Deprecated alias of `item_name` (ADR-0101); same value."
-                                },
                                 "added_by_name": {
                                     "type": "string",
                                     "nullable": true
@@ -104766,11 +104761,6 @@
                                 },
                                 "item_name": {
                                     "type": "string"
-                                },
-                                "subtask_name": {
-                                    "type": "string",
-                                    "deprecated": true,
-                                    "description": "Deprecated alias of `item_name` (ADR-0101); same value."
                                 },
                                 "added_by_name": {
                                     "type": "string",
