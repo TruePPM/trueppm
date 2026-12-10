@@ -12,7 +12,7 @@ a pure sprint are in [Waterfall day one](/getting-started/waterfall-day-one/) an
 1. Create a program ([Programs](/features/programs/)) and set its methodology to
    **Hybrid**.
 2. Create a project under it from **New project**. The sheet shows the methodology it
-   derives. Confirm it reads **Hybrid** in **Project settings → General**.
+   derives. Confirm it reads **Hybrid** in **Project settings → Methodology**.
 3. Changing a program's methodology later does **not** change projects that already
    exist. Set each one in its own settings
    ([methodology preset](/features/methodology-preset/)).
@@ -31,14 +31,15 @@ by flow. See [Task classification](/features/task-classification/).
 
 ## 4. The agile work inside
 
-Add stories in the **Backlog** view, filed under the phase they deliver, then plan a
+Add stories in the **Backlog** view, then plan a
 sprint, pull the stories in, check capacity and activate, as in
 [Agile day one](/getting-started/agile-day-one/#3-plan-the-sprint).
 
 ## 5. Link the sprint to a milestone
 
-In the Board's sprint panel, click **Link to milestone**, then bind the milestone that
-the sprint delivers toward. The milestone then shows rollup progress from the sprint and
+While the sprint is active, click **Link to milestone** in the Board's sprint panel (this
+needs the Resource Manager (Scheduler) role or higher), then bind the milestone that the
+sprint delivers toward. The milestone then shows rollup progress from the sprint and
 a variance chip when the forecast differs from its planned date
 ([Sprint to milestone rollup](/features/sprint-milestone-rollup/)).
 

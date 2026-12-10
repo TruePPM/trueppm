@@ -1371,6 +1371,10 @@ docs:static:
     - bash scripts/ci/step.sh docs:config-links bash scripts/check-config-doc-links.sh --self-test
     - bash scripts/ci/step.sh docs:scheduler-conformance python3 scripts/gen-scheduler-conformance-report.py --self-test
     - bash scripts/ci/step.sh docs:scheduler-conformance python3 scripts/gen-scheduler-conformance-report.py --check
+    # docs:correctness-ledger (#5268): here, not in scheduler:test, so a docs-only
+    # edit to the ledger or a moved ADR is checked too.
+    - bash scripts/ci/step.sh docs:correctness-ledger python3 scripts/check-correctness-ledger.py --self-test
+    - bash scripts/ci/step.sh docs:correctness-ledger python3 scripts/check-correctness-ledger.py
     - bash scripts/ci/step.sh --finish
 
 docs:known-issues-freshness:

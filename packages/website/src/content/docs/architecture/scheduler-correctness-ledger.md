@@ -35,7 +35,7 @@ has no defect.
 
 | Behavior | Status | Evidence | Applies to |
 |---|---|---|---|
-| Finish-to-Start dates and floats, including leads | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py), [`tests/test_dependency_constraint_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_dependency_constraint_oracle.py) | 0.4, 0.5 |
+| Finish-to-Start dates and floats, including leads | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py), [`tests/test_dependency_constraint_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_dependency_constraint_oracle.py) | 0.5 |
 | Start-to-Start and Finish-to-Finish dates, project or shared per-task calendar | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py) | 0.4, 0.5 |
 | Zero-lag SS and FF reproduce the dates MS Project saved | Verified | [`tests/test_msproject_parity.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_msproject_parity.py) | 0.4, 0.5 |
 | Start-to-Finish, zero lag between two tasks with work | Verified | [`tests/test_msproject_sf_reference.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_msproject_sf_reference.py), [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py) | 0.4, 0.5 |
@@ -60,7 +60,7 @@ has no defect.
 | Per-task calendars for duration; lag consumed on the successor's calendar (FS and SS) | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py) | 0.4, 0.5 |
 | FF or SF link between tasks on two different calendars | Not independently verified | [#4639](https://gitlab.com/trueppm/trueppm/-/issues/4639) | 0.4, 0.5 |
 | Durations and lags are whole working days; a sub-day value is rejected | Deliberate limitation | [#826](https://gitlab.com/trueppm/trueppm/-/issues/826), [`tests/test_reject_in_both_engines.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_reject_in_both_engines.py) | 0.4, 0.5 |
-| `hours_per_day` and `timezone` round-trip and change no date | Deliberate limitation | [#4131](https://gitlab.com/trueppm/trueppm/-/issues/4131), [`tests/test_reserved_fields_inert.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_reserved_fields_inert.py) | 0.4, 0.5 |
+| `hours_per_day` and `timezone` round-trip and change no date | Deliberate limitation | [#4131](https://gitlab.com/trueppm/trueppm/-/issues/4131), [`tests/test_reserved_fields_inert.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_reserved_fields_inert.py) | 0.5 |
 
 ## Progress, actuals and the data date
 
@@ -99,7 +99,7 @@ has no defect.
 | Behavior | Status | Evidence | Applies to |
 |---|---|---|---|
 | Start-no-earlier-than (`planned_start`) holds a task | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py) | 0.4, 0.5 |
-| No finish, must-start-on, as-late-as-possible or deadline constraint; `planned_finish` is inert | Deliberate limitation | [#3345](https://gitlab.com/trueppm/trueppm/-/issues/3345), [#804](https://gitlab.com/trueppm/trueppm/-/issues/804), [`tests/test_reserved_fields_inert.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_reserved_fields_inert.py) | 0.4, 0.5 |
+| No finish, must-start-on, as-late-as-possible or deadline constraint; `planned_finish` is inert | Deliberate limitation | [#3345](https://gitlab.com/trueppm/trueppm/-/issues/3345), [#804](https://gitlab.com/trueppm/trueppm/-/issues/804), [`tests/test_reserved_fields_inert.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_reserved_fields_inert.py) | 0.5 |
 
 ## Float and the critical path
 
@@ -136,7 +136,7 @@ has no defect.
 
 ## Keeping this page current
 
-`packages/scheduler/tests/test_correctness_ledger.py` fails when a cited test file or
+`scripts/check-correctness-ledger.py` (CI check `docs:correctness-ledger`) fails when a cited test file or
 ADR no longer exists, or when a row has no evidence. It cannot see an issue closing, so
 the release checklist re-reads every linked issue before a tag: a fixed "Known defect"
 row moves to another status in the same change.

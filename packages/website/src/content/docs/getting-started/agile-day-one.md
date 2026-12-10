@@ -10,7 +10,7 @@ read-only tour of a finished sprint, use the [Quickstart](/getting-started/quick
 
 A running instance ([Installation](/getting-started/installation/)) and a project whose
 methodology is **Agile** or **Hybrid**. A Waterfall project hides Sprints. Check
-**Project settings → General** ([methodology preset](/features/methodology-preset/)).
+**Project settings → Methodology** ([methodology preset](/features/methodology-preset/)).
 
 ## 1. Build the product backlog
 
@@ -44,7 +44,8 @@ sprint first and estimated with poker (step 4).
    **Edit** on the latest planned sprint from three days before its start date, so for
    a first try give the sprint a start date of today.
 4. Optionally set a points ceiling: on the **Board**, in the sprint panel's **Capacity**
-   card, edit **Planned story-point capacity**. The Plan Sprint dialog has no points field.
+   card, edit **Planned story-point capacity** (this needs the Resource Manager (Scheduler) role
+   or higher). The Plan Sprint dialog has no points field.
 
 ## 5. Run the sprint
 
@@ -54,7 +55,16 @@ sprint first and estimated with poker (step 4).
 3. **A mid-sprint scope change:** work added to an active sprint is marked as a scope
    change and can wait for acceptance. See [Sprints](/features/sprints/).
 
-## 6. Close the sprint
+## 6. Link the sprint to a milestone
+
+You need a milestone on the project's schedule
+([Waterfall day one](/getting-started/waterfall-day-one/#2-build-the-wbs-phases-tasks-milestones)
+shows how to add one). Do this while the sprint is active, because the Board's sprint
+panel is hidden once it closes. With the Resource Manager (Scheduler) role or higher,
+click **Link to milestone** in that panel. In **Promote to milestone**, either **Create new** and click
+**Create & bind**, or **Bind existing** and click **Bind & reforecast**.
+
+## 7. Close the sprint
 
 1. On the **Sprints** view, click **Close sprint**. The dialog is titled
    **Close _sprint name_?**
@@ -66,19 +76,11 @@ sprint first and estimated with poker (step 4).
    **carry them to the next sprint** or **Reject them**.
 4. Click **Close sprint** in the dialog, then read the outcome cards on the closed sprint.
 
-## 7. Retrospective
+## 8. Retrospective
 
 In the closed sprint's **Retrospective** panel, add cards and notes, add an action with
 **+ Add item**, click **Save notes & actions**, then use the action's **Promote** button
 to put it in the project backlog ([Retrospective](/features/retrospective/)).
-
-## 8. Link the sprint to a milestone
-
-You need a milestone on the project's schedule
-([Waterfall day one](/getting-started/waterfall-day-one/#2-build-the-wbs-phases-tasks-milestones)
-shows how to add one). While the sprint is open, click **Link to milestone** in the
-Board's sprint panel. In **Promote to milestone**, either **Create new** and click
-**Create & bind**, or **Bind existing** and click **Bind & reforecast**.
 
 **Velocity suggestions need history.** A **Velocity reforecast available** card appears
 only after a sprint closes on a project that already has three earlier completed
