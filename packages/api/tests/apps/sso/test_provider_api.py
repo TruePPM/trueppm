@@ -180,6 +180,58 @@ def test_default_role_admin_refused_on_put_for_acting_admin(admin: Any) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(("actor", "expected"), [("admin", 403), ("owner", 200)])
+def test_turning_auto_create_on_applies_ceiling_to_stored_role(
+    request: pytest.FixtureRequest, actor: str, expected: int
+) -> None:
+    client = api_client(request.getfixturevalue(actor))
+    assert client.post(COLLECTION, _full_config(), format="json").status_code == 201
+    SsoProviderPolicy.objects.filter(slug="generic").update(
+        auto_create_members=False, default_role=WorkspaceRole.ADMIN
+    )
+
+    resp = client.put(DETAIL, {"auto_create_members": True}, format="json")
+
+    assert resp.status_code == expected, resp.data
+    policy = SsoProviderPolicy.objects.get(slug="generic")
+    assert policy.auto_create_members is (expected == 200)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("stored_on", "body"),
+    [
+        (True, {"auto_create_members": True, "display_name": "Renamed"}),
+        (True, {"display_name": "Renamed"}),
+        (True, {"auto_create_members": False}),
+        (False, {"auto_create_members": False, "display_name": "Renamed"}),
+    ],
+)
+def test_edits_not_turning_auto_create_on_ignore_stored_admin_role(
+    admin: Any, stored_on: bool, body: dict[str, Any]
+) -> None:
+    client = api_client(admin)
+    assert client.post(COLLECTION, _full_config(), format="json").status_code == 201
+    SsoProviderPolicy.objects.filter(slug="generic").update(
+        auto_create_members=stored_on, default_role=WorkspaceRole.ADMIN
+    )
+
+    resp = client.put(DETAIL, body, format="json")
+
+    assert resp.status_code == 200, resp.data
+
+
+@pytest.mark.django_db
+def test_create_with_auto_create_and_omitted_role_allowed_for_acting_admin(admin: Any) -> None:
+    body = {**_full_config(), "auto_create_members": True}
+
+    resp = api_client(admin).post(COLLECTION, body, format="json")
+
+    assert resp.status_code == 201, resp.data
+    assert SsoProviderPolicy.objects.get(slug="generic").default_role == WorkspaceRole.MEMBER
+
+
+@pytest.mark.django_db
 def test_allow_password_signin_rejected_in_oss(admin: Any) -> None:
     resp = api_client(admin).post(
         COLLECTION, {"slug": "generic", "allow_password_signin": False}, format="json"

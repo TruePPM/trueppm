@@ -52,7 +52,7 @@ from trueppm_api.apps.sso.serializers import (
     SsoRedirectUriResponseSerializer,
     SsoTestConnectionResponseSerializer,
 )
-from trueppm_api.apps.workspace.models import AuditEventType, Workspace
+from trueppm_api.apps.workspace.models import AuditEventType, Workspace, WorkspaceRole
 from trueppm_api.apps.workspace.permissions import (
     IsWorkspaceAdminStrict,
     _workspace_membership_role,
@@ -345,7 +345,9 @@ class OIDCCallbackView(APIView):
 
 
 def _refuse_default_role_at_or_above_actor(
-    request: Request, validated_data: dict[str, Any]
+    request: Request,
+    validated_data: dict[str, Any],
+    policy: SsoProviderPolicy | None = None,
 ) -> None:
     """Refuse writing a ``default_role`` equal to or higher than the actor's own (#3626).
 
@@ -358,18 +360,26 @@ def _refuse_default_role_at_or_above_actor(
     ADMIN account through a second IdP identity — a grant the member-PATCH and
     invite paths both refuse outright.
 
-    Only checked when the client actually sent ``default_role`` — a partial
-    ``PUT`` that touches unrelated fields must not fail on a value it never
-    submitted, matching every other field-conditional branch in
-    ``SsoProviderDetailView.put``. ``resolve_user``'s auto-create branch is
+    Checked when the client sent ``default_role``, and when the write turns
+    ``auto_create_members`` on, in which case the role that takes effect is the
+    stored one (``policy``; ``None`` on create) even though it was not submitted.
+    A partial ``PUT`` that does neither must not fail on a value it never
+    submitted. ``resolve_user``'s auto-create branch is
     intentionally left alone: the ceiling belongs at this write gate on the
     policy, not at sign-in time, so an existing over-privileged policy keeps
     provisioning at its stored role until an OWNER edits it down.
     """
-    if "default_role" not in validated_data:
+    turning_on = bool(validated_data.get("auto_create_members")) and not (
+        policy is not None and policy.auto_create_members
+    )
+    if "default_role" in validated_data:
+        role = validated_data["default_role"]
+    elif turning_on:
+        role = policy.default_role if policy is not None else WorkspaceRole.MEMBER
+    else:
         return
     actor_role = _workspace_membership_role(request)
-    if actor_role is not None and validated_data["default_role"] >= actor_role:
+    if actor_role is not None and role >= actor_role:
         raise PermissionDenied(
             "You cannot set default_role to a role equal to or higher than your own."
         )
@@ -804,7 +814,7 @@ class SsoProviderDetailView(IdempotencyMixin, APIView):
         before = _provider_snapshot(policy)
         serializer = SsoProviderWriteSerializer(policy, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        _refuse_default_role_at_or_above_actor(request, serializer.validated_data)
+        _refuse_default_role_at_or_above_actor(request, serializer.validated_data, policy)
         # Read the rotation flag from ``validated_data`` rather than from the raw body:
         # a blank/absent value never validates (the field is allow_blank=False), so this
         # is true exactly when a real secret was supplied. DRF's ``save()`` passes a

@@ -516,7 +516,8 @@ every existing sign-in would silently stop working).
   existing member's role or sending an invite. Without it, an Admin could set the
   default role to Admin and sign in through a second identity at that provider to
   provision a peer administrator — a self-duplication the member-role and invite paths
-  already refuse.
+  already refuse. From 0.5, turning auto-create on while the stored default role is at
+  or above your own will be refused too.
 - The provider create, update, and delete endpoints are rate-limited to 20 requests per
   minute. Reading the provider list is not.
 - The OIDC login flow is protected against login-CSRF / session fixation with a

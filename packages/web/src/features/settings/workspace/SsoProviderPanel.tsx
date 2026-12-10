@@ -449,14 +449,14 @@ function TestConnectionSection({
             <code className="text-[11px]">TRUEPPM_EGRESS_ALLOWLISTED_HOSTS</code> to admit it.
           </p>
           <p className="mt-1.5">
-            This isn&apos;t something you can toggle from this page: it&apos;s a Helm values
-            change and an API redeploy, so loop in your platform team. The setting is read at
-            startup, so it takes effect only after the API and Celery worker pods restart.
+            This isn&apos;t something you can toggle from this page: it&apos;s a Helm values change
+            and an API redeploy, so loop in your platform team. The setting is read at startup, so
+            it takes effect only after the API and Celery worker pods restart.
           </p>
           <p className="mt-1.5">
             The allow-list is process-wide — an allow-listed host also becomes reachable through
-            personal-access-token verification, git-link status refresh, webhook delivery, and
-            SMTP relay checks, not just SSO. Only add hosts you trust.
+            personal-access-token verification, git-link status refresh, webhook delivery, and SMTP
+            relay checks, not just SSO. Only add hosts you trust.
           </p>
           <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
             <a
@@ -589,9 +589,16 @@ export function SsoProviderPanel({
       // on a save that never touched it. The server's own `"default_role" not
       // in validated_data` early-out (views.py) exists for exactly this.
       // An unchanged stored Admin the viewer could not set is omitted too, so
-      // saving other fields is not refused (#3673).
+      // saving other fields is not refused (#3673). Only while auto-create was
+      // already on: turning it on puts the role into effect, so it is sent and
+      // the server applies the ceiling.
       ...(autoCreate &&
-      !(adminAboveCeiling && defaultRole === ROLE_ADMIN && storedDefaultRole === ROLE_ADMIN)
+      !(
+        existing?.auto_create_members &&
+        adminAboveCeiling &&
+        defaultRole === ROLE_ADMIN &&
+        storedDefaultRole === ROLE_ADMIN
+      )
         ? { default_role: defaultRole }
         : {}),
       ...(clientSecret ? { client_secret: clientSecret } : {}),
@@ -843,10 +850,9 @@ export function SsoProviderPanel({
           hint={
             <>
               <p>
-                Gates new account linking and auto-created members only — it has no
-                effect on accounts already linked. To cut off an existing member&apos;s
-                access, deactivate them or remove this provider. Comma- or
-                space-separated.
+                Gates new account linking and auto-created members only — it has no effect on
+                accounts already linked. To cut off an existing member&apos;s access, deactivate
+                them or remove this provider. Comma- or space-separated.
               </p>
               <p className="mt-1">
                 Leaving this blank blocks everyone from signing in via this provider.
@@ -981,11 +987,7 @@ export function SsoProviderPanel({
         >
           Cancel
         </button>
-        <Button
-          type="button"
-          disabled={pending}
-          onClick={() => void onSave()}
-        >
+        <Button type="button" disabled={pending} onClick={() => void onSave()}>
           {pending ? 'Saving…' : mode === 'add' ? 'Add provider' : 'Save changes'}
         </Button>
       </div>

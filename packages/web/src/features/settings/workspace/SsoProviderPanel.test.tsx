@@ -848,11 +848,29 @@ describe('SsoProviderPanel — default role ceiling (#3673)', () => {
   it('disables Admin for an Admin, and does not resubmit a stored Admin', async () => {
     workspaceRole = 300;
     const user = userEvent.setup();
-    renderPanel({ mode: 'edit', existing: { ...KEYCLOAK, default_role: 300 } });
+    renderPanel({
+      mode: 'edit',
+      existing: { ...KEYCLOAK, auto_create_members: true, default_role: 300 },
+    });
     expect(screen.getByRole('option', { name: 'Admin' })).toBeDisabled();
     expect(screen.getByText(/Only a workspace Owner can set Admin\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     const arg = h.updateMutateAsync.mock.calls[0][0] as { body: Record<string, unknown> };
     expect(arg.body).not.toHaveProperty('default_role');
+  });
+
+  it('sends a stored Admin when auto-create is turned on, so the server can refuse it', async () => {
+    workspaceRole = 300;
+    const user = userEvent.setup();
+    renderPanel({
+      mode: 'edit',
+      existing: { ...KEYCLOAK, auto_create_members: false, default_role: 300 },
+    });
+    await user.click(
+      screen.getByRole('switch', { name: 'Auto-create members on first SSO sign-in' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const arg = h.updateMutateAsync.mock.calls[0][0] as { body: Record<string, unknown> };
+    expect(arg.body).toMatchObject({ auto_create_members: true, default_role: 300 });
   });
 });

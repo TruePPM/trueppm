@@ -57,7 +57,7 @@ const KEYCLOAK = {
   updated_at: '2026-07-11T00:00:00Z',
 };
 
-async function setup(page: Page, providers: unknown[]) {
+async function setup(page: Page, providers: unknown[], workspaceRole = 300) {
   await page.addInitScript(() => {
     localStorage.setItem(
       'trueppm-auth',
@@ -82,7 +82,7 @@ async function setup(page: Page, providers: unknown[]) {
         // Workspace admin (>= 300). `RequireWorkspaceAdmin` no longer admits on a
         // verdict-less /auth/me (#3330), and `workspace_role` is a declared
         // MeSerializer field, so a payload omitting it was never representable.
-        workspace_role: 300,
+        workspace_role: workspaceRole,
       }),
     }),
   );
@@ -167,7 +167,8 @@ test.describe('Workspace Single sign-on — admin (multi-provider)', () => {
   test('edit panel: Default role stays visible but disabled while auto-create is off (#3977)', async ({
     page,
   }) => {
-    await setup(page, [{ ...KEYCLOAK, auto_create_members: false, default_role: 100 }]);
+    // Owner: the test selects Admin, which is disabled for an Admin (#3673).
+    await setup(page, [{ ...KEYCLOAK, auto_create_members: false, default_role: 100 }], 400);
     await page.goto('/settings#sso');
 
     await expect(page.getByText('SSO sign-in is live')).toBeVisible();
