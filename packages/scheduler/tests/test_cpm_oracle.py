@@ -3781,6 +3781,28 @@ def test_the_no_remaining_generator_reaches_task_calendars_on_ff_sf_links() -> N
     assert hits >= _ACCEPTANCE_DRAWS // 50, hits
 
 
+@pytest.mark.fuzz
+def test_the_progress_generator_hands_back_a_task_its_own_recorded_day() -> None:
+    """Non-vacuity for #4684: the modeled draw reaches a ``live_day_end_on`` hand-back
+    that lands on the task's own recorded day (``actual_finish``, else ``actual_start``),
+    the one value an engine reading the hand-back on the wrong task would act on. A
+    generator that drew only nearby days would pass every comparison without it."""
+    hits = 0
+
+    @settings(max_examples=_ACCEPTANCE_DRAWS, derandomize=True, database=None)
+    @given(project=progress_projects(modeled=True))
+    def draw_projects(project: RefProject) -> None:
+        nonlocal hits
+        for tid, day in project.live_day_end_on.items():
+            recorded = project.progress.get(tid)
+            if recorded is not None and day == (recorded.actual_finish or recorded.actual_start):
+                hits += 1
+                return
+
+    draw_projects()
+    assert hits >= _ACCEPTANCE_DRAWS // 20, hits
+
+
 #: A 25-task sparse network is ~4x the cost of a 6-task one per example, so every
 #: test that draws that profile (the comparisons below, #4671, and the generator's
 #: acceptance floor, #5319) runs only under the scheduled ``scheduler:fuzz-deep``

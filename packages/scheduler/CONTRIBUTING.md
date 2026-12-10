@@ -69,7 +69,8 @@ What is compared:
 profile's draws agree. The engine/reference disagreements on milestone late dates
 and floats that a wider probe found outside them were classified and settled
 (#5221: two display rules the reference now models; #5227: an engine defect,
-fixed; #5229). A disagreement found outside the corpus is a new `correctness`
+fixed; #5229: a third display rule, a slipped milestone's new edge passed down its
+chain, which the reference now models). A disagreement found outside the corpus is a new `correctness`
 issue, fixed in the engine as a class, not patched in the reference.
 
 The reference also models progress (ADR-0132, ADR-0136; #4633): remaining
