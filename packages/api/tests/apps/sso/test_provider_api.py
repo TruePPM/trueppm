@@ -263,6 +263,55 @@ def test_edits_on_disabled_auto_create_provider_allowed_for_acting_admin(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(("actor", "expected"), [("admin", 403), ("owner", 200)])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"server_url": "https://other-idp.example.com"},
+        {"client_id": "other-client"},
+        {"allowed_email_domains": ["example.com", "example.org"]},
+        {"github_org": "other-org"},
+    ],
+)
+def test_changing_who_can_provision_applies_ceiling_to_stored_role(
+    request: pytest.FixtureRequest, actor: str, expected: int, body: dict[str, Any]
+) -> None:
+    client = api_client(request.getfixturevalue(actor))
+    assert client.post(COLLECTION, _full_config(), format="json").status_code == 201
+    SsoProviderPolicy.objects.filter(slug="generic").update(
+        auto_create_members=True, default_role=WorkspaceRole.ADMIN
+    )
+    before = client.get(DETAIL).data
+
+    resp = client.put(DETAIL, body, format="json")
+
+    assert resp.status_code == expected, resp.data
+    after = client.get(DETAIL).data
+    field = next(iter(body))
+    assert after[field] == (body[field] if expected == 200 else before[field])
+
+
+@pytest.mark.django_db
+def test_resubmitting_unchanged_provider_allowed_for_acting_admin(admin: Any) -> None:
+    client = api_client(admin)
+    assert client.post(COLLECTION, _full_config(), format="json").status_code == 201
+    SsoProviderPolicy.objects.filter(slug="generic").update(
+        auto_create_members=True, default_role=WorkspaceRole.ADMIN
+    )
+    body = {k: v for k, v in _full_config().items() if k != "slug"}
+    body.update(
+        display_name="Renamed",
+        allowed_email_domains=["@Example.com"],
+        auto_create_members=True,
+        github_org="",
+    )
+
+    resp = client.put(DETAIL, body, format="json")
+
+    assert resp.status_code == 200, resp.data
+
+
+@pytest.mark.django_db
 def test_create_with_auto_create_and_omitted_role_allowed_for_acting_admin(admin: Any) -> None:
     body = {**_full_config(), "auto_create_members": True}
 

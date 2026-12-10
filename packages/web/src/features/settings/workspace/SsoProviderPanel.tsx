@@ -514,6 +514,7 @@ export function SsoProviderPanel({
   const [clientSecret, setClientSecret] = useState('');
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(seed.values);
   const [rawIssuerMode, setRawIssuerMode] = useState(seed.raw);
+  const [issuerEdited, setIssuerEdited] = useState(false);
   const [allowedDomains, setAllowedDomains] = useState(
     (existing?.allowed_email_domains ?? []).join(', '),
   );
@@ -548,6 +549,7 @@ export function SsoProviderPanel({
   const setField = useCallback(
     (id: string, value: string) => {
       setFieldValues((prev) => ({ ...prev, [id]: value }));
+      if (id !== 'org') setIssuerEdited(true);
       // The oauth `org` input feeds `github_org`; every other composition input
       // feeds the single `server_url` payload key.
       clearError(id === 'org' ? 'github_org' : 'server_url');
@@ -606,7 +608,9 @@ export function SsoProviderPanel({
     if (def.kind === 'oauth') {
       body.github_org = (fieldValues.org ?? '').trim();
     } else {
-      body.server_url = composedIssuer;
+      // Untouched issuer inputs send the stored value: recomposing it can add or
+      // drop a trailing slash, which the server treats as a new issuer.
+      body.server_url = existing && !issuerEdited ? existing.server_url : composedIssuer;
     }
     try {
       if (mode === 'add') {
@@ -640,6 +644,8 @@ export function SsoProviderPanel({
     def,
     fieldValues,
     composedIssuer,
+    issuerEdited,
+    existing,
     mode,
     create,
     update,
