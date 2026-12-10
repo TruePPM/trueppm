@@ -72,7 +72,7 @@ Query parameters:
 | `since` | ISO date (window start) | project start date |
 | `until` | ISO date (window end) | today |
 
-From 0.4 the window will be bounded on both axes. `until` may be at most 31 days
+Since 0.4 the window is bounded on both axes. `until` may be at most 31 days
 past today, and the span between `since` and `until` at most 366 days: an `until`
 past that horizon, or an explicit `since` more than 366 days before `until`, is a
 400 naming the limit. A request that supplies no `since` — or an empty one — is

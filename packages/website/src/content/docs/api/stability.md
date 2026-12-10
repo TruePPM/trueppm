@@ -420,7 +420,7 @@ from the baseline endpoints.
 ### `group_by=project` on the resource heatmap
 
 `GET /api/v1/projects/{id}/resources/heatmap/` accepts `group_by` values of
-`role`, `project`, and `none`. **`project` will be deprecated in 0.4 and has
+`role`, `project`, and `none`. **`project` has been deprecated since 0.4 and has
 never had any effect.** The endpoint is scoped to a single project, so grouping
 its rows by project is a single group by construction; the cross-project heat map
 is an Enterprise feature. A request using it is served exactly as `none`.

@@ -219,7 +219,7 @@ From 0.5 a roster entry will also carry an **engagement window and availability 
 In 0.5 these fields will be stored and echoed back only; they will not constrain the
 schedule, and nothing will warn when an assignment falls outside the window.
 
-From 0.4 `effective_max_units` will be the denominator behind
+Since 0.4 `effective_max_units` is the denominator behind
 `GET /projects/{id}/utilization/` (`max_units`, `load_pct`, `load_band`,
 `overallocated`), `/resources/heatmap/`, `/resources/summary/`,
 `/resource-allocation/` (`max_units`), the `overallocation` items on
