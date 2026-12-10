@@ -117,6 +117,9 @@ class ParsedMention(NamedTuple):
 
     kind: str  # "user" or "group"
     value: str  # username or group key
+    #: ``value`` without trailing underscores, set when it has some. ``_@ana_`` is
+    #: emphasis around ``@ana`` on screen, but the name pattern keeps the ``_``.
+    unwrapped: str | None = None
 
 
 # Matches @{username-or-groupkey}. Username/key allows letters, digits,
@@ -169,7 +172,8 @@ def parse_mentions(body: str) -> list[ParsedMention]:
         if key in seen:
             continue
         seen.add(key)
-        out.append(ParsedMention(kind=kind, value=key[1]))
+        unwrapped = name.rstrip("_") if kind == "user" and name.endswith("_") else None
+        out.append(ParsedMention(kind=kind, value=key[1], unwrapped=unwrapped or None))
     return out
 
 
@@ -624,6 +628,41 @@ def _resolve_udg_groups_by_lower(
     return groups_by_lower
 
 
+def _unwrap_underscored(
+    parsed: Sequence[ParsedMention], project_id: uuid.UUID | str
+) -> Sequence[ParsedMention]:
+    """Swap ``ana_`` for ``ana`` unless ``ana_`` is itself a member or a group.
+
+    A real username or group name ending in ``_`` wins, so only a name that would
+    otherwise resolve to nothing is read as ``@ana`` inside underscore emphasis.
+    """
+    from trueppm_api.apps.access.models import ProjectMembership
+
+    wrapped = [m.value for m in parsed if m.unwrapped]
+    if not wrapped:
+        return parsed
+    members = set(
+        User.objects.filter(
+            username__in=wrapped,
+            pk__in=ProjectMembership.objects.filter(
+                project_id=project_id, project__is_deleted=False, is_deleted=False
+            ).values_list("user_id", flat=True),
+        ).values_list("username", flat=True)
+    )
+    groups = _resolve_udg_groups_by_lower(project_id, wrapped)
+
+    out: dict[tuple[str, str], ParsedMention] = {}
+    for m in parsed:
+        if m.unwrapped and m.value not in members and m.value.lower() not in groups:
+            name = m.unwrapped
+            if name.lower() in ALL_AUTO_GROUP_KEYS:
+                m = ParsedMention(kind="group", value=name.lower())
+            else:
+                m = ParsedMention(kind="user", value=name)
+        out.setdefault((m.kind, m.value), m)
+    return list(out.values())
+
+
 def _resolve_user_mentions(
     parsed: Sequence[ParsedMention], project_id: uuid.UUID | str
 ) -> tuple[list[UserType], list[tuple[str, list[UserType]]], list[str]]:
@@ -719,6 +758,7 @@ def resolve_parsed_mentions(
       `@program-all` require actor_role >= ADMIN (ADR-0075 locked constraint
       #2). Oversized groups land in `skipped_groups` with a structured marker.
     """
+    parsed = _unwrap_underscored(parsed, project_id)
     user_targets, user_group_targets, skipped_users = _resolve_user_mentions(parsed, project_id)
     auto_group_targets, skipped_groups = _resolve_group_mentions(parsed, project_id, actor_role)
     # User-token-resolved groups precede auto-groups, preserving the original

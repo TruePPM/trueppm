@@ -182,7 +182,7 @@ The current release shows comments as plain text. Everything in this section arr
 
 New comments, replies and edits will accept the same Markdown subset as the task description: `**bold**`, `*italic*`, bulleted and numbered lists, `` `inline code` `` and line breaks. Mentions and attachment references will keep working inside bold text and lists.
 
-Headings, quotes, links, images and raw HTML are not supported and will stay on screen exactly as typed. Comments written earlier will also be formatted if they contain this subset, for example a line starting with `- ` will become a list item. Notification emails, the inbox and API or MCP clients will receive the Markdown source.
+Headings, quotes, links, images and raw HTML are not supported and will stay on screen exactly as typed. A backslash will be shown as typed too (it will not escape formatting), except in `\@name`. Comments written earlier will also be formatted if they contain this subset, for example a line starting with `- ` will become a list item. Notification emails, the inbox and API or MCP clients will receive the Markdown source.
 
 ### Mentions
 

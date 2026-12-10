@@ -798,7 +798,7 @@ def _notify_comment_on_assignee(
     assignee = task.assignee
     if assignee is None or assignee.pk == getattr(beat.actor, "pk", None):
         return
-    mentioned_usernames = {p.value for p in parsed if p.kind == "user"}
+    mentioned_usernames = {n for p in parsed if p.kind == "user" for n in (p.value, p.unwrapped)}
     if assignee.username in mentioned_usernames:
         return
 

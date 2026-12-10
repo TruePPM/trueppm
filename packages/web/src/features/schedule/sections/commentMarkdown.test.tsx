@@ -44,14 +44,24 @@ describe('comment Markdown (#5259)', () => {
     'a &amp; b',
     '---',
     'file_name_with_underscores',
+    String.raw`C:\_tmp\.cfg \* \#`,
   ])('keeps %s as typed', (body) => {
     expect(html(body).textContent).toBe(body);
   });
 
-  it('keeps single newlines, with or without trailing spaces, as one break each', () => {
-    expect(html('a\nb').querySelectorAll('br')).toHaveLength(1);
-    expect(html('a  \nb').querySelectorAll('br')).toHaveLength(0);
-    expect(html('a  \nb').textContent).toBe('a\nb');
+  it.each(['a\nb', 'a  \nb', 'a\\\nb'])('renders one line break for %j', (body) => {
+    const c = html(body);
+    expect(c.querySelectorAll('br')).toHaveLength(1);
+    expect(c.textContent).toBe('a\nb');
+  });
+
+  it('keeps the lines of a pasted triple-backtick block apart', () => {
+    const c = html('```\nnpm ci\nnpm test\n```');
+    expect([...c.querySelectorAll('code')].map((n) => n.textContent)).toEqual([
+      'npm ci',
+      'npm test',
+    ]);
+    expect(c.querySelectorAll('br')).toHaveLength(1);
   });
 
   it('creates no link, image or raw element', () => {

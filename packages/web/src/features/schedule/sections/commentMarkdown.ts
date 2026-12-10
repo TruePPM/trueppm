@@ -18,6 +18,8 @@ interface MdNode {
 const DISABLED_CONSTRUCTS = [
   'autolink',
   'blockQuote',
+  // A backslash in an old plain-text comment (a Windows path) stays on screen.
+  'characterEscape',
   'characterReference',
   'codeFenced',
   'codeIndented',
@@ -69,15 +71,25 @@ function splitText(value: string): MdNode[] {
   return out;
 }
 
+/**
+ * A triple-backtick block parses as inline code (fences are disabled), which
+ * would fold its lines into one: give each line its own code span and a break.
+ */
+function splitCode(node: MdNode): MdNode[] {
+  const value = (node.value ?? '').replaceAll(ESCAPED_AT, '\\@');
+  return value.split('\n').flatMap((line, i) => {
+    const code = line ? [{ ...node, value: line }] : [];
+    return i === 0 ? code : [{ type: 'break' }, ...code];
+  });
+}
+
 function transform(node: MdNode): void {
   if (!node.children) return;
   node.children = node.children.flatMap((child) => {
     if (child.type === 'text') return splitText(child.value ?? '');
-    if (child.type === 'inlineCode') {
-      return [{ ...child, value: child.value?.replaceAll(ESCAPED_AT, '\\@') }];
-    }
-    // A trailing-space hard break is already followed by its own newline.
-    if (child.type === 'break') return [text('\n')];
+    if (child.type === 'inlineCode') return splitCode(child);
+    // A hard break (trailing spaces or a backslash) has consumed its newline.
+    if (child.type === 'break') return [child];
     transform(child);
     return [child];
   });

@@ -23947,7 +23947,9 @@ class TaskCommentViewSet(
         assignee_id = str(task.assignee_id) if task.assignee_id else None
         if not assignee_id or assignee_id == author_id or not task.assignee:
             return
-        mentioned_usernames = {p.value for p in parsed if p.kind == "user"}
+        mentioned_usernames = {
+            n for p in parsed if p.kind == "user" for n in (p.value, p.unwrapped)
+        }
         if task.assignee.username in mentioned_usernames:
             return
         author_name = author.get_full_name() or author.username
