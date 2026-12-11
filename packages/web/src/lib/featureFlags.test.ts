@@ -4,6 +4,7 @@ import {
   applyFeatureFlagsFromUrl,
   coerceFlagMap,
   isFeatureFlagEnabled,
+  setDeploymentFlagDefaults,
   setFeatureFlag,
   useFeatureFlag,
 } from './featureFlags';
@@ -69,6 +70,32 @@ describe('useFeatureFlag', () => {
     act(() => setFeatureFlag('flag_a', true));
     expect(a.current).toBe(true);
     expect(b.current).toBe(false);
+  });
+});
+
+describe('setDeploymentFlagDefaults', () => {
+  afterEach(() => {
+    setDeploymentFlagDefaults({});
+  });
+
+  it('turns a flag on without writing localStorage', () => {
+    const { result } = renderHook(() => useFeatureFlag('deploy_flag'));
+    expect(result.current).toBe(false);
+    act(() => setDeploymentFlagDefaults({ deploy_flag: true }));
+    expect(result.current).toBe(true);
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('loses to a localStorage override', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ deploy_flag: false }));
+    setDeploymentFlagDefaults({ deploy_flag: true });
+    expect(isFeatureFlagEnabled('deploy_flag')).toBe(false);
+  });
+
+  it('clears with an empty map', () => {
+    setDeploymentFlagDefaults({ deploy_flag: true });
+    setDeploymentFlagDefaults({});
+    expect(isFeatureFlagEnabled('deploy_flag')).toBe(false);
   });
 });
 

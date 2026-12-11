@@ -12,6 +12,7 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { modeChip, toggleAuthorMode } from './fixtures/schedule-mode';
 import { setupTaskStore, type TaskStoreHandle } from './fixtures/task-store';
@@ -478,6 +479,8 @@ test.describe('Bulk-edit sheet — read-only demo (#4115)', () => {
   });
 
   test('opens with an up-front explanation and Apply stays disabled', async ({ page }) => {
+    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
+    await pinShellV1(page);
     // The demo refuses the batch write and, unlike a single-row edit, keeps no
     // overlay of it, so applying would leave nothing on screen. The sheet says so
     // before the visitor invests in filling it in.

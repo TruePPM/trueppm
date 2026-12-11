@@ -13,6 +13,7 @@
  *     cards render.
  */
 import { test, expect } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
 const FIXTURE_PROJECT_ID = 'e2e-board-my-tasks-00000000-0000-0000-0000-0001';
@@ -261,6 +262,8 @@ test.describe('Board My tasks filter (#198)', () => {
   test('read-only demo carve-out: a Member visitor does not default into the My tasks lens (#4052)', async ({
     page,
   }) => {
+    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
+    await pinShellV1(page);
     // Member role would normally default the filter ON (see the ADMIN-default
     // test above) — the demo carve-out suppresses that because the shared
     // demo account owns no work of its own.

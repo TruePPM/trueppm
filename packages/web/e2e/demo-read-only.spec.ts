@@ -16,7 +16,9 @@
  * and `useScheduleCommit.test.tsx`; what only an e2e can prove is that the dropped
  * date survives the app's own refetch loop, which is what this spec asserts.
  */
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
 
@@ -155,6 +157,8 @@ test.describe('Read-only demo — login announcement (ADR-1197 D3)', () => {
   });
 
   test('bare origin → one click → the landing path', async ({ page }) => {
+    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
+    await pinShellV1(page);
     const landingPath = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
     await setupApiMocks(page, {
       projects: FIXTURE_PROJECTS,
@@ -287,6 +291,8 @@ test.describe('Read-only demo — the refusal and the preview (ADR-1197 D3/D4)',
   });
 
   test('shows no connection fault — /ws/ is 404 by design (#4048)', async ({ page }) => {
+    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
+    await pinShellV1(page);
     // The real deployment's nginx 404s the socket; mirror that so a client that still
     // tried to connect would land in the fault states this test forbids.
     await page.routeWebSocket('**/ws/**', (ws) => void ws.close({ code: 1006 }));
@@ -433,5 +439,44 @@ test.describe('Read-only demo — negative control', () => {
       'aria-label',
       /starts Apr 6/,
     );
+  });
+});
+
+test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
+  async function mock(page: Page, demoReadOnly: boolean) {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: FIXTURE_PROJECTS,
+      projectId: FIXTURE_PROJECT_ID,
+      tasks: FIXTURE_TASKS,
+      demoReadOnly,
+      demoLoginHint: demoReadOnly ? DEMO_HINT : undefined,
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+
+  test('the demo opens in shell v2 without the visitor opting in', async ({ page }) => {
+    await mock(page, true);
+    await page.goto(BASE_URL);
+    await expect(page.getByTestId('shell2')).toBeVisible();
+    // A default, not a choice: nothing is persisted for the next visitor.
+    const stored = await page.evaluate(() => window.localStorage.getItem('trueppm.featureFlags'));
+    expect(stored).toBeNull();
+  });
+
+  test("a visitor's explicit v1 choice still wins on the demo", async ({ page }) => {
+    await mock(page, true);
+    await pinShellV1(page);
+    await page.goto(BASE_URL);
+    await expect(page.getByRole('complementary', { name: 'Demo mode' })).toBeVisible();
+    await expect(page.getByTestId('shell2')).toHaveCount(0);
+  });
+
+  test('a normal install keeps the v1 shell', async ({ page }) => {
+    await mock(page, false);
+    await page.goto(BASE_URL);
+    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
+    await expect(page.getByTestId('shell2')).toHaveCount(0);
   });
 });

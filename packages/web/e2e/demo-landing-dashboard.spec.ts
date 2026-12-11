@@ -21,6 +21,7 @@
  * (web CLAUDE.md).
  */
 import { test, expect } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
 import type { Page } from '@playwright/test';
@@ -274,6 +275,8 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
   test('the landing screen is the Dashboard and shows the computed forecast number', async ({
     page,
   }) => {
+    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
+    await pinShellV1(page);
     await setup(page);
     await page.goto('/');
     await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/overview`), { timeout: 10_000 });
@@ -295,6 +298,8 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
   test('"Try it" is one click to the real Schedule in Author, with a task to drag', async ({
     page,
   }) => {
+    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
+    await pinShellV1(page);
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/overview`);
     await expect(page.getByRole('note', { name: 'Demo tips' })).toBeVisible({ timeout: 10_000 });
