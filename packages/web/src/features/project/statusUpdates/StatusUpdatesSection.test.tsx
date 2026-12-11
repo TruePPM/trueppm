@@ -104,7 +104,8 @@ describe('StatusUpdatesSection', () => {
 
   it('a share refused for decisions shows the server reason, not "try again"', async () => {
     h.list = [UPDATE];
-    const reason = 'Only a member of this project’s program can share its decisions on a link.';
+    const reason =
+      'Only a member of the program these decisions belong to can share them on a link.';
     h.post.mockRejectedValue(
       new AxiosError('Bad Request', '400', undefined, undefined, {
         status: 400,

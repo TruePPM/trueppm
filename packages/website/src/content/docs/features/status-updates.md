@@ -135,8 +135,9 @@ or `no_baseline`, rather than left out.
   times impact.
 - **Open decisions**: awaiting program decisions linked to a task or risk of this
   project. These are records of the program, so only its members read them: a
-  project member outside the program gets an empty list, and their PDF says the
-  decisions are shown to program members only. A snapshot keeps the program its
+  project member outside the program gets an empty list marked
+  `decisions_withheld: true`, and their PDF says the decisions are shown to program
+  members only. A snapshot keeps the program its
   decisions came from, even if the project later moves to another program.
 - **Computed health**: the health band the counts give at post time, stored beside
   the project manager's RAG call so a reader can see where the two disagreed.

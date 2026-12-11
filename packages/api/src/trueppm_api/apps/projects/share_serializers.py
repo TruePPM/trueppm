@@ -160,8 +160,8 @@ class ShareLinkCreateSerializer(serializers.Serializer[Any]):
             ):
                 raise serializers.ValidationError(
                     {
-                        "show_decisions": "Only a member of this project's program can "
-                        "share its decisions on a link."
+                        "show_decisions": "Only a member of the program these decisions "
+                        "belong to can share them on a link."
                     }
                 )
         else:

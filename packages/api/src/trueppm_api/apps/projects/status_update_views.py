@@ -190,6 +190,9 @@ def _strip_baseline_snapshot(data: Any, request: Request) -> dict[str, Any]:
 def _withhold_decisions(rows: list[dict[str, Any]], request: Request) -> list[dict[str, Any]]:
     """Empty ``snapshot.decisions`` on each row the reader may not see (#5311).
 
+    A row whose decisions were removed also carries ``snapshot.decisions_withheld``,
+    so a client (an MCP agent included) never reads the empty list as "none awaiting".
+
     The snapshot freezes awaiting *program* decisions, which ADR-1310 gates on program
     membership; every reader here only has to be a project member. Mutates rows that
     are already deep copies (:func:`_strip_baseline_snapshot`), never the instance's
@@ -202,6 +205,7 @@ def _withhold_decisions(rows: list[dict[str, Any]], request: Request) -> list[di
     ):
         if not visible:
             snap["decisions"] = []
+            snap["decisions_withheld"] = True
     return rows
 
 

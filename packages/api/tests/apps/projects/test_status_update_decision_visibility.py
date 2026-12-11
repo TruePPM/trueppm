@@ -142,6 +142,7 @@ def test_program_member_reads_the_decisions(
     project: Project, pm: Any, update: StatusUpdate
 ) -> None:
     client = _client(pm)
+    assert "decisions_withheld" not in _detail(client, project, update)["snapshot"]
     assert [d["title"] for d in _list(client, project)["snapshot"]["decisions"]] == [TITLE]
     assert [d["title"] for d in _detail(client, project, update)["snapshot"]["decisions"]] == [
         TITLE
@@ -158,6 +159,8 @@ def test_project_only_member_gets_no_decisions(
     assert listed["snapshot"]["decisions"] == []
     detail = _detail(client, project, update)
     assert detail["snapshot"]["decisions"] == []
+    assert detail["snapshot"]["decisions_withheld"] is True
+    assert listed["snapshot"]["decisions_withheld"] is True
     # Withholding is a projection of the response, not an edit of the sealed row.
     assert detail["snapshot_verified"] is True
     update.refresh_from_db()
@@ -198,6 +201,14 @@ def test_an_unresolvable_decision_row_is_withheld(db: object, pm: Any) -> None:
     assert status_update_services.decision_visibility(pm, [snap]) == [False]
     assert status_update_services.decision_visibility(pm, [{"decisions": []}]) == [True]
     assert status_update_services.decision_visibility(None, [{}]) == [True]
+
+
+@pytest.mark.django_db
+def test_a_deleted_program_withholds_its_decisions(
+    program: Program, pm: Any, update: StatusUpdate
+) -> None:
+    Program.objects.filter(pk=program.pk).update(is_deleted=True)
+    assert status_update_services.decision_visibility(pm, [update.snapshot]) == [False]
 
 
 # ── PDF ──────────────────────────────────────────────────────────────────────
@@ -254,7 +265,8 @@ def test_link_stops_revealing_when_the_publisher_leaves_the_program(
     project: Project, program: Program, pm: Any, update: StatusUpdate
 ) -> None:
     token = _mint(_client(pm), project, update, show_decisions=True).json()["token"]
-    ProgramMembership.objects.filter(program=program, user=pm).delete()
+    # Product removal soft-deletes the row, so only ``live()`` excludes it.
+    ProgramMembership.objects.filter(program=program, user=pm).update(is_deleted=True)
     cache.clear()
     body = _share(token)
     assert body["decisions"] is None
