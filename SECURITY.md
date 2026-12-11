@@ -57,10 +57,10 @@ third parties who are not party to this policy.
 | Version | Security patches |
 |---------|-----------------|
 | `main` (unreleased) | ✅ Fixes land here first |
-| Latest tag (`0.3.0-alpha.3`) | ⚠️ Fixed forward — patched by the next release, not by backport |
+| Latest tag | ⚠️ Fixed forward — patched by the next release, not by backport |
 | Any earlier tag | ❌ No support |
 
-**Pre-`1.0.0`, "supported" means fixed forward.** TruePPM is alpha, and the only
+**Pre-`1.0.0`, "supported" means fixed forward.** TruePPM is pre-1.0, and the only
 maintained line is the one under development. A security fix is merged to `main` and
 ships in the next release; nothing is cherry-picked back onto an existing tag, and
 `scripts/release.sh` has no from-tag mode to do it with. Running the latest tag means

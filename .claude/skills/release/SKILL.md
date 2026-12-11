@@ -195,6 +195,7 @@ grep -rnE '<prev-pep440>|<prev-semver>' -I . \
 
 - **Change** example versions, "latest tagged release" claims (`README.md`, `overview/what-it-does-not-do.md`), and install pins in READMEs, `.env.example`, `docker-compose.prod.yml`, and the Helm README/values.
 - **Keep** "from X or earlier" upgrade notes, "added after X", changelogs, ADRs, and test fixtures.
+- **Name check, every cut:** `README.md` "What's in the current release (X.Y)" heading and its Maturity row, `.env.example` `APP_VERSION=` example, `packages/scheduler/README.md` "X.Y — the current release", and `SECURITY.md` (its table row must stay version-free; it means "the latest tag"; its maturity wording and the "in no release tag yet (the latest is vX)" sentence about agent guards are time-bound and need rewording once that version ships). The grep above misses these when the old text is a prerelease label ("0.4 beta") rather than the previous version string.
 - **Hold** "unproven until the next `v*` tag" and "versions through X predate attestation" until the publish is verified; they flip only after Step 4 confirms it.
 
 Land any fixes as a `docs/` MR **before** the tags are pushed; the tags must point at a commit whose own `main` pipeline is green (Step 3).
