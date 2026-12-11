@@ -1,1 +1,0 @@
-Bumped `dompurify` to 3.5.1 (override floor 3.5.0) to clear GHSA-hrxw-jjj6-2g2j (high) and GHSA-qm7q-q8h9-jg8q (moderate): artifact-affecting in the web app (loaded through `jspdf` for PDF export), toolchain in the documentation site (through `mermaid`).

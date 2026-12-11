@@ -16,6 +16,10 @@ change between releases. Pin an exact version (e.g.
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [0.5.0a1] - 2026-12-11
+
 ### Added
 
 - **Cost percentiles from the Monte Carlo
@@ -1381,7 +1385,8 @@ _No library-facing changes in this release._
 - Cycle detection that names the offending task IDs (`CyclicDependencyError`).
 - CLI: `trueppm-scheduler schedule` / `trueppm-scheduler monte-carlo`.
 
-[Unreleased]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0...main
+[Unreleased]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.5.0a1...main
+[0.5.0a1]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0...scheduler-v0.5.0a1
 [0.4.0]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0rc2...scheduler-v0.4.0
 [0.4.0rc2]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0rc1...scheduler-v0.4.0rc2
 [0.4.0rc1]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0b9...scheduler-v0.4.0rc1

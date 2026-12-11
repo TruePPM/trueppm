@@ -1,1 +1,0 @@
-The sprint panel now shows how long the oldest commitment change has waited for a decision (`oldest_pending_request_at` on the sprint payload). It covers both kinds of pending change, added scope and a date slip, skips requests on deleted tasks, and the caption names both kinds.

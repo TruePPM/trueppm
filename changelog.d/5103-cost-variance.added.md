@@ -1,1 +1,0 @@
-- The redesigned project Overview's cost-variance line now names the missing input from the project cost read (for example "no cost rates are set for 9 of 12 people") and shows the figure once it can be computed, to Project Managers and Owners only. `GET /api/v1/projects/{id}/cost/` gains `cost_people_count`, the number of people in cost scope. (#5103)

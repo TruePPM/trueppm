@@ -2848,7 +2848,7 @@ wheels = [
 
 [[package]]
 name = "trueppm-api"
-version = "0.4.0"
+version = "0.5.0a1"
 source = { editable = "." }
 dependencies = [
     { name = "asgiref" },
@@ -2970,7 +2970,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8,<1.0" },
     { name = "schemathesis", marker = "extra == 'fuzz'", specifier = ">=4.0,<5.0" },
     { name = "testcontainers", extras = ["postgres"], marker = "extra == 'dev'", specifier = ">=4.7,<5.0" },
-    { name = "trueppm-scheduler", specifier = ">=0.4.0,<0.5" },
+    { name = "trueppm-scheduler", specifier = ">=0.4.0,<0.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29,<1.0" },
     { name = "whitenoise", specifier = ">=6.0,<7.0" },
 ]

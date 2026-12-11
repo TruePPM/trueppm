@@ -1,1 +1,0 @@
-- The redesigned project Overview shows the Baseline drift summary: how far the project finish moved, how many tasks moved, the total slip and the largest slip against the active baseline. (#2704)

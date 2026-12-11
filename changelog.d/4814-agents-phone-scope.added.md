@@ -1,1 +1,0 @@
-On a phone, an agent's capability scope on the **Agents** page is a list with one row per area, headed by the agent and the person it acts for. **Read** and **Dry run** are switches, and **Write** reads "Ships in 0.6" with no control. (#4814)
