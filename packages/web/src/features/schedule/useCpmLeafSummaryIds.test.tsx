@@ -80,6 +80,33 @@ describe('useCpmLeafSummaryIds (#5225)', () => {
     expect(fetchAllPagesMock).toHaveBeenCalledTimes(2);
   });
 
+  it('does not refetch when the same rows arrive in a different order', async () => {
+    fetchAllPagesMock.mockResolvedValue([]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const a = task({ id: 'a', isCritical: true, isSummary: true });
+    const b = task({ id: 'b', isCritical: true, isSummary: true });
+    const aChild = task({ id: 'a1', parentId: 'a', taskType: 'epic' });
+    const bChild = task({ id: 'b1', parentId: 'b', taskType: 'epic' });
+    const { rerender } = renderHook(
+      ({ tasks }: { tasks: Task[] }) => useCpmLeafSummaryIds('p1', tasks),
+      {
+        initialProps: { tasks: [a, aChild, b, bChild] },
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    await waitFor(() => expect(fetchAllPagesMock).toHaveBeenCalledTimes(1));
+    expect(fetchAllPagesMock).toHaveBeenCalledWith(
+      '/tasks/',
+      expect.objectContaining({ id__in: 'a,b' }),
+    );
+
+    rerender({ tasks: [bChild, b, aChild, a] });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(fetchAllPagesMock).toHaveBeenCalledTimes(1);
+  });
+
   it('asks nothing when no critical row has children', () => {
     const { result } = renderHook(
       () => useCpmLeafSummaryIds('p1', [task({ isCritical: true }), task({ isSummary: true })]),
