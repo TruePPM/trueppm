@@ -187,6 +187,24 @@ def _strip_baseline_snapshot(data: Any, request: Request) -> dict[str, Any]:
     )
 
 
+def _withhold_decisions(rows: list[dict[str, Any]], request: Request) -> list[dict[str, Any]]:
+    """Empty ``snapshot.decisions`` on each row the reader may not see (#5311).
+
+    The snapshot freezes awaiting *program* decisions, which ADR-1310 gates on program
+    membership; every reader here only has to be a project member. Mutates rows that
+    are already deep copies (:func:`_strip_baseline_snapshot`), never the instance's
+    own JSON. The seal and its verdict are computed from the stored row, so they are
+    unaffected.
+    """
+    snaps = [r["snapshot"] if isinstance(r.get("snapshot"), dict) else {} for r in rows]
+    for snap, visible in zip(
+        snaps, status_update_services.decision_visibility(request.user, snaps), strict=True
+    ):
+        if not visible:
+            snap["decisions"] = []
+    return rows
+
+
 class StatusUpdatePagination(PageNumberPagination):
     page_size = 20
     max_page_size = 100
@@ -256,10 +274,13 @@ class ProjectStatusUpdateListCreateView(McpReadableViewMixin, IdempotencyMixin, 
         paginator = StatusUpdatePagination()
         page = paginator.paginate_queryset(qs, request, view=self)
         context = {"current": status_update_services.current_values(project) if page else None}
-        data = [
-            _strip_baseline_snapshot(row, request)
-            for row in StatusUpdateSerializer(page, many=True, context=context).data
-        ]
+        data = _withhold_decisions(
+            [
+                _strip_baseline_snapshot(row, request)
+                for row in StatusUpdateSerializer(page, many=True, context=context).data
+            ],
+            request,
+        )
         return paginator.get_paginated_response(data)
 
     @extend_schema(
@@ -282,8 +303,8 @@ class ProjectStatusUpdateListCreateView(McpReadableViewMixin, IdempotencyMixin, 
             narrative=write.validated_data["narrative"],
         )
         # A fresh post has no diff against itself.
-        body = StatusUpdateSerializer(update, context={"current": None}).data
-        return Response(body, status=status.HTTP_201_CREATED)
+        body = copy.deepcopy(dict(StatusUpdateSerializer(update, context={"current": None}).data))
+        return Response(_withhold_decisions([body], request)[0], status=status.HTTP_201_CREATED)
 
 
 class ProjectStatusUpdateDetailView(McpReadableViewMixin, APIView):
@@ -306,9 +327,9 @@ class ProjectStatusUpdateDetailView(McpReadableViewMixin, APIView):
             StatusUpdate.objects.select_related("author"), pk=update_id, project=project
         )
         context = {"current": status_update_services.current_values(project)}
-        return Response(
-            _strip_baseline_snapshot(StatusUpdateSerializer(update, context=context).data, request)
-        )
+        data = StatusUpdateSerializer(update, context=context).data
+        row = _strip_baseline_snapshot(data, request)
+        return Response(_withhold_decisions([row], request)[0])
 
 
 class ProjectStatusUpdatePdfView(McpReadableViewMixin, APIView):
@@ -375,7 +396,10 @@ class ProjectStatusUpdatePdfView(McpReadableViewMixin, APIView):
                 },
                 status=status.HTTP_409_CONFLICT,
             )
-        pdf = status_update_pdf.pdf_for_update(update, size)
+        decisions_visible = status_update_services.decision_visibility(
+            request.user, [update.snapshot or {}]
+        )[0]
+        pdf = status_update_pdf.pdf_for_update(update, size, decisions_visible=decisions_visible)
         code = "".join(c for c in (project.code or "project") if c.isalnum() or c in "-_")
         resp = HttpResponse(pdf, content_type="application/pdf")
         resp["Content-Disposition"] = (

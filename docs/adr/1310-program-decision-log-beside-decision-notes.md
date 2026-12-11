@@ -80,3 +80,11 @@ decision to hang off a task, which is not how a program states an open question.
   `backlog-items/` (recorded in `token_write_surface.txt`). An `mcp:read` agent token
   gets a 401 here: the view is not MCP-wrapped, so `OwnerScopedApiTokenAuthentication`
   admits only `legacy:full` personal tokens.
+- **Decided 2026-12-11 (#5311): copies outside the log keep the program gate.** A
+  project status update freezes the awaiting decisions linked to the project, and the
+  project's audience is wider than the program's. Every path that serves that snapshot
+  (the in-app history, the PDF and the anonymous share link) shows the decisions only
+  to a live member of the program each decision belongs to, resolved from the
+  decision rather than the project. A share link reveals them only while its creator
+  is a program member, and creating one with `show_decisions` is refused to anyone
+  else. The stored snapshot is never edited, so its seal still verifies.

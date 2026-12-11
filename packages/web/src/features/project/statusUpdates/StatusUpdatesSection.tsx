@@ -381,9 +381,7 @@ function ShareLinkPanel({ projectId, update }: { projectId: string; update: Stat
       </div>
       {mint.isError && (
         <p className="text-sm text-p1-text-1" role="alert">
-          {isAxiosError(mint.error) && mint.error.response?.status === 403
-            ? 'Public sharing is turned off for this project, so a link can’t be created.'
-            : 'The link wasn’t created. Try again.'}
+          {shareMintError(mint.error)}
         </p>
       )}
       <button type="submit" className={`${PRIMARY} self-start`} disabled={mint.isPending}>
@@ -391,6 +389,28 @@ function ShareLinkPanel({ projectId, update }: { projectId: string; update: Stat
       </button>
     </form>
   );
+}
+
+/**
+ * The line shown when minting a share link fails. A `400` on `show_decisions` is the
+ * server refusing to publish program decisions for someone outside the program
+ * (#5311): retrying cannot fix it, so its own reason is shown instead of "Try again".
+ */
+function shareMintError(error: unknown): string {
+  if (isAxiosError(error)) {
+    if (error.response?.status === 403) {
+      return 'Public sharing is turned off for this project, so a link can’t be created.';
+    }
+    const data: unknown = error.response?.data;
+    if (error.response?.status === 400 && data && typeof data === 'object') {
+      const reason: unknown = (data as Record<string, unknown>).show_decisions;
+      const text: unknown = Array.isArray(reason) ? (reason as unknown[])[0] : reason;
+      if (typeof text === 'string' && text) {
+        return `${text} Clear “Include open decisions” to share the rest.`;
+      }
+    }
+  }
+  return 'The link wasn’t created. Try again.';
 }
 
 /** PDF and Share link actions for one history row (#4805). */

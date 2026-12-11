@@ -150,7 +150,9 @@ class ProjectShareLinkListCreateView(IdempotencyMixin, APIView):
                 {"detail": "Public sharing is turned off for this project."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        write = ShareLinkCreateSerializer(data=request.data, context={"project": project})
+        write = ShareLinkCreateSerializer(
+            data=request.data, context={"project": project, "user": request.user}
+        )
         write.is_valid(raise_exception=True)
         try:
             link, raw = share_services.mint_share_link(

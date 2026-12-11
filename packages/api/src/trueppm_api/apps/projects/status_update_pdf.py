@@ -383,10 +383,17 @@ class PdfFacts:
     author: str | None
     computed_health: str
     snapshot: dict[str, Any]
+    #: The reader may not see the snapshot's program decisions (#5311): the column
+    #: says so instead of claiming there are none.
+    decisions_withheld: bool = False
 
 
-def facts_for(update: Any) -> PdfFacts:
-    """The printed facts of one posted update: its own row and its frozen snapshot."""
+def facts_for(update: Any, *, decisions_visible: bool = True) -> PdfFacts:
+    """The printed facts of one posted update: its own row and its frozen snapshot.
+
+    ``decisions_visible=False`` drops the snapshot's program decisions for a reader
+    outside the program (#5311); the stored snapshot is never modified.
+    """
     from trueppm_api.apps.workspace.serializers import display_name_for
 
     author = update.author
@@ -403,7 +410,12 @@ def facts_for(update: Any) -> PdfFacts:
             else None
         ),
         computed_health=update.computed_health,
-        snapshot=update.snapshot or {},
+        snapshot=(
+            {**(update.snapshot or {}), "decisions": []}
+            if not decisions_visible
+            else update.snapshot or {}
+        ),
+        decisions_withheld=not decisions_visible and bool((update.snapshot or {}).get("decisions")),
     )
 
 
@@ -453,6 +465,7 @@ def _draw_risks_and_decisions(
     y: float,
     risk_rows: int,
     decision_rows: int,
+    decisions_withheld: bool = False,
 ) -> float:
     """Top risks and open decisions side by side. Returns the lower column's bottom."""
     y += 22
@@ -477,7 +490,10 @@ def _draw_risks_and_decisions(
     if len(risks) > risk_rows:
         ry += 12 if risk_rows else 13
         page.text(rx, ry, f"+{len(risks) - risk_rows} more in TruePPM", 8, color=MUTED)
-    if not decisions:
+    if decisions_withheld:
+        dy += 13
+        page.text(dx, dy, "Shown to program members only.", 9, color=MUTED)
+    elif not decisions:
         dy += 13
         page.text(dx, dy, "No open decisions.", 9, color=MUTED)
     for d in decisions[:decision_rows]:
@@ -647,7 +663,9 @@ def _layout(facts: PdfFacts, size: str, lines: list[str], rows: tuple[int, int, 
     page.text(left, y, fit(since, inner, 9), 9)
 
     y = _draw_milestones(page, snap, left, inner, y, milestone_rows)
-    lowest_body = _draw_risks_and_decisions(page, snap, left, inner, y, risk_rows, decision_rows)
+    lowest_body = _draw_risks_and_decisions(
+        page, snap, left, inner, y, risk_rows, decision_rows, facts.decisions_withheld
+    )
 
     # Footer, anchored to the bottom margin: the frozen-facts statement and definitions.
     p80_def = (forecast.get("p80") or {}).get("definition") or ""
@@ -717,14 +735,15 @@ def render_pdf(facts: PdfFacts, size: str) -> bytes:
     return bytes(out)
 
 
-def pdf_for_update(update: Any, size: str) -> bytes:
+def pdf_for_update(update: Any, size: str, *, decisions_visible: bool = True) -> bytes:
     """The update's PDF, cached per update, size and printed facts.
 
     The key covers everything printed: the sealed snapshot digest plus the names
     (project, author) that can change after posting without unsealing the row, so a
-    rename is never served from a stale file.
+    rename is never served from a stale file, and whether the program decisions are
+    printed (#5311), so a program member's page is never served to a non-member.
     """
-    facts = facts_for(update)
+    facts = facts_for(update, decisions_visible=decisions_visible)
     ident = hashlib.sha256(
         "|".join(
             (
@@ -735,6 +754,7 @@ def pdf_for_update(update: Any, size: str) -> bytes:
                 facts.project_name,
                 facts.project_code,
                 facts.author or "",
+                "decisions" if decisions_visible else "no-decisions",
             )
         ).encode()
     ).hexdigest()

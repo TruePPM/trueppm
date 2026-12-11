@@ -19,6 +19,7 @@ from trueppm_api.apps.projects.models import ShareContentKind, ShareLink, Status
 from trueppm_api.apps.projects.sharing_settings import (
     default_share_link_expiry_days,
 )
+from trueppm_api.apps.projects.status_update_services import decision_visibility
 from trueppm_api.apps.workspace.serializers import display_name_for
 
 
@@ -151,6 +152,18 @@ class ShareLinkCreateSerializer(serializers.Serializer[Any]):
                     {"status_update": "A status-update link needs a status update of this project."}
                 )
             attrs["status_update"] = update
+            # The snapshot's decisions are program records (ADR-1310): only a member of
+            # their program may publish them (#5311). The serve path checks again.
+            if (
+                attrs.get("show_decisions")
+                and not decision_visibility(self.context.get("user"), [update.snapshot or {}])[0]
+            ):
+                raise serializers.ValidationError(
+                    {
+                        "show_decisions": "Only a member of this project's program can "
+                        "share its decisions on a link."
+                    }
+                )
         else:
             attrs["status_update"] = None
             attrs["show_risks"] = False

@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import { AxiosError, AxiosHeaders } from 'axios';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -99,6 +100,29 @@ describe('StatusUpdatesSection', () => {
     expect(row).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('snapshot-now-forecast.p80')).toHaveTextContent(/now/);
     expect(screen.getByText(/A correction is a new update/)).toBeInTheDocument();
+  });
+
+  it('a share refused for decisions shows the server reason, not "try again"', async () => {
+    h.list = [UPDATE];
+    const reason = 'Only a member of this project’s program can share its decisions on a link.';
+    h.post.mockRejectedValue(
+      new AxiosError('Bad Request', '400', undefined, undefined, {
+        status: 400,
+        statusText: 'Bad Request',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: { show_decisions: [reason] },
+      }),
+    );
+    renderSection();
+    await userEvent.click(await screen.findByTestId('status-update-row'));
+    await userEvent.click(screen.getByTestId('status-update-share'));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Include open decisions' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create link' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(reason);
+    expect(alert).toHaveTextContent('Clear “Include open decisions” to share the rest.');
+    expect(alert).not.toHaveTextContent('Try again');
   });
 
   it('a failed post keeps the call and narrative as a draft and names the update', async () => {
