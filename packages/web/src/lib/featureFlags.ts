@@ -72,9 +72,31 @@ function subscribe(cb: () => void): () => void {
   };
 }
 
+// Defaults that come from what kind of deployment this is, learned at runtime
+// (the read-only demo, from `/edition/`). They live in memory only: a default is
+// not a choice, so it is never written to localStorage, and a visitor's own
+// override still wins. A build-time default cannot do this job, because the demo
+// runs the same published image as every other install.
+let deploymentDefaults: FlagMap = {};
+
+/**
+ * Replace the deployment-derived flag defaults and re-render subscribers when
+ * they changed. Pass `{}` to clear them.
+ */
+export function setDeploymentFlagDefaults(flags: FlagMap): void {
+  const keys = Object.keys(flags);
+  const unchanged =
+    keys.length === Object.keys(deploymentDefaults).length &&
+    keys.every((k) => deploymentDefaults[k] === flags[k]);
+  if (unchanged) return;
+  deploymentDefaults = { ...flags };
+  notifySubscribers();
+}
+
 function getSnapshot(name: string): boolean {
   const stored = readStoredFlags();
   if (name in stored) return stored[name];
+  if (name in deploymentDefaults) return deploymentDefaults[name];
   if (name in ENV_DEFAULTS) return ENV_DEFAULTS[name];
   return false;
 }
@@ -82,8 +104,9 @@ function getSnapshot(name: string): boolean {
 /**
  * Read a runtime feature flag. Resolution order:
  *   1. localStorage runtime override (per-browser, persists)
- *   2. `VITE_FEATURE_FLAGS` env-var build-time defaults (dev/test/CI)
- *   3. Off
+ *   2. Deployment defaults (`setDeploymentFlagDefaults`, in memory only)
+ *   3. `VITE_FEATURE_FLAGS` env-var build-time defaults (dev/test/CI)
+ *   4. Off
  *
  * The hook re-renders when the flag is toggled in this tab (via setFeatureFlag)
  * or in another tab (via the `storage` event).

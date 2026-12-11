@@ -368,8 +368,11 @@ waiting on another tab's sign-in shows "Signing in…" in the status bar.
 
 :::note[Ships in 0.5]
 The redesigned shell described in this section is a **preview behind a client
-flag** and is not on by default in any release yet. Everything above this
-section describes the shell you get today. Turn the preview on per browser with
+flag** and is not on by default on a self-hosted install. Everything above this
+section describes the shell a self-hosted install gets today. The hosted
+read-only demo is the exception: from 0.5.0-alpha.1 on, it will open in shell v2 by
+default. That default is never saved, and the console override below switches a
+demo browser back to the current shell. Turn the preview on per browser with
 `?ff=shell_v2` on any TruePPM URL (it sticks in that browser's local storage);
 turn it off again from the browser console with
 `localStorage.setItem('trueppm.featureFlags', '{"shell_v2": false}')`, which

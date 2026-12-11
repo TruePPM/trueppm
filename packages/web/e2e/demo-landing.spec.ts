@@ -18,6 +18,7 @@
  * ("Schedule legend in the read-only demo (#4067)"), not here.
  */
 import { test, expect } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
 
@@ -276,6 +277,8 @@ test.describe('Demo landing — Read mode (#4050 A6)', () => {
   test('opens in Read even with a stored Author preference, and drag is inert', async ({
     page,
   }) => {
+    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
+    await pinShellV1(page);
     await landing(page);
     // The shared-login trap: this value is the LAST visitor's choice.
     await page.addInitScript(() => {
@@ -300,6 +303,8 @@ test.describe('Demo landing — Read mode (#4050 A6)', () => {
   test('"Try it" enters Author with no baseline confirm, and a drag advances the hint', async ({
     page,
   }) => {
+    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
+    await pinShellV1(page);
     await landing(page);
     await page.goto(URL);
     const note = page.getByRole('note', { name: 'Demo tips' });
