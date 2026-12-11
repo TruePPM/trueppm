@@ -144,6 +144,21 @@ decl = shape(); decl["properties"]["code"] = {"type": "string"}; decl["required"
 S(optional, "Widget").clear(); S(optional, "Widget").update({"anyOf": [decl, ERR]})
 found = g.diff_schemas(mbase, optional)
 check(("became-optional", "response #/Widget.code") in found, f"anyOf: key optional in declared branch but required in error branch (got {found})")
+# anyOf baseline (#5330): a baseline that is itself an anyOf is matched branch by
+# branch, so it diffs clean against itself, and a drop inside one branch still fails.
+ERR2 = {"type": "object", "properties": {"code": {"type": "string"}, "detail": {"type": "string"}}, "required": ["code", "detail"]}
+abase = copy.deepcopy(BASE)
+S(abase, "Widget").clear(); S(abase, "Widget").update({"anyOf": [shape(), ERR2]})
+found = g.diff_schemas(abase, copy.deepcopy(abase))
+check(found == [], f"anyOf baseline: identical passes (got {found})")
+adrop = copy.deepcopy(abase)
+S(adrop, "Widget")["anyOf"][1]["properties"].pop("detail"); S(adrop, "Widget")["anyOf"][1]["required"] = ["code"]
+found = g.diff_schemas(abase, adrop)
+check(("property-removed", "response #/Widget.detail") in found, f"anyOf baseline: property dropped from one branch (got {found})")
+aopt = copy.deepcopy(abase)
+S(aopt, "Widget")["anyOf"][1]["required"] = ["code"]
+found = g.diff_schemas(abase, aopt)
+check(("became-optional", "response #/Widget.detail") in found, f"anyOf baseline: branch key became optional (got {found})")
 # oneOf (#5203): alternatives are diffed branch by branch, never unioned.
 def one_of_doc():
     d = copy.deepcopy(BASE)
