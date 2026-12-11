@@ -77,7 +77,8 @@ they remove access instead of changing the program:
   program stays readable, and its projects keep accepting writes, so a program
   token keeps its access and a program webhook keeps sending events. Revoking or
   deleting them is how you cut that off without reopening the program. Creating
-  a token, or creating or editing a webhook, is refused on a closed program.
+  a token, or creating or editing a webhook, is refused on a closed program, and
+  from 0.5 a test ping will be refused too.
 
 ## General
 
@@ -368,7 +369,8 @@ and the [MCP server](/administration/mcp-server/).
 On a closed program you can still revoke tokens and delete webhooks, but you
 cannot create a token or create or edit a webhook. This section does not hide
 those controls yet, so on a closed program the create and save actions show the
-server's refusal instead.
+server's refusal instead. From 0.5 the **Test** button will also be refused there,
+and will report that the test could not be sent.
 
 ## Lifecycle
 

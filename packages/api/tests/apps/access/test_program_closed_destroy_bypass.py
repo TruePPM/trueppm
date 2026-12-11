@@ -25,7 +25,7 @@ from trueppm_api.apps.projects.models import (
     Methodology,
     Program,
 )
-from trueppm_api.apps.webhooks.models import Webhook
+from trueppm_api.apps.webhooks.models import Webhook, WebhookDelivery
 
 User = get_user_model()
 
@@ -186,3 +186,26 @@ def test_program_webhook_delete_allowed_on_closed_program(program: Program, owne
     resp = _client(owner).delete(f"/api/v1/programs/{program.pk}/webhooks/{wh.pk}/")
     assert resp.status_code == 204
     assert not Webhook.objects.filter(pk=wh.pk).exists()
+
+
+@pytest.mark.django_db
+def test_program_webhook_test_ping_blocked_on_closed_program(
+    program: Program, owner: object
+) -> None:
+    """#5309: a test ping sends on demand and writes a delivery row, so a closed
+    program refuses it, while the delivery history stays readable."""
+    wh = Webhook.objects.create(
+        program=program,
+        url="https://example.com/h",
+        secret="s",
+        events=["task.created"],
+        created_by=owner,
+    )
+    _close(program)
+    c = _client(owner)
+    base = f"/api/v1/programs/{program.pk}/webhooks/{wh.pk}/"
+    resp = c.post(f"{base}test/")
+    assert resp.status_code == 403
+    assert resp.data["detail"] == IsProgramNotClosed.message
+    assert not WebhookDelivery.objects.filter(webhook=wh).exists()
+    assert c.get(f"{base}deliveries/").status_code == 200

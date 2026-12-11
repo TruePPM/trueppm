@@ -22,6 +22,7 @@ import {
   type SsoProviderWrite,
 } from '@/hooks/useSso';
 import { ROLE_ADMIN, ROLE_MEMBER } from '@/lib/roles';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { stripTrailingSlash } from '@/lib/stripTrailingSlash';
 import { FieldRow } from '../SettingsShell';
 import { Toggle } from '../components/Toggle';
@@ -448,14 +449,14 @@ function TestConnectionSection({
             <code className="text-[11px]">TRUEPPM_EGRESS_ALLOWLISTED_HOSTS</code> to admit it.
           </p>
           <p className="mt-1.5">
-            This isn&apos;t something you can toggle from this page: it&apos;s a Helm values
-            change and an API redeploy, so loop in your platform team. The setting is read at
-            startup, so it takes effect only after the API and Celery worker pods restart.
+            This isn&apos;t something you can toggle from this page: it&apos;s a Helm values change
+            and an API redeploy, so loop in your platform team. The setting is read at startup, so
+            it takes effect only after the API and Celery worker pods restart.
           </p>
           <p className="mt-1.5">
             The allow-list is process-wide — an allow-listed host also becomes reachable through
-            personal-access-token verification, git-link status refresh, webhook delivery, and
-            SMTP relay checks, not just SSO. Only add hosts you trust.
+            personal-access-token verification, git-link status refresh, webhook delivery, and SMTP
+            relay checks, not just SSO. Only add hosts you trust.
           </p>
           <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
             <a
@@ -522,6 +523,10 @@ export function SsoProviderPanel({
   // server holds, not an unsaved draft. The draft (`defaultRole`) is kept, so
   // toggling auto-create back on restores the in-progress edit.
   const storedDefaultRole = existing?.default_role ?? ROLE_MEMBER;
+  // Mirrors the server's actor ceiling (#3626): a default role at or above the
+  // viewer's own workspace role is refused. Unknown role: leave it to the server.
+  const { user } = useCurrentUser();
+  const adminAboveCeiling = user?.workspace_role != null && user.workspace_role <= ROLE_ADMIN;
   const [enabled, setEnabled] = useState(existing?.enabled ?? false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Per-field DRF 400 messages, keyed by serializer field name. Drives the
@@ -583,13 +588,32 @@ export function SsoProviderPanel({
       // trip the server's `default_role >= actor_role` ceiling guard (#3626)
       // on a save that never touched it. The server's own `"default_role" not
       // in validated_data` early-out (views.py) exists for exactly this.
-      ...(autoCreate ? { default_role: defaultRole } : {}),
+      // An unchanged stored Admin the viewer could not set is omitted too, so
+      // saving other fields is not refused (#3673). Only while auto-create was
+      // already on: turning it on puts the role into effect, so it is sent and
+      // the server applies the ceiling.
+      ...(autoCreate &&
+      !(
+        existing?.auto_create_members &&
+        adminAboveCeiling &&
+        defaultRole === ROLE_ADMIN &&
+        storedDefaultRole === ROLE_ADMIN
+      )
+        ? { default_role: defaultRole }
+        : {}),
       ...(clientSecret ? { client_secret: clientSecret } : {}),
     };
     if (def.kind === 'oauth') {
       body.github_org = (fieldValues.org ?? '').trim();
     } else {
-      body.server_url = composedIssuer;
+      // Inputs that are untouched or restored send the stored value: recomposing
+      // it can change it (e.g. a trailing slash), which the server treats as a
+      // new issuer. Compared by value, so editing and undoing is not an edit.
+      const unchanged =
+        existing &&
+        (stripTrailingSlash(composedIssuer) === stripTrailingSlash(existing.server_url) ||
+          (!rawIssuerMode && composedIssuer === resolvedIssuer(def, seed.values)));
+      body.server_url = unchanged ? existing.server_url : composedIssuer;
     }
     try {
       if (mode === 'add') {
@@ -623,6 +647,9 @@ export function SsoProviderPanel({
     def,
     fieldValues,
     composedIssuer,
+    rawIssuerMode,
+    seed,
+    existing,
     mode,
     create,
     update,
@@ -833,10 +860,9 @@ export function SsoProviderPanel({
           hint={
             <>
               <p>
-                Gates new account linking and auto-created members only — it has no
-                effect on accounts already linked. To cut off an existing member&apos;s
-                access, deactivate them or remove this provider. Comma- or
-                space-separated.
+                Gates new account linking and auto-created members only — it has no effect on
+                accounts already linked. To cut off an existing member&apos;s access, deactivate
+                them or remove this provider. Comma- or space-separated.
               </p>
               <p className="mt-1">
                 Leaving this blank blocks everyone from signing in via this provider.
@@ -885,7 +911,9 @@ export function SsoProviderPanel({
           label="Default role"
           hint={
             autoCreate
-              ? 'Role granted to auto-created members.'
+              ? adminAboveCeiling
+                ? 'Role granted to auto-created members. Only a workspace Owner can set Admin.'
+                : 'Role granted to auto-created members.'
               : mode === 'add'
                 ? 'Applies only when Auto-create members is on. New members default to Member.'
                 : 'Applies only when Auto-create members is on. Showing the stored role.'
@@ -919,7 +947,9 @@ export function SsoProviderPanel({
                 style={SELECT_STYLE}
               >
                 <option value={ROLE_MEMBER}>Member</option>
-                <option value={ROLE_ADMIN}>Admin</option>
+                <option value={ROLE_ADMIN} disabled={adminAboveCeiling}>
+                  Admin
+                </option>
               </select>
             </>
           )}
@@ -967,11 +997,7 @@ export function SsoProviderPanel({
         >
           Cancel
         </button>
-        <Button
-          type="button"
-          disabled={pending}
-          onClick={() => void onSave()}
-        >
+        <Button type="button" disabled={pending} onClick={() => void onSave()}>
           {pending ? 'Saving…' : mode === 'add' ? 'Add provider' : 'Save changes'}
         </Button>
       </div>

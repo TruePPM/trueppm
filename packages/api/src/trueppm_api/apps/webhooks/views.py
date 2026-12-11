@@ -720,15 +720,15 @@ class ProgramWebhookViewSet(WebhookViewSet):
         #
         # Lifecycle (#4014): a closed program's shell is read-only (#530), so
         # registering or re-pointing a webhook is refused like minting a program API
-        # token. `destroy` is deliberately NOT gated: child projects keep accepting
-        # writes on a closed program, so a program webhook keeps delivering their
-        # events to an external URL, and deleting it is the only way to stop that
-        # outbound flow without reopening the program — the same containment argument
-        # as program token revocation. `test_ping` and `deliveries` touch no program
-        # state and stay available for diagnosing a still-live webhook. `replay` is
-        # the same: the webhook keeps delivering child-project events after close, so
-        # its dead letters keep accruing and must stay replayable. It is refused for a
-        # full-access token only.
+        # token, and so is a test ping (#5309), which sends on demand and writes a
+        # delivery row, as the project twin refuses it on an archived project.
+        # `destroy` is deliberately NOT gated, unlike the project twin: an archived
+        # project emits no events, but the child projects of a closed program keep
+        # accepting writes, so its webhook keeps delivering them to an external URL.
+        # Deleting it is the only way to stop that outbound flow without reopening
+        # the program (the program token revocation argument). `replay` is exempt
+        # for the same reason: dead letters keep accruing and must stay replayable.
+        # It is refused for a full-access token only.
         if self.action == "replay":
             return [IsAuthenticated(), IsProgramAdmin(), IsNotFullTokenAuthenticated()]
         if self.action in self.full_token_refused_actions:
@@ -741,10 +741,13 @@ class ProgramWebhookViewSet(WebhookViewSet):
                 IsProgramNotClosed(),
                 IsNotFullTokenAuthenticated(),
             ]
-        if self.action in ("destroy", "test_ping", "deliveries"):
-            if self.action == "deliveries":
-                return [IsAuthenticated(), IsProgramAdmin(), IsNotNarrowScopedToken()]
+        if self.action == "test_ping":
+            return [IsAuthenticated(), IsProgramAdmin(), IsProgramNotClosed()]
+        if self.action == "destroy":
             return [IsAuthenticated(), IsProgramAdmin()]
+        if self.action == "deliveries":
+            # A read: a closed program stays readable.
+            return [IsAuthenticated(), IsProgramAdmin(), IsNotNarrowScopedToken()]
         return [IsAuthenticated(), IsProgramMember()]
 
     def get_object(self) -> Webhook:

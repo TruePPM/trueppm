@@ -52,6 +52,9 @@ SNAPSHOT_MAX_DECISIONS = 10
 
 #: Forecast keys the live diff compares, in payload order.
 _FORECAST_KEYS = ("p50", "p80", "cpm_finish", "baseline_finish_variance_days")
+#: The only metric fields an anonymous share forwards (#5304), see `_public_forecast`.
+_PUBLIC_METRIC_FIELDS = ("value", "as_of", "definition", "reason")
+_PUBLIC_COUNT_KEYS = ("completed_since_previous", "slipped_since_previous")
 
 
 def _metric(value: Any, as_of: str | None, key: str, reason: str | None = None) -> dict[str, Any]:
@@ -529,6 +532,35 @@ def live_diff(update: StatusUpdate, current: dict[str, Any]) -> dict[str, Any]:
     return diff
 
 
+def _public_forecast(frozen: dict[str, Any]) -> dict[str, Any]:
+    """Rebuild the share's ``forecast`` block from an explicit key list (#5304).
+
+    An allowlist, so a key a later release adds to ``_forecast`` (or to a metric) is
+    private until someone names it here and in the view's response serializer. A key
+    an older snapshot lacks stays absent.
+    """
+    out: dict[str, Any] = {
+        key: {f: frozen[key][f] for f in _PUBLIC_METRIC_FIELDS if f in frozen[key]}
+        for key in _FORECAST_KEYS
+        if key in frozen
+    }
+    if "baseline_finish" in frozen:
+        out["baseline_finish"] = frozen["baseline_finish"]
+    return out
+
+
+def _public_counts(frozen: dict[str, Any]) -> dict[str, Any]:
+    """Rebuild the share's ``counts`` block from an explicit key list (#5304).
+
+    Same rule as :func:`_public_forecast`.
+    """
+    return {
+        key: {f: frozen[key][f] for f in _PUBLIC_METRIC_FIELDS if f in frozen[key]}
+        for key in _PUBLIC_COUNT_KEYS
+        if key in frozen
+    }
+
+
 def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
     """The share projection of ONE update's frozen snapshot (#4803).
 
@@ -545,11 +577,6 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
         raise ValueError("status-update share link is not bound to an update")
     snap = update.snapshot
     people = link.show_assignees
-    forecast = {
-        k: v
-        for k, v in (snap.get("forecast") or {}).items()
-        if k not in ("cpm_finish_at_day_start",)
-    }
     payload: dict[str, Any] = {
         "content_kind": link.content_kind,
         "project": {"name": link.project.name, "short_id": link.project.code or ""},
@@ -560,8 +587,8 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
         "author": None,
         "computed_health": update.computed_health,
         "as_of": snap.get("as_of"),
-        "forecast": forecast,
-        "counts": snap.get("counts") or {},
+        "forecast": _public_forecast(snap.get("forecast") or {}),
+        "counts": _public_counts(snap.get("counts") or {}),
         "milestones": None,
         "risks": None,
         "decisions": None,

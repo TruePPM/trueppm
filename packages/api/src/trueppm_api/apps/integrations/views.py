@@ -37,7 +37,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
-from trueppm_api.apps.access.models import ProjectMembership
+from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.permissions import (
     IsNotTokenAuthenticated,
     IsProjectAdmin,
@@ -45,6 +45,7 @@ from trueppm_api.apps.access.permissions import (
     IsProjectMemberWrite,
     IsProjectNotArchived,
     ProjectScopedViewSet,
+    effective_project_role,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.models import Project, Task
@@ -344,7 +345,8 @@ class TaskLinkViewSet(
         POST   links/{pk}/refresh/     (synchronous, 5s; refresh cached status)
 
     Permissions: create/update/destroy follow task-edit (Member+, ``IsProjectMemberWrite``);
-    list/retrieve/refresh follow task-read (Viewer+, ``IsProjectMember``). The
+    list/retrieve/refresh follow task-read (Viewer+, ``IsProjectMember``), but a
+    refresh is saved only for Member+ (#5310). The
     queryset is the IDOR boundary — it scopes to the caller's project membership
     and the task in the URL, so a link id from another project is a 404.
 
@@ -514,7 +516,9 @@ class TaskLinkViewSet(
     ) -> Response:
         """Refresh the cached status/title from the provider (synchronous, 5s).
 
-        Read-permission action (a Viewer can refresh). If the provider needs a
+        Read-permission action (a Viewer can refresh), but the result is persisted
+        and broadcast only for a Team Member or above (#5310); anyone else gets it
+        in the response body alone. If the provider needs a
         PAT and the caller has not connected one, returns 422 ``credential_required``
         so the UI can prompt a connect rather than silently leaving the link
         ``unknown``. Transport/parse failures degrade the status to ``unknown``
@@ -555,8 +559,12 @@ class TaskLinkViewSet(
         # (public metadata). Anyone else gets the fetched values in the response
         # body only, so a Member cannot plant a URL and harvest a victim's
         # private title/status by waiting for them to click Refresh.
-        persist = (not requires_credential) or (
-            link.created_by_id is not None and link.created_by_id == user.pk
+        # Role floor (#5310): refresh is reachable on read permission, so a Viewer
+        # (including a demoted creator) must not change the shared row through it.
+        role = effective_project_role(request, link.task.project_id)
+        persist = (role is not None and role >= Role.MEMBER) and (
+            not requires_credential
+            or (link.created_by_id is not None and link.created_by_id == user.pk)
         )
         link.status = metadata.status
         if metadata.title:

@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { AxiosError, type AxiosResponse } from 'axios';
 import { SsoProviderPanel } from './SsoProviderPanel';
 import type { SsoProvider, SsoTestResult } from '@/hooks/useSso';
@@ -22,6 +22,11 @@ const h = vi.hoisted(() => ({
   updatePending: false,
   testPending: false,
   testData: undefined as SsoTestResult | undefined,
+}));
+
+let workspaceRole: number | null = 400;
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { workspace_role: workspaceRole }, isLoading: false }),
 }));
 
 vi.mock('@/hooks/useSso', () => ({
@@ -473,6 +478,28 @@ describe('SsoProviderPanel — Edit mode', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('sends the stored issuer back unchanged when the issuer inputs were not edited', async () => {
+    const stored = 'https://id.acme.io/';
+    renderPanel({ mode: 'edit', existing: { ...KEYCLOAK, slug: 'generic', server_url: stored } });
+    await userEvent.click(screen.getByRole('button', { name: /^save/i }));
+    expect(h.updateMutateAsync).toHaveBeenCalledTimes(1);
+    const arg = h.updateMutateAsync.mock.calls[0][0] as { body: Record<string, unknown> };
+    expect(arg.body.server_url).toBe(stored);
+  });
+
+  it('sends the stored issuer when an edited issuer input is restored', async () => {
+    const user = userEvent.setup();
+    const stored = 'https://id.acme.io/';
+    renderPanel({ mode: 'edit', existing: { ...KEYCLOAK, slug: 'generic', server_url: stored } });
+    const issuer = screen.getByLabelText('Issuer URL');
+    await user.type(issuer, 'x');
+    await user.type(issuer, '{Backspace}');
+    await user.click(screen.getByRole('button', { name: /^save/i }));
+    expect(h.updateMutateAsync).toHaveBeenCalledTimes(1);
+    const arg = h.updateMutateAsync.mock.calls[0][0] as { body: Record<string, unknown> };
+    expect(arg.body.server_url).toBe(stored);
+  });
+
   it('omits default_role on save when auto-create is off, even though a higher role is stored (#3950)', async () => {
     const user = userEvent.setup();
     // Stored by an Owner (or seed_sso_keycloak) at ADMIN — at/above what the
@@ -827,5 +854,45 @@ describe('SsoProviderPanel — copy confirmation lifetime', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('SsoProviderPanel — default role ceiling (#3673)', () => {
+  afterEach(() => {
+    workspaceRole = 400;
+  });
+
+  it('offers Admin to a workspace Owner', () => {
+    renderPanel({ mode: 'edit', existing: KEYCLOAK });
+    expect(screen.getByRole('option', { name: 'Admin' })).toBeEnabled();
+  });
+
+  it('disables Admin for an Admin, and does not resubmit a stored Admin', async () => {
+    workspaceRole = 300;
+    const user = userEvent.setup();
+    renderPanel({
+      mode: 'edit',
+      existing: { ...KEYCLOAK, auto_create_members: true, default_role: 300 },
+    });
+    expect(screen.getByRole('option', { name: 'Admin' })).toBeDisabled();
+    expect(screen.getByText(/Only a workspace Owner can set Admin\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const arg = h.updateMutateAsync.mock.calls[0][0] as { body: Record<string, unknown> };
+    expect(arg.body).not.toHaveProperty('default_role');
+  });
+
+  it('sends a stored Admin when auto-create is turned on, so the server can refuse it', async () => {
+    workspaceRole = 300;
+    const user = userEvent.setup();
+    renderPanel({
+      mode: 'edit',
+      existing: { ...KEYCLOAK, auto_create_members: false, default_role: 300 },
+    });
+    await user.click(
+      screen.getByRole('switch', { name: 'Auto-create members on first SSO sign-in' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const arg = h.updateMutateAsync.mock.calls[0][0] as { body: Record<string, unknown> };
+    expect(arg.body).toMatchObject({ auto_create_members: true, default_role: 300 });
   });
 });

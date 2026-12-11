@@ -52,7 +52,7 @@ from trueppm_api.apps.sso.serializers import (
     SsoRedirectUriResponseSerializer,
     SsoTestConnectionResponseSerializer,
 )
-from trueppm_api.apps.workspace.models import AuditEventType, Workspace
+from trueppm_api.apps.workspace.models import AuditEventType, Workspace, WorkspaceRole
 from trueppm_api.apps.workspace.permissions import (
     IsWorkspaceAdminStrict,
     _workspace_membership_role,
@@ -344,8 +344,32 @@ class OIDCCallbackView(APIView):
 # ``permission_classes`` — a runtime-only guard is invisible to both.
 
 
+def _changes_who_can_provision(validated_data: dict[str, Any], policy: SsoProviderPolicy) -> bool:
+    """Whether this write changes which identities the provider admits.
+
+    Compares against the stored values, so the admin form re-submitting every field
+    is not a change. ``client_secret`` is deliberately not counted: it proves this
+    install to the IdP and has no effect on which identities are admitted, so
+    routine rotation stays open.
+    """
+    app = policy.social_app
+    stored = {
+        "server_url": str(app.settings.get("server_url", "")),
+        "client_id": app.client_id,
+        "github_org": policy.github_org,
+    }
+    if any(k in validated_data and validated_data[k] != v for k, v in stored.items()):
+        return True
+    # Order and case carry no meaning in the allow-list.
+    return "allowed_email_domains" in validated_data and {
+        d.lower() for d in validated_data["allowed_email_domains"]
+    } != {d.lower() for d in policy.allowed_email_domains}
+
+
 def _refuse_default_role_at_or_above_actor(
-    request: Request, validated_data: dict[str, Any]
+    request: Request,
+    validated_data: dict[str, Any],
+    policy: SsoProviderPolicy | None = None,
 ) -> None:
     """Refuse writing a ``default_role`` equal to or higher than the actor's own (#3626).
 
@@ -358,21 +382,41 @@ def _refuse_default_role_at_or_above_actor(
     ADMIN account through a second IdP identity — a grant the member-PATCH and
     invite paths both refuse outright.
 
-    Only checked when the client actually sent ``default_role`` — a partial
-    ``PUT`` that touches unrelated fields must not fail on a value it never
-    submitted, matching every other field-conditional branch in
-    ``SsoProviderDetailView.put``. ``resolve_user``'s auto-create branch is
-    intentionally left alone: the ceiling belongs at this write gate on the
-    policy, not at sign-in time, so an existing over-privileged policy keeps
-    provisioning at its stored role until an OWNER edits it down.
+    Checked when the client sent ``default_role``, and when the write puts
+    auto-provisioning into effect (it turns ``auto_create_members`` on, or enables
+    a provider that has or will have it on) or changes who can be provisioned while
+    it stays on. In those cases the role that takes effect is the stored one
+    (``policy``; ``None`` on create) even though it was not submitted. A partial
+    ``PUT`` that does none of these must not fail on a value it never submitted.
+    ``resolve_user``'s auto-create branch is intentionally left alone: the ceiling
+    belongs at this write gate on the policy, not at sign-in time, so an existing
+    over-privileged policy keeps provisioning at its stored role until an OWNER
+    edits it down.
     """
-    if "default_role" not in validated_data:
+    was_auto = policy is not None and policy.auto_create_members
+    now_auto = bool(validated_data.get("auto_create_members", was_auto))
+    enabling = bool(validated_data.get("enabled")) and not (policy is not None and policy.enabled)
+    turning_on = now_auto and (not was_auto or enabling)
+    repointing = (
+        policy is not None
+        and was_auto
+        and now_auto
+        and _changes_who_can_provision(validated_data, policy)
+    )
+    if "default_role" in validated_data:
+        role = validated_data["default_role"]
+        message = "You cannot set default_role to a role equal to or higher than your own."
+    elif turning_on or repointing:
+        role = policy.default_role if policy is not None else WorkspaceRole.MEMBER
+        message = (
+            "This provider auto-creates members at a role equal to or higher than your "
+            "own, so you cannot turn that on or change who can sign in through it."
+        )
+    else:
         return
     actor_role = _workspace_membership_role(request)
-    if actor_role is not None and validated_data["default_role"] >= actor_role:
-        raise PermissionDenied(
-            "You cannot set default_role to a role equal to or higher than your own."
-        )
+    if actor_role is not None and role >= actor_role:
+        raise PermissionDenied(message)
 
 
 def _policy_or_none(slug: str) -> SsoProviderPolicy | None:
@@ -804,7 +848,7 @@ class SsoProviderDetailView(IdempotencyMixin, APIView):
         before = _provider_snapshot(policy)
         serializer = SsoProviderWriteSerializer(policy, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        _refuse_default_role_at_or_above_actor(request, serializer.validated_data)
+        _refuse_default_role_at_or_above_actor(request, serializer.validated_data, policy)
         # Read the rotation flag from ``validated_data`` rather than from the raw body:
         # a blank/absent value never validates (the field is allow_blank=False), so this
         # is true exactly when a real secret was supplied. DRF's ``save()`` passes a

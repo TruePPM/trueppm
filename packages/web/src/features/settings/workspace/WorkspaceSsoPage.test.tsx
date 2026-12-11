@@ -31,6 +31,10 @@ let providersData: SsoProvider[] = [];
 let redirectUriData: string | undefined = 'https://app.acme.io/api/v1/auth/oidc/callback/';
 const deleteMutate = vi.fn(() => Promise.resolve());
 
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { workspace_role: 400 }, isLoading: false }),
+}));
+
 vi.mock('@/hooks/useSso', () => ({
   useSsoProviders: () => ({ data: providersData, isLoading: false, isError: false }),
   useSsoRedirectUri: () => ({ data: redirectUriData, isLoading: false, isError: false }),

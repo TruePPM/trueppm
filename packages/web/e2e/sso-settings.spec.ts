@@ -57,7 +57,7 @@ const KEYCLOAK = {
   updated_at: '2026-07-11T00:00:00Z',
 };
 
-async function setup(page: Page, providers: unknown[]) {
+async function setup(page: Page, providers: unknown[], workspaceRole = 300) {
   await page.addInitScript(() => {
     localStorage.setItem(
       'trueppm-auth',
@@ -82,7 +82,7 @@ async function setup(page: Page, providers: unknown[]) {
         // Workspace admin (>= 300). `RequireWorkspaceAdmin` no longer admits on a
         // verdict-less /auth/me (#3330), and `workspace_role` is a declared
         // MeSerializer field, so a payload omitting it was never representable.
-        workspace_role: 300,
+        workspace_role: workspaceRole,
       }),
     }),
   );
@@ -167,7 +167,8 @@ test.describe('Workspace Single sign-on — admin (multi-provider)', () => {
   test('edit panel: Default role stays visible but disabled while auto-create is off (#3977)', async ({
     page,
   }) => {
-    await setup(page, [{ ...KEYCLOAK, auto_create_members: false, default_role: 100 }]);
+    // Owner: the test selects Admin, which is disabled for an Admin (#3673).
+    await setup(page, [{ ...KEYCLOAK, auto_create_members: false, default_role: 100 }], 400);
     await page.goto('/settings#sso');
 
     await expect(page.getByText('SSO sign-in is live')).toBeVisible();
@@ -182,6 +183,21 @@ test.describe('Workspace Single sign-on — admin (multi-provider)', () => {
     await role.selectOption('300');
     await page.getByRole('switch', { name: 'Auto-create members on first SSO sign-in' }).click();
     await expect(role).toHaveValue('100');
+  });
+
+  test('edit panel: a workspace Admin cannot pick Admin as the default role (#3673)', async ({
+    page,
+  }) => {
+    await setup(page, [KEYCLOAK], 300);
+    await page.goto('/settings#sso');
+
+    await expect(page.getByText('SSO sign-in is live')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit' }).click();
+
+    const role = page.getByLabel('Default role for auto-created members');
+    await expect(role).toBeEnabled();
+    await expect(role.locator('option[value="300"]')).toBeDisabled();
+    await expect(page.getByText('Only a workspace Owner can set Admin.')).toBeVisible();
   });
 
   test('test connection: a reachable issuer reports success inline', async ({ page }) => {

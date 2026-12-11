@@ -478,6 +478,9 @@ This is also how you find out what a **test ping** actually did. `POST
 *enqueue*, not the receiver's answer. Read the matching delivery record back to see
 the `status` and `response_status` your endpoint returned.
 
+From 0.5 a test ping on a **closed program's** webhook will be refused with `403`,
+as it already is on an archived project's.
+
 A test ping is gated on the **caller's** current Admin role, not the webhook's
 registrant's membership or role, so a current Admin's test ping still succeeds — and
 shows up in the log — against a dormant webhook whose registrant has lost project
