@@ -177,7 +177,7 @@ filtered on the server:
 |---|---|---|
 | `show_milestone_dates` | on | The milestone rows. |
 | `show_risks` | off | The top risks. Risk titles are internal, so they are opt-in. |
-| `show_decisions` | off | The open decisions. Decision titles are internal, so they are opt-in. Only a member of the project's program can turn this on (otherwise `400`), and the link stops showing them if its creator leaves the program. |
+| `show_decisions` | off | The open decisions. Decision titles are internal, so they are opt-in. Only a member of the project's program can turn this on (otherwise `400`), and the link stops showing them if its creator leaves the program (within about 30 seconds, while the shared view is cached). |
 | `show_assignees` | off | People's names: the author, and risk and decision owners. |
 
 Hiding milestones removes their rows, but the CPM finish and the counts are still
