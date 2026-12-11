@@ -39,9 +39,11 @@ export function useCpmLeafSummaryIds(
         (t) =>
           `${t.id}:${t.status}:${t.taskType ?? ''}:${String(t.hasRecurrence)}:${String(t.isSubtask)}`,
       );
+    // Sorted so the request chunks and the query key ignore the row order.
+    const byId = (a: string, b: string) => a.localeCompare(b);
     return {
-      candidateIds: [...candidates].sort(),
-      signature: [...candidates, ...children].sort().join('|'),
+      candidateIds: [...candidates].sort(byId),
+      signature: [...candidates, ...children].sort(byId).join('|'),
     };
   }, [tasks]);
 
