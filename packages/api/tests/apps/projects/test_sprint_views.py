@@ -2230,3 +2230,17 @@ def test_sprint_detail_action_404_for_unknown_id(
     resp = getattr(client, method)(f"/api/v1/sprints/{uuid4()}/{url_suffix}/")
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Not found."
+
+
+def test_actor_sort_key_orders_case_insensitively_and_puts_missing_usernames_last():
+    from trueppm_api.apps.projects.services import _actor_sort_key
+
+    actors = [
+        {"actor_username": None},
+        {"actor_username": "bob"},
+        {"actor_username": ""},
+        {"actor_username": "Alice"},
+        {"actor_username": "carol"},
+    ]
+    ordered = [a["actor_username"] for a in sorted(actors, key=_actor_sort_key)]
+    assert ordered == ["Alice", "bob", "carol", None, ""]

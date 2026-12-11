@@ -3077,6 +3077,17 @@ def _sprint_load(sprint: Any, *, velocity_readable: bool) -> dict[str, Any]:
     }
 
 
+def _actor_sort_key(actor: dict[str, Any]) -> tuple[bool, str]:
+    """Sort key for the standup's per-actor rows: by username, case-insensitive.
+
+    Actors with no username (a deleted or system actor) sort last. A boolean first
+    element does that; it replaces a sentinel string of the highest code point,
+    which SonarCloud's Python parser rejects, leaving the whole file unanalyzed.
+    """
+    username = actor["actor_username"]
+    return (not username, (username or "").lower())
+
+
 def sprint_daily_delta(sprint: Any, since: Any, request: Any) -> dict[str, Any]:
     """Team standup "what changed since yesterday" read for a sprint (ADR-0121, #925).
 
@@ -3168,11 +3179,7 @@ def sprint_daily_delta(sprint: Any, since: Any, request: Any) -> dict[str, Any]:
     # only — no per-person breakdown that reads as a leaderboard. Member+ get both.
     role = _membership_role(request, sprint.project_id)
     viewer_only = role is not None and role < Role.MEMBER
-    per_actor = (
-        []
-        if viewer_only
-        else sorted(active_actors, key=lambda a: (a["actor_username"] or "￿").lower())
-    )
+    per_actor = [] if viewer_only else sorted(active_actors, key=_actor_sort_key)
 
     # ADR-0124 (#1125): the standup splits the blocker count into impediments
     # (a structured type is recorded — the SM can triage) vs paused (a bare flag).
