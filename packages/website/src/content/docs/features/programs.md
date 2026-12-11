@@ -130,9 +130,9 @@ them on "inherit", so they continue to track the program's value automatically
 until you deliberately override one in project settings.
 
 You need at least **Program Manager** role on the program to create a project under
-it — the same gate that governs assigning a project to a program. From 0.4, it's
-also the gate that decides which programs the picker will offer: it will only ever
-list open programs where you hold that role or higher, so you can't pick one that
+it — the same gate that governs assigning a project to a program. Since 0.4, it's
+also the gate that decides which programs the picker offers: it only ever
+lists open programs where you hold that role or higher, so you can't pick one that
 would be rejected when you submit.
 
 ## The program shell

@@ -66,9 +66,9 @@ CASCADE. There is no tombstone and no undo.
 
 The chart's own comment used to say `0` meant "keep the default" and that an
 empty string meant "disabled". Both were wrong — an empty string raises
-`ValueError` at settings import and crash-loops the container. From 0.4 the app
-**will refuse to boot** on `0` rather than losing the data silently; on the
-current release the value is accepted and the data is lost on the next purge.
+`ValueError` at settings import and crash-loops the container. Since 0.4 the app
+**refuses to boot** on `0` rather than losing the data silently. Releases before
+0.4 accepted the value and lost the data on the next purge.
 
 - **To keep the default:** leave the variable unset.
 - **To change the window:** set a positive number of days.

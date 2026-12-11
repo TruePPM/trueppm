@@ -7,6 +7,8 @@ You run sprints. You care about the board, velocity, and whether your team is he
 
 This is your guide. The PM's Gantt exists. You don't have to open it.
 
+To set up your own project step by step, follow [Agile day one](/getting-started/agile-day-one/).
+
 ## Sprint lifecycle
 
 TruePPM sprints have three states: **Planned → Active → Closed** (plus **Cancelled** for a planned sprint that never starts). Only one sprint per project can be active at a time.

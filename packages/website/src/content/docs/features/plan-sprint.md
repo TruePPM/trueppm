@@ -15,6 +15,9 @@ Step 5 ([Sprint planning](/the-story/#5-sprint-planning--the-team-pulls-work)) o
 - **Start / Finish dates** (required) — start defaults to today (or last planned sprint's finish for next-sprint continuity); finish seeds 13 days later for a 2-week iteration
 - **Goal** (optional) — the narrative the team commits to for the iteration
 
+There is no points field here. The optional points ceiling is set later, on the
+Board's active-sprint **Capacity** card ([Capacity preflight](/features/capacity-preflight/#points-ceiling-added-in-03)).
+
 Inline validation on `finish ≤ start`. Submit creates the sprint in `PLANNED` state — activate it later from the timeline strip.
 
 ![The Plan Sprint dialog: Name, Start and Finish date fields, an optional Goal textarea, and Cancel / Save changes buttons](../../../assets/screenshots/sprint-plan-dialog.webp)

@@ -5,6 +5,8 @@ description: How TruePPM helps project managers build reliable schedules, track 
 
 You manage schedules, track progress against commitments, and need to give stakeholders delivery dates they can trust. TruePPM gives you real scheduling math — not just bars on a timeline — and connects that schedule to your team's actual agile delivery without any manual reconciliation.
 
+To build a hybrid project of your own, follow [Hybrid setup](/getting-started/hybrid-setup/).
+
 ## Scheduling fundamentals
 
 ### Automatic CPM (Critical Path Method) on every change

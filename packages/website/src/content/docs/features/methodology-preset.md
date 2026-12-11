@@ -123,19 +123,19 @@ Projects**, or each project's own **Methodology** setting. A workspace **Inherit
 the one case where a parent's value does reach every scope, because it overrides each
 scope's own value at resolution time rather than copying anything.
 
-In 0.4, saving a program's methodology will report what that save did and did not reach:
+Since 0.4, saving a program's methodology reports what that save did and did not reach:
 
 > Saved. 9 of 12 projects in this program run as Waterfall; 3 do not. Existing projects
 > keep their own methodology. **Align the 3**
 
-**Align the 3** will open the Projects matrix with those three rows already checked and
-**Methodology** already chosen — but nothing will be staged and **Apply** will stay
+**Align the 3** opens the Projects matrix with those three rows already checked and
+**Methodology** already chosen — but nothing is staged and **Apply** stays
 disabled, so the change is still yours to make. When every project already matches, the
-message will say so ("All 12 projects in this program already run as Waterfall") rather
+message says so ("All 12 projects in this program already run as Waterfall") rather
 than showing nothing, because silence there is the state that reads as a successful
 cascade.
 
-The **effective** methodology will be resolved on the server, so every client reads the
+The **effective** methodology is resolved on the server, so every client reads the
 same value. The view-tab matrix above is driven by the *effective*
 methodology, so a workspace-level lock immediately reshapes which tabs appear across every
 project under it.
@@ -163,6 +163,8 @@ the board, planning, guardrails, the burndown, and the milestone-bridge dialog. 
 system *does*: scheduling, permissions, and the API are untouched. Existing projects keep
 "Sprint", so nothing changes unless a team opts in. Locking a term workspace-wide so lower
 scopes cannot override it (**Enforce**) will be a TruePPM Enterprise capability.
+
+To build a hybrid project from nothing, follow [Hybrid setup](/getting-started/hybrid-setup/).
 
 ## API endpoints
 

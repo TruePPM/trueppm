@@ -446,8 +446,8 @@ half and cannot enforce the "no later" half.
 :::caution[Exported `<Start>` is a computed date — re-importing promotes it]
 Export writes each task's CPM `early_start` as `<Start>`, and per
 [ADR-0132](/architecture/decisions/) that is a *remaining-work* date on a
-partially-complete task, not the date work began. From 0.4 the export will also
-write `<ConstraintType>`/`<ConstraintDate>` for any task with a
+partially-complete task, not the date work began. Since 0.4 the export also
+writes `<ConstraintType>`/`<ConstraintDate>` for any task with a
 `planned_start`, so a TruePPM → MS Project → TruePPM round trip preserves the
 commitment rather than replacing it with whatever CPM had computed. A file
 exported by **0.3 or earlier** carries no constraint, so re-importing it still

@@ -35,8 +35,8 @@ the drawer groups everything about the task into four tabs:
   estimates, recurrence). **Duration is editable right here** — click it and type
   a new value (e.g. `10`, or `2w` for two working weeks) instead of dragging the
   bar; Start, Finish, and Float re-compute the moment you commit. Milestones have
-  no duration, and Viewers see it read-only. From 0.4 the Float cell will also
-  carry a `free 2d` chip whenever this task's free float differs from its total
+  no duration, and Viewers see it read-only. Since 0.4 the Float cell also
+  carries a `free 2d` chip whenever this task's free float differs from its total
   float — that is, whenever it has a successor close enough to be pushed. When the
   two are the same number the chip stays away rather than printing it twice.
 - **Subtasks** — the checklist breakdown, with a done/total count on the tab.

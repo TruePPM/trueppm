@@ -429,8 +429,8 @@ so the redaction below never applies to it.
 
 A delivered notification is a record that a message was sent, not a live view
 of the project — so the row is kept, and its **contents** are redacted instead.
-From the 0.4 beta onward, every read of a row whose project you are not a
-*current* member of will return:
+Since the 0.4 beta, every read of a row whose project you are not a
+*current* member of returns:
 
 | Field | What you get |
 |---|---|

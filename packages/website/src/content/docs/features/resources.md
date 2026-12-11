@@ -238,8 +238,8 @@ schedule has been computed, where the Overview reads 0.
 ## What the capacity override governs
 
 A roster entry's **capacity override** is a statement about *this project*: "this person
-is only half on this project." From 0.4 every capacity figure scoped to a single project
-will measure against it rather than against the resource's catalog-wide max units:
+is only half on this project." Since 0.4 every capacity figure scoped to a single project
+measures against it rather than against the resource's catalog-wide max units:
 
 - the **resource heatmap** and the **Team summary** (weekly percent, over-allocated count)
 - **daily utilization** and its load bands — on track, at risk, over
@@ -467,8 +467,8 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
    and restore reverses both (shipped in 0.4). Remove them from a roster (cascading
    task assignments when forced).
 
-**Deactivating or restoring a resource in the Workspace catalog will require the
-workspace Admin role from 0.4** — it soft-deletes a shared record and recalculates
+**Deactivating or restoring a resource in the Workspace catalog requires the
+workspace Admin role (since 0.4)** — it soft-deletes a shared record and recalculates
 the schedule of every project that person is assigned to, including projects the
 actor cannot see. Taking someone off *your* project's roster is unchanged and stays
 with the Resource Manager role.
@@ -506,8 +506,8 @@ The workspace Admin requirement above ships in 0.5. In the current release, crea
 and editing catalog resources requires the **Project Manager** or **Project Admin**
 role on at least one **active** project, and editing the skill catalog, rosters, and
 task assignments requires the **Resource Manager** (Scheduler) role or above on at
-least one **active** project. Roles held on an archived or deleted project will stop
-counting in 0.4. Setting `email` is the one exception in the current release: it
+least one **active** project. Since 0.4, roles held on an archived or deleted project
+do not count. Setting `email` is the one exception in the current release: it
 already requires the workspace Admin role.
 :::
 
@@ -518,7 +518,7 @@ row is returned unchanged — shipped in 0.4; before it, the endpoint answered `
 both cases. The response body is identical either way, so a client that needs to
 know whether it created the skill must read the status code.
 
-From 0.4 the following four surfaces will require the **workspace Admin** role
+Since 0.4 the following four surfaces require the **workspace Admin** role
 rather than a project role:
 
 | Surface | Why |
