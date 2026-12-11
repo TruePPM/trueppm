@@ -139,7 +139,7 @@ We would rather you find these here than forty minutes into an evaluation. This 
 
 **API-first, so none of this is a black box.** Every feature is a REST or WebSocket endpoint; the web UI is an API consumer with no privileged access. The OpenAPI schema is the contract.
 
-## What's in the current release (0.4 beta)
+## What's in the current release (0.4)
 
 | Component | Status | Notes |
 |-----------|--------|-------|
