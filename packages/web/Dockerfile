@@ -69,12 +69,15 @@ FROM ${REDHAT_PREFIX}/ubi9/nginx-124@sha256:49fbae3ebb6aa8be3944137abc5de4e6bca0
 # The pinned digest is immutable, so it cannot pick up an OS-package patch on
 # its own (#4335 was a CVE that sat unpatched in the pinned Alpine base). UBI is
 # rebuilt promptly by Red Hat, but a digest pin still lags the repo between
-# bumps, so security errata are applied at build time too: `--security` limits
-# the upgrade to advisories rather than every newer package, keeping the layer
-# small and the build reproducible enough to reason about. UBI's repos are
-# anonymous, no subscription. Needs root; the base image's user is 1001.
+# bumps, so OS fixes are applied at build time too. This is a full upgrade, not
+# `--security`: Red Hat publishes a fixed package to the repo before it attaches
+# the advisory metadata `--security` filters on. In that gap, `--security`
+# skips the fix, but Trivy's CVE data already calls it fixed and fails the
+# publish scan (#5324). The api runtime stage takes the same full upgrade
+# (ADR-1466). UBI's repos are anonymous, no subscription. Needs root; the base
+# image's user is 1001.
 USER root
-RUN dnf -y upgrade --security --setopt=install_weak_deps=0 \
+RUN dnf -y upgrade --setopt=install_weak_deps=0 \
  && dnf clean all \
  && rm -rf /var/cache/dnf /opt/app-root/src/* /usr/share/nginx/html/* \
  && mkdir -p /var/cache/nginx /usr/share/nginx/html \
