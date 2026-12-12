@@ -935,6 +935,14 @@ container starts, and Django's migration table makes concurrent runs safe.
 | `/api/v1/health/system/` | **workspace operator only** (`IsWorkspaceOperator`) | Deep system status for the admin UI. | `200` | Admin diagnostics. **Not an LB probe.** |
 | `/api/v1/health/dead-letter/`, `/api/v1/health/email/` | **workspace operator only** (`IsWorkspaceOperator`) | Dead-letter and email gauges, Prometheus text exposition. | `200` | Scrape targets, with credentials. **Not LB probes.** |
 
+Only `/api/v1/health/` is anonymous under the `/api/v1/health/` prefix; a test pins
+that. Every other path beneath it (`beat`, `system`, `dead-letter`, `email`, and the
+`retention` and `telemetry/test` routes, some of which write) needs a workspace
+operator, so none of them can serve as a probe target and none should be exposed to
+the internet for that purpose. The `/api/v1/health/email/` Prometheus gauges and the
+JSON `GET /api/v1/workspace/email-settings/health/` card are different surfaces for
+different readers (a scraper and the settings page), not duplicates.
+
 :::caution[`/api/v1/readyz` has no trailing slash]
 Every sibling path on this page ends in `/`. This one does not, and Django will
 not redirect to it — a probe configured as `/api/v1/readyz/` gets a **404** and

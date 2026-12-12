@@ -2223,3 +2223,33 @@ def test_token_read_only_post_is_one_apiview_route() -> None:
     viewsets = [path for path, cls in flagged if issubclass(cls, ViewSetMixin)]
     assert viewsets == []
     assert [cls.__name__ for _, cls in flagged] == ["ScheduleWhatIfView"], flagged
+
+
+# ---------------------------------------------------------------------------
+# /health/ namespace — which paths an external probe may reach anonymously (#4485)
+# ---------------------------------------------------------------------------
+
+
+def test_only_the_liveness_probe_is_anonymous_under_health() -> None:
+    """``api/v1/health/`` is the one anonymous path in its namespace.
+
+    The namespace also hosts operator-only reads and writes (retention, telemetry,
+    beat, email). An operator reading the ingress docs assumes a ``/health/*`` route
+    is probe-safe, so a new anonymous route there must be a deliberate edit here and
+    in ``administration/networking.md``, not an accident of a permission default.
+    """
+    from rest_framework.permissions import AllowAny
+
+    anonymous: set[str] = set()
+    seen = 0
+    for path, entry in _walk():
+        if not path.startswith("api/v1/health/"):
+            continue
+        cls = _view_class(entry)
+        assert cls is not None, path
+        seen += 1
+        classes = getattr(cls, "permission_classes", [])
+        if any(isinstance(p, type) and issubclass(p, AllowAny) for p in classes):
+            anonymous.add(path)
+    assert seen > 1  # the operator routes were walked, not skipped
+    assert anonymous == {"api/v1/health/"}
