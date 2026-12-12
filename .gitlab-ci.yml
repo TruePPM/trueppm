@@ -3036,7 +3036,9 @@ api:image-lock-check:
   # The mcp image (packages/mcp/Dockerfile) is built and tripwire-checked here
   # too (#4646): no other MR job builds it (mcp:publish is the PyPI release), so
   # its pip pin and pip-removal were only asserted by the Dockerfile's own
-  # builder stage. Folded in rather than a new job: same dind image, same
+  # builder stage. Scope: MRs get the build, the pip tripwire and an import smoke
+  # for the mcp image; Trivy scanning of it still runs only in the publish jobs.
+  # Folded in rather than a new job: same dind image, same
   # `needs: []`, and the rules above carry the mcp paths (job-cap rule, #5097).
   #
   # Scoped to the files that can move the image's resolved dependency set,

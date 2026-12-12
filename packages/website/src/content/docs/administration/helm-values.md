@@ -64,6 +64,8 @@ to Kubernetes with `toYaml` — `resources.*`, `podSecurityContext`,
 `containerSecurityContext`, `ingress.annotations`, `alerts.labels`, and
 `backup.extraVolumes` / `extraVolumeMounts`.
 
+`_resolved` is an internal render memo the chart uses for its generated database and Valkey passwords. It is not a setting: any value you supply under it is rejected by the schema.
+
 ## How the values are laid out
 
 The values are organized **concern first, then tier**. A knob that more than one

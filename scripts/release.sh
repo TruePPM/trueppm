@@ -462,9 +462,7 @@ esac
 # Guard: clean working tree on main
 # ---------------------------------------------------------------------------
 
-if ! git diff --quiet || ! git diff --cached --quiet; then
-  die "Working tree is not clean. Commit or stash changes first."
-fi
+bash scripts/release-assert-clean-tree.sh || die "Refusing to tag: the release commit left tracked files uncommitted (see above)."
 
 CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 if [[ "$CURRENT_BRANCH" != "main" ]]; then
