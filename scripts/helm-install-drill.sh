@@ -393,8 +393,11 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # scoped to the current kubectl context namespace instead of
 # $WALKTHROUGH_NAMESPACE, matching this function's existing callers (install/
 # demo/upgrade legs never switch off the default namespace).
-# LEGACY delivery, used only against a PREVIOUS (pre-#4043) chart's install in
-# the upgrade legs. A HEAD-chart install is checked by check_admin_password_secret.
+# LEGACY delivery (PREV_ADMIN_DELIVERY=file, #5336): used only against a PREVIOUS
+# chart's install in the upgrade legs, and only when that chart predates #4043.
+# A previous chart that already ships #4043 is checked by
+# check_admin_password_secret instead (see check_prev_admin_password).
+# A HEAD-chart install is likewise checked by check_admin_password_secret.
 check_admin_password() {
   local pw_file pod pw admin_pw holders=0
   # Chart default admin.passwordFile; overridable via $ADMIN_PASSWORD_FILE.
@@ -434,8 +437,75 @@ check_admin_password_secret() {
   log "admin password present (${#admin_pw} chars) in Secret/${secret}; no pod holds a file copy"
 }
 
-# After `helm upgrade` from a pre-#4043 chart: the install already has its
-# superuser, so the HEAD chart must NOT mint an admin bootstrap Secret whose value
+# Which admin-password delivery does the PREVIOUS released chart use? Decided from
+# the chart itself, never from a hardcoded version (#5336): v0.5.0-alpha.1 became
+# the first released chart carrying #4043, so "the previous chart predates #4043"
+# stopped being true the day it was tagged and will not come back.
+#   secret = renders the admin bootstrap Secret (#4043, templates/admin-bootstrap-secret.yaml)
+#   file   = legacy per-pod emptyDir file (pre-#4043)
+# `helm template` sets Release.IsInstall=true and `lookup` returns empty, which is
+# exactly the state trueppm.adminBootstrapSecretRendered sees on a real fresh
+# install, so with the chart's default admin.* values a post-#4043 chart renders
+# the Secret (component label admin-bootstrap) and a pre-#4043 chart has no such
+# template. Sets PREV_ADMIN_DELIVERY; fails (never defaults) when inconclusive.
+detect_prev_admin_delivery() {
+  local rendered
+  rendered="$(helm template "${RELEASE:-drill}" "oci://${CHART_GHCR_HOST}/${CHART_OCI_REPO}" \
+      --version "$PREV_CHART_VERSION" 2>&1)" \
+    || fail "could not helm template previous chart ${PREV_CHART_VERSION} to detect its admin-password delivery (#5336): ${rendered}"
+  # Sanity: a render that produced no workloads proves nothing about the Secret.
+  printf '%s\n' "$rendered" | grep -q '^kind: Deployment' \
+    || fail "helm template of previous chart ${PREV_CHART_VERSION} rendered no Deployment — detection is inconclusive, refusing to guess the admin-password delivery (#5336)"
+  if printf '%s\n' "$rendered" | grep -q 'app.kubernetes.io/component: admin-bootstrap'; then
+    PREV_ADMIN_DELIVERY=secret
+  else
+    PREV_ADMIN_DELIVERY="file"
+  fi
+  log "previous chart ${PREV_CHART_VERSION} delivers the admin password via: ${PREV_ADMIN_DELIVERY}"
+}
+
+# Pre-upgrade admin-password check against the PREVIOUS chart's install, per its
+# detected delivery (#5336). For `secret` it also captures the value into
+# PREV_ADMIN_PASSWORD so check_prev_admin_after_upgrade can prove the upgrade did
+# not re-mint it.
+PREV_ADMIN_PASSWORD=""
+check_prev_admin_password() {
+  case "${PREV_ADMIN_DELIVERY:-}" in
+    file) check_admin_password ;;
+    secret)
+      check_admin_password_secret
+      PREV_ADMIN_PASSWORD="$(kubectl get secret "${RELEASE}-trueppm-admin-bootstrap" -o jsonpath='{.data.password}' | base64 -d)"
+      [ -n "$PREV_ADMIN_PASSWORD" ] || fail "could not capture the pre-upgrade admin password from the bootstrap Secret (#5336)"
+      ;;
+    *) fail "PREV_ADMIN_DELIVERY is '${PREV_ADMIN_DELIVERY:-}', expected file or secret — detect_prev_admin_delivery did not run (#5336)" ;;
+  esac
+}
+
+# Post-upgrade counterpart of check_prev_admin_password.
+check_prev_admin_after_upgrade() {
+  case "${PREV_ADMIN_DELIVERY:-}" in
+    file) check_no_admin_secret_on_upgrade ;;
+    secret) check_admin_secret_survives_upgrade ;;
+    *) fail "PREV_ADMIN_DELIVERY is '${PREV_ADMIN_DELIVERY:-}', expected file or secret (#5336)" ;;
+  esac
+}
+
+# After `helm upgrade` from a post-#4043 chart: the Secret minted at install time
+# must still exist with the SAME value (resource-policy keep + the chart re-renders
+# an existing Secret with its own value, _helpers.tpl). A different value means the
+# upgrade re-minted it, which no longer matches the superuser's password.
+check_admin_secret_survives_upgrade() {
+  local secret="${RELEASE}-trueppm-admin-bootstrap" now
+  now="$(kubectl get secret "$secret" -o jsonpath='{.data.password}' 2>/dev/null | base64 -d || true)"
+  [ -n "$now" ] \
+    || fail "Secret/${secret} is gone after helm upgrade from ${PREV_CHART_VERSION:-the previous chart} — it should survive (helm.sh/resource-policy: keep, #4043)"
+  [ "$now" = "$PREV_ADMIN_PASSWORD" ] \
+    || fail "Secret/${secret} changed value across helm upgrade from ${PREV_CHART_VERSION:-the previous chart} — the upgrade re-minted the admin bootstrap password (#4043)"
+  log "admin bootstrap Secret survived the upgrade with its pre-upgrade value"
+}
+
+# After `helm upgrade` from a pre-#4043 chart (PREV_ADMIN_DELIVERY=file): the install
+# already has its superuser, so the HEAD chart must NOT mint an admin bootstrap Secret whose value
 # would never be applied (trueppm.adminBootstrapSecretRendered, ADR-1531).
 check_no_admin_secret_on_upgrade() {
   local secret="${RELEASE}-trueppm-admin-bootstrap"
@@ -1413,6 +1483,10 @@ trap on_exit EXIT
 # see DEMO_ARGS/DEMO_SET_ARGS's own comment above for why those differ).
 if [ "$DRILL_LEG" = "$LEG_UPGRADE" ] || [ "$DRILL_LEG" = "$LEG_DEMO_UPGRADE" ]; then
   resolve_previous_chart_version
+  # #5336: which admin-password delivery the previous chart uses, from the chart
+  # itself. The demo leg installs with the previous chart's own values-demo.yaml,
+  # which does not touch admin.*, so default values render the same Secret.
+  detect_prev_admin_delivery
 fi
 
 # ---- 1. cluster ------------------------------------------------------------
@@ -1643,13 +1717,16 @@ if [ "$DRILL_LEG" = "$LEG_UPGRADE" ]; then
   kubectl get pods -o wide
 
   # ---- 4a-cont. admin password, checked against THIS pod before it is gone -
-  # This is the only point in the upgrade leg where the check can pass: see
-  # check_admin_password's header comment. `--wait` above already gates on
+  # For a pre-#4043 previous chart (PREV_ADMIN_DELIVERY=file) this is the only
+  # point in the upgrade leg where the check can pass: see
+  # check_admin_password's header comment. A post-#4043 previous chart
+  # (PREV_ADMIN_DELIVERY=secret, #5336) is read from its Secret and the value is
+  # captured for the post-upgrade comparison in section 6. `--wait` above already gates on
   # both pods being Ready, which means their init containers (including
-  # create_admin) already ran to completion; check_admin_password loops every
+  # create_admin) already ran to completion; for `file`, check_admin_password loops every
   # api pod and asserts exactly one holder (#4226), so replicaCount=2 here
   # needs no extra handling.
-  check_admin_password
+  check_prev_admin_password
 
   # ---- 4b. upgrade THE SAME RELEASE to the HEAD chart/images ---------------
   # This is the leg #3941 exists for: migration ordering + the migrate_locked
@@ -1854,7 +1931,7 @@ elif [ "$DRILL_LEG" = "$LEG_DEMO_UPGRADE" ]; then
     --wait --timeout "$INSTALL_TIMEOUT"
   log "previous release ${PREV_CHART_VERSION} (demo mode) rolled out — asserting the install-time demo-seed hook before upgrading"
   wait_for_demo_seed_hook "the install-time hook on previous chart ${PREV_CHART_VERSION} (#4340)"
-  check_admin_password
+  check_prev_admin_password
   # #4346 opted this leg's PRE-upgrade check out of the manifest pass
   # (manifest_check=0) and the missing-/assets/ 404 probe
   # (SERVED_ASSETS_MISSING_PROBE=0), because PREV_CHART_VERSION then resolved
@@ -2088,9 +2165,11 @@ helm test "$RELEASE" --timeout 3m
 
 # ---- 6. admin password retrievable from its Secret (#4043) -----------------
 # HEAD-chart installs read it from the admin bootstrap Secret. Upgrade and
-# demo-upgrade legs already read the previous chart's file (4a-cont. / 4d,
-# above); after the upgrade they assert instead that the HEAD chart minted no
-# bootstrap Secret for an install that already has its superuser.
+# demo-upgrade legs already checked the previous chart's delivery (4a-cont. / 4d,
+# above, per PREV_ADMIN_DELIVERY, #5336); after the upgrade they assert instead:
+#   file   (pre-#4043 previous chart): the HEAD chart minted no bootstrap Secret
+#          for an install that already has its superuser;
+#   secret (post-#4043 previous chart): that Secret survived with its value.
 if [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
   # deployment.md's documented `kubectl get secret` (#4043) — see
   # check_admin_password_documented's own comment.
@@ -2098,7 +2177,7 @@ if [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
 elif [ "$DRILL_LEG" != "$LEG_UPGRADE" ] && [ "$DRILL_LEG" != "$LEG_DEMO_UPGRADE" ]; then
   check_admin_password_secret
 else
-  check_no_admin_secret_on_upgrade
+  check_prev_admin_after_upgrade
 fi
 
 # ---- 6b. beat: pinned singleton, Running, and it STAYS up (#4027) ----------
@@ -2626,13 +2705,13 @@ PYEOF
 fi
 
 if [ "$DRILL_LEG" = "$LEG_UPGRADE" ]; then
-  log "HELM UPGRADE DRILL GREEN — ${PREV_CHART_VERSION} -> HEAD upgraded cleanly at replicaCount=2 (#4353); admin retrievable (pre-upgrade pod, #3964), NetworkPolicy transition guard refused then passed (#4000), admin denied at edge, worker pinned+Ready+serving, guards fail closed"
+  log "HELM UPGRADE DRILL GREEN — ${PREV_CHART_VERSION} -> HEAD upgraded cleanly at replicaCount=2 (#4353); admin retrievable pre-upgrade (per the previous chart's own delivery, #3964/#5336), NetworkPolicy transition guard refused then passed (#4000), admin denied at edge, worker pinned+Ready+serving, guards fail closed"
 elif [ "$DRILL_LEG" = "$LEG_WALKTHROUGH" ]; then
   log "HELM WALKTHROUGH DRILL GREEN (#4027) — named namespace, values-prod.yaml, managed PostgreSQL (TLS, sslmode=require) + Valkey reached via env.*.secretKeyRef all boot per deployment.md; admin password read via the documented kubectl get secret and checked against the only superuser (#4043, #4039), admin denied at edge, worker+beat pinned/Ready/serving, guards fail closed"
 elif [ "$DRILL_LEG" = "demo" ]; then
   log "HELM DEMO DRILL GREEN — values-demo.yaml boots, seed hook completed, served assets verified (#4338), allowlist matrix holds (200 on /, /share/*, /api/v1/share/*; 404 elsewhere incl. admin/projects/auth/users/ws/schema; 403 demo_read_only on writes; traversal/double-slash variants 404; case variants fall to the SPA), per-visitor throttle buckets distinct (#4017), admin retrievable, worker pinned+Ready+serving, guards fail closed"
 elif [ "$DRILL_LEG" = "$LEG_DEMO_UPGRADE" ]; then
-  log "HELM DEMO-UPGRADE DRILL GREEN (#4340, #4353, #4378) — previous chart ${PREV_CHART_VERSION} installed with values-demo.yaml, web tier forced to ${DEMO_WEB_ROLLOUT_REPLICAS} replicas (overriding its own replicas.web/web.replicaCount pin of 1, #4348/#4378) so the rollout below has a real old+new overlap to exercise, install-time demo-seed hook completed and served assets verified pre-upgrade; upgraded to HEAD chart (web tier pinned to the same ${DEMO_WEB_ROLLOUT_REPLICAS}) WITHOUT --wait, overlapping the post-upgrade demo-seed hook re-fire with an in-cluster mid-rollout served-asset probe (${rollout_probe_failures:-0} failing round(s), $( [ "$ROLLOUT_ASSET_PROBE_STRICT" = "1" ] && echo "STRICT" || echo "reported-only, ROLLOUT_ASSET_PROBE_STRICT=0 override" )) AND a mid-rollout web-pod window probe that asserted >1 old AND >1 new web pod were Ready at the same time at least once (${window_old} old / ${window_new} new observed, #4378); then kubectl rollout status confirmed every Deployment and the allowlist/throttle matrix + final served-asset check both held against the fully-upgraded release (closing the #3941 gap that let #4339 ship); HEAD still served every asset of the pre-upgrade release (ADR-1249); admin retrievable (pre-upgrade pod), admin denied at edge, worker pinned+Ready+serving, guards fail closed"
+  log "HELM DEMO-UPGRADE DRILL GREEN (#4340, #4353, #4378) — previous chart ${PREV_CHART_VERSION} installed with values-demo.yaml, web tier forced to ${DEMO_WEB_ROLLOUT_REPLICAS} replicas (overriding its own replicas.web/web.replicaCount pin of 1, #4348/#4378) so the rollout below has a real old+new overlap to exercise, install-time demo-seed hook completed and served assets verified pre-upgrade; upgraded to HEAD chart (web tier pinned to the same ${DEMO_WEB_ROLLOUT_REPLICAS}) WITHOUT --wait, overlapping the post-upgrade demo-seed hook re-fire with an in-cluster mid-rollout served-asset probe (${rollout_probe_failures:-0} failing round(s), $( [ "$ROLLOUT_ASSET_PROBE_STRICT" = "1" ] && echo "STRICT" || echo "reported-only, ROLLOUT_ASSET_PROBE_STRICT=0 override" )) AND a mid-rollout web-pod window probe that asserted >1 old AND >1 new web pod were Ready at the same time at least once (${window_old} old / ${window_new} new observed, #4378); then kubectl rollout status confirmed every Deployment and the allowlist/throttle matrix + final served-asset check both held against the fully-upgraded release (closing the #3941 gap that let #4339 ship); HEAD still served every asset of the pre-upgrade release (ADR-1249); admin retrievable pre-upgrade (per the previous chart's own delivery, #5336), admin denied at edge, worker pinned+Ready+serving, guards fail closed"
 else
   log "HELM INSTALL DRILL GREEN — chart boots, admin retrievable, admin denied at edge, worker pinned+Ready+serving, guards fail closed"
 fi

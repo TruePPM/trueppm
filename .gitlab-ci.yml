@@ -740,6 +740,7 @@ scripts:test:
         - scripts/tests/helm-celery-probe-overrides.test.sh
         - scripts/tests/helm-install-drill-worker-restart-message.test.sh
         - scripts/tests/helm-upgrade-leg-version.test.sh
+        - scripts/tests/helm-prev-admin-delivery.test.sh
         - scripts/resolve-prev-web-image.sh
         - scripts/tests/resolve-prev-web-image.test.sh
         - scripts/tests/helm-sentinel-schema-experimental.test.sh
@@ -795,6 +796,7 @@ scripts:test:
         - scripts/tests/helm-celery-probe-overrides.test.sh
         - scripts/tests/helm-install-drill-worker-restart-message.test.sh
         - scripts/tests/helm-upgrade-leg-version.test.sh
+        - scripts/tests/helm-prev-admin-delivery.test.sh
         - scripts/resolve-prev-web-image.sh
         - scripts/tests/resolve-prev-web-image.test.sh
         - scripts/tests/helm-sentinel-schema-experimental.test.sh
@@ -839,6 +841,7 @@ scripts:test:
     - bash scripts/tests/helm-celery-probe-overrides.test.sh
     - bash scripts/tests/helm-install-drill-worker-restart-message.test.sh
     - bash scripts/tests/helm-upgrade-leg-version.test.sh
+    - bash scripts/tests/helm-prev-admin-delivery.test.sh
     - bash scripts/tests/helm-valkey-failover-drill.test.sh
     - bash scripts/tests/helm-cnpg-failover-drill.test.sh
     - bash scripts/tests/resolve-prev-web-image.test.sh
