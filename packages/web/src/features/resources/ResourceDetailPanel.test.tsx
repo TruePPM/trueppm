@@ -670,6 +670,25 @@ describe('ResourceDetailPanel — linked account (#5237)', () => {
     );
   });
 
+  it('explains an inactive account the picker offered but the server refused', async () => {
+    const user = userEvent.setup();
+    postMock.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 400'), {
+        isAxiosError: true,
+        response: {
+          status: 400,
+          data: { detail: 'No active user with that id.', code: 'user_not_found' },
+        },
+      }),
+    );
+    renderPanel({ ...RESOURCE, linkedUserId: null });
+    await user.click(screen.getByRole('button', { name: 'Link account' }));
+    await user.click(await screen.findByRole('option', { name: /Maria Chen/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That account is inactive and cannot be linked',
+    );
+  });
+
   it('names the linked member and unlinks through DELETE', async () => {
     const user = userEvent.setup();
     deleteMock.mockResolvedValue({ data: { ...RESOURCE_WIRE, user: null } });

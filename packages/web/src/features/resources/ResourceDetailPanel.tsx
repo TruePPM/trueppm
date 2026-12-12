@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import axios from 'axios';
 import { WarningIcon } from '@/components/Icons';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -411,7 +412,18 @@ function LinkedAccountField({ resource, onError, disabled }: LinkedAccountFieldP
     link.mutate(
       { id: resource.id, userId },
       {
-        onError: (err) =>
+        onError: (err) => {
+          // The members list reports a Django-inactive account as `active`, so the
+          // picker can offer one the server refuses; say why instead of echoing the
+          // generic "No active user with that id.".
+          if (
+            userId !== null &&
+            axios.isAxiosError(err) &&
+            (err.response?.data as { code?: unknown } | undefined)?.code === 'user_not_found'
+          ) {
+            onError('That account is inactive and cannot be linked to a resource.');
+            return;
+          }
           onError(
             extractValidationMessage(
               err,
@@ -419,7 +431,8 @@ function LinkedAccountField({ resource, onError, disabled }: LinkedAccountFieldP
                 ? 'Could not unlink the account. Try again.'
                 : 'Could not link the account. Try again.',
             ),
-          ),
+          );
+        },
       },
     );
   }

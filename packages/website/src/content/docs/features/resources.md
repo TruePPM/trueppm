@@ -459,7 +459,9 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
    it first (a deactivated resource still holds its link, and you can unlink it while
    it is deactivated). Deactivated members are not offered. Every link and unlink is
    recorded in the [audit log](/administration/audit-log/) as `resource_user_linked`
-   or `resource_user_unlinked`. The API is `POST` / `DELETE`
+   or `resource_user_unlinked`. Linking or unlinking also changes which resource's rate
+   prices that person's logged hours in the [cost model](/features/cost-model/), and cost is
+   computed live, so a link can re-cost their past hours. The API is `POST` / `DELETE`
    `/api/v1/resources/{id}/link-user/`, and the linked account's id is returned as
    `user` on a resource to workspace Admins only.
 2. Maintain the Workspace skill catalog and tag resources with proficiency (in 0.5 this needs the workspace Admin role).

@@ -118,6 +118,8 @@ What counts as actual cost:
 
 When a person has more than one resource, TruePPM uses the one on the project's team roster. When a person's account is not linked to any resource, TruePPM uses a resource with no linked account and the same email address.
 
+Linking or unlinking a resource's account in **People › Resources** changes which resource prices that person's hours, and cost is computed live, so a link can re-cost their past hours.
+
 ## When a figure cannot be computed
 
 A cost figure that is missing an input says which input is missing instead of showing a misleading number.
