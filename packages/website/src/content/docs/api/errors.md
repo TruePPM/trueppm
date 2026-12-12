@@ -208,6 +208,8 @@ the envelope uses; every other field key is unambiguous.
 | `no_anchor_recorded` | `POST .../programs/{id}/shift-sample-dates/` refused: the sample was loaded before #3481 and carries no recorded anchor date — reload the sample instead of shifting it | — |
 | `write_not_grantable` | Ships in 0.5. `PATCH /agents/{id}/scope/` asked for `write` on an area. The committing write path ships in 0.6, so the server refuses it whatever the client sends; nothing was changed. The message is in `scope` | — |
 | `above_principal` | Ships in 0.5. `PATCH /agents/{id}/scope/` asked for a level above what the person the agent acts for can do now. An agent never exceeds its person, including when a workspace Admin edits it; nothing was changed. The message is in `scope` | — |
+| `user_not_found` | Ships in 0.5. `POST /resources/{id}/link-user/` named a user id that does not exist or whose account is inactive. Nothing was linked | — |
+| `user_deactivated` | Ships in 0.5. `POST /resources/{id}/link-user/` named a user who is deactivated in this workspace and cannot sign in, so work linked to them would be nobody's. Nothing was linked | — |
 | `invalid_scope` | Ships in 0.5. `PATCH /agents/{id}/scope/` named an unknown area or level; nothing was changed. The message is in `scope` | — |
 | `commitment_not_available` | Ships in 0.5. `POST /projects/{id}/baseline-decisions/` set `commitment_moved`, but the project has no commitment field yet, so there is nothing to move. Nothing was written | — |
 | `decision_not_in_program` | Ships in 0.5. `POST /projects/{id}/baseline-decisions/` linked a program decision that does not exist or belongs to a different program than the project. Nothing was written | — |
@@ -592,6 +594,7 @@ capped sample naming them:
 |------|--------|---------|-----------|
 | `allocation_over_ceiling` | 409 | Ships in 0.5. A booking takes the person over their capacity ceiling and the overage was not accepted with a reason. Nothing was saved. See [Allocation check](/api/reference/resources/#allocation-check) | `verdict` |
 | `allocation_check_unavailable` | 503 | Ships in 0.5. The allocation check could not complete, so the booking is held and nothing was saved. Retry | — |
+| `user_already_linked` | `409` | Ships in 0.5. `POST /resources/{id}/link-user/` named a user who already has a linked resource, live or deactivated; `detail` names it. Unlink that resource first. See [Resources](/api/reference/resources/) | — |
 | `protected_reference` | `409` | Generic refused delete — other rows still reference this one | `reference_count`, `references`? |
 | `calendar_in_use` | `409` | The working calendar is still referenced | `reference_count`, `references`? |
 | `skill_in_use` | `409` | The skill is still referenced | `reference_count`, `references`? |
