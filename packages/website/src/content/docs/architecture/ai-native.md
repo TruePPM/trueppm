@@ -97,7 +97,7 @@ shared conformance fixture suite in CI; today that Rust engine is a conformance
 reference only — the web client's drag preview runs a TypeScript worker that
 steps on the project's own calendar (its working week and holidays) and is
 reconciled by the authoritative server CPM on commit, and wiring the WASM build
-into the browser for in-browser and offline recompute is future work (#1777).
+into the browser is no longer planned: the Rust engine is planned for removal after the 0.5 tag (ADR-1573), leaving the TypeScript preview as the only client-side engine.
 
 :::note[Ships in 0.5]
 The drag preview steps on the project's own calendar from 0.5

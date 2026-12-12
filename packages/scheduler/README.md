@@ -480,9 +480,10 @@ The same framing, with the underlying math, is in
 [the Monte Carlo documentation](https://docs.trueppm.com/features/monte-carlo/#interpreting-results).
 
 > **Scope.** Only this package's Python engine runs Monte Carlo. The companion
-> Rust/WASM engine (`trueppm-wasm-scheduler`, used for browser-side and offline
-> recompute) implements the deterministic CPM pass only — there is no
-> probabilistic path there to keep in conformance.
+> Rust/WASM engine (`trueppm-wasm-scheduler`, a conformance reference that no
+> client calls; it is planned for removal after the 0.5 tag, ADR-1573) implements
+> the deterministic CPM pass only — there is no probabilistic path there to keep
+> in conformance.
 >
 > Both engines are tested against each other and, separately, against an
 > independent reference CPM written from the conventions below. The fields that
@@ -1125,7 +1126,7 @@ branch for agent-delivered work. 0.6 is also planned to bring the OSS resource-l
 pass: CPM assumes infinite resources today, and leveling will resolve the
 conflicts the 0.5 pre-commit warning only flags. 0.7 is planned to bring
 resource-constrained Monte Carlo once the sampler's own correctness checks are
-in place, Rust/WASM leveling parity, and probabilistic branching (conditional
+in place, and probabilistic branching (conditional
 paths sampled per run). 0.8 is planned to add task splitting (interruptible,
 resumable duration).
 

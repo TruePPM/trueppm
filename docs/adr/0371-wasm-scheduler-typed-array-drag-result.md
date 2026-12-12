@@ -1,7 +1,7 @@
 # ADR-0371: Typed-Array Drag-Preview Result for the WASM Scheduler
 
 ## Status
-Accepted — status corrected 2026-08-02 after ADR audit (#2685, verified: `packages/wasm-scheduler/src/lib.rs` typed-array drag result + `typed.rs` contract). 
+Accepted — superseded by [ADR-1573](1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md) effective at the removal merge request (planned after the 0.5 tag; Accepted 2026-12-12, #4743); until then this ADR remains the record of the crate's typed-array drag path. Status corrected 2026-08-02 after ADR audit (#2685, verified: `packages/wasm-scheduler/src/lib.rs` typed-array drag result + `typed.rs` contract). 
 
 > **Implementation status (2026-11-15):** the engine is **frozen**. It stays in the tree,
 > conformance-green against the shared fixture corpus, but takes no new feature work in the crate and

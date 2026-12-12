@@ -315,7 +315,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow, test-layer expecta
 trueppm-suite/
 ├── packages/
 │   ├── scheduler/      # CPM + Monte Carlo engine (pip: trueppm-scheduler)
-│   ├── wasm-scheduler/ # Rust + petgraph CPM engine compiled to WASM
+│   ├── wasm-scheduler/ # Rust + petgraph CPM engine compiled to WASM (planned for removal after the 0.5 tag, ADR-1573)
 │   ├── api/            # Django 5.2 REST + Channels backend
 │   ├── web/            # React 19 + TypeScript frontend
 │   ├── mobile/         # React Native app scaffold (nav shell + typed boundaries)
