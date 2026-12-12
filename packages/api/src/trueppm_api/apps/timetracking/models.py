@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, ClassVar, cast
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -20,7 +20,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
-from trueppm_api.apps.projects.models import SyncProjectMixin, VersionedModel
+from trueppm_api.apps.projects.models import SyncProjectManager, SyncProjectMixin, VersionedModel
 
 
 class TimeEntrySource(models.TextChoices):
@@ -113,6 +113,10 @@ class TimeEntry(SyncProjectMixin, VersionedModel):
     may legitimately log multiple entries against the same task on the same day (two
     sessions). The weekly grid aggregates them.
     """
+
+    objects: ClassVar[SyncProjectManager[TimeEntry]] = cast(
+        "SyncProjectManager[TimeEntry]", SyncProjectManager()
+    )
 
     task = models.ForeignKey(
         "projects.Task",

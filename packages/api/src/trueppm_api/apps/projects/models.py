@@ -5346,6 +5346,10 @@ class TaskRecurrenceRule(SyncProjectMixin, VersionedModel):
     network. Extends VersionedModel so rule changes sync to mobile clients.
     """
 
+    objects: ClassVar[SyncProjectManager[TaskRecurrenceRule]] = cast(
+        "SyncProjectManager[TaskRecurrenceRule]", SyncProjectManager()
+    )
+
     task = models.OneToOneField(
         Task,
         on_delete=models.CASCADE,
@@ -5622,6 +5626,10 @@ class TaskRelation(SyncProjectMixin, VersionedModel):
     inert (no CPM effect) there is deliberately NO consent gate and NO schedule
     recompute — the two differences from Dependency's write path.
     """
+
+    objects: ClassVar[SyncProjectManager[TaskRelation]] = cast(
+        "SyncProjectManager[TaskRelation]", SyncProjectManager()
+    )
 
     #: A relation belongs to its source task's project, matching the sync owner (#4098).
     SYNC_PROJECT_SOURCE = "source"
@@ -7844,6 +7852,10 @@ class TaskSuggestedAssignee(SyncProjectMixin, VersionedModel):
     PENDING suggestion per (task, suggested_user) pair so a repeated
     promote does not flood the user with duplicates.
     """
+
+    objects: ClassVar[SyncProjectManager[TaskSuggestedAssignee]] = cast(
+        "SyncProjectManager[TaskSuggestedAssignee]", SyncProjectManager()
+    )
 
     task = models.ForeignKey(
         Task,
