@@ -349,7 +349,8 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
         if e.task is None:
             # Non-project time (ADR-1495 §4 amendment) belongs to no project, so there is
             # no project ACL to withhold it behind: the reviewing manager sees its
-            # category, hours and note — the time a line manager exists to approve.
+            # category and hours — the time a line manager exists to approve. The note
+            # is withheld (blank, as on a restricted row): PTO notes carry health detail.
             rows.append(
                 {
                     "id": str(e.pk),
@@ -361,7 +362,7 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
                     "task_name": None,
                     "project": None,
                     "project_name": None,
-                    "note": e.note,
+                    "note": "",
                 }
             )
             continue

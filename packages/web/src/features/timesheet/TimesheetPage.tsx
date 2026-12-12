@@ -258,8 +258,8 @@ export function TimesheetPage() {
   // loop carries on. Results are dropped once the displayed week changes, so a stale loop can
   // never repaint old-week errors that reappear when the user steps back.
   async function handleFillAcross(row: TimesheetRow) {
-    if (fillingRef.current.has(row.taskId)) return;
-    fillingRef.current.add(row.taskId);
+    if (fillingRef.current.has(rowKeyOf(row))) return;
+    fillingRef.current.add(rowKeyOf(row));
     setFillingTaskIds(new Set(fillingRef.current));
     const loopMonday = monday;
     try {
@@ -281,7 +281,7 @@ export function TimesheetPage() {
         }
       }
     } finally {
-      fillingRef.current.delete(row.taskId);
+      fillingRef.current.delete(rowKeyOf(row));
       setFillingTaskIds(new Set(fillingRef.current));
     }
   }

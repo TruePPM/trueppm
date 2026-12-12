@@ -132,9 +132,10 @@ it, so the constraint validates against every existing row with no repair).
   membership and archive re-check runs only when the entry has a task. A task-less entry
   cannot be PATCHed to `category: task` (same 400).
 - **Visibility:** the owner (weekly read) and the owner's reporting-line manager (§5 review
-  routes). The manager sees category, hours and note unrestricted: the project-membership
-  restriction exists to stop approval granting a read of a project, and this time belongs to
-  none.
+  routes). The manager sees category and hours unrestricted, but the note is withheld
+  (returned blank, as on a restricted row): the project-membership restriction exists to stop
+  approval granting a read of a project, and this time belongs to none, yet PTO notes carry
+  health information ("dentist", "chemo") that approving hours does not need.
 - **Out of every project rollup:** cost, utilization rate scope, EVM, project export bundle,
   task activity and the seed tooling all join through `task__project`, so a task-less row is
   invisible to them by construction. It is also **out of the per-project sync scope**: the

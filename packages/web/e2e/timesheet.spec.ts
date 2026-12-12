@@ -707,6 +707,28 @@ test.describe('Timesheet — phone day list (#1949)', () => {
     expect(box?.height).toBeGreaterThanOrEqual(44);
   });
 
+  test('adds a Paid time off row on the phone and posts it with no task', async ({ page }) => {
+    await setupTimesheet(page);
+    const posts: Array<{ url: string; body: unknown }> = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().includes('time-entries'))
+        posts.push({ url: r.url(), body: r.postDataJSON() });
+    });
+    await page.goto('/me/timesheet');
+    const day = page.getByRole('grid', { name: 'Timesheet for Fri 19' });
+    await expect(day).toBeVisible();
+
+    await page.getByLabel('Add non-project time').selectOption('pto');
+    await page.getByRole('button', { name: 'Add row' }).click();
+    const field = day.getByRole('textbox', { name: /Paid time off, Fri 19/ });
+    await field.fill('8');
+    await field.press('Enter');
+
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0].url).toMatch(/\/api\/v1\/me\/time-entries\/$/);
+    expect(posts[0].body).toMatchObject({ minutes: 480, category: 'pto' });
+  });
+
   test('says so when the phone is offline', async ({ page, context }) => {
     await setupTimesheet(page);
     await page.goto('/me/timesheet');

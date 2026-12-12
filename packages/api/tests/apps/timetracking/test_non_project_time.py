@@ -192,6 +192,23 @@ def test_taskless_time_is_in_no_project_rollup(world: dict[str, Any]) -> None:
     assert [row["m"] for row in rows] == [60]
     resource = Resource.objects.create(name="Owner", user=world["owner"])
     assert _rate_scope_project_ids(resource) == [world["project"].pk]
+    # The ``task__isnull=False`` guard is what keeps a None id out of the id set; the
+    # ``Project`` lookup alone would drop it silently, so assert on the loggers query.
+    from unittest import mock
+
+    from trueppm_api.apps.projects.models import Project
+
+    seen: list[set[Any]] = []
+    real = Project.objects.filter
+
+    def spy(*a: Any, **k: Any) -> Any:
+        if "id__in" in k:
+            seen.append(set(k["id__in"]))
+        return real(*a, **k)
+
+    with mock.patch.object(Project.objects, "filter", side_effect=spy):
+        _rate_scope_project_ids(resource)
+    assert seen and all(None not in ids for ids in seen)
 
 
 def test_taskless_time_is_outside_project_sync_scope(world: dict[str, Any]) -> None:
@@ -207,7 +224,7 @@ def test_taskless_time_is_outside_project_sync_scope(world: dict[str, Any]) -> N
     assert not TimeEntry.objects.get(pk=eid).sync_seq
 
 
-def test_manager_sees_taskless_entry_unrestricted_with_note(world: dict[str, Any]) -> None:
+def test_manager_sees_taskless_entry_without_its_note(world: dict[str, Any]) -> None:
     _create(world["owner"], note="Dentist", minutes=90)
     _client(world["owner"]).post(f"/api/v1/me/timesheets/{WEEK}/submit/")
     queue = _client(world["manager"]).get(f"/api/v1/me/reports/?week={WEEK}").json()
@@ -219,7 +236,8 @@ def test_manager_sees_taskless_entry_unrestricted_with_note(world: dict[str, Any
     (entry,) = detail.json()["entries"]
     assert entry["restricted"] is False
     assert entry["task"] is None and entry["project"] is None
-    assert entry["category"] == "pto" and entry["note"] == "Dentist"
+    assert entry["category"] == "pto" and entry["minutes"] == 90
+    assert entry["note"] == ""  # health detail lands in PTO notes; withheld from the manager
 
 
 def test_manager_can_approve_a_week_holding_taskless_time(world: dict[str, Any]) -> None:

@@ -611,6 +611,38 @@ describe('TimesheetPage fill across (#1950)', () => {
     expect(btn).toBeEnabled();
   });
 
+  it('keys the in-flight guard per row, so a task-less fill does not disable another task-less row', async () => {
+    const d = deferred();
+    cellMutateAsync.mockReturnValueOnce(d.promise);
+    const taskless = (id: string, category: 'pto' | 'admin'): WeeklyEntry => ({
+      ...weekEntry(120),
+      id,
+      task: null,
+      task_short_id: '',
+      task_name: '',
+      project: null,
+      project_code: '',
+      project_name: '',
+      category,
+    });
+    setWeek({ data: weekData(false, [taskless('n1', 'pto'), taskless('n2', 'admin')]) });
+    render(<TimesheetPage />);
+    const fills = screen.getAllByRole('button', { name: /Fill across the week/ });
+    expect(fills).toHaveLength(2);
+    await act(async () => {
+      fireEvent.click(fills[0]);
+      await Promise.resolve();
+    });
+    expect(fills[0]).toBeDisabled();
+    expect(fills[1]).toBeEnabled();
+    await act(async () => {
+      fireEvent.click(fills[1]);
+      await Promise.resolve();
+    });
+    // First row's first write is pending; the second row issued its own (Tue + Wed).
+    expect(cellMutateAsync.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
   it('drops results of a loop that outlives its week', async () => {
     const d = deferred();
     cellMutateAsync.mockReturnValueOnce(d.promise);
