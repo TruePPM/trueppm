@@ -807,6 +807,11 @@ def perform_ungroup(project: Project, request: Request, raw_id: Any) -> dict[str
     # Read before the delete: `Task.soft_delete` tombstones these with the wrapper (#4948)
     # and leaves no marker, so undo can only restore what was recorded here.
     removed_synced_child_ids = live_task_synced_children([container.pk])
+    # #5282: the children were parked out of the wrapper's subtree above, so this
+    # reads only the wrapper itself (a summary row in an ACTIVE sprint, if any).
+    from trueppm_api.apps.projects.services import record_scope_removals_for_delete
+
+    record_scope_removals_for_delete(container, request.user)
     container.soft_delete()
 
     new_level = siblings[:container_index] + children + siblings[container_index + 1 :]

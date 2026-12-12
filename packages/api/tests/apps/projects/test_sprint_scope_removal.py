@@ -238,17 +238,140 @@ def test_sync_update_and_delete_record_removals(
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("state", [SprintState.PLANNED, SprintState.COMPLETED])
-def test_non_active_sprint_records_nothing(
-    client: APIClient, project: Project, po: Any, state: str
-) -> None:
+def _leave_planned_or_closed(client: APIClient, project: Project, state: str) -> Sprint:
     s = _sprint(project, "Not running", state=state)
     a = _task(project, "A", sprint=s)
     b = _task(project, "B", sprint=s)
-    client.patch(f"/api/v1/tasks/{a.pk}/", {"sprint": None}, format="json")
-    client.delete(f"/api/v1/tasks/{b.pk}/")
+    assert (
+        client.patch(f"/api/v1/tasks/{a.pk}/", {"sprint": None}, format="json").status_code == 200
+    )
+    assert client.delete(f"/api/v1/tasks/{b.pk}/").status_code == 204
+    return s
+
+
+def test_planned_sprint_removal_records_nothing(
+    client: APIClient, project: Project, po: Any
+) -> None:
+    s = _leave_planned_or_closed(client, project, SprintState.PLANNED)
     assert not SprintScopeChange.objects.filter(sprint=s).exists()
     assert _removal_notices(po) == []
+
+
+def test_closed_sprint_removal_records_nothing(
+    client: APIClient, project: Project, po: Any
+) -> None:
+    s = _leave_planned_or_closed(client, project, SprintState.COMPLETED)
+    assert not SprintScopeChange.objects.filter(sprint=s).exists()
+    assert _removal_notices(po) == []
+
+
+def test_move_out_of_active_sprint_sends_exactly_one_notice(
+    client: APIClient,
+    project: Project,
+    sprint: Sprint,
+    po: Any,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """ADR-0412's leave notice is suppressed once the removal recorder has noticed (#5282)."""
+    other = _sprint(project, "Sprint 2")
+    task = _task(project, "Committed", sprint=sprint, story_points=3)
+    with django_capture_on_commit_callbacks(execute=True):
+        resp = client.patch(f"/api/v1/tasks/{task.pk}/", {"sprint": str(other.pk)}, format="json")
+    assert resp.status_code == 200, resp.content
+    notices = _removal_notices(po)
+    leave = [n for n in notices if str(sprint.name) in n.body and "removed" in n.body]
+    assert len(leave) == 1, [n.body for n in notices]
+    assert all(n.group_key.startswith("scope-removal:") for n in leave)
+
+
+# --------------------------------------------------------------------------- #
+# Other delete paths: an undone paste/import leaves its injection REVERTED
+# --------------------------------------------------------------------------- #
+
+
+def _pending_injection(project: Project, sprint: Sprint, owner: Any) -> tuple[Task, Any]:
+    task = _task(project, "Pasted", sprint=sprint, story_points=2)
+    injection = record_sprint_scope_change(task=task, sprint=sprint, by=owner)
+    task.refresh_from_db()
+    assert task.sprint_pending is True
+    return task, injection
+
+
+def test_undo_paste_reverts_pending_injection_without_removal(
+    project: Project, sprint: Sprint, owner: Any, po: Any
+) -> None:
+    from trueppm_api.apps.projects.models import PasteManyOperation
+    from trueppm_api.apps.projects.task_batch_services import (
+        _snapshot_versions,
+        undo_paste_many_operation,
+    )
+
+    task, injection = _pending_injection(project, sprint, owner)
+    op = PasteManyOperation.objects.create(
+        project=project, created_task_versions=_snapshot_versions([task.pk], project.pk)
+    )
+    with (
+        patch("django.db.transaction.on_commit", side_effect=lambda f: f()),
+        patch("trueppm_api.apps.projects.task_batch_services._broadcast_and_recalc"),
+    ):
+        result = undo_paste_many_operation(op)
+    assert result["deleted"] == 1
+    injection.refresh_from_db()
+    assert injection.status == ScopeChangeStatus.REVERTED
+    assert _removals(sprint) == []
+    assert _removal_notices(po) == []
+
+
+def test_undo_csv_import_reverts_pending_injection_without_removal(
+    project: Project, sprint: Sprint, owner: Any, po: Any
+) -> None:
+    from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
+    from trueppm_api.apps.projects.task_batch_services import (
+        finalize_import_fix_operation,
+        undo_import_fix_operation,
+    )
+
+    task, injection = _pending_injection(project, sprint, owner)
+    req = CsvImportRequest.objects.create(
+        project=project, filename="plan.csv", file_content_b64="", status=CsvImportStatus.DONE
+    )
+    finalize_import_fix_operation(str(req.pk), project.pk, [task.pk])
+    req.refresh_from_db()
+    with (
+        patch("django.db.transaction.on_commit", side_effect=lambda f: f()),
+        patch("trueppm_api.apps.projects.task_batch_services._broadcast_and_recalc"),
+    ):
+        result = undo_import_fix_operation(req)
+    assert result["deleted"] == 1
+    injection.refresh_from_db()
+    assert injection.status == ScopeChangeStatus.REVERTED
+    assert _removals(sprint) == []
+    assert _removal_notices(po) == []
+
+
+def test_delete_untouched_seeded_records_removal_for_committed_row(
+    client: APIClient, project: Project, sprint: Sprint, po: Any
+) -> None:
+    from django.utils import timezone
+
+    from trueppm_api.apps.projects.models import TaskSource
+
+    task = _task(
+        project,
+        "Seeded",
+        sprint=sprint,
+        story_points=4,
+        source_kind=TaskSource.TEMPLATE,
+        seeded_at=timezone.now(),
+    )
+    Task.objects.filter(pk=task.pk).update(edited_at=None)
+    resp = client.post(
+        "/api/v1/tasks/delete-untouched-seeded/", {"project": str(project.pk)}, format="json"
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.data["deleted"] == 1
+    (row,) = _removals(sprint)
+    assert row.task_id == task.pk
 
 
 def test_deleting_pending_injection_reverts_it_without_removal_or_notice(

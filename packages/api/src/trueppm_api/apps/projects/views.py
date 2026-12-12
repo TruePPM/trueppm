@@ -8742,8 +8742,13 @@ class TaskViewSet(
                 # person edited, or added). Refused whole, before any write, when the
                 # recalculation could not survive the removal.
                 refuse_unschedulable_set_delete(project.pk, safe)
+            from trueppm_api.apps.projects.services import record_scope_removals_for_delete
+
             for row in rows:
                 if row.pk in safe:
+                    # #5282: a seeded row can sit in an ACTIVE sprint; deleting it
+                    # takes it out of the commitment like any other delete.
+                    record_scope_removals_for_delete(row, request.user)
                     row.soft_delete()
                     deleted += 1
 

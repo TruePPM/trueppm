@@ -877,6 +877,17 @@ async def _get_sprint_commitment_status(client: TruePPMClient, sprint_id: str) -
     return dict(payload) if isinstance(payload, Mapping) else {}
 
 
+async def _get_sprint_scope_changes(client: TruePPMClient, sprint_id: str) -> dict[str, Any]:
+    """The sprint's full scope-change audit, removals included (#5282).
+
+    ``get_sprint_commitment_status`` lists only the requests still awaiting a
+    decision; this is the whole trail (``injection``, ``slip`` and ``removal`` rows
+    in any status) plus the aggregate delta, returned as the server sends it.
+    """
+    payload = await client.get(f"sprints/{sprint_id}/scope-changes/")
+    return dict(payload) if isinstance(payload, Mapping) else {}
+
+
 async def _get_changeset(client: TruePPMClient, project_id: str) -> dict[str, Any]:
     """What changed since the active baseline, and why (ADR-1477).
 
@@ -1544,6 +1555,25 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         _require_uuid("sprint_id", sprint_id)
         return await _get_sprint_commitment_status(client, sprint_id)
+
+    @server.tool()
+    async def get_sprint_scope_changes(sprint_id: str) -> dict[str, Any]:
+        """A sprint's mid-sprint scope-change audit: additions, slips and removals. Read-only.
+
+        ``events`` lists every change with its ``kind`` (``injection``, ``slip`` or
+        ``removal``), ``status`` (``pending``, ``accepted``, ``rejected``,
+        ``recorded`` or ``reverted``), actor, timestamp, item and points, beside the
+        aggregate delta. A ``removal`` is a committed task that left an active sprint
+        (deleted, unassigned or moved); it is notify-only and ``recorded`` unless
+        its delete was undone, which makes it ``reverted``. Use
+        ``get_sprint_commitment_status`` for only the requests still awaiting a
+        decision. Quote the rows as sent.
+
+        Args:
+            sprint_id: The sprint's UUID.
+        """
+        _require_uuid("sprint_id", sprint_id)
+        return await _get_sprint_scope_changes(client, sprint_id)
 
     @server.tool()
     async def get_changeset(project_id: str) -> dict[str, Any]:

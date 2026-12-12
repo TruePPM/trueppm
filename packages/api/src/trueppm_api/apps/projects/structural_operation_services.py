@@ -645,6 +645,9 @@ def _unmint_created_rows(locked: Any, task_model: Any) -> int:
     for row in task_model.objects.select_for_update().filter(
         pk__in=locked.created_task_ids, project_id=locked.project_id, is_deleted=False
     ):
+        # No sprint scope accounting (#5282): the minted rows are the group wrappers,
+        # created with no sprint and only ever reachable through the outline, so
+        # they were never part of any sprint's commitment.
         row.soft_delete()
         removed += 1
     return removed
