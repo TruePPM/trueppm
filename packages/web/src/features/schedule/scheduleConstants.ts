@@ -443,14 +443,10 @@ export function resolveGripWidth(coarse: boolean): number {
  * the bar track absorbs it. Two places it does bite, both pre-existing
  * conditions this widens rather than creates, and both left alone deliberately:
  *
- * - At the narrow-pane floor, `MIN_OUTLINE_WIDTH` clamps the outline's RENDERED
- *   box and the lanes sit inside it, so lane width is paid out of the name
- *   column. Raising that floor by the lane block was tried and reverted: the
- *   outline may only grow into what `MIN_BAR_TRACK` leaves, so a track-safe
- *   raised floor reduces algebraically to the floor that is already there, and
- *   an unsafe one takes the bar track below the floor it is declared to defend
- *   (294px at a 600px pane). Which floor yields is a design decision, not a
- *   bugfix — #3078's follow-up.
+ * - At the narrow-pane floor the outline's box floor is
+ *   `MIN_OUTLINE_WIDTH + resolveOutlineLeftReserve(...)` (#3565), so the lanes are
+ *   never paid out of the name column. The bar track yields instead:
+ *   `MIN_BAR_TRACK` is a soft target and can fall below 320px at narrow panes.
  * - At 1440px with all ten columns shown, the summed outline no longer fits and
  *   the rightmost column clips. That margin was already exactly zero on main:
  *   `schedule-float-columns.spec.ts` documents "18px to spare", which was
