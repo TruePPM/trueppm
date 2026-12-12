@@ -11,8 +11,8 @@ previous fetch asked ``jobs/artifacts/main/raw/...?job=<name>``, which resolves 
 * ``scheduler:mutation`` runs only on the nightly schedule, so ``main``'s latest
   successful pipeline is normally a push pipeline that never ran it.
 
-This resolves the pipeline explicitly: the newest successful ``main`` pipeline whose
-successful job list contains the named job (restricted to scheduled pipelines for the
+This resolves the pipeline explicitly: the newest ``main`` pipeline (any status) whose
+successful job list contains the named job with an unexpired artifact (restricted to scheduled pipelines for the
 nightly-only job), then downloads that job's artifact by id. It fails, naming the job and
 how far it looked, rather than return a partial set (the report generator's ``--strict``
 is the second line of defense). An expired artifact (30-day retention) is the same
@@ -38,6 +38,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator
+from datetime import datetime, timezone
 from pathlib import Path
 
 # (job name, artifact path inside the job, output filename, pipeline source or None)
@@ -68,6 +69,40 @@ class FetchError(RuntimeError):
     """An input could not be resolved or downloaded; the message names it."""
 
 
+_AUTH_HEADERS = frozenset({"private-token", "job-token", "authorization"})
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow redirects without leaking credentials or downgrading to plain http.
+
+    GitLab may redirect an artifact download to object storage; urllib re-sends the
+    original headers to the redirect target, which would hand the token to that host.
+    """
+
+    def redirect_request(  # type: ignore[no-untyped-def]
+        self, req, fp, code, msg, headers, newurl
+    ):
+        target = urllib.parse.urlsplit(newurl)
+        if target.scheme != "https":
+            raise FetchError(f"refusing redirect to a non-https URL (HTTP {code})")
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and (
+            target.netloc.lower() != urllib.parse.urlsplit(req.full_url).netloc.lower()
+        ):
+            for store in (new.headers, new.unredirected_hdrs):
+                for key in [k for k in store if k.lower() in _AUTH_HEADERS]:
+                    del store[key]
+        return new
+
+
+_OPENER = urllib.request.build_opener(_SafeRedirect)
+
+
+def _open(req: urllib.request.Request, timeout: int) -> tuple[bytes, str]:
+    with _OPENER.open(req, timeout=timeout) as resp:  # noqa: S310 (https API)
+        return bytes(resp.read()), resp.headers.get("X-Next-Page", "") or ""
+
+
 def make_getter(base: str, headers: dict[str, str]) -> PagedGetter:
     """Build a GET helper; every failure is a ``FetchError`` that never carries a header."""
 
@@ -75,8 +110,7 @@ def make_getter(base: str, headers: dict[str, str]) -> PagedGetter:
         req = urllib.request.Request(f"{base}{path}", headers=headers)
         where = path.split("?")[0]
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 (https API)
-                return bytes(resp.read()), resp.headers.get("X-Next-Page", "") or ""
+            return _open(req, 60)
         except urllib.error.HTTPError as exc:
             raise FetchError(f"HTTP {exc.code} for {where}") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -114,23 +148,47 @@ def _pages(get: PagedGetter, path: str, what: str) -> Iterator[list[dict[str, ob
     )
 
 
+def _artifact_live(j: dict[str, object], now: datetime) -> bool:
+    """True when the job has an artifact that has not expired (unparseable = not live)."""
+    if not j.get("artifacts_file"):
+        return False
+    expires = j.get("artifacts_expire_at")
+    if not expires:
+        return True
+    try:
+        when = datetime.fromisoformat(str(expires).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when > now
+
+
 def find_job_id(
-    get: PagedGetter, project: str, job: str, source: str | None
+    get: PagedGetter,
+    project: str,
+    job: str,
+    source: str | None,
+    now: datetime | None = None,
 ) -> tuple[int, int]:
     """Return ``(pipeline_id, job_id)`` of the newest successful ``job`` on ``main``.
+
+    Success is judged on the job, not the pipeline: ``scheduler:mutation`` uploads its
+    artifact ``when: always``, so a nightly pipeline where an unrelated job failed still
+    carries a usable one. The artifact must be present and unexpired.
 
     Walks pipelines newest-first across pages, stopping after ``MAX_PIPELINES`` examined,
     and each pipeline's job list across pages, so a job beyond the first 100 is found.
     """
     query = {
         "ref": "main",
-        "status": "success",
         "order_by": "id",
         "sort": "desc",
         "per_page": str(MAX_PIPELINES),
     }
     if source:
         query["source"] = source
+    now = now or datetime.now(timezone.utc)
     examined = 0
     for page in _pages(
         get,
@@ -147,14 +205,14 @@ def find_job_id(
                 f"job list of pipeline {pipe['id']}",
             ):
                 for j in jobs:
-                    if j.get("name") == job and j.get("artifacts_file"):
+                    if j.get("name") == job and _artifact_live(j, now):
                         return int(str(pipe["id"])), int(str(j["id"]))
         if examined >= MAX_PIPELINES:
             break
     scope = f"{source} pipelines" if source else "pipelines"
     raise FetchError(
         f"no successful {job} job with a live artifact in the newest {examined} "
-        f"successful main {scope} (artifacts expire; refusing to publish a partial report)"
+        f"main {scope} (artifacts expire; refusing to publish a partial report)"
     )
 
 
@@ -177,7 +235,12 @@ def credentials(env: dict[str, str]) -> tuple[dict[str, str], str]:
     read_token = env.get("CONFORMANCE_API_TOKEN") or env.get("ISSUES_API_TOKEN")
     if read_token:
         return {"PRIVATE-TOKEN": read_token}, "read_api token"
-    return {"JOB-TOKEN": env["CI_JOB_TOKEN"]}, "CI_JOB_TOKEN (fallback)"
+    job_token = env.get("CI_JOB_TOKEN")
+    if not job_token:
+        raise FetchError(
+            "no credentials: set CONFORMANCE_API_TOKEN, ISSUES_API_TOKEN or CI_JOB_TOKEN"
+        )
+    return {"JOB-TOKEN": job_token}, "CI_JOB_TOKEN (fallback)"
 
 
 def _self_test() -> int:
@@ -306,13 +369,14 @@ def _self_test() -> int:
     )
 
     # make_getter wraps the real urlopen; exercise its translation with a patched opener.
-    real = urllib.request.urlopen
+    global _open
+    real = _open
     try:
 
         def fail(*a: object, **k: object) -> object:
             raise urllib.error.URLError("unreachable")
 
-        urllib.request.urlopen = fail
+        _open = fail  # type: ignore[assignment]
         net_get = make_getter(
             "http://127.0.0.1:1", {"PRIVATE-TOKEN": "secret-token-xyz"}
         )
@@ -345,7 +409,93 @@ def _self_test() -> int:
         check("Traceback" not in err.getvalue(), "no raw traceback")
         check("secret-token-xyz" not in err.getvalue(), "no token on stderr")
     finally:
-        urllib.request.urlopen = real
+        _open = real
+
+    # Redirects: the token never leaves the original host, and never goes over http.
+    handler = _SafeRedirect()
+    orig = urllib.request.Request(
+        "https://gitlab.example/api/v4/x",
+        headers={"PRIVATE-TOKEN": "t", "Accept": "a"},
+    )
+    orig.add_unredirected_header("JOB-TOKEN", "t")
+
+    def follow(url: str) -> urllib.request.Request | None:
+        return handler.redirect_request(orig, None, 302, "Found", {}, url)  # type: ignore[no-untyped-call,no-any-return]
+
+    cross = follow("https://storage.example/obj?sig=1")
+    check(cross is not None, "cross-host https redirect is followed")
+    if cross is not None:
+        names = {k.lower() for k in (*cross.headers, *cross.unredirected_hdrs)}
+        check(
+            not names & _AUTH_HEADERS,
+            f"auth header must be dropped cross-host: {names}",
+        )
+        check("accept" in names, "non-auth headers survive the redirect")
+    same = follow("https://gitlab.example/other")
+    check(
+        same is not None and "Private-token" in same.headers,
+        "same-host redirect keeps the token",
+    )
+    try:
+        follow("http://storage.example/obj")
+        check(False, "redirect to http must be refused")
+    except FetchError as exc:
+        check("non-https" in str(exc), f"http redirect message: {exc}")
+
+    # Job-level success + live artifact, not pipeline status.
+    fixed = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    live = "2026-12-20T00:00:00.000Z"
+    dead = "2026-11-20T00:00:00.000Z"
+    pipes = [{"id": 3, "status": "failed"}, {"id": 2, "status": "success"}]
+    pjobs: dict[int, list[dict[str, object]]] = {
+        3: [{**art(31, "scheduler:mutation"), "artifacts_expire_at": live}],
+        2: [{**art(21, "scheduler:mutation"), "artifacts_expire_at": live}],
+    }
+
+    def get_status(path: str) -> tuple[bytes, str]:
+        if "/pipelines?" in path:
+            check("status=" not in path, "pipeline status must not be filtered")
+            return json.dumps(pipes).encode(), ""
+        for pid, js in pjobs.items():
+            if f"/pipelines/{pid}/jobs" in path:
+                return json.dumps(js).encode(), ""
+        raise FetchError("HTTP 404 for " + path)
+
+    check(
+        find_job_id(get_status, "7", "scheduler:mutation", "schedule", fixed)
+        == (3, 31),
+        "a failed pipeline whose job succeeded with a live artifact is accepted",
+    )
+    pjobs[3] = [{**art(31, "scheduler:mutation"), "artifacts_expire_at": dead}]
+    check(
+        find_job_id(get_status, "7", "scheduler:mutation", "schedule", fixed)
+        == (2, 21),
+        "an expired artifact is skipped for an older valid one",
+    )
+    pjobs[2] = [{**art(21, "scheduler:mutation"), "artifacts_expire_at": dead}]
+    expect_error(
+        lambda: find_job_id(get_status, "7", "scheduler:mutation", "schedule", fixed),
+        "scheduler:mutation",
+        "all artifacts expired",
+    )
+
+    # Missing credentials: a clean FetchError naming variables.
+    expect_error(lambda: credentials({}), "CI_JOB_TOKEN", "no credentials")
+    saved_env = dict(os.environ)
+    for v in ("CONFORMANCE_API_TOKEN", "ISSUES_API_TOKEN", "CI_JOB_TOKEN"):
+        os.environ.pop(v, None)
+    os.environ.update({"CI_API_V4_URL": "https://x.example", "CI_PROJECT_ID": "7"})
+    import contextlib
+    import io
+
+    err2 = io.StringIO()
+    with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(err2):
+        rc2 = main([tmp])
+    os.environ.clear()
+    os.environ.update(saved_env)
+    check(rc2 == 1, f"main must exit 1 with no credentials, got {rc2}")
+    check("Traceback" not in err2.getvalue(), "no traceback on missing credentials")
+    check("CI_JOB_TOKEN" in err2.getvalue(), "missing variables are named")
 
     # Token precedence and header choice.
     base = {"CI_JOB_TOKEN": "job"}
@@ -378,11 +528,16 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print(__doc__, file=sys.stderr)
         return 2
-    base = os.environ["CI_API_V4_URL"]
-    project = os.environ["CI_PROJECT_ID"]
-    headers, label = credentials(dict(os.environ))
-    print(f"credentials: {label}")
     try:
+        missing = [
+            v for v in ("CI_API_V4_URL", "CI_PROJECT_ID") if not os.environ.get(v)
+        ]
+        if missing:
+            raise FetchError(f"missing environment variable(s): {', '.join(missing)}")
+        base = os.environ["CI_API_V4_URL"]
+        project = os.environ["CI_PROJECT_ID"]
+        headers, label = credentials(dict(os.environ))
+        print(f"credentials: {label}")
         for line in fetch_all(make_getter(base, headers), project, Path(argv[0])):
             print(line)
     except FetchError as exc:
