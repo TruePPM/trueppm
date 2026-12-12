@@ -249,18 +249,36 @@ class _Differ:
         breq, creq = set(bs.get("required") or []), set(cs.get("required") or [])
         declared = set(cp)
         branches = cs.get("_branches")
+        # Per-property (declared, candidate-required, baseline-required) context. A
+        # baseline that is itself an ``anyOf`` is matched branch by branch: judging
+        # the union of its branches against one candidate branch reads every other
+        # branch's properties as removed, so a schema diffed against itself fails.
+        prop_ctx: dict[str, tuple[set[str], set[str], set[str]]] = {}
         if branches and bp:
-            idx = max(range(len(branches)), key=lambda i: len(branches[i] & set(bp)))
-            declared = branches[idx] | cs.get("_own", set())
-            creq = cs["_own_req"] | cs["_branch_reqs"][idx]
+
+            def _match(keys: set[str]) -> tuple[set[str], set[str]]:
+                i = max(range(len(branches)), key=lambda j: len(branches[j] & keys))
+                return (
+                    branches[i] | cs.get("_own", set()),
+                    cs["_own_req"] | cs["_branch_reqs"][i],
+                )
+
+            declared, creq = _match(set(bp))
+            bbranches = bs.get("_branches") or []
+            for j, bb in enumerate(bbranches):
+                bdecl, bcreq = _match(bb)
+                bbreq = bs["_own_req"] | bs["_branch_reqs"][j]
+                for p in bb:
+                    prop_ctx.setdefault(p, (bdecl, bcreq, bbreq))
         for prop, bsub in bp.items():
             ploc = f"{loc}.{prop}"
-            if prop not in cp or prop not in declared:
+            pdecl, pcreq, pbreq = prop_ctx.get(prop, (declared, creq, breq))
+            if prop not in cp or prop not in pdecl:
                 self.add("property-removed", f"{direction} {ploc}")
                 continue
-            if direction == "response" and prop in breq - creq:
+            if direction == "response" and prop in pbreq - pcreq:
                 self.add("became-optional", f"{direction} {ploc}")
-            if direction == "request" and prop in creq - breq:
+            if direction == "request" and prop in pcreq - pbreq:
                 if not cp[prop].get("readOnly") if isinstance(cp[prop], dict) else True:
                     self.add("became-required", f"{direction} {ploc}")
             self.schema(bsub, cp[prop], ploc, direction)
