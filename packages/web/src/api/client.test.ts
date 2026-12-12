@@ -573,6 +573,98 @@ describe('apiClient', () => {
           }
         });
 
+        // The mark is set before the store receives the token, not in a later microtask:
+        // a write issued synchronously from a store subscriber already sees it.
+        it('checks a write that a store subscriber issues the moment the token arrives', async () => {
+          const { client, rejected, getSpy, adapterSpy, restore } = await setup(1);
+          let write: Promise<unknown> | undefined;
+          const unsubscribe = useAuthStore.subscribe((state) => {
+            if (state.accessToken === 'fresh-1') write ??= client.patch('/tasks/1/', {});
+          });
+          try {
+            await rejected(unauthorized('get'));
+            await write;
+            expect(getSpy).toHaveBeenCalledTimes(1);
+            expect(getSpy).toHaveBeenCalledWith(...identityCheckWith('fresh-1'));
+            const patchCall = adapterSpy.mock.calls.findIndex(
+              ([config]) => (config as InternalAxiosRequestConfig).method === 'patch',
+            );
+            expect(patchCall).toBeGreaterThanOrEqual(0);
+            expect(getSpy.mock.invocationCallOrder[0]).toBeLessThan(
+              adapterSpy.mock.invocationCallOrder[patchCall],
+            );
+          } finally {
+            unsubscribe();
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        // The other order: the page-load refresh has stored its token but not ended
+        // when the 401 arrives and coalesces onto it.
+        it('marks a page-load token when the 401 arrives after the store already holds it', async () => {
+          const { client, rejected, postSpy, getSpy, adapterSpy, restore } = await setup(1);
+          const { bootstrapAccessToken } = await import('./client');
+          let read: Promise<unknown> | undefined;
+          const unsubscribe = useAuthStore.subscribe((state) => {
+            if (state.accessToken === 'fresh-1') read ??= rejected(unauthorized('get'));
+          });
+          try {
+            expect(await bootstrapAccessToken()).toBe(true);
+            await read;
+            // Coalesced onto the page-load refresh: no second one was started.
+            expect(postSpy).toHaveBeenCalledTimes(1);
+            adapterSpy.mockClear();
+
+            await client.patch('/tasks/1/', {});
+            expect(getSpy).toHaveBeenCalledTimes(1);
+            expect(getSpy).toHaveBeenCalledWith(...identityCheckWith('fresh-1'));
+            expect(getSpy.mock.invocationCallOrder[0]).toBeLessThan(
+              adapterSpy.mock.invocationCallOrder[0],
+            );
+          } finally {
+            unsubscribe();
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        // A tab that only reads never confirms a token, so the marks are capped. The
+        // current token is always the newest mark and is never the one dropped.
+        it('caps the remembered marks at 16, dropping the oldest and keeping the current token', async () => {
+          const { client, rejected, postSpy, getSpy, adapterSpy, restore } = await setup(1);
+          postSpy.mockReset();
+          const minted = Array.from({ length: 17 }, (_, i) => `t-${i}`);
+          minted.forEach((access) => postSpy.mockResolvedValueOnce({ data: { access } }));
+          try {
+            await minted.reduce(
+              (previous) =>
+                previous.then(() => rejected(unauthorized('get')).then(() => undefined)),
+              Promise.resolve(),
+            );
+            expect(useAuthStore.getState().accessToken).toBe('t-16');
+            adapterSpy.mockClear();
+
+            await client.patch('/tasks/1/', {});
+            expect(getSpy).toHaveBeenLastCalledWith(...identityCheckWith('t-16'));
+            expect(getSpy).toHaveBeenCalledTimes(1);
+
+            // White box: put older tokens back to read their marks. `t-1` is still
+            // remembered; `t-0`, the seventeenth-newest, was dropped.
+            useAuthStore.getState().setAccessToken('t-1');
+            await client.patch('/tasks/1/', {});
+            expect(getSpy).toHaveBeenLastCalledWith(...identityCheckWith('t-1'));
+            expect(getSpy).toHaveBeenCalledTimes(2);
+            useAuthStore.getState().setAccessToken('t-0');
+            await client.patch('/tasks/1/', {});
+            expect(getSpy).toHaveBeenCalledTimes(2);
+            expect(adapterSpy).toHaveBeenCalledTimes(3);
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
         // Reads keep working on an unverified token, so the shell's own `/auth/me/` read
         // can refetch under it and replace the cached identity with the token's owner.
         // The comparison is with the user held when the token arrived, and a later
