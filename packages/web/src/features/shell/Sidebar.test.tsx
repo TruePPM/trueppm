@@ -45,7 +45,7 @@ vi.mock('@/hooks/useProgramId', () => ({ useProgramId: vi.fn(() => undefined) })
 /**
  * Pins are server state as of #2390, so the rail's Pinned band is seeded through
  * the query rather than through `useShellStore`. `mockPinned` is the list
- * `/auth/me/pinned/` would return; `mockTogglePin` records what a click sends.
+ * `/me/pinned/` would return; `mockTogglePin` records what a click sends.
  */
 const mockTogglePin = vi.fn();
 let mockPinned: { kind: string; id: string; name: string; code: string | null }[] | undefined = [];

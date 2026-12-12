@@ -2,7 +2,7 @@
  * One-time migration of device-local pins to the server (#2390, ADR-0627).
  *
  * Before this change pins lived only in localStorage. After it the rail reads
- * `GET /auth/me/pinned/`, so a user whose pins never made it to the server would
+ * `GET /me/pinned/`, so a user whose pins never made it to the server would
  * open the app and find the Pinned group empty — the "my pins disappeared"
  * moment. This uploads them once per device.
  *

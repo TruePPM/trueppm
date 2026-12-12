@@ -234,7 +234,7 @@ function buildRecentItems(
 
 // ---- Pinned (cold-only, the caller's own pins) -----------------------------
 // #2390, design §4.6. Sits ABOVE `recent` cold: a pin is a standing intent, a
-// recent visit is an accident of history. Reads the same `/auth/me/pinned/`
+// recent visit is an accident of history. Reads the same `/me/pinned/`
 // cache the rail does, so the two can never disagree. Deep-links to overview —
 // the one view every methodology has.
 function buildPinnedItems(pinnedEnabled: boolean, pinned: PinnedData, go: Go): CommandItem[] {

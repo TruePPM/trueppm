@@ -430,6 +430,20 @@ at creation; remove the member and add the other account instead. See
 
 See [RBAC](/administration/rbac/) for the permission matrix and role escalation rules.
 
+## Pinned projects and programs
+
+`GET /api/v1/me/pinned/` lists the caller's own pinned projects and programs in
+one merged list, most recently pinned first. Pin and unpin with
+`POST` / `DELETE /api/v1/projects/{id}/pin/` and `/api/v1/programs/{id}/pin/`.
+No parameter selects another user's pins.
+
+:::note[Ships in 0.5]
+`/me/pinned/` ships in 0.5. On the current release the list is served at
+`GET /api/v1/auth/me/pinned/`. From 0.5 that path is a deprecated alias that returns
+the same body plus `Deprecation`, `Sunset` and `Link` headers. Its earliest removal
+is 0.6. See [API stability](/api/stability/#current-deprecations).
+:::
+
 ## Project views
 
 :::note[Ships in 0.5]

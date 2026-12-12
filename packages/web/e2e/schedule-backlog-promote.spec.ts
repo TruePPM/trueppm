@@ -406,7 +406,7 @@ async function setupRoutes(page: import('@playwright/test').Page) {
       body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
     }),
   );
-  await page.route('**/api/v1/auth/me/pinned/', (route) =>
+  await page.route('**/api/v1/me/pinned/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
   );
   await page.route('**/api/v1/ws/ticket/', (route) =>

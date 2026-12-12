@@ -23,7 +23,7 @@ export function usePinned() {
     queryKey: PINNED_KEY,
     staleTime: 30_000,
     queryFn: async () => {
-      const res = await apiClient.get<PinnedItem[]>('/auth/me/pinned/');
+      const res = await apiClient.get<PinnedItem[]>('/me/pinned/');
       // Guard the shape rather than trusting it: an E2E catch-all route returns
       // a `{count, results}` list envelope for every unmocked endpoint, and
       // letting that reach `.map` throws inside the rail and takes the whole app

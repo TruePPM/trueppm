@@ -127,9 +127,9 @@ deprecation window rather than being removed outright:
 2. **Runtime signal.** The plan is for responses from a deprecated endpoint to
    carry a `Deprecation` header (and, where a replacement exists, a `Link`
    header pointing at it), so a client can detect reliance on a deprecated
-   surface without reading release notes. This header does not exist in the
-   codebase today; it will be built ahead of the first deprecation, not
-   asserted as already wired.
+   surface without reading release notes. From 0.5 the deprecated aliases
+   listed under [Current deprecations](#current-deprecations) send `Deprecation`
+   (RFC 9745), `Sunset` (RFC 8594) and a `Link` with `rel="successor-version"`.
 3. **Window.** Once a deprecation is announced, the intent is for the
    deprecated element to keep working for **at least one full minor release**
    (roughly 10–12 weeks at the current [release cadence](/overview/roadmap/))
@@ -477,6 +477,20 @@ the headings below.
 Still deprecated: `detail` and `cycle` on the `cyclic_dependency` 400
 (#3800) are replaced by `code` and `offending`. No removal date is set; it was announced
 as "one minor".
+
+### `/auth/me/pinned/` moves to `/me/pinned/` (#4289)
+
+`GET /api/v1/auth/me/pinned/` was the only per-user collection under `/auth/me/`.
+Every sibling, `/me/recent-projects/` among them, lives under `/me/`. From 0.5 the list
+is served at `GET /api/v1/me/pinned/`, and the old path is an alias that returns the
+same body.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | identical body; responses carry `Deprecation`, `Sunset` and `Link: </api/v1/me/pinned/>; rel="successor-version"`; the operation is `deprecated: true` in the schema |
+| Earliest removal | 0.6 |
+| Migration | read `GET /api/v1/me/pinned/` |
 
 ### WebSocket `?token=` fallback removed (#4989)
 
