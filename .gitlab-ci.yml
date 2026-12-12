@@ -1080,6 +1080,8 @@ lint:repo-static:
     - bash scripts/ci/step.sh lint:ci-script-continuations python3 scripts/check-ci-script-continuations.py
     # scheduler:fuzz-deep's timeout-to-failure mapping, exercised with a stand-in command (#5258).
     - bash scripts/ci/step.sh lint:fuzz-deep-run sh scripts/fuzz-deep-run.sh --self-test
+    # scheduler:conformance-report's artifact resolver, against a fake API (#5331).
+    - bash scripts/ci/step.sh lint:conformance-fetch python3 scripts/ci/fetch-conformance-inputs.py --self-test
     - bash scripts/ci/step.sh --finish
 
 suppressions:check:
@@ -4269,18 +4271,24 @@ scheduler:conformance-report:
   # scripts/gen-scheduler-conformance-report.py --release from artifacts earlier pipelines
   # on main already produced: benchmark.json (scheduler:post-test, check scheduler:benchmarks)
   # and mutants/mutmut-cicd-stats.json (scheduler:mutation, nightly). A tag pipeline does not
-  # run those jobs (rules-scheduler is branch/MR scoped), so they are read from the latest
-  # successful run on main through the jobs API with the job token. --strict makes a missing
-  # artifact FAIL this job, naming it, rather than publish a partial page; the fetch loop
-  # likewise exits non-zero on the first artifact it cannot get. Stays its own job, not a
-  # check inside an aggregate: it is tag-scoped and reads other pipelines' artifacts.
-  # On an MR it is manual (allow_failure), offered only when the generator or the page moved.
+  # run those jobs (rules-scheduler is branch/MR scoped), so scripts/ci/fetch-conformance-inputs.py
+  # resolves each job explicitly: the newest successful main pipeline holding that job with a
+  # live artifact (scheduled pipelines only for the nightly-only mutation job), then downloads
+  # by job id. The old `jobs/artifacts/main/raw/...?job=` call failed on a tag (#5331): the job
+  # token cannot read another pipeline's artifacts, and main's latest successful pipeline is
+  # normally a push pipeline that never ran scheduler:mutation.
+  # Credentials: a read_api project variable (CONFORMANCE_API_TOKEN, else the shared
+  # ISSUES_API_TOKEN) is the supported path; CI_JOB_TOKEN is only the fallback, and whether it can
+  # list pipelines depends on the instance's job-token allowlist. The mutation artifact keeps its
+  # 30-day retention, so a stale nightly fails the job rather than publishing an old score.
+  # --strict makes a missing artifact FAIL this job, naming it, rather than publish a partial
+  # page. Stays its own job, not a check inside an aggregate: it is tag-scoped and reads other
+  # pipelines' artifacts.
+  # On an MR it is manual (allow_failure), offered when the generator, the resolver or the page
+  # moved: running it from the MR is how it is proven before a scheduler-v* tag. The same fetch
+  # resolves against main, so the MR run exercises the exact tag-time path.
   # The Rust parity result is not an input: wasm:test records no artifact, and the report
   # says so in one explicit line (see the generator).
-  # UNVERIFIED in real CI: this job has never run on a tag. scheduler:mutation is
-  # nightly-only, so the jobs/artifacts/main/raw/...?job=scheduler:mutation fetch can 404
-  # whenever main's latest successful pipeline is a push pipeline that lacks that job.
-  # Exercise it through the manual MR rule below before the first scheduler-v* tag.
   extends: .scheduler
   stage: publish
   needs:
@@ -4291,20 +4299,14 @@ scheduler:conformance-report:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - scripts/gen-scheduler-conformance-report.py
+        - scripts/ci/fetch-conformance-inputs.py
         - packages/website/src/content/docs/architecture/scheduler-conformance.md
       when: manual
       allow_failure: true
   script:
     - python3 scripts/gen-scheduler-conformance-report.py --self-test
-    - mkdir -p conformance-inputs
-    - |
-      fetch() {
-        python3 -c 'import sys,urllib.request as u; r=u.Request(sys.argv[1],headers={"JOB-TOKEN":sys.argv[2]}); open(sys.argv[3],"wb").write(u.urlopen(r,timeout=60).read())' \
-          "$CI_API_V4_URL/projects/$CI_PROJECT_ID/jobs/artifacts/main/raw/$1?job=$2" "$CI_JOB_TOKEN" "$3" \
-          || { echo "ERROR: artifact $1 of job $2 is unavailable on main; refusing to publish a partial report" >&2; exit 1; }
-      }
-    - fetch packages/scheduler/benchmark.json scheduler:post-test conformance-inputs/benchmark.json
-    - fetch packages/scheduler/mutants/mutmut-cicd-stats.json scheduler:mutation conformance-inputs/mutation.json
+    - python3 scripts/ci/fetch-conformance-inputs.py --self-test
+    - python3 scripts/ci/fetch-conformance-inputs.py conformance-inputs
     - NUMPY_VERSION="$(python3 -c 'import numpy; print(numpy.__version__)')"
     - python3 scripts/gen-scheduler-conformance-report.py --release scheduler-conformance-report.md --strict --benchmark conformance-inputs/benchmark.json --mutation conformance-inputs/mutation.json --numpy-version "$NUMPY_VERSION" --sha "$CI_COMMIT_SHA"
   artifacts:
