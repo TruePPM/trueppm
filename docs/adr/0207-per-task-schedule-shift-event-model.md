@@ -110,3 +110,8 @@ is shared by the program-scoped writeback, where `tasks_to_update` spans several
 projects in one call, so a single program-wide count would leak one project's schedule
 scope onto another project's row — grouping per project keeps the OSS project-isolation
 boundary intact. `baseline_drift_detected` is unchanged.
+
+
+## Amendment (2026-12-12, #4295) — bounded `cpm_recalculated` rows
+
+`cpm_recalculated` activity rows are now written only for tasks whose early dates moved, capped at 500 per project per recalculation; `recalc_moved_count` counts early-date movers only (float-only changes are excluded).

@@ -10,6 +10,7 @@ silently false and these tests would fail.
 from __future__ import annotations
 
 from datetime import date
+from itertools import pairwise
 from unittest.mock import patch
 
 import pytest
@@ -149,3 +150,42 @@ def test_run_schedule_emits_baseline_drift_only_on_crossing(
     assert ev.actor_id is None
     assert ev.detail["drift_days"] > 0
     assert ev.detail["baseline_id"] == str(baseline.pk)
+
+
+@pytest.mark.django_db
+def test_run_schedule_caps_rows_and_ignores_late_only_movers(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End to end: the row cap holds, the count is the full early-date movers (#4295).
+
+    A -> B -> C -> D -> E is the critical path; Y -> E is a short side branch. Lengthening
+    A moves the early dates of A..E, but Y's early dates are fixed (nothing precedes it)
+    and only its late dates slide with E, so Y must get no row and must not be counted.
+    """
+    names = ["A", "B", "C", "D", "E"]
+    t = {n: Task.objects.create(project=project, name=n, duration=2) for n in names}
+    y = Task.objects.create(project=project, name="Y", duration=1)
+    for pred, succ in pairwise(names):
+        Dependency.objects.create(predecessor=t[pred], successor=t[succ], dep_type="FS")
+    Dependency.objects.create(predecessor=y, successor=t["E"], dep_type="FS")
+    _run(project)  # first schedule: every task transitions null -> computed
+    TaskActivityEvent.objects.filter(event_type="cpm_recalculated").delete()
+
+    # Phase 1: a generous cap, so only moved-detection decides who gets a row.
+    monkeypatch.setattr("trueppm_api.apps.scheduling.tasks.CPM_ACTIVITY_EVENT_CAP", 50)
+    Task.objects.filter(pk=t["A"].pk).update(duration=6)
+    _run(project)
+    events = TaskActivityEvent.objects.filter(event_type="cpm_recalculated")
+    assert {e.task_id for e in events} == {t[n].pk for n in names}
+    assert not events.filter(task=y).exists(), "a late-dates-only mover gets no row"
+    assert all(e.detail["recalc_moved_count"] == 5 for e in events)
+
+    # Phase 2: a tight cap bounds the rows but not the reported count.
+    TaskActivityEvent.objects.filter(event_type="cpm_recalculated").delete()
+    monkeypatch.setattr("trueppm_api.apps.scheduling.tasks.CPM_ACTIVITY_EVENT_CAP", 2)
+    Task.objects.filter(pk=t["A"].pk).update(duration=2)
+    _run(project)
+    events = TaskActivityEvent.objects.filter(event_type="cpm_recalculated")
+    assert 0 < events.count() <= 2
+    assert all(e.detail["recalc_moved_count"] == 5 for e in events)
+    assert not events.filter(task=y).exists()

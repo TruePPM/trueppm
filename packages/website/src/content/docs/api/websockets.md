@@ -383,6 +383,15 @@ instead, carrying `{ "latest_seq": <n> }`, when:
 After a `resync_required`, refetch your project-scoped state and set your
 cursor to `latest_seq`.
 
+:::note[Ships in 0.5]
+Storing a replayed `task_dates_updated` as a truncated signal ships in 0.5. Before it, a replayed frame carried the per-task rows.
+:::
+
+A replayed `task_dates_updated` event never carries the per-task date rows the live
+frame did. The buffer stores only `{ "truncated": true, "count": <n> }`, the same
+shape the live stream sends for a recalculation that moved too many tasks. Treat it
+like the live one: refetch the project's tasks instead of splicing dates.
+
 :::caution[Cursors saved before the per-project sequence]
 Before #4386, `seq` was the replay buffer's global row id. The upgrade starts each
 project's sequence far above every global id: at the project's highest old id plus

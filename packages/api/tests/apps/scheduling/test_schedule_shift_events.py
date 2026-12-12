@@ -209,3 +209,25 @@ def test_recalc_summary_is_scoped_per_project_in_program_pass() -> None:
     for tid in (b1.id, b2.id, b3.id):
         assert by_task[tid].detail["recalc_moved_count"] == 3, "B must not see A's tasks"
         assert by_task[tid].detail["recalc_finish"] == "2026-02-06"
+
+
+def test_late_date_only_movement_emits_no_cpm_recalculated() -> None:
+    """A task whose only change is late_start/late_finish writes no row (#4295)."""
+    t = _task(
+        early_start=date(2026, 1, 1),
+        early_finish=date(2026, 1, 5),
+        late_start=date(2026, 1, 9),
+        late_finish=date(2026, 1, 12),
+    )
+    old = {str(t.id): (date(2026, 1, 1), date(2026, 1, 5), date(2026, 1, 2), date(2026, 1, 6))}
+    assert _build_schedule_shift_events([t], old, {}) == []
+
+
+def test_cpm_recalculated_rows_capped_per_project_with_full_count(monkeypatch: Any) -> None:
+    """Rows stop at the cap; recalc_moved_count still reports every moved task (#4295)."""
+    monkeypatch.setattr("trueppm_api.apps.scheduling.tasks.CPM_ACTIVITY_EVENT_CAP", 2)
+    tasks = [_task(early_start=date(2026, 1, 3), early_finish=date(2026, 1, 8)) for _ in range(5)]
+    old = {str(t.id): (date(2026, 1, 1), date(2026, 1, 5), None, None) for t in tasks}
+    events = _build_schedule_shift_events(tasks, old, {})
+    assert len(events) == 2
+    assert all(e.detail["recalc_moved_count"] == 5 for e in events)

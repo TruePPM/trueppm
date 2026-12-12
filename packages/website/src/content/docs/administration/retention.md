@@ -144,7 +144,12 @@ Retention & purge settings page, because the buffer is internal WebSocket transp
 plumbing rather than an operator-facing data-retention decision. A client reconnecting
 with a `?since=` cursor older than the retained window receives a `resync_required` frame
 and refetches full state instead of replaying — the buffer being reaped is expected steady
-state, not a failure.
+state, not a failure. The reap deletes in batches of 5,000 rows so a large buffer
+never becomes one long transaction, and a `task_dates_updated` event is stored in the
+buffer as a compact `truncated` signal rather than its full date rows, so replay
+tells the client to refetch (the live broadcast is unchanged). Per-task schedule-shift
+history (`cpm_recalculated` rows) is purged on the `HISTORY_RETENTION_DAYS` window,
+also in batches.
 
 **Workspace export archives are purged separately.** A completed workspace export
 (Settings → Archive / Delete → *Export all data*, ADR-0174) writes a full `.tar.gz` to

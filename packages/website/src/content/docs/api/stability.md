@@ -853,6 +853,20 @@ role that was valid before is still valid.
 | Wire values | unchanged; the Community edition still sends and accepts only `1`, `100`, `200`, `300`, `400` |
 | Migration | type role fields as an integer, not as a five-member enum. Compare with `>=` against the built-in ordinals, and accept any integer from 1 to 400 |
 
+## Bare-array list ceiling
+
+:::note[Ships in 0.5]
+The 2,000-row ceiling and its `X-Truncated` / `X-Total-Count` headers ship in 0.5. In 0.4 and earlier these endpoints return every row.
+:::
+
+A few list endpoints return a bare JSON array instead of a paginated envelope:
+project and program memberships, project and program mention groups, and a user's
+own time entries on a task. Each returns at most **2,000** rows. When more exist the
+body is still a bare array, cut to 2,000 rows, and the response carries
+`X-Truncated: true` and `X-Total-Count: <n>` headers. The body shape does not change,
+so existing clients are unaffected. The time-entry `total_logged_minutes` always
+covers every entry, not only the returned rows.
+
 ## Async endpoints: the `202 Accepted` contract
 
 A new endpoint that queues work and returns `202` follows one shape, so an integrator can write a single submit-then-poll helper:

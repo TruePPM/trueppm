@@ -1632,6 +1632,27 @@ describe('useProjectWebSocket — task_dates_updated splice (ADR-0091)', () => {
     expect(s.entries).toEqual({});
   });
 
+  it('records a replayed truncated frame as a reloaded run, not a count', () => {
+    seedTasks();
+    useReconcileStore.setState({ projectId: 'proj-1', entries: {}, unitemizedRun: null });
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    act(() => {
+      MockWebSocket.instances[0].dispatch('message', {
+        data: JSON.stringify({
+          event_type: 'task_dates_updated',
+          payload: { count: 3, truncated: true },
+          replayed: true,
+        }),
+      });
+    });
+
+    expect(useReconcileStore.getState().unitemizedRun).toMatchObject({
+      count: null,
+      source: 'reloaded',
+    });
+  });
+
   it('records a truncated run with no count when the frame carries none', () => {
     seedTasks();
     useReconcileStore.setState({ projectId: 'proj-1', entries: {}, unitemizedRun: null });
@@ -4183,6 +4204,22 @@ describe('useProjectWebSocket — task_dates_updated no-op payloads', () => {
     dispatch({ truncated: false, tasks: null });
 
     expect(qc.getQueryData(['tasks', 'proj-1'])).toBe(SEEDED);
+  });
+
+  it('invalidates the tasks query for a truncated replay-shaped frame (#4097)', () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    // The shape a replayed frame takes once its delta list exceeded the bound: no
+    // per-task rows, just the count and the truncated flag.
+    dispatch({ truncated: true, count: 3 });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['tasks', 'proj-1'] }),
+    );
   });
 });
 

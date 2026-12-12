@@ -73,6 +73,7 @@ from trueppm_api.apps.access.services import MENTION_GROUP_CHANGES
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.models import Program, Project
 from trueppm_api.apps.workspace.permissions import IsWorkspaceMember
+from trueppm_api.core.bounded_list import bounded, mark_truncated
 from trueppm_api.core.openapi import (
     UNDECLARE_FILTER_PARAMS,
     ownership_refusal_403,
@@ -399,14 +400,16 @@ class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Project
             user_pk = request.user.pk
             assert user_pk is not None  # IsAuthenticated ensures a real user
             qs = qs.filter(user_id=user_pk)
-        memberships = list(qs)
+        # Deterministic order: the ceiling cuts the tail, and an unordered queryset
+        # would let two requests keep different rows.
+        memberships, total = bounded(qs.order_by("user__username", "pk"))
         names_map = self._build_other_project_names_map(request, memberships, project.pk)
         serializer = ProjectMembershipReadSerializer(
             memberships,
             many=True,
             context={"request": request, "other_project_names_map": names_map},
         )
-        return Response(serializer.data)
+        return mark_truncated(Response(serializer.data), total)
 
     def retrieve(self, request: Request, pk: object = None, **kwargs: object) -> Response:
         project = self._get_project_or_404()
@@ -998,10 +1001,11 @@ class UserDefinedMentionGroupViewSet(
     @extend_schema(parameters=UNDECLARE_FILTER_PARAMS)
     def list(self, request: Request, **kwargs: object) -> Response:
         self._get_project_or_404()
+        groups, total = bounded(self.get_queryset())
         serializer = UserDefinedMentionGroupReadSerializer(
-            self.get_queryset(), many=True, context=self.get_serializer_context()
+            groups, many=True, context=self.get_serializer_context()
         )
-        return Response(serializer.data)
+        return mark_truncated(Response(serializer.data), total)
 
     def retrieve(self, request: Request, pk: object = None, **kwargs: object) -> Response:
         self._get_project_or_404()
@@ -1302,10 +1306,11 @@ class ProgramUserDefinedMentionGroupViewSet(
     @extend_schema(parameters=UNDECLARE_FILTER_PARAMS)
     def list(self, request: Request, **kwargs: object) -> Response:
         self._get_program_or_404()
+        groups, total = bounded(self.get_queryset())
         serializer = ProgramUserDefinedMentionGroupReadSerializer(
-            self.get_queryset(), many=True, context=self.get_serializer_context()
+            groups, many=True, context=self.get_serializer_context()
         )
-        return Response(serializer.data)
+        return mark_truncated(Response(serializer.data), total)
 
     def retrieve(self, request: Request, pk: object = None, **kwargs: object) -> Response:
         self._get_program_or_404()
@@ -1775,8 +1780,13 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
             user_pk = request.user.pk
             assert user_pk is not None
             qs = qs.filter(user_id=user_pk)
-        serializer = ProgramMembershipReadSerializer(qs, many=True, context={"request": request})
-        return Response(serializer.data)
+        # Deterministic order: the ceiling cuts the tail, and an unordered queryset
+        # would let two requests keep different rows.
+        memberships, total = bounded(qs.order_by("user__username", "pk"))
+        serializer = ProgramMembershipReadSerializer(
+            memberships, many=True, context={"request": request}
+        )
+        return mark_truncated(Response(serializer.data), total)
 
     def retrieve(self, request: Request, pk: object = None, **kwargs: object) -> Response:
         self._get_program_or_404()

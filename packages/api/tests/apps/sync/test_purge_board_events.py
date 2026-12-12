@@ -65,3 +65,23 @@ def test_purge_override_window_shortens_retention(project: Project) -> None:
     # Default 24h keeps a 3h-old row; a 1h override reaps it.
     assert _do_purge_board_events(dry_run=True) == 0
     assert _do_purge_board_events(override_value=1) == 1
+
+
+@pytest.mark.django_db
+def test_purge_deletes_in_batches(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Expired rows go in bounded statements, not one DELETE (#4097)."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    for _ in range(5):
+        _event_aged(project, hours_old=48)
+    keep = _event_aged(project, hours_old=1)
+    monkeypatch.setattr("trueppm_api.core.batched_delete.PURGE_BATCH_SIZE", 2)
+
+    with CaptureQueriesContext(connection) as ctx:
+        deleted = _do_purge_board_events()
+
+    assert deleted == 5
+    assert list(BoardEvent.objects.all()) == [keep]
+    deletes = [q for q in ctx.captured_queries if q["sql"].lstrip().upper().startswith("DELETE")]
+    assert len(deletes) > 1

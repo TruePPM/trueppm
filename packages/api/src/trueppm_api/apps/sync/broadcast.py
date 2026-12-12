@@ -95,6 +95,31 @@ def _record_broadcast_metric() -> None:
         logger.debug("broadcast metric increment skipped", exc_info=True)
 
 
+def _replay_payload_for_dates_updated(payload: dict[str, Any]) -> dict[str, Any]:
+    """Collapse a ``task_dates_updated`` delta to the ``truncated`` signal for replay.
+
+    The live broadcast keeps the full per-task delta; only the replay buffer is
+    shrunk. A full delta is up to ``CPM_DELTA_BROADCAST_CAP`` rows (~160 KB) per
+    recalc, per project, held for the retention window. A client replaying after a
+    reconnect treats ``truncated`` as "invalidate and refetch" (the same shape the
+    live path already emits above the cap), which is also the correct recovery: a
+    replayed splice could apply on top of newer state it does not know about.
+    """
+    if payload.get("truncated") is True:
+        return {"truncated": True, "count": payload.get("count", 0)}
+    # A split delta carries date-movers in ``tasks`` (keyed objects) and float-only movers in
+    # ``float_tasks`` (positional arrays, id first); count distinct ids across both so a
+    # float-only delta is not recorded as ``count: 0``.
+    ids: set[Any] = set()
+    rows = payload.get("tasks")
+    if isinstance(rows, list):
+        ids.update(r.get("id") if isinstance(r, dict) else id(r) for r in rows)
+    float_rows = payload.get("float_tasks")
+    if isinstance(float_rows, list):
+        ids.update(r[0] if isinstance(r, (list, tuple)) and r else id(r) for r in float_rows)
+    return {"truncated": True, "count": len(ids)}
+
+
 def _persist_board_event(project_id: str, event_type: str, payload: dict[str, Any]) -> int | None:
     """Persist a replayable event to the BoardEvent buffer; return its sequence.
 
@@ -117,6 +142,9 @@ def _persist_board_event(project_id: str, event_type: str, payload: dict[str, An
     """
     if event_type in DONT_PERSIST_EVENT_TYPES:
         return None
+
+    if event_type == "task_dates_updated":
+        payload = _replay_payload_for_dates_updated(payload)
 
     from django.db import DatabaseError, transaction
 

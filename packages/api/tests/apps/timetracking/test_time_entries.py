@@ -297,3 +297,24 @@ def test_soft_deleted_entries_excluded_from_rollup(calendar: Calendar, alice: ob
     ids = {e["id"] for e in resp.data["results"]}
     assert str(keep.pk) in ids
     assert str(gone.pk) not in ids
+
+
+@pytest.mark.django_db
+def test_list_over_ceiling_truncates_but_total_covers_every_entry(
+    calendar: Calendar, alice: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rows are cut at the ceiling; total_logged_minutes still sums all entries (#4658)."""
+    monkeypatch.setattr("trueppm_api.core.bounded_list.BARE_LIST_ROW_CEILING", 2)
+    proj = _project(calendar)
+    _member(proj, alice)
+    task = _task(proj)
+    for day in range(4):
+        TimeEntry.objects.create(
+            task=task, user=alice, minutes=10, entry_date=date(2026, 4, 1) + timedelta(days=day)
+        )
+    resp = _client(alice).get(_url(task))
+    assert resp.status_code == 200
+    assert len(resp.data["results"]) == 2
+    assert resp.data["total_logged_minutes"] == 40
+    assert resp["X-Truncated"] == "true"
+    assert resp["X-Total-Count"] == "4"

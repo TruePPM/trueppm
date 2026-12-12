@@ -155,10 +155,19 @@ chosen for 1.0; until then, a client should not assume the dialect from the
 endpoint's neighbors.
 
 Not every list endpoint is paginated. Some return a **bare array** where the
-result set is inherently small and bounded — a task's
+result set is expected to be small — a task's
 [relations](/api/reference/tasks/#task-relations), for instance. The generated
 [OpenAPI schema](#interactive-schema) is authoritative per endpoint: check the
 declared `200` response shape rather than assuming an envelope.
+
+:::note[Ships in 0.5]
+The 2,000-row ceiling and its `X-Truncated` / `X-Total-Count` headers ship in 0.5. In 0.4 and earlier these endpoints return every row.
+:::
+
+A bare array is bounded, not unbounded: the few endpoints that return one cut the
+list at 2,000 rows and, when they do, send `X-Truncated: true` and
+`X-Total-Count: <n>` headers while leaving the body a plain array. See the
+[bare-array list ceiling](/api/stability/#bare-array-list-ceiling).
 
 ## Rate limiting
 

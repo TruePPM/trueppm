@@ -94,7 +94,10 @@ events are deliberately limited to the requesting user's own entries, matching t
 privacy boundary of the time-tracking endpoints.
 
 The `schedule` events are written by the CPM engine: a `cpm_recalculated` row is
-recorded whenever a recompute moves a task's early/late dates, and a
+recorded whenever a recompute moves a task's early start or finish (a change only to
+late dates or float is not recorded, and a single recompute records at most 500 tasks
+per project, and which 500 it keeps is unspecified rather than ordered by impact; each
+row carries the full moved-task count), and a
 `baseline_drift_detected` row the moment a task first crosses past its active
 baseline finish. Both are system-generated, so their `actor` is `null`. The `risks`
 events record when a risk is linked to or unlinked from the task, with the acting

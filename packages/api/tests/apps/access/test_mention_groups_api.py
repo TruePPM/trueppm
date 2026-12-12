@@ -523,3 +523,30 @@ def test_scheduler_refused_by_permission_class_on_lifecycle(
     resp = _client(scheduler_user).post(_url(project), {"name": "subs"}, format="json")
     assert resp.status_code == 403
     assert "Project Manager" in str(resp.data["detail"])
+
+
+# ---------------------------------------------------------------------------
+# #4658: bare-array ceiling — body stays a bare list, truncation rides headers
+# ---------------------------------------------------------------------------
+
+
+def test_list_over_ceiling_truncates_and_flags_headers(
+    project: Project, admin_user: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("trueppm_api.core.bounded_list.BARE_LIST_ROW_CEILING", 2)
+    for i in range(3):
+        UserDefinedMentionGroup.objects.create(project=project, name=f"g{i}")
+    resp = _client(admin_user).get(_url(project))
+    assert resp.status_code == 200
+    assert isinstance(resp.data, list)
+    assert len(resp.data) == 2
+    assert resp["X-Truncated"] == "true"
+    assert resp["X-Total-Count"] == "3"
+
+
+def test_list_under_ceiling_has_no_truncation_headers(project: Project, admin_user: object) -> None:
+    UserDefinedMentionGroup.objects.create(project=project, name="g0")
+    resp = _client(admin_user).get(_url(project))
+    assert resp.status_code == 200
+    assert "X-Truncated" not in resp
+    assert "X-Total-Count" not in resp

@@ -1052,15 +1052,25 @@ def _iso_or_none(value: Any) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def _cpm_dates_changed(old: tuple[Any, Any, Any, Any], t: Any) -> bool:
-    """True when any of a task's four CPM dates differ from its pre-writeback snapshot."""
-    old_es, old_ef, old_ls, old_lf = old
-    return bool(
-        old_es != t.early_start
-        or old_ef != t.early_finish
-        or old_ls != t.late_start
-        or old_lf != t.late_finish
-    )
+def _cpm_early_dates_changed(old: tuple[Any, Any, Any, Any], t: Any) -> bool:
+    """True when a task's early start or finish moved (#4295).
+
+    Late dates are deliberately excluded: the backward pass seeds every late date
+    from the project finish, so one critical-path duration edit re-anchors them
+    across the whole network (#2598) while no bar a user can see has moved. Counting
+    that churn wrote ~N activity rows per edit.
+    """
+    old_es, old_ef, _old_ls, _old_lf = old
+    return bool(old_es != t.early_start or old_ef != t.early_finish)
+
+
+CPM_ACTIVITY_EVENT_CAP = 500
+"""Most ``cpm_recalculated`` rows written per project per recalc (#4295).
+
+The per-project ``recalc_moved_count`` on each row carries the true number of moved
+tasks, so a capped recalc still reports its full scale; only the per-task rows past
+the cap are dropped.
+"""
 
 
 def _recalc_project_aggregates(
@@ -1106,7 +1116,7 @@ def _recalc_project_aggregates(
                 wbs_path,
             )
         )
-        if _cpm_dates_changed(old, t):
+        if _cpm_early_dates_changed(old, t):
             moved_by_project[pid] = moved_by_project.get(pid, 0) + 1
     new_finish_by_project = {
         pid: f for pid, rows in new_rows.items() if (f := latest_finish(rows)) is not None
@@ -1232,7 +1242,9 @@ def _build_schedule_shift_events(
     ``old_dates`` maps a task id to its ``(early_start, early_finish, late_start,
     late_finish)`` captured *before* the writeback loop overwrote the in-memory Task
     fields, so a move is detected by comparing against the now-mutated values. A
-    ``cpm_recalculated`` row is emitted for every task whose four CPM dates changed;
+    ``cpm_recalculated`` row is emitted for every task whose early start or finish
+    changed (late-date churn is not a visible shift, #4295), up to
+    :data:`CPM_ACTIVITY_EVENT_CAP` rows per project;
     a ``baseline_drift_detected`` row is emitted only on the transition *into* drift
     (was within baseline, now past it) so a persistently-drifted task does not
     re-fire every recalc. Actor is null — CPM runs in Celery with no request user.
@@ -1266,15 +1278,18 @@ def _build_schedule_shift_events(
     )
 
     events: list[Any] = []
+    cpm_rows_by_project: dict[Any, int] = {}
     for t in tasks_to_update:
         old = old_dates.get(str(t.id))
         if old is None:
             continue
         if (
-            _cpm_dates_changed(old, t)
+            _cpm_early_dates_changed(old, t)
             and not suppress_movement_events
             and t.project_id not in suppressed_projects
+            and cpm_rows_by_project.get(t.project_id, 0) < CPM_ACTIVITY_EVENT_CAP
         ):
+            cpm_rows_by_project[t.project_id] = cpm_rows_by_project.get(t.project_id, 0) + 1
             events.append(
                 _cpm_recalculated_event(
                     t,

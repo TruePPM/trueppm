@@ -330,7 +330,10 @@ def email_metrics(_request: Request) -> HttpResponse:
         "which address the per-IP throttles keyed THIS request on under "
         "`TRUEPPM_NUM_PROXIES`, with the raw peer and `X-Forwarded-For` chain it "
         "was resolved from and a `status` verdict, so an operator can check the "
-        "proxy-depth setting against the path their own request took. Composes "
+        "proxy-depth setting against the path their own request took, and "
+        "`board_events`: a cheap planner estimate of the WebSocket replay buffer's "
+        "row count (`estimated_rows`, null if never analyzed) and `total_bytes` so "
+        "an operator can see it grow. Composes "
         "existing committed state and settings — no payloads or task "
         "arguments are exposed here. Always responds 200 with statuses in the body "
         "(unlike `/health/beat/`, which is a 200/503 probe). Requires a workspace "
@@ -348,6 +351,7 @@ def email_metrics(_request: Request) -> HttpResponse:
                 "retention": serializers.ListField(child=serializers.DictField()),
                 "telemetry": serializers.DictField(),
                 "security": serializers.DictField(),
+                "board_events": serializers.DictField(),
             },
         ),
     },

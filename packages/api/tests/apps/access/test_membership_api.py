@@ -1838,3 +1838,59 @@ def test_destroy_authority_serializes_against_concurrent_actor_demotion() -> Non
     assert resp.status_code == 403, resp.data
     target_membership.refresh_from_db()
     assert target_membership.is_deleted is False
+
+
+@pytest.mark.django_db
+def test_list_over_ceiling_truncates_and_flags_headers(
+    project: Project,
+    owner_membership: ProjectMembership,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A roster past the bare-array ceiling is cut, body stays a bare array (#4658)."""
+    monkeypatch.setattr("trueppm_api.core.bounded_list.BARE_LIST_ROW_CEILING", 2)
+    for i in range(3):
+        u = User.objects.create_user(username=f"extra_{i}", password="pw")
+        ProjectMembership.objects.create(project=project, user=u, role=Role.VIEWER)
+    c = APIClient()
+    c.force_authenticate(user=owner_membership.user)
+    resp = c.get(_url(project))
+    assert resp.status_code == 200
+    assert isinstance(resp.data, list)
+    assert len(resp.data) == 2
+    assert resp["X-Truncated"] == "true"
+    assert resp["X-Total-Count"] == "4"
+
+
+@pytest.mark.django_db
+def test_list_over_ceiling_is_stably_ordered(
+    project: Project,
+    owner_membership: ProjectMembership,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The cut keeps the first rows by username, identically on every request (#4658)."""
+    monkeypatch.setattr("trueppm_api.core.bounded_list.BARE_LIST_ROW_CEILING", 2)
+    for name in ("zed", "amy", "bob"):
+        u = User.objects.create_user(username=name, password="pw")
+        ProjectMembership.objects.create(project=project, user=u, role=Role.VIEWER)
+    c = APIClient()
+    c.force_authenticate(user=owner_membership.user)
+    first = [r["id"] for r in c.get(_url(project)).data]
+    second = [r["id"] for r in c.get(_url(project)).data]
+    expected = [
+        str(pk)
+        for pk in ProjectMembership.objects.filter(project=project)
+        .order_by("user__username", "pk")
+        .values_list("pk", flat=True)[:2]
+    ]
+    assert first == second == expected
+
+
+@pytest.mark.django_db
+def test_list_under_ceiling_has_no_truncation_headers(
+    project: Project, owner_membership: ProjectMembership
+) -> None:
+    c = APIClient()
+    c.force_authenticate(user=owner_membership.user)
+    resp = c.get(_url(project))
+    assert resp.status_code == 200
+    assert "X-Truncated" not in resp
