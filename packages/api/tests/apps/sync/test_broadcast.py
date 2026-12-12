@@ -1240,3 +1240,26 @@ def test_already_truncated_task_dates_updated_keeps_its_count(replay_project: An
         )
     row = BoardEvent.objects.get(project_id=replay_project.pk, event_type="task_dates_updated")
     assert row.payload == {"truncated": True, "count": 900}
+
+
+@pytest.mark.django_db
+def test_float_only_split_delta_replay_count_is_not_zero(replay_project: Any) -> None:
+    """A split delta with only ``float_tasks`` must not be stored as ``count: 0``."""
+    from trueppm_api.apps.sync.models import BoardEvent
+
+    payload = {
+        "tasks": [{"id": "a", "early_start": "2026-01-01"}],
+        "float_tasks": [["a", None, None, 1, 0], ["b", None, None, 2, 0], ["c", None, None, 3, 0]],
+    }
+    only_float = {"float_tasks": payload["float_tasks"]}
+    with patch(_GET_LAYER, return_value=_FakeChannelLayer()):
+        broadcast_board_event(str(replay_project.pk), "task_dates_updated", only_float)
+        broadcast_board_event(str(replay_project.pk), "task_dates_updated", payload)
+    rows = list(
+        BoardEvent.objects.filter(
+            project_id=replay_project.pk, event_type="task_dates_updated"
+        ).order_by("seq")
+    )
+    assert rows[0].payload == {"truncated": True, "count": 3}
+    # Task "a" appears in both arrays: distinct ids, not a sum.
+    assert rows[1].payload == {"truncated": True, "count": 3}

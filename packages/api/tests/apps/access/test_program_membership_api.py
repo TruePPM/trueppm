@@ -1468,3 +1468,30 @@ def test_destroy_authority_serializes_against_concurrent_actor_demotion() -> Non
     assert resp.status_code == 403, resp.data
     target_membership.refresh_from_db()
     assert target_membership.is_deleted is False
+
+
+@pytest.mark.django_db
+def test_members_list_over_ceiling_truncates_and_flags_headers(
+    program: Program, owner: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A program roster past the bare-array ceiling is cut; the body stays a bare array (#4658)."""
+    monkeypatch.setattr("trueppm_api.core.bounded_list.BARE_LIST_ROW_CEILING", 2)
+    for i in range(3):
+        u = User.objects.create_user(username=f"ceil_{i}", password="pw")
+        ProgramMembership.objects.create(program=program, user=u, role=Role.VIEWER)
+    resp = _client(owner).get(_members_url(program))
+    assert resp.status_code == 200
+    assert isinstance(resp.data, list)
+    assert len(resp.data) == 2
+    assert resp["X-Truncated"] == "true"
+    assert int(resp["X-Total-Count"]) >= 4
+
+
+@pytest.mark.django_db
+def test_members_list_under_ceiling_has_no_truncation_headers(
+    program: Program, owner: object
+) -> None:
+    resp = _client(owner).get(_members_url(program))
+    assert resp.status_code == 200
+    assert "X-Truncated" not in resp
+    assert "X-Total-Count" not in resp

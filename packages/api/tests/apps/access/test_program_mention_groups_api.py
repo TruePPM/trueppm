@@ -587,3 +587,30 @@ def test_program_roster_actions_declare_program_admin(action_name: str) -> None:
     view = ProgramUserDefinedMentionGroupViewSet()
     view.action = action_name
     assert "IsProgramAdmin" in [type(p).__name__ for p in view.get_permissions()]
+
+
+# ---------------------------------------------------------------------------
+# #4658: bare-array ceiling — body stays a bare list, truncation rides headers
+# ---------------------------------------------------------------------------
+
+
+def test_list_over_ceiling_truncates_and_flags_headers(
+    program: object, owner_user: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("trueppm_api.core.bounded_list.BARE_LIST_ROW_CEILING", 2)
+    for i in range(3):
+        ProgramUserDefinedMentionGroup.objects.create(program=program, name=f"g{i}")
+    resp = _client(owner_user).get(_url(program))
+    assert resp.status_code == 200
+    assert isinstance(resp.data, list)
+    assert len(resp.data) == 2
+    assert resp["X-Truncated"] == "true"
+    assert resp["X-Total-Count"] == "3"
+
+
+def test_list_under_ceiling_has_no_truncation_headers(program: object, owner_user: object) -> None:
+    ProgramUserDefinedMentionGroup.objects.create(program=program, name="g0")
+    resp = _client(owner_user).get(_url(program))
+    assert resp.status_code == 200
+    assert "X-Truncated" not in resp
+    assert "X-Total-Count" not in resp

@@ -278,3 +278,31 @@ class TestSecurityStatus:
         assert client_address["remote_addr"] == "10.42.0.17"
         assert client_address["forwarded_for"] == ["93.184.216.34"]
         assert client_address["status"] == "ok"
+
+
+@pytest.mark.django_db
+class TestBoardEventStorage:
+    """#4097: the replay buffer's size is visible to the operator, estimated not counted."""
+
+    def test_board_events_block_reports_estimate_and_size(self) -> None:
+        block = _admin_client().get(URL).data["board_events"]
+        assert block["table"] == "sync_boardevent"
+        assert block["total_bytes"] > 0
+        assert block["estimated_rows"] is None or block["estimated_rows"] >= 0
+
+    def test_board_events_does_not_count_rows(self) -> None:
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as ctx:
+            _admin_client().get(URL)
+        assert not any(
+            "COUNT(" in q["sql"].upper() and "SYNC_BOARDEVENT" in q["sql"].upper()
+            for q in ctx.captured_queries
+        )
+
+    def test_board_events_requires_operator(self) -> None:
+        user = User.objects.create_user(username="sh_plain", password="pw")
+        client = APIClient()
+        client.force_authenticate(user=user)
+        assert client.get(URL).status_code == 403

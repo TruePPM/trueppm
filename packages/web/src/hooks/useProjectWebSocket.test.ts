@@ -4184,6 +4184,22 @@ describe('useProjectWebSocket — task_dates_updated no-op payloads', () => {
 
     expect(qc.getQueryData(['tasks', 'proj-1'])).toBe(SEEDED);
   });
+
+  it('invalidates the tasks query for a truncated replay-shaped frame (#4097)', () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    // The shape a replayed frame takes once its delta list exceeded the bound: no
+    // per-task rows, just the count and the truncated flag.
+    dispatch({ truncated: true, count: 3 });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['tasks', 'proj-1'] }),
+    );
+  });
 });
 
 // --- Reconnect guards that fire after teardown ----------------------------

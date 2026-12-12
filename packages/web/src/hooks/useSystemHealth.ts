@@ -152,6 +152,14 @@ export interface SystemHealthResponse {
   retention: RetentionEntry[];
   telemetry: SystemHealthTelemetry;
   security: SystemHealthSecurity;
+  /** Planner-estimate size of the WebSocket replay buffer (#4097); never a COUNT(*). */
+  board_events?: SystemHealthBoardEvents;
+}
+
+export interface SystemHealthBoardEvents {
+  table: string;
+  estimated_rows: number | null;
+  total_bytes: number | null;
 }
 
 // ---------------------------------------------------------------------------

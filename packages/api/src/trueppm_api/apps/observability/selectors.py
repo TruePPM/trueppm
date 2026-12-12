@@ -941,6 +941,36 @@ def _export_health_live(enabled: bool) -> dict[str, Any]:
     )
 
 
+def _board_event_storage() -> dict[str, Any]:
+    """Estimate the BoardEvent replay buffer's size without scanning it.
+
+    ``COUNT(*)`` on the buffer is a sequential scan of a hot, wide-payload table, and this
+    endpoint polls every 10 s, so the row count comes from the planner's ``reltuples``
+    estimate and the size from ``pg_total_relation_size``. ``reltuples`` is -1 on a table
+    never vacuumed/analyzed (PG14+), reported as ``None`` rather than a fake zero. Non-Postgres
+    backends report ``None`` for both.
+    """
+    from django.db import connection
+
+    from trueppm_api.apps.sync.models import BoardEvent
+
+    table = BoardEvent._meta.db_table
+    estimated_rows: int | None = None
+    total_bytes: int | None = None
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT c.reltuples::bigint, pg_total_relation_size(c.oid) "
+                "FROM pg_class c WHERE c.oid = to_regclass(%s)",
+                [table],
+            )
+            row = cursor.fetchone()
+        if row is not None:
+            estimated_rows = int(row[0]) if row[0] is not None and row[0] >= 0 else None
+            total_bytes = int(row[1])
+    return {"table": table, "estimated_rows": estimated_rows, "total_bytes": total_bytes}
+
+
 def _security(request: HttpRequest | Request | None = None) -> dict[str, Any]:
     """Read-only security posture for the System Health page (ADR-0604).
 
@@ -996,4 +1026,5 @@ def get_system_health(request: HttpRequest | Request | None = None) -> dict[str,
         "retention": retention_rows,
         "telemetry": _telemetry(),
         "security": _security(request),
+        "board_events": _board_event_storage(),
     }

@@ -107,9 +107,17 @@ def _replay_payload_for_dates_updated(payload: dict[str, Any]) -> dict[str, Any]
     """
     if payload.get("truncated") is True:
         return {"truncated": True, "count": payload.get("count", 0)}
+    # A split delta carries date-movers in ``tasks`` (keyed objects) and float-only movers in
+    # ``float_tasks`` (positional arrays, id first); count distinct ids across both so a
+    # float-only delta is not recorded as ``count: 0``.
+    ids: set[Any] = set()
     rows = payload.get("tasks")
-    count = len(rows) if isinstance(rows, list) else 0
-    return {"truncated": True, "count": count}
+    if isinstance(rows, list):
+        ids.update(r.get("id") if isinstance(r, dict) else id(r) for r in rows)
+    float_rows = payload.get("float_tasks")
+    if isinstance(float_rows, list):
+        ids.update(r[0] if isinstance(r, (list, tuple)) and r else id(r) for r in float_rows)
+    return {"truncated": True, "count": len(ids)}
 
 
 def _persist_board_event(project_id: str, event_type: str, payload: dict[str, Any]) -> int | None:
