@@ -68,20 +68,21 @@ export default defineConfig({
     coverage: {
       provider: 'istanbul',
       // `include` is deliberately left unset: vitest 4 would instrument every
-      // matching file outside the module graph (the old `all: true` behavior), and
-      // measurement (issue 1510) showed `include: ['src/**']` drops the merged
-      // package total to ~68.8% — below the 75% floor merge-coverage.mjs enforces —
-      // because the whole untested-but-shipped surface (pages, providers, one-off
-      // components) lands in the denominator at 0%. We do NOT lower the floor to
-      // accommodate that. The new-untested-file hole it was meant to close — a
-      // brand-new `src/**` file with no test never entering lcov.info, so
-      // web:diff-coverage has nothing to measure and passes at 100% — is instead
-      // closed by scripts/check-added-files-covered.mjs, wired into web:coverage
+      // matching file outside the module graph (the old `all: true` behavior), so
+      // the denominator is the imported subset, not the whole shipped surface.
+      // Measured 2026-09-05 (#3442): 90.64% statements / 92.02% lines over the
+      // imported subset; 50 of 1,229 shipped `src/**` modules (4,860 of ~262k LOC)
+      // were never executed, so adding them at 0% would put the total near 89%.
+      // The package floor (`WEB_COVERAGE_MIN`, .gitlab-ci.yml) sits under that with
+      // headroom and is a ratchet: it moves up only when a fresh full measurement
+      // supports it. A brand-new `src/**` file with no test never entering
+      // lcov.info (so web:diff-coverage has nothing to measure and passes at 100%)
+      // is closed by scripts/check-added-files-covered.mjs, wired into web:coverage
       // (whose node image can run it; web:diff-coverage's python image cannot):
       // it fails the gate if any file added in the MR is absent from the merged
-      // coverage map. That targets exactly the dodge (a *new* untested file) without
-      // dragging the historical untested surface into the floor. `exclude` below
-      // still filters the loaded set (generated code, the test double).
+      // coverage map. Setting `include: ['src/**']` is not done yet: it needs a
+      // fresh full run and an explicit `exclude` for the type-only modules.
+      // `exclude` below still filters the loaded set (generated code, the test double).
       // 'text' prints to stdout for the package-total CI gate; 'lcov' writes
       // coverage/lcov.info which `diff-cover` consumes for the diff-coverage
       // gate (see Makefile coverage-diff-web). 'json' writes coverage-final.json,
