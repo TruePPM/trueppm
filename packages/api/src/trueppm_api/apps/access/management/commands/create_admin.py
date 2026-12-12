@@ -269,10 +269,13 @@ class Command(BaseCommand):
         # sweep, as a password reset does (#4839): a mint in flight then either committed
         # before the sweep or is refused after it.
         revoke_all_refresh_tokens(user)
-        revoke_all_personal_access_tokens(user, reason="bootstrap_promotion")
         revoke_personal_durable_grants(user)
         SocialAccount.objects.filter(user=user).delete()
         evict_all_live_project_sockets(user.pk)
+        # Last, and the tail of the caller's transaction: an agent token among the PATs
+        # appends its chain row, which holds the agent-action chain head until COMMIT,
+        # so every row lock above is taken before it (ADR-0902, #4193 addendum).
+        revoke_all_personal_access_tokens(user, reason="bootstrap_promotion")
 
     def _deliver(
         self, email: str, username: str, password: str, created: bool, *, supplied: bool = False

@@ -796,8 +796,12 @@ def _revoke_offboarded_credentials(target: Any, *, actor: Any = None) -> None:
     )
 
     revoke_all_refresh_tokens(target)
-    revoke_all_personal_access_tokens(target, actor=actor, reason="offboarding")
     revoke_personal_durable_grants(target, actor=actor)
+    # Last: an agent token among the PATs appends its ``agent.revoke`` chain row, which
+    # holds the chain head until COMMIT, so every row lock this transaction takes comes
+    # before it (ADR-0902, #4193 addendum). The callers run this as the tail of their
+    # transaction for the same reason.
+    revoke_all_personal_access_tokens(target, actor=actor, reason="offboarding")
 
 
 def _revoke_rate_editor(target: Any, *, actor: Any) -> None:
@@ -833,11 +837,9 @@ def _apply_member_status_change(
         # deactivation's grant with no actor.
         _revoke_rate_editor(target, actor=actor)
     target.save(update_fields=["is_active"])
-    if new_status == MemberStatus.DEACTIVATED:
-        # Deactivation only — the reactivation branch deliberately has no inverse
-        # (see _revoke_offboarded_credentials): revocation is durable, and a
-        # returning member mints new tokens.
-        _revoke_offboarded_credentials(target, actor=actor)
+    # A deactivation's credential revoke is not run here: the caller runs
+    # _revoke_offboarded_credentials as the tail of its transaction, after the
+    # membership save and the audit rows (ADR-0902, #4193 addendum).
     return status_changed_from
 
 
@@ -969,6 +971,14 @@ class WorkspaceMemberDetailView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
                     },
                 )
 
+            if new_status == MemberStatus.DEACTIVATED:
+                # Deactivation only — the reactivation branch deliberately has no
+                # inverse (see _revoke_offboarded_credentials): revocation is durable,
+                # and a returning member mints new tokens. The tail of the transaction,
+                # because the PAT revoke can append to the agent-action chain and hold
+                # its head until COMMIT (ADR-0902, #4193 addendum).
+                _revoke_offboarded_credentials(target, actor=request.user)
+
         users = list(WorkspaceMemberListView()._annotated_users(User.objects.filter(pk=target.pk)))
         return Response(_build_member_rows(users)[0] if users else {})
 
@@ -1022,11 +1032,6 @@ class WorkspaceMemberDetailView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
             target.is_active = False
             _revoke_rate_editor(target, actor=request.user)
             target.save(update_fields=["is_active"])
-            # Removal is a deactivation here, so it must cut off the same long-lived
-            # credentials the PATCH deactivate path does (#2832) — otherwise "remove
-            # from workspace," the strongest off-boarding action the UI offers, would
-            # be the weaker of the two.
-            _revoke_offboarded_credentials(target, actor=request.user)
 
             # Audit inside the same transaction so the row rolls back with a
             # failed deactivation (ADR-0157). "Removed" here is a deactivation —
@@ -1038,6 +1043,12 @@ class WorkspaceMemberDetailView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
                 target_label=services._actor_label(target),
                 metadata={"role": WorkspaceRole(membership.role).label},
             )
+            # Removal is a deactivation here, so it must cut off the same long-lived
+            # credentials the PATCH deactivate path does (#2832) — otherwise "remove
+            # from workspace," the strongest off-boarding action the UI offers, would
+            # be the weaker of the two. Last in the transaction, as on PATCH (ADR-0902,
+            # #4193 addendum).
+            _revoke_offboarded_credentials(target, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -52,6 +52,17 @@ because it is only correct where nothing but the append follows; see
 ``settle_deferred_constraints``. A caller that appends more than one row per
 transaction locks every row's references before its first append (step 2's function,
 called once with all the ids).
+
+This module is one of several head-takers, and each appends as the tail of its
+transaction (the full list is in the ADR-0902 addendum). The one that shares this
+module's job is the MCP mixin's write path (``McpReadableViewMixin``): a token write
+that left a pending commitment slip, a placement batch, or an agent token's allowed
+write is appended there, inline, and the request is marked audited, so
+:func:`record_token_write` returns before its own step 1. That path therefore runs
+step 1 itself on an unsafe request. The account-wide token sweep
+(``revoke_all_personal_access_tokens``) is run last by each of its callers (password
+reset, off-boarding, the bootstrap admin's promotion, ``revoke_api_tokens --user``),
+after their other row writes.
 """
 
 from __future__ import annotations

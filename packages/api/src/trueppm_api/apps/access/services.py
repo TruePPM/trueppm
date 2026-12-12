@@ -716,7 +716,9 @@ def revoke_all_personal_access_tokens(
     they minted. Leaving PATs live after a reset would defeat the whole point of
     the reset — an attacker who phished the old password could keep the account via
     a PAT they created. This is the PAT analogue of the refresh-token revocation and
-    is called immediately after it in the same atomic block.
+    is called in the same atomic block, **last**: an agent token among the PATs
+    appends its ``agent.revoke`` chain row, which holds the chain head until COMMIT,
+    so every caller runs this after its other row writes (ADR-0902, #4193 addendum).
 
     Scope discipline: only ``owner=user`` (personal) tokens are revoked. Project-
     and program-scoped tokens are *org assets* minted by an Admin/PM — they are not

@@ -170,7 +170,8 @@ def settle_deferred_constraints() -> None:
     rolls back, PostgreSQL re-queues the checks it ran.
 
     **Call it only where nothing but the append follows in the transaction** (the
-    token-write choke point, the tail of ``revoke_api_tokens``). It is deliberately not
+    token-write choke point, the MCP mixin's inline append on an unsafe request, the tail
+    of ``revoke_api_tokens``). It is deliberately not
     part of :func:`record_agent_action`: a caller that appends in the middle of its
     transaction may still be passing through a state its deferred constraints exist to
     allow (the WBS renumbering in ``task_bulk``), and settling there would fail a write

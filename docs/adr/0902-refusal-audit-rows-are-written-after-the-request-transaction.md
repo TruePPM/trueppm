@@ -185,14 +185,48 @@ transaction, settles its deferred checks there as well. The seed importer also a
 several rows, and needs no such call: the projects its rows name are created in the same
 transaction, so no other transaction can hold one.
 
-The token-write choke point is not the only code that takes the chain head. The MCP
-read path, the refusal drain, the agent control plane (pause, resume, revoke), the two
-token sweeps, the seed importer and the chain-aware prune (ADR-0361) all do. The prune
-locks the acting user before the head, for the checkpoint row it writes. The rule for
-each of them, and for any new appender: take every row lock the transaction needs, then
-the head. `test_token_write_audit.py` pins four races with two real connections: a
+The token-write choke point is not the only code that takes the chain head. The full
+list, and where each one's head acquisition sits in its transaction:
+
+- **The token-write choke point** (`record_token_write`): settles, then appends, as the
+  last thing the request's transaction does.
+- **The MCP mixin's write path** (`McpReadableViewMixin._record_mcp_agent_action`). It
+  appends inline from `finalize_response`, not only for MCP reads but for the token
+  writes it records itself: one that left a pending commitment slip (a 409 or 207), a
+  placement batch, and an agent token's allowed write. It then marks the request
+  audited, so the choke point appends nothing and does not settle. On an unsafe request
+  this path therefore settles the deferred checks itself before its append, which is
+  the last write of the view.
+- **The refusal drain** (`AgentActionAuditMiddleware`): each queued row is appended in
+  its own transaction, after the request transaction has closed, so nothing follows it.
+- **The agent control plane** (pause, resume, scope edit, revoke) and the
+  token-settings revokes (`ProjectApiTokenViewSet`, its program subclass and
+  `MyApiTokenViewSet` destroy): the
+  token lock, the token update and its `ApiTokenAuditEntry` come first, and the chain
+  row is appended last.
+- **The account-wide token sweep** (`revoke_all_personal_access_tokens`) behind password
+  reset, off-boarding (workspace member deactivate and remove) and the bootstrap
+  admin's promotion. Each caller runs it as the tail of its transaction: after the
+  refresh-token revoke, the durable-grant sweep and, for off-boarding, the membership
+  save and the workspace audit row.
+- **The `revoke_api_tokens` command**: its chain rows, and for `--user` the sweep above,
+  are the tail of its transaction, after the refresh-token and durable-grant sweeps.
+- **The seed importer**: its sample rows are the import's last chain-relevant write.
+  The recompute requests written after them name only projects created in the same
+  transaction, which no other transaction can hold.
+- **The chain-aware prune** (ADR-0361): it locks the acting user, then the head, then
+  deletes chain rows and writes its checkpoint. Those touch only chain tables, whose
+  writers all take the head first.
+
+So each head-taker appends as the tail of its transaction, and the two that write after
+the head (the seed importer and the prune) write only rows no other transaction can be
+holding. The rule for any new appender: take every row lock the transaction needs, then
+the head, and append last. `test_token_write_audit.py` pins five races with two real
+connections, each with a control that takes the fix out and reproduces the deadlock: a
 project lock and a same-token revoke against a token write, a task lock against a token
-write that inserted a child of that task, and a project lock against a multi-row sweep.
+write that inserted a child of that task, the same against a token write that left a
+pending commitment slip (the MCP mixin's path), and a project lock against a multi-row
+sweep.
 
 ## Related
 

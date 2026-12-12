@@ -527,22 +527,6 @@ class PasswordResetConfirmView(APIView):
             # rest of its 15-minute lifetime minting a WS ticket, PAT, project token
             # or share link that would outlive the reset.
             revoke_all_refresh_tokens(user)
-            # A password change also invalidates the user's Personal Access Tokens
-            # (ADR-0214): a PAT bears the user's full authority, so a "my credentials
-            # may be compromised" reset must cut off long-lived personal credentials,
-            # not just live sessions. Project/program tokens are org assets and are
-            # deliberately left untouched. Same atomic block so password-changed and
-            # PAT-revoked commit together or not at all. Each revoked token now writes
-            # an ApiTokenAuditEntry (#2878) — `actor=user` because a reset is the
-            # account owner asserting compromise, even though the request itself is
-            # unauthenticated, and the source IP so an incident review can tell a
-            # self-service rotation from a takeover.
-            revoke_all_personal_access_tokens(
-                user,
-                actor=user,
-                reason="password_reset",
-                source_ip=_client_ip(request),
-            )
             # A password reset is the same "my credentials are compromised" signal
             # the off-boarding path acts on, but before #4006 it only revoked
             # sessions and PATs — not the non-token durable grants that are
@@ -557,12 +541,31 @@ class PasswordResetConfirmView(APIView):
             # revocations — `actor=user` for the same reason: the reset itself is
             # unauthenticated, but it is the account owner asserting compromise.
             revoke_personal_durable_grants(user, actor=user)
-            # A reset revokes every credential above, but a socket opened before the
+            # A reset revokes every credential in this block, but a socket opened before the
             # reset stays open until it disconnects on its own — the WS consumer
             # resolves identity once, at connect, and never re-checks it (#4462,
             # the #2850 class). Same eviction loop _evict_on_account_deactivation
             # uses, deferred to commit the same way.
             evict_all_live_project_sockets(user.pk)
+            # A password change also invalidates the user's Personal Access Tokens
+            # (ADR-0214): a PAT bears the user's full authority, so a "my credentials
+            # may be compromised" reset must cut off long-lived personal credentials,
+            # not just live sessions. Project/program tokens are org assets and are
+            # deliberately left untouched. Same atomic block so password-changed and
+            # PAT-revoked commit together or not at all. Each revoked token now writes
+            # an ApiTokenAuditEntry (#2878) — `actor=user` because a reset is the
+            # account owner asserting compromise, even though the request itself is
+            # unauthenticated, and the source IP so an incident review can tell a
+            # self-service rotation from a takeover. Last in the block: an agent token
+            # among the PATs appends its chain row, which holds the agent-action chain
+            # head until COMMIT, so every row lock above is taken before it (ADR-0902,
+            # #4193 addendum).
+            revoke_all_personal_access_tokens(
+                user,
+                actor=user,
+                reason="password_reset",
+                source_ip=_client_ip(request),
+            )
 
         return Response(
             {"detail": "Your password has been reset. Please sign in with your new password."},

@@ -3474,6 +3474,7 @@ class McpReadableViewMixin(_McpViewBase):
         from trueppm_api.apps.agents.services import (
             hash_request_payload,
             record_agent_action,
+            settle_deferred_constraints,
         )
         from trueppm_api.apps.projects.models import SCOPE_MCP_READ
 
@@ -3552,6 +3553,14 @@ class McpReadableViewMixin(_McpViewBase):
             # not audit must not be served, so the write shares the read's transaction —
             # it raises, ATOMIC_REQUESTS rolls back, and the request 500s. This is the
             # one case where being inside the request transaction is the point.
+            if (request.method or "").upper() not in SAFE_METHODS:
+                # A token write (a pending commitment slip, a placement batch, an
+                # agent-token write) appends its chain row here, and the mark below
+                # makes the choke point's ``record_token_write`` skip its own settle.
+                # So the view's deferred foreign-key checks (the slip or placement
+                # row's parents) run now, before the chain head is taken, not at
+                # COMMIT while holding it (ADR-0902, #4193 addendum).
+                settle_deferred_constraints()
             record_agent_action(**audit_kwargs)
             # This request's write (if it was one) now has its row, so the token-write
             # choke point in AgentActionAuditMiddleware must not append a second (#4193).

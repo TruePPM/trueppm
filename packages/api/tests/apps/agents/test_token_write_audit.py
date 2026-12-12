@@ -575,6 +575,81 @@ def test_the_child_insert_race_deadlocks_without_the_settle(
     assert any("deadlock" in error for error in errors.values()), errors
 
 
+def _slip_pending_insert_race(hold_seconds: float = 1.5) -> dict[str, str]:
+    """A token write that left a pending commitment slip, against a lock on its task.
+
+    The slip path appends inline from the MCP mixin's ``finalize_response`` and marks
+    the request audited, so the choke point's own settle never runs for it. The
+    appender inserts a row with a deferred foreign key to task T (the dependency stands
+    in for the slip's own rows), then runs that recorder on a 409 with the slip flag
+    set, exactly as the view leaves the request.
+    """
+
+    from rest_framework.response import Response
+
+    from trueppm_api.apps.access.permissions import McpReadableViewMixin
+    from trueppm_api.apps.projects.services import SLIP_PENDING_ATTR
+
+    owner, project = _seed()
+    token, _ = _mint(owner)
+    task = Task.objects.create(project=project, name="T", duration=1)
+    successor = Task.objects.create(project=project, name="S", duration=1)
+    django_request = APIRequestFactory().post(
+        f"/api/v1/projects/{project.pk}/tasks/bulk/", {}, format="json"
+    )
+    setattr(django_request, SLIP_PENDING_ATTR, True)
+    request = Request(django_request)
+    request._authenticator = object()  # type: ignore[attr-defined]
+    request.auth = token
+    request.user = owner
+
+    def insert_child_then_append_slip_row() -> None:
+        Dependency.objects.create(predecessor=task, successor=successor)
+        McpReadableViewMixin()._record_mcp_agent_action(request, Response(status=409))
+
+    def lock_task_then_append(locked: threading.Event) -> None:
+        with transaction.atomic():
+            Task.objects.select_for_update().get(pk=task.pk)
+            locked.set()
+            _write_row(token, project.pk)
+
+    return _race(
+        insert_child_then_append_slip_row, lock_task_then_append, hold_seconds=hold_seconds
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_task_lock_racing_a_slip_pending_token_write_does_not_deadlock() -> None:
+    """The MCP mixin's inline append settles deferred checks before the chain head.
+
+    Its row marks the request audited, which skips the choke point's settle, so without
+    a settle of its own the slip's deferred key-share on T would be taken at COMMIT
+    while holding the head, against a transaction holding T and waiting to append.
+    """
+
+    errors = _slip_pending_insert_race()
+
+    assert not errors, errors
+    assert Dependency.objects.count() == 1
+    slip_rows = AgentAction.objects.filter(summary__contains="commitment slip awaiting")
+    assert slip_rows.count() == 1
+    assert AgentAction.objects.count() == 2
+    assert verify_chain().ok
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_slip_pending_race_deadlocks_without_the_settle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The control for the test above: with the settle taken out, it deadlocks."""
+
+    monkeypatch.setattr(services, "settle_deferred_constraints", lambda: None)
+
+    errors = _slip_pending_insert_race(hold_seconds=20)
+
+    assert any("deadlock" in error for error in errors.values()), errors
+
+
 def _multi_row_sweep_race(
     monkeypatch: pytest.MonkeyPatch, hold_seconds: float = 1.5
 ) -> dict[str, str]:
