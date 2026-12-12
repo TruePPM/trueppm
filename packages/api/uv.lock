@@ -1575,15 +1575,6 @@ wheels = [
 ]
 
 [[package]]
-name = "networkx"
-version = "3.6.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/6a/51/63fe664f3908c97be9d2e4f1158eb633317598cfa6e1fc14af5383f17512/networkx-3.6.1.tar.gz", hash = "sha256:26b7c357accc0c8cde558ad486283728b65b6a95d85ee1cd66bafab4c8168509", size = 2517025, upload-time = "2025-12-08T17:02:39.908Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/9e/c9/b2622292ea83fbb4ec318f5b9ab867d0a28ab43c5717bb85b0a5f6b3b0a4/networkx-3.6.1-py3-none-any.whl", hash = "sha256:d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762", size = 2068504, upload-time = "2025-12-08T17:02:38.159Z" },
-]
-
-[[package]]
 name = "numpy"
 version = "2.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -2970,7 +2961,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8,<1.0" },
     { name = "schemathesis", marker = "extra == 'fuzz'", specifier = ">=4.0,<5.0" },
     { name = "testcontainers", extras = ["postgres"], marker = "extra == 'dev'", specifier = ">=4.7,<5.0" },
-    { name = "trueppm-scheduler", specifier = ">=0.4.0,<0.6" },
+    { name = "trueppm-scheduler", specifier = ">=0.5.0a1,<0.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29,<1.0" },
     { name = "whitenoise", specifier = ">=6.0,<7.0" },
 ]
@@ -2978,15 +2969,14 @@ provides-extras = ["c", "binary", "dev", "fuzz"]
 
 [[package]]
 name = "trueppm-scheduler"
-version = "0.4.0"
+version = "0.5.0a1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "networkx" },
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/af/9b/0e6ada4746b8880b3d7393652b2c4a96a44becffb6d377de7c660d501ed6/trueppm_scheduler-0.4.0.tar.gz", hash = "sha256:f252703599d4b2234f7749d2f7061f1f4b8753c48d2c054726d97ac3a470f056", size = 510359, upload-time = "2026-10-31T14:37:37.458Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e3/ef/b980cbaa4d4746b4fd878e5ce696bcde58f7c492e9b705d70405df92de48/trueppm_scheduler-0.5.0a1.tar.gz", hash = "sha256:40929aea8be1d22bd64860984e4a6fed8d99f75536d6ad9463d74257f218b3f8", size = 1016355, upload-time = "2026-12-12T00:57:01.28Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/67/ad/9b8ebda62fd8ba033d669ca5ac52d391d3f6deb0479e1233df6f68c08f25/trueppm_scheduler-0.4.0-py3-none-any.whl", hash = "sha256:8be45bce622b2e8fdff3ef391475025ebe5657bebef982b9645ae2774f57ca6e", size = 198877, upload-time = "2026-10-31T14:37:35.932Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/74/d320733a37756936056838b85b3881497fa2ab6ad63addb59d98d253c790/trueppm_scheduler-0.5.0a1-py3-none-any.whl", hash = "sha256:04b0de6c29f9dda5c43ab19223560febb6bc81c40b4094f1c406ed0b8f0cf189", size = 359980, upload-time = "2026-12-12T00:56:59.538Z" },
 ]
 
 [[package]]
