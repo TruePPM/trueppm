@@ -4550,6 +4550,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only rows for this project."
                     }
                 ],
                 "tags": [
@@ -11470,6 +11479,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only rows for this project."
                     }
                 ],
                 "tags": [
@@ -55213,6 +55231,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only rows for this project."
                     }
                 ],
                 "tags": [
@@ -59943,6 +59970,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only rows for this project."
                     }
                 ],
                 "tags": [
@@ -68493,6 +68529,17 @@
                     "top_slip"
                 ]
             },
+            "BatchUndoBlockedReasonEnum": {
+                "enum": [
+                    "already_undone",
+                    "not_completed",
+                    "project_archived",
+                    "forbidden"
+                ],
+                "type": "string",
+                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                "x-trueppm-enum": "open"
+            },
             "BeatHealthResponse": {
                 "type": "object",
                 "properties": {
@@ -69109,6 +69156,7 @@
             },
             "CascadeClassificationOperation": {
                 "type": "object",
+                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -69138,6 +69186,23 @@
                         ],
                         "readOnly": true
                     },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
                     "task_snapshots": {
                         "readOnly": true
                     },
@@ -69160,11 +69225,13 @@
                     "applied_by",
                     "created_at",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
                     "subtree_id",
                     "task_snapshots",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -69199,6 +69266,23 @@
                             }
                         ],
                         "readOnly": true
+                    },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
                     },
                     "task_snapshots": {
                         "readOnly": true
@@ -69244,12 +69328,14 @@
                     "applied_by",
                     "created_at",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
                     "subtree_id",
                     "task_snapshots",
                     "undo",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -70873,7 +70959,22 @@
                     },
                     "can_undo": {
                         "type": "boolean",
-                        "description": "May THIS caller undo the import? (#3353) Committing is the Scheduler band and `POST …/import/csv/{id}/undo/` is Admin+, so reaching this endpoint at all says nothing about the undo's gate. **Authority only** — a `true` is not a promise the undo will succeed: it additionally requires the project to be unarchived, and the import to still be in `done` state. Orthogonal to `status`, which answers whether there is anything to undo."
+                        "description": "May THIS caller undo the import? (#3353) Committing is the Scheduler band and `POST …/import/csv/{id}/undo/` is Admin+, so reaching this endpoint at all says nothing about the undo's gate. **Authority only** — a `true` is not a promise the undo will succeed: it additionally requires the project to be unarchived, and the import to still be in `done` state. Orthogonal to `status`, which answers whether there is anything to undo. Equal to `undo_blocked_reason != \"forbidden\"`; read `is_undoable` for the full answer (#4294)."
+                    },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag."
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this import cannot be undone, from the same closed set the batch ledgers use (#4294). The empty string means it can.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -70882,9 +70983,11 @@
                     "date_order_confirmed",
                     "filename",
                     "id",
+                    "is_undoable",
                     "requested_at",
                     "status",
-                    "summary"
+                    "summary",
+                    "undo_blocked_reason"
                 ]
             },
             "CsvImportUndoResponse": {
@@ -79181,6 +79284,7 @@
             },
             "PasteManyOperation": {
                 "type": "object",
+                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -79205,6 +79309,23 @@
                         ],
                         "readOnly": true
                     },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
                     "created_task_versions": {
                         "readOnly": true
                     },
@@ -79228,9 +79349,11 @@
                     "created_at",
                     "created_task_versions",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -79260,6 +79383,23 @@
                             }
                         ],
                         "readOnly": true
+                    },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
                     },
                     "created_task_versions": {
                         "readOnly": true
@@ -79306,10 +79446,12 @@
                     "created_at",
                     "created_task_versions",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
                     "undo",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -100061,10 +100203,12 @@
                     },
                     "undoable": {
                         "type": "boolean",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Capture-time flag: `false` when the region was too large to record a reversal for. Never changes after the operation runs. Do not read it as \"can be undone now\"; read `is_undoable`."
                     },
                     "is_undoable": {
                         "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
@@ -100164,10 +100308,12 @@
                     },
                     "undoable": {
                         "type": "boolean",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Capture-time flag: `false` when the region was too large to record a reversal for. Never changes after the operation runs. Do not read it as \"can be undone now\"; read `is_undoable`."
                     },
                     "is_undoable": {
                         "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
@@ -106214,6 +106360,23 @@
                         ],
                         "readOnly": true
                     },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
                     "result_summary": {
                         "readOnly": true
                     },
@@ -106245,12 +106408,14 @@
                     "created_at",
                     "error_detail",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
                     "template",
                     "template_name",
                     "template_version",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -106307,6 +106472,23 @@
                         ],
                         "readOnly": true
                     },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
                     "result_summary": {
                         "readOnly": true
                     },
@@ -106360,6 +106542,7 @@
                     "created_at",
                     "error_detail",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
@@ -106367,6 +106550,7 @@
                     "template_name",
                     "template_version",
                     "undo",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },

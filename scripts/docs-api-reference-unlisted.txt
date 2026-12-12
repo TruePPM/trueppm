@@ -180,7 +180,6 @@ PATCH /api/v1/projects/{project_pk}/guardrail-policy/
 GET /api/v1/projects/{project_pk}/history/
 POST /api/v1/projects/{project_pk}/import/csv/
 POST /api/v1/projects/{project_pk}/import/csv/preview/
-GET /api/v1/projects/{project_pk}/import/csv/{id}/
 POST /api/v1/projects/{project_pk}/import/csv/{id}/undo/
 POST /api/v1/projects/{project_pk}/import/jira/
 POST /api/v1/projects/{project_pk}/import/msproject/
@@ -294,7 +293,6 @@ POST /api/v1/sprints/{id}/retro/
 POST /api/v1/sprints/{id}/retrospective/action-items/{item_pk}/promote/
 POST /api/v1/sprints/{id}/retrospective/action-items/{item_pk}/pull-to-sprint/
 GET /api/v1/sprints/{id}/retrospective/prior/
-GET /api/v1/structural-operations/
 GET /api/v1/structural-operations/{id}/
 GET /api/v1/task-runs/
 GET /api/v1/task-runs/active/

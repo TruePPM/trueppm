@@ -27,11 +27,16 @@ from trueppm_api.apps.access.permissions import (
     role_can_undo_batch_operation,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.projects.ledger_undoability import (
+    LEDGER_LIST_SCHEMA,
+    BatchLedgerUndoabilityMixin,
+)
 from trueppm_api.apps.projects.models import (
     CascadeClassificationOperation,
     PasteManyOperation,
     SyncBatchOperationStatus,
 )
+from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
 from trueppm_api.apps.projects.task_batch_services import (
     undo_cascade_classification_operation,
     undo_paste_many_operation,
@@ -80,7 +85,9 @@ def _require_admin(request: Request, project_id: Any) -> None:
         raise PermissionDenied("You need at least Project Manager role to undo this.")
 
 
-class PasteManyOperationSerializer(serializers.ModelSerializer[PasteManyOperation]):
+class PasteManyOperationSerializer(
+    BatchLedgerUndoabilityMixin, serializers.ModelSerializer[PasteManyOperation]
+):
     class Meta:
         model = PasteManyOperation
         fields = [  # noqa: RUF012
@@ -88,12 +95,19 @@ class PasteManyOperationSerializer(serializers.ModelSerializer[PasteManyOperatio
             "project",
             "applied_by",
             "status",
+            "is_undoable",
+            "undo_blocked_reason",
             "created_task_versions",
             "result_summary",
             "created_at",
             "undone_at",
         ]
         read_only_fields = fields
+
+    def status_block_reason(self, obj: Any) -> str:
+        if obj.status == SyncBatchOperationStatus.UNDONE:
+            return BatchUndoBlockedReason.ALREADY_UNDONE.value
+        return BatchUndoBlockedReason.NONE.value
 
 
 class PasteManyOperationUndoSerializer(PasteManyOperationSerializer):
@@ -127,6 +141,7 @@ class PasteManyOperationUndoSerializer(PasteManyOperationSerializer):
         return dict((obj.result_summary or {}).get("undo") or {})
 
 
+@LEDGER_LIST_SCHEMA
 class PasteManyOperationViewSet(
     IdempotencyMixin, viewsets.ReadOnlyModelViewSet[PasteManyOperation]
 ):
@@ -184,7 +199,7 @@ class PasteManyOperationViewSet(
 
 
 class CascadeClassificationOperationSerializer(
-    serializers.ModelSerializer[CascadeClassificationOperation]
+    BatchLedgerUndoabilityMixin, serializers.ModelSerializer[CascadeClassificationOperation]
 ):
     class Meta:
         model = CascadeClassificationOperation
@@ -194,12 +209,19 @@ class CascadeClassificationOperationSerializer(
             "applied_by",
             "subtree_id",
             "status",
+            "is_undoable",
+            "undo_blocked_reason",
             "task_snapshots",
             "result_summary",
             "created_at",
             "undone_at",
         ]
         read_only_fields = fields
+
+    def status_block_reason(self, obj: Any) -> str:
+        if obj.status == SyncBatchOperationStatus.UNDONE:
+            return BatchUndoBlockedReason.ALREADY_UNDONE.value
+        return BatchUndoBlockedReason.NONE.value
 
 
 class CascadeClassificationOperationUndoSerializer(CascadeClassificationOperationSerializer):
@@ -226,6 +248,7 @@ class CascadeClassificationOperationUndoSerializer(CascadeClassificationOperatio
         return dict((obj.result_summary or {}).get("undo") or {})
 
 
+@LEDGER_LIST_SCHEMA
 class CascadeClassificationOperationViewSet(
     IdempotencyMixin, viewsets.ReadOnlyModelViewSet[CascadeClassificationOperation]
 ):

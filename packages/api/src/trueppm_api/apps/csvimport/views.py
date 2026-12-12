@@ -38,6 +38,8 @@ from trueppm_api.apps.csvimport.parser import (
 )
 from trueppm_api.apps.csvimport.template import CSV_TEMPLATE, TEMPLATE_FILENAME
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.projects.ledger_undoability import IS_UNDOABLE_HELP
+from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
 
 logger = logging.getLogger(__name__)
 
@@ -285,8 +287,18 @@ class CsvImportStatusResponseSerializer(serializers.Serializer[Any]):
             "all says nothing about the undo's gate. **Authority only** — a `true` is "
             "not a promise the undo will succeed: it additionally requires the project "
             "to be unarchived, and the import to still be in `done` state. Orthogonal "
-            "to `status`, which answers whether there is anything to undo."
+            "to `status`, which answers whether there is anything to undo. Equal to "
+            '`undo_blocked_reason != "forbidden"`; read `is_undoable` for the full '
+            "answer (#4294)."
         )
+    )
+    is_undoable = serializers.BooleanField(help_text=IS_UNDOABLE_HELP)
+    undo_blocked_reason = serializers.ChoiceField(
+        choices=BatchUndoBlockedReason.choices,
+        help_text=(
+            "Why this import cannot be undone, from the same closed set the batch "
+            "ledgers use (#4294). The empty string means it can."
+        ),
     )
 
 
@@ -701,6 +713,8 @@ class CsvImportStatusView(APIView):
         if req is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        can_undo = can_user_undo_batch_operation(request, project_pk)
+        blocked = _import_undo_blocked_reason(req, can_undo=can_undo)
         return Response(
             {
                 "id": str(req.id),
@@ -727,10 +741,28 @@ class CsvImportStatusView(APIView):
                 # "done"` answers "is there anything to undo", this answers "may
                 # you". Folding them into one boolean would make a `false` mean
                 # either, with no way for a client to tell them apart.
-                "can_undo": can_user_undo_batch_operation(request, project_pk),
+                "can_undo": can_undo,
+                "is_undoable": not blocked,
+                "undo_blocked_reason": blocked,
             },
             status=status.HTTP_200_OK,
         )
+
+
+def _import_undo_blocked_reason(req: Any, *, can_undo: bool) -> str:
+    """The import's ``undo_blocked_reason`` (#4294), in the batch ledgers' order:
+    authority, then state. Mirrors the checks ``CsvImportUndoView`` enforces. The
+    archived case never surfaces here: this read is itself ``IsProjectNotArchived``.
+    """
+    from trueppm_api.apps.csvimport.models import CsvImportStatus
+
+    if not can_undo:
+        return BatchUndoBlockedReason.FORBIDDEN.value
+    if req.status == CsvImportStatus.UNDONE:
+        return BatchUndoBlockedReason.ALREADY_UNDONE.value
+    if req.status != CsvImportStatus.DONE:
+        return BatchUndoBlockedReason.NOT_COMPLETED.value
+    return BatchUndoBlockedReason.NONE.value
 
 
 class CsvImportUndoView(IdempotencyMixin, APIView):

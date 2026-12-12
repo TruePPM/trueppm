@@ -34,6 +34,7 @@ from trueppm_api.apps.access.permissions import (
     IsProjectPlanAuthor,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.projects.ledger_undoability import IS_UNDOABLE_HELP, LEDGER_LIST_SCHEMA
 from trueppm_api.apps.projects.models import (
     Project,
     StructuralOperation,
@@ -116,7 +117,17 @@ class StructuralOperationSerializer(serializers.ModelSerializer[StructuralOperat
             "undone_at",
         ]
         read_only_fields = fields
+        extra_kwargs = {  # noqa: RUF012
+            "undoable": {
+                "help_text": (
+                    "Capture-time flag: `false` when the region was too large to record "
+                    "a reversal for. Never changes after the operation runs. Do not read "
+                    'it as "can be undone now"; read `is_undoable`.'
+                )
+            }
+        }
 
+    @extend_schema_field(serializers.BooleanField(help_text=IS_UNDOABLE_HELP))
     def get_is_undoable(self, obj: StructuralOperation) -> bool:
         return not self._reason(obj)
 
@@ -178,6 +189,7 @@ class StructuralOperationUndoSerializer(StructuralOperationSerializer):
         return dict((obj.result_summary or {}).get("undo") or {})
 
 
+@LEDGER_LIST_SCHEMA
 class StructuralOperationViewSet(
     IdempotencyMixin, viewsets.ReadOnlyModelViewSet[StructuralOperation]
 ):

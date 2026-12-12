@@ -48,6 +48,8 @@ function application(status: TemplateApplication['status']): TemplateApplication
     template_version: 1,
     project: 'p2',
     status,
+    is_undoable: status === 'success',
+    undo_blocked_reason: status === 'success' ? '' : 'not_completed',
     result_summary: {},
     error_detail: '',
     created_at: '2026-04-01T00:00:00Z',

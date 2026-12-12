@@ -139,6 +139,36 @@ class StructuralUndoBlockedReason(models.TextChoices):
     FORBIDDEN = "forbidden", "Forbidden"
 
 
+class BatchUndoBlockedReason(models.TextChoices):
+    """Why a paste-many, cascade-classification or template-application ledger row
+    cannot be undone — or that it can (#4294).
+
+    The batch-ledger counterpart of :class:`StructuralUndoBlockedReason`: the same
+    ``is_undoable`` + ``undo_blocked_reason`` pair, the same empty-string
+    :attr:`NONE`, and the same wire values where the meaning is the same. It is a
+    separate set because the batch undos refuse for different reasons — they have no
+    stack or region, but they do refuse an archived project and an application that
+    never completed.
+    """
+
+    #: Undoable — no blocking reason. The empty string, on the wire and here.
+    NONE = "", "Undoable"
+
+    #: The batch has already been reversed.
+    ALREADY_UNDONE = "already_undone", "Already undone"
+
+    #: A template application that never reached ``success`` (pending, running or
+    #: failed) has nothing to reverse.
+    NOT_COMPLETED = "not_completed", "Not completed"
+
+    #: The project is archived. No role clears this; the project must be unarchived.
+    PROJECT_ARCHIVED = "project_archived", "Project archived"
+
+    #: This caller is below the undo role floor (Admin+). Same wire value as
+    #: :attr:`StructuralUndoBlockedReason.FORBIDDEN`.
+    FORBIDDEN = "forbidden", "Forbidden"
+
+
 #: The capability name reported in ``capabilities_denied`` when a batch's dependency
 #: edges are refused for role reasons (#3037 facet B).
 #:
