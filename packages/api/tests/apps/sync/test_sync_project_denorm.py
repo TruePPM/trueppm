@@ -16,6 +16,7 @@ from datetime import date
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
@@ -264,3 +265,72 @@ def test_backfill_derives_sync_project_from_the_owning_task(world) -> None:
     assert cross.sync_project_id == other.pk
     moved.refresh_from_db()
     assert moved.sync_project_id == other.pk
+
+
+_PRE_SYNC_PROJECT = [
+    ("projects", "0197_label_clamp_negative_position"),
+    ("integrations", "0017_tombstone_deleted_at"),
+    ("timetracking", "0006_timesheet_review"),
+]
+
+
+def _migrate(targets: list[tuple[str, str]]) -> None:
+    executor = MigrationExecutor(connection)
+    executor.migrate(targets)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_migrations_backfill_sync_project_over_populated_tables() -> None:
+    """The three upgrade migrations fill and then require ``sync_project`` on live rows.
+
+    Rolls the schema back to the revisions before #4098 with rows in all six tables
+    (including a cross-project dependency edge and a time entry on a task of the
+    other project), then migrates forward. Asserts the outcome through the models,
+    not the migration modules: every row's ``sync_project`` is its owning task's
+    project, and the column is NOT NULL.
+    """
+    user = User.objects.create_user(username="migrate-rows", password="pw")
+    a, b = _project("A"), _project("B")
+    kids = _children(user, a)
+    other_task = Task.objects.create(project=b, name="Other", duration=1)
+    a_task = Task.objects.get(project=a, name="One")
+    cross = Dependency.objects.create(predecessor=other_task, successor=a_task)
+    moved = TimeEntry.objects.create(
+        task=other_task, user=user, minutes=15, entry_date=date(2026, 1, 6)
+    )
+    expected = {
+        (model, obj.pk): proj.pk
+        for model, obj, proj in [(m, o, a) for m, o in kids.items()]
+        + [(Dependency, cross, b), (TimeEntry, moved, b)]
+    }
+
+    try:
+        _migrate(_PRE_SYNC_PROJECT)
+        with connection.cursor() as cur:
+            for model in expected_models(expected):
+                cols = [
+                    c.name
+                    for c in connection.introspection.get_table_description(
+                        cur, model._meta.db_table
+                    )
+                ]
+                assert "sync_project_id" not in cols
+    finally:
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    for (model, pk), project_pk in expected.items():
+        assert model.objects.get(pk=pk).sync_project_id == project_pk
+        field = model._meta.get_field("sync_project")
+        assert field.null is False
+    with connection.cursor() as cur:
+        for model in expected_models(expected):
+            nullable = {
+                c.name: c.null_ok
+                for c in connection.introspection.get_table_description(cur, model._meta.db_table)
+            }
+            assert nullable["sync_project_id"] is False
+
+
+def expected_models(expected: dict) -> set[type]:
+    return {model for model, _ in expected}

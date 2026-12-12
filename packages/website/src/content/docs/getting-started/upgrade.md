@@ -247,17 +247,24 @@ equivalent weekday actual puts them.
 rules, suggested assignees, task links and time entries, so the project sync pull
 reads their changes from one index instead of walking every task in the project
 (#4098). Each migration adds the column, fills it from each row's task with one
-`UPDATE` per table, makes it required, builds a `(project, sync_seq, id)` index and
-drops the `(task, sync_seq, id)` index it replaces. Each migration is atomic, so
-its tables are locked against reads and writes until it finishes; the `UPDATE`
-rewrites every row, so time entries and dependencies set the length of the
-window on a large install. Time the upgrade on a restored copy of your database
-first, as for the index rebuilds above.
+`UPDATE` per table, makes it required, builds a `(project, sync_seq, id)` index
+(`(project, user, sync_seq, id)` for time entries) and drops the
+`(task, sync_seq, id)` index it replaces.
+
+On PostgreSQL, adding the foreign key takes a `SHARE ROW EXCLUSIVE` lock on
+`projects_project`, held until that migration commits (`projects.0198`,
+`integrations.0018` and `timetracking.0007` each commit separately). Every
+versioned save draws its `sync_seq` by updating the project row, so edits across
+the whole install wait for each migration, not only edits to these six tables.
+The `UPDATE` rewrites every row, so time entries and dependencies set the length
+of the window on a large install. Time the upgrade on a restored copy of your
+database first, as for the index rebuilds above.
 
 During a rolling update, a pod still on the previous image does not set the new
 column, so its writes to these six tables fail until it is replaced, for example
-logging time or adding a dependency. Clients retry, and nothing is written
-partially. Upgrade when edit traffic is low to keep the window small.
+logging time or adding a dependency. The request fails with a server error and the
+user has to repeat it; nothing is written partially. Upgrade when edit traffic is
+low to keep the window small.
 
 **Rollback notes:** the migrations are reversible. Reversing them drops the
 column and rebuilds the old indexes, taking the same locks.
