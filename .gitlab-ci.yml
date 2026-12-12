@@ -4911,7 +4911,11 @@ web:coverage:
     # --fail-under=80 soft floor. The primary gate is web:diff-coverage.
     # main measured 92.82% lines on 2026-12-12 (#3442); the floor sits just under it.
     # Ratchet: raise only on a fresh full-run measurement, never lower to admit a
-    # regression.
+    # regression. One planned exception: switching vitest.config.ts to
+    # `include: ['src/**']` (#3442) adds never-run modules at 0% and drops the total
+    # by about 3pp (to roughly 89.8), so that change re-baselines this floor against
+    # its own fresh measurement in the same commit. That is a change of denominator,
+    # not a regression admitted.
     WEB_COVERAGE_MIN: "90"
     # Full history — check-added-files-covered.mjs diffs against the MR target's
     # merge-base, which a shallow clone may not contain.

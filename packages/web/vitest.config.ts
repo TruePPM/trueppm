@@ -81,7 +81,11 @@ export default defineConfig({
       // (whose node image can run it; web:diff-coverage's python image cannot):
       // it fails the gate if any file added in the MR is absent from the merged
       // coverage map. Setting `include: ['src/**']` is not done yet: it needs a
-      // fresh full run and an explicit `exclude` for the type-only modules.
+      // fresh full run and an explicit `exclude` for the type-only modules. That
+      // change lowers the measured total (about 3pp, to roughly 89.8, below the
+      // current floor of 90), so it must re-baseline `WEB_COVERAGE_MIN` against its
+      // own fresh measurement in the same commit: the floor is never lowered to admit
+      // a regression, but a deliberate denominator change resets it.
       // `exclude` below still filters the loaded set (generated code, the test double).
       // 'text' prints to stdout for the package-total CI gate; 'lcov' writes
       // coverage/lcov.info which `diff-cover` consumes for the diff-coverage
