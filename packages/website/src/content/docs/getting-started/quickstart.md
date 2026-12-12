@@ -67,7 +67,9 @@ dependencies, a baseline, a status date, and a PDF handoff, no `curl` — see
 [Waterfall day one](/getting-started/waterfall-day-one/).
 
 For your own sprints, follow [Agile day one](/getting-started/agile-day-one/); for a
-plan with sprints inside it, [Hybrid setup](/getting-started/hybrid-setup/). Running the install yourself? Follow the
+plan with sprints inside it, [Hybrid setup](/getting-started/hybrid-setup/).
+
+Running the install yourself? Follow the
 [operator checklist](/getting-started/operator-first-30-minutes/).
 :::
 
