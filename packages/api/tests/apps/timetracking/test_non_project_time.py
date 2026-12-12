@@ -247,3 +247,38 @@ def test_manager_can_approve_a_week_holding_taskless_time(world: dict[str, Any])
         f"/api/v1/me/reports/{world['owner'].pk}/timesheets/{WEEK}/approve/"
     )
     assert resp.status_code == 200, resp.content
+
+
+def test_manager_member_of_project_never_sees_note_on_non_task_category(
+    world: dict[str, Any],
+) -> None:
+    # The note is withheld by CATEGORY: a manager who IS a project member still gets a
+    # blank note on a task-bound PTO entry, while a task-category note stays visible.
+    ProjectMembership.objects.create(
+        project=world["project"], user=world["manager"], role=Role.MEMBER
+    )
+    pto = TimeEntry.objects.create(
+        user=world["owner"],
+        task=world["task"],
+        minutes=60,
+        entry_date=TODAY,
+        note="chemo",
+        category="pto",
+    )
+    work = TimeEntry.objects.create(
+        user=world["owner"],
+        task=world["task"],
+        minutes=120,
+        entry_date=TODAY,
+        note="built it",
+        category="task",
+    )
+    _client(world["owner"]).post(f"/api/v1/me/timesheets/{WEEK}/submit/")
+    detail = _client(world["manager"]).get(
+        f"/api/v1/me/reports/{world['owner'].pk}/timesheets/{WEEK}/"
+    )
+    assert detail.status_code == 200, detail.content
+    by_id = {e["id"]: e for e in detail.json()["entries"]}
+    assert by_id[str(pto.pk)]["note"] == ""
+    assert by_id[str(pto.pk)]["restricted"] is False
+    assert by_id[str(work.pk)]["note"] == "built it"

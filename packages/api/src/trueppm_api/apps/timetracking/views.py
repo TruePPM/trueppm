@@ -44,6 +44,7 @@ from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.models import Task
 from trueppm_api.apps.timetracking import review, services
 from trueppm_api.apps.timetracking.models import (
+    NON_PROJECT_CATEGORIES,
     ActiveTimer,
     TimeEntry,
     TimeEntryCategory,
@@ -421,7 +422,20 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
         )
 
     @extend_schema(
-        request=TimeEntrySerializer,
+        # Its own request shape: the model serializer marks only ``minutes`` required,
+        # but this route is non-project only, so ``category`` is mandatory and never
+        # ``task`` (400 ``non_project_category_required``).
+        request=inline_serializer(
+            name="NonProjectTimeEntryCreate",
+            fields={
+                "minutes": serializers.IntegerField(min_value=1, max_value=1440),
+                "entry_date": serializers.DateField(required=False),
+                "note": serializers.CharField(required=False, allow_blank=True, max_length=500),
+                "category": serializers.ChoiceField(
+                    choices=sorted(NON_PROJECT_CATEGORIES), required=True
+                ),
+            },
+        ),
         responses={201: TimeEntrySerializer, 400: OpenApiTypes.OBJECT},
     )
     def post(self, request: Request) -> Response:

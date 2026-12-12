@@ -8,13 +8,15 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     """Allow a task-less non-project time entry (ADR-1495 §4 amendment, #5243).
 
-    Additive and rollout-safe with several API replicas (CLAUDE.md migration rule 8):
-    dropping NOT NULL removes no data, and the old code never sees a task-less row in
-    any read it serves, because each one joins through ``task__project`` (an inner
-    join). The only old-pod path that loads one by id is author PATCH/DELETE on
-    ``me/time-entries/<id>/``, and only for a row the new code created during the
-    rollout window; that request fails on the old pod and succeeds on retry against a
-    new one. No row is lost or corrupted.
+    Additive, with one disclosed transient under several API replicas (CLAUDE.md
+    migration rule 8(c)). Dropping NOT NULL removes no data, and the old code's list
+    reads join through ``task__project`` (an inner join), so they never see a task-less
+    row. But the reviewer week-detail query filters only on user and date and reads
+    ``e.task.project_id`` with no None branch: while an old pod is serving, a manager's
+    week detail, approve or return for a week holding a task-less entry returns 500 on
+    that pod, and a retry against a new pod succeeds. Likewise author PATCH/DELETE on
+    ``me/time-entries/<id>/`` of a task-less row fails on an old pod and succeeds on
+    retry. No row is lost or corrupted. Disclosed in the 0.5 upgrade notes.
     """
 
     dependencies = [

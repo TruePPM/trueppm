@@ -351,6 +351,7 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
             # no project ACL to withhold it behind: the reviewing manager sees its
             # category and hours — the time a line manager exists to approve. The note
             # is withheld (blank, as on a restricted row): PTO notes carry health detail.
+            # The same holds below for a non-"task" category on a task-bound row.
             rows.append(
                 {
                     "id": str(e.pk),
@@ -378,7 +379,7 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
                 "task_name": e.task.name if shown else None,
                 "project": str(e.task.project_id) if shown else None,
                 "project_name": e.task.project.name if shown else None,
-                "note": e.note if shown else "",
+                "note": e.note if shown and e.category == "task" else "",
             }
         )
     # The reason is shown to the reviewer who wrote it (and, elsewhere, the submitter)

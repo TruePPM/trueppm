@@ -10558,17 +10558,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/TimeEntryRequest"
+                                "$ref": "#/components/schemas/NonProjectTimeEntryCreateRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/TimeEntryRequest"
+                                "$ref": "#/components/schemas/NonProjectTimeEntryCreateRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/TimeEntryRequest"
+                                "$ref": "#/components/schemas/NonProjectTimeEntryCreateRequest"
                             }
                         }
                     },
@@ -76546,6 +76546,41 @@
                 "type": "string",
                 "description": "* `working_days` - working_days",
                 "x-trueppm-enum": "open"
+            },
+            "NonProjectTimeEntryCreateCategoryEnum": {
+                "enum": [
+                    "admin",
+                    "pto",
+                    "training"
+                ],
+                "type": "string",
+                "description": "* `admin` - admin\n* `pto` - pto\n* `training` - training",
+                "x-trueppm-enum": "open"
+            },
+            "NonProjectTimeEntryCreateRequest": {
+                "type": "object",
+                "properties": {
+                    "minutes": {
+                        "type": "integer",
+                        "maximum": 1440,
+                        "minimum": 1
+                    },
+                    "entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "category": {
+                        "$ref": "#/components/schemas/NonProjectTimeEntryCreateCategoryEnum"
+                    }
+                },
+                "required": [
+                    "category",
+                    "minutes"
+                ]
             },
             "Notification": {
                 "type": "object",

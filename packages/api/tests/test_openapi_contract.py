@@ -1756,3 +1756,16 @@ def test_only_the_400_shared_idempotency_response_admits_the_nul_byte_body(
     too_long = responses["IdempotencyKeyTooLong"]["content"]["application/json"]["schema"]
     assert _NUL_BYTE_ERROR_REF in too_long["anyOf"]
     assert "NulByteError" not in json.dumps(responses["IdempotencyKeyConflict"])
+
+
+def test_non_project_time_entry_post_requires_a_non_task_category(schema: dict) -> None:
+    """POST /me/time-entries/ is non-project only: ``category`` is required, never ``task``."""
+    body = schema["paths"]["/api/v1/me/time-entries/"]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]
+    ref = body["$ref"].rsplit("/", 1)[-1]
+    comp = schema["components"]["schemas"][ref]
+    assert "category" in comp["required"]
+    cat = comp["properties"]["category"]
+    cat = schema["components"]["schemas"][cat["$ref"].rsplit("/", 1)[-1]] if "$ref" in cat else cat
+    assert set(cat["enum"]) == {"pto", "admin", "training"}
