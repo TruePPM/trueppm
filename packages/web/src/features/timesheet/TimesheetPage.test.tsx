@@ -387,7 +387,7 @@ describe('TimesheetPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /add project or task/i }));
     // The picker offers exactly the assigned tasks that are not rows.
-    expect(screen.getAllByRole('option')).toHaveLength(1);
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1);
     fireEvent.click(screen.getByRole('option', { name: /next month/i }));
     const grid = screen.getByRole('grid', { name: 'Weekly timesheet' });
     expect(within(grid).getByText('Next month')).toBeInTheDocument();

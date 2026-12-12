@@ -346,6 +346,25 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
     )
     rows = []
     for e in entries:
+        if e.task is None:
+            # Non-project time (ADR-1495 §4 amendment) belongs to no project, so there is
+            # no project ACL to withhold it behind: the reviewing manager sees its
+            # category, hours and note — the time a line manager exists to approve.
+            rows.append(
+                {
+                    "id": str(e.pk),
+                    "entry_date": e.entry_date.isoformat(),
+                    "minutes": e.minutes,
+                    "category": e.category,
+                    "restricted": False,
+                    "task": None,
+                    "task_name": None,
+                    "project": None,
+                    "project_name": None,
+                    "note": e.note,
+                }
+            )
+            continue
         shown = e.task.project_id in visible
         rows.append(
             {

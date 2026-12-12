@@ -495,6 +495,8 @@ def _rate_scope_project_ids(resource: Resource) -> list[Any]:
         )
     else:
         loggers = TimeEntry.objects.none()
+    # Non-project time has no task and prices no project, so it scopes nothing.
+    loggers = loggers.filter(task__isnull=False)
     ids |= set(loggers.values_list("task__project_id", flat=True).distinct())
     return list(
         Project.objects.filter(id__in=ids, is_deleted=False)

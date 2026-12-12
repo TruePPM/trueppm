@@ -15,12 +15,37 @@ import { setupApiMocks, setupCatchAll } from './fixtures/api-mocks';
  * (avoids the stateless-mock flake class).
  */
 
-const TASK_A = { id: 'task-aaaa', short_id: 'RIV-1', name: 'Foundation pour', project_id: 'proj-1', project_name: 'Riverside' };
-const TASK_B = { id: 'task-bbbb', short_id: 'RIV-2', name: 'Framing', project_id: 'proj-1', project_name: 'Riverside' };
-const TASK_C = { id: 'task-cccc', short_id: 'RIV-3', name: 'Roofing', project_id: 'proj-1', project_name: 'Riverside' };
+const TASK_A = {
+  id: 'task-aaaa',
+  short_id: 'RIV-1',
+  name: 'Foundation pour',
+  project_id: 'proj-1',
+  project_name: 'Riverside',
+};
+const TASK_B = {
+  id: 'task-bbbb',
+  short_id: 'RIV-2',
+  name: 'Framing',
+  project_id: 'proj-1',
+  project_name: 'Riverside',
+};
+const TASK_C = {
+  id: 'task-cccc',
+  short_id: 'RIV-3',
+  name: 'Roofing',
+  project_id: 'proj-1',
+  project_name: 'Riverside',
+};
 const TASKS = [TASK_A, TASK_B, TASK_C];
 // A completed assignment: the timesheet asks `/me/work/?open=1`, so it is never read (#4783).
-const TASK_DONE = { id: 'task-dddd', short_id: 'RIV-4', name: 'Site survey', project_id: 'proj-1', project_name: 'Riverside', status: 'COMPLETE' };
+const TASK_DONE = {
+  id: 'task-dddd',
+  short_id: 'RIV-4',
+  name: 'Site survey',
+  project_id: 'proj-1',
+  project_name: 'Riverside',
+  status: 'COMPLETE',
+};
 // An open assignment scheduled after the pinned week: no zero row, but one pick away (#4783).
 const TASK_LATER = {
   id: 'task-eeee',
@@ -60,14 +85,16 @@ function mondayOf(iso: string): string {
 
 interface MockEntry {
   id: string;
-  task: string;
-  task_short_id: string;
-  task_name: string;
-  project: string;
-  project_code: string;
-  project_name: string;
+  /** Null for non-project time recorded with no task (#5243); so are the labels. */
+  task: string | null;
+  task_short_id: string | null;
+  task_name: string | null;
+  project: string | null;
+  project_code: string | null;
+  project_name: string | null;
   minutes: number;
   entry_date: string;
+  category?: string;
 }
 
 interface TimesheetOpts {
@@ -77,14 +104,30 @@ interface TimesheetOpts {
   lastWeek?: 'roofing' | 'none';
   /** Tasks `/me/work/` reports as assigned (default all three). */
   assigned?: Array<
-    (typeof TASKS)[number] & { status?: string; scheduled_start?: string; scheduled_finish?: string }
+    (typeof TASKS)[number] & {
+      status?: string;
+      scheduled_start?: string;
+      scheduled_finish?: string;
+    }
   >;
 }
 
 function seedFor(monday: string, seedEntries: boolean, lastWeek?: 'roofing' | 'none'): MockEntry[] {
   if (lastWeek !== undefined && monday < mondayOf('2026-06-19')) {
     if (lastWeek === 'none') return [];
-    return [{ id: 'lw-c', task: TASK_C.id, task_short_id: TASK_C.short_id, task_name: TASK_C.name, project: TASK_C.project_id, project_code: 'RIV', project_name: TASK_C.project_name, minutes: 480, entry_date: monday }];
+    return [
+      {
+        id: 'lw-c',
+        task: TASK_C.id,
+        task_short_id: TASK_C.short_id,
+        task_name: TASK_C.name,
+        project: TASK_C.project_id,
+        project_code: 'RIV',
+        project_name: TASK_C.project_name,
+        minutes: 480,
+        entry_date: monday,
+      },
+    ];
   }
   if (!seedEntries) return [];
   return SEED.map((s) => ({
@@ -167,17 +210,69 @@ async function setupTimesheet(page: Page, opts: TimesheetOpts = {}): Promise<voi
       let week = 0;
       for (const e of state.entries) {
         by_day[e.entry_date] = (by_day[e.entry_date] ?? 0) + e.minutes;
-        by_cell[`${e.task}|${e.entry_date}`] = (by_cell[`${e.task}|${e.entry_date}`] ?? 0) + e.minutes;
+        const cell = `${e.task ?? ''}|${e.entry_date}`;
+        by_cell[cell] = (by_cell[cell] ?? 0) + e.minutes;
         week += e.minutes;
       }
-      const results = state.entries.map((e) => ({ ...e, note: '', source: 'manual', server_version: 1, created_at: '2026-01-01T00:00:00Z' }));
+      const results = state.entries.map((e) => ({
+        category: 'task',
+        ...e,
+        note: '',
+        source: 'manual',
+        server_version: 1,
+        created_at: '2026-01-01T00:00:00Z',
+      }));
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
           results,
           totals: { by_day, by_cell, today_minutes: 0, week_minutes: week },
-          submission: { week_start: from, submitted: state.submitted.has(from), submitted_at: state.submitted.has(from) ? '2026-01-01T00:00:00Z' : null },
+          submission: {
+            week_start: from,
+            submitted: state.submitted.has(from),
+            submitted_at: state.submitted.has(from) ? '2026-01-01T00:00:00Z' : null,
+          },
+        }),
+      });
+      return;
+    }
+
+    // POST /me/time-entries/ — non-project time with no task (#5243). Stateful, so the
+    // refetch the app fires on success serves the entry back.
+    if (method === 'POST' && url.pathname.endsWith('/me/time-entries/')) {
+      const body = JSON.parse(req.postData() ?? '{}') as {
+        minutes: number;
+        entry_date: string;
+        category: string;
+      };
+      const entry: MockEntry = {
+        id: `np-${idSeq++}`,
+        task: null,
+        task_short_id: null,
+        task_name: null,
+        project: null,
+        project_code: null,
+        project_name: null,
+        minutes: body.minutes,
+        entry_date: body.entry_date,
+        category: body.category,
+      };
+      state.entries.push(entry);
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: entry.id,
+          task: null,
+          user: 1,
+          minutes: entry.minutes,
+          entry_date: entry.entry_date,
+          note: '',
+          source: 'manual',
+          category: entry.category,
+          server_version: 1,
+          created_at: '2026-01-01T00:00:00Z',
         }),
       });
       return;
@@ -189,7 +284,11 @@ async function setupTimesheet(page: Page, opts: TimesheetOpts = {}): Promise<voi
       const body = JSON.parse(req.postData() ?? '{}');
       const e = state.entries.find((x) => x.id === id);
       if (e && typeof body.minutes === 'number') e.minutes = body.minutes;
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(e ?? {}) });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(e ?? {}),
+      });
       return;
     }
     if (method === 'DELETE') {
@@ -244,7 +343,11 @@ async function setupTimesheet(page: Page, opts: TimesheetOpts = {}): Promise<voi
     const monday = mondayOf(week);
     if (req.method() === 'POST') {
       state.submitted.add(monday);
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ week_start: monday, submitted_at: '2026-01-01T00:00:00Z' }) });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ week_start: monday, submitted_at: '2026-01-01T00:00:00Z' }),
+      });
     } else {
       state.submitted.delete(monday);
       await route.fulfill({ status: 204, body: '' });
@@ -272,7 +375,9 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
     await expect(page.getByLabel('Week total 11:00')).toBeVisible();
   });
 
-  test('typing hours into an empty cell creates an entry and updates the totals', async ({ page }) => {
+  test('typing hours into an empty cell creates an entry and updates the totals', async ({
+    page,
+  }) => {
     await setupTimesheet(page);
     await page.goto('/me/timesheet');
 
@@ -321,9 +426,7 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
     const stepper = page.locator('span', { hasText: /,\s*20\d\d$/ }).first();
     const before = (await stepper.textContent())?.trim();
     await page.getByRole('button', { name: 'Next week' }).click();
-    await expect
-      .poll(async () => (await stepper.textContent())?.trim())
-      .not.toBe(before);
+    await expect.poll(async () => (await stepper.textContent())?.trim()).not.toBe(before);
   });
 
   test('an online validation 400 shows inline on the cell, not the global sync badge (#1945)', async ({
@@ -389,7 +492,10 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
     const grid = page.getByRole('grid', { name: 'Weekly timesheet' });
     const row = grid.getByRole('row').filter({ hasText: 'Foundation pour' });
     const monCell = row.getByRole('gridcell').nth(0);
-    await expect(monCell).toHaveAttribute('aria-label', /week submitted, withdraw to edit \(Withdraw, in the banner above\)/);
+    await expect(monCell).toHaveAttribute(
+      'aria-label',
+      /week submitted, withdraw to edit \(Withdraw, in the banner above\)/,
+    );
     // The cell is now read-only — no editable input remains on a submitted week.
     await expect(monCell.locator('input')).toHaveCount(0);
     // No cell anywhere in the submitted week gives the multi-entry "edit on My Work"
@@ -427,7 +533,7 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
 
     // …and the later task stays one pick away: the picker offers exactly it.
     await page.getByRole('button', { name: /add project or task/i }).click();
-    await expect(page.getByRole('option')).toHaveCount(1);
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1);
     await page.getByRole('option', { name: /Landscaping/ }).click();
     await expect(grid.getByRole('row').filter({ hasText: 'Landscaping' })).toBeVisible();
   });
@@ -447,11 +553,14 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
     await expect(page.getByRole('button', { name: 'Submit week' })).toBeDisabled();
   });
 
-  test('copy last week\u2019s rows seeds zeroed rows and never writes or submits (#1950)', async ({ page }) => {
+  test('copy last week\u2019s rows seeds zeroed rows and never writes or submits (#1950)', async ({
+    page,
+  }) => {
     await setupTimesheet(page, { assigned: [], lastWeek: 'roofing' });
     const writes: string[] = [];
     page.on('request', (r) => {
-      if (r.method() !== 'GET' && r.url().includes('/api/v1/')) writes.push(`${r.method()} ${r.url()}`);
+      if (r.method() !== 'GET' && r.url().includes('/api/v1/'))
+        writes.push(`${r.method()} ${r.url()}`);
     });
     await page.goto('/me/timesheet');
 
@@ -469,7 +578,9 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
     await expect(page.getByRole('button', { name: 'Submit week' })).toBeEnabled();
   });
 
-  test('fill across copies the first weekday to the empty past weekdays of one row (#1950)', async ({ page }) => {
+  test('fill across copies the first weekday to the empty past weekdays of one row (#1950)', async ({
+    page,
+  }) => {
     await setupTimesheet(page, { assigned: [] });
     await page.goto('/me/timesheet');
     // Framing has only Mon 4h; Tue/Wed/Thu are past and empty, Fri is today.
@@ -478,7 +589,9 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
     await expect(page.getByLabel('Week total 27:00')).toBeVisible();
   });
 
-  test('copy last week with no rows last week says so and adds nothing (#1950)', async ({ page }) => {
+  test('copy last week with no rows last week says so and adds nothing (#1950)', async ({
+    page,
+  }) => {
     await setupTimesheet(page, { seedEntries: false, assigned: [], lastWeek: 'none' });
     await page.goto('/me/timesheet');
     await expect(page.getByTestId('empty-state')).toBeVisible();
@@ -487,6 +600,80 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
 
     await expect(page.getByTestId('timesheet-copy-note')).toHaveText('No rows last week to copy.');
     await expect(page.getByRole('grid', { name: 'Weekly timesheet' })).toHaveCount(0);
+  });
+});
+
+test.describe('Timesheet — non-project time (#5243)', () => {
+  test('adds a Paid time off row and records hours with no task', async ({ page }) => {
+    await setupTimesheet(page);
+    const posts: Array<{ url: string; body: unknown }> = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().includes('time-entries'))
+        posts.push({ url: r.url(), body: r.postDataJSON() });
+    });
+    await page.goto('/me/timesheet');
+    const grid = page.getByRole('grid', { name: 'Weekly timesheet' });
+    await expect(page.getByLabel('Week total 11:00')).toBeVisible();
+
+    await page.getByLabel('Add non-project time').selectOption('pto');
+    await page.getByRole('button', { name: 'Add row' }).click();
+    await expect(grid.getByRole('rowheader', { name: 'Non-project' })).toBeVisible();
+
+    const row = grid.getByRole('row').filter({ hasText: 'Paid time off' });
+    await expect(row).toContainText('No task');
+    const input = row.getByRole('gridcell').nth(2).locator('input');
+    await input.click();
+    await input.fill('8');
+    await input.press('Enter');
+
+    // The stateful mock serves the entry back on the refetch: 11:00 + 8:00.
+    await expect(page.getByLabel('Week total 19:00')).toBeVisible();
+    expect(posts).toHaveLength(1);
+    expect(posts[0].url).toMatch(/\/api\/v1\/me\/time-entries\/$/);
+    expect(posts[0].body).toMatchObject({ minutes: 480, category: 'pto' });
+    // PTO is now a task-less row, so the control no longer offers it.
+    await expect(page.getByLabel('Add non-project time').locator('option')).toHaveText([
+      'Admin',
+      'Training',
+    ]);
+  });
+
+  test('a refused non-project entry shows its reason inline on the cell', async ({ page }) => {
+    await setupTimesheet(page);
+    // Registered after setup, so it wins for the POST; the weekly GET falls through.
+    await page.route('**/api/v1/me/time-entries/', async (route) => {
+      if (route.request().method() === 'POST') {
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            entry_date: ['Entry date cannot be more than 60 days in the past.'],
+          }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+    await page.goto('/me/timesheet');
+    const grid = page.getByRole('grid', { name: 'Weekly timesheet' });
+    await expect(grid).toBeVisible();
+
+    await page.getByLabel('Add non-project time').selectOption('training');
+    await page.getByRole('button', { name: 'Add row' }).click();
+    const input = grid
+      .getByRole('row')
+      .filter({ hasText: 'Training' })
+      .getByRole('gridcell')
+      .nth(0)
+      .locator('input');
+    await input.click();
+    await input.fill('2');
+    await input.press('Enter');
+
+    await expect(page.getByRole('alert')).toHaveText(
+      'Entry date cannot be more than 60 days in the past.',
+    );
+    await expect(page.getByLabel('Week total 11:00')).toBeVisible();
   });
 });
 
@@ -525,6 +712,8 @@ test.describe('Timesheet — phone day list (#1949)', () => {
     await page.goto('/me/timesheet');
     await expect(page.getByRole('grid', { name: 'Timesheet for Fri 19' })).toBeVisible();
     await context.setOffline(true);
-    await expect(page.getByTestId('timesheet-offline-pill')).toHaveText(/Offline: hours kept in this tab/);
+    await expect(page.getByTestId('timesheet-offline-pill')).toHaveText(
+      /Offline: hours kept in this tab/,
+    );
   });
 });

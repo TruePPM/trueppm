@@ -10485,7 +10485,7 @@
         "/api/v1/me/time-entries/": {
             "get": {
                 "operationId": "v1_me_time_entries_retrieve",
-                "description": "``/api/v1/me/time-entries/?from=&to=`` — weekly cross-project rollup (ADR-0185 §4).\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
+                "description": "``/api/v1/me/time-entries/?from=&to=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
                 "parameters": [
                     {
                         "in": "query",
@@ -10547,6 +10547,115 @@
                     }
                 },
                 "summary": "List time entries"
+            },
+            "post": {
+                "operationId": "v1_me_time_entries_create",
+                "description": "``/api/v1/me/time-entries/?from=&to=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
+                "tags": [
+                    "me"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TimeEntryRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TimeEntryRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TimeEntryRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntry"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "summary": "Create time entry"
             }
         },
         "/api/v1/me/time-entries/{id}/": {
@@ -106027,7 +106136,8 @@
                     "task": {
                         "type": "string",
                         "format": "uuid",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "user": {
                         "type": "integer",
@@ -106133,28 +106243,34 @@
                     },
                     "task": {
                         "type": "string",
-                        "format": "uuid"
+                        "format": "uuid",
+                        "nullable": true
                     },
                     "task_short_id": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "task_name": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "project": {
                         "type": "string",
                         "format": "uuid",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "project_code": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "project_name": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "minutes": {
                         "type": "integer",
@@ -106193,7 +106309,6 @@
                     "project_code",
                     "project_name",
                     "server_version",
-                    "task",
                     "task_name",
                     "task_short_id"
                 ]

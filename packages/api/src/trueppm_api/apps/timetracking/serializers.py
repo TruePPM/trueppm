@@ -9,7 +9,7 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
-from trueppm_api.apps.timetracking.models import ActiveTimer, TimeEntry
+from trueppm_api.apps.timetracking.models import NON_PROJECT_CATEGORIES, ActiveTimer, TimeEntry
 
 
 def _backdate_window_days() -> int:
@@ -64,10 +64,31 @@ class TimeEntrySerializer(serializers.ModelSerializer[TimeEntry]):
         own task on PATCH. Enforced here so an MCP/agent caller is blocked identically
         to the UI (ADR-0112). Non-phase leaves — including a leaf-with-subtasks — accept
         time as before.
+
+        A task-less entry (``non_project`` in context on create, or an existing entry
+        with no task on PATCH) must carry a non-project category — code
+        ``non_project_category_required`` (ADR-1495 §4 amendment). Without it the
+        create would default to ``task`` and the PATCH could set it, and the DB check
+        that project work names its task would turn either into a 500.
         """
         from trueppm_api.apps.projects.models import task_is_phase
 
         task = self.context.get("task") or getattr(self.instance, "task", None)
+        taskless = self.context.get("non_project") or (
+            self.instance is not None and getattr(self.instance, "task_id", None) is None
+        )
+        if taskless:
+            category = attrs.get("category", getattr(self.instance, "category", None))
+            if category not in NON_PROJECT_CATEGORIES:
+                raise serializers.ValidationError(
+                    {
+                        "category": serializers.ErrorDetail(
+                            "Time with no task must be non-project time: pto, admin or training.",
+                            code="non_project_category_required",
+                        )
+                    }
+                )
+            return attrs
         if task is not None and task_is_phase(task):
             raise serializers.ValidationError(
                 serializers.ErrorDetail(
@@ -103,11 +124,16 @@ class TimeEntryWeeklySerializer(serializers.ModelSerializer[TimeEntry]):
     reads add no per-row query (N+1-safe — asserted by ``assertNumQueries``).
     """
 
-    task_short_id = serializers.CharField(source="task.short_id", read_only=True)
-    task_name = serializers.CharField(source="task.name", read_only=True)
-    project = serializers.UUIDField(source="task.project_id", read_only=True)
-    project_code = serializers.CharField(source="task.project.code", read_only=True)
-    project_name = serializers.CharField(source="task.project.name", read_only=True)
+    # Null on a non-project entry with no task (ADR-1495 §4 amendment).
+    task_short_id = serializers.CharField(source="task.short_id", read_only=True, allow_null=True)
+    task_name = serializers.CharField(source="task.name", read_only=True, allow_null=True)
+    project = serializers.UUIDField(source="task.project_id", read_only=True, allow_null=True)
+    project_code = serializers.CharField(
+        source="task.project.code", read_only=True, allow_null=True
+    )
+    project_name = serializers.CharField(
+        source="task.project.name", read_only=True, allow_null=True
+    )
 
     class Meta:
         model = TimeEntry

@@ -544,6 +544,7 @@
 -++++++  POST api/v1/me/notifications/mark-all-read/::mark_all_read
 -++++++  POST api/v1/me/reports/<int:user_id>/timesheets/<str:week_start>/approve/::post
 -++++++  POST api/v1/me/reports/<int:user_id>/timesheets/<str:week_start>/return/::post
+-++++++  POST api/v1/me/time-entries/::post
 -++++++  POST api/v1/poker/<pk>/cancel/::post
 -++++++  POST api/v1/poker/<pk>/commit/::post
 -++++++  POST api/v1/poker/<pk>/reopen/::post

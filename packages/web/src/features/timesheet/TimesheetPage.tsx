@@ -57,7 +57,6 @@ import {
 } from './weekModel';
 import { fmtUtcParts } from '@/lib/formatUtcDate';
 
-
 /** "Today · Fri, Nov 27" / "Thu, Nov 26" — the phone day stepper's label. */
 function formatDayLabel(iso: string, isToday: boolean): string {
   const text = fmtUtcParts(new Date(`${iso}T00:00:00Z`), {
@@ -234,8 +233,13 @@ export function TimesheetPage() {
         );
         return;
       }
-      setExtraTasks((cur) => [...cur, ...toAdd.filter((t) => !cur.some((c) => rowKeyOf(c) === rowKeyOf(t)))]);
-      setCopyNote(`Added ${toAdd.length} ${toAdd.length === 1 ? 'row' : 'rows'} from last week, with no hours.`);
+      setExtraTasks((cur) => [
+        ...cur,
+        ...toAdd.filter((t) => !cur.some((c) => rowKeyOf(c) === rowKeyOf(t))),
+      ]);
+      setCopyNote(
+        `Added ${toAdd.length} ${toAdd.length === 1 ? 'row' : 'rows'} from last week, with no hours.`,
+      );
     } catch {
       toast.error('Could not load last week. Please try again.');
     } finally {
@@ -291,11 +295,16 @@ export function TimesheetPage() {
         ? 'Nothing is assigned to you to fill from.'
         : `Added ${toAdd.length} ${toAdd.length === 1 ? 'row' : 'rows'} from your assignments, with no hours.`,
     );
-    setExtraTasks((cur) => [...cur, ...toAdd.filter((t) => !cur.some((c) => rowKeyOf(c) === rowKeyOf(t)))]);
+    setExtraTasks((cur) => [
+      ...cur,
+      ...toAdd.filter((t) => !cur.some((c) => rowKeyOf(c) === rowKeyOf(t))),
+    ]);
   }
 
   function handleAddTask(meta: CellTaskMeta) {
-    setExtraTasks((prev) => (prev.some((t) => t.taskId === meta.taskId) ? prev : [...prev, meta]));
+    setExtraTasks((prev) =>
+      prev.some((t) => rowKeyOf(t) === rowKeyOf(meta)) ? prev : [...prev, meta],
+    );
   }
 
   // The banner takes the toolbar row, so chrome stays at three rows (Pass 3).
@@ -396,7 +405,9 @@ export function TimesheetPage() {
         <div className="flex items-center gap-3">
           <div className="text-right">
             <div className="text-xs uppercase tracking-wide text-p1-text-2">Week total</div>
-            <div className="font-semibold tabular-nums text-p1-text-1">{formatMinutesAsHm(weekTotal)}</div>
+            <div className="font-semibold tabular-nums text-p1-text-1">
+              {formatMinutesAsHm(weekTotal)}
+            </div>
           </div>
           {!submitted && !returned && (
             <Button
@@ -423,7 +434,9 @@ export function TimesheetPage() {
             ‹
           </button>
           <span className="min-w-[10rem] px-2 text-center text-sm font-medium tabular-nums text-neutral-text-primary">
-            {phone ? formatDayLabel(days[dayIdx].date, days[dayIdx].isToday) : formatWeekRange(monday)}
+            {phone
+              ? formatDayLabel(days[dayIdx].date, days[dayIdx].isToday)
+              : formatWeekRange(monday)}
           </span>
           <button
             type="button"
@@ -455,7 +468,12 @@ export function TimesheetPage() {
   );
 
   return (
-    <PageFrame width="contained" header={header} toolbar={toolbar} toolbarOverride={banner ?? undefined}>
+    <PageFrame
+      width="contained"
+      header={header}
+      toolbar={toolbar}
+      toolbarOverride={banner ?? undefined}
+    >
       {/* Always rendered: a live region that goes display:none -> visible is often not
           announced, so it stays in the layout (visually hidden while empty). */}
       <p
@@ -475,7 +493,8 @@ export function TimesheetPage() {
 
       {/* Body */}
       {isLoading || assignments.isLoading ? (
-        <div role="status"
+        <div
+          role="status"
           className="h-64 motion-safe:animate-pulse rounded-card border border-neutral-border bg-neutral-surface-raised"
           aria-label="Loading timesheet"
         />
@@ -533,8 +552,8 @@ export function TimesheetPage() {
               data-testid="timesheet-partial-assignments"
               className="mb-3 rounded-card border border-semantic-at-risk/30 bg-semantic-at-risk-bg px-3 py-2 text-xs text-neutral-text-primary"
             >
-              Some of your assigned tasks couldn&rsquo;t be loaded, so they may be missing from
-              this grid. Time you&rsquo;ve logged is all shown.
+              Some of your assigned tasks couldn&rsquo;t be loaded, so they may be missing from this
+              grid. Time you&rsquo;ve logged is all shown.
             </p>
           )}
           {phone ? (

@@ -1,13 +1,7 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TimesheetGrid } from './TimesheetGrid';
-import {
-  buildRows,
-  dailyTotals,
-  weekDays,
-  weekTotalMinutes,
-  type WeeklyEntry,
-} from './weekModel';
+import { buildRows, dailyTotals, weekDays, weekTotalMinutes, type WeeklyEntry } from './weekModel';
 
 vi.mock('@/hooks/useTimesheetAssignments', () => ({
   // One candidate not already a row, so the add-task picker has something to offer (it
@@ -15,7 +9,13 @@ vi.mock('@/hooks/useTimesheetAssignments', () => ({
   useTimesheetAssignments: vi.fn(() => ({
     data: {
       tasks: [
-        { id: 'cand-1', short_id: 'ENG-9', name: 'Unlogged task', project_id: 'p1', project_name: 'Web' },
+        {
+          id: 'cand-1',
+          short_id: 'ENG-9',
+          name: 'Unlogged task',
+          project_id: 'p1',
+          project_name: 'Web',
+        },
       ],
       partial: false,
     },
@@ -90,11 +90,7 @@ describe('TimesheetGrid', () => {
     const input = screen.getByDisplayValue('9:00');
     fireEvent.change(input, { target: { value: '8' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onCellSave).toHaveBeenCalledWith(
-      expect.objectContaining({ taskId: 't1' }),
-      MONDAY,
-      480,
-    );
+    expect(onCellSave).toHaveBeenCalledWith(expect.objectContaining({ taskId: 't1' }), MONDAY, 480);
   });
 
   it('renders future-day cells inert so time cannot be logged ahead (#1926)', () => {
@@ -130,9 +126,14 @@ describe('TimesheetGrid', () => {
     // must name the real remedy — not the multi-entry "edit on My Work" copy.
     const submittedCell = screen
       .getAllByRole('gridcell')
-      .find((c) => /9:00 — week submitted, withdraw to edit/.test(c.getAttribute('aria-label') ?? ''));
+      .find((c) =>
+        /9:00 — week submitted, withdraw to edit/.test(c.getAttribute('aria-label') ?? ''),
+      );
     expect(submittedCell).toBeDefined();
-    expect(submittedCell).toHaveAttribute('aria-label', expect.stringMatching(/Withdraw, in the banner above/));
+    expect(submittedCell).toHaveAttribute(
+      'aria-label',
+      expect.stringMatching(/Withdraw, in the banner above/),
+    );
     // No cell in a submitted week should tell the user to edit on My Work unless it is
     // genuinely a multi-entry cell (none here).
     const myWorkCells = screen
@@ -168,11 +169,38 @@ describe('TimesheetGrid', () => {
   });
 
   it('groups Non-project rows under their own heading, with the cost note', () => {
-    renderGrid({}, [entry(), entry({ id: 'p', task: 'tp', task_name: 'Holiday', category: 'pto' })]);
+    renderGrid({}, [
+      entry(),
+      entry({ id: 'p', task: 'tp', task_name: 'Holiday', category: 'pto' }),
+    ]);
     expect(screen.getByRole('rowheader', { name: 'Projects' })).toBeInTheDocument();
     expect(screen.getByRole('rowheader', { name: 'Non-project' })).toBeInTheDocument();
     expect(screen.getByText(/PTO excluded from cost/)).toBeInTheDocument();
-    expect(screen.getByText('Paid time off')).toBeInTheDocument();
+    expect(within(screen.getByRole('grid')).getByText('Paid time off')).toBeInTheDocument();
+  });
+
+  it('labels a task-less non-project row by category with "No task" (#5243)', () => {
+    renderGrid({}, [
+      entry({
+        id: 'p',
+        task: null,
+        task_short_id: null,
+        task_name: null,
+        project: null,
+        project_code: null,
+        project_name: null,
+        category: 'pto',
+      }),
+    ]);
+    const grid = within(screen.getByRole('grid'));
+    expect(grid.getByText('Paid time off')).toBeInTheDocument();
+    expect(grid.getByText('No task')).toBeInTheDocument();
+  });
+
+  it('offers the add non-project time control while the week is open', () => {
+    renderGrid();
+    expect(screen.getByLabelText('Add non-project time')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add row' })).toBeInTheDocument();
   });
 
   it('renders no group headings for a project-only week', () => {

@@ -119,6 +119,29 @@ Default `task`, which is also the backfill (the column default). Only `task` is 
 PTO entry is still recorded against a task; making non-project time task-less is a separate
 change with sync and reporting consequences.
 
+**Amendment (2026-12-11, #5243): non-project time may have no task.** `TimeEntry.task` is
+nullable, and a check constraint keeps project work honest: `category = 'task'` requires a
+task; `pto`, `admin` and `training` may omit it (entries already recorded against a task keep
+it, so the constraint validates against every existing row with no repair).
+
+- **Create:** `POST /me/time-entries/` records the caller's own task-less entry; `category`
+  is required and must be non-project (400 `non_project_category_required`). No project role
+  applies because there is no project: any authenticated user may record their own time.
+  The approved-week lock (§3) applies as to every other entry.
+- **Edit/delete:** the existing author-only `me/time-entries/{id}/` routes. The #4318
+  membership and archive re-check runs only when the entry has a task. A task-less entry
+  cannot be PATCHed to `category: task` (same 400).
+- **Visibility:** the owner (weekly read) and the owner's reporting-line manager (§5 review
+  routes). The manager sees category, hours and note unrestricted: the project-membership
+  restriction exists to stop approval granting a read of a project, and this time belongs to
+  none.
+- **Out of every project rollup:** cost, utilization rate scope, EVM, project export bundle,
+  task activity and the seed tooling all join through `task__project`, so a task-less row is
+  invisible to them by construction. It is also **out of the per-project sync scope**: the
+  sequence allocator resolves no owning project and draws no `sync_seq`, and the project
+  delta filters on `task__project`. Offline capture of non-project time needs a user-scoped
+  sync collection and is not part of this change.
+
 ### 5. Visibility, notifications, signals, agents
 
 - **A draft week is never reviewer-visible.** The `me/reports/` routes expose only submitted,

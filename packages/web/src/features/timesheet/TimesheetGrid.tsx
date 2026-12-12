@@ -9,6 +9,7 @@
  * narrow / tablet widths without collapsing the column model.
  */
 import { TimesheetCell } from './TimesheetCell';
+import { AddNonProjectRow } from './AddNonProjectRow';
 import { AddTaskRow } from './AddTaskRow';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import {
@@ -19,6 +20,7 @@ import {
   isOverFlag,
   NON_PROJECT_LABEL,
   cellKeyOf,
+  isTasklessRow,
   rowKeyOf,
   rowTotalMinutes,
   type DayColumn,
@@ -60,7 +62,10 @@ function GroupHeading({ title, note }: { title: string; note?: string }) {
       role="row"
       className="flex flex-wrap items-baseline gap-x-3 border-b border-neutral-border/60 bg-neutral-surface-raised/60 px-3 py-1.5 text-xs"
     >
-      <span role="rowheader" className="font-semibold uppercase tracking-wide text-neutral-text-secondary">
+      <span
+        role="rowheader"
+        className="font-semibold uppercase tracking-wide text-neutral-text-secondary"
+      >
         {title}
       </span>
       {note && <span className="text-neutral-text-secondary">{note}</span>}
@@ -90,67 +95,80 @@ export function TimesheetGrid({
   const grouped = nonProject.length > 0;
   const renderRow = (row: TimesheetRow) => {
     const rowTotal = rowTotalMinutes(row);
-    const nonProjectKind = row.category !== undefined && row.category !== 'task' ? row.category : null;
+    const nonProjectKind =
+      row.category !== undefined && row.category !== 'task' ? row.category : null;
     return (
-            <div
-              key={rowKeyOf(row)}
-              role="row"
-              className="grid items-stretch border-b border-neutral-border/60 last:border-b-0 hover:bg-neutral-surface-raised/40"
-              style={{ gridTemplateColumns: GRID_COLS }}
-            >
-              <div role="rowheader" className="flex min-w-0 items-center gap-2 px-3 py-1.5">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-neutral-text-primary" title={row.taskName}>
-                    <span className="tppm-mono text-xs text-neutral-text-secondary">{row.taskShortId}</span>{' '}
-                    {row.taskName}
-                  </div>
-                  <div className="truncate text-xs text-neutral-text-secondary" title={row.projectName}>
-                    {nonProjectKind !== null ? NON_PROJECT_LABEL[nonProjectKind] : row.projectName}
-                  </div>
-                </div>
-                {!submitted && fillAcrossWrites(row, days).length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => onFillAcross(row)}
-                    disabled={fillingTaskIds.has(row.taskId)}
-                    aria-label={`Fill across the week for ${row.taskShortId} ${row.taskName}`}
-                    className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control px-2 text-xs text-brand-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Fill across
-                  </button>
-                )}
-              </div>
-              {days.map((d, i) => {
-                const cell = cellAt(row, d.date);
-                return (
-                  <TimesheetCell
-                    key={d.date}
-                    minutes={cell.minutes}
-                    editable={cell.editable && !submitted}
-                    entryCount={cell.entries.length}
-                    isWeekend={d.isWeekend}
-                    isToday={d.isToday}
-                    isFuture={d.isFuture}
-                    // A multi-entry cell (`!cell.editable`) is read-only per ADR-0224 and
-                    // stays read-only after withdrawing, so its remedy is always My Work; an
-                    // otherwise-editable cell is read-only only while the week is submitted or
-                    // approved (#2174). Only an approved week is a server-enforced lock.
-                    readOnlyReason={
-                      !cell.editable ? 'multi-entry' : approved ? 'approved' : submitted ? 'submitted' : undefined
-                    }
-                    ariaLabel={`${row.taskShortId} ${row.taskName}, ${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
-                    errorText={cellErrors[cellKeyOf(row, d.date)]}
-                    onSave={(minutes) => onCellSave(row, d.date, minutes)}
-                  />
-                );
-              })}
-              <div
-                role="gridcell"
-                className="flex items-center justify-end px-2 py-1.5 tabular-nums font-medium text-neutral-text-primary"
-              >
-                {rowTotal > 0 ? formatMinutesAsHm(rowTotal) : '—'}
-              </div>
+      <div
+        key={rowKeyOf(row)}
+        role="row"
+        className="grid items-stretch border-b border-neutral-border/60 last:border-b-0 hover:bg-neutral-surface-raised/40"
+        style={{ gridTemplateColumns: GRID_COLS }}
+      >
+        <div role="rowheader" className="flex min-w-0 items-center gap-2 px-3 py-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium text-neutral-text-primary" title={row.taskName}>
+              <span className="tppm-mono text-xs text-neutral-text-secondary">
+                {row.taskShortId}
+              </span>{' '}
+              {row.taskName}
             </div>
+            <div className="truncate text-xs text-neutral-text-secondary" title={row.projectName}>
+              {isTasklessRow(row)
+                ? 'No task'
+                : nonProjectKind !== null
+                  ? NON_PROJECT_LABEL[nonProjectKind]
+                  : row.projectName}
+            </div>
+          </div>
+          {!submitted && fillAcrossWrites(row, days).length > 0 && (
+            <button
+              type="button"
+              onClick={() => onFillAcross(row)}
+              disabled={fillingTaskIds.has(row.taskId)}
+              aria-label={`Fill across the week for ${row.taskShortId} ${row.taskName}`}
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control px-2 text-xs text-brand-primary hover:underline focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Fill across
+            </button>
+          )}
+        </div>
+        {days.map((d, i) => {
+          const cell = cellAt(row, d.date);
+          return (
+            <TimesheetCell
+              key={d.date}
+              minutes={cell.minutes}
+              editable={cell.editable && !submitted}
+              entryCount={cell.entries.length}
+              isWeekend={d.isWeekend}
+              isToday={d.isToday}
+              isFuture={d.isFuture}
+              // A multi-entry cell (`!cell.editable`) is read-only per ADR-0224 and
+              // stays read-only after withdrawing, so its remedy is always My Work; an
+              // otherwise-editable cell is read-only only while the week is submitted or
+              // approved (#2174). Only an approved week is a server-enforced lock.
+              readOnlyReason={
+                !cell.editable
+                  ? 'multi-entry'
+                  : approved
+                    ? 'approved'
+                    : submitted
+                      ? 'submitted'
+                      : undefined
+              }
+              ariaLabel={`${row.taskShortId} ${row.taskName}, ${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
+              errorText={cellErrors[cellKeyOf(row, d.date)]}
+              onSave={(minutes) => onCellSave(row, d.date, minutes)}
+            />
+          );
+        })}
+        <div
+          role="gridcell"
+          className="flex items-center justify-end px-2 py-1.5 tabular-nums font-medium text-neutral-text-primary"
+        >
+          {rowTotal > 0 ? formatMinutesAsHm(rowTotal) : '—'}
+        </div>
+      </div>
     );
   };
   return (
@@ -175,7 +193,9 @@ export function TimesheetGrid({
               }`}
             >
               <span className="block">{WEEKDAY_LABELS[i]}</span>
-              <span className="block tabular-nums text-neutral-text-primary">{dayOfMonth(d.date)}</span>
+              <span className="block tabular-nums text-neutral-text-primary">
+                {dayOfMonth(d.date)}
+              </span>
             </div>
           ))}
           <div role="columnheader" className="px-2 py-2 text-right">
@@ -188,7 +208,10 @@ export function TimesheetGrid({
         {grouped && <GroupHeading title="Projects" />}
         {project.map(renderRow)}
         {grouped && (
-          <GroupHeading title="Non-project" note="Not costed to a project; PTO excluded from cost." />
+          <GroupHeading
+            title="Non-project"
+            note="Not costed to a project; PTO excluded from cost."
+          />
         )}
         {nonProject.map(renderRow)}
 
@@ -198,7 +221,10 @@ export function TimesheetGrid({
           className="grid items-center border-t border-neutral-border bg-neutral-surface-raised text-xs font-medium"
           style={{ gridTemplateColumns: GRID_COLS }}
         >
-          <div role="rowheader" className="px-3 py-2 uppercase tracking-wide text-neutral-text-secondary">
+          <div
+            role="rowheader"
+            className="px-3 py-2 uppercase tracking-wide text-neutral-text-secondary"
+          >
             Daily total
           </div>
           {days.map((d) => {
@@ -239,6 +265,7 @@ export function TimesheetGrid({
       {/* Add-task row — hidden once the week is submitted (read-only), and renders nothing
           when every candidate is already a row (#4766). */}
       {!submitted && <AddTaskRow existingTaskIds={existingTaskIds} onAdd={onAddTask} />}
+      {!submitted && <AddNonProjectRow rows={rows} onAdd={onAddTask} />}
     </div>
   );
 }

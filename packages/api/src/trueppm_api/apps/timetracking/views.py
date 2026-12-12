@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -212,8 +212,11 @@ class MeTimeEntryDetailView(IdempotencyMixin, APIView):
         entry = self._own_entry_or_404(request, pk)
         # Object-level re-check (#4318): resolves the task's live membership role
         # and the project's archive flag, not whatever was true when the entry
-        # was logged.
-        self.check_object_permissions(request, entry.task)
+        # was logged. A non-project entry has no task and no project, so there is
+        # no membership or archive flag to re-check: the owner scoping above is the
+        # whole rule (ADR-1495 §4 amendment).
+        if entry.task is not None:
+            self.check_object_permissions(request, entry.task)
         serializer = TimeEntrySerializer(
             entry, data=request.data, partial=True, context={"request": request}
         )
@@ -230,7 +233,8 @@ class MeTimeEntryDetailView(IdempotencyMixin, APIView):
     def delete(self, request: Request, pk: str) -> Response:
         entry = self._own_entry_or_404(request, pk)
         # Object-level re-check (#4318) — see the ``patch`` method above.
-        self.check_object_permissions(request, entry.task)
+        if entry.task is not None:
+            self.check_object_permissions(request, entry.task)
         # Record the actor so the task activity stream can attribute the synthesized
         # ``time_deleted`` event (issue #1888). Always the owner here — entries are
         # self-scoped — but stamping it keeps a consistent actor shape across events.
@@ -284,8 +288,15 @@ def _own_submission_payload(week_start: date, row: Mapping[str, Any] | None) -> 
     }
 
 
-class MeTimeEntryWeeklyView(APIView):
+class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
     """``/api/v1/me/time-entries/?from=&to=`` — weekly cross-project rollup (ADR-0185 §4).
+
+    POST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4
+    amendment, #5243). The entry belongs to no project, so no project role applies: any
+    authenticated user may record their own, ``user`` is server-set, and ``category``
+    must be one of the three non-project values (400 ``non_project_category_required``).
+    Project work is still logged on ``tasks/{id}/time-entries/``, which checks the
+    project role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.
 
     Drives both the #1435 grid and the #1234 header rollup. Returns the caller's entries
     in the window across **all accessible projects**, plus precomputed totals (by_day,
@@ -357,12 +368,15 @@ class MeTimeEntryWeeklyView(APIView):
 
         entries = list(
             TimeEntry.objects.filter(
+                Q(task__isnull=True)  # non-project time: the owner's own, no project ACL
+                | Q(
+                    task__project__memberships__user=user,
+                    task__project__memberships__is_deleted=False,
+                    task__project__is_deleted=False,  # #4577: trashed project confers no access
+                ),
                 user=user,
                 is_deleted=False,
                 entry_date__range=(start, end),
-                task__project__memberships__user=user,
-                task__project__memberships__is_deleted=False,
-                task__project__is_deleted=False,  # #4577: trashed project confers no access
             )
             .select_related("task", "task__project")
             .order_by("entry_date", "created_at")
@@ -376,7 +390,8 @@ class MeTimeEntryWeeklyView(APIView):
         for e in entries:
             iso = e.entry_date.isoformat()
             by_day[iso] = by_day.get(iso, 0) + e.minutes
-            cell = f"{e.task_id}|{iso}"
+            # A task-less entry keys on the empty task id, as the web client's fold does.
+            cell = f"{e.task_id or ''}|{iso}"
             by_cell[cell] = by_cell.get(cell, 0) + e.minutes
             week_minutes += e.minutes
             if e.entry_date == today:
@@ -403,6 +418,28 @@ class MeTimeEntryWeeklyView(APIView):
                 },
                 "submission": _own_submission_payload(week_start, submission),
             }
+        )
+
+    @extend_schema(
+        request=TimeEntrySerializer,
+        responses={201: TimeEntrySerializer, 400: OpenApiTypes.OBJECT},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = TimeEntrySerializer(
+            data=request.data, context={"request": request, "non_project": True}
+        )
+        serializer.is_valid(raise_exception=True)
+        entry = services.log_time(
+            user=cast("_User", request.user),
+            task=None,
+            minutes=serializer.validated_data["minutes"],
+            entry_date=serializer.validated_data.get("entry_date"),
+            note=serializer.validated_data.get("note", ""),
+            category=serializer.validated_data["category"],
+        )
+        return Response(
+            TimeEntrySerializer(entry, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
         )
 
 
