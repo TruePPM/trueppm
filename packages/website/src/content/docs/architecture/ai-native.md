@@ -157,7 +157,7 @@ team's own AI capability is OSS; org-level AI governance is Enterprise.**
 | Capability | Edition | Status |
 |---|---|---|
 | OpenAPI 3.0.3 contract, API-first surface | Community (OSS) | Shipped |
-| Deterministic engine (`trueppm-scheduler` on PyPI; Rust/WASM conformance reference, not yet browser-wired) | Community (OSS) | Shipped |
+| Deterministic engine (`trueppm-scheduler` on PyPI; Rust/WASM conformance reference, wired into no client and planned for removal after the 0.5 tag) | Community (OSS) | Shipped |
 | Read-only MCP server + provenance (query the schedule) | Community (OSS) | Shipped in 0.4 |
 | Agent-action audit foundation — hash-chained record + `audit_verify` (the *reproduce* substrate; [ADR-0112](/architecture/decisions/) Accepted) | Community (OSS) | Landed in 0.4 |
 | Natural-language query layer, local-model adapter | Community (OSS) | Planned for 0.5 |

@@ -1026,9 +1026,10 @@ below, which uses a stricter method on current `main`. The `monte_carlo()` rows 
 the earlier run and have not been re-measured.
 
 **`schedule()` re-measured on 2026-12-12** (current `main`, `bench_engine.py` shapes).
-Single host, indicative: absolute figures differ about 2x between machines (a second laptop
-measured 90.0 ms for the 5,000-task chain and 163.0 ms for the mixed network), while the
-ratios between sizes hold. Apple M5 Pro, CPython 3.12.6, five alternating passes of 1 warm-up
+Single host, indicative: an earlier single-run measurement the same day (recorded on #4743)
+gave 90.0 ms for the 5,000-task chain and 163.0 ms for the mixed network on one laptop, about
+twice this run, and absolute times depend on machine load. The ratios between sizes broadly
+hold. Apple M5 Pro, CPython 3.12.6, five alternating passes of 1 warm-up
 and 15 timed rounds each, median of the pass medians, in milliseconds. This is a measurement
 and not a guarantee, and the host was not idle (load average about 10 on 18 cores); pass-to-pass
 spread at 5,000 tasks was about 45 to 49 ms (chain) and 68 to 76 ms (mixed).

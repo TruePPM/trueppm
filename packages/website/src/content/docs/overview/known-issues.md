@@ -344,10 +344,12 @@ What that gate does **not** prove:
 
 ## The second engine (Rust / WASM)
 
-TruePPM ships two coordinated CPM implementations: the Python library
-(`trueppm-scheduler`, the authority) and a Rust engine compiled to WebAssembly.
-**They are not yet at parity**, and the gap is wider than the architecture diagram
-suggests.
+TruePPM ships two CPM implementations: the Python library
+(`trueppm-scheduler`, the authority) and a Rust engine compiled to WebAssembly. The
+Rust crate is planned for removal after the 0.5 tag
+([ADR-1573](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md)),
+and the gap between them is wider than the architecture diagram suggests: it has no
+Monte Carlo (below).
 
 ### The WASM engine is not wired into the browser — planned for removal after the 0.5 tag
 
@@ -372,14 +374,18 @@ as a fixed Mon–Fri week.
 ### The Rust engine has no Monte Carlo — not scheduled
 
 The Rust engine implements forward pass, backward pass, floats, and incremental
-recompute. It has **no Monte Carlo at all**. Offline and in-browser recompute is
-therefore deterministic-only; every probabilistic answer requires the server.
+recompute. It has **no Monte Carlo at all**. No client runs the Rust engine for offline
+or in-browser recompute, so this limits nothing a user sees today; every probabilistic
+answer comes from the server.
 
-- **Impact:** offline and in-browser recompute can give you dates but never a P50/P80/P95.
+- **Impact:** none in the shipped product, because the crate is wired into no client. The
+  in-browser drag preview is the TypeScript worker, which computes dates only and never a
+  P50/P80/P95.
 - **What to do:** run Monte Carlo against the server when you are online; do not expect a
   confidence band from an offline session.
 - **Tracked:** not scheduled, and no issue tracks adding Monte Carlo to the Rust engine.
-  The decision on the WASM engine's future is [#4743](https://gitlab.com/trueppm/trueppm/-/issues/4743), above.
+  The decision on the WASM engine's future is made: it is planned for removal after the
+  0.5 tag ([#4743](https://gitlab.com/trueppm/trueppm/-/issues/4743), ADR-1573, Accepted), above.
 
 ## Test and quality gates
 

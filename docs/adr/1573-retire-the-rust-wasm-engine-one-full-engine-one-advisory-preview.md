@@ -117,8 +117,11 @@ How far to trust them:
   on machine load. The ratios are steadier: WASM is 2 to 3 times faster than Python on
   a full recompute at this size (2 to 5 in the comment's run), not the "10-100x"
   ADR-0015 cites.
-- **#5338 is rewriting the two Python hot spots now** and expects 2 to 3x. If it
-  lands, the full-recompute gap is roughly 1x. That changes the speed argument only.
+- **#5338 did not close the gap.** As of 2026-12-12 morning, before #5338 measured, it
+  expected 2 to 3x from rewriting the two Python hot spots. It then measured at most
+  about 9% on `mixed` and nothing measurable on `chain`, and it was not merged: the 2x
+  target cannot be reached through free float. The full-recompute gap therefore stays
+  about 2 to 3x on a like-for-like run, and no Python speedup is claimed anywhere.
 - **The stateless `incrementalUpdate` is a full recompute** (23.8 ms against 23.3 ms).
 - **A frame is not proportional to the edit** (#5339). A one-day slip of a zero-float
   task in the middle of the chain returns all 5,000 rows, because every upstream task
@@ -335,7 +338,7 @@ One line per item: what it ships in.
 | #1777 (0.5, `release::committed`; titled "…the WASM session replaces cpmEngine.ts in the drag preview, or the crate retires") | Completed by the removal merge request, which is one of the two outcomes its title names. Its carried #4101 test line (float on an upstream row during a drag) is dropped | Still committed 0.5 work: the wiring half of (a). Without it, (a) keeps three engines | The work itself, already committed to 0.5 | Stays committed to 0.5 with no decision behind it |
 | #2634 publish the crate to npm | Closes as not planned | Decide separately | Decide separately | Stays open |
 | #5232, #5278 preview defects | Fixed in `cpmEngine.ts`; #5232 adds a fixture to the TypeScript conformance scope | Fixed in `cpmEngine.ts` | #5232 disappears with `cpmEngine.ts`; #5278 is partly a server rule and remains | Fixed in `cpmEngine.ts` |
-| #5338, #5340 Python speedup and stage timing | Unchanged | Unchanged | Unchanged | Unchanged |
+| #5338 (measured, not merged), #5340 stage timing | Unchanged | Unchanged | Unchanged | Unchanged |
 | #5339 session delta (0.5, `release::committed`) and MR !3783, which documents it | Moot: the session goes with the crate. The finding stays valid for the record | Merged | Merged; the bar-moved flag in exit criterion 2 builds on it | Merged |
 
 ## Alternatives considered
@@ -416,7 +419,8 @@ question), and it keeps three engines unless #1777 also lands.
 
 ### (c) Defer with a hard date
 
-Its strongest argument is that #5338 and #5340 are still measuring. Rejected because
+Its strongest argument is that #5340's stage timing is still open (#5338 has finished
+measuring and delivered no speedup). Rejected because
 neither measurement bears on the cost, the offline answer or the preview design, and
 because the last deferral (#3366) cost 29 Rust commits in four weeks (21 without docs,
 chore and the one-off `chrono` replacement) while deciding nothing. A rule that no 0.5 feature lands in the crate also contradicts parity
@@ -511,8 +515,8 @@ weighs cost as the main reason should weigh this ADR less than its first draft a
 ## Implementation notes
 
 - P3M layer: Programs and Projects. OSS. No API change, no migration.
-- **Nothing is removed by this ADR's merge request.** It adds this file, records
-  Acceptance, marks ADR-0015, ADR-0371 and ADR-0599 as superseded or amended effective
+- **Nothing is removed by this ADR's merge request.** The ADR file was added in !3784, and this
+  Acceptance merge request records Acceptance, marks ADR-0015, ADR-0371 and ADR-0599 as superseded or amended effective
   at the removal merge request, and states the decision in future tense in the
   published docs.
 
@@ -579,7 +583,7 @@ WebAssembly"). The list names what the grep returned and what is easy to miss:
   `packages/mobile/README.md`.
 - The scheduler quality-gates entry: `contributing/testing.md` lists the WASM scheduler
   row; it becomes the fixture snapshot check plus the TypeScript preview conformance.
-- Roadmap lines that assume "both engines" and change at the removal (the Acceptance edit states the plan in future tense and leaves these to it): the cost model's
+- Roadmap lines that assume "both engines" and change at the removal (the Acceptance merge request already rewrote all four lines to the Python-engine-plus-TypeScript-preview framing; they are listed here to be re-checked at the removal): the cost model's
   "in both the Python and Rust/WASM engines under the same conformance gate" (#4809),
   the 0.5 hybrid seam's "dual-engine work in both the Python and Rust/WASM engines"
   (#1835), the 0.6 engine-depth "Sub-day scheduling will land in both the Python and
