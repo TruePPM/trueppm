@@ -4272,7 +4272,7 @@ scheduler:conformance-report:
   # on main already produced: benchmark.json (scheduler:post-test, check scheduler:benchmarks)
   # and mutants/mutmut-cicd-stats.json (scheduler:mutation, nightly). A tag pipeline does not
   # run those jobs (rules-scheduler is branch/MR scoped), so scripts/ci/fetch-conformance-inputs.py
-  # resolves each job explicitly: the newest successful main pipeline holding that job with a
+  # resolves each job explicitly: the newest main pipeline (any status) whose job succeeded with a
   # live artifact (scheduled pipelines only for the nightly-only mutation job), then downloads
   # by job id. The old `jobs/artifacts/main/raw/...?job=` call failed on a tag (#5331): the job
   # token cannot read another pipeline's artifacts, and main's latest successful pipeline is
