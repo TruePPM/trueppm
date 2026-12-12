@@ -196,6 +196,32 @@ def test_run_export_builds_and_stores_archive(populated_project: Project, owner:
     assert any(n.startswith("attachments/") and n.endswith("plan.txt") for n in names)
 
 
+def test_run_export_withholds_note_on_non_project_category_entries(
+    project: Project, owner: Any
+) -> None:
+    """A ``pto``/``admin``/``training`` note never reaches the bundle; ``task`` notes do."""
+    import json
+
+    from django.core.files.storage import default_storage
+
+    task = Task.objects.create(project=project, name="Pour", duration=1)
+    kept = TimeEntry.objects.create(task=task, user=owner, minutes=60, note="poured slab")
+    pto = TimeEntry.objects.create(
+        task=task, user=owner, minutes=480, note="dentist", category="pto"
+    )
+    job = ProjectExportJob.objects.create(project=project, requested_by=owner)
+    _run_export(job)
+    job.refresh_from_db()
+    with default_storage.open(job.file_path, "rb") as fh:
+        raw = fh.read()
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+        rows = json.loads(tar.extractfile("time_entries.json").read())  # type: ignore[union-attr]
+    by_id = {r["id"]: r for r in rows}
+    assert by_id[str(kept.pk)]["note"] == "poured slab"
+    assert by_id[str(pto.pk)]["note"] == ""
+    assert by_id[str(pto.pk)]["minutes"] == 480  # the hours still ship
+
+
 def _seed_json_from_archive(job: ProjectExportJob) -> dict[str, Any]:
     import json
 

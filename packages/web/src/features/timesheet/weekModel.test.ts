@@ -12,6 +12,9 @@ import {
   formatWeekRange,
   groupRows,
   isNonProjectRow,
+  isTasklessRow,
+  nonProjectRowMeta,
+  TASKLESS_TASK_ID,
   isOverDaily,
   isOverFlag,
   rowKeyOf,
@@ -99,7 +102,13 @@ describe('buildRows', () => {
     const rows = buildRows([
       entry({ id: 'a', minutes: 60, entry_date: '2026-06-15' }),
       entry({ id: 'b', minutes: 30, entry_date: '2026-06-15' }),
-      entry({ id: 'c', minutes: 120, task: 'task-b', task_short_id: 'RIV-2', entry_date: '2026-06-16' }),
+      entry({
+        id: 'c',
+        minutes: 120,
+        task: 'task-b',
+        task_short_id: 'RIV-2',
+        entry_date: '2026-06-16',
+      }),
     ]);
     expect(rows).toHaveLength(2);
     const rowA = rows[0];
@@ -116,10 +125,7 @@ describe('buildRows', () => {
   });
 
   it('marks a multi-entry cell read-only with no single entry id (ADR-0224)', () => {
-    const rows = buildRows([
-      entry({ id: 'x', minutes: 60 }),
-      entry({ id: 'y', minutes: 30 }),
-    ]);
+    const rows = buildRows([entry({ id: 'x', minutes: 60 }), entry({ id: 'y', minutes: 30 })]);
     const cell = cellAt(rows[0], '2026-06-15');
     expect(cell.minutes).toBe(90);
     expect(cell.editable).toBe(false);
@@ -147,11 +153,19 @@ describe('buildWeekRows (#4766)', () => {
   });
 
   it('gives an assigned task with no entries a zero row, not an absence', () => {
-    const rows = buildWeekRows([], [assigned('task-a', 'Foundation'), assigned('task-b', 'Framing')]);
+    const rows = buildWeekRows(
+      [],
+      [assigned('task-a', 'Foundation'), assigned('task-b', 'Framing')],
+    );
     expect(rows.map((r) => r.taskId)).toEqual(['task-a', 'task-b']);
     for (const row of rows) {
       expect(rowTotalMinutes(row)).toBe(0);
-      expect(cellAt(row, '2026-06-15')).toEqual({ minutes: 0, entries: [], entryId: null, editable: true });
+      expect(cellAt(row, '2026-06-15')).toEqual({
+        minutes: 0,
+        entries: [],
+        entryId: null,
+        editable: true,
+      });
     }
   });
 
@@ -178,7 +192,13 @@ describe('buildWeekRows (#4766)', () => {
 describe('totals', () => {
   const rows = buildRows([
     entry({ id: 'a', minutes: 300, entry_date: '2026-06-15' }), // 5h Mon
-    entry({ id: 'b', minutes: 240, entry_date: '2026-06-15', task: 'task-b', task_short_id: 'RIV-2' }), // +4h Mon
+    entry({
+      id: 'b',
+      minutes: 240,
+      entry_date: '2026-06-15',
+      task: 'task-b',
+      task_short_id: 'RIV-2',
+    }), // +4h Mon
     entry({ id: 'c', minutes: 120, entry_date: '2026-06-16' }), // 2h Tue
   ]);
   const days = weekDays('2026-06-15', '2026-06-15');
@@ -227,14 +247,28 @@ describe('formatWeekRange', () => {
 
 describe('rowsToCopy / fillAcrossWrites (#1950)', () => {
   const MON = '2026-06-15';
-  const mk = (task: string, date: string, minutes: number) => ({
-    id: `${task}-${date}`, task, task_short_id: task.toUpperCase(), task_name: `Task ${task}`,
-    project: 'p', project_code: 'P', project_name: 'Proj', minutes, entry_date: date,
-    note: '', source: 'manual', server_version: 1, created_at: '',
-  }) as never;
+  const mk = (task: string, date: string, minutes: number) =>
+    ({
+      id: `${task}-${date}`,
+      task,
+      task_short_id: task.toUpperCase(),
+      task_name: `Task ${task}`,
+      project: 'p',
+      project_code: 'P',
+      project_name: 'Proj',
+      minutes,
+      entry_date: date,
+      note: '',
+      source: 'manual',
+      server_version: 1,
+      created_at: '',
+    }) as never;
 
   it('returns labels only for tasks not already present, never minutes', () => {
-    const out = rowsToCopy([mk('a', MON, 300), mk('a', '2026-06-16', 60), mk('b', MON, 30)], new Set(['b']));
+    const out = rowsToCopy(
+      [mk('a', MON, 300), mk('a', '2026-06-16', 60), mk('b', MON, 30)],
+      new Set(['b']),
+    );
     expect(out.map((r) => r.taskId)).toEqual(['a']);
     expect(out[0]).not.toHaveProperty('cells');
   });
@@ -255,7 +289,9 @@ describe('rowsToCopy / fillAcrossWrites (#1950)', () => {
   });
 
   it('does nothing with no source hours or when a source is only on a weekend', () => {
-    expect(fillAcrossWrites(buildRows([mk('a', '2026-06-20', 60)])[0], weekDays(MON, '2026-06-21'))).toEqual([]);
+    expect(
+      fillAcrossWrites(buildRows([mk('a', '2026-06-20', 60)])[0], weekDays(MON, '2026-06-21')),
+    ).toEqual([]);
   });
 });
 
@@ -292,10 +328,17 @@ describe('non-project grouping and the over-10h flag', () => {
 
   it('derives the review state from the boolean marker when status is absent', () => {
     expect(submissionStatus(undefined)).toBe('draft');
-    expect(submissionStatus({ week_start: MON, submitted: true, submitted_at: 'x' })).toBe('submitted');
-    expect(submissionStatus({ week_start: MON, submitted: false, submitted_at: null, status: 'returned' })).toBe(
-      'returned',
+    expect(submissionStatus({ week_start: MON, submitted: true, submitted_at: 'x' })).toBe(
+      'submitted',
     );
+    expect(
+      submissionStatus({
+        week_start: MON,
+        submitted: false,
+        submitted_at: null,
+        status: 'returned',
+      }),
+    ).toBe('returned');
   });
 });
 
@@ -305,5 +348,59 @@ describe('cellKeyOf', () => {
       cellKeyOf({ taskId: 't1', category: 'pto' }, '2026-06-15'),
     );
     expect(cellKeyOf({ taskId: 't1' }, '2026-06-15')).toBe('t1|2026-06-15');
+  });
+});
+
+describe('task-less non-project time (#5243)', () => {
+  const taskless = (over: Partial<WeeklyEntry>): WeeklyEntry =>
+    entry({
+      task: null,
+      task_short_id: null,
+      task_name: null,
+      project: null,
+      project_code: null,
+      project_name: null,
+      category: 'pto',
+      ...over,
+    });
+
+  it('builds one task-less row per category, named for the category', () => {
+    const rows = buildRows([
+      taskless({ id: 'p1', entry_date: '2026-06-15', minutes: 480 }),
+      taskless({ id: 'p2', entry_date: '2026-06-16', minutes: 240 }),
+      taskless({ id: 'a1', entry_date: '2026-06-15', minutes: 60, category: 'admin' }),
+    ]);
+    expect(rows.map(rowKeyOf)).toEqual(['pto:', 'admin:']);
+    expect(rows[0]).toMatchObject({
+      taskId: TASKLESS_TASK_ID,
+      taskName: 'Paid time off',
+      projectName: '',
+    });
+    expect(isTasklessRow(rows[0])).toBe(true);
+    expect(groupRows(rows).nonProject).toHaveLength(2);
+    expect(rowTotalMinutes(rows[0])).toBe(720);
+  });
+
+  it('keeps a task-less row apart from a legacy PTO row on a task', () => {
+    const rows = buildRows([taskless({ id: 'p1' }), entry({ id: 'p2', category: 'pto' })]);
+    expect(rows.map(rowKeyOf)).toEqual(['pto:', 'pto:task-a']);
+    expect(isTasklessRow(rows[1])).toBe(false);
+  });
+
+  it('keys a task-less entry on the empty task id in by_cell, as the server does', () => {
+    const totals = computeTotals(
+      [taskless({ entry_date: '2026-06-15', minutes: 90 })],
+      '2026-06-15',
+    );
+    expect(totals.by_cell).toEqual({ '|2026-06-15': 90 });
+  });
+
+  it('nonProjectRowMeta is a task-less row of the category', () => {
+    expect(nonProjectRowMeta('training')).toMatchObject({
+      taskId: '',
+      category: 'training',
+      taskName: 'Training',
+    });
+    expect(isTasklessRow(nonProjectRowMeta('training'))).toBe(true);
   });
 });

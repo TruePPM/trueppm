@@ -13,7 +13,11 @@ import {
   type CellEditVars,
   type CellTaskMeta,
 } from './useWeekTimesheet';
-import type { WeeklyEntry, WeeklyResponse } from '@/features/timesheet/weekModel';
+import {
+  nonProjectRowMeta,
+  type WeeklyEntry,
+  type WeeklyResponse,
+} from '@/features/timesheet/weekModel';
 
 const getMock = vi.hoisted(() => vi.fn());
 const postMock = vi.hoisted(() => vi.fn());
@@ -84,11 +88,24 @@ describe('applyCellEdit (pure optimistic transform)', () => {
 
   it('appends an optimistic entry on create', () => {
     const prev = response([]);
-    const next = applyCellEdit(prev, { meta: META, date: '2026-06-16', minutes: 90, entryId: null });
+    const next = applyCellEdit(prev, {
+      meta: META,
+      date: '2026-06-16',
+      minutes: 90,
+      entryId: null,
+    });
     expect(next.results).toHaveLength(1);
     expect(next.results[0].minutes).toBe(90);
     expect(next.results[0].task).toBe('task-a');
     expect(next.totals.week_minutes).toBe(90);
+  });
+
+  it('appends a task-less optimistic entry for a non-project row (#5243)', () => {
+    const prev = response([]);
+    const meta = nonProjectRowMeta('admin');
+    const next = applyCellEdit(prev, { meta, date: '2026-06-16', minutes: 60, entryId: null });
+    expect(next.results[0]).toMatchObject({ task: null, project: null, category: 'admin' });
+    expect(next.totals.by_cell['|2026-06-16']).toBe(60);
   });
 
   it('is a no-op creating an empty cell', () => {
@@ -99,7 +116,9 @@ describe('applyCellEdit (pure optimistic transform)', () => {
 });
 
 function wrapper() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   qc.setQueryData(weekTimesheetKey('2026-06-15'), response([entry({ id: 'e1', minutes: 60 })]));
   const Wrapper = ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client: qc }, children);
@@ -118,7 +137,9 @@ describe('useTimesheetCell endpoint mapping', () => {
     const { Wrapper } = wrapper();
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
     result.current.mutate({ meta: META, date: '2026-06-15', minutes: 120, entryId: 'e1' });
-    await waitFor(() => expect(patchMock).toHaveBeenCalledWith('/me/time-entries/e1/', { minutes: 120 }));
+    await waitFor(() =>
+      expect(patchMock).toHaveBeenCalledWith('/me/time-entries/e1/', { minutes: 120 }),
+    );
     expect(postMock).not.toHaveBeenCalled();
     expect(deleteMock).not.toHaveBeenCalled();
   });
@@ -140,6 +161,25 @@ describe('useTimesheetCell endpoint mapping', () => {
         entry_date: '2026-06-16',
       }),
     );
+  });
+
+  it('POSTs task-less non-project time to /me/time-entries/ with its category (#5243)', async () => {
+    const { Wrapper } = wrapper();
+    const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
+    result.current.mutate({
+      meta: nonProjectRowMeta('pto'),
+      date: '2026-06-16',
+      minutes: 480,
+      entryId: null,
+    });
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/me/time-entries/', {
+        minutes: 480,
+        entry_date: '2026-06-16',
+        category: 'pto',
+      }),
+    );
+    expect(postMock.mock.calls.some(([url]) => String(url).startsWith('/tasks/'))).toBe(false);
   });
 
   it('rolls the cache back on error', async () => {
@@ -165,7 +205,9 @@ describe('offline cell writes (#1949)', () => {
   /** What the page does: read the cell's entry id from the (optimistic) cache. */
   function cellEntryId(qc: QueryClient): string | null {
     const cur = qc.getQueryData<WeeklyResponse>(weekTimesheetKey('2026-06-15'));
-    return cur?.results.find((e) => e.task === META.taskId && e.entry_date === '2026-06-16')?.id ?? null;
+    return (
+      cur?.results.find((e) => e.task === META.taskId && e.entry_date === '2026-06-16')?.id ?? null
+    );
   }
 
   it('sends the write exactly once on reconnect', async () => {
@@ -179,7 +221,10 @@ describe('offline cell writes (#1949)', () => {
     expect(postMock).not.toHaveBeenCalled();
     act(() => onlineManager.setOnline(true));
     await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
-    expect(postMock).toHaveBeenCalledWith('/tasks/task-a/time-entries/', { minutes: 90, entry_date: '2026-06-16' });
+    expect(postMock).toHaveBeenCalledWith('/tasks/task-a/time-entries/', {
+      minutes: 90,
+      entry_date: '2026-06-16',
+    });
   });
 
   it('a second offline edit of a new cell does not PATCH a placeholder id or double-create', async () => {
@@ -191,16 +236,28 @@ describe('offline cell writes (#1949)', () => {
     });
     await waitFor(() => expect(cellEntryId(qc)).not.toBeNull());
     act(() => {
-      result.current.mutate({ meta: META, date: '2026-06-16', minutes: 120, entryId: cellEntryId(qc) });
+      result.current.mutate({
+        meta: META,
+        date: '2026-06-16',
+        minutes: 120,
+        entryId: cellEntryId(qc),
+      });
     });
     act(() => onlineManager.setOnline(true));
     await waitFor(() => expect(postMock).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
     // No request may target the client-side placeholder id, and the cell is created once.
-    expect(patchMock.mock.calls.filter(([url]) => String(url).includes('optimistic-'))).toHaveLength(0);
+    expect(
+      patchMock.mock.calls.filter(([url]) => String(url).includes('optimistic-')),
+    ).toHaveLength(0);
     expect(postMock).toHaveBeenCalledTimes(1);
-    expect(postMock).toHaveBeenCalledWith('/tasks/task-a/time-entries/', { minutes: 90, entry_date: '2026-06-16' });
-    await waitFor(() => expect(patchMock).toHaveBeenCalledWith('/me/time-entries/real-1/', { minutes: 120 }));
+    expect(postMock).toHaveBeenCalledWith('/tasks/task-a/time-entries/', {
+      minutes: 90,
+      entry_date: '2026-06-16',
+    });
+    await waitFor(() =>
+      expect(patchMock).toHaveBeenCalledWith('/me/time-entries/real-1/', { minutes: 120 }),
+    );
   });
 
   it('a queued second edit creates instead of throwing when the first create is rejected', async () => {
@@ -267,7 +324,10 @@ describe('sequential fill-across writes through the real hook (#1950)', () => {
   it('rolls back only the rejected cell; successful cells keep their values', async () => {
     const { qc, Wrapper } = wrapper();
     const rejection = new AxiosError('Request failed with status code 400');
-    rejection.response = { status: 400, data: { entry_date: ['Task is closed.'] } } as AxiosResponse;
+    rejection.response = {
+      status: 400,
+      data: { entry_date: ['Task is closed.'] },
+    } as AxiosResponse;
     postMock
       .mockResolvedValueOnce({ data: {} })
       .mockRejectedValueOnce(rejection)
@@ -337,7 +397,8 @@ describe('useSubmitWeek', () => {
     const { Wrapper } = wrapper();
     const { result } = renderHook(() => useSubmitWeek('2026-06-15'), { wrapper: Wrapper });
     result.current.mutate(false);
-    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/timesheets/2026-06-15/submit/'));
+    await waitFor(() =>
+      expect(deleteMock).toHaveBeenCalledWith('/me/timesheets/2026-06-15/submit/'),
+    );
   });
 });
-

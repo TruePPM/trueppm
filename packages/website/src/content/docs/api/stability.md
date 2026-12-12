@@ -407,6 +407,16 @@ are Breaking too. A Breaking change can merge only with an allowlist entry that 
 one of the headings below, which is why each accepted break has a row here. (`scripts/check-schema-breaking.py`;
 not diffed: `format`, `nullable` and constraint changes.)
 
+### `task` on the weekly time-entry read is nullable
+
+`GET /api/v1/me/time-entries/` (the weekly read) will no longer guarantee `task` on every
+entry. From 0.5 an entry recorded as non-project time (`pto`, `admin` or `training`,
+via `POST /api/v1/me/time-entries/`) has no task, so `task`, `project` and their label
+fields are `null` or absent. It ships without a deprecation window because the feature
+arrives with 0.5 and 0.4 never returned such an entry: a client built against 0.4 keeps seeing the
+old shape until a user records non-project time. Integrators should treat `task` as
+optional and null-check before joining to a task.
+
 ### `baseline_series` removed from the burn response
 
 `GET /api/v1/projects/{id}/burn/` no longer returns the `baseline_series` array

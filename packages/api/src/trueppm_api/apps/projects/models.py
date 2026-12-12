@@ -5222,10 +5222,14 @@ def fill_sync_project(model: type[models.Model], objs: Iterable[Any]) -> None:
             obj.sync_project_id = parent.project_id if parent is not None else None
             continue
         parent_id = getattr(obj, f"{source}_id")
-        if parent_id is not None:
-            # Keyed on str: a caller may assign the FK as a string UUID, while the
-            # lookup below returns ``uuid.UUID`` values.
-            pending.setdefault(str(parent_id), []).append(obj)
+        if parent_id is None:
+            # No owner, so no project: only a model whose column is nullable (a
+            # task-less ``TimeEntry``) saves this; for the rest NOT NULL refuses it.
+            obj.sync_project_id = None
+            continue
+        # Keyed on str: a caller may assign the FK as a string UUID, while the
+        # lookup below returns ``uuid.UUID`` values.
+        pending.setdefault(str(parent_id), []).append(obj)
     if not pending:
         return
     parent_model = field.related_model

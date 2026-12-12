@@ -287,7 +287,8 @@ def test_migrations_backfill_sync_project_over_populated_tables() -> None:
     (including a cross-project dependency edge and a time entry on a task of the
     other project), then migrates forward. Asserts the outcome through the models,
     not the migration modules: every row's ``sync_project`` is its owning task's
-    project, and the column is NOT NULL.
+    project, and the column is NOT NULL (nullable on time entries after
+    ``timetracking.0008``, which the forward migration also runs).
     """
     user = User.objects.create_user(username="migrate-rows", password="pw")
     a, b = _project("A"), _project("B")
@@ -319,17 +320,19 @@ def test_migrations_backfill_sync_project_over_populated_tables() -> None:
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
 
+    # ``timetracking.0008`` (#5243) relaxes the time-entry column again: a task-less
+    # non-project entry has no owning project. Every other table keeps it NOT NULL.
     for (model, pk), project_pk in expected.items():
         assert model.objects.get(pk=pk).sync_project_id == project_pk
         field = model._meta.get_field("sync_project")
-        assert field.null is False
+        assert field.null is (model is TimeEntry), model.__name__
     with connection.cursor() as cur:
         for model in expected_models(expected):
             nullable = {
                 c.name: c.null_ok
                 for c in connection.introspection.get_table_description(cur, model._meta.db_table)
             }
-            assert nullable["sync_project_id"] is False
+            assert nullable["sync_project_id"] is (model is TimeEntry), model.__name__
 
 
 def expected_models(expected: dict) -> set[type]:

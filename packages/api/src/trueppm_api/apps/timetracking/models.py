@@ -34,9 +34,10 @@ class TimeEntryCategory(models.TextChoices):
     """What kind of time an entry is (ADR-1495 §4).
 
     ``task`` is project work and is the only category costed to a project. ``pto``,
-    ``admin`` and ``training`` are recorded against a task for now (``TimeEntry.task``
-    stays required in 0.5) but are excluded from project actual cost — PTO is never
-    cost, and admin/training time is not project work.
+    ``admin`` and ``training`` are non-project time: excluded from project actual cost
+    (PTO is never cost, and admin/training time is not project work). A non-project
+    entry may carry no task at all (ADR-1495 §4 amendment, #5243); entries made before
+    that against a task keep it.
     """
 
     TASK = "task", "Task work"
@@ -48,6 +49,11 @@ class TimeEntryCategory(models.TextChoices):
 #: Categories that count toward a project's actual cost. Everything else is recorded
 #: time that is not project work (ADR-1495 §4).
 COSTED_CATEGORIES: frozenset[str] = frozenset({TimeEntryCategory.TASK})
+
+#: The categories a task-less entry may carry (ADR-1495 §4 amendment, #5243).
+NON_PROJECT_CATEGORIES: frozenset[str] = frozenset(
+    {TimeEntryCategory.PTO, TimeEntryCategory.ADMIN, TimeEntryCategory.TRAINING}
+)
 
 
 class TimesheetStatus(models.TextChoices):
@@ -112,6 +118,12 @@ class TimeEntry(SyncProjectMixin, VersionedModel):
     There is **no** uniqueness constraint on ``(user, task, entry_date)``: a contributor
     may legitimately log multiple entries against the same task on the same day (two
     sessions). The weekly grid aggregates them.
+
+    ``task`` is null only for non-project time (PTO, admin, training — ADR-1495 §4
+    amendment, #5243). Such an entry belongs to no project: every project-scoped read
+    (cost, sync, export, activity, utilization) joins through ``task__project`` and so
+    never sees it. Only its owner reads or writes it, plus the owner's reporting-line
+    manager through the review routes. ``category='task'`` always has a task (DB check).
     """
 
     objects: ClassVar[SyncProjectManager[TimeEntry]] = cast(
@@ -122,6 +134,23 @@ class TimeEntry(SyncProjectMixin, VersionedModel):
         "projects.Task",
         on_delete=models.CASCADE,
         related_name="time_entries",
+        null=True,
+        blank=True,
+    )
+    # Overrides the mixin's NOT NULL column: a task-less entry has no owning project,
+    # so ``fill_sync_project`` derives ``None`` for it. That keeps it out of every
+    # project sync pull (the pull filters ``sync_project``) and out of the sequence
+    # allocator, which draws no ``sync_seq`` for it — non-project time is outside
+    # sync scope (ADR-1495 §4 amendment). Task-bound rows still derive it from the task.
+    # The ignore: narrowing a mixin field to nullable is the point, and mypy types the
+    # override as an incompatible assignment to the base's non-optional ``Project``.
+    sync_project = models.ForeignKey(  # type: ignore[assignment]
+        "projects.Project",
+        on_delete=models.CASCADE,
+        related_name="+",
+        editable=False,
+        null=True,
+        help_text="Owning project, copied from the parent task for sync scoping (#4098).",
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -177,6 +206,13 @@ class TimeEntry(SyncProjectMixin, VersionedModel):
             models.Index(
                 fields=["sync_project", "user", "sync_seq", "id"],
                 name="timeentry_proj_syncseq_idx",
+            ),
+        ]
+        constraints = [
+            # Project work always names its task; only non-project time may omit it.
+            models.CheckConstraint(
+                condition=Q(task__isnull=False) | ~Q(category="task"),
+                name="timeentry_task_category_has_task",
             ),
         ]
 

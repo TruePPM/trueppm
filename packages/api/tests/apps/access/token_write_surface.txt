@@ -185,6 +185,7 @@ api/v1/me/notification-settings/
 api/v1/me/notifications/<uuid:pk>/
 api/v1/me/notifications/<uuid:pk>/snooze/
 api/v1/me/notifications/mark-all-read/
+api/v1/me/time-entries/
 api/v1/me/time-entries/<uuid:pk>/
 api/v1/^me/timer/start/?$
 api/v1/^me/timer/stop/?$

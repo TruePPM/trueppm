@@ -78,7 +78,7 @@ def _project_is_archived_now(project_id: Any) -> bool:
 def log_time(
     *,
     user: _User,
-    task: Task,
+    task: Task | None,
     minutes: int,
     entry_date: date | None = None,
     note: str = "",
@@ -89,7 +89,9 @@ def log_time(
 
     ``user`` is the server-set owner (never client-supplied); the caller resolves it
     from ``request.user``. ``entry_date`` defaults to the caller's local "today"
-    (``timezone.localdate()``), matching ``/me/work``'s today bucket.
+    (``timezone.localdate()``), matching ``/me/work``'s today bucket. ``task`` is
+    ``None`` only for non-project time; the serializer has already required a
+    non-project ``category`` for it.
     """
     return TimeEntry.objects.create(
         user=user,

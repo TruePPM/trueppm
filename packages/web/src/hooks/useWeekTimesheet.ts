@@ -25,7 +25,7 @@ import {
   type WeeklyEntry,
   type WeeklyResponse,
 } from '@/features/timesheet/weekModel';
-import { addDaysIso, cellKeyOf } from '@/features/timesheet/weekModel';
+import { addDaysIso, cellKeyOf, isTasklessRow } from '@/features/timesheet/weekModel';
 
 /** Query key for a week's timesheet, keyed by its Monday ISO date. */
 export const weekTimesheetKey = (mondayIso: string) => ['timesheet', 'week', mondayIso] as const;
@@ -113,13 +113,23 @@ export function useTimesheetCell(mondayIso: string) {
         return;
       }
       if (minutes > 0) {
-        const create = apiClient
-          .post<{ id?: string }>(`/tasks/${meta.taskId}/time-entries/`, {
-            minutes,
-            entry_date: date,
-            ...(meta.category !== undefined && meta.category !== 'task' ? { category: meta.category } : {}),
-          })
-          .then((res) => res.data?.id ?? null);
+        // Non-project time with no task posts to the caller's own collection, which
+        // requires the category (ADR-1495 §4 amendment); everything else posts on its task.
+        const create = (
+          isTasklessRow(meta)
+            ? apiClient.post<{ id?: string }>('/me/time-entries/', {
+                minutes,
+                entry_date: date,
+                category: meta.category,
+              })
+            : apiClient.post<{ id?: string }>(`/tasks/${meta.taskId}/time-entries/`, {
+                minutes,
+                entry_date: date,
+                ...(meta.category !== undefined && meta.category !== 'task'
+                  ? { category: meta.category }
+                  : {}),
+              })
+        ).then((res) => res.data?.id ?? null);
         pendingCreates.set(cellKey, create);
         try {
           await create;
@@ -170,13 +180,24 @@ export function applyCellEdit(prev: WeeklyResponse, vars: CellEditVars): WeeklyR
         : prev.results.filter((e) => e.id !== entryId);
   } else if (minutes > 0) {
     const optimistic: WeeklyEntry = {
-      id: `${OPTIMISTIC_PREFIX}${meta.taskId}-${date}`,
-      task: meta.taskId,
-      task_short_id: meta.taskShortId,
-      task_name: meta.taskName,
-      project: meta.projectId,
-      project_code: meta.projectCode,
-      project_name: meta.projectName,
+      id: `${OPTIMISTIC_PREFIX}${cellKeyOf(meta, date)}`,
+      ...(isTasklessRow(meta)
+        ? {
+            task: null,
+            task_short_id: null,
+            task_name: null,
+            project: null,
+            project_code: null,
+            project_name: null,
+          }
+        : {
+            task: meta.taskId,
+            task_short_id: meta.taskShortId,
+            task_name: meta.taskName,
+            project: meta.projectId,
+            project_code: meta.projectCode,
+            project_name: meta.projectName,
+          }),
       minutes,
       entry_date: date,
       note: '',
@@ -197,7 +218,9 @@ export function applyCellEdit(prev: WeeklyResponse, vars: CellEditVars): WeeklyR
  * no retry can succeed, so it must not be reported as a transient failure.
  */
 function submitErrorMessage(error: unknown, submit: boolean): string {
-  const code = axios.isAxiosError<{ code?: string }>(error) ? error.response?.data?.code : undefined;
+  const code = axios.isAxiosError<{ code?: string }>(error)
+    ? error.response?.data?.code
+    : undefined;
   if (code === 'timesheet_week_approved' || code === 'timesheet_state_conflict') {
     return submit
       ? 'This week is approved, so it cannot be submitted again.'
@@ -262,5 +285,9 @@ export function useSubmitWeek(mondayIso: string) {
 export function useFetchWeek() {
   const qc = useQueryClient();
   return (mondayIso: string) =>
-    qc.fetchQuery({ queryKey: weekTimesheetKey(mondayIso), queryFn: () => fetchWeek(mondayIso), staleTime: 30_000 });
+    qc.fetchQuery({
+      queryKey: weekTimesheetKey(mondayIso),
+      queryFn: () => fetchWeek(mondayIso),
+      staleTime: 30_000,
+    });
 }

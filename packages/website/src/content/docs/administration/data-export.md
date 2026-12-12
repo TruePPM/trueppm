@@ -161,7 +161,7 @@ so a job and its archive are visible only to their own requester.
 | `seed.json` | The canonical JSON seed (same as the synchronous export). |
 | `msproject.xml` | The schedule as **MS Project XML** (MSPDI). |
 | `attachments/…` | Every task attachment binary, plus an `index.json` manifest. |
-| `time_entries.json` | All logged time entries for the project's tasks. |
+| `time_entries.json` | All logged time entries for the project's tasks. From 0.5, an entry categorized as paid time off, admin, or training will ship with a blank `note`; its hours and category are kept. |
 | `history/*.json` | The project's change history (tasks, dependencies, risks, sprints, project). |
 | `manifest.json` / `counts.json` | Archive metadata, per-member row counts, and (from 0.5) the [integrity manifest](#encryption-and-integrity-checks). |
 

@@ -217,6 +217,21 @@ puts every user in one shared bucket:
 
 See [Edge rate limits](/administration/networking/#edge-rate-limits).
 
+### Time entries with no task and a rolling update
+
+:::note[Ships in 0.5]
+This describes the 0.5 upgrade. On 0.4 every time entry has a task and nothing below applies.
+:::
+
+0.5 will let a time entry have no task, for paid time off, admin and training. Its migration,
+`timetracking.0008`, makes two columns nullable: `task`, and the `sync_project` column that
+`timetracking.0007` adds just before it (a task-less entry belongs to no project, so it stays out
+of offline sync). It also adds a check that project work keeps its task. It drops no column and
+rewrites no row, so no data is lost. During a rolling update, a pod still running the previous
+image returns `500` for a manager's week detail, approve, or return on a week that holds such an
+entry, and for an author's edit or delete of one. Retry the request: it succeeds on a 0.5 pod.
+With two or more API replicas this lasts only until the rollout finishes.
+
 ### Workers must consume the `heavy` queue
 
 :::note[Ships in 0.5]
@@ -257,7 +272,9 @@ reads their changes from one index instead of walking every task in the project
 (#4098). Each migration adds the column, fills it from each row's task with one
 `UPDATE` per table, makes it required, builds a `(project, sync_seq, id)` index
 (`(project, user, sync_seq, id)` for time entries) and drops the
-`(task, sync_seq, id)` index it replaces.
+`(task, sync_seq, id)` index it replaces. On time entries the column will not stay
+required: `timetracking.0008` makes it nullable again for entries with no task (see
+[Time entries with no task](#time-entries-with-no-task-and-a-rolling-update)).
 
 On PostgreSQL, adding the foreign key takes a `SHARE ROW EXCLUSIVE` lock on
 `projects_project`, held until that migration commits (`projects.0198`,

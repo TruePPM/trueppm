@@ -16,12 +16,13 @@ export { OVER_DAILY_MINUTES };
 /** One entry row from the weekly cross-project read (denormalized task/project labels). */
 export interface WeeklyEntry {
   id: string;
-  task: string;
-  task_short_id: string;
-  task_name: string;
-  project: string;
-  project_code: string;
-  project_name: string;
+  /** Null for non-project time recorded with no task (ADR-1495 §4 amendment); so are the labels. */
+  task: string | null;
+  task_short_id: string | null;
+  task_name: string | null;
+  project: string | null;
+  project_code: string | null;
+  project_name: string | null;
   minutes: number;
   entry_date: string;
   note: string;
@@ -132,6 +133,36 @@ export const NON_PROJECT_LABEL: Record<Exclude<TimeEntryCategory, 'task'>, strin
   training: 'Training',
 };
 
+/**
+ * The `taskId` of a row of non-project time recorded with no task (ADR-1495 §4 amendment).
+ * Its row key is then `"<category>:"`, so each category is one task-less row.
+ */
+export const TASKLESS_TASK_ID = '';
+
+/** The non-project categories, in the order the add-row offers them. */
+export const NON_PROJECT_CATEGORIES = ['pto', 'admin', 'training'] as const;
+
+/** A non-project category: everything but `task`. */
+export type NonProjectCategory = (typeof NON_PROJECT_CATEGORIES)[number];
+
+/** Whether a row records its time with no task, so a create POSTs to `/me/time-entries/`. */
+export function isTasklessRow(row: Pick<TimesheetRow, 'taskId' | 'category'>): boolean {
+  return isNonProjectRow(row) && row.taskId === TASKLESS_TASK_ID;
+}
+
+/** The labels of a task-less non-project row, before it has any entries. */
+export function nonProjectRowMeta(category: NonProjectCategory): Omit<TimesheetRow, 'cells'> {
+  return {
+    taskId: TASKLESS_TASK_ID,
+    taskShortId: '',
+    taskName: NON_PROJECT_LABEL[category],
+    projectId: '',
+    projectCode: '',
+    projectName: '',
+    category,
+  };
+}
+
 /** Whether a row is non-project time (PTO, Admin, Training) — not costed to a project. */
 export function isNonProjectRow(row: Pick<TimesheetRow, 'category'>): boolean {
   return row.category !== undefined && row.category !== 'task';
@@ -154,7 +185,10 @@ export function cellKeyOf(row: Pick<TimesheetRow, 'taskId' | 'category'>, date: 
 }
 
 /** Split rows into the project group and the Non-project group, each in its given order. */
-export function groupRows(rows: TimesheetRow[]): { project: TimesheetRow[]; nonProject: TimesheetRow[] } {
+export function groupRows(rows: TimesheetRow[]): {
+  project: TimesheetRow[];
+  nonProject: TimesheetRow[];
+} {
   return {
     project: rows.filter((r) => !isNonProjectRow(r)),
     nonProject: rows.filter((r) => isNonProjectRow(r)),
@@ -224,22 +258,31 @@ export function weekDays(mondayIso: string, todayIso: string): DayColumn[] {
 export function buildRows(entries: WeeklyEntry[]): TimesheetRow[] {
   const rows = new Map<string, TimesheetRow>();
   for (const e of entries) {
-    const rowKey = rowKeyOf({ taskId: e.task, category: e.category });
+    const taskId = e.task ?? TASKLESS_TASK_ID;
+    const rowKey = rowKeyOf({ taskId, category: e.category });
     let row = rows.get(rowKey);
     if (row === undefined) {
       row = {
-        taskId: e.task,
-        taskShortId: e.task_short_id,
-        taskName: e.task_name,
-        projectId: e.project,
-        projectCode: e.project_code,
-        projectName: e.project_name,
+        taskId,
+        taskShortId: e.task_short_id ?? '',
+        // A task-less row is named for its category ("Paid time off").
+        taskName:
+          e.task_name ??
+          (e.category !== undefined && e.category !== 'task' ? NON_PROJECT_LABEL[e.category] : ''),
+        projectId: e.project ?? '',
+        projectCode: e.project_code ?? '',
+        projectName: e.project_name ?? '',
         ...(e.category !== undefined && e.category !== 'task' ? { category: e.category } : {}),
         cells: {},
       };
       rows.set(rowKey, row);
     }
-    const cell = row.cells[e.entry_date] ?? { minutes: 0, entries: [], entryId: null, editable: true };
+    const cell = row.cells[e.entry_date] ?? {
+      minutes: 0,
+      entries: [],
+      entryId: null,
+      editable: true,
+    };
     cell.entries.push(e);
     cell.minutes += e.minutes;
     cell.entryId = cell.entries.length === 1 ? e.id : null;
@@ -318,7 +361,7 @@ export function computeTotals(results: WeeklyEntry[], todayIso: string): WeeklyT
   let week_minutes = 0;
   for (const e of results) {
     by_day[e.entry_date] = (by_day[e.entry_date] ?? 0) + e.minutes;
-    const key = `${e.task}|${e.entry_date}`;
+    const key = `${e.task ?? TASKLESS_TASK_ID}|${e.entry_date}`;
     by_cell[key] = (by_cell[key] ?? 0) + e.minutes;
     week_minutes += e.minutes;
     if (e.entry_date === todayIso) today_minutes += e.minutes;

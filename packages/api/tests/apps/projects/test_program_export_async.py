@@ -237,6 +237,30 @@ def test_run_export_builds_and_stores_archive(populated_program: Program, owner:
     assert any(n.startswith(f"{pfx}attachments/") and n.endswith("plan.txt") for n in names)
 
 
+def test_program_bundle_withholds_note_on_non_project_category_entries(
+    populated_program: Program, owner: Any
+) -> None:
+    """The per-project time table blanks a ``pto`` note and keeps a ``task`` note."""
+    import json
+
+    from django.core.files.storage import default_storage
+
+    project = populated_program.projects.get()
+    ProjectMembership.objects.create(project=project, user=owner, role=Role.ADMIN)
+    task = project.tasks.get()
+    TimeEntry.objects.create(task=task, user=owner, minutes=60, note="leave", category="pto")
+    job = ProgramExportJob.objects.create(program=populated_program, requested_by=owner)
+    _run_export(job)
+    job.refresh_from_db()
+    with default_storage.open(job.file_path, "rb") as fh:
+        raw = fh.read()
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+        member = tar.extractfile(f"projects/{project.id}/time_entries.json")
+        rows = json.loads(member.read())  # type: ignore[union-attr]
+    notes = sorted((r["category"], r["note"]) for r in rows)
+    assert notes == [("pto", ""), ("task", "poured")]
+
+
 def test_bundle_build_propagates_soft_time_limit_from_xml_export(
     populated_program: Program, owner: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

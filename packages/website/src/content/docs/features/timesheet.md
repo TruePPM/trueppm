@@ -137,7 +137,9 @@ In 0.5 a submitted week will go to your **reviewer**: the one direct manager a w
 | **Returned** | Your reviewer sent it back with a reason, which arrives in your Inbox. | Yes. Fix it and submit again; your reviewer is told. |
 | **Approved** | Your reviewer accepted it. | No. Nobody can edit, add, or delete time in an approved week through the product: not the grid, a timer, or the API. A running timer whose week is approved is discarded when you stop it, and the response says the time was not logged. 0.5 will have no reopen: an approved week shows no **Withdraw** button, and a withdraw request for it (for example from another tab) is refused with "An approved week cannot be withdrawn." |
 
-Your reviewer will not see a draft week at all: until you submit, your week and its time are yours, and if you withdraw a week it goes back to being private. Once a week is submitted, approved, or returned, your reviewer will see its totals and every entry's hours and category. They will see the task, project, and note of an entry only on projects they're also a member of; on other projects they'll see the hours and "restricted". The return reason is visible to you and to the reviewer who wrote it, and to nobody else.
+Your reviewer will not see a draft week at all: until you submit, your week and its time are yours, and if you withdraw a week it goes back to being private. Once a week is submitted, approved, or returned, your reviewer will see its totals and every entry's hours and category. They will see the task, project, and note of a project-work entry only on projects they're also a member of; on other projects they'll see the hours and "restricted". The note on paid time off, admin, or training is never shown to a reviewer, whether or not the entry names a task, and a project or program export bundle carries that entry with a blank note. The return reason is visible to you and to the reviewer who wrote it, and to nobody else.
+
+Non-project time (paid time off, admin, training) belongs to no project, so there is nothing to restrict: your reviewer sees its hours and kind but never its note, because notes on time off can hold health details. The same applies to any entry of those kinds, even one that names a task.
 
 Each entry will also carry a **category**: task work (the default), paid time off, admin, or training. Only task work counts toward a project's actual cost; PTO, admin, and training time is recorded but never costed.
 
@@ -157,7 +159,11 @@ A **banner takes the toolbar row** (the one that holds **Copy last week's rows**
 
 An approved week is read-only and has no Withdraw.
 
-The grid groups rows under **Projects**, then **Non-project** for paid time off, admin, and training, with the note "Not costed to a project; PTO excluded from cost." The Non-project heading appears only when you have such time that week. A day total over 10 hours also gets a **◆** and an outline on its total cell, on top of the amber over-8-hours flag, so an unusual day gets a second look before you submit. The flag is a prompt, not a block.
+The grid groups rows under **Projects**, then **Non-project** for paid time off, admin, and training, with the note "Not costed to a project; PTO excluded from cost." The Non-project heading appears only when you have such time that week.
+
+To record paid time off, admin, or training time, pick the kind under **Add non-project time** below the grid and choose **Add row**. The new row is named for its kind and reads "No task": type hours into its day cells as you would on any other row. This time belongs to no project, so it is never costed to one and never appears in a project's cost, utilization, export, or offline sync. Your manager sees its hours and kind, but not its note, when they review your submitted week. Each kind is one row a week; the control stops offering a kind once its row is on the grid. Integrations record the same entry with `POST /api/v1/me/time-entries/` and a `category` of `pto`, `admin`, or `training`.
+
+A day total over 10 hours also gets a **◆** and an outline on its total cell, on top of the amber over-8-hours flag, so an unusual day gets a second look before you submit. The flag is a prompt, not a block.
 
 On an empty week, **Fill from assignments** adds a row for every open task assigned to you (with no hours), and **Copy last week** adds last week's rows. When you are offline, a small **Offline** pill appears and hours you enter wait in the open tab until you reconnect; they are not kept across a reload. On a phone, **Resubmit** and **Withdraw** are 52px targets.
 :::

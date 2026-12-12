@@ -173,3 +173,6 @@ became-optional | response PATCH /api/v1/projects/{project_pk}/tasks/{task_pk}/n
 # #3246 / #5203 - baseline_series removed from the burn response (no consumer). The gate could not
 # see inside oneOf when it shipped; the removal is published retroactively in stability.md.
 property-removed | response #/ProjectBurnSeries.baseline_series | baselineseries-removed-from-the-burn-response | no consumer; removed in #3246, found when the gate learned oneOf
+
+# #5243 - weekly time-entry read returns task-less (non-project) entries.
+became-optional | response #/TimeEntryWeekly.task | task-on-the-weekly-time-entry-read-is-nullable | non-project time (pto/admin/training) has no task; new in 0.5
