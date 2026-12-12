@@ -2,15 +2,21 @@
 
 ## Status
 
-Proposed (2026-12-12, #4743).
+Accepted (2026-12-12, #4743), by the project owner. Option (b), retire the crate, with
+the removal moved from the proposed 2027-01-11 to after the 0.5 tag, targeted at
+2027-02-01, and the re-entry defect trigger set at three preview-versus-server defects
+per release.
 
-> Not in effect until Accepted. If Accepted it supersedes
+> **What is in effect now:** the decision, and the rule in Decision item 7 (no feature
+> work in the crate; parity maintenance only so `main` stays green). **What takes
+> effect at the removal merge request:** this ADR supersedes
 > [ADR-0015](0015-wasm-cpm-engine.md) and
-> [ADR-0371](0371-wasm-scheduler-typed-array-drag-result.md), replaces the
-> "decide at 0.6 planning" clause both carry (#3366), and amends exception 2 of
-> [ADR-0599](0599-api-first-boundary-scheduling-compute.md). The measured
-> performance figures below correct ADR-0015's performance rationale whichever
-> option is chosen, and are recorded there as a dated amendment now.
+> [ADR-0371](0371-wasm-scheduler-typed-array-drag-result.md), replaces the "decide at
+> 0.6 planning" clause both carry (#3366), and withdraws exception 2 of
+> [ADR-0599](0599-api-first-boundary-scheduling-compute.md). Until that merge the crate,
+> its `wasm:*` CI jobs and the conformance suite exist, and statements that describe
+> them stay true. The measured performance figures below correct ADR-0015's
+> performance rationale and are recorded there as a dated amendment.
 
 ## Context
 
@@ -111,8 +117,11 @@ How far to trust them:
   on machine load. The ratios are steadier: WASM is 2 to 3 times faster than Python on
   a full recompute at this size (2 to 5 in the comment's run), not the "10-100x"
   ADR-0015 cites.
-- **#5338 is rewriting the two Python hot spots now** and expects 2 to 3x. If it
-  lands, the full-recompute gap is roughly 1x. That changes the speed argument only.
+- **#5338 did not close the gap.** As of 2026-12-12 morning, before #5338 measured, it
+  expected 2 to 3x from rewriting the two Python hot spots. It then measured at most
+  about 9% on `mixed` and nothing measurable on `chain`, and it was not merged: the 2x
+  target cannot be reached through free float. The full-recompute gap therefore stays
+  about 2 to 3x on a like-for-like run, and no Python speedup is claimed anywhere.
 - **The stateless `incrementalUpdate` is a full recompute** (23.8 ms against 23.3 ms).
 - **A frame is not proportional to the edit** (#5339). A one-day slip of a zero-float
   task in the middle of the chain returns all 5,000 rows, because every upstream task
@@ -251,16 +260,16 @@ the Python `trueppm-scheduler`, and one client-side engine, the TypeScript previ
    from-scratch recompute. A client with no network shows the same advisory preview as
    a client mid-drag (ADR-1465), and the server reconciles on reconnect. Exception 2
    folds into exception 1.
-7. **Rule from Acceptance until the removal merges:** no feature work in the crate, and
-   parity maintenance continues only so `main` stays green. The removal is the first
-   scheduler merge request after Acceptance.
+7. **Rule from Acceptance (2026-12-12) until the removal merges:** no feature work in
+   the crate, and parity maintenance continues only so `main` stays green. The removal
+   is the first scheduler merge request after the 0.5 tag.
 
 ### Dates
 
 | Date | What |
 |---|---|
-| 2026-12-19 | Accept or reject. Each further week costs about five Rust commits at the post-freeze rate without docs and chore (21 to 23 in four weeks), for as long as the Python milestone-rule burst lasts |
-| 2027-01-11 | Removal merged, one week before 0.5's tag window (Jan 18 – Feb 1, 2027, with the tag targeted at its midpoint). That is late in 0.5 development, which has run since 2026-10-31, not before it starts. No 0.5 or 0.6 engine item starts Rust work before or after it |
+| 2026-12-12 | Accepted by the project owner. The ADR proposed removal on 2027-01-11, one week before 0.5's tag window; the owner moved it to after the tag so that 0.5 takes no removal risk. The cost of that choice is carried parity maintenance until then (about five Rust commits a week at the post-freeze rate without docs and chore, 21 to 23 in four weeks, for as long as the Python milestone-rule burst lasts) |
+| After the 0.5 tag, targeted 2027-02-01 | Removal merged, as the first scheduler merge request after the tag (0.5's tag window is Jan 18 – Feb 1, 2027). No 0.5 or 0.6 engine item starts Rust work before or after it |
 
 ### Re-entry: what brings a client-side full engine back
 
@@ -274,9 +283,9 @@ user or scheduled on the roadmap, and not before:
 - a browser measurement shows the TypeScript preview over the 33 ms frame budget on a
   project inside the published task envelope;
 - preview-versus-server defects (the #5232 class: the preview shows a cone date the
-  server contradicts on commit) exceed a stated count per release. This ADR proposes
-  three for the user to set on Acceptance; it is a proposal, not a finding. Two are
-  open today (#5232, #5278);
+  server contradicts on commit) exceed three per release (the number the project owner set on
+  Acceptance; it is a judgment, not a measured finding). Two are open today (#5232,
+  #5278);
 - 0.6 planning finds that honoring constraints (#3345), sub-day scheduling (#1838),
   effort (#1835) and leveling (#1442) inside the moved cone turns `cpmEngine.ts` into a
   calendar-aware, sub-day forward engine with constraint floors and ceilings. Each of
@@ -329,7 +338,7 @@ One line per item: what it ships in.
 | #1777 (0.5, `release::committed`; titled "…the WASM session replaces cpmEngine.ts in the drag preview, or the crate retires") | Completed by the removal merge request, which is one of the two outcomes its title names. Its carried #4101 test line (float on an upstream row during a drag) is dropped | Still committed 0.5 work: the wiring half of (a). Without it, (a) keeps three engines | The work itself, already committed to 0.5 | Stays committed to 0.5 with no decision behind it |
 | #2634 publish the crate to npm | Closes as not planned | Decide separately | Decide separately | Stays open |
 | #5232, #5278 preview defects | Fixed in `cpmEngine.ts`; #5232 adds a fixture to the TypeScript conformance scope | Fixed in `cpmEngine.ts` | #5232 disappears with `cpmEngine.ts`; #5278 is partly a server rule and remains | Fixed in `cpmEngine.ts` |
-| #5338, #5340 Python speedup and stage timing | Unchanged | Unchanged | Unchanged | Unchanged |
+| #5338 (measured, not merged), #5340 stage timing | Unchanged | Unchanged | Unchanged | Unchanged |
 | #5339 session delta (0.5, `release::committed`) and MR !3783, which documents it | Moot: the session goes with the crate. The finding stays valid for the record | Merged | Merged; the bar-moved flag in exit criterion 2 builds on it | Merged |
 
 ## Alternatives considered
@@ -380,7 +389,9 @@ preview then come "for free", does not hold in the repository:
   means writing a preview engine again.
 
 If this alternative is chosen instead, it needs exit criteria and a fallback. All of
-these by **2027-01-11**, or the crate is retired as in this ADR:
+these by the removal date (after the 0.5 tag, targeted 2027-02-01), or the crate is
+retired as in this ADR. The criteria were written against the earlier 2027-01-11 date
+and are kept as the test the rejected alternative would have had to pass:
 
 1. #4171 merged with at least three WBS fixtures passing in both engines.
 2. The session exposes a duration setter and marks rows whose bar moved.
@@ -392,14 +403,12 @@ these by **2027-01-11**, or the crate is retired as in this ADR:
 6. A browser measurement shows p95 frame time at or under 33 ms on 5,000 tasks.
 7. The stateless `incrementalUpdate` is removed and only the typed session ships.
 
-Is 2027-01-11 a fair test? It is one week before 0.5's tag window (2027-01-18 to
-2027-02-01, the tag targeted at its midpoint), late in a development cycle that began
-on 2026-10-31, and from a 2026-12-19 Acceptance it leaves about three working weeks
-across the holidays for seven criteria. That is tight for committed 0.5 work, and the
-date mainly serves the retire path, so a removal does not land inside the tag window.
-A fairer test of keep-and-wire would be the end of the window, 2027-02-01,
-with removal as the first merge request of 0.6 if it fails. Both dates are a proposal
-for the user to set on Acceptance, not a finding of this ADR.
+The proposal's date, 2027-01-11, was one week before 0.5's tag window and left about
+three working weeks across the holidays for seven criteria, which is tight for committed
+0.5 work. The owner accepted (b) and moved the removal to after the tag, which is also
+the fairer end date for this test: if keep-and-wire were chosen, its criteria would be
+judged at the end of the window, with removal as the first merge request of 0.6 if it
+failed. Accepting (b) means no one is running that test.
 
 ### (a) Commit: parity as a permanent gate, portability as a differentiator
 
@@ -410,7 +419,8 @@ question), and it keeps three engines unless #1777 also lands.
 
 ### (c) Defer with a hard date
 
-Its strongest argument is that #5338 and #5340 are still measuring. Rejected because
+Its strongest argument is that #5340's stage timing is still open (#5338 has finished
+measuring and delivered no speedup). Rejected because
 neither measurement bears on the cost, the offline answer or the preview design, and
 because the last deferral (#3366) cost 29 Rust commits in four weeks (21 without docs,
 chore and the one-off `chrono` replacement) while deciding nothing. A rule that no 0.5 feature lands in the crate also contradicts parity
@@ -505,10 +515,12 @@ weighs cost as the main reason should weigh this ADR less than its first draft a
 ## Implementation notes
 
 - P3M layer: Programs and Projects. OSS. No API change, no migration.
-- **Nothing is removed by this ADR's merge request.** It adds this file and dated
-  pointers in ADR-0015 and ADR-0599.
+- **Nothing is removed by this ADR's merge request.** The ADR file was added in !3784, and this
+  Acceptance merge request records Acceptance, marks ADR-0015, ADR-0371 and ADR-0599 as superseded or amended effective
+  at the removal merge request, and states the decision in future tense in the
+  published docs.
 
-**On Acceptance, the removal merge request touches:**
+**The removal merge request (after the 0.5 tag) touches:**
 
 The denominator is a grep, not the list below. Run on the removal branch before push:
 
@@ -571,7 +583,7 @@ WebAssembly"). The list names what the grep returned and what is easy to miss:
   `packages/mobile/README.md`.
 - The scheduler quality-gates entry: `contributing/testing.md` lists the WASM scheduler
   row; it becomes the fixture snapshot check plus the TypeScript preview conformance.
-- Roadmap lines that assume "both engines" and change on Acceptance: the cost model's
+- Roadmap lines that assume "both engines" and change at the removal (the Acceptance merge request already rewrote all four lines to the Python-engine-plus-TypeScript-preview framing; they are listed here to be re-checked at the removal): the cost model's
   "in both the Python and Rust/WASM engines under the same conformance gate" (#4809),
   the 0.5 hybrid seam's "dual-engine work in both the Python and Rust/WASM engines"
   (#1835), the 0.6 engine-depth "Sub-day scheduling will land in both the Python and

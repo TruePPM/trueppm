@@ -96,7 +96,7 @@ it is listed here as one.
 ### Sub-day scheduling — whole days only
 
 Durations are whole working days. A twenty-minute task rounds to a day. Sub-day
-scheduling is planned for 0.6, in both the Python and WASM engines, as part of the
+scheduling is planned for 0.6, in the Python engine (the Rust/WASM engine is planned for removal after the 0.5 tag), as part of the
 hybrid human/AI scheduling work.
 
 ### Critical Chain (CCPM) — not in the OSS core

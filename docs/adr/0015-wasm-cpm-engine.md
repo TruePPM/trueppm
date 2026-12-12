@@ -1,7 +1,7 @@
 # ADR-0015: WASM CPM Engine — Rust + wasm-pack
 
 ## Status
-Accepted with Deferral — web drag-preview uses native TypeScript; Rust WASM is reference implementation for mobile and conformance testing
+Accepted with Deferral — superseded by [ADR-1573](1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md) effective at the removal merge request (planned after the 0.5 tag; Accepted 2026-12-12, #4743); until then this ADR remains the record of what the crate is. Original status: web drag-preview uses native TypeScript; Rust WASM is reference implementation for mobile and conformance testing
 
 > **Implementation status (2026-11-15):** the engine is **frozen**. It stays in the tree,
 > conformance-green against the shared fixture corpus, but takes no new feature work in the crate and
@@ -9,7 +9,7 @@ Accepted with Deferral — web drag-preview uses native TypeScript; Rust WASM is
 > committed for 0.5 (for example sub-day scheduling and the cost model) continues. None of the three mobile mechanisms named below (`react-native-wasm`, Hermes WASM support, `cargo-ndk` + JSI) is adopted, and `packages/mobile` has no native project. The open runtime question is whether Hermes in the pinned
 > React Native version executes the crate's WASM, or the path is `cargo-ndk` + JSI; if JSI,
 > "WASM" is the wrong target and the engine is retargeted or deleted. **Decision date:**
-> no later than 0.6 planning (`/dotplanning`), via a spike; with no spike by then the package and its CI
+> *(Decided 2026-12-12: ADR-1573 retires the crate after the 0.5 tag.)* No later than 0.6 planning (`/dotplanning`), via a spike; with no spike by then the package and its CI
 > jobs are deleted (tag `pre-wasm-removal-<date>` first) and this ADR is marked Superseded
 > naming the tag. WASM output is advisory and never produces a refusal; the server has the
 > last word.
@@ -309,8 +309,12 @@ engine-as-library run outside it — each bounded by that same invariant.
 ## Amendment — 2026-12-12 (Issue #4743): the performance rationale, measured
 
 Amended by [ADR-1573](1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md).
-This amendment records measurements and changes no decision. ADR-1573 is `Proposed`;
-it proposes retiring the crate and, if Accepted, supersedes this ADR.
+This amendment records measurements and changes no decision. ADR-1573 was Accepted
+2026-12-12: it retires the crate and supersedes this ADR effective at the removal merge
+request, planned after the 0.5 tag (targeted 2027-02-01). Until then this ADR remains the
+record of what the crate is, and its "decide at 0.6 planning" clause is replaced by that
+decision, which is made (Accepted 2026-12-12); the supersession takes effect at the removal
+merge request.
 
 "Alternatives Considered" chose Rust over enhancing the TypeScript engine because Rust
 "gives us 10-100x better performance for the same maintenance cost". The two engines

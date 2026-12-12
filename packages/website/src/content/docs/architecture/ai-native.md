@@ -97,7 +97,7 @@ shared conformance fixture suite in CI; today that Rust engine is a conformance
 reference only — the web client's drag preview runs a TypeScript worker that
 steps on the project's own calendar (its working week and holidays) and is
 reconciled by the authoritative server CPM on commit, and wiring the WASM build
-into the browser for in-browser and offline recompute is future work (#1777).
+into the browser is no longer planned: the Rust engine is planned for removal after the 0.5 tag (ADR-1573), leaving the TypeScript preview as the only client-side engine.
 
 :::note[Ships in 0.5]
 The drag preview steps on the project's own calendar from 0.5
@@ -157,7 +157,7 @@ team's own AI capability is OSS; org-level AI governance is Enterprise.**
 | Capability | Edition | Status |
 |---|---|---|
 | OpenAPI 3.0.3 contract, API-first surface | Community (OSS) | Shipped |
-| Deterministic engine (`trueppm-scheduler` on PyPI; Rust/WASM conformance reference, not yet browser-wired) | Community (OSS) | Shipped |
+| Deterministic engine (`trueppm-scheduler` on PyPI; Rust/WASM conformance reference, wired into no client and planned for removal after the 0.5 tag) | Community (OSS) | Shipped |
 | Read-only MCP server + provenance (query the schedule) | Community (OSS) | Shipped in 0.4 |
 | Agent-action audit foundation — hash-chained record + `audit_verify` (the *reproduce* substrate; [ADR-0112](/architecture/decisions/) Accepted) | Community (OSS) | Landed in 0.4 |
 | Natural-language query layer, local-model adapter | Community (OSS) | Planned for 0.5 |

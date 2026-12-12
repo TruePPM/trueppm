@@ -132,8 +132,7 @@ relationship for a human to read; it does not reach the engine.
   `projects/cost.py` exists). From 0.5, the Python engine's Monte Carlo will price
   each simulated schedule at resource rates and report a P50 and P80 cost beside the
   dates, served on the cost breakdown
-  ([#4809](https://gitlab.com/trueppm/trueppm/-/issues/4809)). The browser's WASM
-  engine will not price runs in 0.5; that half of #4809 stays open. That cost comes
+  ([#4809](https://gitlab.com/trueppm/trueppm/-/issues/4809)). The browser will not price runs in 0.5, and the Rust/WASM engine, planned for removal after the 0.5 tag, will not either. That cost comes
   from duration uncertainty priced at resource rates, not from risk-register impacts,
   which stay schedule-only. Recorded expenses (rentals, cloud, licenses, agent token
   bills) are added to actual cost in 0.5 but are not simulated; burn-rate and
@@ -345,12 +344,14 @@ What that gate does **not** prove:
 
 ## The second engine (Rust / WASM)
 
-TruePPM ships two coordinated CPM implementations: the Python library
-(`trueppm-scheduler`, the authority) and a Rust engine compiled to WebAssembly.
-**They are not yet at parity**, and the gap is wider than the architecture diagram
-suggests.
+TruePPM ships two CPM implementations: the Python library
+(`trueppm-scheduler`, the authority) and a Rust engine compiled to WebAssembly. The
+Rust crate is planned for removal after the 0.5 tag
+([ADR-1573](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md)),
+and the gap between them is wider than the architecture diagram suggests: it has no
+Monte Carlo (below).
 
-### The WASM engine is not wired into the browser — frozen until the 0.6 decision
+### The WASM engine is not wired into the browser — planned for removal after the 0.5 tag
 
 The Rust engine ships as a CI-validated conformance reference. The browser's
 drag-preview path still uses a TypeScript CPM worker that approximates the calendar
@@ -366,22 +367,25 @@ as a fixed Mon–Fri week.
   engine below.
 - **What to do:** treat the drag preview as an estimate and read the dates after the
   drop, once the server has reconciled them. Those are the ones that count.
-- **Frozen, with a decision date** — the WASM engine takes no new feature work in the crate until the decision on its fate
-  ([#4743](https://gitlab.com/trueppm/trueppm/-/issues/4743)), due no later than 0.6 planning.
-  [#1777](https://gitlab.com/trueppm/trueppm/-/issues/1777) (wiring it in) is held for 0.6, behind that decision. Conformance-parity maintenance for Python-side semantic changes already committed for 0.5 continues.
+- **Frozen, planned for removal** — the WASM engine takes no new feature work in the crate. The decision on its fate
+  ([#4743](https://gitlab.com/trueppm/trueppm/-/issues/4743), [ADR-1573](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md)) is to retire it: the crate is planned for removal after the 0.5 tag, and the TypeScript preview stays the only client-side engine. Wiring the crate into the browser ([#1777](https://gitlab.com/trueppm/trueppm/-/issues/1777)) will not happen. Conformance-parity maintenance for Python-side semantic changes already committed for 0.5 continues.
   Its output is advisory and never produces a refusal; the server has the last word.
 
 ### The Rust engine has no Monte Carlo — not scheduled
 
 The Rust engine implements forward pass, backward pass, floats, and incremental
-recompute. It has **no Monte Carlo at all**. Offline and in-browser recompute is
-therefore deterministic-only; every probabilistic answer requires the server.
+recompute. It has **no Monte Carlo at all**. No client runs the Rust engine for offline
+or in-browser recompute, so this limits nothing a user sees today; every probabilistic
+answer comes from the server.
 
-- **Impact:** offline and in-browser recompute can give you dates but never a P50/P80/P95.
+- **Impact:** none in the shipped product, because the crate is wired into no client. The
+  in-browser drag preview is the TypeScript worker, which computes dates only and never a
+  P50/P80/P95.
 - **What to do:** run Monte Carlo against the server when you are online; do not expect a
   confidence band from an offline session.
 - **Tracked:** not scheduled, and no issue tracks adding Monte Carlo to the Rust engine.
-  The decision on the WASM engine's future is [#4743](https://gitlab.com/trueppm/trueppm/-/issues/4743), above.
+  The decision on the WASM engine's future is made: it is planned for removal after the
+  0.5 tag ([#4743](https://gitlab.com/trueppm/trueppm/-/issues/4743), ADR-1573, Accepted), above.
 
 ## Test and quality gates
 

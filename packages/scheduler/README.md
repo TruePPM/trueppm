@@ -480,9 +480,10 @@ The same framing, with the underlying math, is in
 [the Monte Carlo documentation](https://docs.trueppm.com/features/monte-carlo/#interpreting-results).
 
 > **Scope.** Only this package's Python engine runs Monte Carlo. The companion
-> Rust/WASM engine (`trueppm-wasm-scheduler`, used for browser-side and offline
-> recompute) implements the deterministic CPM pass only — there is no
-> probabilistic path there to keep in conformance.
+> Rust/WASM engine (`trueppm-wasm-scheduler`, a conformance reference that no
+> client calls; it is planned for removal after the 0.5 tag, ADR-1573) implements
+> the deterministic CPM pass only — there is no probabilistic path there to keep
+> in conformance.
 >
 > Both engines are tested against each other and, separately, against an
 > independent reference CPM written from the conventions below. The fields that
@@ -1005,7 +1006,7 @@ hard circuit breaker.
   layout instead of a day-by-day walk) and #2838 (per-task-calendar float computed
   arithmetically via the exception-mask span count). The suite doubles as before/after
   evidence for both: run it against an earlier commit to see the difference.
-- **`schedule()`:** 1 warm-up round, then 5 timed rounds of 1 iteration each.
+- **`schedule()` (earlier run, since replaced):** 1 warm-up round, then 5 timed rounds of 1 iteration each. The current series and its method are below the table.
 - **`monte_carlo(runs=1000)`:** 1 warm-up round, then 3 timed rounds, seed 4230.
 - **Shapes:** `chain` is the worst-case single FS spine, every task with a three-point
   estimate. `mixed` is a seeded branching network (about two predecessors per task within
@@ -1017,13 +1018,35 @@ few rounds the mean carries run-to-run noise; treat differences under about 20% 
 
 | Entry point | Shape | 100 | 500 | 1,000 | 2,000 | 5,000 |
 |---|---|---|---|---|---|---|
-| `schedule()` | chain | 1.7 (1.5) | 13.2 (7.4) | 18.8 (16.1) | 34.4 (33.2) | 109.2 (86.2) |
-| `schedule()` | mixed | 2.7 (2.6) | 12.5 (11.6) | 26.9 (23.9) | 52.5 (48.0) | 145.1 (128.8) |
 | `monte_carlo(runs=1000)` | chain | 13.9 (13.6) | 78.5 (71.4) | 140.6 (124.7) | 231.6 (230.8) | 578.8 (569.2) |
 | `monte_carlo(runs=1000)` | mixed | 7.5 (7.4) | 37.7 (37.6) | 75.5 (73.5) | 167.6 (160.3) | 393.3 (382.5) |
 
-Nothing above 5,000 tasks and no incremental-recompute series has been measured yet. The
-2,000-task `schedule()` target of under 1 s on the CI runner is recorded, not gated: the
+The `schedule()` rows of that table were replaced on 2026-12-12 by the re-measurement
+below, which uses a stricter method on current `main`. The `monte_carlo()` rows are from
+the earlier run and have not been re-measured.
+
+**`schedule()` re-measured on 2026-12-12** (current `main`, `bench_engine.py` shapes).
+Single host, indicative: an earlier single-run measurement the same day (recorded on #4743)
+gave 90.0 ms for the 5,000-task chain and 163.0 ms for the mixed network on one laptop, about
+twice this run, and absolute times depend on machine load. The ratios between sizes broadly
+hold. Apple M5 Pro, CPython 3.12.6, five alternating passes of 1 warm-up
+and 15 timed rounds each, median of the pass medians, in milliseconds. This is a measurement
+and not a guarantee, and the host was not idle (load average about 10 on 18 cores); pass-to-pass
+spread at 5,000 tasks was about 45 to 49 ms (chain) and 68 to 76 ms (mixed).
+
+| Entry point | Shape | 1,000 | 2,000 | 5,000 |
+|---|---|---|---|---|
+| `schedule()` | chain | 8.89 | 17.47 | 47.26 |
+| `schedule()` | mixed | 12.63 | 26.23 | 69.43 |
+
+At 5,000 tasks the profiled share of one `schedule()` call was validation about 20% (mixed)
+to 27% (chain), the forward pass about 22%, float computation about 30% and the backward
+pass about 16%.
+
+Nothing above 5,000 tasks has been published: a trial at 10,000 and 20,000 tasks on the same
+busy host varied by more than 15% between passes (not measured: host too noisy), and no
+incremental-recompute series has been measured for the Python engine. The 2,000-task
+`schedule()` target of under 1 s on the CI runner is recorded, not gated: the
 `scheduler:post-test` job (its `scheduler:benchmarks` check) stores the benchmark JSON as an artifact on every run.
 
 Reproduce:
@@ -1125,7 +1148,7 @@ branch for agent-delivered work. 0.6 is also planned to bring the OSS resource-l
 pass: CPM assumes infinite resources today, and leveling will resolve the
 conflicts the 0.5 pre-commit warning only flags. 0.7 is planned to bring
 resource-constrained Monte Carlo once the sampler's own correctness checks are
-in place, Rust/WASM leveling parity, and probabilistic branching (conditional
+in place, and probabilistic branching (conditional
 paths sampled per run). 0.8 is planned to add task splitting (interruptible,
 resumable duration).
 

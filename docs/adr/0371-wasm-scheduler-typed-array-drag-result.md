@@ -1,7 +1,7 @@
 # ADR-0371: Typed-Array Drag-Preview Result for the WASM Scheduler
 
 ## Status
-Accepted — status corrected 2026-08-02 after ADR audit (#2685, verified: `packages/wasm-scheduler/src/lib.rs` typed-array drag result + `typed.rs` contract). 
+Accepted — superseded by [ADR-1573](1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md) effective at the removal merge request (planned after the 0.5 tag; Accepted 2026-12-12, #4743); until then this ADR remains the record of the crate's typed-array drag path. Status corrected 2026-08-02 after ADR audit (#2685, verified: `packages/wasm-scheduler/src/lib.rs` typed-array drag result + `typed.rs` contract). 
 
 > **Implementation status (2026-11-15):** the engine is **frozen**. It stays in the tree,
 > conformance-green against the shared fixture corpus, but takes no new feature work in the crate and
@@ -9,7 +9,7 @@ Accepted — status corrected 2026-08-02 after ADR audit (#2685, verified: `pack
 > committed for 0.5 (for example sub-day scheduling and the cost model) continues. The typed-array drag path exists in the crate but no web client calls it; the shipped drag preview is the TypeScript worker (ADR-0784). The open runtime question is whether Hermes in the pinned
 > React Native version executes the crate's WASM, or the path is `cargo-ndk` + JSI; if JSI,
 > "WASM" is the wrong target and the engine is retargeted or deleted. **Decision date:**
-> no later than 0.6 planning (`/dotplanning`), via a spike; with no spike by then the package and its CI
+> *(Decided 2026-12-12: ADR-1573 retires the crate after the 0.5 tag.)* No later than 0.6 planning (`/dotplanning`), via a spike; with no spike by then the package and its CI
 > jobs are deleted (tag `pre-wasm-removal-<date>` first) and this ADR is marked Superseded
 > naming the tag. WASM output is advisory and never produces a refusal; the server has the
 > last word.

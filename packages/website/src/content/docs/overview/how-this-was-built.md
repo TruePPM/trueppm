@@ -151,9 +151,10 @@ scheduling engine because it is the core IP:
   a boolean — and reruns the suite. A mutant that *survives* names the exact assertion
   the tests are missing.
 
-Two independent implementations of the scheduling engine — the Python library and the
-Rust engine compiled to WebAssembly for offline recompute — are held in conformance
-against shared fixtures, so offline results match server results.
+Two independent implementations of the scheduling engine — the Python library and a
+Rust engine compiled to WebAssembly — are held in conformance against shared fixtures
+in CI. No client calls the Rust engine, and it is planned for removal after the 0.5 tag
+(ADR-1573); the offline preview is advisory and the server has the last word.
 
 ## Who decides what gets built
 

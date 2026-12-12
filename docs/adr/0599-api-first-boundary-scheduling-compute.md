@@ -99,9 +99,11 @@ word.**
    ADR-0015.)*
    *(Amendment pointer 2026-12-12, #4743:
    [ADR-1573](1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md),
-   `Proposed`, proposes withdrawing this exception: no on-device from-scratch
-   recompute, the crate retired, and a client with no network showing the same
-   advisory preview as exception 1 (ADR-1465). Until ADR-1573 is Accepted this
+   Accepted 2026-12-12, withdraws this exception as of the removal merge request
+   (planned after the 0.5 tag): no on-device from-scratch recompute, the crate
+   retired, and a client with no network showing the same advisory preview as
+   exception 1 (ADR-1465), the server reconciling on reconnect. Until that merge
+   request the crate and its CI conformance exist, no client calls it, and this
    exception stands as written.)*
 
 3. **The scheduling engine as a separable library.**
