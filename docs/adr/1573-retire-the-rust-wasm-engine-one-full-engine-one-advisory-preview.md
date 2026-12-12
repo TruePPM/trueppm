@@ -28,16 +28,25 @@ recommendation against the repository and does not adopt it. The reasons are in
 
 ### There are three engines, and they are not the same size
 
-| Engine | Where | Size | What it computes | Who runs it |
-|---|---|---|---|---|
-| Python | `packages/scheduler/src/trueppm_scheduler/engine/` | about 8,200 lines outside `montecarlo/`, plus `models.py` (1,918) | Full CPM, floats, milestones, Monte Carlo, derivation | The API, the CLI, library users. The source of record |
-| Rust | `packages/wasm-scheduler/src/` | 11,604 lines, plus 1,206 lines of tests | Full CPM from scratch: both passes, floats, per-task calendars, progress rules. No Monte Carlo, no summary rollup | Nothing. No file under `packages/web` or `packages/mobile` imports it |
-| TypeScript | `packages/web/src/workers/cpmEngine.ts` (1,146) and `workingCalendar.ts` (241) | 1,387 lines | A forward pass over the downstream cone of the moved task, starting from the server's last computed dates | Every drag, resize and keyboard reschedule in the browser |
+| Engine | Where | Raw lines | Code lines | What it computes | Who runs it |
+|---|---|---|---|---|---|
+| Python | `packages/scheduler/src/trueppm_scheduler/engine/`, outside `montecarlo/` | 8,190, plus `models.py` (1,918); tests live in `packages/scheduler/tests` | 3,949 without docstrings, 6,529 with them; `models.py` adds 724 (1,369), where the Rust figure includes `models.rs` | Full CPM, floats, milestones, Monte Carlo, derivation | The API, the CLI, library users. The source of record |
+| Rust | `packages/wasm-scheduler/src/` | 11,604, of which 5,386 (46%) are inline `#[cfg(test)]` modules; plus 1,206 in `tests/` | 3,654 | Full CPM from scratch: both passes, floats, per-task calendars, progress rules. No Monte Carlo, no summary rollup | Nothing. No file under `packages/web` or `packages/mobile` imports it |
+| TypeScript | `packages/web/src/workers/cpmEngine.ts` (1,146) and `workingCalendar.ts` (241) | 1,387; tests in separate files | 670 | A forward pass over the downstream cone of the moved task, starting from the server's last computed dates | Every drag, resize and keyboard reschedule in the browser |
+
+"Code lines" are lines that are not blank and not comment-only (`//`, `///`, `#`, or
+inside `/* */`), with every Rust item under `#[cfg(test)]` removed by brace matching
+that skips string and character literals. Rust doc comments count as comments, so the
+like-for-like Python figure is the one without docstrings; both are given. Counted by a
+script over the working tree on 2026-12-12.
 
 ADR-0015 sized the decision for "~300 LOC of CPM logic" and judged a Rust port to
 have "the same maintenance cost" as a TypeScript one. Both statements are out of date.
-The Rust crate is now larger than the Python code it mirrors, and the TypeScript engine
-is an eighth of its size because it mirrors much less.
+Counted like for like, the Rust crate's code is about the size of the Python engine
+code it mirrors (3,654 lines against 3,949), more than ten times ADR-0015's estimate.
+It is not larger than the Python code: its raw size is inflated by inline tests. The
+TypeScript engine's code is about a fifth of the Rust crate's (5.5 times smaller; 8.4
+times raw), because it mirrors much less.
 
 The two client engines also differ in kind, and the difference decides more than their
 speed does:
@@ -119,30 +128,53 @@ The WASM artifact, built for this ADR with `wasm-pack build --release --target w
 
 ### What parity has cost
 
-Counts are non-merge commits on `origin/main` from 2026-06-01 to 2026-12-12; "churn" is
-insertions plus deletions from `git log --numstat`. Churn is a proxy for effort, not a
-measure of it.
+Counts are non-merge commits on `origin/main` from 2026-06-01 to 2026-12-12
+(`git log --since=2026-06-01 --until=2026-12-13 --no-merges origin/main -- <path>`,
+sets intersected with `comm` on sorted SHAs); "churn" is insertions plus deletions from
+`git show --numstat`. Rust churn inside `#[cfg(test)]` modules is separated by
+classifying each `-U0` hunk line against the test-module ranges of the file's version
+before and after the commit. Churn is a proxy for effort, not a measure of it. Python
+source churn includes docstrings.
 
 | Measure | Value |
 |---|---|
 | Commits touching `packages/scheduler/src` | 347 |
 | Of those, also touching `packages/wasm-scheduler/src` | 98 (28%) |
-| Rust-only commits (toolchain, dependencies, the typed-array path) | 43 |
-| In the 98 shared commits: Python source churn / Rust source churn | 10,033 / 8,762 lines (0.87 Rust lines per Python line) |
-| Total source churn, Python / Rust | 50,612 / 15,714 lines |
-| Commits touching `cpmEngine.ts` | 35, of which 18 also touched the Python source |
-| TypeScript engine churn (`cpmEngine.ts`, `workingCalendar.ts`) | 1,824 lines |
+| Commits touching the Rust source but not the Python source | 43, of which 8 are docs or chore |
+| In the 98 shared commits, source without tests: Python / Rust outside `#[cfg(test)]` | 10,033 / 5,688 lines (0.57 Rust lines per Python line) |
+| In the 98 shared commits, tests on both sides: Python source plus `packages/scheduler/tests` / Rust source (inline tests included) plus `tests/` | 26,160 / 8,942 lines (0.34) |
+| In the 98 shared commits, the shared fixtures (counted on neither side) | 13,256 lines |
+| Total source churn, Python / Rust (Rust split: outside / inside `#[cfg(test)]`) | 50,612 / 15,714 lines (10,019 / 5,697) |
+| Commits touching `cpmEngine.ts` | 35; 18 also touched the Python source, 16 of them among the 98 |
+| TypeScript engine churn (`cpmEngine.ts`, `workingCalendar.ts`; tests are separate files) | 1,824 lines |
 | Since the freeze (2026-11-16 on): Python `engine/` / Rust source / `cpmEngine.ts` commits | 49 / 29 / 8 |
+| The 29 post-freeze Rust commits without docs and chore / also without the two-commit `chrono` replacement | 23 / 21 |
+
+Mixing the two sides (Rust source with its inline tests against Python source without
+its tests) gives 0.87; that comparison is not like for like and is not used here.
 
 Three readings:
 
-1. **A change to a date rule costs its engine code about twice.** When a commit
-   changed both engines, the Rust half was 87% the size of the Python half.
+1. **A change to a date rule costs about 1.6 times its Python engine code** (1.3 times
+   counting each side's tests). When a commit changed both engines, the Rust engine
+   code changed was 57% of the Python source changed, and 34% once both sides' tests
+   are counted: the Python side carries most of the test churn, and the Rust side's
+   behavioral tests are mostly the shared fixtures. It is a recurring cost on every
+   date-rule change, not a doubling.
 2. **The freeze did not stop the cost.** #3366 froze feature work and kept parity
    maintenance. In the four weeks since, the Rust source took 29 commits against 49 on
-   the Python engine. Deferring again buys nothing.
-3. **The TypeScript mirror costs about an eighth of the Rust one** (1,824 lines of
-   churn against 15,714), because it mirrors an eighth as much.
+   the Python engine; 23 without docs and chore, 21 without the one-off `chrono`
+   replacement either. Most follow a burst of Python milestone and link-rule fixes
+   (#4883, #5182 and the milestone hand-back work), so the rate is that burst's, not a
+   steady state. Deferring again buys no information the decision needs.
+3. **The TypeScript mirror costs about a fifth of the Rust one** (1,824 lines of churn
+   against 10,019 Rust lines outside tests; an eighth against the raw 15,714), because
+   it mirrors much less.
+
+The 43 Rust-only commits are not only toolchain and dependency work. They include
+parity features (progress-aware scheduling, per-task calendars), validation hardening
+of the crate's own entry points, the resident session and typed-array path,
+refactors, tests, and 8 docs or chore commits.
 
 ### What conformance buys
 
@@ -209,7 +241,7 @@ the Python `trueppm-scheduler`, and one client-side engine, the TypeScript previ
 
 | Date | What |
 |---|---|
-| 2026-12-19 | Accept or reject. Each further week costs about seven Rust commits at the post-freeze rate |
+| 2026-12-19 | Accept or reject. Each further week costs about five Rust commits at the post-freeze rate without docs and chore (21 to 23 in four weeks), for as long as the Python milestone-rule burst lasts |
 | 2027-01-11 | Removal merged, one week before the 0.5 window opens. No 0.5 or 0.6 engine item starts Rust work before or after it |
 
 ### Re-entry: what brings a client-side full engine back
@@ -236,15 +268,16 @@ feature, not the API, web or docs work around it.
 
 | Kind of change | Today (three engines) | (b) Retire | Keep and wire into the preview (#1777) |
 |---|---|---|---|
-| Changes a computed date or float (constraints, sub-day, effort, calendar and progress rules) | Python, plus about 0.9x again in Rust, plus TypeScript in about 1 commit in 5 | Python, plus TypeScript when the rule reaches a moved cone | Python, plus about 0.9x again in Rust, and the feature cannot ship until the Rust half does |
+| Changes a computed date or float (constraints, sub-day, effort, calendar and progress rules) | Python, plus about 0.6x again in Rust engine code (0.3x counting both sides' tests), plus TypeScript in about 1 commit in 6 | Python, plus TypeScript when the rule reaches a moved cone | Python, plus about 0.6x again in Rust engine code, and the feature cannot ship until the Rust half does |
 | Monte Carlo, derivation, calibration | Python only | Python only | Python only |
 | Leveling (#1442) | Python; Rust parity tracked for 0.7 (#2627) | Python only; the preview shows leveled dates outside the cone | Python and Rust before the preview is correct on a leveled plan |
-| Rust-only work (toolchain, dependencies, the crate's own API) | about 7 commits a month | none | about 7 commits a month, more while #1777 is built |
-| One-time cost | none | one removal merge request and the docs edits listed below | #4171 in both engines; a duration setter and a bar-moved flag on the session; a client-side builder for the full project document; the `.wasm` built in CI and consumed by `web:build`; `'wasm-unsafe-eval'` added to the chart's `script-src`; the preview-only rules of `cpmEngine.ts` redesigned for a from-scratch engine; every drag spec re-verified |
+| Rust-only work (the crate's own API and validation, the session, refactors, parity features, tests, docs) | about 7 commits a month (43 in six months; about 5.5 without docs and chore) | none | the same, more while #1777 is built |
+| One-time cost | none | one removal merge request and the docs edits listed below | #4171 in both engines; a duration setter and a bar-moved flag on the session; a client-side builder for the full project document; the `.wasm` built in CI and consumed by `web:build`; `'wasm-unsafe-eval'` added to `script-src` everywhere the SPA's policy is set (the chart's `packages/helm/templates/web/configmap.yaml` and its `web.securityHeaders.contentSecurityPolicy` value in `values.yaml`, the image's own `packages/web/nginx.conf`, the Compose `nginx/*.conf.template` files), with a security review of that policy change; the preview-only rules of `cpmEngine.ts` redesigned for a from-scratch engine; every drag spec re-verified |
 
 Both (b) and "keep and wire" end with two engines. They are not the same cost, because
-the second engine in (b) is 1,387 lines that mirror the forward pass, and the second
-engine in "keep and wire" is 11,604 lines that mirror everything.
+the second engine in (b) is 670 lines of code (1,387 raw) that mirror the forward pass,
+and the second engine in "keep and wire" is 3,654 lines of code (11,604 raw with its
+inline tests) that mirror everything.
 
 ## Consequences for the blocked issues
 
@@ -258,14 +291,16 @@ One line per item: what it ships in.
 | #4745 MS Project / P6 date conformance (0.6) | Python. A date-rule change follows decision item 3 | Python and Rust for every rule it changes | Python and Rust | Python; Rust falls behind |
 | #4746 derivation delta for a proposed change | Python | Python | Python | Python |
 | #1833 / #1836 agent as resource, the non-human profile | Python and API. As scoped on the roadmap, the 0.5 seam changes no computed date | Python and API | Python and API | Python and API |
-| #1838 sub-day scheduling (0.6) | Python. TypeScript steps the moved cone in the new unit. #1219 closes as not planned | Python and Rust (#1219, milestoned 0.7 today, has to move to 0.6) | Python and Rust (#1219 in 0.6, release-blocking) | Python; #1219 undecided |
-| #1835 effort and duration split (0.6) | Python. TypeScript only if a cone date depends on it | Python and Rust | Python and Rust | Python |
+| #1838 sub-day scheduling (0.6) | Python. TypeScript steps the moved cone in the new unit. #1219 closes as not planned, and #1838's title ("…in Python + WASM engines (lockstep)") is retitled | Python and Rust (#1219, milestoned 0.7 today, has to move to 0.6) | Python and Rust (#1219 in 0.6, release-blocking) | Python; #1219 undecided |
+| #1835 effort and duration split (0.6) | Python. TypeScript only if a cone date depends on it. Its "dual-engine" framing on the roadmap is rescoped | Python and Rust | Python and Rust | Python |
 | #1442 leveling (0.6) | Python. #2627 closes as not planned | Python, Rust at 0.7 (#2627) | Python and Rust before the preview is right on a leveled plan | Python |
 | #4171 summary structure in the contract | Python and API only: one optional `Project` field and WBS fixtures. The Rust bullet is dropped. #5007 closes as a duplicate | Python and Rust | Python and Rust. The hard prerequisite | Python; Rust rejects the field |
-| #1777 | Closes as not planned. Its carried #4101 test line (float on an upstream row during a drag) is dropped with it | Stays open, unscheduled | The work itself | Stays held |
+| #4809 P50/P80 cost from the Monte Carlo (0.5, `release::committed`) | Python only. Its "both engines" scope and `wasm:conformance` criterion drop; the hand-computed fixture runs against the Python engine | Cannot ship as written: the crate has no Monte Carlo, so it needs a Rust sampler first or a rescope to Python | Python only, rescoped the same way: the preview runs no Monte Carlo | Python only, rescoped; the "both engines" criterion cannot be met under any option without porting Monte Carlo |
+| #1777 (0.5, `release::committed`; titled "…the WASM session replaces cpmEngine.ts in the drag preview, or the crate retires") | Completed by the removal merge request, which is one of the two outcomes its title names. Its carried #4101 test line (float on an upstream row during a drag) is dropped | Still committed 0.5 work: the wiring half of (a). Without it, (a) keeps three engines | The work itself, already committed to 0.5 | Stays committed to 0.5 with no decision behind it |
 | #2634 publish the crate to npm | Closes as not planned | Decide separately | Decide separately | Stays open |
 | #5232, #5278 preview defects | Fixed in `cpmEngine.ts`; #5232 adds a fixture to the TypeScript conformance scope | Fixed in `cpmEngine.ts` | #5232 disappears with `cpmEngine.ts`; #5278 is partly a server rule and remains | Fixed in `cpmEngine.ts` |
 | #5338, #5340 Python speedup and stage timing | Unchanged | Unchanged | Unchanged | Unchanged |
+| #5339 session delta (0.5, `release::committed`) and MR !3783, which documents it | Moot: the session goes with the crate. The finding stays valid for the record | Merged | Merged; the bar-moved flag in exit criterion 2 builds on it | Merged |
 
 ## Alternatives considered
 
@@ -275,8 +310,11 @@ The strongest case against this ADR. It ends hand-mirroring in TypeScript, where
 came from. It gives the preview the server's backward pass, so float and criticality
 update while dragging, which a scheduling-first product can show and the TypeScript
 engine cannot. The crate is at its peak value now: conformance-green today, and every
-week after removal makes it more expensive to bring back. #5339 confirmed the session's
-delta is correct.
+week after removal makes it more expensive to bring back. MR !3783 (unmerged) documents
+the session's delta for #5339 and finds it correct. It is also already committed work:
+#1777 is `release::committed` in 0.5, and its title names exactly this choice ("the
+WASM session replaces cpmEngine.ts in the drag preview, or the crate retires"). Choosing
+it adds no new scope to 0.5; choosing (b) completes #1777 by its other outcome.
 
 Rejected because the comment's premise, that offline recompute and a full-fidelity
 preview then come "for free", does not hold in the repository:
@@ -295,10 +333,17 @@ preview then come "for free", does not hold in the repository:
 - **`cpmEngine.ts` has rules the server engine deliberately lacks.** The data-date
   floor applies to the dragged task only, so a stale schedule's catch-up shift is not
   attributed to the drag (ADR-0752 §7). A from-scratch engine applies it to every task.
-- **The chart's CSP blocks it.** Every `Content-Security-Policy` the Helm chart emits
-  is `script-src 'self'`; current browsers refuse to compile WebAssembly under such a
-  policy unless it also carries `'wasm-unsafe-eval'` (browser behavior, not tested
-  against the chart here). Self-hosters with their own proxy policy must change it too.
+- **The shipped CSP blocks it.** Every `Content-Security-Policy` the web tier emits is
+  `script-src 'self'`: each `add_header` in the chart's
+  `packages/helm/templates/web/configmap.yaml` (including the one rendered from the
+  operator-overridable `web.securityHeaders.contentSecurityPolicy` in `values.yaml`),
+  the image's own `packages/web/nginx.conf` (line 93 on) and the Compose
+  `nginx/*.conf.template` files. Django's `core/csp.py` sets a policy only on API
+  responses, which never run the bundle. Current browsers refuse to compile WebAssembly
+  under such a policy unless it also carries `'wasm-unsafe-eval'` (browser behavior,
+  not tested against the chart here). Because the policy is a configuration value, this
+  is a policy change and its security review, not an impossibility; self-hosters with
+  their own proxy policy must change it too.
 - **The artifact is 144 KB gzip**, against a TypeScript engine of a few kilobytes, and
   the crate's CI output is not passed to `web:build` today.
 - **It is the less reversible choice.** Once `cpmEngine.ts` is deleted, going back
@@ -317,6 +362,14 @@ these by **2027-01-11**, or the crate is retired as in this ADR:
 6. A browser measurement shows p95 frame time at or under 33 ms on 5,000 tasks.
 7. The stateless `incrementalUpdate` is removed and only the typed session ships.
 
+Is 2027-01-11 a fair test? It is one week before the 0.5 window (2027-01-18 to
+2027-02-01) opens, and from a 2026-12-19 Acceptance it leaves about three working weeks
+across the holidays for seven criteria. That is tight for committed 0.5 work, and the
+date mainly serves the retire path, so a removal does not land inside the release
+window. A fairer test of keep-and-wire would be the end of the window, 2027-02-01,
+with removal as the first merge request of 0.6 if it fails. Both dates are a proposal
+for the user to set on Acceptance, not a finding of this ADR.
+
 ### (a) Commit: parity as a permanent gate, portability as a differentiator
 
 Its strongest argument is the engine-as-library story: a CPM engine that runs in a
@@ -328,8 +381,8 @@ question), and it keeps three engines unless #1777 also lands.
 
 Its strongest argument is that #5338 and #5340 are still measuring. Rejected because
 neither measurement bears on the cost, the offline answer or the preview design, and
-because the last deferral (#3366) cost 29 Rust commits in four weeks while deciding
-nothing. A rule that no 0.5 feature lands in the crate also contradicts parity
+because the last deferral (#3366) cost 29 Rust commits in four weeks (21 without docs,
+chore and the one-off `chrono` replacement) while deciding nothing. A rule that no 0.5 feature lands in the crate also contradicts parity
 maintenance the first time a feature adds a fixture.
 
 ### Pyodide for on-device recompute
@@ -361,11 +414,44 @@ that keeps the preview cheap: it starts from the server's answer.
 - The second implementation was an incidental cross-check on the Python engine. The
   independent oracle (#3988, #4239) is the replacement, and #4239 is labeled
   `release::stretch` in 0.5 today. Retiring the crate raises the priority of that work.
+  What the cross-check caught, bounded: of the 105 `fix` commits on the Python source
+  in all of `origin/main`'s history whose message mentions conformance, divergence,
+  cross-engine, parity or both engines
+  (`git log --no-merges -i -E --grep='conformance|divergen|cross-engine|parity|both engines' origin/main -- packages/scheduler/src`),
+  the messages were searched for wording that the Rust engine or a divergence exposed
+  the defect, and the hits were read. Three commits change Python because the Rust
+  engine already behaved differently: 9a0703bc1 (#1817, Python silently kept only the
+  last of duplicate dependency edges; #1818, Python floored fractional durations and
+  lags, and a fractional lag could put a late date before an early date), 3764caa10
+  (#1862: duplicate JSON keys, loosely typed reserved fields, sub-microsecond
+  durations) and 24b476b8e (an explicit `percent_complete` null). That is about six
+  Python defects, all at the input boundary and all fixed by rejecting the input in
+  both engines; only #1818 changed a computed date. No recorded message says a Python
+  date rule on valid input was found wrong by a Rust divergence. The count cannot see a
+  defect found by divergence whose message does not say so, nor a rule a porter got
+  right on the Python side because re-reading it for the port made it questionable;
+  the #1817-#1826 batch came from an audit reading both engines, not from the suite
+  failing. What the user has to believe instead of a number: the recorded value of the
+  cross-check is input-contract alignment, and its value as a date-rule check was
+  already limited because the snapshots are generated by Python.
 - "A native app remains cheap to start later" (the roadmap's 2026-09-16 note) is weaker:
   the sync protocol stays, the engine does not.
 - `architecture/testing-another-implementation` loses its worked second implementation.
   The corpus and the page stay.
 - Bringing the crate back costs the parity work skipped since the tag.
+
+**How much the cost argument carries.** An independent audit of this ADR's first draft
+found its cost ledger overstated the Rust side, and the corrected figures above weaken
+that argument: the Rust half of a date-rule change is 0.57 of the Python source changed
+(0.34 with both sides' tests), not 0.87; the crate's code is about the size of the
+Python engine's, not larger; and the post-freeze rate is a burst of milestone-rule
+fixes, not a steady state. Parity is a real recurring cost, but a moderate one. The
+verdict does not rest on it. The structural arguments are unchanged by the recount:
+the shipped CSP must change before any WASM runs; the session cannot resize and cannot
+tell a moved bar from changed float; summary structure, the status date and the
+program-scoped pass are API-layer inputs a from-scratch engine must be given; and every
+date feature becomes one more thing to port, gate and later restore. A reader who
+weighs cost as the main reason should weigh this ADR less than its first draft asked.
 
 ## Implementation notes
 
@@ -394,5 +480,20 @@ that keeps the preview cheap: it starts from the server's answer.
   `packages/scheduler/README.md`.
 - The scheduler quality-gates entry: `contributing/testing.md` lists the WASM scheduler
   row; it becomes the fixture snapshot check plus the TypeScript preview conformance.
-- Tracker: close #1777, #1219, #2627, #2634 as not planned and #5007 as a duplicate of
-  #4171; edit #4171's scope; raise #4239's commitment for the user to decide.
+- Roadmap lines that assume "both engines" and change on Acceptance: the cost model's
+  "in both the Python and Rust/WASM engines under the same conformance gate" (#4809),
+  the 0.5 hybrid seam's "dual-engine work in both the Python and Rust/WASM engines"
+  (#1835), the 0.6 engine-depth "Sub-day scheduling will land in both the Python and
+  WASM engines" (#1838), and leveling's Rust/WASM parity at 0.7 (#2627).
+- Tracker: close #1777 as completed by the removal (its title names this outcome);
+  close #1219, #2627, #2634 as not planned and #5007 as a duplicate of #4171; close
+  #5339 with the crate, leaving MR !3783's finding on the record; edit #4171's scope;
+  rescope #4809 to the Python engine (drop the Rust/WASM engine and the
+  `wasm:conformance` criterion) and #1835 to drop its dual-engine framing; retitle
+  #1838 ("…in Python + WASM engines (lockstep)"); raise #4239's commitment for the user
+  to decide.
+
+**Housekeeping on merge.** Other ADR numbers are reserved in live worktrees (1524,
+1525, 1536 and 1554 among them). Whichever of those ADRs merges after another must
+recompute the corpus figures in `architecture/decisions.md` and the page's hash in
+`packages/website/docs-declaration-baseline.txt` on the merged tree.

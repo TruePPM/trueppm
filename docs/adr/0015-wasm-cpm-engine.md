@@ -322,8 +322,10 @@ holds:
   chain), not 10 to 100 times. Against the TypeScript engine that ships, the typed-array
   session is 1 to 2 times faster per drag frame, and the TypeScript engine already
   meets its 33 ms frame budget.
-- **Maintenance cost.** The crate is 11,604 lines against 1,387 for the TypeScript
-  preview, and took 15,714 lines of source churn since 2026-06-01 against 1,824.
+- **Maintenance cost.** The crate is 3,654 lines of code (11,604 raw, 46% of them
+  inline tests) against 670 (1,387 raw) for the TypeScript preview, and took 10,019
+  lines of source churn outside its inline tests since 2026-06-01 (15,714 raw) against
+  1,824.
 
 The "Performance targets" table, measured (single runs, one Apple-silicon laptop):
 
