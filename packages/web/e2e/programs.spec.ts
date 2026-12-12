@@ -871,7 +871,9 @@ test.describe('Programs — ungrouped projects (#697, ADR-0171)', () => {
     // Dialog closes and the section self-hides once the list is empty.
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: /^Ungrouped projects$/i })).toHaveCount(0);
-    expect(patchedProgram).toBe(PROGRAM_ID);
+    // Polled, not sampled: the route handler records the body, and nothing above
+    // proves the dialog close waited on the PATCH.
+    await expect.poll(() => patchedProgram).toBe(PROGRAM_ID);
   });
 });
 

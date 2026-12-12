@@ -68,7 +68,29 @@ that failed on a network error, a timeout or a 5xx ends the session in that tab
 alone. A tab that hears "signed out" drops its cached reads as well as its token.
 A tab that hears "session restored" asks `/auth/me/` with its new token before
 going live and clears its cache unless the signed-in user is provably the same
-one. Where `BroadcastChannel` is missing, a tab finds out on
+one. Writes get the same check after a token refresh. A token that a `401`
+waited for counts as unverified until the client has asked `/auth/me/` with
+it and the answer is the user the tab held when the token arrived. That user is
+recorded with the token, because reads keep working on an unverified token and
+could otherwise replace the cached identity with the token's owner. Each token
+keeps its own mark, and only a match for that exact token removes it: a second
+refresh while a check is still running, or a check that fails for an older
+token, leaves the tab's current token unverified. Every write (any request
+other than GET or HEAD) that would carry an unverified token is checked before
+it is sent: the replay of the write that hit the `401`, including an offline
+edit that waited for the network, and every later write, so a retried edit that
+never sees a `401` is checked too. With no cached identity, or if the check
+fails, the write is refused and the token stays unverified, so the next write is
+checked again; the cache and other unsent edits are kept. If the token belongs
+to someone else, the write is refused, the cache is cleared and an upper bound
+on the number of discarded unsent changes is shown ("Up to 3 unsent changes were
+discarded"): a change whose request had already left on a still-valid token is
+counted too. Reads are never held back. The check does not
+cover a token minted on page load unless a `401` was waiting on that refresh (a
+reloaded tab holds no earlier identity, and
+unsent edits do not survive a reload) or WebSocket messages, and after a proven
+mismatch has cleared the cache the tab carries on as the new user, just as it
+does when it adopts a sibling's sign-in. Where `BroadcastChannel` is missing, a tab finds out on
 its next request instead. A tab that waits more than a second on a sibling's
 refresh lock shows "Signing in…" in the status bar, and stops waiting after six
 seconds and refreshes on its own.

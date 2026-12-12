@@ -51,6 +51,14 @@ export interface A11yScanOptions {
    */
   disableRules?: string[];
   /**
+   * axe rule ids to run in ADDITION to the WCAG 2.1 A/AA tag set. For a rule that is
+   * tagged `best-practice` only (so the tag filter skips it) but guards a real defect,
+   * e.g. `aria-dialog-name` (#3545). A rule id cannot be added to the tag list, so it
+   * runs as a second pass and its violations are merged. Enable it per scan, on a
+   * route verified clean, and widen later.
+   */
+  enableRules?: string[];
+  /**
    * Per-scope impact ratchet (#2202). When `true`, `moderate` violations fail
    * this scan in addition to the global `critical`/`serious` floor. Set it only
    * on a scan that has been verified clean at `moderate`; leave it off on scopes
@@ -81,6 +89,11 @@ export async function expectNoA11yViolations(
   if (options.disableRules?.length) builder = builder.disableRules(options.disableRules);
 
   const results = await builder.analyze();
+  if (options.enableRules?.length) {
+    let extra = new AxeBuilder({ page }).withRules(options.enableRules);
+    for (const selector of options.exclude ?? []) extra = extra.exclude(selector);
+    results.violations.push(...(await extra.analyze()).violations);
+  }
   const gatedImpacts = options.gateModerate
     ? new Set([...GATED_IMPACTS, 'moderate'])
     : GATED_IMPACTS;

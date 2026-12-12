@@ -823,6 +823,19 @@ test.describe('Project methodology', () => {
       dialog.getByText('has 64 tasks on the schedule and 17 dependency links'),
     ).toBeVisible();
     await expect(dialog.getByText('Agile hides the Schedule and Calendar views')).toBeVisible();
+    // An absence cannot be polled (it passes on the first sample), so watch for a
+    // PATCH over a bounded window: the confirm dialog must hold the write back, and
+    // a PATCH sent a moment late is the regression this guards.
+    const earlyPatch = await page
+      .waitForRequest(
+        (req) => req.method() === 'PATCH' && req.url().includes(`/projects/${PROJECT_ID}/`),
+        { timeout: 750 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    expect(earlyPatch).toBe(false);
     expect(patchBody).toBeNull();
 
     await dialog.getByRole('button', { name: 'Switch to Agile', exact: true }).click();
