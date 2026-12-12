@@ -4,7 +4,8 @@
 //
 // Why this exists: `coverage.include` is deliberately unset in vitest.config.ts
 // (instrumenting all of src/** would drag the historical untested surface into
-// the package-total denominator and land ~6pp below the WEB_COVERAGE_MIN floor).
+// the package-total denominator and drag the total toward the WEB_COVERAGE_MIN
+// floor; see the measurement in vitest.config.ts).
 // The cost of that choice is that a new src/** file with no test is never
 // imported during the run, never enters coverage/lcov.info, and is therefore
 // invisible to both web:diff-coverage (diff-cover skips files absent from the

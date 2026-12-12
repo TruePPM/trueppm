@@ -70,12 +70,12 @@ export default defineConfig({
       // `include` is deliberately left unset: vitest 4 would instrument every
       // matching file outside the module graph (the old `all: true` behavior), so
       // the denominator is the imported subset, not the whole shipped surface.
-      // Measured 2026-09-05 (#3442): 90.64% statements / 92.02% lines over the
-      // imported subset; 50 of 1,229 shipped `src/**` modules (4,860 of ~262k LOC)
-      // were never executed, so adding them at 0% would put the total near 89%.
-      // The package floor (`WEB_COVERAGE_MIN`, .gitlab-ci.yml) sits under that with
-      // headroom and is a ratchet: it moves up only when a fresh full measurement
-      // supports it. A brand-new `src/**` file with no test never entering
+      // Measured 2026-12-12 (#3442): web:coverage on main reads 92.82% lines over
+      // the imported subset (92.02% on 2026-09-05, when 50 of 1,229 shipped `src/**`
+      // modules were never executed; adding such modules at 0% lowers the total
+      // by about 3pp). The package floor (`WEB_COVERAGE_MIN`, .gitlab-ci.yml) sits
+      // just under the measurement at 90 and is a ratchet: it moves up only when a
+      // fresh full measurement supports it. A brand-new `src/**` file with no test never entering
       // lcov.info (so web:diff-coverage has nothing to measure and passes at 100%)
       // is closed by scripts/check-added-files-covered.mjs, wired into web:coverage
       // (whose node image can run it; web:diff-coverage's python image cannot):

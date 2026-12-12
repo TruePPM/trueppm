@@ -4909,10 +4909,10 @@ web:coverage:
     # Package-total line floor against legacy regressions, enforced on the merged
     # result (vitest can't — no single shard sees it). Mirrors the api:coverage
     # --fail-under=80 soft floor. The primary gate is web:diff-coverage.
-    # Measured 90.64% statements / 92.02% lines on 2026-09-05 (#3442); ~89% once the
-    # never-executed shipped files count at 0%. Ratchet: raise only on a fresh
-    # full-run measurement, never lower to admit a regression.
-    WEB_COVERAGE_MIN: "85"
+    # main measured 92.82% lines on 2026-12-12 (#3442); the floor sits just under it.
+    # Ratchet: raise only on a fresh full-run measurement, never lower to admit a
+    # regression.
+    WEB_COVERAGE_MIN: "90"
     # Full history — check-added-files-covered.mjs diffs against the MR target's
     # merge-base, which a shallow clone may not contain.
     GIT_DEPTH: "0"
