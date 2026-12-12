@@ -75,6 +75,15 @@ class StructuralOperationSerializer(serializers.ModelSerializer[StructuralOperat
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._reason_cache = {}
+        #: project_id -> is_archived, one query per distinct project on a page.
+        self._archived_cache: dict[Any, bool] = {}
+
+    def _project_archived(self, project_id: Any) -> bool:
+        if project_id not in self._archived_cache:
+            self._archived_cache[project_id] = Project.objects.filter(
+                pk=project_id, is_archived=True
+            ).exists()
+        return self._archived_cache[project_id]
 
     def _reason(self, obj: StructuralOperation) -> str:
         """The blocked-reason for this row, computed at most once.
@@ -97,6 +106,11 @@ class StructuralOperationSerializer(serializers.ModelSerializer[StructuralOperat
                 cached = StructuralUndoBlockedReason.FORBIDDEN.value
             else:
                 cached = undo_blocked_reason(obj, check_shape=bool(self.context.get("detail")))
+                # Last in precedence (authority -> state -> archived), as on the batch
+                # ledgers: the undo POST is a 403 on an archived project, so a read that
+                # said "undoable" would disagree with the write.
+                if not cached and self._project_archived(obj.project_id):
+                    cached = StructuralUndoBlockedReason.PROJECT_ARCHIVED.value
             self._reason_cache[obj.pk] = cached
         return cached
 

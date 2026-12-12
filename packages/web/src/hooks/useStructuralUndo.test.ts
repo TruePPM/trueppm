@@ -92,6 +92,12 @@ describe('describeStructuralUndoRefusal', () => {
     expect(text).not.toMatch(/\b(someone|somebody|another user)\b/i);
   });
 
+  it('tells the user to unarchive when the project is archived', () => {
+    expect(describeStructuralUndoRefusal({ code: 'project_archived', detail: 'x' })).toBe(
+      'This project is archived. Unarchive it to undo changes.',
+    );
+  });
+
   it('points at the newer change when undo is out of order', () => {
     expect(
       describeStructuralUndoRefusal({

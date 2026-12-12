@@ -133,6 +133,12 @@ class StructuralUndoBlockedReason(models.TextChoices):
     #: The outline changed inside the affected region since the operation ran.
     SHAPE_CHANGED = "shape_changed", "Outline changed since"
 
+    #: The project is archived, so the undo POST is refused by ``IsProjectNotArchived``
+    #: (a 403, not a 409). Ranked last, after authority and the state reasons, and
+    #: shares its wire value with :attr:`BatchUndoBlockedReason.PROJECT_ARCHIVED`. It is
+    #: a read-side reason only: the write refuses before any ``409`` body is built.
+    PROJECT_ARCHIVED = "project_archived", "Project archived"
+
     #: This caller may not undo this operation. Shares its wire value with
     #: :attr:`BulkRefusalCode.FORBIDDEN` deliberately — one word for one meaning
     #: across both surfaces.

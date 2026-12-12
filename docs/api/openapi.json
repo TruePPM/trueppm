@@ -100234,7 +100234,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this operation cannot be undone, from a closed set (#3037). The empty string means it can. `shape_changed` is evaluated only on the detail read — it is racy by construction, and the 409 on the write is authoritative either way.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this operation cannot be undone, from a closed set (#3037). The empty string means it can. `shape_changed` is evaluated only on the detail read — it is racy by construction, and the 409 on the write is authoritative either way.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -100339,7 +100339,7 @@
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this operation cannot be undone, from a closed set (#3037). The empty string means it can. `shape_changed` is evaluated only on the detail read — it is racy by construction, and the 409 on the write is authoritative either way.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this operation cannot be undone, from a closed set (#3037). The empty string means it can. `shape_changed` is evaluated only on the detail read — it is racy by construction, and the 409 on the write is authoritative either way.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -100427,10 +100427,11 @@
                     "too_large",
                     "not_top_of_stack",
                     "shape_changed",
+                    "project_archived",
                     "forbidden"
                 ],
                 "type": "string",
-                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `forbidden` - Forbidden",
+                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
                 "x-trueppm-enum": "open"
             },
             "StructureRoleConflict": {

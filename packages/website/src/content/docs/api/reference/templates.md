@@ -261,7 +261,8 @@ The structural-undo surface publishes its own separate set as
 `StructuralUndoBlockedReasonEnum` (`undo_blocked_reason` on a
 `StructuralOperation`, and `code` in the `409` from `POST .../undo/`). Its values
 are `already_undone`, `too_large`, `not_top_of_stack`, `shape_changed`,
-`forbidden` — plus the **empty string**, which means the operation *is* undoable
+`project_archived` (read-side only; the undo `POST` on an archived project is a
+`403`), `forbidden` — plus the **empty string**, which means the operation *is* undoable
 and is the value you will see most often.
 
 #### Reading undoability off a ledger row
