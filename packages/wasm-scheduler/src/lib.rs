@@ -191,7 +191,10 @@ impl DragResult {
     /// Rows not listed equal the session input's values — draw the session
     /// input and overlay this frame's rows on it; do not accumulate deltas
     /// across frames. A session built from input with no computed values lists
-    /// every row.
+    /// every row. The list can be the whole project even on a seeded session:
+    /// see the seeding and size rules on
+    /// [`recalc_incremental_typed`](SchedulerSession::recalc_incremental_typed)
+    /// (#5339).
     #[wasm_bindgen(getter, js_name = nodeIndices)]
     pub fn node_indices(&self) -> Vec<u32> {
         self.inner.node_indices.clone()
@@ -345,6 +348,28 @@ impl SchedulerSession {
     /// row whose values return to the start-of-drag state keeps the stale value
     /// of an earlier frame. A session built from input with no computed values
     /// returns every row on every frame.
+    ///
+    /// **Seeding (#5339).** The comparison reads nine fields of each input task:
+    /// `early_start`, `early_finish`, `late_start`, `late_finish`,
+    /// `scheduled_start`, `milestone_at_day_end`, `total_float`, `free_float`
+    /// and `is_critical`. Build the session from the project JSON with every
+    /// field of each `computeSchedule()` task row merged into its task; a frame
+    /// that moves nothing then returns the downstream tasks alone. A date left
+    /// out is absent, which differs from every computed date, so every row comes
+    /// back on every frame. A float or flag left out reads as 0 / `false`. An
+    /// output row omits `milestone_at_day_end` when it is `false`, so clear the
+    /// field before merging onto a task that carries an earlier run's value.
+    ///
+    /// **Size (#5339).** The delta is not bounded by the downstream tasks. A
+    /// drag that slips a task with no float moves the project finish, and the
+    /// late dates, float and criticality of the tasks that are not downstream
+    /// change with it: slipping a task in the middle of a single chain returns
+    /// every row, because each upstream task gains the slip as float and leaves
+    /// the critical path. A drag inside the task's float returns the downstream
+    /// tasks plus the predecessors whose free float changed. On a seeded
+    /// session a row that is not downstream keeps the input's `earlyStart`,
+    /// `earlyFinish`, `scheduledStart` and `milestoneAtDayEnd` (its bar does not
+    /// move); it is returned for its late dates, float or criticality.
     #[wasm_bindgen(js_name = recalcIncrementalTyped)]
     pub fn recalc_incremental_typed(
         &self,
@@ -400,7 +425,10 @@ impl SchedulerSession {
     /// this frame's delta on it — do not accumulate deltas across frames, or a
     /// row whose values return to the start-of-drag state keeps the stale value
     /// of an earlier frame. A session built from input with no computed values
-    /// returns every row on every frame.
+    /// returns every row on every frame. The fields the input must carry, and
+    /// when a seeded session still returns every row, are on
+    /// [`recalc_incremental_typed`](SchedulerSession::recalc_incremental_typed)
+    /// (#5339); both methods return the same rows.
     #[wasm_bindgen(js_name = recalcIncremental)]
     pub fn recalc_incremental(&self, changed_task_id: &str) -> Result<String, SchedulerError> {
         incremental::check_known_task(&self.graph, changed_task_id)?;
