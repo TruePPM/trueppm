@@ -109,6 +109,21 @@ against the built-in ordinal at the bottom of its range. Show an ordinal you do 
 recognize by the range it falls in. A Community edition server accepts only the
 five built-in ordinals on write.
 
+### Workspace member `role`: a label on read, an integer on write
+
+On `GET /api/v1/workspace/members/` and the invite reads, `role` is a display label
+such as `"Admin"`, and the ordinal sits beside it in `role_value`. The write side
+(`PATCH /api/v1/workspace/members/{user_id}/` and `POST /api/v1/workspace/invites/`)
+takes `role` as the integer. A client therefore cannot read a member and send the
+`role` it read straight back: send `role_value` instead. Never compare or branch on
+the label; it is for display and can change wording.
+
+This asymmetry stays until the 1.0 freeze. The plan for the freeze is one shape
+everywhere: `role` becomes the integer ordinal on reads as well, and the
+display string moves to a new `role_label` field (ADR-0072 proposed `role_name`).
+That change will go through the [deprecation window](#deprecation-window--notice)
+and is tracked in #4610.
+
 ## Query-parameter vocabulary
 
 :::note[Ships in 0.5]
