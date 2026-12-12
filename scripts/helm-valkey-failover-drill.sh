@@ -27,15 +27,21 @@
 #      DIFFERENT primary within FAILOVER_WINDOW.
 #   4. /api/v1/readyz returns 200 again within FAILOVER_WINDOW of the kill.
 #   5. A Celery task submitted after the kill COMMAND was issued (its submit
-#      timestamp is checked against the epoch taken as the kill returns) is
-#      EXECUTED. This guarantees only that the system accepts and runs a task
-#      once the kill has been issued. It does NOT prove the task crossed the
-#      promotion: the force delete removes the API object at once but the
-#      container stops later, so the first attempt can still reach the dying
-#      primary, and the timestamp check cannot fail in a real run (the submit
-#      starts after the kill returns on the same host clock). The submit loop
-#      retries: replication is asynchronous, so a task the old primary
-#      acknowledged but had not replicated is lost (documented in
+#      timestamp is checked against the epoch taken just before the kill command
+#      runs) is EXECUTED, and its result is back within FAILOVER_WINDOW of the
+#      kill (#5253). The in-pod deadline is only checked between attempts, so
+#      one attempt that blocks past it and then succeeds used to pass; the
+#      completion epoch is now compared with kill_epoch + FAILOVER_WINDOW, the
+#      same bound /readyz is held to. Every attempt logs when send_task and
+#      res.get started and returned, relative to the kill, so one CI trace
+#      shows which call a stall is in. This guarantees only that the system
+#      accepts and runs a task once the kill has been issued. It does NOT prove
+#      the task crossed the promotion: the force delete removes the API object
+#      at once but the container stops later, so the first attempt can still
+#      reach the dying primary, and the timestamp check cannot fail in a real
+#      run (the submit starts after the kill returns on the same host clock).
+#      The submit loop retries: replication is asynchronous, so a task the old
+#      primary acknowledged but had not replicated is lost (documented in
 #      administration/valkey-ha.md). The number of attempts is logged.
 #   6. A Channels group message round-trips through the NEW primary using a
 #      freshly connected channel (the broadcast path every WebSocket consumer
@@ -146,6 +152,32 @@ within_window() {
   [ $(( $2 - $1 )) -le "$3" ]
 }
 
+# completed_within_window <kill epoch> <completed epoch> <window s>: 0 only when
+# the completion epoch is a number, not before the kill, and at most window
+# seconds after it. Epochs are fractional (Python time.time()), so compare with
+# awk; a missing or garbled epoch is a failure, never a pass (#5253).
+completed_within_window() {
+  case "${2:-}" in
+    ''|*[!0-9.]*|*.*.*) return 1 ;;
+  esac
+  awk -v k="$1" -v c="$2" -v w="$3" 'BEGIN { exit !(c + 0 > 0 && c + 0 >= k + 0 && c - k <= w + 0) }'
+}
+
+# celery_ok_field <round-trip output> <field>: the value of <field>=... on the
+# LAST `celery-ok` line. The output interleaves stderr (celery-timing,
+# celery-retry) with stdout, so the verdict line is found by its prefix, not by
+# position. Prints nothing when there is no such line or field.
+celery_ok_field() {
+  local line value="" field="$2"
+  while IFS= read -r line; do
+    case "$line" in
+      celery-ok\ *) value="$(printf '%s\n' "$line" | sed -n "s/.* ${field}=\\([^ ]*\\).*/\\1/p")" ;;
+    esac
+  done <<<"${1:-}"
+  [ -n "$value" ] && printf '%s\n' "$value"
+  return 0
+}
+
 # poll_until <timeout s> <interval s> <cmd...>: run cmd until it succeeds or the
 # deadline passes. Sets POLL_ELAPSED to the seconds spent. Only ever used for
 # good-direction probes (see header).
@@ -166,6 +198,61 @@ poll_until() {
     sleep "$interval"
   done
 }
+
+# Defined before the DRILL_SOURCE_ONLY guard so the unit test can run the
+# shipped script against stub modules (#5253).
+# Runs inside the api pod with the app's real settings: the same
+# sentinel-aware broker, result backend and channel layer the processes use.
+CELERY_ROUNDTRIP_PY='
+import os, sys, time
+import django
+django.setup()
+from celery import current_app
+started = time.time()
+after = float(os.environ.get("DRILL_AFTER_EPOCH", "0"))
+# Timings are printed relative to the kill (or to this process start for the
+# baseline run), so a stall reads directly as "N s after the primary died".
+origin = after if after > 0 else started
+deadline = started + float(os.environ.get("DRILL_DEADLINE", "30"))
+def rel(t):
+    return "%+.1fs" % (t - origin)
+def span(name, t0, t1):
+    return "%s=%s..%s(%.1fs)" % (name, rel(t0), rel(t1), t1 - t0)
+print("celery-timing origin=%s epoch=%.3f" % ("kill" if after > 0 else "start", origin), file=sys.stderr)
+attempts = 0
+while time.time() < deadline:
+    attempts += 1
+    send_start = time.time()
+    send_end = None
+    try:
+        submitted = send_start
+        res = current_app.send_task("scheduling.drain_schedule_queue")
+        send_end = time.time()
+        res.get(timeout=20)
+        completed = time.time()
+        print("celery-timing attempt=%d %s %s outcome=ok" % (
+            attempts, span("send_task", send_start, send_end), span("res.get", send_end, completed)),
+            file=sys.stderr)
+        if submitted < after:
+            # Submitted before the kill took effect: it proves nothing about
+            # the failover, so submit again rather than count it.
+            print("celery-early attempt=%d submitted=%.3f" % (attempts, submitted), file=sys.stderr)
+            continue
+        print("celery-ok attempts=%d submitted=%.3f completed=%.3f" % (attempts, submitted, completed))
+        sys.exit(0)
+    except Exception as exc:  # broker or backend mid-failover: retry until the deadline
+        raised = time.time()
+        if send_end is None:
+            timing = "%s raised_in=send_task" % span("send_task", send_start, raised)
+        else:
+            timing = "%s %s raised_in=res.get" % (
+                span("send_task", send_start, send_end), span("res.get", send_end, raised))
+        print("celery-timing attempt=%d %s outcome=%s" % (attempts, timing, type(exc).__name__), file=sys.stderr)
+        print("celery-retry attempt=%d %s: %s" % (attempts, type(exc).__name__, exc), file=sys.stderr)
+        time.sleep(2)
+print("celery-fail attempts=%d" % attempts)
+sys.exit(1)
+'
 
 if [ "${DRILL_SOURCE_ONLY:-0}" = "1" ]; then
   return 0 2>/dev/null || exit 0
@@ -229,37 +316,8 @@ except Exception:
 ' >/dev/null 2>&1
 }
 
-# Runs inside the api pod with the app's real settings: the same
-# sentinel-aware broker, result backend and channel layer the processes use.
-CELERY_ROUNDTRIP_PY='
-import os, sys, time
-import django
-django.setup()
-from celery import current_app
-deadline = time.time() + float(os.environ.get("DRILL_DEADLINE", "30"))
-attempts = 0
-while time.time() < deadline:
-    attempts += 1
-    try:
-        submitted = time.time()
-        res = current_app.send_task("scheduling.drain_schedule_queue")
-        res.get(timeout=20)
-        if submitted < float(os.environ.get("DRILL_AFTER_EPOCH", "0")):
-            # Submitted before the kill took effect: it proves nothing about
-            # the failover, so submit again rather than count it.
-            print("celery-early attempt=%d submitted=%.3f" % (attempts, submitted), file=sys.stderr)
-            continue
-        print("celery-ok attempts=%d submitted=%.3f" % (attempts, submitted))
-        sys.exit(0)
-    except Exception as exc:  # broker or backend mid-failover: retry until the deadline
-        print("celery-retry attempt=%d %s" % (attempts, type(exc).__name__), file=sys.stderr)
-        time.sleep(2)
-print("celery-fail attempts=%d" % attempts)
-sys.exit(1)
-'
-
 CHANNEL_ROUNDTRIP_PY='
-import os, sys, time
+import asyncio, os, sys, time
 import django
 django.setup()
 from asgiref.sync import async_to_sync
@@ -272,7 +330,9 @@ while time.time() < deadline:
             ch = await layer.new_channel()
             await layer.group_add("drill.valkey.failover", ch)
             await layer.group_send("drill.valkey.failover", {"type": "drill.event", "n": 1})
-            msg = await layer.receive(ch)
+            # Bounded: an unbounded receive on a dead primary would block past
+            # the deadline, which is only checked between attempts.
+            msg = await asyncio.wait_for(layer.receive(ch), 10)
             await layer.group_discard("drill.valkey.failover", ch)
             return msg
         msg = async_to_sync(once)()
@@ -287,7 +347,10 @@ sys.exit(1)
 '
 
 run_in_api() { # <deadline seconds> <python source>
-  printf '%s' "$2" | kubectl exec -i "$(api_pod)" -c api -- env DRILL_DEADLINE="$1" DRILL_AFTER_EPOCH="${DRILL_AFTER_EPOCH:-0}" python -
+  # The outer timeout (busybox `timeout SECS cmd` in the docker:27 CI image)
+  # keeps a stuck in-pod call from hanging `wait` on the background Celery leg
+  # until the job timeout; the in-pod deadline is only checked between attempts.
+  printf '%s' "$2" | timeout $(( $1 + 30 )) kubectl exec -i "$(api_pod)" -c api -- env DRILL_DEADLINE="$1" DRILL_AFTER_EPOCH="${DRILL_AFTER_EPOCH:-0}" python -
 }
 
 dump_diagnostics() {
@@ -308,6 +371,12 @@ except urllib.error.HTTPError as e:
 except Exception as e:
     print(type(e).__name__, e)
 ' 2>&1 | sed 's/^/  /' >&2 || true
+  # The celery-timing lines are lost when the drill fails before the `wait`
+  # that prints them, so show whatever the background leg has written so far.
+  if [ -n "${celery_out:-}" ] && [ -s "$celery_out" ]; then
+    echo "---- celery round-trip ----" >&2
+    sed 's/^/  /' "$celery_out" >&2 || true
+  fi
 }
 
 cleanup() { log "deleting kind cluster '$CLUSTER'"; kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true; }
@@ -464,14 +533,25 @@ within_window "$kill_epoch" "$(date +%s)" "$FAILOVER_WINDOW" \
   || fail "/readyz recovered, but only after ${FAILOVER_WINDOW}s"
 log "/readyz 200 ${POLL_ELAPSED}s into the recovery poll (window ${FAILOVER_WINDOW}s)"
 
-if ! wait "$celery_pid"; then
-  cat "$celery_out" >&2
-  fail "the Celery task submitted during the failover was not executed within ${FAILOVER_WINDOW}s"
-fi
-celery_submitted="$(tail -n 1 "$celery_out" | sed -n 's/.*submitted=\([0-9.]*\).*/\1/p')"
+# The per-attempt send_task / res.get timings are the evidence for #5253, so they
+# are printed on a pass as well as on a failure.
+celery_rc=0
+wait "$celery_pid" || celery_rc=$?
+celery_text="$(cat "$celery_out")"
+log "Celery round-trip after the kill (times relative to the kill):"
+printf '%s\n' "$celery_text" | sed 's/^/  /' >&2
+[ "$celery_rc" -eq 0 ] \
+  || fail "the Celery task submitted during the failover was not executed within ${FAILOVER_WINDOW}s"
+celery_submitted="$(celery_ok_field "$celery_text" submitted)"
 submitted_after "$kill_epoch" "${celery_submitted:-0}" \
   || fail "the Celery task counted as post-kill was submitted at '${celery_submitted}', before the kill at ${kill_epoch}"
-log "Celery task submitted after the kill executed: $(tail -n 1 "$celery_out")"
+# The in-pod deadline is only checked between attempts, so an attempt that
+# blocked past it and then succeeded still exits 0. Hold the completion to the
+# window here, as /readyz is held to it above.
+celery_completed="$(celery_ok_field "$celery_text" completed)"
+completed_within_window "$kill_epoch" "${celery_completed:-}" "$FAILOVER_WINDOW" \
+  || fail "the Celery task submitted after the kill completed at '${celery_completed}', more than ${FAILOVER_WINDOW}s after the kill at ${kill_epoch} (see the celery-timing lines for the call that blocked)"
+log "Celery task submitted after the kill executed within ${FAILOVER_WINDOW}s: $(printf '%s\n' "$celery_text" | grep '^celery-ok' | tail -n 1 || true)"
 
 run_in_api 30 "$CHANNEL_ROUNDTRIP_PY" >&2 \
   || fail "a freshly connected channel-layer client could not exchange a group message through the new primary"

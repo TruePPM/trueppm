@@ -510,8 +510,8 @@ valkey:
   # it with no restart. Replication is asynchronous, so a write the old primary
   # acknowledged just before dying can be lost. Needs `enabled: true`, and is
   # mutually exclusive with the external `sentinel` block below. A kind failover
-  # drill (scripts/helm-valkey-failover-drill.sh) exists but has not yet run green
-  # in CI; see /administration/valkey-ha/.
+  # drill (scripts/helm-valkey-failover-drill.sh) exists but has not yet passed
+  # within its failover window in CI (#5253); see /administration/valkey-ha/.
   replication:
     enabled: false
     replicas: 3          # data nodes AND Sentinels; 3 is the minimum
