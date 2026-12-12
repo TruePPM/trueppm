@@ -241,6 +241,34 @@ will show at the end of Friday instead of the start of Monday. Recalculating an
 existing project after the upgrade will move successors of such tasks to where the
 equivalent weekday actual puts them.
 
+### Task-child sync tables gain a project column (`projects.0198`, `integrations.0018`, `timetracking.0007`)
+
+0.5 will add an owning-project column to dependencies, task relations, recurrence
+rules, suggested assignees, task links and time entries, so the project sync pull
+reads their changes from one index instead of walking every task in the project
+(#4098). Each migration adds the column, fills it from each row's task with one
+`UPDATE` per table, makes it required, builds a `(project, sync_seq, id)` index
+(`(project, user, sync_seq, id)` for time entries) and drops the
+`(task, sync_seq, id)` index it replaces.
+
+On PostgreSQL, adding the foreign key takes a `SHARE ROW EXCLUSIVE` lock on
+`projects_project`, held until that migration commits (`projects.0198`,
+`integrations.0018` and `timetracking.0007` each commit separately). Every
+versioned save draws its `sync_seq` by updating the project row, so edits across
+the whole install wait for each migration, not only edits to these six tables.
+The `UPDATE` rewrites every row, so time entries and dependencies set the length
+of the window on a large install. Time the upgrade on a restored copy of your
+database first, as for the index rebuilds above.
+
+During a rolling update, a pod still on the previous image does not set the new
+column, so its writes to these six tables fail until it is replaced, for example
+logging time or adding a dependency. The request fails with a server error and the
+user has to repeat it; nothing is written partially. Upgrade when edit traffic is
+low to keep the window small.
+
+**Rollback notes:** the migrations are reversible. Reversing them drops the
+column and rebuilds the old indexes, taking the same locks.
+
 ### Offline and sync clients re-sync once (`sync.0008`)
 
 0.5 will add a tombstone-retention floor to the delta pull (#2474). A pull whose
@@ -260,6 +288,11 @@ them later no longer forces a re-sync. There is no backfill for rows deleted
 earlier, so two cases still force one: reaping a task deleted *before* the upgrade
 that still had live child rows, and reaping the tasks of a project deleted before
 the upgrade.
+
+The same re-sync clears programs deleted before the upgrade. Before 0.5, deleting
+a program revoked its memberships without delivering its tombstone to the program
+pull (#2588), so a client could keep showing the deleted program. Because the
+re-sync discards the local store, the deleted program does not come back.
 
 The same migration moves every Monte Carlo run recorded at the old cursor
 along with it. The cursor doubles as the forecast's plan version, so without

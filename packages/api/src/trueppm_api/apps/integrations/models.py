@@ -17,14 +17,14 @@ and status changes reach the mobile client through the project sync delta.
 from __future__ import annotations
 
 import uuid
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.utils import timezone
 
-from trueppm_api.apps.projects.models import VersionedModel
+from trueppm_api.apps.projects.models import SyncProjectManager, SyncProjectMixin, VersionedModel
 
 from .encryption import encrypt_secret
 from .registry import (
@@ -146,7 +146,7 @@ class IntegrationCredential(models.Model):
 TASK_LINK_MAX = 100
 
 
-class TaskLink(VersionedModel):
+class TaskLink(SyncProjectMixin, VersionedModel):
     """A GitLab/GitHub/generic URL attached to a task (ADR-0049 §3, #637).
 
     Inherits ``VersionedModel`` (UUID PK, ``server_version``, ``is_deleted``,
@@ -167,7 +167,9 @@ class TaskLink(VersionedModel):
     # quirk: ``VersionedModel`` lives in ``projects``), so we declare it so
     # ``TaskLink.objects`` type-checks. Runtime behavior is identical to the
     # implicit default manager.
-    objects: ClassVar[models.Manager[TaskLink]] = models.Manager()
+    objects: ClassVar[SyncProjectManager[TaskLink]] = cast(
+        "SyncProjectManager[TaskLink]", SyncProjectManager()
+    )
 
     task = models.ForeignKey(
         "projects.Task",
@@ -258,7 +260,10 @@ class TaskLink(VersionedModel):
             models.Index(fields=("task", "display_order"), name="integrations_link_task_order"),
             # Sync delta pull joins via task then filters server_version (#810).
             models.Index(fields=("task", "server_version"), name="tasklink_serverver_idx"),
-            models.Index(fields=["task", "sync_seq", "id"], name="tasklink_syncseq_idx"),
+            # Project sync pull keyset seek (#4098).
+            models.Index(
+                fields=("sync_project", "sync_seq", "id"), name="tasklink_proj_syncseq_idx"
+            ),
             # Assets feed (#971, ADR-0215): each source is scanned newest-first with
             # a small LIMIT before the Python keyset merge — index the sort key so
             # the per-source page is an index range scan, not a filesort.

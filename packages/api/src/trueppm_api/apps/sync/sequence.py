@@ -39,9 +39,10 @@ Two concurrent uploads to the same project therefore serialize across the whole
 apply rather than just its tail. That is the price of an ordered cursor — the
 ordering is exactly what the lock buys — but it is a real change, not a wash.
 
-``Dependency`` and ``TaskRelation`` carry no project FK, but they *are* delivered
-as their own collections, so they allocate through their edge's owning task
-(``predecessor`` / ``source``) exactly like any other synced row. They must: the
+``Dependency`` and ``TaskRelation`` have no ``project`` FK of their own, but they
+*are* delivered as their own collections, so they allocate through their edge's
+owning task (``predecessor`` / ``source``), read off the denormalized
+``sync_project`` column the pull also filters on (#4098). They must: the
 delta filters each collection on its own ``sync_seq``, so a row that never
 allocates stays at 0 and ``sync_seq__gt=since`` never returns it — not even on a
 cold start with ``since=0``.
@@ -522,29 +523,25 @@ def _resolvers() -> dict[type[models.Model], Resolver]:
         RetroActionItem: lambda i: SprintRetro.objects.filter(pk=i.retro_id).values_list(
             "sprint__project_id", flat=True
         ),
-        TaskSuggestedAssignee: lambda i: Task.objects.filter(pk=i.task_id).values_list(
-            "project_id", flat=True
-        ),
-        TaskLink: lambda i: Task.objects.filter(pk=i.task_id).values_list("project_id", flat=True),
-        # Graph edges have no project FK of their own. Both are delivered as their
-        # own sync collection filtered on their own `sync_seq`, so both must
-        # allocate — otherwise they sit at 0 and are never delivered at all. The
-        # owner is read off the endpoint the delta already scopes and orders by
-        # (`predecessor` / `source`), matching their composite indexes.
-        Dependency: lambda i: Task.objects.filter(pk=i.predecessor_id).values_list(
-            "project_id", flat=True
-        ),
-        TaskRelation: lambda i: Task.objects.filter(pk=i.source_id).values_list(
-            "project_id", flat=True
-        ),
-        TaskRecurrenceRule: lambda i: Task.objects.filter(pk=i.task_id).values_list(
-            "project_id", flat=True
-        ),
-        # A time entry's owning project is reached through its task (ADR-0185 §6).
-        # Any user's entry advances the project cursor; the per-user sync filter
-        # lives in the delta query, not here — a cursor value the caller cannot
-        # see only costs a pull that returns nothing for that row.
-        TimeEntry: lambda i: Task.objects.filter(pk=i.task_id).values_list("project_id", flat=True),
+        # Task-child collections and graph edges (#4098). Each carries a
+        # denormalized ``sync_project`` that ``SyncProjectMixin.save()`` derives
+        # from its task (edges: ``predecessor`` / ``source``) just before this
+        # resolver runs. Reading the cursor's owner off that column, rather than
+        # re-walking the task, is what keeps the invariant the pull depends on:
+        # the project whose sequence stamped ``sync_seq`` is exactly the project
+        # the pull filters ``sync_project`` on. Both must allocate — a row left at
+        # ``sync_seq = 0`` is never delivered, not even on a cold start.
+        #
+        # A time entry's owner is its task's project (ADR-0185 §6). Any user's
+        # entry advances the project cursor; the per-user sync filter lives in the
+        # delta query, not here — a cursor value the caller cannot see only costs
+        # a pull that returns nothing for that row.
+        TaskSuggestedAssignee: lambda i: [i.sync_project_id],
+        TaskLink: lambda i: [i.sync_project_id],
+        Dependency: lambda i: [i.sync_project_id],
+        TaskRelation: lambda i: [i.sync_project_id],
+        TaskRecurrenceRule: lambda i: [i.sync_project_id],
+        TimeEntry: lambda i: [i.sync_project_id],
     }
 
 
