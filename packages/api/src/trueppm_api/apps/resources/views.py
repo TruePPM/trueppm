@@ -1099,7 +1099,7 @@ class ResourceViewSet(
     #:   for, and so whose "My tasks" and load it lands in (#5237). Identity mapping.
     # Read by the OpenAPI hook as well as get_permissions (schema generation cannot
     # resolve per-action permissions, #4665).
-    token_refused_actions: frozenset[str] = frozenset({"rate"})
+    token_refused_actions: frozenset[str] = frozenset({"rate", "link_user"})
 
     _WORKSPACE_ADMIN_ACTIONS: frozenset[str] = frozenset(
         {"assignments", "destroy", "restore", "rate", "link_user", "unlink_user"}
@@ -1127,6 +1127,13 @@ class ResourceViewSet(
         # IsAuthenticated gate: it carries task/project names across project
         # boundaries, so an open gate is a cross-project IDOR. It sits in the
         # workspace-admin set rather than being special-cased here.
+        if getattr(self, "action", None) == "link_user":
+            # Linking mints authority that revoking a leaked token does not undo: the
+            # linked account becomes the assignee of every task on that resource
+            # (``user_is_task_assignee``) and reads its HR fields through the self-view
+            # carve-out — the #3847 membership-family rule. Unlinking only removes
+            # authority, so it stays token-reachable like a member DELETE.
+            return [IsAuthenticated(), IsNotTokenAuthenticated(), IsWorkspaceAdminStrict()]
         if getattr(self, "action", None) in self.token_refused_actions:
             # ai-review check 3 (ADR-1324): a rate change silently re-costs history,
             # so it is a human-session act — an API/agent token may not make it.

@@ -452,6 +452,7 @@ function LinkedAccountField({ resource, onError, disabled }: LinkedAccountFieldP
               label="account"
               nullable={false}
               isLoading={isLoading}
+              disabled={link.isPending}
               unassignLabel="Link an account…"
               triggerLabel={{ set: 'Link', unset: 'Link' }}
               describedBy={`resource-linked-account-hint-${resource.id}`}

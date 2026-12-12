@@ -7,6 +7,7 @@ resource created after that upgrade can become anybody's.
 
 from __future__ import annotations
 
+import secrets
 from datetime import date
 from typing import Any
 
@@ -15,7 +16,8 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Project
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.models import SCOPE_API_FULL, ApiToken, Calendar, Project
 from trueppm_api.apps.resources.models import Resource
 from trueppm_api.apps.workspace.models import (
     AuditEvent,
@@ -220,3 +222,36 @@ def test_user_field_is_admin_only_and_read_only(
     # And a create cannot smuggle a link in either.
     resp = _client(admin).post("/api/v1/resources/", {"name": "N", "user": other.pk}, format="json")
     assert resp.status_code == 400
+
+
+def _full_token_client(user: Any) -> APIClient:
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ApiToken.objects.create(
+        owner=user,
+        name="full",
+        scopes=[SCOPE_API_FULL],
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        created_by=user,
+    )
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    return c
+
+
+def test_admin_full_scope_token_cannot_link(admin: Any, person: Any, resource: Resource) -> None:
+    """Linking mints task-assignee authority a token revocation does not undo (#3847)."""
+    resp = _full_token_client(admin).post(_url(resource), {"user": person.pk}, format="json")
+    assert resp.status_code == 403
+    resource.refresh_from_db()
+    assert resource.user_id is None
+    assert not AuditEvent.objects.filter(event_type=AuditEventType.RESOURCE_USER_LINKED).exists()
+
+
+def test_admin_full_scope_token_can_unlink(admin: Any, person: Any) -> None:
+    """Unlinking only removes authority, so it stays token-reachable like a member DELETE."""
+    linked = Resource.objects.create(name="Linked", user=person)
+    resp = _full_token_client(admin).delete(_url(linked))
+    assert resp.status_code == 200, resp.content
+    linked.refresh_from_db()
+    assert linked.user_id is None
