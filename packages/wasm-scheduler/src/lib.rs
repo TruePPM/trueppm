@@ -90,6 +90,12 @@ fn to_json(result: &ScheduleResult) -> Result<String, SchedulerError> {
 /// carried for it — upstream and parallel rows whose float moved with the finish
 /// included (#4101).
 ///
+/// The comparison reads nine fields of each input task, so seed the input with
+/// all of them (every field of each `computeSchedule()` task row) or every row
+/// comes back; and the delta can be the whole project, not only the downstream
+/// tasks. See the Seeding and Size paragraphs of
+/// [`recalcIncrementalTyped`](SchedulerSession::recalc_incremental_typed).
+///
 /// The `wasm_` prefix is a Rust-side disambiguator only — it keeps this entry
 /// point from colliding with the crate-root [`incremental_update`] re-export. JS
 /// sees it as `incrementalUpdate`.
