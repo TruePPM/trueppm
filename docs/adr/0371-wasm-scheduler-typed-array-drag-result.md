@@ -124,9 +124,11 @@ delta-emit**, and only changed tasks are materialized in the columns.
 > each gain the slip as total float and leave the critical path (`lateStart`,
 > `lateFinish`, `totalFloat` and `isCritical` change on all of them, `freeFloat`
 > on `t2499` alone), and none of them moves a bar. Dragging a task inside its
-> float, as on the `mixed` bench network, returns the cone plus the predecessors
-> whose free float changed. A row outside the cone never changes `earlyStart`,
-> `earlyFinish`, `scheduledStart` or `milestoneAtDayEnd`. The fields a caller
+> float, as on the `mixed` bench network, returns the cone plus tasks outside it
+> whose free float changed (a predecessor of any downstream task). When the
+> dragged task is the only one the session has moved, a row outside the cone
+> never changes `earlyStart`, `earlyFinish`, `scheduledStart` or
+> `milestoneAtDayEnd`; a reused session still lists the earlier drag's cone. The fields a caller
 > must seed are listed on `SchedulerSession.recalcIncrementalTyped`.
 
 ### Critical-path ordering dropped from the per-frame path

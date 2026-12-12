@@ -1034,6 +1034,39 @@ mod tests {
         assert_eq!(frame.after[3].early_finish, seeded.tasks[3].early_finish);
     }
 
+    /// #5339: a task outside the cone is listed for free float when it
+    /// precedes ANY downstream task, not only the dragged one. S -> B -> C -> E,
+    /// X -> C, S -> L(20) -> E, B slipped a day: X is a sibling predecessor of C.
+    #[test]
+    fn seeded_drag_lists_sibling_predecessor_of_a_downstream_task() {
+        let mut base = fs_chain(1);
+        base.tasks = vec![
+            make_task("S", 1),
+            make_task("B", 2),
+            make_task("C", 2),
+            make_task("E", 1),
+            make_task("X", 1),
+            make_task("L", 20),
+        ];
+        base.dependencies = vec![
+            dep("S", "B"),
+            dep("B", "C"),
+            dep("C", "E"),
+            dep("X", "C"),
+            dep("S", "L"),
+            dep("L", "E"),
+        ];
+        let seeded = seed_from_own_output(&base, None);
+        let slip = seeded.tasks[1].early_start.unwrap() + crate::date::Duration::days(1);
+        let frame = drag_frame(&seeded, "B", Some(slip)).unwrap();
+        // B, C, E (cone) and X (free float only), by input index.
+        assert_eq!(frame.rows, vec![1, 2, 3, 4]);
+        assert_eq!(
+            changed_fields(&seeded.tasks[4], &frame.after[4]),
+            vec!["free_float"]
+        );
+    }
+
     /// #5339, the seeding contract: a date column left out of the seed is absent,
     /// and an absent value differs from every computed one, so every row is
     /// listed on every frame. A missing `total_float`, `free_float` or

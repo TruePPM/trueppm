@@ -366,10 +366,18 @@ impl SchedulerSession {
     /// change with it: slipping a task in the middle of a single chain returns
     /// every row, because each upstream task gains the slip as float and leaves
     /// the critical path. A drag inside the task's float returns the downstream
-    /// tasks plus the predecessors whose free float changed. On a seeded
-    /// session a row that is not downstream keeps the input's `earlyStart`,
+    /// tasks plus tasks outside the cone whose free float changed (a
+    /// predecessor of any downstream task, not only of the dragged one). On a
+    /// seeded session, when the dragged task is the only one this session has
+    /// moved, a row that is not downstream keeps the input's `earlyStart`,
     /// `earlyFinish`, `scheduledStart` and `milestoneAtDayEnd` (its bar does not
-    /// move); it is returned for its late dates, float or criticality.
+    /// move); it is returned for its late dates, float or criticality. The
+    /// baseline is always the original seed and `setTaskStart` accumulates, so a
+    /// reused session still lists the cone of an earlier drag.
+    ///
+    /// The stateless [`incrementalUpdate`](wasm_incremental_update) compares
+    /// against its input the same way, so the Seeding and Size paragraphs apply
+    /// to it too.
     #[wasm_bindgen(js_name = recalcIncrementalTyped)]
     pub fn recalc_incremental_typed(
         &self,
