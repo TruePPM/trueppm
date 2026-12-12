@@ -454,9 +454,9 @@ detect_prev_admin_delivery() {
       --version "$PREV_CHART_VERSION" 2>&1)" \
     || fail "could not helm template previous chart ${PREV_CHART_VERSION} to detect its admin-password delivery (#5336): ${rendered}"
   # Sanity: a render that produced no workloads proves nothing about the Secret.
-  printf '%s\n' "$rendered" | grep -q '^kind: Deployment' \
+  grep -q '^kind: Deployment' <<<"$rendered" \
     || fail "helm template of previous chart ${PREV_CHART_VERSION} rendered no Deployment — detection is inconclusive, refusing to guess the admin-password delivery (#5336)"
-  if printf '%s\n' "$rendered" | grep -q 'app.kubernetes.io/component: admin-bootstrap'; then
+  if grep -q 'app.kubernetes.io/component: admin-bootstrap' <<<"$rendered"; then
     PREV_ADMIN_DELIVERY=secret
   else
     PREV_ADMIN_DELIVERY="file"
