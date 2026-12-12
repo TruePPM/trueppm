@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from collections.abc import Callable
 from datetime import date, timedelta
 
 import pytest
@@ -28,6 +29,7 @@ from trueppm_scheduler import (
     DependencyType,
     Project,
     Task,
+    find_cycle,
     monte_carlo,
     schedule,
 )
@@ -95,6 +97,30 @@ def test_schedule_performance(task_count: int, budget_s: float, expected_finish:
     )
 
 
+def _emit_target_evidence(
+    record_property: Callable[[str, object], None],
+    case: str,
+    elapsed_s: float,
+    target_s: float,
+) -> None:
+    """Report a measured time against its documented target without gating on it.
+
+    The gating assertion in each case stays the loose tripwire (shared CI runners are
+    several times slower than the laptops the targets were measured on). The documented
+    target is evidence only: it lands in the junit XML as ``bench_<case>_*`` properties
+    and in the ``-s`` / failure output as one ``BENCH-TARGET`` line, so drift toward or
+    past the published table is visible without failing the build (#3786).
+    """
+    record_property(f"bench_{case}_elapsed_ms", round(elapsed_s * 1000, 3))
+    record_property(f"bench_{case}_target_ms", round(target_s * 1000, 3))
+    record_property(f"bench_{case}_within_target", elapsed_s <= target_s)
+    verdict = "within" if elapsed_s <= target_s else "OVER"
+    print(
+        f"BENCH-TARGET {case}: {elapsed_s * 1000:.1f} ms vs documented "
+        f"{target_s * 1000:.0f} ms ({verdict}; evidence only, not gating)"
+    )
+
+
 def _make_mixed_topology(n: int, start: date = date(2026, 1, 5)) -> Project:
     """Build an n-task mixed-topology project with ~2n dependencies.
 
@@ -158,29 +184,78 @@ def test_schedule_large_mixed_topology_performance() -> None:
     )
 
 
-@pytest.mark.parametrize(("task_count", "budget_s"), [(10_000, 10.0), (50_000, 30.0)])
-def test_schedule_large_mixed_topology_scales_linearly(task_count: int, budget_s: float) -> None:
-    """schedule() at 10,000 and 50,000 tasks (~2 edges per task) stays near-linear (#3825).
+# task_count -> (loose gating budget, documented target). 1,000 and 10,000 are the two
+# CPM rows of the published performance table; 50,000 has no documented target.
+@pytest.mark.parametrize(
+    ("task_count", "budget_s", "target_s"),
+    [(1_000, 2.0, 0.050), (10_000, 10.0, 0.500), (50_000, 30.0, None)],
+)
+def test_schedule_large_mixed_topology_scales_linearly(
+    task_count: int,
+    budget_s: float,
+    target_s: float | None,
+    record_property: Callable[[str, object], None],
+) -> None:
+    """schedule() at 1,000, 10,000 and 50,000 tasks (~2 edges per task) stays near-linear (#3825).
 
     Measured on an Apple-silicon laptop: 10,000 tasks / ~20k edges about 0.13 s and
     50,000 tasks / ~100k edges about 1.2 s (181 MB peak RSS). The budgets are ~10-25x
     that so a loaded CI runner passes while a super-linear regression (O(n^2) at 50,000
     tasks is 2.5 billion steps) fails loudly. The 50,000-task case also pins that the
     network clears MAX_DEPENDENCIES, which bound it exactly at the old 100,000 cap.
+
+    The 1,000 and 10,000 cases are the documented CPM targets (<50 ms and <500 ms,
+    #3786): the loose budget is what gates, the target is emitted as evidence only.
     """
     project = _make_mixed_topology(task_count)
     assert len(project.dependencies) >= 2 * task_count - 5
     assert len(project.dependencies) <= MAX_DEPENDENCIES
 
+    if target_s is not None:
+        schedule(project)  # warm-up: the documented figures are steady-state
+
     t0 = time.perf_counter()
     result = schedule(project)
     elapsed = time.perf_counter() - t0
+
+    if target_s is not None:
+        _emit_target_evidence(record_property, f"cpm_{task_count}_tasks", elapsed, target_s)
 
     assert len(result.tasks) == task_count
     assert elapsed < budget_s, (
         f"schedule() on a {task_count:,}-task / ~{len(project.dependencies):,}-dep mixed "
         f"graph took {elapsed:.3f}s — budget is {budget_s}s. Super-linear regression; profile."
     )
+
+
+def test_find_cycle_10k_performance(record_property: Callable[[str, object], None]) -> None:
+    """find_cycle() on 10,000 tasks: acyclic fast path, then one back edge is found (#3786).
+
+    The documented target is <10 ms for 10,000 tasks; the gating tripwire is 1 s
+    (~100x), because the target is evidence only. The acyclic result must be falsy and
+    the same graph with one back edge must name a cycle through it, so a fast
+    always-acyclic implementation fails the correctness half.
+    """
+    n = 10_000
+    edges = [(f"t{i - 1}", f"t{i}") for i in range(1, n)]
+    edges += [(f"t{i - 2}", f"t{i}") for i in range(2, n)]
+
+    find_cycle(edges)  # warm-up
+    t0 = time.perf_counter()
+    acyclic = find_cycle(edges)
+    elapsed = time.perf_counter() - t0
+
+    _emit_target_evidence(record_property, "cycle_detection_10000_tasks", elapsed, 0.010)
+    assert not acyclic
+    assert acyclic.cycle is None
+    assert elapsed < 1.0, (
+        f"find_cycle() on a {n:,}-task / {len(edges):,}-edge acyclic graph took {elapsed:.3f}s "
+        "— budget is 1.0s. Super-linear regression; profile."
+    )
+
+    cyclic = find_cycle([*edges, (f"t{n - 1}", "t0")])
+    assert cyclic.cycle is not None
+    assert cyclic.cycle[0] == cyclic.cycle[-1]
 
 
 def _make_pert_chain(n: int, start: date = date(2026, 1, 5)) -> Project:
