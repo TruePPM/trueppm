@@ -131,6 +131,10 @@ poll_until 1 1 never; check "poll_until fails a persistent failure at the deadli
 grep -q 'asyncio.wait_for(layer.receive(ch), 10)' "$DRILL"; check "channel receive is bounded by wait_for" 0 $?
 grep -q 'timeout $(( $1 + 30 )) kubectl exec' "$DRILL"; rc=$?
 check "run_in_api wraps kubectl exec in an outer timeout" 0 "$rc"
+grep -qF 'completed_within_window "$kill_epoch" "${celery_completed:-}" "$FAILOVER_WINDOW"' "$DRILL"; rc=$?
+check "drill holds the Celery completion to the failover window" 0 "$rc"
+grep -qF -- '---- celery round-trip ----' "$DRILL"; rc=$?
+check "dump_diagnostics prints the celery round-trip output" 0 "$rc"
 
 [ "$failures" -eq 0 ] && echo "all passed" && exit 0
 echo "$failures failed"; exit 1

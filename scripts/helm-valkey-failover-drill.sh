@@ -27,21 +27,21 @@
 #      DIFFERENT primary within FAILOVER_WINDOW.
 #   4. /api/v1/readyz returns 200 again within FAILOVER_WINDOW of the kill.
 #   5. A Celery task submitted after the kill COMMAND was issued (its submit
-#      timestamp is checked against the epoch taken as the kill returns) is
-#      EXECUTED, and its result is back within FAILOVER_WINDOW of the kill
-#      (#5253). The in-pod deadline is only checked between attempts, so one
-#      attempt that blocks past it and then succeeds used to pass; the
+#      timestamp is checked against the epoch taken just before the kill command
+#      runs) is EXECUTED, and its result is back within FAILOVER_WINDOW of the
+#      kill (#5253). The in-pod deadline is only checked between attempts, so
+#      one attempt that blocks past it and then succeeds used to pass; the
 #      completion epoch is now compared with kill_epoch + FAILOVER_WINDOW, the
 #      same bound /readyz is held to. Every attempt logs when send_task and
 #      res.get started and returned, relative to the kill, so one CI trace
 #      shows which call a stall is in. This guarantees only that the system
-#      accepts and runs a task once the kill has been issued. It does NOT prove the task crossed the
-#      promotion: the force delete removes the API object at once but the
-#      container stops later, so the first attempt can still reach the dying
-#      primary, and the timestamp check cannot fail in a real run (the submit
-#      starts after the kill returns on the same host clock). The submit loop
-#      retries: replication is asynchronous, so a task the old primary
-#      acknowledged but had not replicated is lost (documented in
+#      accepts and runs a task once the kill has been issued. It does NOT prove
+#      the task crossed the promotion: the force delete removes the API object
+#      at once but the container stops later, so the first attempt can still
+#      reach the dying primary, and the timestamp check cannot fail in a real
+#      run (the submit starts after the kill returns on the same host clock).
+#      The submit loop retries: replication is asynchronous, so a task the old
+#      primary acknowledged but had not replicated is lost (documented in
 #      administration/valkey-ha.md). The number of attempts is logged.
 #   6. A Channels group message round-trips through the NEW primary using a
 #      freshly connected channel (the broadcast path every WebSocket consumer
@@ -371,6 +371,12 @@ except urllib.error.HTTPError as e:
 except Exception as e:
     print(type(e).__name__, e)
 ' 2>&1 | sed 's/^/  /' >&2 || true
+  # The celery-timing lines are lost when the drill fails before the `wait`
+  # that prints them, so show whatever the background leg has written so far.
+  if [ -n "${celery_out:-}" ] && [ -s "$celery_out" ]; then
+    echo "---- celery round-trip ----" >&2
+    sed 's/^/  /' "$celery_out" >&2 || true
+  fi
 }
 
 cleanup() { log "deleting kind cluster '$CLUSTER'"; kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true; }

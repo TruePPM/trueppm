@@ -354,8 +354,9 @@ through the new primary, and the old primary, once recreated, reports `role:slav
 reports `role:master`. Its earlier green runs do not count: the Celery check was not
 held to the window then, and it finished about 138 s after the kill. TruePPM now bounds
 every Celery connection to Valkey (5 s to connect, 10 s per read) so a call that
-reaches the dead primary fails over to the new one instead of waiting on the operating
-system's TCP timeouts (#5253). The drill stays advisory, and this page keeps the
+reaches the dead primary now fails within seconds and is retried, instead of waiting
+about two minutes. Whether this removes the drill's stall is still being measured
+(#5253). The drill stays advisory, and this page keeps the
 experimental label, until both legs pass within the window repeatedly. It does not drive a browser WebSocket and does not reconnect one: it checks
 channel-layer delivery only. Replay of missed WebSocket events is read from the
 database, not Valkey, and the drill does not exercise it.
