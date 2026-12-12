@@ -40,8 +40,8 @@ What is compared, exactly
   generated there, because the reference refuses them: an FF/SF link across two
   calendars (``_on_one_calendar`` makes it FS/SS; the rule is undecided, #4639) and
   a completed milestone with recorded actuals, the one task that reads the
-  hand-back (its actuals are dropped; whether the reference models the day edge it
-  keeps from its live run is #5052). A link out of a non-working actual is read in
+  hand-back (its actuals are dropped; the reference refuses the day edge it keeps
+  from its live run by decision, #5052). A link out of a non-working actual is read in
   working time by all three (#4631, #4702) and compared like any other input. The
   last planning-network shapes the engines disagreed with the reference on — a
   lagged FF/SF link into a milestone (#4272) and an FF link out of one (#4273) —

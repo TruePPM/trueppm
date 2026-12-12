@@ -156,8 +156,16 @@ Not modeled, and refused by :func:`reference_schedule` rather than answered:
   reads its zero-lag close and snaps its finish is not documented, and the
   engines' choice is not one the docs let this module derive (#4639);
 * a completed milestone with recorded actuals, which keeps the day edge it had
-  live (#4433, #4525) through the caller's ``live_day_end_on`` hand-back — a
-  display convention this oracle does not model; whether it should is #5052.
+  live (#4433, #4525) through the caller's ``live_day_end_on`` hand-back. Refused
+  by decision (#5052), not pending: the shape has no rule of its own to derive.
+  Where it sits replays the caller's previous run (``live_day_end_on`` picks the
+  edge, ``live_link_on`` the midnight it links from, clamped, #5089) or, with no
+  hand-back, the earliest equivalent midnight read off its completed predecessors
+  (#4690). Modeling it means either feeding the oracle hand-backs taken from an
+  engine run, which checks the engine against itself, or transcribing three
+  history rules no other shape reads. What the shape must guarantee, that closing
+  a milestone on its forecast moves nothing, is checked engine against engine by
+  the close-or-start properties in ``tests/test_cpm_oracle.py`` (#4740).
 
 * **Non-working actuals are read in working time (#4631, #4702).** A link out of
   work whose recorded ``actual_finish`` falls on a non-working day measures from

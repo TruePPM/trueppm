@@ -35,6 +35,25 @@ monorepo checkout a missing fixture still fails the run: the module recognizes
 the checkout's layout, and `TRUEPPM_MONOREPO=1` (set by CI and
 `make test-scheduler`) enforces the same thing independently.
 
+### The independent Monte Carlo oracle
+
+`tests/oracle/reference_monte_carlo.py` does for `monte_carlo()` what the CPM oracle
+does for `schedule()` (#5267). It draws each task's durations from the documented
+per-task stream one scalar at a time, schedules each run task by task on continuous
+working-time positions (a whole-day link is read off `reference_cpm.link_need`, so a
+run with no spread is the CPM reference's schedule), and reads each run's finish and
+P50/P80/P95 with the documented rules. Like the CPM oracle it imports nothing from
+`trueppm_scheduler`, and must stay slow and obvious. Its one shared dependency is
+numpy's `PCG64` and `Generator.beta`, which the documented stream is defined in terms
+of; that is what makes the comparison exact rather than statistical.
+`tests/test_monte_carlo_reference_oracle.py` compares the two run for run, task for
+task and percentile for percentile on generated networks, with negative controls (a
+finish misread by a working day, a dropped fraction), a 1/sqrt(n) convergence check and
+two closed-form cases. It covers networks of work with FS and SS links on the project
+calendar; the shapes it refuses are listed in its module docstring and on the
+conformance page. Extend the reference rather than the refusal list when the engine
+gains a Monte Carlo rule.
+
 ### The correctness ledger
 
 The published [scheduler correctness ledger](https://docs.trueppm.com/architecture/scheduler-correctness-ledger/)
@@ -106,7 +125,13 @@ than answer, so the progress generator does not draw them: an FF or SF link betw
 tasks on different calendars (the generator makes it FS/SS — which calendar reads its
 anchor is not documented, #4639) and a completed milestone with recorded actuals, the
 one task that reads `live_day_end_on` (the generator drops the actuals — its day edge
-is a display rule, #4433/#4525; whether the reference models it is #5052).
+is a display rule, #4433/#4525). That second refusal is a decision, not a gap waiting
+for work (#5052): where such a milestone sits replays the caller's previous run
+(`live_day_end_on`, `live_link_on`) or, with no hand-back, reads its completed
+predecessors (#4690), so modeling it would mean feeding the reference hand-backs taken
+from an engine run — the engine checked against itself — or transcribing three history
+rules no other shape reads. The close-or-start properties check what that shape must
+guarantee: closing a milestone on its forecast moves nothing (#4740).
 Every link shape is otherwise generated, and none is excluded: when the engines
 disagree with the reference on one, fix the engine (or, with a concrete reason,
 the documented rule and the reference together) — do not carve the shape out of

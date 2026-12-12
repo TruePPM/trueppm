@@ -79,6 +79,15 @@ for _l in LINKS:
     for _s in STATES:
         MATRIX[(_l, _s, SCOPES[1])] = (REF, _PROG)
 
+# The Monte Carlo row (#5267): ``monte_carlo()`` compared run for run with
+# ``tests/oracle/reference_monte_carlo.py``. Verified by hand against ``mc_projects()``:
+# tasks with work, FS/SS links at any lag, the project calendar, no progress.
+MC_ORACLE_FILE = f"{TESTS}/test_monte_carlo_reference_oracle.py"
+MC_REFERENCE = f"{TESTS}/oracle/reference_monte_carlo.py"
+_MC = ("test_monte_carlo_matches_the_reference_run_for_run",)
+MC_MATRIX: dict[str, tuple[str, tuple[str, ...]]] = {"FS": (REF, _MC), "SS": (REF, _MC)}
+MC_CITED = sorted({t for _, ts in MC_MATRIX.values() for t in ts})
+
 # Footnote markers appended to a cell's status.
 _X_CAL, _X_MS = "\u2020", "\u2021"
 
@@ -254,6 +263,53 @@ def engine_scope_line(
     return line + "."
 
 
+def mc_refusal_text() -> list[str]:
+    """The Monte Carlo reference's own 'Not modeled' bullets, verbatim (#5267)."""
+    doc = ast.get_docstring(ast.parse(read(MC_REFERENCE))) or ""
+    head = "Not modeled, and refused by"
+    if head not in doc:
+        raise SystemExit(f"{MC_REFERENCE}: the 'Not modeled' list moved.")
+    section = doc.split(head, 1)[1].split("\n\n", 1)[1].split("\n\nThose are", 1)[0]
+    return [
+        " ".join(b.split())[2:].replace("``", "`")
+        for b in re.split(r"\n(?=\* )", section)
+    ]
+
+
+def mc_block() -> list[str]:
+    names = test_names(MC_ORACLE_FILE)
+    missing = [t for t in MC_CITED if t not in names]
+    if missing:
+        raise SystemExit(
+            f"Monte Carlo row cites tests that no longer exist in {MC_ORACLE_FILE}: "
+            f"{missing}. Update MC_MATRIX in scripts/gen-scheduler-conformance-report.py."
+        )
+    lines = [
+        "",
+        "### Monte Carlo reference coverage",
+        "",
+        "| Pass | " + " | ".join(LINKS) + " |",
+        "|" + "---|" * (len(LINKS) + 1),
+        "| `monte_carlo()`, live / project calendar | "
+        + " | ".join(MC_MATRIX.get(link, (NOT, ()))[0] for link in LINKS)
+        + " |",
+        "",
+        f"*{REF}*: each seeded run's sampled durations, every task's finish day, the "
+        "`distribution` and P50/P80/P95 are compared exactly with an independent reference "
+        "(`tests/oracle/reference_monte_carlo.py`) that draws the same per-task streams one "
+        "scalar at a time and schedules each run one task at a time. Every other state and "
+        "scope is not generated for this comparison. Cited: "
+        + ", ".join(f"`{t}`" for t in MC_CITED)
+        + ".",
+        "",
+        "**What the Monte Carlo reference refuses, verbatim from its documentation:**",
+        "",
+    ]
+    lines += [f"> * {p}\n>" for p in mc_refusal_text()]
+    lines[-1] = lines[-1].rstrip(">").rstrip()
+    return lines
+
+
 def static_block() -> str:
     names = test_names(ORACLE_FILE)
     missing = [t for t in CITED if t not in names]
@@ -294,6 +350,7 @@ def static_block() -> str:
     ]
     lines += [f"> {p}\n>" for p in refusal_text()]
     lines[-1] = lines[-1].rstrip(">").rstrip()
+    lines += mc_block()
     b, cp = budgets(), corpora()
     given = given_counts()
     lines += [
@@ -457,8 +514,10 @@ def self_test() -> int:
         "matrix lacks statuses",
     )
     check(
-        block.count("| FS |") == 1 and block.count("| FF |") == 1, "matrix rows missing"
+        block.count("\n| FS |") == 1 and block.count("\n| FF |") == 1,
+        "matrix rows missing",
     )
+    check("| `monte_carlo()`" in block and mc_refusal_text(), "Monte Carlo row missing")
     page = f"x\n{BEGIN}\nSTALE-CONTENT\n{END}\ny\n"
     new = splice(page, block)
     check(

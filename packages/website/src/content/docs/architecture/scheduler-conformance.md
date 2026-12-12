@@ -47,9 +47,27 @@ longer matches the generator.
 
 **What the reference refuses, verbatim from the oracle's own documentation:**
 
-> Generated for the reference comparison: every link shape with leads and lags, any working-day calendar, milestones, and — in the `*_with_progress` properties (#4633) — percent complete, actual starts and finishes (on non-working days and before the project start), a data date, SNETs, four-, five- and seven-day per-task calendars with exceptions, and `live_day_end_on` hand-backs on every kind of task the documented contract says does not read one (`_inert_hand_backs`, #4684), which must leave the schedule unchanged. Not generated there, because the reference refuses them: an FF/SF link across two calendars (`_on_one_calendar` makes it FS/SS; the rule is undecided, #4639) and a completed milestone with recorded actuals, the one task that reads the hand-back (its actuals are dropped; whether the reference models the day edge it keeps from its live run is #5052). A link out of a non-working actual is read in working time by all three (#4631, #4702) and compared like any other input. The last planning-network shapes the engines disagreed with the reference on — a lagged FF/SF link into a milestone (#4272) and an FF link out of one (#4273) — were fixed in the engines, not excluded here.
+> Generated for the reference comparison: every link shape with leads and lags, any working-day calendar, milestones, and — in the `*_with_progress` properties (#4633) — percent complete, actual starts and finishes (on non-working days and before the project start), a data date, SNETs, four-, five- and seven-day per-task calendars with exceptions, and `live_day_end_on` hand-backs on every kind of task the documented contract says does not read one (`_inert_hand_backs`, #4684), which must leave the schedule unchanged. Not generated there, because the reference refuses them: an FF/SF link across two calendars (`_on_one_calendar` makes it FS/SS; the rule is undecided, #4639) and a completed milestone with recorded actuals, the one task that reads the hand-back (its actuals are dropped; the reference refuses the day edge it keeps from its live run by decision, #5052). A link out of a non-working actual is read in working time by all three (#4631, #4702) and compared like any other input. The last planning-network shapes the engines disagreed with the reference on — a lagged FF/SF link into a milestone (#4272) and an FF link out of one (#4273) — were fixed in the engines, not excluded here.
 >
 > Summary tasks (#4684): a summary tree over a planning network, with links at a summary end of every type, is expanded by `expand_summary_dependencies` and scheduled, against :func:`tests.oracle.reference_cpm.expand_summaries` — the same refusals, the same leaf links, the same schedule. Python only; the Rust engine does not expand summaries.
+
+### Monte Carlo reference coverage
+
+| Pass | FS | SS | SF | FF |
+|---|---|---|---|---|
+| `monte_carlo()`, live / project calendar | reference-checked | reference-checked | not generated | not generated |
+
+*reference-checked*: each seeded run's sampled durations, every task's finish day, the `distribution` and P50/P80/P95 are compared exactly with an independent reference (`tests/oracle/reference_monte_carlo.py`) that draws the same per-task streams one scalar at a time and schedules each run one task at a time. Every other state and scope is not generated for this comparison. Cited: `test_monte_carlo_matches_the_reference_run_for_run`.
+
+**What the Monte Carlo reference refuses, verbatim from its documentation:**
+
+> * zero-duration tasks (milestones), and with them the half-day round-away rule for a sampled zero-duration task (#4698) and the start-of-day percentile reading (#4204);
+>
+> * FF and SF links, whose finish bound back-solves a start;
+>
+> * progress, a data date, a `planned_start` (SNET), and per-task calendars;
+>
+> * velocity sampling (ADR-1412).
 
 ### Hypothesis budgets
 
@@ -58,7 +76,7 @@ longer matches the generator.
 | `gate` (every pipeline, derandomized) | 200 |
 | `scheduler:fuzz-deep` (nightly, randomized) | 50,000 |
 
-88 Hypothesis properties across 19 test files; the 8 with the most: `test_cpm_oracle.py` (29), `test_contract_fuzz.py` (13), `test_cpm_invariants.py` (9), `test_milestone_instant.py` (5), `test_digraph.py` (4), `test_duration_expansion_arithmetic.py` (4), `test_elapsed_working_days.py` (4), `test_monte_carlo_finish_reading.py` (3).
+90 Hypothesis properties across 20 test files; the 8 with the most: `test_cpm_oracle.py` (29), `test_contract_fuzz.py` (13), `test_cpm_invariants.py` (9), `test_milestone_instant.py` (5), `test_digraph.py` (4), `test_duration_expansion_arithmetic.py` (4), `test_elapsed_working_days.py` (4), `test_monte_carlo_finish_reading.py` (3).
 
 ### Committed corpora
 
