@@ -124,6 +124,8 @@ from trueppm_api.apps.projects.models import (
     RetroVisibility,
     Risk,
     RiskComment,
+    ScopeChangeKind,
+    ScopeChangeStatus,
     Sprint,
     SprintBurnSnapshot,
     SprintRetro,
@@ -7664,9 +7666,11 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         rows = self._scope_change_rows(obj)
         # A slip row (ADR-1485 D1) is a date decision on committed work, not a
         # mid-sprint addition: the chip (and the board's pending-review target
-        # derived from it) lists injections only. Slips are read and decided from
-        # ``sprints/{id}/scope-changes/``, where each event carries its ``kind``.
-        rows = [r for r in rows if r.kind != "slip"]
+        # derived from it) lists injections only. Slips and removals (#5282) are read
+        # from ``sprints/{id}/scope-changes/``, where each event carries its ``kind``.
+        # A REVERTED injection is closed by a delete or move-out and can no longer be
+        # decided, so it is not "added work awaiting review" either.
+        rows = [r for r in rows if r.kind == "injection" and r.status != "reverted"]
         return [
             {
                 # ADR-0102: the row id lets the client target the single
@@ -7677,7 +7681,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 "added_by_name": r.added_by.get_full_name() if r.added_by else None,
                 "added_at": r.added_at.isoformat(),
                 "goal_impact": r.goal_impact,
-                # ADR-0102: the accept-gate decision outcome (pending|accepted|rejected).
+                # ADR-0102: the accept-gate outcome (pending|accepted|rejected; reverted is
+                # filtered out above).
                 "status": r.status,
             }
             for r in rows
@@ -12209,11 +12214,18 @@ class SprintScopeChangeEventSerializer(serializers.Serializer[dict[str, Any]]):
     added_by_name = serializers.CharField(read_only=True, allow_null=True)
     added_at = serializers.DateTimeField(read_only=True)
     goal_impact = serializers.BooleanField(read_only=True)
-    status = serializers.CharField(read_only=True)
+    status = serializers.ChoiceField(choices=ScopeChangeStatus.choices, read_only=True)
     # ADR-1485 D1: ``injection`` (counted in the summary) or ``slip`` (a proposed
     # date move on committed work; listed so it stays visible and decidable, never
     # counted as scope). ``proposed_*`` and ``decision_reason`` are set on slips.
-    kind = serializers.CharField(read_only=True)
+    # #5282: ``removal`` — a committed task left the sprint; ``recorded`` (notify-only)
+    # or ``reverted`` (undone), never decidable.
+    kind = serializers.ChoiceField(choices=ScopeChangeKind.choices, read_only=True)
+    points = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="The task's story points when the row was written; display only.",
+    )
     task_id = serializers.UUIDField(read_only=True)
     proposed_start = serializers.DateField(read_only=True, allow_null=True)
     proposed_finish = serializers.DateField(read_only=True, allow_null=True)
@@ -12558,11 +12570,11 @@ class SprintScopeChangeSerializer(serializers.Serializer[dict[str, Any]]):
     task = serializers.UUIDField(source="task_id", read_only=True)
     sprint = serializers.UUIDField(source="sprint_id", read_only=True)
     item_name = serializers.CharField(read_only=True)
-    status = serializers.CharField(read_only=True)
+    status = serializers.ChoiceField(choices=ScopeChangeStatus.choices, read_only=True)
     goal_impact = serializers.BooleanField(read_only=True)
     added_at = serializers.DateTimeField(read_only=True)
     # ADR-1485 D1: ``slip`` rows carry the proposed dates and the batch they share.
-    kind = serializers.CharField(read_only=True)
+    kind = serializers.ChoiceField(choices=ScopeChangeKind.choices, read_only=True)
     proposed_start = serializers.DateField(read_only=True, allow_null=True)
     proposed_finish = serializers.DateField(read_only=True, allow_null=True)
     batch_id = serializers.UUIDField(read_only=True, allow_null=True)

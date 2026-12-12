@@ -278,6 +278,46 @@ def test_ungroup_undo_restores_the_wrapper_with_its_identity_intact(
 
 
 @pytest.mark.django_db
+def test_ungroup_undo_reverts_the_wrappers_scope_removal_in_an_active_sprint(
+    project: Project, owner_client: APIClient
+) -> None:
+    """#5282: undoing an ungroup is not a re-add, so the removal it recorded is reverted."""
+    from trueppm_api.apps.projects.models import (
+        ScopeChangeKind,
+        ScopeChangeStatus,
+        Sprint,
+        SprintScopeChange,
+        SprintState,
+    )
+
+    sprint = Sprint.objects.create(
+        project=project,
+        name="S1",
+        start_date=date(2026, 1, 5),
+        finish_date=date(2026, 1, 16),
+        state=SprintState.ACTIVE,
+    )
+    container = Task.objects.create(
+        project=project, name="Discovery", duration=1, wbs_path="1", sprint=sprint
+    )
+    make_tasks(project, ["1.1", "1.2", "2"])
+
+    response = act(owner_client, UNGROUP_URL.format(pk=project.pk), {"task_id": str(container.pk)})
+    assert response.status_code == 200
+    removal = SprintScopeChange.objects.get(sprint=sprint, kind=ScopeChangeKind.REMOVAL)
+    assert removal.status == ScopeChangeStatus.RECORDED
+
+    assert undo(owner_client, response.json()["operation_id"]).status_code == 200
+
+    removal.refresh_from_db()
+    assert removal.status == ScopeChangeStatus.REVERTED
+    container.refresh_from_db()
+    assert container.is_deleted is False
+    assert container.sprint_pending is False
+    assert not SprintScopeChange.objects.filter(kind=ScopeChangeKind.INJECTION).exists()
+
+
+@pytest.mark.django_db
 def test_ungroup_undo_restores_the_wrappers_own_dependency_edges(
     project: Project, owner_client: APIClient
 ) -> None:

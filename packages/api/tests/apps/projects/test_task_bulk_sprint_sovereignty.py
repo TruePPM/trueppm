@@ -25,6 +25,7 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import (
     Calendar,
     Project,
+    ScopeChangeKind,
     ScopeChangeStatus,
     Sprint,
     SprintScopeChange,
@@ -161,10 +162,10 @@ def test_a_bulk_write_that_does_not_move_the_sprint_records_nothing(
 
 
 @pytest.mark.django_db
-def test_taking_a_batch_out_of_a_sprint_records_nothing(
+def test_taking_a_batch_out_of_a_sprint_records_a_removal_not_an_injection(
     owner_client: APIClient, project: Project
 ) -> None:
-    """`sprint: null` is a removal, and a removal is not an injection."""
+    """`sprint: null` is a removal: recorded as one (#5282), never as an injection."""
     sprint = _sprint(project, SprintState.ACTIVE, "Sprint 7")
     task = _task(project, "Pulled out", sprint=sprint)
 
@@ -176,7 +177,9 @@ def test_taking_a_batch_out_of_a_sprint_records_nothing(
     task.refresh_from_db()
     assert task.sprint_id is None
     assert task.sprint_pending is False
-    assert not SprintScopeChange.objects.filter(task=task).exists()
+    (row,) = SprintScopeChange.objects.filter(task=task)
+    assert row.kind == ScopeChangeKind.REMOVAL
+    assert row.status == ScopeChangeStatus.RECORDED
 
 
 @pytest.mark.django_db

@@ -93797,6 +93797,28 @@
                     }
                 }
             },
+            "ScopeChangeKindEnum": {
+                "enum": [
+                    "injection",
+                    "slip",
+                    "removal"
+                ],
+                "type": "string",
+                "description": "* `injection` - Scope injection\n* `slip` - Commitment slip\n* `removal` - Scope removal",
+                "x-trueppm-enum": "open"
+            },
+            "ScopeChangeStatusEnum": {
+                "enum": [
+                    "pending",
+                    "accepted",
+                    "rejected",
+                    "recorded",
+                    "reverted"
+                ],
+                "type": "string",
+                "description": "* `pending` - Pending acceptance\n* `accepted` - Accepted into commitment\n* `rejected` - Rejected — removed from sprint\n* `recorded` - Recorded — no decision needed\n* `reverted` - Reverted — no longer applies",
+                "x-trueppm-enum": "open"
+            },
             "ScopeEnum": {
                 "enum": [
                     "project_visible",
@@ -98518,7 +98540,11 @@
                         "readOnly": true
                     },
                     "status": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ScopeChangeStatusEnum"
+                            }
+                        ],
                         "readOnly": true
                     },
                     "goal_impact": {
@@ -98531,7 +98557,11 @@
                         "readOnly": true
                     },
                     "kind": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ScopeChangeKindEnum"
+                            }
+                        ],
                         "readOnly": true
                     },
                     "proposed_start": {
@@ -98651,12 +98681,26 @@
                         "readOnly": true
                     },
                     "status": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ScopeChangeStatusEnum"
+                            }
+                        ],
                         "readOnly": true
                     },
                     "kind": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ScopeChangeKindEnum"
+                            }
+                        ],
                         "readOnly": true
+                    },
+                    "points": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The task's story points when the row was written; display only."
                     },
                     "task_id": {
                         "type": "string",
@@ -98737,6 +98781,7 @@
                     "id",
                     "item_name",
                     "kind",
+                    "points",
                     "proposed_finish",
                     "proposed_start",
                     "reason",
@@ -98795,7 +98840,11 @@
                         "readOnly": true
                     },
                     "status": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ScopeChangeStatusEnum"
+                            }
+                        ],
                         "readOnly": true
                     },
                     "goal_impact": {
@@ -98808,7 +98857,11 @@
                         "readOnly": true
                     },
                     "kind": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ScopeChangeKindEnum"
+                            }
+                        ],
                         "readOnly": true
                     },
                     "proposed_start": {

@@ -170,6 +170,7 @@ async def test_server_registers_read_tool_surface(settings: Settings) -> None:
         "get_baseline_variance",
         "get_schedule_whatif",
         "get_sprint_commitment_status",
+        "get_sprint_scope_changes",
         "get_changeset",
         "list_baseline_decisions",
         "list_phases",

@@ -83,7 +83,7 @@ export interface AcceptanceCriterion {
  * the backend contract). `pending` = injected mid-sprint, visible but excluded
  * from commitment/burndown until a team-owned actor accepts or rejects it.
  */
-export type ScopeChangeStatus = 'pending' | 'accepted' | 'rejected';
+export type ScopeChangeStatus = 'pending' | 'accepted' | 'rejected' | 'recorded' | 'reverted';
 
 export interface TaskAssignee {
   resourceId: string;

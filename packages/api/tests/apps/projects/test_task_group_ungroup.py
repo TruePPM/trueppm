@@ -386,6 +386,36 @@ class TestUngroup:
         phase.refresh_from_db()
         assert phase.is_deleted is True
 
+    def test_wrapper_in_an_active_sprint_records_a_scope_removal_only_for_itself(
+        self, client: APIClient, project: Project
+    ) -> None:
+        """#5282: dissolving a wrapper takes it out of the sprint; its lifted children stay."""
+        from datetime import date
+
+        from trueppm_api.apps.projects.models import (
+            ScopeChangeKind,
+            Sprint,
+            SprintScopeChange,
+            SprintState,
+        )
+
+        sprint = Sprint.objects.create(
+            project=project,
+            name="S1",
+            start_date=date(2026, 1, 5),
+            finish_date=date(2026, 1, 16),
+            state=SprintState.ACTIVE,
+        )
+        phase = make_task(project, "Phase", "2")
+        first = make_task(project, "First", "2.1")
+        Task.objects.filter(pk=phase.pk).update(sprint=sprint)
+
+        response = client.post(ungroup_url(project), {"task_id": str(phase.id)}, format="json")
+        assert response.status_code == 200, response.data
+        rows = list(SprintScopeChange.objects.filter(sprint=sprint, kind=ScopeChangeKind.REMOVAL))
+        assert [r.task_id for r in rows] == [phase.pk]
+        assert first.pk not in {r.task_id for r in rows}
+
     def test_lifted_rows_keep_links_owners_and_estimates(
         self, client: APIClient, project: Project, owner: Any
     ) -> None:

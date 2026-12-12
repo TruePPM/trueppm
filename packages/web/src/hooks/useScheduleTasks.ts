@@ -220,7 +220,7 @@ export interface ApiTask {
     added_at: string;
     goal_impact?: boolean;
     // ADR-0102 §5 — decision status; lowercase wire string. Absent on legacy rows.
-    status?: 'pending' | 'accepted' | 'rejected';
+    status?: 'pending' | 'accepted' | 'rejected' | 'recorded' | 'reverted';
   }>;
   // ADR-1485 D1 — the newest date change on this task waiting for a decision.
   pending_commitment_slip?: {

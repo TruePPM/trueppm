@@ -108,6 +108,36 @@ the sprint started and will not count toward the committed plan until someone
 accepts it. Tapping it only explains the situation; accepting or declining is
 reserved for the Scrum Master, Product Owner, or an admin.
 
+### Removals from a running sprint
+
+:::note[Ships in 0.5]
+Removals are recorded from 0.5. On the current release, deleting a committed task
+or taking it out of a running sprint leaves no row in this log, and deleting it
+sends no notice.
+:::
+
+Taking committed work **out** of a running sprint is recorded too. When a task
+that was part of the commitment (there at activation, or an accepted addition) is
+deleted, taken out of the sprint, or moved to another sprint, the log gets a
+**Removed** row with who removed it, when, and the points it carried, and the
+sprint's leads get the same in-app notice as for any other sprint change. A
+removal needs no decision, so it has no accept or reject. Removing a task from a
+sprint that has not started, or one that has closed, records nothing.
+
+A task that was still **pending acceptance** when it was deleted or taken out
+never entered the commitment, so nothing is recorded as removed: its pending row
+is marked **Reverted** and drops out of the list of things to decide.
+
+**Undo** on the delete toast (within about 15 seconds of the delete) puts the task back as
+committed work: its removal is marked **Reverted**, no new addition is created, and
+the leads get no second notice. A removal notice they have not opened is marked
+read, and one they already opened is relabeled "Reverted". Restoring a deleted task
+from the Trash after that window counts as a new addition, and waits for acceptance
+like any other. The same goes for an Undo pressed after the window, for example when
+the toast was held open by hovering or focusing it, or in the later part of a large
+multi-select Undo. Undoing an ungroup that took its wrapper task out of a running
+sprint reverts the removal the same way.
+
 *Screenshot TODO: Board sprint panel header showing the `⚠ 3 tasks added
 mid-sprint` badge, and the open scope-change audit drawer.*
 

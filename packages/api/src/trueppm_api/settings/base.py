@@ -2715,6 +2715,9 @@ SPECTACULAR_SETTINGS = {
         # #5250: a second serializer reads the scope-change `kind`; pinned so the
         # existing OpenScopeChangeKindEnum keeps its name instead of a choices hash.
         "OpenScopeChangeKindEnum": ["injection", "slip"],
+        # #5282: the full kind set of a scope-change row, `removal` included; pinned
+        # for the same reason (ScopeChangeStatusEnum is pinned below).
+        "ScopeChangeKindEnum": "trueppm_api.apps.projects.models.ScopeChangeKind.choices",
         # ADR-1485 D2: the what-if's people-load `visibility` is a second `visibility`;
         # pinned so the existing VisibilityEnum keeps its name.
         "PeopleLoadVisibilityEnum": (

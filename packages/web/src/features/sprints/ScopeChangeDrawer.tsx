@@ -179,12 +179,16 @@ const STATUS_LABEL: Record<ScopeChangeEvent['status'], string> = {
   pending: 'Pending',
   accepted: 'Accepted',
   rejected: 'Removed',
+  recorded: 'Removed',
+  reverted: 'Reverted',
 };
 
 const SLIP_STATUS_LABEL: Record<ScopeChangeEvent['status'], string> = {
   pending: 'Pending',
   accepted: 'Accepted',
   rejected: 'Not applied',
+  recorded: 'Recorded',
+  reverted: 'Reverted',
 };
 
 /**
@@ -329,8 +333,14 @@ function ScopeChangeRow({
   const { formatInstantDate } = useUserDateFormat();
   const itl = useIterationLabel();
   if (event.kind === 'slip') return <SlipRow event={event} decision={decision} />;
-  const removed = event.status === 'rejected';
-  const points = event.story_points ?? 0;
+  // A `removal` row reads as removed scope; its points are the snapshot taken when
+  // the task left, because the task may be gone.
+  const isRemoval = event.kind === 'removal';
+  const removed = event.status === 'rejected' || isRemoval;
+  const points = (isRemoval ? event.points : event.story_points) ?? 0;
+  // A reverted row (a removal undone, or an injection that left again) counts toward
+  // neither added nor removed scope server-side, so it shows no signed points.
+  const reverted = event.status === 'reverted';
   const when = formatInstantDate(event.added_at, 'short');
   return (
     <li className="px-4 py-2.5 flex items-start gap-3 border-b border-neutral-border/60 last:border-b-0">
@@ -338,10 +348,10 @@ function ScopeChangeRow({
         className={`tppm-mono text-xs mt-0.5 shrink-0 ${
           removed ? 'text-semantic-on-track' : 'text-semantic-at-risk'
         }`}
-        aria-label={`${removed ? 'removed' : 'added'} ${points} points`}
+        aria-label={reverted ? undefined : `${removed ? 'removed' : 'added'} ${points} points`}
       >
-        {removed ? '−' : '+'}
-        {points}
+        {reverted ? '–' : removed ? '−' : '+'}
+        {reverted ? '' : points}
       </span>
       <div className="flex-1 min-w-0">
         <p className="text-sm text-neutral-text-primary truncate" title={event.item_name}>

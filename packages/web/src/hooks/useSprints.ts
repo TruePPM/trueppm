@@ -699,10 +699,15 @@ export interface ScopeChangeEvent {
   added_by_name: string | null;
   added_at: string;
   goal_impact: boolean;
-  status: 'pending' | 'accepted' | 'rejected';
+  /** `recorded`: a notify-only `removal`. `reverted`: a row that no longer applies
+   *  (a removal undone, or an injection whose task left before anyone decided). */
+  status: 'pending' | 'accepted' | 'rejected' | 'recorded' | 'reverted';
   /** ADR-1485 D1: `slip` rows are proposed date moves on committed work. They are
-   *  listed so they stay visible, but the server never counts them in `summary`. */
-  kind?: 'injection' | 'slip';
+   *  listed so they stay visible, but the server never counts them in `summary`.
+   *  `removal`: a committed task left the sprint (deleted, unassigned or moved). */
+  kind?: 'injection' | 'slip' | 'removal';
+  /** The task's story points when the row was written; a removal reads its points here. */
+  points?: number | null;
   proposed_start?: string | null;
   proposed_finish?: string | null;
   batch_id?: string | null;

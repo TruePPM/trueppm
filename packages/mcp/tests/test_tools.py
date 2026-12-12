@@ -46,6 +46,7 @@ from trueppm_mcp.tools import (
     _get_sprint_burndown,
     _get_sprint_close_request,
     _get_sprint_commitment_status,
+    _get_sprint_scope_changes,
     _get_sprint_velocity,
     _get_task,
     _get_workspace_capabilities,
@@ -1930,4 +1931,27 @@ async def test_get_sprint_commitment_status_returns_the_server_body(settings: Se
     assert seen[0].url.path.endswith("/sprints/s-1/commitment-status/")
     # A null cause stays null: the tool never fills in what the server did not say.
     assert result["at_risk"][0]["cause"] is None
+    assert result == body
+
+
+async def test_get_sprint_scope_changes_returns_removals_as_sent(settings: Settings) -> None:
+    seen: list[httpx.Request] = []
+    body = {
+        "sprint_id": "s-1",
+        "events": [
+            {"kind": "removal", "status": "recorded", "item_name": "Gone"},
+            {"kind": "removal", "status": "reverted", "item_name": "Back"},
+        ],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=body)
+
+    async with TruePPMClient(settings, transport=httpx.MockTransport(handler)) as client:
+        result = await _get_sprint_scope_changes(client, "s-1")
+
+    assert seen[0].url.path.endswith("/sprints/s-1/scope-changes/")
+    # Recorded and reverted removals both survive: the pending-only read drops them.
+    assert [c["status"] for c in result["events"]] == ["recorded", "reverted"]
     assert result == body

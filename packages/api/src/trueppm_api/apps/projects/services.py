@@ -3505,6 +3505,382 @@ def maybe_record_scope_injection(task: Any, old_sprint_id: Any, by: Any) -> Any 
     return record_sprint_scope_change(task=task, sprint=target_sprint, by=by)
 
 
+def scope_removal_notification_group_key(scope_change_id: Any) -> str:
+    """``Notification.group_key`` of a REMOVAL row's notice, so an undo can find it (#5282)."""
+    return f"scope-removal:{scope_change_id}"
+
+
+def record_sprint_scope_removal(task: Any, sprint: Any, by: Any) -> Any:
+    """Record that a committed task left an ACTIVE sprint (#5282).
+
+    The removal counterpart of :func:`record_sprint_scope_change`: a ``REMOVAL``
+    row created ``RECORDED`` (notify-only — nothing to accept or reject, so it never
+    enters the ADR-0102 gate and never counts as pending). ``points`` snapshots the
+    task's ``story_points`` for display; ``current_points`` is unaffected because it
+    is computed from live membership.
+
+    The ``sprint.scope_changed`` delivery rows and the lead notice are written in the
+    caller's transaction, so a refused or rolled-back write leaves neither behind.
+    Callers have already decided the task was committed (``sprint_pending=False``)
+    and that ``sprint`` is ACTIVE; :func:`maybe_record_scope_removal` and
+    :func:`record_scope_removals_for_delete` are the two detectors that do so.
+    """
+    from trueppm_api.apps.projects.models import (
+        ScopeChangeKind,
+        ScopeChangeStatus,
+        SprintScopeChange,
+    )
+    from trueppm_api.apps.projects.signals import sprint_scope_changed
+    from trueppm_api.core.extension_signals import dispatch_extension_signal
+
+    actor = by if (by is not None and getattr(by, "is_authenticated", False)) else None
+    with transaction.atomic():
+        row = SprintScopeChange.objects.create(
+            task=task,
+            sprint=sprint,
+            subtask_name=task.name,
+            added_by=actor,
+            kind=ScopeChangeKind.REMOVAL,
+            status=ScopeChangeStatus.RECORDED,
+            points=task.story_points,
+        )
+        _on_commit_scope_webhook(row, "sprint.scope_changed")
+        _notify_scope_removal(row)
+        _on_commit_scope_broadcast(row)
+    dispatch_extension_signal(
+        sprint_scope_changed, sender=SprintScopeChange, scope_change=row, task=task
+    )
+    return row
+
+
+def _notify_scope_removal(row: Any) -> None:
+    """Tell the sprint leads a committed task left the sprint (#5282).
+
+    Same event type, recipients and wording as the ADR-0412 sprint-membership notice,
+    so a removal reads the same whichever surface made it. Keyed on the row through
+    ``group_key`` so :func:`undo_sprint_scope_removals` can mark it read. Best-effort:
+    a notice is not worth refusing the delete that caused it, and the savepoint keeps
+    a failure from poisoning the caller's transaction.
+    """
+    from trueppm_api.apps.notifications.models import NotificationEventType
+    from trueppm_api.apps.notifications.services import upsert_grouped_event_notification
+
+    try:
+        project_id = row.task.project_id
+        recipients = _sprint_lead_recipient_ids(project_id, row.added_by_id)
+        if not recipients:
+            return
+        actor_name = (row.added_by.username if row.added_by_id else "") or "Someone"
+        points = f" ({row.points} pts)" if row.points is not None else ""
+        with transaction.atomic():
+            upsert_grouped_event_notification(
+                event_type=NotificationEventType.SPRINT_MEMBERSHIP_CHANGED,
+                recipient_ids=recipients,
+                project_id=project_id,
+                group_key=scope_removal_notification_group_key(row.pk),
+                subject="Sprint scope changed",
+                body=(
+                    f'{actor_name} removed "{row.item_name}"{points} from sprint {row.sprint.name}.'
+                ),
+                task_id=row.task_id,
+            )
+    except Exception:
+        logger.warning("scope removal notice failed for %s", row.pk, exc_info=True)
+
+
+def _revert_pending_injections(task: Any, sprint: Any) -> list[Any]:
+    """Close the task's PENDING injections into ``sprint`` as REVERTED (#5282).
+
+    An injection nobody decided before its task was deleted or unassigned no longer
+    applies: it leaves the accept/reject list, and no REMOVAL row or notice is
+    written, because the task never entered the commitment. Each closure is announced
+    like any other row leaving PENDING (``sprint.scope_changed``, ``closed_by=system``).
+    """
+    from trueppm_api.apps.projects.models import (
+        ScopeChangeKind,
+        ScopeChangeStatus,
+        SprintScopeChange,
+    )
+
+    rows = list(
+        SprintScopeChange.objects.select_for_update()
+        .select_related("sprint", "task")
+        .filter(
+            task_id=task.pk,
+            sprint_id=sprint.pk,
+            kind=ScopeChangeKind.INJECTION,
+            status=ScopeChangeStatus.PENDING,
+        )
+    )
+    for row in rows:
+        row.status = ScopeChangeStatus.REVERTED
+        row.save(update_fields=["status"])
+        _signal_slip_decided(row, task)
+        _on_commit_scope_broadcast(row)
+    return rows
+
+
+def maybe_record_scope_removal(task: Any, old_sprint_id: Any, by: Any) -> bool:
+    """Record a task leaving an ACTIVE sprint on an update (#5282).
+
+    The removal twin of :func:`maybe_record_scope_injection`, called at the same
+    write sites (REST update, bulk, sync upload) and **before** it: the injection
+    detector may set ``sprint_pending`` for the new sprint, and this one reads it as
+    the task's state in the sprint it left.
+
+    - A committed task (``sprint_pending=False``) leaving an ACTIVE sprint — cleared
+      or moved to another sprint — writes a ``REMOVAL`` row and notifies the leads.
+    - A pending task's undecided injection is closed ``REVERTED`` instead, with no
+      REMOVAL row and no notice, and the task stops being pending: it is no longer
+      in the sprint whose acceptance it was waiting for.
+    - Subtasks, unchanged links, and PLANNED/COMPLETED/CANCELLED sprints record nothing.
+
+    Returns True when the task left an ACTIVE sprint (either branch ran), so the
+    REST path can drop the leave half of its ADR-0412 membership notice instead of
+    sending it twice.
+    """
+    from trueppm_api.apps.projects.models import Sprint, SprintState
+
+    old_id = str(old_sprint_id) if old_sprint_id else None
+    new_id = str(task.sprint_id) if task.sprint_id else None
+    if old_id is None or old_id == new_id or task.is_subtask:
+        return False
+    sprint = Sprint.objects.filter(pk=old_id, state=SprintState.ACTIVE).first()
+    if sprint is None:
+        return False
+    if task.sprint_pending:
+        with transaction.atomic():
+            _revert_pending_injections(task, sprint)
+            task.sprint_pending = False
+            task.save(update_fields=["sprint_pending"])
+        return True
+    record_sprint_scope_removal(task, sprint, by)
+    return True
+
+
+def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]:
+    """Record what deleting ``task`` (and its WBS subtree) takes out of ACTIVE sprints.
+
+    Call BEFORE the soft delete, inside its transaction: the subtree is read live.
+    Every committed task in an ACTIVE sprint gets a ``REMOVAL`` row and a lead notice;
+    a pending one has its injection closed ``REVERTED`` silently. ``sprint_pending``
+    is left as it is on a deleted task, so an undo that restores the task puts it
+    back pending (see :func:`undo_sprint_scope_removals`).
+
+    Returns the delete's ``sprint_impact``: one entry per row written or reverted,
+    ``{scope_change_id, kind, sprint, task, points, points_before, points_after}``,
+    where the two ``points_*`` are the sprint's ``current_points`` before and after
+    this delete. #1779's delete receipt carries it, and its Undo hands the
+    ``scope_change_id`` values back to :func:`undo_sprint_scope_removals`.
+    """
+    from django.db.models import Q
+
+    from trueppm_api.apps.projects.models import (
+        ScopeChangeKind,
+        SprintState,
+        Task,
+    )
+
+    match = Q(pk=task.pk)
+    if task.wbs_path:
+        match |= Q(wbs_path__descendant=str(task.wbs_path))
+    affected = list(
+        Task.objects.filter(match)
+        .filter(
+            project_id=task.project_id,
+            is_deleted=False,
+            is_subtask=False,
+            sprint__state=SprintState.ACTIVE,
+        )
+        .select_related("sprint")
+        .order_by("wbs_path")
+    )
+    if not affected:
+        return []
+    by_sprint: dict[Any, list[Any]] = {}
+    for t in affected:
+        by_sprint.setdefault(t.sprint_id, []).append(t)
+
+    impact: list[dict[str, Any]] = []
+    for tasks in by_sprint.values():
+        sprint = tasks[0].sprint
+        before = current_committed_points(sprint.pk)
+        removed = sum(t.story_points or 0 for t in tasks if not t.sprint_pending)
+        after = before - removed
+        for t in tasks:
+            if t.sprint_pending:
+                rows = _revert_pending_injections(t, sprint)
+            else:
+                rows = [record_sprint_scope_removal(t, sprint, by)]
+            for row in rows:
+                impact.append(
+                    {
+                        "scope_change_id": str(row.pk),
+                        "kind": (
+                            ScopeChangeKind.REMOVAL
+                            if row.kind == ScopeChangeKind.REMOVAL
+                            else ScopeChangeKind.INJECTION
+                        ).value,
+                        "sprint": str(sprint.pk),
+                        "task": str(t.pk),
+                        "points": t.story_points,
+                        "points_before": before,
+                        "points_after": after,
+                    }
+                )
+    return impact
+
+
+def undo_sprint_scope_removals(scope_change_ids: Any) -> int:
+    """Reverse what a delete did to sprint scope, for #1779's Undo (#5282).
+
+    Takes the ``scope_change_id`` values of the delete's ``sprint_impact``. Call it in
+    the same transaction that restores the task:
+
+    - a ``REMOVAL`` still ``RECORDED`` becomes ``REVERTED``, rather than leaving a
+      remove/re-add pair. Its notice is marked read if unread (which also drops it
+      from the digest); one already opened gets a "Reverted · " subject, so it reads
+      as reverted when viewed again. No second notice is sent.
+    - an ``INJECTION`` the delete closed ``REVERTED`` goes back to ``PENDING``; the
+      task kept ``sprint_pending=True`` through the delete, so the two agree again.
+
+    Anything else (an id the delete did not produce, a row already reverted or
+    decided) is left alone, so a repeated undo is a no-op. Returns the number of rows
+    changed. The HTTP undo itself (the ``undo_token`` and its window) is #1779's.
+    """
+    from django.db.models import Value
+    from django.db.models.functions import Concat
+
+    from trueppm_api.apps.notifications.models import Notification, NotificationEventType
+    from trueppm_api.apps.projects.models import (
+        ScopeChangeKind,
+        ScopeChangeStatus,
+        SprintScopeChange,
+    )
+    from trueppm_api.apps.projects.signals import sprint_scope_changed
+    from trueppm_api.core.extension_signals import dispatch_extension_signal
+
+    changed: list[Any] = []
+    with transaction.atomic():
+        rows = (
+            SprintScopeChange.objects.select_for_update()
+            .select_related("sprint", "task")
+            .filter(pk__in=list(scope_change_ids))
+        )
+        for row in rows:
+            if row.kind == ScopeChangeKind.REMOVAL and row.status == ScopeChangeStatus.RECORDED:
+                row.status = ScopeChangeStatus.REVERTED
+                row.save(update_fields=["status"])
+                notices = Notification.objects.filter(
+                    event_type=NotificationEventType.SPRINT_MEMBERSHIP_CHANGED,
+                    group_key=scope_removal_notification_group_key(row.pk),
+                )
+                # Prefix the already-opened notices first, then mark the rest read:
+                # the other order would prefix the ones this call just marked read.
+                notices.filter(is_read=True).exclude(subject__startswith="Reverted · ").update(
+                    subject=Concat(Value("Reverted · "), "subject")
+                )
+                notices.filter(is_read=False).update(is_read=True, read_at=timezone.now())
+                _on_commit_scope_webhook(row, "sprint.scope_changed")
+            elif row.kind == ScopeChangeKind.INJECTION and row.status == ScopeChangeStatus.REVERTED:
+                row.status = ScopeChangeStatus.PENDING
+                row.save(update_fields=["status"])
+                _on_commit_scope_webhook(row, "sprint.scope_change_requested")
+            else:
+                continue
+            _on_commit_scope_broadcast(row)
+            changed.append(row)
+    for row in changed:
+        dispatch_extension_signal(
+            sprint_scope_changed, sender=SprintScopeChange, scope_change=row, task=row.task
+        )
+    return len(changed)
+
+
+# The web's delete toasts offer Undo for 6 s (schedule) or 8 s (grid bulk delete); the
+# extra seconds absorb the round trip, so an Undo clicked at the last moment still reads
+# as an undo rather than a re-add. A wall clock is the wrong discriminator: both toasts
+# pause while hovered or focused, and a bulk Undo sends one restore per task, so a late
+# Undo is treated as a Trash restore and re-enters the accept gate (#5337 replaces the
+# clock with an explicit signal).
+SCOPE_REMOVAL_UNDO_WINDOW = timedelta(seconds=15)
+
+
+def revert_recorded_removals_for_restore(
+    tasks: Any, *, within: timedelta | None = None
+) -> set[Any]:
+    """Revert the RECORDED removal of each restored task that sits in an ACTIVE sprint.
+
+    Undoing a delete is not a re-add: the task never really left the commitment, so
+    it goes back as committed through :func:`undo_sprint_scope_removals`, with no
+    injection and no second notice. ``within`` limits it to removals recorded that
+    recently; ``None`` accepts any RECORDED removal (the structural undo, whose own
+    token is the window). Returns the ids of the tasks whose removal was reverted,
+    so the caller can skip the injection gate for exactly those.
+    """
+    from django.db.models import F
+
+    from trueppm_api.apps.projects.models import (
+        ScopeChangeKind,
+        ScopeChangeStatus,
+        SprintScopeChange,
+        SprintState,
+    )
+
+    rows = SprintScopeChange.objects.filter(
+        task__in=list(tasks),
+        kind=ScopeChangeKind.REMOVAL,
+        status=ScopeChangeStatus.RECORDED,
+        sprint_id=F("task__sprint_id"),
+        sprint__state=SprintState.ACTIVE,
+    )
+    if within is not None:
+        rows = rows.filter(added_at__gte=timezone.now() - within)
+    found = list(rows.values_list("pk", "task_id"))
+    if not found:
+        return set()
+    undo_sprint_scope_removals([pk for pk, _ in found])
+    return {task_id for _, task_id in found}
+
+
+def record_scope_injections_for_restore(task: Any, by: Any) -> list[Any]:
+    """Gate a Trash restore back into an ACTIVE sprint like any other addition (#5282).
+
+    Call after the task and its subtree are restored, inside the restore's
+    transaction. A task whose REMOVAL was recorded within
+    :data:`SCOPE_REMOVAL_UNDO_WINDOW` is the delete's Undo, not a re-add: the removal
+    is reverted and the task stays committed (see
+    :func:`revert_recorded_removals_for_restore`). Every other restored non-subtask
+    task whose sprint is ACTIVE gets a new PENDING ``INJECTION`` through
+    :func:`record_sprint_scope_change`, which also sets ``sprint_pending`` and
+    notifies the accept authority; its earlier REMOVAL stays, since a restore from
+    Trash after the window is a later re-add.
+    """
+    from django.db.models import Q
+
+    from trueppm_api.apps.projects.models import SprintState, Task
+
+    match = Q(pk=task.pk)
+    if task.wbs_path:
+        match |= Q(wbs_path__descendant=str(task.wbs_path))
+    restored = list(
+        Task.objects.filter(match)
+        .filter(
+            project_id=task.project_id,
+            is_deleted=False,
+            is_subtask=False,
+            sprint__state=SprintState.ACTIVE,
+        )
+        .select_related("sprint")
+    )
+    undone = revert_recorded_removals_for_restore(restored, within=SCOPE_REMOVAL_UNDO_WINDOW)
+    return [
+        record_sprint_scope_change(task=t, sprint=t.sprint, by=by)
+        for t in restored
+        if t.pk not in undone
+    ]
+
+
 def accept_scope_change(
     scope_change: Any, by: Any, *, gate_verified_for_project: Any = None, reason: str = ""
 ) -> Any:
@@ -4191,6 +4567,11 @@ def _scope_closed_by(row: Any) -> str:
     closed at sprint close all carry no decider, and saying so as an enum keeps
     the payload free of the free-text ``decision_reason``.
     """
+    from trueppm_api.apps.projects.models import ScopeChangeKind
+
+    if row.kind == ScopeChangeKind.REMOVAL:
+        # A removal is made, not decided: the person who removed the task closed it.
+        return "person" if row.added_by_id is not None else "system"
     return "person" if row.decided_by_id is not None else "system"
 
 
@@ -4586,13 +4967,15 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
     and the SprintPanel "N added mid-sprint" badge render from. Aggregated point
     sums + ids only, never per-assignee (Morgan VoC guardrail, ADR-0074).
 
-    Direction semantics (the model records only *additions*; a removal is an
-    injection later rejected — ADR-0102): ``points_added`` sums ``story_points``
-    over rows still in the sprint (status pending or accepted); ``points_removed``
-    sums over rejected rows. ``added_mid_sprint_count`` counts the still-in rows —
-    the #543 badge number. Rows are cleared on sprint close, so this is the live
-    in-sprint picture, not a cross-sprint history. ``slip`` rows (ADR-1485 D1) are
-    listed in ``events`` with their ``kind`` but excluded from every scope total;
+    Direction semantics: ``points_added`` sums ``story_points`` over injection rows
+    still in the sprint (status pending or accepted); ``points_removed`` sums over
+    rejected injections plus ``removal`` rows (#5282: a committed task deleted,
+    unassigned or moved out, summed from the row's ``points`` snapshot because the
+    task may be gone). ``reverted`` rows no longer apply and count toward neither.
+    ``added_mid_sprint_count`` counts the still-in rows — the #543 badge number.
+    Rows are cleared on sprint close, so this is the live in-sprint picture, not a
+    cross-sprint history. ``slip`` rows (ADR-1485 D1) are listed in ``events``
+    with their ``kind`` but excluded from every scope total;
     ``pending_slip_count`` counts the ones awaiting a decision.
 
     A slip event also carries what it is measured against: the sprint end date and
@@ -4633,6 +5016,10 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
                 calendar = compose_project_calendar(sprint.project)
             current_start = r.task.planned_start
             current_finish = _slip_finish(r.task, calendar, new_start=None, new_duration=None)
+        elif r.status == ScopeChangeStatus.REVERTED:
+            pass
+        elif r.kind == ScopeChangeKind.REMOVAL:
+            points_removed += r.points or 0
         else:
             if rejected:
                 points_removed += points
@@ -4650,6 +5037,7 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
                 "goal_impact": r.goal_impact,
                 "status": r.status,
                 "kind": r.kind,
+                "points": r.points,
                 "proposed_start": r.proposed_start.isoformat() if r.proposed_start else None,
                 "proposed_finish": r.proposed_finish.isoformat() if r.proposed_finish else None,
                 "batch_id": str(r.batch_id) if r.batch_id else None,
