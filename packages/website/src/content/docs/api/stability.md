@@ -855,6 +855,10 @@ role that was valid before is still valid.
 
 ## Bare-array list ceiling
 
+:::note[Ships in 0.5]
+The 2,000-row ceiling and its `X-Truncated` / `X-Total-Count` headers ship in 0.5. In 0.4 and earlier these endpoints return every row.
+:::
+
 A few list endpoints return a bare JSON array instead of a paginated envelope:
 project and program memberships, project and program mention groups, and a user's
 own time entries on a task. Each returns at most **2,000** rows. When more exist the

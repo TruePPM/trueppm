@@ -124,3 +124,8 @@ A **standalone nightly Celery Beat entry** (the pattern `purge-resolved-slip-con
 6. **Outbox cleanup:** the `BoardEvent` table itself is the bounded buffer — `TRUEPPM_BOARD_EVENT_RETENTION_HOURS` (default 24 h) purge via a nightly standalone Beat task `sync.purge_board_events`.
 7. **Idempotency:** replay is idempotent by the client `seq`-gate (`seq ≤ lastSeq` dropped); the purge is `@idempotent_task(on_contention="skip")` and a bulk delete is naturally re-runnable.
 8. **Dead-letter / failure handling:** a persist failure is logged and swallowed (`seq=None`, event still broadcast live) — the client recovers the gap on its next `resync_required`. No DLQ; silent-discard is acceptable because the buffer is a best-effort optimization over the authoritative REST reads.
+
+
+## Amendment (2026-12-12, #4295) — replay stores a truncated signal
+
+Replay now stores every persisted `task_dates_updated` as a truncated signal, `{truncated, count}`, rather than the per-task rows. A reconnecting client refetches the project's tasks instead of splicing dates, and shows the "reloaded" reconcile copy rather than a count-based "too many tasks" message.

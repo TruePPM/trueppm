@@ -6,7 +6,12 @@
  * (rule 331). Handlers now accumulate per event type and all run on dispatch.
  */
 
-export type WsHandler = (payload: Record<string, unknown>, event_type: string) => void;
+/** `replayed` is true for a frame streamed from the reconnect replay buffer. */
+export type WsHandler = (
+  payload: Record<string, unknown>,
+  event_type: string,
+  replayed?: boolean,
+) => void;
 
 export type WsHandlerTable = Record<string, WsHandler[]>;
 
@@ -46,12 +51,14 @@ export function dispatchHandlers(
   table: WsHandlerTable,
   eventType: string,
   payload: Record<string, unknown>,
+  replayed?: boolean,
 ): void {
   if (!Object.hasOwn(table, eventType)) return;
   // Snapshot so a handler that (un)subscribes mid-dispatch cannot skip a sibling.
   for (const handler of [...table[eventType]]) {
     try {
-      handler(payload, eventType);
+      if (replayed === true) handler(payload, eventType, true);
+      else handler(payload, eventType);
     } catch (err) {
       console.error(`useProjectWebSocket: handler for "${eventType}" threw`, err);
     }

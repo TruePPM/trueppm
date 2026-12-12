@@ -400,7 +400,9 @@ class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Project
             user_pk = request.user.pk
             assert user_pk is not None  # IsAuthenticated ensures a real user
             qs = qs.filter(user_id=user_pk)
-        memberships, total = bounded(qs)
+        # Deterministic order: the ceiling cuts the tail, and an unordered queryset
+        # would let two requests keep different rows.
+        memberships, total = bounded(qs.order_by("user__username", "pk"))
         names_map = self._build_other_project_names_map(request, memberships, project.pk)
         serializer = ProjectMembershipReadSerializer(
             memberships,
@@ -1778,7 +1780,9 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
             user_pk = request.user.pk
             assert user_pk is not None
             qs = qs.filter(user_id=user_pk)
-        memberships, total = bounded(qs)
+        # Deterministic order: the ceiling cuts the tail, and an unordered queryset
+        # would let two requests keep different rows.
+        memberships, total = bounded(qs.order_by("user__username", "pk"))
         serializer = ProgramMembershipReadSerializer(
             memberships, many=True, context={"request": request}
         )

@@ -579,7 +579,7 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
   });
 
   // --- Per-task CPM date deltas (ADR-0091) ---
-  on('task_dates_updated', (payload) => {
+  on('task_dates_updated', (payload, _eventType, replayed) => {
     // Batched per-task CPM deltas, broadcast at the end of recalculate_schedule.
     // This handler is the sole maintainer of CPM freshness in the tasks cache:
     // it splices the moved tasks in place so a collaborator's bars slide
@@ -598,7 +598,14 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
       // `previous` and so opens no cascade entries — without this record the
       // largest cascades would leave the reforecast panel silent (#3158). Only
       // the count is known; nothing per-task is invented from it.
-      useReconcileStore.getState().recordUnitemizedRun(unitemizedRunCount(payload.count));
+      // A replayed truncated frame is only a "something moved while you were
+      // away" signal — the server stores no per-task payload for replay, so its
+      // count is not a faithful size of the change. Say "reloaded", not "too many".
+      if (replayed === true) {
+        useReconcileStore.getState().recordUnitemizedRun(null, 'reloaded');
+      } else {
+        useReconcileStore.getState().recordUnitemizedRun(unitemizedRunCount(payload.count));
+      }
     } else if (Array.isArray(payload.tasks)) {
       const deltas = payload.tasks as unknown as TaskDatesDelta[];
       // Split delta (#2598): rows whose only change is late dates / float — a
@@ -1636,8 +1643,8 @@ class ProjectSocketController {
   // prototype method and be invoked (CodeQL js/unvalidated-dynamic-method-call;
   // event_type is off the wire frame).
   private dispatch(envelope: WsEnvelope): void {
-    const { event_type, payload } = envelope;
-    dispatchHandlers(this.cfg.eventHandlers, event_type, payload);
+    const { event_type, payload, replayed } = envelope;
+    dispatchHandlers(this.cfg.eventHandlers, event_type, payload, replayed);
   }
 
   private scheduleReconnect(): void {

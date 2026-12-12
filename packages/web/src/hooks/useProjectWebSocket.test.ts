@@ -1632,6 +1632,27 @@ describe('useProjectWebSocket — task_dates_updated splice (ADR-0091)', () => {
     expect(s.entries).toEqual({});
   });
 
+  it('records a replayed truncated frame as a reloaded run, not a count', () => {
+    seedTasks();
+    useReconcileStore.setState({ projectId: 'proj-1', entries: {}, unitemizedRun: null });
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    act(() => {
+      MockWebSocket.instances[0].dispatch('message', {
+        data: JSON.stringify({
+          event_type: 'task_dates_updated',
+          payload: { count: 3, truncated: true },
+          replayed: true,
+        }),
+      });
+    });
+
+    expect(useReconcileStore.getState().unitemizedRun).toMatchObject({
+      count: null,
+      source: 'reloaded',
+    });
+  });
+
   it('records a truncated run with no count when the frame carries none', () => {
     seedTasks();
     useReconcileStore.setState({ projectId: 'proj-1', entries: {}, unitemizedRun: null });

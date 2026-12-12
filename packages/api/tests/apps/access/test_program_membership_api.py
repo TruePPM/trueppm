@@ -1488,6 +1488,27 @@ def test_members_list_over_ceiling_truncates_and_flags_headers(
 
 
 @pytest.mark.django_db
+def test_members_list_over_ceiling_is_stably_ordered(
+    program: Program, owner: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cut keeps the first rows by username, identically on every request (#4658)."""
+    monkeypatch.setattr("trueppm_api.core.bounded_list.BARE_LIST_ROW_CEILING", 2)
+    for name in ("zed", "amy", "bob"):
+        u = User.objects.create_user(username=name, password="pw")
+        ProgramMembership.objects.create(program=program, user=u, role=Role.VIEWER)
+    first = [r["id"] for r in _client(owner).get(_members_url(program)).data]
+    second = [r["id"] for r in _client(owner).get(_members_url(program)).data]
+    expected = [
+        str(pk)
+        for pk in ProgramMembership.live()
+        .filter(program=program)
+        .order_by("user__username", "pk")
+        .values_list("pk", flat=True)[:2]
+    ]
+    assert first == second == expected
+
+
+@pytest.mark.django_db
 def test_members_list_under_ceiling_has_no_truncation_headers(
     program: Program, owner: object
 ) -> None:
