@@ -10,10 +10,20 @@
  * the real one, which is the failure this file exists to prevent.
  */
 
-/** Floor on the bar track's width — below this the timeline stops being one. */
+/**
+ * Target width for the bar track — below this the timeline stops being one.
+ *
+ * A SOFT target (#3565). The outline's name column outranks it: at a pane too
+ * narrow for both, the track gives way rather than the task name shrinking
+ * below `MIN_TASK_WIDTH`. See `outlinePaneWidthFor` for the arithmetic.
+ */
 export const MIN_BAR_TRACK = 320;
 
-/** Floor on the outline's rendered width, once the pane makes it yield. */
+/**
+ * Floor on the outline's COLUMNS once the pane makes it yield. The rendered box
+ * floor is this plus the row's left lanes (`outlinePaneWidthFor`'s `leftReserve`),
+ * because the lanes render inside the box and are subtracted from no column.
+ */
 export const MIN_OUTLINE_WIDTH = 240;
 
 /**
@@ -45,11 +55,19 @@ export const SPLITTER_WIDTH = 4;
  * nothing is announced to assistive tech as a new bound, and widening the window
  * restores the user's outline exactly. `MIN_OUTLINE_WIDTH` keeps WBS + a readable
  * name on screen so the clamp can never trade one useless pane for another.
+ *
+ * The two floors conflict once the row's lanes (grip + nudge, `leftReserve`) sit
+ * inside the outline's box, and the maintainer ruled which yields (#3565): the
+ * bar track. The outline's floor is therefore `MIN_OUTLINE_WIDTH + leftReserve`,
+ * so the lanes are never paid out of the name column, and `MIN_BAR_TRACK` is a
+ * soft target that falls below 320px at panes narrower than
+ * `MIN_BAR_TRACK + MIN_OUTLINE_WIDTH + leftReserve + reservedWidth`.
  */
 export function outlinePaneWidthFor(
   containerWidth: number,
   outlineWidth: number,
   reservedWidth = 0,
+  leftReserve = 0,
 ): number {
   // Not laid out yet (first paint, jsdom) — render what the columns ask for
   // rather than clamping against a zero that means "unknown", not "no room".
@@ -59,5 +77,5 @@ export function outlinePaneWidthFor(
   // the track short by exactly whatever was forgotten.
   const room = containerWidth - MIN_BAR_TRACK - reservedWidth;
   if (room >= outlineWidth) return outlineWidth;
-  return Math.max(MIN_OUTLINE_WIDTH, room);
+  return Math.max(MIN_OUTLINE_WIDTH + leftReserve, room);
 }

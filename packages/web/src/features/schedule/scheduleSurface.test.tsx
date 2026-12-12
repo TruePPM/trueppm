@@ -258,6 +258,21 @@ describe('The bar track keeps its floor when the pane shrinks (#3279)', () => {
     expect(outlinePaneWidthFor(0 + 1, 738)).toBe(240);
   });
 
+  it('keeps the name column whole at the floor: the lanes are paid by the track (#3565)', () => {
+    // The lanes render INSIDE the outline's box and are subtracted from no column,
+    // so a floor on the box alone spent them out of the name. The floor now carries
+    // them, and the bar track (soft target) is what gives way.
+    const lanes = resolveOutlineLeftReserve(false, true);
+    expect(outlinePaneWidthFor(400, 738, SPLITTER_WIDTH, lanes)).toBe(240 + lanes);
+    // Wide enough for both: unchanged.
+    expect(outlinePaneWidthFor(1920, 738, SPLITTER_WIDTH, lanes)).toBe(738);
+    // When the pane has room above the raised floor the track still gets its target.
+    expect(outlinePaneWidthFor(900, 738, SPLITTER_WIDTH, lanes)).toBe(900 - MIN_BAR_TRACK - SPLITTER_WIDTH);
+    // And a coarse pointer's wider lanes raise the floor with them.
+    const coarseLanes = resolveOutlineLeftReserve(true, true);
+    expect(outlinePaneWidthFor(400, 738, SPLITTER_WIDTH, coarseLanes)).toBe(240 + coarseLanes);
+  });
+
   it('renders what the columns ask for before the pane has been measured', () => {
     // 0 means "not laid out yet" (first paint, jsdom), never "no room". Clamping
     // against it would park the outline at its floor in every environment that

@@ -7680,7 +7680,14 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
   // The bar track's floor, taken out of the pane before the outline gets the rest
   // (#3279). Only the Timeline surface passes this — the Grid has no bar track, so
   // there is nothing there for the outline to crowd out.
-  const outlinePaneWidth = outlinePaneWidthFor(paneWidth, totalWidth, SPLITTER_WIDTH);
+  const outlineCoarsePointer = useIsCoarsePointer();
+  const outlineLeftReserve = resolveOutlineLeftReserve(outlineCoarsePointer, !readOnly);
+  const outlinePaneWidth = outlinePaneWidthFor(
+    paneWidth,
+    totalWidth,
+    SPLITTER_WIDTH,
+    outlineLeftReserve,
+  );
 
   /**
    * Where the canvas actually starts — which is NOT `panelWidth` once the clamp
