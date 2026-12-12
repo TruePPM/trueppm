@@ -57,6 +57,9 @@ vi.mock('@/stores/authStore', () => ({
 
 vi.mock('@/lib/queryClient', () => ({
   queryClient: { clear: mockQueryClientClear },
+  // api/client.ts registers a listener at import time; the menu never fires it.
+  onUserDataCleared: vi.fn(),
+  clearUserData: vi.fn(),
 }));
 
 vi.mock('@/lib/pwa/pwaStore', () => ({
