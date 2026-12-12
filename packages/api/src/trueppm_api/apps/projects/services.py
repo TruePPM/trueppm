@@ -3797,8 +3797,12 @@ def undo_sprint_scope_removals(scope_change_ids: Any) -> int:
     return len(changed)
 
 
-# The web's delete toast offers Undo for 10 s; the extra seconds absorb the round trip,
-# so an Undo clicked at the last moment still reads as an undo rather than a re-add.
+# The web's delete toasts offer Undo for 6 s (schedule) or 8 s (grid bulk delete); the
+# extra seconds absorb the round trip, so an Undo clicked at the last moment still reads
+# as an undo rather than a re-add. A wall clock is the wrong discriminator: both toasts
+# pause while hovered or focused, and a bulk Undo sends one restore per task, so a late
+# Undo is treated as a Trash restore and re-enters the accept gate (#5337 replaces the
+# clock with an explicit signal).
 SCOPE_REMOVAL_UNDO_WINDOW = timedelta(seconds=15)
 
 
