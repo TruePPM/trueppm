@@ -57,6 +57,19 @@ ADD_BLOCK="$(awk '
 if grep -qF 'changelog.d' <<<"$ADD_BLOCK"; then r=0; else r=1; fi
 check "git add block includes changelog.d/" "$r"
 
+# #5332: every file bump_manifest edits must be staged, and the script must
+# refuse to tag if the tree is still dirty after its commit.
+echo "Case 1b: every bump_manifest target is staged; dirty tree refuses to tag"
+missing=""
+for f in $(grep -oE '^bump_manifest [^ ]+' "$RELEASE_SH" | awk '{print $2}' | sort -u); do
+  grep -qF "$f" <<<"$ADD_BLOCK" || missing="$missing $f"
+done
+if [[ -z "$missing" ]]; then r=0; else echo "  not staged:$missing"; r=1; fi
+check "git add block stages every bump_manifest target (CITATION.cff, #5332)" "$r"
+if grep -qF 'git diff --cached --quiet' "$RELEASE_SH" \
+  && awk '/git commit -m "chore\(release\)/{c=NR} /Refusing to tag/{d=NR} /git tag -a "\$TAG"/{t=NR} END{exit !(c&&d&&t&&c<d&&d<t)}' "$RELEASE_SH"; then r=0; else r=1; fi
+check "dirty-tree guard sits between the release commit and the first tag" "$r"
+
 # --- Case 2: behavioral — staging captures the consumed-fragment deletion ----
 echo "Case 2: staging changelog.d/ captures the fragment deletion"
 if ! command -v git >/dev/null 2>&1; then
