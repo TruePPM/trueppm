@@ -472,13 +472,19 @@ def _restore_deleted_rows(locked: Any, task_model: Any) -> int:
     Caller holds ``transaction.atomic()`` — ``select_for_update()`` below requires it.
     """
     from trueppm_api.apps.projects.models import restore_task_synced_children_by_id
+    from trueppm_api.apps.projects.services import revert_recorded_removals_for_restore
 
     restored = 0
+    restored_rows = []
     for row in task_model.objects.select_for_update().filter(
         pk__in=locked.deleted_task_ids, project_id=locked.project_id, is_deleted=True
     ):
         row.restore(on_conflict="repath")
+        restored_rows.append(row)
         restored += 1
+    # Ungrouping soft-deleted the wrapper and recorded its removal from an active
+    # sprint; undoing the ungroup is not a re-add, so revert that record (#5282).
+    revert_recorded_removals_for_restore(restored_rows)
     # Children come back after their tasks so a relation's endpoints are live.
     if restored and locked.removed_synced_child_ids:
         restore_task_synced_children_by_id(locked.removed_synced_child_ids, locked.project_id)

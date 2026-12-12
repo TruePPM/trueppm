@@ -126,9 +126,15 @@ sprint that has not started, or one that has closed, records nothing.
 
 A task that was still **pending acceptance** when it was deleted or taken out
 never entered the commitment, so nothing is recorded as removed: its pending row
-is marked **Reverted** and drops out of the list of things to decide. Restoring a
-deleted task from the Trash into a running sprint counts as a new addition, and
-waits for acceptance like any other.
+is marked **Reverted** and drops out of the list of things to decide.
+
+**Undo** on the delete toast (the first 10 seconds or so) puts the task back as
+committed work: its removal is marked **Reverted**, no new addition is created, and
+the leads get no second notice. A removal notice they have not opened is marked
+read, and one they already opened is relabeled "Reverted". Restoring a deleted task
+from the Trash after that window counts as a new addition, and waits for acceptance
+like any other. Undoing an ungroup that took its wrapper task out of a running
+sprint reverts the removal the same way.
 
 *Screenshot TODO: Board sprint panel header showing the `⚠ 3 tasks added
 mid-sprint` badge, and the open scope-change audit drawer.*

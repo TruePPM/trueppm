@@ -306,6 +306,77 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     });
   }
 
+  test('scope-change drawer lists a recorded removal and a reverted removal (#5282)', async ({
+    page,
+  }) => {
+    await setupRoutes(page);
+    await page.route('**/api/v1/sprints/sp-active/scope-changes/', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          summary: {
+            points_added: 3,
+            points_removed: 5,
+            added_mid_sprint_count: 1,
+            pending_slip_count: 0,
+            total: 3,
+          },
+          events: [
+            {
+              id: 'sc-1',
+              kind: 'injection',
+              item_name: 'Urgent hotfix',
+              story_points: 3,
+              added_by_name: 'PM',
+              added_at: '2026-04-05T09:00:00Z',
+              goal_impact: false,
+              status: 'pending',
+            },
+            {
+              id: 'sc-2',
+              kind: 'removal',
+              item_name: 'Retired report',
+              story_points: null,
+              points: 5,
+              added_by_name: 'PM',
+              added_at: '2026-04-06T09:00:00Z',
+              goal_impact: false,
+              status: 'recorded',
+            },
+            {
+              id: 'sc-3',
+              kind: 'removal',
+              item_name: 'Deleted by mistake',
+              story_points: null,
+              points: 2,
+              added_by_name: 'PM',
+              added_at: '2026-04-06T10:00:00Z',
+              goal_impact: false,
+              status: 'reverted',
+            },
+          ],
+        }),
+      }),
+    );
+
+    await page.goto(BASE_URL);
+    await page
+      .getByRole('button', { name: /added mid-/ })
+      .first()
+      .click();
+
+    const drawer = page.getByRole('dialog', { name: /Scope changes/ });
+    await expect(drawer).toBeVisible();
+    const removed = drawer.getByRole('listitem').filter({ hasText: 'Retired report' });
+    await expect(removed).toContainText('Removed');
+    await expect(removed.getByLabel('removed 5 points')).toBeVisible();
+    const reverted = drawer.getByRole('listitem').filter({ hasText: 'Deleted by mistake' });
+    await expect(reverted).toContainText('Reverted');
+    // A reverted row carries no signed points: it counts toward neither side.
+    await expect(reverted.getByLabel(/points$/)).toHaveCount(0);
+  });
+
   test('empty state: panel with no pending items shows the all-clear message', async ({ page }) => {
     await setupRoutes(page);
     // Re-route the sprint + tasks so nothing is pending.

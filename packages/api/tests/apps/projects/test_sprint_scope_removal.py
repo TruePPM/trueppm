@@ -10,12 +10,13 @@ Trash restore that re-enters the accept gate, and the read and webhook surfaces.
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -32,6 +33,7 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.projects.services import (
     accept_scope_change,
+    current_committed_points,
     record_scope_removals_for_delete,
     record_sprint_scope_change,
     sprint_scope_change_payload,
@@ -492,11 +494,20 @@ def test_removal_and_reverted_injection_stay_off_the_task_chip(
 # --------------------------------------------------------------------------- #
 
 
+def _age_removals(sprint: Sprint, seconds: int) -> None:
+    """Move the recorded removals back in time, as if the delete happened earlier."""
+    SprintScopeChange.objects.filter(sprint=sprint, kind=ScopeChangeKind.REMOVAL).update(
+        added_at=timezone.now() - timedelta(seconds=seconds)
+    )
+
+
 def test_restore_into_active_sprint_records_pending_injection(
     client: APIClient, project: Project, sprint: Sprint
 ) -> None:
+    """Outside the undo window a Trash restore is a re-add and re-enters the accept gate."""
     task = _task(project, "Committed", sprint=sprint, story_points=5)
     assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 204
+    _age_removals(sprint, 3600)
     resp = client.post(f"/api/v1/tasks/{task.pk}/restore/")
     assert resp.status_code == 200, resp.content
     injection = SprintScopeChange.objects.get(sprint=sprint, kind=ScopeChangeKind.INJECTION)
@@ -505,6 +516,44 @@ def test_restore_into_active_sprint_records_pending_injection(
     assert task.sprint_pending is True
     # The delete's REMOVAL stays: a restore from Trash is a re-add, not an undo.
     assert _removals(sprint)[0].status == ScopeChangeStatus.RECORDED
+
+
+def test_restore_inside_undo_window_reverts_the_removal_without_an_injection(
+    client: APIClient, project: Project, sprint: Sprint
+) -> None:
+    """The delete toast's Undo calls restore: the task is committed again, nothing re-added."""
+    task = _task(project, "Committed", sprint=sprint, story_points=5)
+    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 204
+    notices_after_delete = Notification.objects.count()
+    assert current_committed_points(sprint.pk) == 0
+
+    resp = client.post(f"/api/v1/tasks/{task.pk}/restore/")
+    assert resp.status_code == 200, resp.content
+
+    assert _removals(sprint)[0].status == ScopeChangeStatus.REVERTED
+    assert not SprintScopeChange.objects.filter(kind=ScopeChangeKind.INJECTION).exists()
+    task.refresh_from_db()
+    assert task.sprint_pending is False
+    assert task.is_deleted is False
+    assert current_committed_points(sprint.pk) == 5
+    # No second accept-request notice: nothing new is created, unread ones are read.
+    assert Notification.objects.count() == notices_after_delete
+    assert not Notification.objects.filter(
+        event_type=NotificationEventType.SPRINT_MEMBERSHIP_CHANGED, is_read=False
+    ).exists()
+
+
+def test_restore_after_the_removal_was_already_reverted_is_a_plain_readd(
+    client: APIClient, project: Project, sprint: Sprint, owner: Any
+) -> None:
+    task = _task(project, "Committed", sprint=sprint, story_points=5)
+    assert client.delete(f"/api/v1/tasks/{task.pk}/").status_code == 204
+    undo_sprint_scope_removals([r.pk for r in _removals(sprint)])
+    resp = client.post(f"/api/v1/tasks/{task.pk}/restore/")
+    assert resp.status_code == 200, resp.content
+    # Nothing RECORDED to revert, so the restore is gated like any addition.
+    injection = SprintScopeChange.objects.get(sprint=sprint, kind=ScopeChangeKind.INJECTION)
+    assert injection.status == ScopeChangeStatus.PENDING
 
 
 # --------------------------------------------------------------------------- #
