@@ -79949,7 +79949,12 @@
                         "maxLength": 40
                     },
                     "methodology": {
-                        "$ref": "#/components/schemas/MethodologyEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MethodologyEnum"
+                            }
+                        ],
+                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "task_duration_change_percent_policy": {
                         "nullable": true,
@@ -80435,7 +80440,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -82627,10 +82632,16 @@
                         "readOnly": true
                     },
                     "methodology": {
-                        "$ref": "#/components/schemas/MethodologyEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MethodologyEnum"
+                            }
+                        ],
+                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "effective_methodology": {
                         "type": "string",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {
@@ -83776,10 +83787,11 @@
                             }
                         ],
                         "readOnly": true,
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "effective_methodology": {
                         "type": "string",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {
@@ -83924,7 +83936,12 @@
                         "maxLength": 40
                     },
                     "methodology": {
-                        "$ref": "#/components/schemas/MethodologyEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MethodologyEnum"
+                            }
+                        ],
+                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "task_duration_change_percent_policy": {
                         "nullable": true,
@@ -85355,7 +85372,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -85372,6 +85389,7 @@
                     },
                     "effective_methodology": {
                         "type": "string",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {
@@ -86841,7 +86859,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -86858,6 +86876,7 @@
                     },
                     "effective_methodology": {
                         "type": "string",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {
@@ -88898,7 +88917,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -89573,7 +89592,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -89590,6 +89609,7 @@
                     },
                     "effective_methodology": {
                         "type": "string",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {

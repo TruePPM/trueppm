@@ -792,6 +792,19 @@ _PROGRAM_LEAD_CREATE_REFUSAL = (
 )
 
 
+# Advisory contract for the methodology fields (#2620). ``methodology`` and the resolved
+# ``effective_methodology`` are presentation presets: they pick the default client
+# surface (tabs, sprint/point chrome) and are NOT enforced on writes, e.g. sprints can
+# still be created on a WATERFALL project. Stated in the schema so an integrator or
+# agent reading the spec alone does not take the value for a domain constraint.
+METHODOLOGY_ADVISORY_NOTE = (
+    "Advisory presentation preset, not a constraint: it sets which surfaces clients "
+    "show by default and is NOT enforced on writes (for example, sprints can still be "
+    "created on a WATERFALL project). Do not treat it as the gate for what an "
+    "integration or agent may do."
+)
+
+
 class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Project]):
     """Read/write serializer for projects.
 
@@ -1314,7 +1327,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
                 "help_text": (
                     "Planning methodology preset. On create, when omitted: the "
                     "program's effective methodology if 'program' is set, otherwise "
-                    "the workspace default."
+                    "the workspace default. " + METHODOLOGY_ADVISORY_NOTE
                 ),
             },
         }
@@ -2050,6 +2063,13 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         return value
 
     def get_effective_methodology(self, obj: Project) -> str:
+        """Resolved methodology preset: own override, else the inherited value.
+
+        Advisory presentation preset, not a constraint: it sets which surfaces clients
+        show by default and is NOT enforced on writes (for example, sprints can still
+        be created on a WATERFALL project). Do not treat it as the gate for what an
+        integration or agent may do.
+        """
         from .methodology import resolve_effective_methodology
 
         return resolve_effective_methodology(obj, workspace=self._iteration_workspace())
@@ -3161,6 +3181,9 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         extra_kwargs = {
             "mc_history_attribution_audience": {"allow_blank": False},
             "allowed_attachment_types": {"allow_empty": True},
+            "methodology": {
+                "help_text": "Planning methodology preset. " + METHODOLOGY_ADVISORY_NOTE
+            },
         }
 
     def get_is_pinned(self, obj: Program) -> bool:
@@ -3253,6 +3276,13 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         return value
 
     def get_effective_methodology(self, obj: Program) -> str:
+        """Resolved methodology preset: own override, else the inherited value.
+
+        Advisory presentation preset, not a constraint: it sets which surfaces clients
+        show by default and is NOT enforced on writes (for example, sprints can still
+        be created on a WATERFALL project). Do not treat it as the gate for what an
+        integration or agent may do.
+        """
         from .methodology import resolve_effective_methodology
 
         return resolve_effective_methodology(obj, workspace=self._sharing_workspace())
