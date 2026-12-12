@@ -827,4 +827,335 @@ mod tests {
             assert_eq!(ord_to_date(typed.early_finish[row], epoch), st.early_finish);
         }
     }
+
+    // ---- #5339: the delta of a session seeded from the engine's own output ----
+
+    /// Seed a project the way a JS caller does: merge every field of each
+    /// `compute_schedule` output row into its task in the project JSON, then
+    /// parse the document. `omit` leaves one output field out of the merge.
+    fn seed_from_own_output(base: &Project, omit: Option<&str>) -> Project {
+        let out = serde_json::to_value(schedule_impl(base).unwrap()).unwrap();
+        let mut doc = serde_json::to_value(base).unwrap();
+        for t in doc["tasks"].as_array_mut().unwrap() {
+            let row = out["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == t["id"])
+                .unwrap();
+            for (k, v) in row.as_object().unwrap() {
+                if k != "id" && Some(k.as_str()) != omit {
+                    t[k.as_str()] = v.clone();
+                }
+            }
+        }
+        serde_json::from_value(doc).unwrap()
+    }
+
+    /// `n` three-day tasks `t0 -> t1 -> ...` linked FS, the bench `chain` shape.
+    fn fs_chain(n: usize) -> Project {
+        Project {
+            id: "p".to_string(),
+            name: "chain".to_string(),
+            start_date: NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(),
+            tasks: (0..n).map(|i| make_task(&format!("t{i}"), 3)).collect(),
+            dependencies: (1..n)
+                .map(|i| dep(&format!("t{}", i - 1), &format!("t{i}")))
+                .collect(),
+            calendar: Calendar::default(),
+            status_date: None,
+            calendars: None,
+            velocity_samples: None,
+            sprint_length_days: None,
+        }
+    }
+
+    /// One drag frame of a session built from `session_input`.
+    struct Frame {
+        /// Nodes the delta lists, ascending.
+        rows: Vec<usize>,
+        /// Every task after the recalc, by node.
+        after: Vec<Task>,
+        /// The downstream cone of the dragged task, by node.
+        cone: Vec<bool>,
+    }
+
+    /// Run one frame as the session does: `setTaskStart` (when `start` is
+    /// given), then the typed and the JSON incremental recalc, which must list
+    /// the same rows. `None` when `setTaskStart` rejects the date.
+    fn drag_frame(session_input: &Project, id: &str, start: Option<NaiveDate>) -> Option<Frame> {
+        let mut project = session_input.clone();
+        let pg = build_graph(&project).unwrap();
+        if let Some(d) = start {
+            let mut bounds = crate::validate::SessionBounds::new(&project);
+            let iso = format!("{:04}-{:02}-{:02}", d.year(), d.month(), d.day());
+            crate::set_task_start_impl(&mut project, &pg, &mut bounds, id, &iso).ok()?;
+        }
+        let epoch = project.start_date;
+        let mut scratch = session_input.tasks.clone();
+        let typed = compute_downstream_typed(&project, &pg, &mut scratch, epoch, id).unwrap();
+        let json = compute_downstream(&project, &pg, id).unwrap();
+        let mut rows: Vec<usize> = typed.node_indices.iter().map(|&n| n as usize).collect();
+        rows.sort_unstable();
+        let mut json_rows: Vec<usize> = json
+            .tasks
+            .iter()
+            .map(|t| pg.node_index[t.id.as_str()].index())
+            .collect();
+        json_rows.sort_unstable();
+        assert_eq!(rows, json_rows, "typed and JSON deltas list the same rows");
+        let cone = downstream_mask(&pg, id, project.tasks.len()).unwrap();
+        Some(Frame {
+            rows,
+            after: scratch,
+            cone,
+        })
+    }
+
+    /// The output fields a bar is drawn from. Only the forward pass writes them.
+    const BAR_FIELDS: [&str; 4] = [
+        "early_start",
+        "early_finish",
+        "scheduled_start",
+        "milestone_at_day_end",
+    ];
+
+    /// The compared output fields that differ between two tasks, in the order
+    /// `cpm_output_changed` reads them.
+    fn changed_fields(before: &Task, after: &Task) -> Vec<&'static str> {
+        let mut d = Vec::new();
+        if before.early_start != after.early_start {
+            d.push("early_start");
+        }
+        if before.early_finish != after.early_finish {
+            d.push("early_finish");
+        }
+        if before.late_start != after.late_start {
+            d.push("late_start");
+        }
+        if before.late_finish != after.late_finish {
+            d.push("late_finish");
+        }
+        if before.scheduled_start != after.scheduled_start {
+            d.push("scheduled_start");
+        }
+        if before.milestone_at_day_end != after.milestone_at_day_end {
+            d.push("milestone_at_day_end");
+        }
+        if before.total_float.to_bits() != after.total_float.to_bits() {
+            d.push("total_float");
+        }
+        if before.free_float.to_bits() != after.free_float.to_bits() {
+            d.push("free_float");
+        }
+        if before.is_critical != after.is_critical {
+            d.push("is_critical");
+        }
+        d
+    }
+
+    /// #5339: a session seeded from `compute_schedule`'s own output lists no
+    /// upstream row while the mid-chain drag moves nothing, so the seed
+    /// round-trips. Once the drag slips the task, every upstream row is listed,
+    /// and correctly: the gap the slip opens is float for each of them, so their
+    /// late dates, total float and criticality change while their bars stay put.
+    #[test]
+    fn seeded_chain_mid_drag_lists_upstream_rows_only_when_their_float_moved() {
+        let seeded = seed_from_own_output(&fs_chain(10), None);
+        let es5 = seeded.tasks[5].early_start.unwrap();
+        let week = crate::date::Duration::days(7);
+        let cone: Vec<usize> = (5..10).collect();
+
+        // No drag, a drop on the bar's own start, and a drop to its left (the
+        // start-no-earlier-than floor does not bind): the delta is the cone.
+        for start in [None, Some(es5), Some(es5 - week)] {
+            let frame = drag_frame(&seeded, "t5", start).unwrap();
+            assert_eq!(frame.rows, cone, "drop at {start:?} moves no upstream row");
+        }
+
+        // Slip t5 one working day: the finish moves a day, t0..t4 gain a day of
+        // float and leave the critical path. t4 alone gains free float.
+        let frame = drag_frame(&seeded, "t5", Some(es5 + crate::date::Duration::days(1))).unwrap();
+        assert_eq!(frame.rows, (0..10).collect::<Vec<_>>());
+        for node in 0..5 {
+            let mut expected = vec!["late_start", "late_finish", "total_float"];
+            if node == 4 {
+                expected.push("free_float");
+            }
+            expected.push("is_critical");
+            assert_eq!(
+                changed_fields(&seeded.tasks[node], &frame.after[node]),
+                expected,
+                "t{node}"
+            );
+            assert!(seeded.tasks[node].is_critical && !frame.after[node].is_critical);
+            assert_eq!(frame.after[node].total_float, 86_400.0);
+        }
+    }
+
+    /// #5339, the bench `mixed` shape in small: a dragged task with float does
+    /// not move the finish, so no upstream late date changes. The one row listed
+    /// outside the cone is the direct predecessor, whose free float grew.
+    #[test]
+    fn seeded_drag_inside_float_lists_only_the_predecessor_whose_free_float_moved() {
+        // S(1) -> A(2) -> B(2) -> E(1), with S -> L(10) -> E the critical branch.
+        let mut base = fs_chain(1);
+        base.tasks = vec![
+            make_task("S", 1),
+            make_task("A", 2),
+            make_task("B", 2),
+            make_task("E", 1),
+            make_task("L", 10),
+        ];
+        base.dependencies = vec![
+            dep("S", "A"),
+            dep("A", "B"),
+            dep("B", "E"),
+            dep("S", "L"),
+            dep("L", "E"),
+        ];
+        let seeded = seed_from_own_output(&base, None);
+        assert!(
+            seeded.tasks[2].total_float >= 2.0 * 86_400.0,
+            "B needs float"
+        );
+
+        let slip = seeded.tasks[2].early_start.unwrap() + crate::date::Duration::days(1);
+        let frame = drag_frame(&seeded, "B", Some(slip)).unwrap();
+        assert_eq!(
+            frame.rows,
+            vec![1, 2, 3],
+            "A (free float), then the cone B, E"
+        );
+        assert_eq!(
+            changed_fields(&seeded.tasks[1], &frame.after[1]),
+            vec!["free_float"]
+        );
+        assert_eq!(frame.after[3].early_finish, seeded.tasks[3].early_finish);
+    }
+
+    /// #5339: a task outside the cone is listed for free float when it
+    /// precedes ANY downstream task, not only the dragged one. S -> B -> C -> E,
+    /// X -> C, S -> L(20) -> E, B slipped a day: X is a sibling predecessor of C.
+    #[test]
+    fn seeded_drag_lists_sibling_predecessor_of_a_downstream_task() {
+        let mut base = fs_chain(1);
+        base.tasks = vec![
+            make_task("S", 1),
+            make_task("B", 2),
+            make_task("C", 2),
+            make_task("E", 1),
+            make_task("X", 1),
+            make_task("L", 20),
+        ];
+        base.dependencies = vec![
+            dep("S", "B"),
+            dep("B", "C"),
+            dep("C", "E"),
+            dep("X", "C"),
+            dep("S", "L"),
+            dep("L", "E"),
+        ];
+        let seeded = seed_from_own_output(&base, None);
+        let slip = seeded.tasks[1].early_start.unwrap() + crate::date::Duration::days(1);
+        let frame = drag_frame(&seeded, "B", Some(slip)).unwrap();
+        // B, C, E (cone) and X (free float only), by input index.
+        assert_eq!(frame.rows, vec![1, 2, 3, 4]);
+        assert_eq!(
+            changed_fields(&seeded.tasks[4], &frame.after[4]),
+            vec!["free_float"]
+        );
+    }
+
+    /// #5339, the seeding contract: a date column left out of the seed is absent,
+    /// and an absent value differs from every computed one, so every row is
+    /// listed on every frame. A missing `total_float`, `free_float` or
+    /// `is_critical` reads as 0 / false, and lists the rows whose value is not.
+    #[test]
+    fn partly_seeded_session_lists_rows_the_seed_left_out() {
+        let chain = fs_chain(10);
+        let all: Vec<usize> = (0..10).collect();
+        let cone: Vec<usize> = (5..10).collect();
+        for field in [
+            "early_start",
+            "early_finish",
+            "late_start",
+            "late_finish",
+            "scheduled_start",
+            // Every task of a single chain is critical; the unseeded flag is false.
+            "is_critical",
+        ] {
+            let seeded = seed_from_own_output(&chain, Some(field));
+            let frame = drag_frame(&seeded, "t5", None).unwrap();
+            assert_eq!(frame.rows, all, "seed without {field}");
+        }
+        // A critical chain has zero float, which is what an unseeded float reads as.
+        for field in ["total_float", "free_float"] {
+            let seeded = seed_from_own_output(&chain, Some(field));
+            let frame = drag_frame(&seeded, "t5", None).unwrap();
+            assert_eq!(frame.rows, cone, "seed without {field}");
+        }
+    }
+
+    /// #5339 over every conformance fixture and every task in it. The engine's
+    /// own output is a fixed point: re-fed as the session input and recalculated
+    /// unchanged, the delta is exactly the downstream cone. After a slip, a row
+    /// outside the cone never carries a changed bar field (only the forward pass
+    /// writes those, and it reads predecessors alone), and a row the delta leaves
+    /// out equals the session input.
+    #[test]
+    fn seeded_delta_holds_its_contract_on_every_fixture() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let mut fixtures = 0;
+        let mut frames_with_rows_outside_the_cone = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let stem = path.file_stem().unwrap().to_string_lossy().to_string();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") || stem == "PROVENANCE" {
+                continue;
+            }
+            let raw = std::fs::read_to_string(&path).unwrap();
+            let base: Project =
+                serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{stem}: {e}"));
+            let seeded = seed_from_own_output(&base, None);
+            fixtures += 1;
+
+            for (node, task) in seeded.tasks.iter().enumerate() {
+                let fixed = drag_frame(&seeded, &task.id, None).unwrap();
+                let cone: Vec<usize> = (0..seeded.tasks.len()).filter(|&i| fixed.cone[i]).collect();
+                assert_eq!(fixed.rows, cone, "{stem}: {} unchanged", task.id);
+
+                for days in [1, 7] {
+                    let slip =
+                        seeded.tasks[node].early_start.unwrap() + crate::date::Duration::days(days);
+                    let Some(frame) = drag_frame(&seeded, &task.id, Some(slip)) else {
+                        continue;
+                    };
+                    let mut outside = false;
+                    for (i, before) in seeded.tasks.iter().enumerate() {
+                        let diff = changed_fields(before, &frame.after[i]);
+                        let label = format!("{stem}: {} +{days}d, row {}", task.id, before.id);
+                        if !frame.rows.contains(&i) {
+                            assert!(diff.is_empty(), "{label} left out but changed {diff:?}");
+                        } else if !frame.cone[i] {
+                            outside = true;
+                            assert!(!diff.is_empty(), "{label} listed but unchanged");
+                            assert!(
+                                diff.iter().all(|f| !BAR_FIELDS.contains(f)),
+                                "{label} is outside the cone but moved {diff:?}"
+                            );
+                        }
+                    }
+                    if outside {
+                        frames_with_rows_outside_the_cone += 1;
+                    }
+                }
+            }
+        }
+        assert!(fixtures > 50, "only {fixtures} fixtures read: path break?");
+        assert!(
+            frames_with_rows_outside_the_cone > 50,
+            "only {frames_with_rows_outside_the_cone} frames listed a row outside the cone"
+        );
+    }
 }

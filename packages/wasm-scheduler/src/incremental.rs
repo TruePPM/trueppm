@@ -204,6 +204,13 @@ pub(crate) fn downstream_mask(
 /// gets a true delta; one whose input carries no computed values gets every
 /// task, because each output differs from an absent one. Both are complete: no
 /// task whose values moved is ever left out.
+///
+/// A true delta is not a small one (#5339). Slipping a task with no float moves
+/// the finish, so a mid-chain slip on a single chain returns every task: each
+/// upstream one gains the slip as float and leaves the critical path. What the
+/// cone does bound is the bars. Only the forward pass writes `early_start`,
+/// `early_finish`, `scheduled_start` and `milestone_at_day_end`, and it reads
+/// predecessors alone, so those four never change outside the cone.
 pub(crate) fn emit_mask(downstream: Vec<bool>, before: &[Task], after: &[Task]) -> Vec<bool> {
     let mut emit = downstream;
     for (i, (b, a)) in before.iter().zip(after.iter()).enumerate() {

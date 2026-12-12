@@ -118,6 +118,19 @@ delta-emit**, and only changed tasks are materialized in the columns.
 > equal that input, so a consumer overlays each frame on the session input rather
 > than accumulating deltas.
 
+> **Measured 2026-12-12 (#5339):** that delta is not bounded by the downstream
+> cone. On a 5,000-task FS chain seeded from `computeSchedule()`'s own output,
+> slipping `t2500` by a day returns all 5,000 rows. The 2,500 upstream tasks
+> each gain the slip as total float and leave the critical path (`lateStart`,
+> `lateFinish`, `totalFloat` and `isCritical` change on all of them, `freeFloat`
+> on `t2499` alone), and none of them moves a bar. Dragging a task inside its
+> float, as on the `mixed` bench network, returns the cone plus tasks outside it
+> whose free float changed (a predecessor of any downstream task). When the
+> dragged task is the only one the session has moved, a row outside the cone
+> never changes `earlyStart`, `earlyFinish`, `scheduledStart` or
+> `milestoneAtDayEnd`; a reused session still lists the earlier drag's cone. The fields a caller
+> must seed are listed on `SchedulerSession.recalcIncrementalTyped`.
+
 ### Critical-path ordering dropped from the per-frame path
 
 The JSON result includes an ordered `critical_path: Vec<String>`, produced by
