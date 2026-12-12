@@ -58,6 +58,12 @@ from trueppm_api.apps.timetracking.serializers import (
     TimerStartSerializer,
 )
 from trueppm_api.core.bounded_list import bounded, mark_truncated
+from trueppm_api.core.deprecation import (
+    CONTRACT_05_DEPRECATED_AT,
+    CONTRACT_05_SUNSET,
+    Deprecation,
+    mark_deprecated,
+)
 from trueppm_api.core.openapi import state_refusal_400
 
 if TYPE_CHECKING:
@@ -289,8 +295,15 @@ def _own_submission_payload(week_start: date, row: Mapping[str, Any] | None) -> 
     }
 
 
+#: ``from``/``to`` on the weekly read is the 0.4 spelling of the ``start``/``end`` window.
+TIME_ENTRIES_FROM_TO_DEPRECATION = Deprecation(
+    deprecated_at=CONTRACT_05_DEPRECATED_AT,
+    sunset=CONTRACT_05_SUNSET,
+)
+
+
 class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
-    """``/api/v1/me/time-entries/?from=&to=`` — weekly cross-project rollup (ADR-0185 §4).
+    """``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).
 
     POST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4
     amendment, #5243). The entry belongs to no project, so no project role applies: any
@@ -312,8 +325,36 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
 
     @extend_schema(
         parameters=[
-            OpenApiParameter("from", OpenApiTypes.DATE, OpenApiParameter.QUERY, required=False),
-            OpenApiParameter("to", OpenApiTypes.DATE, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter(
+                "start",
+                OpenApiTypes.DATE,
+                OpenApiParameter.QUERY,
+                required=False,
+                description="First day of the window (inclusive). Send with `end`.",
+            ),
+            OpenApiParameter(
+                "end",
+                OpenApiTypes.DATE,
+                OpenApiParameter.QUERY,
+                required=False,
+                description="Last day of the window (inclusive). Send with `start`.",
+            ),
+            OpenApiParameter(
+                "from",
+                OpenApiTypes.DATE,
+                OpenApiParameter.QUERY,
+                required=False,
+                deprecated=True,
+                description="Deprecated alias of `start` (#4480); earliest removal 0.6.",
+            ),
+            OpenApiParameter(
+                "to",
+                OpenApiTypes.DATE,
+                OpenApiParameter.QUERY,
+                required=False,
+                deprecated=True,
+                description="Deprecated alias of `end` (#4480); earliest removal 0.6.",
+            ),
         ],
         responses={
             200: inline_serializer(
@@ -351,10 +392,17 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
     )
     def get(self, request: Request) -> Response:
         user = cast("_User", request.user)
-        from_raw = request.query_params.get("from")
-        to_raw = request.query_params.get("to")
+        # `start`/`end` is the date-window vocabulary (api/stability.md); `from`/`to`
+        # is the 0.4 spelling, still read for one minor and flagged on the response.
+        params = request.query_params
+        legacy = (
+            "start" not in params and "end" not in params and ("from" in params or "to" in params)
+        )
+        start_name, end_name = ("from", "to") if legacy else ("start", "end")
+        from_raw = params.get(start_name)
+        to_raw = params.get(end_name)
         if (from_raw is None) != (to_raw is None):
-            raise ValidationError("Provide both 'from' and 'to', or neither.")
+            raise ValidationError(f"Provide both '{start_name}' and '{end_name}', or neither.")
         if from_raw is None or to_raw is None:
             # Default to the current ISO week (Monday..Sunday).
             today = timezone.localdate()
@@ -362,10 +410,12 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
             # engine-boundary-ok: calendar bookkeeping, not schedule math
             end = start + timedelta(days=6)
         else:
-            start = _parse_iso_date(from_raw, "from")
-            end = _parse_iso_date(to_raw, "to")
+            start = _parse_iso_date(from_raw, start_name)
+            end = _parse_iso_date(to_raw, end_name)
         if start > end:
-            raise ValidationError({"from": "'from' must be on or before 'to'."})
+            raise ValidationError(
+                {start_name: f"'{start_name}' must be on or before '{end_name}'."}
+            )
 
         entries = list(
             TimeEntry.objects.filter(
@@ -408,7 +458,7 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
             .first()
         )
 
-        return Response(
+        response = Response(
             {
                 "results": TimeEntryWeeklySerializer(entries, many=True).data,
                 "totals": {
@@ -420,6 +470,9 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
                 "submission": _own_submission_payload(week_start, submission),
             }
         )
+        if legacy:
+            return mark_deprecated(response, TIME_ENTRIES_FROM_TO_DEPRECATION)
+        return response
 
     @extend_schema(
         # Its own request shape: the model serializer marks only ``minutes`` required,

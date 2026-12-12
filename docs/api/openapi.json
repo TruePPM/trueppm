@@ -10547,15 +10547,35 @@
         "/api/v1/me/time-entries/": {
             "get": {
                 "operationId": "v1_me_time_entries_retrieve",
-                "description": "``/api/v1/me/time-entries/?from=&to=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
                 "parameters": [
+                    {
+                        "in": "query",
+                        "name": "end",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Last day of the window (inclusive). Send with `start`."
+                    },
                     {
                         "in": "query",
                         "name": "from",
                         "schema": {
                             "type": "string",
                             "format": "date"
-                        }
+                        },
+                        "description": "Deprecated alias of `start` (#4480); earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "First day of the window (inclusive). Send with `end`."
                     },
                     {
                         "in": "query",
@@ -10563,7 +10583,9 @@
                         "schema": {
                             "type": "string",
                             "format": "date"
-                        }
+                        },
+                        "description": "Deprecated alias of `end` (#4480); earliest removal 0.6.",
+                        "deprecated": true
                     }
                 ],
                 "tags": [
@@ -10612,7 +10634,7 @@
             },
             "post": {
                 "operationId": "v1_me_time_entries_create",
-                "description": "``/api/v1/me/time-entries/?from=&to=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
                 "tags": [
                     "me"
                 ],

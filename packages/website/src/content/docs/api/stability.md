@@ -109,6 +109,24 @@ against the built-in ordinal at the bottom of its range. Show an ordinal you do 
 recognize by the range it falls in. A Community edition server accepts only the
 five built-in ordinals on write.
 
+## Query-parameter vocabulary
+
+:::note[Ships in 0.5]
+This vocabulary is written down in 0.5. On the current release
+`GET /api/v1/me/time-entries/` takes only `from` and `to`.
+:::
+
+New endpoints use these names. Older endpoints that spell a concept differently are
+listed here and keep working. Only the date window is implemented; the `search` and `include` names are listed for 1.0 and are not accepted yet (#2844).
+
+| Concept | Name | Notes |
+|---|---|---|
+| Date window | `start` and `end` | Inclusive ISO dates, sent together. `GET /api/v1/me/time-entries/` reads `start`/`end`; its 0.4 `from`/`to` are deprecated aliases (see [Current deprecations](#current-deprecations)). `GET /api/v1/tasks/` filters with `start__gte`, and the resource heat map takes `start` plus `weeks` |
+| Free-text search | `search` (1.0 target; no endpoint reads it today, see #2844) | Six endpoints read `q` (`/assets/`, `/me/search/`, `/programs/{id}/task-search/`, `/programs/{pk}/assets/`, `/projects/{pk}/assets/` and `/tasks/search/`) |
+| Embedding related data | `include` (1.0 target; no endpoint reads it today, see #2844) | `GET /api/v1/projects/{id}/monte-carlo/history/` reads `expand` |
+| Page-number pagination | `page` and `page_size` | The default for list endpoints |
+| Cursor pagination | `cursor` | Allowed only where rows can be inserted while a client pages through the list, so page numbers would skip or repeat rows. Each endpoint's schema says which style it uses |
+
 ## Deprecation window & notice
 
 [Current deprecations](#current-deprecations) is the single registry: every element
@@ -491,6 +509,21 @@ same body.
 | Behavior during the window | identical body; responses carry `Deprecation`, `Sunset` and `Link: </api/v1/me/pinned/>; rel="successor-version"`; the operation is `deprecated: true` in the schema |
 | Earliest removal | 0.6 |
 | Migration | read `GET /api/v1/me/pinned/` |
+
+### `from` / `to` on the weekly time-entry read (#4480)
+
+`GET /api/v1/me/time-entries/` takes its window as `start` and `end`, the
+[query-parameter vocabulary](#query-parameter-vocabulary) name. From 0.5 the 0.4
+`from` and `to` are deprecated aliases: they filter the same way when neither
+`start` nor `end` is sent. Those responses carry `Deprecation` and `Sunset` headers,
+and both parameters are `deprecated: true` in the schema.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | `from`/`to` read when `start`/`end` are absent; the response is flagged |
+| Earliest removal | 0.6 |
+| Migration | send `start` and `end` |
 
 ### WebSocket `?token=` fallback removed (#4989)
 

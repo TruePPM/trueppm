@@ -279,6 +279,37 @@ def test_weekly_aggregates_across_projects(calendar: Calendar, alice: object) ->
 
 
 @pytest.mark.django_db
+def test_weekly_window_reads_start_end_and_flags_legacy_from_to(
+    calendar: Calendar, alice: object
+) -> None:
+    """`start`/`end` is the canonical window (#4480); `from`/`to` still filters the
+    same way for one minor, and only the legacy spelling carries `Deprecation`."""
+    p1 = _project(calendar, "P1")
+    _member(p1, alice)
+    t1 = _task(p1, "A")
+    TimeEntry.objects.create(task=t1, user=alice, minutes=60, entry_date=date(2026, 6, 1))
+    TimeEntry.objects.create(task=t1, user=alice, minutes=45, entry_date=date(2026, 6, 9))
+    c = _client(alice)
+
+    canonical = c.get("/api/v1/me/time-entries/?start=2026-06-01&end=2026-06-07")
+    legacy = c.get("/api/v1/me/time-entries/?from=2026-06-01&to=2026-06-07")
+
+    assert canonical.status_code == legacy.status_code == 200
+    assert canonical.data["totals"]["week_minutes"] == 60
+    assert legacy.data == canonical.data
+    assert "Deprecation" not in canonical
+    assert legacy["Deprecation"].startswith("@")
+    assert legacy["Sunset"].endswith("GMT")
+
+    half = c.get("/api/v1/me/time-entries/?start=2026-06-01")
+    assert half.status_code == 400
+    assert "'start' and 'end'" in str(half.data)
+    backwards = c.get("/api/v1/me/time-entries/?start=2026-06-07&end=2026-06-01")
+    assert backwards.status_code == 400
+    assert "start" in backwards.data
+
+
+@pytest.mark.django_db
 def test_weekly_today_minutes(calendar: Calendar, alice: object) -> None:
     from django.utils import timezone
 

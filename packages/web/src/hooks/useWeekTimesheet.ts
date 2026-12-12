@@ -1,7 +1,7 @@
 /**
  * Data hooks for the weekly cross-project timesheet grid (#1435, ADR-0224).
  *
- * The grid **read** reuses the shipped `GET /me/time-entries/?from=&to=` (ADR-0185 §4):
+ * The grid **read** reuses the shipped `GET /me/time-entries/?start=&end=` (ADR-0185 §4):
  * the caller's entries across every accessible project plus precomputed `totals` and the
  * week's `submission` marker. Per-cell **writes** map onto the existing entry endpoints —
  * a cell is 0 or 1 entry (create / PATCH / DELETE); a ≥2-entry cell is read-only in the
@@ -33,7 +33,7 @@ export const weekTimesheetKey = (mondayIso: string) => ['timesheet', 'week', mon
 async function fetchWeek(mondayIso: string): Promise<WeeklyResponse> {
   const to = addDaysIso(mondayIso, 6);
   const { data } = await apiClient.get<WeeklyResponse>('/me/time-entries/', {
-    params: { from: mondayIso, to },
+    params: { start: mondayIso, end: to },
   });
   return data;
 }
@@ -280,7 +280,7 @@ export function useSubmitWeek(mondayIso: string) {
 /**
  * Imperative read of any week (#1950, copy-last-week). Goes through the query cache so a
  * previous week the user already stepped to is not refetched, and reuses the existing
- * `GET /me/time-entries/?from=&to=` read — no dedicated endpoint.
+ * `GET /me/time-entries/?start=&end=` read — no dedicated endpoint.
  */
 export function useFetchWeek() {
   const qc = useQueryClient();

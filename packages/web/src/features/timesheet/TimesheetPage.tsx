@@ -9,7 +9,7 @@
  * state (draft, submitted, approved, returned — ADR-1495) shows as a three-step track, and a
  * banner in the toolbar row carries the manager's words on a returned week.
  *
- * The read reuses `GET /me/time-entries/?from=&to=`; per-cell writes reuse the entry
+ * The read reuses `GET /me/time-entries/?start=&end=`; per-cell writes reuse the entry
  * endpoints (create / PATCH / DELETE); the multi-entry cell is read-only (ADR-0224). No
  * portfolio/governance surface — a contributor reviews and submits *their own* time (OSS).
  */
