@@ -1,6 +1,7 @@
 ---
 title: Computed, not guessed
 description: Every date and forecast in TruePPM is calculated by a deterministic engine, with the derivation to show for it. One capability with four parts — compute, cite, refuse, reproduce — that a language model can query but never corrupt.
+documentedFor: "0.5"
 ---
 
 > Every date and forecast is calculated by the engine, with the derivation to show for it; a
@@ -68,10 +69,22 @@ refused, and so does every rejection of a revoked, expired or deleted token. Eac
 hash-chained to its predecessor, so a removed or altered row breaks the chain that
 `audit_verify` recomputes.
 
+:::note[Ships in 0.5]
+From 0.5, every successful **write** made with any API token — a personal token, a
+project or program token, or a `webhooks:manage` token — also appends one row, on every
+route that accepts a token write. The row is written in the same database transaction
+as the write: a write that is rolled back leaves no row, and a write whose row cannot be
+appended is rolled back and answered with an error. A bulk request is one row that names
+every object it touched, not one row per object. The row's capability field carries the
+token's scope, so a person's own script (`api:full`) stays distinguishable from an agent.
+In the current release, token writes leave no row.
+:::
+
 **Not recorded.** A human working in the UI is not an agent and is not in this log — that is
-[deliberate](/features/agent-oversight/), not a gap. Neither are calls made with a
-broadly-scoped legacy token, which is why an agent integration should be given an
-`mcp:read`-scoped token and not a general one. Engine feasibility refusals — the cycle and
+[deliberate](/features/agent-oversight/), not a gap. A broadly-scoped token's *reads* are not
+recorded either (from 0.5 its writes are, as above), which is why an agent integration should
+be given an `mcp:read`-scoped token and not a general one. A token write the server answers
+with an error is recorded only if a guard refused it. Engine feasibility refusals — the cycle and
 infeasible-dependency rejections under *Refuse* above — are enforced for every caller but
 leave no agent-action row; they join the chain with the gated write surface, when there is a
 proposed change worth recording the refusal of.

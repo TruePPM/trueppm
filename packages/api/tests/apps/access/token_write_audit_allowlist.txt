@@ -1,0 +1,14 @@
+# Token-writable routes that do NOT pass the atomic audit choke point (#4193).
+#
+# Every route in token_write_surface.txt has its successful token writes recorded as
+# one hash-chained AgentAction row, appended by AgentActionAuditMiddleware in the
+# same transaction as the write. A route belongs here only when its view cannot be
+# wrapped in that transaction — today, a view that opted out of ATOMIC_REQUESTS with
+# transaction.non_atomic_requests. Such a write is still audited, but after the
+# response and best-effort: a crash between the write and the row leaves the write
+# unrecorded. The public docs must say so for every line here.
+#
+# THIS FILE MAY ONLY SHRINK. test_token_writes_pass_the_audit_choke_point fails when a
+# token-writable route bypasses the choke point and is not listed, and when a listed
+# route no longer needs to be. Adding a line is a security decision: say why in the
+# MR description and in a comment above the line. Target: empty (it is, as of #4193).

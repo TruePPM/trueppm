@@ -77,9 +77,12 @@
 # both paths. It is also the one POST an `mcp:read` token may send
 # (`token_read_only_post`).
 #
-# None of these routes writes an AgentAction row (#2749). A machine-authored
-# write is attributed to the token's human owner via historicaltask.history_user.
-# That is the gap 0.5 (#2745, #2749) closes — this file is its checklist.
+# Every successful token write on these routes appends one hash-chained AgentAction
+# row, in the same transaction as the write (#4193, the choke point in
+# apps/agents/middleware.py; one row per request, so a bulk write is one row). The
+# only exceptions are routes listed in token_write_audit_allowlist.txt, which may
+# only shrink; test_token_writes_pass_the_audit_choke_point enforces both. Before
+# #4193 none of them wrote a row (#2749).
 #
 # Generated from get_resolver() and asserted by
 # tests/apps/access/test_route_table_invariants.py. Do not hand-sort: the test

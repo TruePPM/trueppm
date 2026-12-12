@@ -23425,9 +23425,9 @@ class MyApiTokenAuditView(generics.ListAPIView[Any]):
     **What this log does and does not answer.** It answers "when was this token minted,
     by whom, from where, and when was it revoked, and why" — including the password-reset
     and off-boarding revocations that wrote nothing before #2878. It does **not** answer
-    "was this token used, and for what": a PAT's per-request activity is not audited
-    (governing ``legacy:full`` token writes is #2745/#2749, 0.5 work), and a row per
-    request would be a write amplification of every read. The token's own
+    "was this token used, and for what" here: a PAT's successful *writes* are in the
+    hash-chained agent-action log (one row per request, #4193), its reads are not, and
+    a row per read would be a write amplification of every read. The token's own
     ``last_used_at``, on the token list, is the available signal for "used at all".
     """
 

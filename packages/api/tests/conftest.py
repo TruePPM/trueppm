@@ -236,6 +236,28 @@ def _monte_carlo_runs_to_completion(request: pytest.FixtureRequest) -> Iterator[
         yield
 
 
+@pytest.fixture(autouse=True)
+def _agent_chain_head_survives_flush(request: pytest.FixtureRequest) -> None:
+    """Re-seed the agent-action chain head for a ``transaction=True`` test (#4193).
+
+    The singleton is seeded by a data migration, and the flush that ends every
+    transactional test does not restore migration-seeded rows. Since #4193 every
+    successful token write appends to the chain, so a transactional test making one
+    after another transactional test's flush would 500 on ``DoesNotExist`` — a failure
+    about test ordering, not about the code under test.
+    """
+    marker = request.node.get_closest_marker("django_db")
+    transactional = "transactional_db" in request.fixturenames or bool(
+        marker is not None and marker.kwargs.get("transaction")
+    )
+    if not transactional:
+        return
+    request.getfixturevalue("transactional_db")
+    from trueppm_api.apps.agents.models import AgentActionChainHead
+
+    AgentActionChainHead.objects.get_or_create(pk=1)
+
+
 @pytest.fixture
 def django_capture_on_commit_callbacks() -> Callable[..., Any]:
     """Override pytest-django's fixture with the savepoint-safe capture (#2945).

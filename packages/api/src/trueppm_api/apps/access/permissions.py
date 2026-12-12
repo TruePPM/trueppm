@@ -3430,11 +3430,9 @@ class McpReadableViewMixin(_McpViewBase):
         # (#2877). The row would say otherwise on three fields at once —
         # ``actor_kind=MCP_TOKEN``, ``capability_used=mcp:read``, and a summary reading
         # "MCP POST …" — so logging a person's CI script there is the same inverted trail
-        # #2878 filed against the revocation log. It would also half-close #2749
-        # (governing ``legacy:full`` token writes, 0.5) on eight viewsets while leaving
-        # the ~260 other token-writable routes in
-        # ``tests/apps/access/token_write_surface.txt`` unrecorded, and a partial ledger
-        # is worse than a documented gap because it reads as complete.
+        # #2878 filed against the revocation log. A non-agent token's successful *write*
+        # is still recorded, just not here: AgentActionAuditMiddleware appends one row for
+        # every token write on every route (#4193), stamped with the token's real scope.
         #
         # A **refusal** is not scope-filtered, and the asymmetry is deliberate even
         # though it is inert today. Project and program tokens carry ``legacy:full`` by
@@ -3555,6 +3553,11 @@ class McpReadableViewMixin(_McpViewBase):
             # it raises, ATOMIC_REQUESTS rolls back, and the request 500s. This is the
             # one case where being inside the request transaction is the point.
             record_agent_action(**audit_kwargs)
+            # This request's write (if it was one) now has its row, so the token-write
+            # choke point in AgentActionAuditMiddleware must not append a second (#4193).
+            from trueppm_api.apps.agents.write_audit import mark_request_audited
+
+            mark_request_audited(request)
             return
 
         # A refusal cannot be written here at all. DRF's exception_handler has already

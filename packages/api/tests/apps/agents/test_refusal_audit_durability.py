@@ -37,6 +37,7 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.urls import get_resolver
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -261,6 +262,10 @@ def test_failed_refusal_audit_does_not_turn_a_403_into_a_500(
     def _boom(**_kwargs: Any) -> None:
         raise RuntimeError("audit substrate unavailable")
 
+    # Load the URLconf first: it imports modules that bind ``record_agent_action`` by
+    # name (``agents.control``), and importing them while the patch is live would bind
+    # ``_boom`` for every later test in the worker.
+    get_resolver().url_patterns  # noqa: B018
     monkeypatch.setattr("trueppm_api.apps.agents.services.record_agent_action", _boom)
 
     response = _agent_client(raw).get(_overview(project))

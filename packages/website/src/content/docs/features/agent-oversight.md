@@ -27,6 +27,9 @@ execution next to capacity for it.
 
 What lands in that log is every read an assistant makes with its own read-only
 access token, and every rejection of a token that has been revoked or has expired.
+From 0.5 it also holds one entry for every successful change made with any API token
+(a bulk change is one entry naming everything it touched); in the current release,
+token changes are not recorded.
 The scheduling engine's own "this isn't feasible" refusals apply to every caller,
 human or agent, and are *not* recorded here — there is no agent write yet for them
 to refuse. They join the log once assistants can make changes, in a later release,
