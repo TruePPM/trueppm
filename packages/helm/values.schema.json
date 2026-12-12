@@ -6,8 +6,10 @@
   "additionalProperties": false,
   "properties": {
     "_resolved": {
-      "description": "Internal render-time memo (trueppm.pgPassword / trueppm.valkeyPassword write generated credentials here so repeated helper calls agree). Never set this by hand.",
-      "type": "object"
+      "description": "Internal render-time memo (trueppm.pgPassword / trueppm.valkeyPassword write generated credentials here so repeated helper calls agree). Never set this by hand: the schema refuses any user-supplied content (validation runs on the merged values before any template renders, so the memo is always empty here).",
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
     },
     "global": {
       "description": "Values shared with the bundled subcharts. Open by design \u2014 Helm's global block is a cross-chart channel, not something this chart can enumerate.",
