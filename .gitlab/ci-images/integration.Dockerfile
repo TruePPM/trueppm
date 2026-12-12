@@ -53,6 +53,16 @@ RUN apt-get update -qq \
 
 ENV PATH="/opt/api-venv/bin:$PATH"
 
+# pip >= 26.2.2 (emSign CA incident, #4645): pip always trusts its OWN vendored
+# certifi bundle, and the venv above is seeded with the distro's older pip. Same
+# direct-URL + SHA256 wheel as api.Dockerfile / scripts/ci/pip-floor.sh (#4642,
+# #4643); keep it even once the distro pip catches up. The trailing assertion
+# fails the build if the floor is not met.
+RUN printf '%s\n' 'pip @ https://files.pythonhosted.org/packages/3f/06/3e4420302363fbb71be3c7f35ce042f54bfca330e3e66b3a2e3c4cca579f/pip-26.2.2-py3-none-any.whl --hash=sha256:fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70' > /tmp/pip-req.txt \
+ && pip install --no-cache-dir --require-hashes -r /tmp/pip-req.txt \
+ && rm /tmp/pip-req.txt \
+ && python -c "import sys; from importlib.metadata import version; v=tuple(int(''.join(c for c in p if c.isdigit()) or 0) for p in version('pip').split('.')[:3]); sys.exit(0 if v >= (26,2,2) else 'pip %s is below the 26.2.2 floor (#4645)' % version('pip'))"
+
 WORKDIR /opt/ci-deps
 
 # Same metadata-only copy pattern as api.Dockerfile: dep wheels stay resident,
