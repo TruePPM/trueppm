@@ -25,6 +25,7 @@ def _history_purge_counts(
     """
     from trueppm_api.apps.observability.retention import resolve_retention
     from trueppm_api.apps.projects.models import Dependency, Project, Task, TaskActivityEvent
+    from trueppm_api.core.batched_delete import delete_in_batches
 
     retention_days = (
         override_value
@@ -45,7 +46,9 @@ def _history_purge_counts(
     # and bounding the cpm_recalculated growth that a busy schedule generates. It is
     # a plain model (no simple-history), so it is keyed on created_at.
     activity_qs = TaskActivityEvent.objects.filter(created_at__lt=cutoff)
-    totals["TaskActivityEvent"] = activity_qs.count() if dry_run else activity_qs.delete()[0]
+    # Batched (#4295): the table can be very large, so one DELETE is a long
+    # transaction and a WAL spike.
+    totals["TaskActivityEvent"] = activity_qs.count() if dry_run else delete_in_batches(activity_qs)
     return totals
 
 

@@ -22,6 +22,7 @@ from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -55,6 +56,7 @@ from trueppm_api.apps.timetracking.serializers import (
     TimeEntryWeeklySerializer,
     TimerStartSerializer,
 )
+from trueppm_api.core.bounded_list import bounded, mark_truncated
 from trueppm_api.core.openapi import state_refusal_400
 
 if TYPE_CHECKING:
@@ -122,19 +124,24 @@ class TaskTimeEntryView(IdempotencyMixin, APIView):
         # Object-level read gate: any project member (Viewer+) may read their own
         # (possibly empty) entries; a non-member already 404'd above.
         self.check_object_permissions(request, task)
-        # One query: the caller's own entries on one task are a small bounded set, so
-        # sum the fetched rows rather than issuing a second aggregate over the same filter.
-        entries = list(
-            TimeEntry.objects.filter(task=task, user=user, is_deleted=False).order_by(
-                "-entry_date", "-created_at"
-            )
+        qs = TimeEntry.objects.filter(task=task, user=user, is_deleted=False).order_by(
+            "-entry_date", "-created_at"
         )
-        total = sum(e.minutes for e in entries)
-        return Response(
-            {
-                "results": TimeEntrySerializer(entries, many=True).data,
-                "total_logged_minutes": int(total),
-            }
+        entries, cut_total = bounded(qs)
+        if cut_total is None:
+            # Under the ceiling: sum the fetched rows rather than a second aggregate.
+            total = sum(e.minutes for e in entries)
+        else:
+            # Over it: the displayed total must still cover every entry, not the page.
+            total = qs.aggregate(m=Sum("minutes"))["m"] or 0
+        return mark_truncated(
+            Response(
+                {
+                    "results": TimeEntrySerializer(entries, many=True).data,
+                    "total_logged_minutes": int(total),
+                }
+            ),
+            cut_total,
         )
 
     @extend_schema(

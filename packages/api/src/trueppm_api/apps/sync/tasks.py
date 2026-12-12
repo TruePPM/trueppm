@@ -102,6 +102,7 @@ def _do_purge_board_events(*, dry_run: bool = False, override_value: int | None 
     from django.utils import timezone
 
     from trueppm_api.apps.sync.models import BoardEvent
+    from trueppm_api.core.batched_delete import delete_in_batches
 
     ttl_hours: int = (
         override_value
@@ -112,7 +113,9 @@ def _do_purge_board_events(*, dry_run: bool = False, override_value: int | None 
     qs = BoardEvent.objects.filter(created_at__lt=cutoff)
     if dry_run:
         return qs.count()
-    deleted, _ = qs.delete()
+    # Batched (#4097): the buffer can hold hundreds of MB of JSON on a busy project,
+    # and one DELETE over all of it is a long transaction and a WAL spike.
+    deleted = delete_in_batches(qs)
     if deleted:
         logger.info("purge_board_events: deleted %d expired replay-buffer row(s)", deleted)
     return deleted

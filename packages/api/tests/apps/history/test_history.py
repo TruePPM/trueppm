@@ -1734,3 +1734,41 @@ class TestResourceActivityStream:
         )
         assert r.status_code == 200
         assert all(e.get("event_type") != "cpm_recalculated" for e in r.data["results"])
+
+
+@pytest.mark.django_db
+def test_activity_event_purge_deletes_in_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """TaskActivityEvent purge runs as bounded statements and spares fresh rows (#4295)."""
+    from datetime import timedelta
+
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from django.utils import timezone
+
+    from trueppm_api.apps.history.tasks import _history_purge_counts
+    from trueppm_api.apps.projects.models import Calendar, Project, Task, TaskActivityEvent
+
+    project = Project.objects.create(
+        name="P", start_date=date(2026, 1, 1), calendar=Calendar.objects.create(name="C")
+    )
+    task = Task.objects.create(project=project, name="T", duration=1)
+    for _ in range(5):
+        TaskActivityEvent.objects.create(task=task, event_type="cpm_recalculated", detail={})
+    fresh = TaskActivityEvent.objects.create(task=task, event_type="cpm_recalculated", detail={})
+    TaskActivityEvent.objects.exclude(pk=fresh.pk).update(
+        created_at=timezone.now() - timedelta(days=400)
+    )
+    monkeypatch.setattr("trueppm_api.core.batched_delete.PURGE_BATCH_SIZE", 2)
+
+    with CaptureQueriesContext(connection) as ctx:
+        totals = _history_purge_counts(override_value=90)
+
+    assert totals["TaskActivityEvent"] == 5
+    assert list(TaskActivityEvent.objects.all()) == [fresh]
+    activity_deletes = [
+        q
+        for q in ctx.captured_queries
+        if q["sql"].lstrip().upper().startswith("DELETE")
+        and "projects_task_activity_event" in q["sql"]
+    ]
+    assert len(activity_deletes) > 1

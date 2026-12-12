@@ -1210,3 +1210,33 @@ def test_board_broadcast_deliberately_swallows_the_soft_time_limit() -> None:
         patch("trueppm_api.apps.sync.broadcast._persist_board_event", return_value=None),
     ):
         broadcast_board_event("p1", "task_updated", {})
+
+
+@pytest.mark.django_db
+def test_task_dates_updated_persists_truncated_signal_but_broadcasts_full_delta(
+    replay_project: Any,
+) -> None:
+    """Replay buffer keeps {truncated, count}; the live frame keeps every row (#4097)."""
+    from trueppm_api.apps.sync.models import BoardEvent
+
+    rows = [{"id": f"t{i}", "early_start": "2026-01-01"} for i in range(3)]
+    layer = _FakeChannelLayer()
+    with patch(_GET_LAYER, return_value=layer):
+        broadcast_board_event(str(replay_project.pk), "task_dates_updated", {"tasks": rows})
+
+    row = BoardEvent.objects.get(project_id=replay_project.pk, event_type="task_dates_updated")
+    assert row.payload == {"truncated": True, "count": 3}
+    _group, message = layer.sent[0]
+    assert message["payload"] == {"tasks": rows}
+
+
+@pytest.mark.django_db
+def test_already_truncated_task_dates_updated_keeps_its_count(replay_project: Any) -> None:
+    from trueppm_api.apps.sync.models import BoardEvent
+
+    with patch(_GET_LAYER, return_value=_FakeChannelLayer()):
+        broadcast_board_event(
+            str(replay_project.pk), "task_dates_updated", {"count": 900, "truncated": True}
+        )
+    row = BoardEvent.objects.get(project_id=replay_project.pk, event_type="task_dates_updated")
+    assert row.payload == {"truncated": True, "count": 900}
