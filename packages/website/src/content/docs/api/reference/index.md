@@ -160,6 +160,10 @@ result set is expected to be small — a task's
 [OpenAPI schema](#interactive-schema) is authoritative per endpoint: check the
 declared `200` response shape rather than assuming an envelope.
 
+:::note[Ships in 0.5]
+The 2,000-row ceiling and its `X-Truncated` / `X-Total-Count` headers ship in 0.5. In 0.4 and earlier these endpoints return every row.
+:::
+
 A bare array is bounded, not unbounded: the few endpoints that return one cut the
 list at 2,000 rows and, when they do, send `X-Truncated: true` and
 `X-Total-Count: <n>` headers while leaving the body a plain array. See the
