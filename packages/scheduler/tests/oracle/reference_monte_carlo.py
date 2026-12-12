@@ -14,6 +14,13 @@ seeded comparison can be exact run for run: the documented per-task stream
 numpy stream, so reproducing it needs numpy. Every draw is a scalar call; nothing
 here is vectorized.
 
+The stream recipe itself (the root drawn with ``integers(0, int64 max)``, the
+16-byte big-endian blake2b digest, ``SeedSequence([root, key])``) is copied from
+``engine/montecarlo/sampling.py`` / ADR-0711, not derived independently, so that
+seeded parity can be exact. A defect in how a task's stream is keyed is therefore
+invisible to this reference; the recipe's correctness rests on the distribution
+oracle (#3546) and the order-independence tests.
+
 Rules modeled
 -------------
 * **Streams (#5020).** The seeded generator ``PCG64(seed)`` gives one root value,

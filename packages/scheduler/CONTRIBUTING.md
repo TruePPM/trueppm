@@ -46,6 +46,10 @@ P50/P80/P95 with the documented rules. Like the CPM oracle it imports nothing fr
 `trueppm_scheduler`, and must stay slow and obvious. Its one shared dependency is
 numpy's `PCG64` and `Generator.beta`, which the documented stream is defined in terms
 of; that is what makes the comparison exact rather than statistical.
+The per-task stream recipe is copied from `sampling.py` (ADR-0711), not derived
+independently, so that seeded parity can be exact. A defect in how a task's stream
+is keyed is therefore invisible to this reference; the recipe's correctness rests
+on the distribution oracle (#3546) and the order-independence tests.
 `tests/test_monte_carlo_reference_oracle.py` compares the two run for run, task for
 task and percentile for percentile on generated networks, with negative controls (a
 finish misread by a working day, a dropped fraction), a 1/sqrt(n) convergence check and
@@ -90,7 +94,7 @@ What is compared:
 | Milestone early date | By working-time position: the shown day folded with `milestone_at_day_end`, never by shown day alone (#4178, #4207) |
 | Milestone `late_start`, `late_finish`, `total_float`, `free_float`, `is_critical` | Exactly on every planning network (#4275). The reference models where a milestone is *shown*: float stops where a slip would move the shown finish or the milestone's shown day and edge, a zero-lag milestone chain shares one reading (the one a slip gives the milestone it pushes to a later midnight, not that milestone's early one, #5229), a milestone floored at the project start reads as a day start there and keeps zero float, and its late start keeps the edge of its early one. On a network with progress inputs too (#5221), where the reference also shows a milestone its recorded `actual_start` holds on that day verbatim (a non-working day included) and lets a slip into a floored milestone's earliest equivalent midnight move its successors (#4883); a completed milestone's late side is its pinned early one (zero float, not critical). Live work with no remaining work (`zero_remaining`, ADR-1474) is compared the same way, as an instant (#5115) |
 | `scheduled_start`, `critical_path`, `driving_edges` | Not compared |
-| Monte Carlo | Not compared. Only the Python engine runs it; the Rust engine is deterministic CPM only |
+| Monte Carlo | Not compared by this oracle. The Rust engine has no Monte Carlo; the Python engine's is checked by the independent Monte Carlo oracle described above (#5267) |
 
 "Compared" is not "agrees on every network": the seeded corpus and the gate
 profile's draws agree. The engine/reference disagreements on milestone late dates
