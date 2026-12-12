@@ -541,7 +541,9 @@ def _resolvers() -> dict[type[models.Model], Resolver]:
         Dependency: lambda i: [i.sync_project_id],
         TaskRelation: lambda i: [i.sync_project_id],
         TaskRecurrenceRule: lambda i: [i.sync_project_id],
-        TimeEntry: lambda i: [i.sync_project_id],
+        # A task-less (non-project) entry has no project and is outside sync scope
+        # (ADR-1495 §4 amendment): resolve no owner, so it draws no ``sync_seq``.
+        TimeEntry: lambda i: [i.sync_project_id] if i.sync_project_id else [],
     }
 
 

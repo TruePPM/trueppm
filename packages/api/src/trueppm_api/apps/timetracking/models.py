@@ -137,6 +137,21 @@ class TimeEntry(SyncProjectMixin, VersionedModel):
         null=True,
         blank=True,
     )
+    # Overrides the mixin's NOT NULL column: a task-less entry has no owning project,
+    # so ``fill_sync_project`` derives ``None`` for it. That keeps it out of every
+    # project sync pull (the pull filters ``sync_project``) and out of the sequence
+    # allocator, which draws no ``sync_seq`` for it — non-project time is outside
+    # sync scope (ADR-1495 §4 amendment). Task-bound rows still derive it from the task.
+    # The ignore: narrowing a mixin field to nullable is the point, and mypy types the
+    # override as an incompatible assignment to the base's non-optional ``Project``.
+    sync_project = models.ForeignKey(  # type: ignore[assignment]
+        "projects.Project",
+        on_delete=models.CASCADE,
+        related_name="+",
+        editable=False,
+        null=True,
+        help_text="Owning project, copied from the parent task for sync scoping (#4098).",
+    )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,

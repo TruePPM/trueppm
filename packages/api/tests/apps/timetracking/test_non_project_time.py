@@ -221,7 +221,42 @@ def test_taskless_time_is_outside_project_sync_scope(world: dict[str, Any]) -> N
     assert str(project_entry.pk) in synced  # the delta does carry time entries
     assert eid not in synced
     # No owning project, so the sequence allocator draws nothing for it.
-    assert not TimeEntry.objects.get(pk=eid).sync_seq
+    taskless = TimeEntry.objects.get(pk=eid)
+    assert taskless.sync_project_id is None
+    assert not taskless.sync_seq
+    project_entry.refresh_from_db()
+    assert project_entry.sync_project_id == world["project"].pk
+    assert project_entry.sync_seq
+
+
+def test_sync_project_is_null_for_taskless_rows_on_save_and_bulk_create(
+    world: dict[str, Any],
+) -> None:
+    """``SyncProjectMixin`` derives ``None`` with no task, and the project with one."""
+    project_before = Project.objects.get(pk=world["project"].pk).last_sync_version
+    saved = TimeEntry.objects.create(
+        user=world["owner"], task=None, category=TimeEntryCategory.PTO, minutes=60
+    )
+    bulk_taskless, bulk_task = TimeEntry.objects.bulk_create(
+        [
+            TimeEntry(user=world["owner"], task=None, category="training", minutes=30),
+            TimeEntry(user=world["owner"], task_id=world["task"].pk, minutes=45),
+        ]
+    )
+    assert saved.sync_project_id is None and not saved.sync_seq
+    assert bulk_taskless.sync_project_id is None
+    assert bulk_task.sync_project_id == world["project"].pk
+    rows = {r.pk: r for r in TimeEntry.objects.filter(pk__in=[saved.pk, bulk_taskless.pk])}
+    assert all(r.sync_project_id is None for r in rows.values())
+    # The task-less save drew nothing from the project's sequence.
+    assert Project.objects.get(pk=world["project"].pk).last_sync_version == project_before
+
+
+def test_sync_project_follows_task_on_save(world: dict[str, Any]) -> None:
+    """A task-bound row derives its project on save, unchanged by the null tolerance."""
+    entry = TimeEntry.objects.create(user=world["owner"], task=world["task"], minutes=60)
+    assert entry.sync_project_id == world["project"].pk
+    assert entry.sync_seq
 
 
 def test_manager_sees_taskless_entry_without_its_note(world: dict[str, Any]) -> None:

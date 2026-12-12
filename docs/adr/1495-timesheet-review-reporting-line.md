@@ -137,12 +137,15 @@ it, so the constraint validates against every existing row with no repair).
   entry the reviewer's note is returned blank (as on a restricted row), even when the entry
   carries a task and the manager is a member of that project. Only a `task`-category entry
   shows its note, and only under the project-membership rule. PTO notes carry health
-  information ("dentist", "chemo") that approving hours does not need.
+  information ("dentist", "chemo") that approving hours does not need. The project and
+  program export bundles apply the same rule: a task-bound `pto`, `admin` or `training`
+  entry ships in `time_entries.json` with a blank `note` (its hours and category kept).
 - **Out of every project rollup:** cost, utilization rate scope, EVM, project export bundle,
   task activity and the seed tooling all join through `task__project`, so a task-less row is
   invisible to them by construction. It is also **out of the per-project sync scope**: the
-  sequence allocator resolves no owning project and draws no `sync_seq`, and the project
-  delta filters on `task__project`. Offline capture of non-project time needs a user-scoped
+  row's `sync_project` (#4098) is null, so the sequence allocator resolves no owning project
+  and draws no `sync_seq`, and the project delta, which filters on `sync_project`, never
+  returns it. Offline capture of non-project time needs a user-scoped
   sync collection and is not part of this change.
 
 ### 5. Visibility, notifications, signals, agents
