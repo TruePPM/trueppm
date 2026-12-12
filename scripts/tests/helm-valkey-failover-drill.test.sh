@@ -109,7 +109,7 @@ case "$out" in
   *"celery-timing origin=kill"*) r=0 ;; *) r=1 ;;
 esac
 check "timings are relative to the kill" 0 "$r"
-printf '%s\n' "$out" | grep -Eq '^celery-timing attempt=1 send_task=\+[0-9.]+s\.\.\+[0-9.]+s\([0-9.]+s\) res\.get=\+[0-9.]+s\.\.\+[0-9.]+s\([0-9.]+s\) outcome=ok$'
+grep -Eq '^celery-timing attempt=1 send_task=\+[0-9.]+s\.\.\+[0-9.]+s\([0-9.]+s\) res\.get=\+[0-9.]+s\.\.\+[0-9.]+s\([0-9.]+s\) outcome=ok$' <<<"$out"
 check "attempt timing names send_task and res.get separately" 0 $?
 rm -rf "$stub"
 
