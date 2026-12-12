@@ -179,6 +179,26 @@ class CsvImportError(Exception):
     """The upload is structurally unusable and no rows can be produced."""
 
 
+class CsvRowLimitError(CsvImportError):
+    """The file has more data rows than the import accepts (#2486).
+
+    Rejected whole, never truncated: a truncated import returns a success that
+    looks exactly like the whole file arrived (interchange spec §5.7, §6.5), and a
+    scripted caller has nothing but a prose warning to tell the two apart. The
+    counts are carried so a view can put them in a structured body.
+    """
+
+    code = "row_limit_exceeded"
+
+    def __init__(self, row_count: int, max_rows: int) -> None:
+        self.row_count = row_count
+        self.max_rows = max_rows
+        super().__init__(
+            f"This file has {row_count:,} data rows; the import limit is {max_rows:,}. "
+            "Nothing was imported. Split the file and import each part."
+        )
+
+
 #: Severity is **declared per diagnostic code, not decided by control flow.**
 #:
 #: The distinction that matters to an operator is exactly one thing: *did the row
@@ -415,8 +435,6 @@ class ParseResult:
     warnings: list[str] = field(default_factory=list)
     #: Data rows read (after skipping blank and ``#``-comment rows).
     total_rows: int = 0
-    #: Data rows dropped because ``max_rows`` was reached.
-    truncated_rows: int = 0
     #: How the date order was settled, and the evidence for it (#2926).
     date_order: DateConvention = field(default_factory=DateConvention)
     #: Per-row date rendering for the wizard's preview table (#2926): the raw
@@ -863,6 +881,47 @@ def _clamp_outline_level(
 # --- Main entry point ----------------------------------------------------
 
 
+def _read_rows(
+    content: bytes, filename: str, max_uncompressed_bytes: int
+) -> tuple[list[list[Any]], list[str]]:
+    """Read the file's rows, header included, minus blank and ``#``-comment rows."""
+    ext = _extension(filename)
+    if ext in _XLSX_EXTENSIONS:
+        raw_rows, warnings = _read_xlsx_rows(content, max_uncompressed_bytes)
+    elif ext in _CSV_EXTENSIONS:
+        raw_rows, warnings = _read_csv_rows(content)
+    else:
+        raise CsvImportError(f"Unsupported file type: .{ext}. Upload a .csv or .xlsx file.")
+
+    rows = [r for r in raw_rows if not _is_skippable(r)]
+    if not rows:
+        raise CsvImportError("The file has no readable rows.")
+    return rows, warnings
+
+
+def check_row_limit(
+    content: bytes,
+    filename: str,
+    *,
+    max_rows: int,
+    max_uncompressed_bytes: int = 100 * 1024 * 1024,
+) -> None:
+    """Raise :class:`CsvRowLimitError` when the file has more than ``max_rows`` data rows.
+
+    The asynchronous commit endpoint calls this before it queues anything, so an
+    over-limit file gets a 400 instead of a 202 for a job that is bound to fail
+    (#2486). The count is the one :func:`parse_spreadsheet` enforces: data rows
+    after the header, blank and ``#``-comment rows not counted.
+
+    Raises:
+        CsvRowLimitError: The file is over the limit.
+        CsvImportError: The file cannot be read at all.
+    """
+    rows, _warnings = _read_rows(content, filename, max_uncompressed_bytes)
+    if len(rows) - 1 > max_rows:
+        raise CsvRowLimitError(len(rows) - 1, max_rows)
+
+
 def parse_spreadsheet(
     content: bytes,
     filename: str,
@@ -887,8 +946,8 @@ def parse_spreadsheet(
             to the file that produced them.
         column_map: Optional ``{header: field}`` overrides from the wizard's
             mapping step. Wins over auto-detection, field by field.
-        max_rows: Hard cap on data rows; the remainder is reported in
-            ``truncated_rows`` rather than silently dropped.
+        max_rows: Hard cap on data rows. A file over it is rejected whole with
+            :class:`CsvRowLimitError`, never truncated (#2486).
         max_uncompressed_bytes: Zip-bomb ceiling for .xlsx uploads.
         project_name: Fallback name for the ``ProjectData`` header.
         date_order: ``auto``/``mdy``/``dmy``/``iso`` (#2926). ``auto`` keeps the
@@ -903,6 +962,7 @@ def parse_spreadsheet(
             a duration from a start/finish pair. Defaults to Monday to Friday.
 
     Raises:
+        CsvRowLimitError: The file has more than ``max_rows`` data rows.
         CsvImportError: The file is unreadable, empty, has no header row, or has
             no column that can supply ``Task.name``.
     """
@@ -911,17 +971,7 @@ def parse_spreadsheet(
             f"Unknown date order: {date_order}. Use one of {', '.join(DATE_ORDERS)}."
         )
 
-    ext = _extension(filename)
-    if ext in _XLSX_EXTENSIONS:
-        raw_rows, warnings = _read_xlsx_rows(content, max_uncompressed_bytes)
-    elif ext in _CSV_EXTENSIONS:
-        raw_rows, warnings = _read_csv_rows(content)
-    else:
-        raise CsvImportError(f"Unsupported file type: .{ext}. Upload a .csv or .xlsx file.")
-
-    rows = [r for r in raw_rows if not _is_skippable(r)]
-    if not rows:
-        raise CsvImportError("The file has no readable rows.")
+    rows, warnings = _read_rows(content, filename, max_uncompressed_bytes)
 
     headers = [str(cell).strip() for cell in rows[0]]
     if not any(headers):
@@ -938,13 +988,8 @@ def parse_spreadsheet(
     by_field = indexes_by_field(mapping)
     data_rows = rows[1:]
 
-    truncated = 0
     if len(data_rows) > max_rows:
-        truncated = len(data_rows) - max_rows
-        warnings.append(
-            f"Only the first {max_rows:,} rows were imported; {truncated:,} were skipped."
-        )
-        data_rows = data_rows[:max_rows]
+        raise CsvRowLimitError(len(data_rows), max_rows)
 
     result = ParseResult(
         project_data=ProjectData(name=project_name[:255]),
@@ -953,7 +998,6 @@ def parse_spreadsheet(
         row_errors=[],
         warnings=warnings,
         total_rows=len(data_rows),
-        truncated_rows=truncated,
         count_working_days=count_working_days or WorkingDayCounter(),
     )
     result.sample_rows = [

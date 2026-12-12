@@ -530,24 +530,8 @@ describe('CsvImportWizard (#746)', () => {
     });
   });
 
-  describe('truncated rows (#111)', () => {
-    it('states the file total, not just the post-truncation count', async () => {
-      const user = userEvent.setup();
-      const { container } = renderWithProvidersAndRouter(
-        <CsvImportWizard projectId="p1" onClose={vi.fn()} />,
-      );
-      // "5,000" alone would be a lie about a 6,000-row file.
-      await advanceToMapping(user, container, {
-        ...PREVIEW,
-        row_count: 5000,
-        truncated_rows: 1000,
-      });
-      await user.click(screen.getByRole('button', { name: 'Next' }));
-
-      expect(screen.getByText('5,000 of 6,000')).toBeInTheDocument();
-    });
-
-    it('states the plain count when nothing was truncated', async () => {
+  describe('row count (#111)', () => {
+    it('states the plain row count', async () => {
       const user = userEvent.setup();
       const { container } = renderWithProvidersAndRouter(
         <CsvImportWizard projectId="p1" onClose={vi.fn()} />,
@@ -1071,6 +1055,27 @@ describe('CsvImportWizard (#746)', () => {
 
       expect(screen.queryByText(UNDO_NEEDS_ADMIN_NOTE)).not.toBeInTheDocument();
     });
+  });
+
+  it('surfaces the row-limit refusal with the cap and the file row count (#2486)', async () => {
+    const user = userEvent.setup();
+    const detail =
+      'This file has 6,000 data rows; the import limit is 5,000. Nothing was imported. Split the file and import each part.';
+    h.preview.isError = true;
+    h.preview.error = {
+      isAxiosError: true,
+      response: {
+        data: { detail, code: 'row_limit_exceeded', row_count: 6000, max_rows: 5000 },
+      },
+    };
+    const { container } = renderWithProvidersAndRouter(
+      <CsvImportWizard projectId="p1" onClose={vi.fn()} />,
+    );
+    await user.upload(fileInput(container), CSV());
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('6,000 data rows');
+    expect(alert).toHaveTextContent('limit is 5,000');
   });
 
   it('surfaces the server detail when preview fails', async () => {

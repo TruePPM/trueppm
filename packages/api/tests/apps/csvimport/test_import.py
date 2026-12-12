@@ -19,7 +19,7 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
 from trueppm_api.apps.csvimport.parser import WorkingDayCounter, parse_spreadsheet
 from trueppm_api.apps.csvimport.tasks import _parse_spreadsheet_or_mark_dead
-from trueppm_api.apps.csvimport.views import _parse_date_order, _require_project_scheduler
+from trueppm_api.apps.csvimport.views import _parse_date_order, _require_project_import_role
 from trueppm_api.apps.msproject.importer import import_project
 from trueppm_api.apps.projects.models import (
     Calendar,
@@ -649,9 +649,10 @@ class TestCsvImportViewRBAC:
         assert not CsvImportRequest.objects.filter(project=project).exists()
 
     @pytest.mark.parametrize(
-        ("role", "username"), [(Role.VIEWER, "viewer"), (Role.MEMBER, "member")]
+        ("role", "username"),
+        [(Role.VIEWER, "viewer"), (Role.MEMBER, "member"), (Role.SCHEDULER, "sched")],
     )
-    def test_viewer_and_member_cannot_import(
+    def test_viewer_member_and_resource_manager_cannot_import(
         self, project: Project, role: int, username: str
     ) -> None:
         user = self._user(project, role, username)
@@ -665,9 +666,9 @@ class TestCsvImportViewRBAC:
 
     @pytest.mark.parametrize(
         ("role", "username"),
-        [(Role.SCHEDULER, "sched"), (Role.ADMIN, "admin"), (Role.OWNER, "owner")],
+        [(Role.ADMIN, "admin"), (Role.OWNER, "owner")],
     )
-    def test_scheduler_admin_and_owner_can_import(
+    def test_admin_and_owner_can_import(
         self,
         project: Project,
         role: int,
@@ -693,7 +694,7 @@ class TestCsvImportViewRBAC:
         self, project: Project, django_capture_on_commit_callbacks: object
     ) -> None:
         """ADR-0632 decision 6 -- no celery_task_id exists at 202 time."""
-        user = self._user(project, Role.SCHEDULER, "sched2")
+        user = self._user(project, Role.ADMIN, "sched2")
         with (
             patch("trueppm_api.apps.csvimport.services.enqueue_csv_import"),
             django_capture_on_commit_callbacks(execute=True),  # type: ignore[operator]
@@ -711,7 +712,7 @@ class TestCsvImportViewRBAC:
         self, project: Project, django_capture_on_commit_callbacks: object
     ) -> None:
         """A re-dispatch must replay the operator's mapping, not re-detect."""
-        user = self._user(project, Role.SCHEDULER, "sched3")
+        user = self._user(project, Role.ADMIN, "sched3")
         with (
             patch("trueppm_api.apps.csvimport.services.enqueue_csv_import"),
             django_capture_on_commit_callbacks(execute=True),  # type: ignore[operator]
@@ -725,7 +726,7 @@ class TestCsvImportViewRBAC:
         assert req.column_map == {"Task": "name"}
 
     def test_rejects_unsupported_extension(self, project: Project) -> None:
-        user = self._user(project, Role.SCHEDULER, "sched4")
+        user = self._user(project, Role.ADMIN, "sched4")
         r = self._client(user).post(
             f"/api/v1/projects/{project.pk}/import/csv/",
             {"file": SimpleUploadedFile("plan.pdf", b"%PDF-1.4", content_type="application/pdf")},
@@ -735,7 +736,7 @@ class TestCsvImportViewRBAC:
         assert not CsvImportRequest.objects.filter(project=project).exists()
 
     def test_rejects_missing_file_field(self, project: Project) -> None:
-        user = self._user(project, Role.SCHEDULER, "sched5")
+        user = self._user(project, Role.ADMIN, "sched5")
         r = self._client(user).post(
             f"/api/v1/projects/{project.pk}/import/csv/", {}, format="multipart"
         )
@@ -744,7 +745,7 @@ class TestCsvImportViewRBAC:
 
     def test_rejects_upload_over_the_size_cap(self, project: Project, settings: object) -> None:
         settings.CSV_IMPORT_MAX_UPLOAD_MB = 0  # type: ignore[attr-defined]
-        user = self._user(project, Role.SCHEDULER, "sched6")
+        user = self._user(project, Role.ADMIN, "sched6")
         r = self._client(user).post(
             f"/api/v1/projects/{project.pk}/import/csv/",
             {"file": self._upload()},
@@ -756,7 +757,7 @@ class TestCsvImportViewRBAC:
     def test_filename_is_sanitized(
         self, project: Project, django_capture_on_commit_callbacks: object
     ) -> None:
-        user = self._user(project, Role.SCHEDULER, "sched7")
+        user = self._user(project, Role.ADMIN, "sched7")
         with (
             patch("trueppm_api.apps.csvimport.services.enqueue_csv_import"),
             django_capture_on_commit_callbacks(execute=True),  # type: ignore[operator]
@@ -771,10 +772,71 @@ class TestCsvImportViewRBAC:
         assert "<" not in req.filename
 
     def test_in_body_role_check_is_authoritative(self, project: Project) -> None:
-        """Defense in depth behind the DRF permission class."""
-        member = self._user(project, Role.MEMBER, "member2")
-        with pytest.raises(PermissionDenied):
-            _require_project_scheduler(member, str(project.pk))
+        """Defense in depth behind the DRF permission class (Admin+, #2748)."""
+        for role, username in ((Role.MEMBER, "member2"), (Role.SCHEDULER, "sched_body")):
+            user = self._user(project, role, username)
+            with pytest.raises(PermissionDenied):
+                _require_project_import_role(user, str(project.pk))
+        _require_project_import_role(self._user(project, Role.ADMIN, "admin_body"), str(project.pk))
+
+    @pytest.mark.parametrize(
+        ("role", "username", "expected"),
+        [
+            (Role.VIEWER, "pv_viewer", 403),
+            (Role.MEMBER, "pv_member", 403),
+            (Role.SCHEDULER, "pv_sched", 403),
+            (Role.ADMIN, "pv_admin", 200),
+            (Role.OWNER, "pv_owner", 200),
+        ],
+    )
+    def test_preview_has_the_same_admin_floor_as_msproject_and_jira(
+        self, project: Project, role: int, username: str, expected: int
+    ) -> None:
+        """#2748: CSV import into a project is Admin+, like MS Project and Jira (ADR-0773)."""
+        user = self._user(project, role, username)
+        r = self._client(user).post(
+            f"/api/v1/projects/{project.pk}/import/csv/preview/",
+            {"file": self._upload()},
+            format="multipart",
+        )
+        assert r.status_code == expected
+
+    def test_over_the_row_cap_is_rejected_before_anything_is_queued(
+        self, project: Project, settings: object
+    ) -> None:
+        """#2486: one row over the cap is a 400 naming the cap and the count; no request row."""
+        settings.CSV_IMPORT_MAX_ROWS = 3  # type: ignore[attr-defined]
+        body = b"Name\n" + b"".join(f"Task {i}\n".encode() for i in range(4))
+        user = self._user(project, Role.ADMIN, "admin_cap")
+        with patch("trueppm_api.apps.csvimport.services.enqueue_csv_import") as mock_enqueue:
+            r = self._client(user).post(
+                f"/api/v1/projects/{project.pk}/import/csv/",
+                {"file": self._upload(body=body)},
+                format="multipart",
+            )
+        assert r.status_code == 400
+        assert r.data["code"] == "row_limit_exceeded"
+        assert (r.data["row_count"], r.data["max_rows"]) == (4, 3)
+        assert "3" in r.data["detail"] and "4" in r.data["detail"]
+        assert not CsvImportRequest.objects.filter(project=project).exists()
+        mock_enqueue.assert_not_called()
+
+    def test_exactly_at_the_row_cap_is_queued(
+        self, project: Project, settings: object, django_capture_on_commit_callbacks: object
+    ) -> None:
+        settings.CSV_IMPORT_MAX_ROWS = 3  # type: ignore[attr-defined]
+        body = b"Name\n" + b"".join(f"Task {i}\n".encode() for i in range(3))
+        user = self._user(project, Role.ADMIN, "admin_at_cap")
+        with (
+            patch("trueppm_api.apps.csvimport.services.enqueue_csv_import"),
+            django_capture_on_commit_callbacks(execute=True),  # type: ignore[operator]
+        ):
+            r = self._client(user).post(
+                f"/api/v1/projects/{project.pk}/import/csv/",
+                {"file": self._upload(body=body)},
+                format="multipart",
+            )
+        assert r.status_code == 202
 
 
 @pytest.mark.django_db
@@ -787,7 +849,7 @@ class TestPreviewEndpoint:
         return c
 
     def test_preview_returns_mapping_and_persists_nothing(self, project: Project) -> None:
-        client = self._client(project, Role.SCHEDULER, "p1")
+        client = self._client(project, Role.ADMIN, "p1")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {"file": SimpleUploadedFile("plan.csv", REFERENCE_CSV, content_type="text/csv")},
@@ -806,7 +868,7 @@ class TestPreviewEndpoint:
         import csv
 
         oversized = b"Name,Notes\nTask," + b"x" * (csv.field_size_limit() + 1) + b"\n"
-        client = self._client(project, Role.SCHEDULER, "p_big")
+        client = self._client(project, Role.ADMIN, "p_big")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {"file": SimpleUploadedFile("big.csv", oversized, content_type="text/csv")},
@@ -817,7 +879,7 @@ class TestPreviewEndpoint:
 
     def test_preview_returns_at_most_ten_sample_rows(self, project: Project) -> None:
         body = b"Name,Duration\n" + b"".join(f"Task {i},1\n".encode() for i in range(40))
-        client = self._client(project, Role.SCHEDULER, "p2")
+        client = self._client(project, Role.ADMIN, "p2")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {"file": SimpleUploadedFile("plan.csv", body, content_type="text/csv")},
@@ -827,7 +889,7 @@ class TestPreviewEndpoint:
         assert r.data["row_count"] == 40
 
     def test_preview_offers_the_field_catalog_for_the_dropdown(self, project: Project) -> None:
-        client = self._client(project, Role.SCHEDULER, "p3")
+        client = self._client(project, Role.ADMIN, "p3")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {"file": SimpleUploadedFile("plan.csv", REFERENCE_CSV, content_type="text/csv")},
@@ -837,7 +899,7 @@ class TestPreviewEndpoint:
         assert {"name", "duration", "planned_start", "predecessors"} <= fields
 
     def test_preview_honors_a_column_override(self, project: Project) -> None:
-        client = self._client(project, Role.SCHEDULER, "p4")
+        client = self._client(project, Role.ADMIN, "p4")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {
@@ -852,7 +914,7 @@ class TestPreviewEndpoint:
         assert r.data["columns"][0]["field"] == "name"
 
     def test_preview_reports_an_unusable_file_as_400(self, project: Project) -> None:
-        client = self._client(project, Role.SCHEDULER, "p5")
+        client = self._client(project, Role.ADMIN, "p5")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {"file": SimpleUploadedFile("plan.csv", b"Widget,Cost\nBolt,1\n")},
@@ -865,7 +927,7 @@ class TestPreviewEndpoint:
         """The operator's decision is "how much plan, how much to fix" (#2732)."""
         from .fixtures import MESSY_CSV
 
-        client = self._client(project, Role.SCHEDULER, "p7")
+        client = self._client(project, Role.ADMIN, "p7")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {"file": SimpleUploadedFile("messy.csv", MESSY_CSV, content_type="text/csv")},
@@ -899,7 +961,7 @@ class TestPreviewEndpoint:
         identically at any threshold.
         """
         settings.SCHEDULE_TASK_CEILING = 5  # type: ignore[attr-defined]
-        client = self._client(project, Role.SCHEDULER, "p8")
+        client = self._client(project, Role.ADMIN, "p8")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {"file": SimpleUploadedFile("plan.csv", REFERENCE_CSV, content_type="text/csv")},
@@ -916,7 +978,7 @@ class TestPreviewEndpoint:
         self, project: Project, settings: object
     ) -> None:
         settings.SCHEDULE_TASK_CEILING = 1_000  # type: ignore[attr-defined]
-        client = self._client(project, Role.SCHEDULER, "p9")
+        client = self._client(project, Role.ADMIN, "p9")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {"file": SimpleUploadedFile("plan.csv", REFERENCE_CSV, content_type="text/csv")},
@@ -935,7 +997,7 @@ class TestPreviewEndpoint:
         settings.SCHEDULE_TASK_CEILING = 5  # type: ignore[attr-defined]
         for i in range(5):
             Task.objects.create(project=project, name=f"Existing {i}", duration=1)
-        client = self._client(project, Role.SCHEDULER, "p10")
+        client = self._client(project, Role.ADMIN, "p10")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
             {
@@ -1113,7 +1175,7 @@ class TestDateOrderEndpoint:
 
     def _client(self, project: Project, username: str) -> APIClient:
         user = get_user_model().objects.create_user(username=username, password="pw")
-        ProjectMembership.objects.create(project=project, user=user, role=Role.SCHEDULER)
+        ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
         c = APIClient()
         c.force_authenticate(user=user)
         return c

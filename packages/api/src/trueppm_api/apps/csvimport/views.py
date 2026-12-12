@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.permissions import (
+    IsProjectAdmin,
     IsProjectNotArchived,
     IsProjectScheduler,
     can_user_undo_batch_operation,
@@ -33,7 +34,9 @@ from trueppm_api.apps.csvimport.parser import (
     REVIEW_BRANCH_NAME,
     SUPPORTED_EXTENSIONS,
     CsvImportError,
+    CsvRowLimitError,
     WorkingDayCounter,
+    check_row_limit,
     parse_spreadsheet,
 )
 from trueppm_api.apps.csvimport.template import CSV_TEMPLATE, TEMPLATE_FILENAME
@@ -57,12 +60,47 @@ def _sanitize_filename(raw: str) -> str:
     return name[:255] or "upload.csv"
 
 
-def _require_project_scheduler(user: object, project_pk: str) -> None:
-    """Authoritative in-body role check (defense-in-depth behind IsProjectScheduler).
+def _require_project_import_role(user: object, project_pk: str) -> None:
+    """Authoritative in-body role check for running an import (behind IsProjectAdmin).
 
-    Import creates tasks, dependencies and resources wholesale, so it sits at the
-    Scheduler line rather than Member: Owner / Admin / Scheduler may import,
-    Member and Viewer may not.
+    Import into an existing project is Admin+ (ADR-0773 §1, "Import into an
+    existing project"), the same floor as MS Project and Jira import: it
+    materializes externally authored structure wholesale, root-level rows (Phases,
+    themselves Admin) included. It used to sit at Scheduler, which let the
+    resource-management band, which may not author a single task over REST or
+    sync (``role_can_author_plan``), create them by the thousand here, while a
+    Member, who may author, could not (#2748).
+    """
+    role = _membership_role_for(user, project_pk)
+    # The same threshold as ``IsProjectAdmin``, so an ADR-0072 custom role in the
+    # project-lead band inherits it.
+    if role is None or role < Role.ADMIN:
+        # "Project Manager" is the label for ``Role.ADMIN`` (#3503).
+        raise PermissionDenied(
+            "You need at least the Project Manager role to import a spreadsheet."
+        )
+
+
+def _membership_role_for(user: object, project_pk: str) -> int | None:
+    return (
+        ProjectMembership.objects.filter(
+            project_id=project_pk,
+            project__is_deleted=False,
+            user=user,  # type: ignore[misc]
+            is_deleted=False,
+        )
+        .values_list("role", flat=True)
+        .first()
+    )
+
+
+def _require_project_scheduler(user: object, project_pk: str) -> None:
+    """In-body role check for reading an import's status (behind IsProjectScheduler).
+
+    Reading the outcome of an import stays at the Resource Manager line, lower
+    than running one (Admin+, :func:`_require_project_import_role`): it writes
+    nothing, and an import a Resource Manager ran before #2748 raised that floor
+    stays readable to them.
     """
     role = (
         ProjectMembership.objects.filter(
@@ -113,6 +151,23 @@ def _require_project_admin(user: object, project_pk: str) -> None:
     )
     if not role_can_undo_batch_operation(role):
         raise PermissionDenied("You need at least Project Manager role to undo an import.")
+
+
+def _row_limit_response(exc: CsvRowLimitError) -> Response:
+    """The 400 for a file over the row cap, with the counts as fields (#2486).
+
+    Structured rather than prose alone, so a scripted caller can tell the cap from
+    any other unusable file without matching the message.
+    """
+    return Response(
+        {
+            "detail": str(exc),
+            "code": exc.code,
+            "row_count": exc.row_count,
+            "max_rows": exc.max_rows,
+        },
+        status=status.HTTP_400_BAD_REQUEST,
+    )
 
 
 def _read_validated_upload(request: Request) -> tuple[str, bytes] | Response:
@@ -391,7 +446,9 @@ class CsvImportPreviewResponseSerializer(serializers.Serializer[Any]):
         help_text="First 10 parsed rows, raw cell text.",
     )
     row_count = serializers.IntegerField()
-    truncated_rows = serializers.IntegerField()
+    truncated_rows = serializers.IntegerField(
+        help_text="Always 0: a file over the row cap is rejected with a 400, never truncated."
+    )
     task_count = serializers.IntegerField(
         help_text="The plan-task count, excluding the Import review branch."
     )
@@ -455,7 +512,7 @@ class CsvImportPreviewView(IdempotencyMixin, APIView):
     # Gated identically to the commit path: preview parses attacker-supplied
     # files, so it is not a lighter-privilege surface just because it does not
     # persist.
-    permission_classes = [IsAuthenticated, IsProjectScheduler, IsProjectNotArchived]
+    permission_classes = [IsAuthenticated, IsProjectAdmin, IsProjectNotArchived]
     parser_classes = [MultiPartParser]
 
     @extend_schema(
@@ -481,15 +538,19 @@ class CsvImportPreviewView(IdempotencyMixin, APIView):
                 ),
             ),
             400: OpenApiResponse(
-                description="Missing, oversized, or unreadable upload, or an unknown `date_order`."
+                description=(
+                    "Missing, oversized, or unreadable upload, or an unknown `date_order`. "
+                    "A file over the row cap is rejected whole, never truncated: the body "
+                    "carries `code: row_limit_exceeded`, `row_count` and `max_rows`."
+                )
             ),
             403: OpenApiResponse(
-                description="Caller lacks the Resource Manager role on the project."
+                description="Caller lacks the Project Manager role on the project."
             ),
         },
     )
     def post(self, request: Request, project_pk: str) -> Response:
-        _require_project_scheduler(request.user, project_pk)
+        _require_project_import_role(request.user, project_pk)
 
         date_order = _parse_date_order(request)
 
@@ -510,6 +571,8 @@ class CsvImportPreviewView(IdempotencyMixin, APIView):
                 max_uncompressed_bytes=settings.CSV_IMPORT_MAX_UNCOMPRESSED_MB * 1024 * 1024,
                 count_working_days=WorkingDayCounter(Project.objects.filter(pk=project_pk).first()),
             )
+        except CsvRowLimitError as exc:
+            return _row_limit_response(exc)
         except CsvImportError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -539,7 +602,9 @@ class CsvImportPreviewView(IdempotencyMixin, APIView):
                 ],
                 "sample_rows": parsed.sample_rows,
                 "row_count": parsed.total_rows,
-                "truncated_rows": parsed.truncated_rows,
+                # Always 0 since #2486: a file over the row cap is a 400, never a
+                # truncated preview. Kept so the response shape does not change.
+                "truncated_rows": 0,
                 # The plan, not the plan plus its Import review branch (#2732):
                 # this number answers "how much of my file arrives as schedule",
                 # and the parked rows are counted on their own line below.
@@ -593,7 +658,7 @@ class CsvImportPreviewView(IdempotencyMixin, APIView):
 class CsvImportView(IdempotencyMixin, APIView):
     """Upload and import a CSV/Excel spreadsheet into an existing project.
 
-    Requires the Resource Manager role. The import runs asynchronously through the
+    Requires the Project Manager role (ADR-0773). The import runs asynchronously through the
     transactional outbox; the 202 response carries ``import_request_id`` — not a
     Celery task id, which does not exist until the on_commit dispatch fires
     (ADR-0632 decision 6).
@@ -601,7 +666,7 @@ class CsvImportView(IdempotencyMixin, APIView):
 
     # Multipart upload, deduped at the table level via CsvImportRequest.
     idempotency_exempt = True
-    permission_classes = [IsAuthenticated, IsProjectScheduler, IsProjectNotArchived]
+    permission_classes = [IsAuthenticated, IsProjectAdmin, IsProjectNotArchived]
     parser_classes = [MultiPartParser]
 
     @extend_schema(
@@ -625,17 +690,19 @@ class CsvImportView(IdempotencyMixin, APIView):
             400: OpenApiResponse(
                 description=(
                     "Missing or invalid upload (wrong type/too large), or an unknown "
-                    "`date_order`. The order is persisted on the import request so a "
+                    "`date_order`. A file over the row cap is rejected whole before "
+                    "anything is queued: the body carries `code: row_limit_exceeded`, "
+                    "`row_count` and `max_rows`. The order is persisted on the import request so a "
                     "drain re-dispatch replays the convention the operator confirmed."
                 )
             ),
             403: OpenApiResponse(
-                description="Caller lacks the Resource Manager role on the project."
+                description="Caller lacks the Project Manager role on the project."
             ),
         },
     )
     def post(self, request: Request, project_pk: str) -> Response:
-        _require_project_scheduler(request.user, project_pk)
+        _require_project_import_role(request.user, project_pk)
         date_order = _parse_date_order(request)
         # True when the operator explicitly accepted a convention rather than
         # letting auto decide. Kept for support archaeology only — nothing
@@ -650,6 +717,23 @@ class CsvImportView(IdempotencyMixin, APIView):
         if isinstance(validated, Response):
             return validated
         filename, content = validated
+
+        # #2486: refuse an over-limit file here, with a 400 naming the cap and the
+        # count, rather than queue a job the worker would reject anyway. Any other
+        # unreadable file still queues and fails in the worker, as before; the
+        # worker's own parse enforces the same cap for a request replayed by the
+        # drain.
+        try:
+            check_row_limit(
+                content,
+                filename,
+                max_rows=settings.CSV_IMPORT_MAX_ROWS,
+                max_uncompressed_bytes=settings.CSV_IMPORT_MAX_UNCOMPRESSED_MB * 1024 * 1024,
+            )
+        except CsvRowLimitError as exc:
+            return _row_limit_response(exc)
+        except CsvImportError:
+            pass
 
         from trueppm_api.apps.csvimport.models import CsvImportRequest
         from trueppm_api.apps.csvimport.services import enqueue_csv_import
@@ -735,9 +819,10 @@ class CsvImportStatusView(APIView):
                 # client. `date_order_confirmed` had no reader at all until this.
                 "date_order": req.date_order,
                 "date_order_confirmed": req.date_order_confirmed,
-                # #3353: committing an import is `IsProjectScheduler` (200) and
-                # `CsvImportUndoView` is Admin+ (300), so a Scheduler runs an import
-                # and is refused the Undo the wizard used to offer regardless. The
+                # #3353: the status read is `IsProjectScheduler` (200) and
+                # `CsvImportUndoView` is Admin+ (300), so a Scheduler reading an
+                # import (one run before #2748 raised the commit to Admin+) is
+                # refused the Undo the wizard used to offer regardless. The
                 # status payload is where the wizard learns which of the two floors
                 # the caller cleared — a 202 on the commit says nothing about the
                 # undo's gate (web rule 373(a)).

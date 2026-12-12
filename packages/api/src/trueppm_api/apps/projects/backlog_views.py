@@ -26,7 +26,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
-from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import (
     IsProgramEditor,
     IsProgramMember,
@@ -35,6 +34,7 @@ from trueppm_api.apps.access.permissions import (
     McpScope,
     _membership_role,
     assert_project_not_archived,
+    role_can_author_plan,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects import amend
@@ -252,11 +252,13 @@ class BacklogItemViewSet(
             )
 
         # Project-level write gate: program-write alone is not enough to drop a
-        # Task into a project — the caller must also be Team Member+ on it.
-        role = _membership_role(request, project.pk)
-        if role is None or role < Role.MEMBER:
+        # Task into a project — the caller must be able to author the target's
+        # plan. A pull creates a Task, so it takes the plan-authoring rule REST and
+        # sync creates apply (ADR-0773 §2): Member+ minus the resource-management
+        # band. A bare ``role < MEMBER`` let that band create tasks here (#2748).
+        if not role_can_author_plan(_membership_role(request, project.pk)):
             return Response(
-                {"detail": "You need at least Team Member role on the target project."},
+                {"detail": "You need a role that can author the target project's plan."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         # Archived target projects take no writes, and a pull creates a Task (#3354).

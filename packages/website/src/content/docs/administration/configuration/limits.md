@@ -353,8 +353,9 @@ until it is processed.
 
 The **row cap is a separate limit for a reason**: a 10 MB CSV can encode well
 over a million short rows, and the parser builds one task object per row before
-anything is written. Rows past the cap are **reported back to the operator as
-skipped** rather than silently dropped, so an import is never quietly partial.
+anything is written. From 0.5 a file over the cap is **rejected whole** with a `400`
+naming the cap and the file's row count, and nothing is imported, so an import is
+never quietly partial (on 0.4 the rows past the cap were skipped and reported).
 
 ```bash
 # Allow larger sheets. Keep the upload cap under the 110 MB upload tier,
@@ -364,7 +365,7 @@ TRUEPPM_CSV_IMPORT_MAX_ROWS=20000
 ```
 
 **`TRUEPPM_SCHEDULE_TASK_CEILING` (default `1000`) is not a fourth bound here** — the three
-limits above reject or truncate; this one never does. It is the Schedule's own
+limits above reject; this one never does. It is the Schedule's own
 [tested-comfortable task count](/administration/sizing/#tested-envelope), and the import
 preview compares your existing task count plus this file's tasks against it purely to
 warn, not to gate the commit. Raising `TRUEPPM_CSV_IMPORT_MAX_ROWS` does not raise this — they
