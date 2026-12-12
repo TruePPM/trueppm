@@ -56,7 +56,7 @@ Every feature is a REST or WebSocket endpoint before it is a UI element. Web and
 The **authoritative** value of any persisted fact — including every scheduled date, float, and Monte Carlo forecast — is always computed server-side and reached over the API. Three narrow compute paths deliberately run *outside* the API, each bounded by one invariant: **the server always has the last word.**
 
 1. **The interactive schedule preview.** Dragging a Gantt bar (or rescheduling with the keyboard) recomputes the affected downstream dates in the browser with no API round-trip, because a request per pointer-move could never stay interactive. That preview is a best-effort, lower-fidelity estimate — it is never persisted, and the authoritative server CPM reconciles the real dates on commit.
-2. **On-device / offline recompute.** When there is no network, the API cannot be first, so the client will recompute locally. This is what the Rust/WASM CPM engine is *for*: it is held in conformance with the Python engine in CI the crate is not wired into any client, and an offline result is advisory, not a match for what the server would compute (the conformance suite cannot see summary-task rollups). The crate is planned for removal after the 0.5 tag (ADR-1573); a client with no network will then show the same advisory TypeScript preview as above, and the server still reconciles on reconnect.
+2. **On-device / offline recompute.** When there is no network, the API cannot be first, so the client will recompute locally. The Rust/WASM CPM engine was intended for this, but it is not wired into any client: it is still held in conformance with the Python engine in CI, and an offline result is advisory, not a match for what the server would compute (the conformance suite cannot see summary-task rollups). The crate is planned for removal after the 0.5 tag (ADR-1573); a client with no network will then show the same advisory TypeScript preview as above, and the server still reconciles on reconnect.
 3. **The engine as a library.** `trueppm-scheduler` and its Rust sibling are usable with no API at all (see [Scheduling as a separate package](#scheduling-as-a-separate-package)).
 
 The rule of thumb: if a value is authoritative — if a persisted fact depends on it — it lives server-side behind the API. If it is a discardable preview or an offline stand-in the server will reconcile, it may run at the edge. See [ADR-0599](/architecture/decisions/) for the full boundary.
@@ -122,7 +122,7 @@ The API exposes a WatermelonDB-compatible sync endpoint (`GET /api/v1/projects/{
 
 The CPM and Monte Carlo engine lives in `packages/scheduler` (`trueppm-scheduler` on PyPI), completely independent of Django. This means:
 
-- The engine can be used without the API (embedded in other tools and scripts); a Rust sibling (`packages/wasm-scheduler`) compiles to WASM and is held in conformance with it in CI, for future on-device scheduling (#1777)
+- The engine can be used without the API (embedded in other tools and scripts); a Rust sibling (`packages/wasm-scheduler`) compiles to WASM and is held in conformance with it in CI, until it is removed (planned after the 0.5 tag, ADR-1573)
 - The engine has its own test suite and release cycle
 - Algorithmic correctness can be validated without a running database
 
@@ -165,7 +165,6 @@ flowchart TB
     mcp -->|"REST, read-only"| api
     api -->|"pip, >=0.4,<0.5"| sched
     wasm -.-|"CI conformance"| sched
-    web -.->|"planned, not wired (#1777)"| wasm
     api ~~~ wasm
 
     classDef client fill:#ffffff,stroke:#8a8378,stroke-width:1.5px,color:#141413
@@ -174,7 +173,7 @@ flowchart TB
     classDef scaffold fill:#ffffff,stroke:#8a8378,stroke-width:1.5px,stroke-dasharray:5 4,color:#141413
 ```
 
-Solid arrows are dependencies that exist today (the arrow points at what is depended on); dashed lines are a scaffold, a CI-only check, or planned work, and `packages/wasm-scheduler` is not yet used by any client.
+Solid arrows are dependencies that exist today (the arrow points at what is depended on); dashed lines are a scaffold or a CI-only check, and `packages/wasm-scheduler` is not used by any client.
 
 ### packages/scheduler
 
@@ -182,7 +181,7 @@ Pure-Python. Dependencies: `networkx` (graph), `numpy` (Monte Carlo); the `netwo
 
 ### packages/wasm-scheduler
 
-The CPM engine's Rust sibling: a `petgraph`-based implementation compiled to WebAssembly with `wasm-pack` (crate `trueppm-wasm-scheduler`). It exists for future on-device / offline scheduling (#1777) — a browser or mobile client with no network still needs to recompute dates locally. CI holds it in behavioral conformance with `packages/scheduler` (`scheduler:snapshot-regression`), and gates it with `wasm:lint` (clippy `-D warnings`), `wasm:test`, and `wasm:license-check` (`deny.toml`). It is not wired into the web or mobile client and is **frozen**: no new feature work lands in it until the decision on its fate (#4743), due no later than 0.6 planning. Its output is advisory and never produces a refusal; it cannot see summary-task structure (see ADR-0599). See [API-first](#api-first) for why an unwired offline engine doesn't compromise the "server always has the last word" invariant.
+The CPM engine's Rust sibling: a `petgraph`-based implementation compiled to WebAssembly with `wasm-pack` (crate `trueppm-wasm-scheduler`). It was intended for on-device / offline scheduling, but no client calls it. CI holds it in behavioral conformance with `packages/scheduler` (`scheduler:snapshot-regression`), and gates it with `wasm:lint` (clippy `-D warnings`), `wasm:test`, and `wasm:license-check` (`deny.toml`). It is not wired into the web or mobile client and is **frozen**: no new feature work lands in it. It is planned for removal after the 0.5 tag (ADR-1573), together with its CI jobs and the conformance suite. Its output is advisory and never produces a refusal; it cannot see summary-task structure (see ADR-0599). See [API-first](#api-first) for why having no offline engine in the client doesn't compromise the "server always has the last word" invariant.
 
 ### packages/mobile
 
