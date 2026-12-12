@@ -16,23 +16,31 @@ row.
 from __future__ import annotations
 
 import secrets
+import threading
+import time
 import uuid
+from collections.abc import Callable
 from datetime import date
 from typing import Any
 from unittest import mock
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection, transaction
 from django.urls import get_resolver
-from rest_framework.test import APIClient
+from rest_framework.request import Request
+from rest_framework.test import APIClient, APIRequestFactory
+from rest_framework_simplejwt.tokens import AccessToken
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.agents import control
 from trueppm_api.apps.agents.models import (
     AgentAction,
     AgentActionChainHead,
     AgentActionVerdict,
+    AgentActorKind,
 )
-from trueppm_api.apps.agents.services import verify_chain
+from trueppm_api.apps.agents.services import record_agent_action, verify_chain
 from trueppm_api.apps.agents.write_audit import (
     MAX_SUMMARY_IDS,
     _affected_ids,
@@ -41,7 +49,14 @@ from trueppm_api.apps.agents.write_audit import (
     needs_token_write_row,
 )
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
-from trueppm_api.apps.projects.models import SCOPE_API_FULL, ApiToken, Calendar, Project, Task
+from trueppm_api.apps.projects.models import (
+    SCOPE_API_FULL,
+    SCOPE_MCP_READ,
+    ApiToken,
+    Calendar,
+    Project,
+    Task,
+)
 
 User = get_user_model()
 
@@ -57,7 +72,7 @@ def _seed() -> tuple[Any, Project]:
     return owner, project
 
 
-def _mint(owner: Any) -> tuple[ApiToken, str]:
+def _mint(owner: Any, scopes: list[str] | None = None) -> tuple[ApiToken, str]:
     raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
     token = ApiToken.objects.create(
         owner=owner,
@@ -65,7 +80,7 @@ def _mint(owner: Any) -> tuple[ApiToken, str]:
         token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
         token_hash=sha256_hex(raw),
         created_by=owner,
-        scopes=[SCOPE_API_FULL],
+        scopes=scopes or [SCOPE_API_FULL],
     )
     return token, raw
 
@@ -133,15 +148,38 @@ def test_token_bulk_write_records_one_agent_action() -> None:
 
 @pytest.mark.django_db
 def test_session_write_records_no_agent_action() -> None:
-    """A person's UI write stays out of the agent chain."""
+    """A person's JWT write stays out of the agent chain.
+
+    Through the real authenticator, not ``force_authenticate``: forcing leaves
+    ``request.auth`` ``None``, which would pass with the choke point disabled. A real
+    JWT resolves ``request.auth`` to an ``AccessToken``, so the ``ApiToken`` check is
+    what keeps the row out.
+    """
 
     owner, project = _seed()
     client = APIClient()
-    client.force_authenticate(owner)
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {AccessToken.for_user(owner)}")
 
     response = client.post(_bulk(project), _bulk_body(2), format="json")
 
     assert response.status_code in (200, 207), response.content
+    assert Task.objects.filter(project=project).count() == 2
+    assert not AgentAction.objects.exists()
+
+
+@pytest.mark.django_db
+def test_forged_token_write_is_refused_and_records_nothing() -> None:
+    """A ``Bearer tppm_`` header opens the outer transaction, but a credential that
+    does not authenticate writes no row and changes nothing."""
+
+    _, project = _seed()
+
+    response = _token_client(f"{TOKEN_PREFIX}garbage").post(
+        _bulk(project), _bulk_body(1), format="json"
+    )
+
+    assert response.status_code == 401
+    assert not Task.objects.filter(project=project).exists()
     assert not AgentAction.objects.exists()
 
 
@@ -231,7 +269,12 @@ def test_chain_verifies_over_write_rows() -> None:
 
 @pytest.mark.django_db
 def test_marked_request_is_not_recorded_twice() -> None:
-    """A producer that already appended inline (the MCP mixin) suppresses the choke point."""
+    """A producer that already appended inline (the MCP mixin) suppresses the choke point.
+
+    The unit half. The end-to-end half is in ``tests/apps/projects/test_task_placement.py``:
+    a token placement (an inline audit on a 207 write) records exactly one row, and two
+    when the marker is disabled.
+    """
 
     owner, _ = _seed()
     token, _ = _mint(owner)
@@ -316,3 +359,172 @@ def test_rolled_back_token_write_leaves_neither_write_nor_row() -> None:
     task.refresh_from_db()
     assert task.name == "Before"
     assert not AgentAction.objects.exists()
+
+
+# ---------------------------------------------------------------------------
+# Lock order: referenced rows before the chain head
+# ---------------------------------------------------------------------------
+#
+# A token write holds the chain head from its append until COMMIT, and the row's
+# deferred foreign keys take FOR KEY SHARE on the referenced project/token/user only at
+# that COMMIT. A second transaction that locks the same row FOR UPDATE and then appends
+# would wait on the chain head while the first waits on the row: a deadlock, unless the
+# appender takes the key-share locks before the chain head (``_lock_referenced_rows``).
+# Each test forces that interleaving with two real connections.
+
+
+def _race(
+    first_appender: Callable[[], None], row_locker: Callable[[threading.Event], None]
+) -> dict[str, str]:
+    """Run the two sides of the race and return any error each raised.
+
+    ``first_appender`` appends (holding the chain head), then waits up to 1.5 s for
+    ``row_locker`` to lock its row before committing. ``row_locker`` starts once the
+    append has happened, locks the row ``FOR UPDATE``, sets the event, then appends.
+    With the fix the locker blocks on the row before it can set the event, the wait
+    times out, the appender commits and the locker proceeds. Without it the two
+    deadlock and PostgreSQL aborts one of them.
+    """
+
+    appended, locked = threading.Event(), threading.Event()
+    errors: dict[str, str] = {}
+
+    def appender() -> None:
+        try:
+            with transaction.atomic():
+                first_appender()
+                appended.set()
+                locked.wait(1.5)
+                time.sleep(0.2)
+        except Exception as exc:
+            errors["appender"] = repr(exc)
+        finally:
+            appended.set()
+            connection.close()
+
+    def locker() -> None:
+        try:
+            appended.wait(10)
+            row_locker(locked)
+        except Exception as exc:
+            errors["locker"] = repr(exc)
+        finally:
+            locked.set()
+            connection.close()
+
+    threads = [threading.Thread(target=appender), threading.Thread(target=locker)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert not any(thread.is_alive() for thread in threads), "race did not finish"
+    return errors
+
+
+def _write_row(token: ApiToken, project_id: Any) -> None:
+    record_agent_action(
+        actor_kind=AgentActorKind.MCP_TOKEN,
+        actor_token=token,
+        principal=token.owner,
+        action="tasks:update",
+        method="PATCH",
+        capability_used=SCOPE_API_FULL,
+        verdict=AgentActionVerdict.ALLOWED,
+        payload_hash="h",
+        project_id=project_id,
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_project_lock_racing_a_token_write_does_not_deadlock() -> None:
+    """A view that locks the project FOR UPDATE, then appends, against a token write on
+    the same project that already holds the chain head."""
+
+    owner, project = _seed()
+    token, _ = _mint(owner)
+
+    def lock_project_then_append(locked: threading.Event) -> None:
+        with transaction.atomic():
+            list(Project.objects.select_for_update().filter(pk=project.pk))
+            locked.set()
+            _write_row(token, project.pk)
+
+    errors = _race(lambda: _write_row(token, project.pk), lock_project_then_append)
+
+    assert not errors, errors
+    assert AgentAction.objects.filter(project_id=project.pk).count() == 2
+    assert verify_chain().ok
+
+
+@pytest.mark.django_db(transaction=True)
+def test_revoke_racing_a_write_by_the_same_token_does_not_deadlock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Agents-page revoke locks the token FOR UPDATE, then appends ``agent.revoke``,
+    while a write made with that token already holds the chain head."""
+
+    owner, project = _seed()
+    token, _ = _mint(owner, scopes=[SCOPE_MCP_READ])
+    request = Request(APIRequestFactory().post("/api/v1/agents/x/revoke/", {}, format="json"))
+    real_locked = control._locked
+
+    def revoke(locked: threading.Event) -> None:
+        def _locked_then_signal(row: ApiToken) -> ApiToken:
+            result = real_locked(row)
+            locked.set()
+            return result
+
+        monkeypatch.setattr(control, "_locked", _locked_then_signal)
+        control.revoke(request, token, owner)
+
+    errors = _race(lambda: _write_row(token, project.pk), revoke)
+
+    assert not errors, errors
+    token.refresh_from_db()
+    assert token.revoked_at is not None
+    assert AgentAction.objects.filter(action="agent.revoke").count() == 1
+    assert verify_chain().ok
+
+
+# ---------------------------------------------------------------------------
+# Control-plane rows and the choke point
+# ---------------------------------------------------------------------------
+
+
+def _control_request(auth: ApiToken) -> Request:
+    request = Request(APIRequestFactory().post("/api/v1/agents/x/pause/", {}, format="json"))
+    request.auth = auth
+    return request
+
+
+@pytest.mark.django_db
+def test_control_row_naming_the_requests_own_token_suppresses_the_write_row() -> None:
+    """When the control row already names the credential that made the request, it is
+    that request's row: the choke point must not add a second."""
+
+    owner, _ = _seed()
+    token, _ = _mint(owner, scopes=[SCOPE_MCP_READ])
+    request = _control_request(token)
+
+    with transaction.atomic():
+        control.pause(request, token, owner)
+
+    assert AgentAction.objects.count() == 1
+    assert not needs_token_write_row(request._request, mock.Mock(status_code=200))
+
+
+@pytest.mark.django_db
+def test_control_row_about_another_token_keeps_the_write_row() -> None:
+    """A control row names the *target* agent. If a different token made the request,
+    the write row is the only record of which credential acted, so it is kept."""
+
+    owner, _ = _seed()
+    target, _ = _mint(owner, scopes=[SCOPE_MCP_READ])
+    acting, _ = _mint(owner)
+    request = _control_request(acting)
+
+    with transaction.atomic():
+        control.pause(request, target, owner)
+
+    assert AgentAction.objects.filter(actor_token=target).count() == 1
+    assert needs_token_write_row(request._request, mock.Mock(status_code=200))

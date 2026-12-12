@@ -42,6 +42,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from trueppm_api.apps.agents.deferred import mark_request_audited
 from trueppm_api.apps.agents.models import (
     AgentAction,
     AgentActionVerdict,
@@ -190,6 +191,13 @@ def _record_control(
         summary=summary,
         source_ip=source_ip,
     )
+    if request is not None and getattr(getattr(request, "auth", None), "pk", None) == token.pk:
+        # This row names the credential that made the request, so it is that request's
+        # row: the token-write choke point must not append a second one (#4193). When a
+        # *different* token made the request, the row above names only the target
+        # agent, and the choke point's row is the one record of which credential
+        # acted, so it is left to be written.
+        mark_request_audited(request)
 
 
 def _reason_suffix(reason: str) -> str:

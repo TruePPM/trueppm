@@ -26,7 +26,18 @@ when the ``Authorization`` header carries a ``Bearer tppm_`` credential, and a r
 written only when DRF actually resolved ``request.auth`` to an ``ApiToken``.
 
 **One row per request, not per object.** A 500-row bulk write is one chain append (one
-acquisition of the chain-head lock) whose hashed ``summary`` names the affected ids.
+acquisition of the chain-head lock) whose hashed ``summary`` names the affected ids. A
+producer that already appended this request's row inline marks the request
+(``mark_request_audited``) and the choke point adds nothing. A control-plane row about a
+*different* token than the one that made the request does not mark it: that row names
+the target agent, and this one is the only record of which credential acted.
+
+**Locking (ADR-0902, #4193 addendum).** Because the append happens inside the write's
+transaction, the chain-head ``FOR UPDATE`` lock is held until that transaction commits,
+so token-write commits serialize instance-wide. ``record_agent_action`` takes
+``FOR KEY SHARE`` on the rows the new row references before it takes the chain head;
+any code that locks the chain head must keep that order, or a concurrent project or
+token ``FOR UPDATE`` deadlocks against the deferred foreign-key check at ``COMMIT``.
 """
 
 from __future__ import annotations

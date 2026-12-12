@@ -130,6 +130,38 @@ audit row is the exception, not the rule.
   the old, false behavior. Both are corrected in the same change; a docstring that
   confidently describes a property the code does not have is how this survived.
 
+## Addendum (#4193): token writes hold the chain head through COMMIT
+
+#4193 made every successful token-authenticated write append an `AgentAction` row. Unlike
+the refusal rows above, that row is written **inside** the write's transaction: the
+`AgentActionAuditMiddleware` wraps a `Bearer tppm_` unsafe request in an outer
+`transaction.atomic()` (`apps/agents/write_audit.py`), so the write and its row commit
+together or not at all. Two consequences follow, and both are load-bearing.
+
+**The chain-head lock is held until COMMIT.** `record_agent_action` takes the singleton
+`AgentActionChainHead` row `FOR UPDATE`. Inside a token write that lock lives as long as
+the request's transaction, not just the append. Token-write commits therefore serialize
+instance-wide: two token writes on unrelated projects still take turns at commit. The
+cost is one short critical section per write request (one row per request, not per
+object, so a bulk write is one acquisition). It is the price of a gap-free, totally
+ordered chain; sharding the head would break the single `prev_hash` link that
+`audit_verify` checks.
+
+**Lock order: referenced rows first, chain head second.** The row's foreign keys
+(`project`, `actor_token`, `principal`) are `DEFERRABLE INITIALLY DEFERRED`, so
+PostgreSQL checks them, taking `FOR KEY SHARE` on the referenced rows, only at COMMIT.
+A transaction holding the chain head would then wait at COMMIT on a project or token
+row that a second transaction had locked `FOR UPDATE` (baseline capture, sprint cadence,
+membership changes, the Agents-page revoke), while that second transaction waited on the
+chain head for its own append. That is a deadlock, reproduced against PostgreSQL. So
+`record_agent_action` takes `FOR KEY SHARE` on each non-null referenced row **before**
+it locks the chain head (`_lock_referenced_rows`). Every appender now acquires in the
+same order, and the second waits on the row before it holds anything the first needs.
+No caller may lock the chain head and then lock a referenced row `FOR UPDATE`; the
+only other chain-head holder, the chain-aware prune (ADR-0361), locks no such row.
+`test_token_write_audit.py` pins both races (project and same-token revoke) with two
+real connections.
+
 ## Related
 
 - ADR-0112 (agent-action audit, hash chain), ADR-0361 (chain-aware prune), ADR-0421

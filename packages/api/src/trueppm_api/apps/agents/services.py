@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from trueppm_api.apps.agents.canonical import canonical_fields, compute_record_hash
@@ -144,6 +144,43 @@ def _record_refusal_detail(
         )
 
 
+#: The ``AgentAction`` foreign keys whose referenced row is locked before the chain head.
+_CHAIN_REFERENCED_FKS = ("project", "actor_token", "principal")
+
+
+def _lock_referenced_rows(**ids: Any) -> None:
+    """Take ``FOR KEY SHARE`` on each row the new ``AgentAction`` will reference.
+
+    **Lock order (ADR-0902, #4193 addendum): referenced rows first, chain head second.**
+    The row's foreign keys are ``DEFERRABLE INITIALLY DEFERRED``, so PostgreSQL checks
+    them, and takes ``FOR KEY SHARE`` on the referenced project, token and user, only at
+    ``COMMIT`` — after this transaction has held the chain head for its whole remaining
+    life. A concurrent transaction that locks the same project or token ``FOR UPDATE``
+    (baseline capture, sprint cadence, member changes, a token revoke) and then appends
+    to the chain would wait on our chain head while we wait on its row at ``COMMIT``: a
+    deadlock. Taking the key-share locks here, before the chain head, puts every
+    appender on the same order, so the second one waits on the row before it holds
+    anything the first one needs.
+
+    ``FOR KEY SHARE`` is the lock the deferred check takes anyway, so this adds no new
+    conflict; it only moves the wait ahead of the chain head. It does not conflict with
+    a plain ``UPDATE`` of non-key columns (``FOR NO KEY UPDATE``). Django's
+    ``select_for_update`` cannot express it, hence the raw statement.
+    """
+    with connection.cursor() as cursor:
+        for name in _CHAIN_REFERENCED_FKS:
+            value = ids.get(name)
+            if value is None:
+                continue
+            field = AgentAction._meta.get_field(name)
+            related = field.related_model._meta  # type: ignore[union-attr]
+            cursor.execute(
+                f"SELECT 1 FROM {connection.ops.quote_name(related.db_table)} "
+                f"WHERE {connection.ops.quote_name(str(related.pk.column))} = %s FOR KEY SHARE",
+                [value],
+            )
+
+
 def record_agent_action(
     *,
     actor_kind: str = AgentActorKind.MCP_TOKEN,
@@ -206,9 +243,21 @@ def record_agent_action(
     # GenericIPAddressField save and 500 an otherwise-valid (fail-closed) read.
     safe_ip = _safe_ip(source_ip)
 
+    principal_id = getattr(principal, "pk", None)
+
     with transaction.atomic():
+        # Referenced rows before the chain head — see ``_lock_referenced_rows`` for the
+        # deadlock this order prevents.
+        _lock_referenced_rows(
+            project=project_id,
+            actor_token=getattr(actor_token, "pk", None),
+            principal=principal_id,
+        )
         # Lock the chain head for the duration of the append so the predecessor link and
-        # the sequence allocation are atomic against any concurrent recorder.
+        # the sequence allocation are atomic against any concurrent recorder. The lock is
+        # held until the *outermost* transaction commits: for a token write that is the
+        # request's own transaction (``write_audit``), so token-write commits serialize
+        # instance-wide on this row.
         head = AgentActionChainHead.objects.select_for_update().get(pk=1)
         sequence = head.last_sequence + 1
         prev_hash = head.last_record_hash
@@ -218,7 +267,7 @@ def record_agent_action(
             actor_kind=actor_kind,
             actor_token=actor_token,
             actor_token_prefix=token_prefix,
-            principal=principal if getattr(principal, "pk", None) else None,
+            principal=principal if principal_id else None,
             action=action,
             method=(method or "")[:8],
             object_type=object_type or "",
