@@ -105,6 +105,11 @@ SCHEDULE_TASK_COUNT = "trueppm.schedule.task_count"
 SCHEDULE_DEPENDENCY_COUNT = "trueppm.schedule.dependency_count"
 SCHEDULE_CRITICAL_COUNT = "trueppm.schedule.critical_count"
 SCHEDULE_SIMULATION_COUNT = "trueppm.schedule.simulation_count"
+SCHEDULE_STAGE_SECONDS = "trueppm.schedule.stage_seconds"
+"""Wall-clock seconds one stage of the schedule recompute took (#5340): on each
+``schedule.stage.*`` span and on ``schedule.cpm`` (the engine stage). Also readable from
+the span's own duration; carried explicitly so a log or metric pipeline that drops span
+timing still has it."""
 REQUEST_EDITION = "trueppm.request.edition"
 """RESERVED — not emitted. Duplicates :data:`RESOURCE_EDITION` (``trueppm.edition``),
 which the provider sets on the ``Resource`` and every backend therefore attaches to
@@ -178,6 +183,7 @@ SPAN_ATTRIBUTES: tuple[str, ...] = (
     SCHEDULE_DEPENDENCY_COUNT,
     SCHEDULE_CRITICAL_COUNT,
     SCHEDULE_SIMULATION_COUNT,
+    SCHEDULE_STAGE_SECONDS,
     REQUEST_EDITION,
     AGENT_TOKEN_PREFIX,
     AGENT_CAPABILITY,
@@ -198,6 +204,7 @@ EMITTED_SPAN_ATTRIBUTES: frozenset[str] = frozenset(
         SCHEDULE_DEPENDENCY_COUNT,
         SCHEDULE_CRITICAL_COUNT,
         SCHEDULE_SIMULATION_COUNT,
+        SCHEDULE_STAGE_SECONDS,
         AGENT_TOKEN_PREFIX,
         AGENT_CAPABILITY,
         AGENT_ACTOR_KIND,
@@ -247,6 +254,7 @@ __all__ = [
     "SCHEDULE_DEPENDENCY_COUNT",
     "SCHEDULE_RECOMPUTE_REASON",
     "SCHEDULE_SIMULATION_COUNT",
+    "SCHEDULE_STAGE_SECONDS",
     "SCHEDULE_TASK_COUNT",
     "SPAN_ATTRIBUTES",
     "TASK_ID",

@@ -1967,6 +1967,8 @@ def _run_schedule(
 
     # The run's input snapshot time (ADR-1477 §4): taken before any input is read.
     run_snapshot_at = _tz.now()
+    from time import perf_counter
+
     from trueppm_scheduler.engine import schedule
     from trueppm_scheduler.models import Dependency as SchedDependency
     from trueppm_scheduler.models import DependencyType
@@ -1990,7 +1992,7 @@ def _run_schedule(
         retire_schedule_requests,
         rollup_phase_statuses_detailed,
     )
-    from trueppm_api.apps.scheduling.telemetry import cpm_span
+    from trueppm_api.apps.scheduling.telemetry import cpm_span, record_stage
 
     def _update(pct: int, msg: str) -> None:
         if tracker is not None:
@@ -2007,6 +2009,11 @@ def _run_schedule(
             tracker.set_result({"project_finish": None, "critical_count": 0})  # type: ignore[attr-defined]
 
     _update(10, "Loading project data…")
+
+    # Per-stage timing (#5340): each stage is measured with perf_counter and emitted as
+    # a schedule.stage.* child span once its task count is known. ``load`` is two
+    # segments (the project read here, the dependency read below), so it is summed.
+    _load_started = perf_counter()
 
     try:
         db_project = (
@@ -2091,7 +2098,9 @@ def _run_schedule(
         _settle_empty()
         return False
 
+    _load_seconds = perf_counter() - _load_started
     _update(25, "Building schedule model…")
+    _graph_started = perf_counter()
 
     # Build a trueppm_scheduler.Calendar from the OVERLAY of the project's applied
     # calendars — base + holiday/shutdown overlays — as one composed non-working
@@ -2117,9 +2126,11 @@ def _run_schedule(
     # Dependency.live, not .objects: a soft-deleted edge is a deleted constraint.
     # Feeding it to the engine keeps a link the user removed in the UI binding the
     # persisted CPM dates forever (#3532).
+    _deps_started = perf_counter()
     db_deps = list(
         Dependency.live.filter(predecessor__project_id=project_id).only(*_DEP_SCHEDULE_FIELDS)
     )
+    _deps_seconds = perf_counter() - _deps_started
     sched_deps = [
         SchedDependency(
             predecessor_id=str(d.predecessor_id),
@@ -2158,6 +2169,11 @@ def _run_schedule(
         status_date=resolved_status_date,
     )
 
+    _graph_seconds = perf_counter() - _graph_started - _deps_seconds
+    _load_seconds += _deps_seconds
+    record_stage(project_id, "load", _load_seconds, task_count=len(db_tasks))
+    record_stage(project_id, "graph_build", _graph_seconds, task_count=len(leaf_tasks))
+
     _update(50, "Running CPM…")
 
     # Exceptions propagate to TaskRunTracker.__exit__, which marks the run FAILED
@@ -2165,21 +2181,28 @@ def _run_schedule(
     # (#709) times the engine call and records the graph shape; it is a no-op span
     # unless OTel export is configured. Runs inside the enqueued Celery task span,
     # so the trace links the recompute back to the request that triggered it.
-    from time import perf_counter
-
     with cpm_span(project_id, dependency_count=len(sched_deps)) as _cpm_span:
         _cpm_started = perf_counter()
         result = schedule(sched_project)
         _cpm_seconds = perf_counter() - _cpm_started
         _cpm_span.set_attribute(attributes.SCHEDULE_TASK_COUNT, len(result.tasks))
         _cpm_span.set_attribute(attributes.SCHEDULE_CRITICAL_COUNT, len(result.critical_path))
+        _cpm_span.set_attribute(attributes.SCHEDULE_STAGE_SECONDS, _cpm_seconds)
 
     # Invariant self-check (#4689): counts violations, never raises or blocks.
     from trueppm_api.apps.scheduling.selfcheck import run_post_recompute_selfcheck
 
+    _selfcheck_started = perf_counter()
     run_post_recompute_selfcheck(project_id, sched_project, result, cpm_seconds=_cpm_seconds)
+    record_stage(
+        project_id,
+        "selfcheck",
+        perf_counter() - _selfcheck_started,
+        task_count=len(result.tasks),
+    )
 
     _update(80, "Writing results…")
+    _writeback_started = perf_counter()
 
     # Build a map from task id string to computed CPM values.
     result_map = {t.id: t for t in result.tasks}
@@ -2296,7 +2319,15 @@ def _run_schedule(
         calendars={str(db_project.pk): sched_calendar},
     )
 
+    # Broadcast-stage markers (#5340): on_commit callbacks run in registration order, so
+    # the first marker fires just before the broadcasts and the second just after them.
+    # The gap is the dispatch time; everything before it in the block (including the
+    # COMMIT itself) is write-back. Unfired in a test's wrapping transaction, in which
+    # case no broadcast span is emitted.
+    _dispatch_marks: dict[str, float] = {}
+
     with transaction.atomic():
+        transaction.on_commit(lambda: _dispatch_marks.setdefault("start", perf_counter()))
         # Leaf `duration` is excluded on purpose (#4371): see _CPM_WRITE_FIELDS.
         _bulk_write_cpm_results(
             Task, summary_durations, moved_tasks, float_only_ids, link_only_tasks
@@ -2363,6 +2394,7 @@ def _run_schedule(
             is_arming_status_date_floor=is_arming_status_date_floor,
             phase_status_changed=bool(status_changed),
         )
+        transaction.on_commit(lambda: _dispatch_marks.setdefault("end", perf_counter()))
 
         # Capture a project-grain forecast snapshot for drift history (ADR-0154,
         # #388). Strictly post-commit and best-effort: a capture failure must never
@@ -2379,6 +2411,18 @@ def _run_schedule(
         # Last, after every task-row write above: the draw holds the project row lock
         # until commit (see _stamp_recomputed_rows).
         _stamp_recomputed_rows(Task, moved_tasks, cleared_rows)
+
+    _dispatch_seconds = (
+        _dispatch_marks["end"] - _dispatch_marks["start"] if len(_dispatch_marks) == 2 else None
+    )
+    record_stage(
+        project_id,
+        "writeback",
+        perf_counter() - _writeback_started - (_dispatch_seconds or 0.0),
+        task_count=len(tasks_to_update),
+    )
+    if _dispatch_seconds is not None:
+        record_stage(project_id, "broadcast", _dispatch_seconds, task_count=len(moved_tasks))
 
     logger.info(
         "recalculate_schedule: updated %d of %d tasks for project %s (finish=%s)",
