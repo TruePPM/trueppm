@@ -306,3 +306,36 @@ server-side over the API, while the interactive preview (today's TypeScript port
 future on-device recompute (the WASM engine deferred above, #1777), and the
 engine-as-library run outside it — each bounded by that same invariant.
 
+## Amendment — 2026-12-12 (Issue #4743): the performance rationale, measured
+
+Amended by [ADR-1573](1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md).
+This amendment records measurements and changes no decision. ADR-1573 is `Proposed`;
+it proposes retiring the crate and, if Accepted, supersedes this ADR.
+
+"Alternatives Considered" chose Rust over enhancing the TypeScript engine because Rust
+"gives us 10-100x better performance for the same maintenance cost". The two engines
+were never run on the same input until 2026-12-12 (#4743). Neither half of the sentence
+holds:
+
+- **Performance.** At 5,000 tasks a full WASM recompute is 2 to 5 times faster than
+  the Python engine (two runs: 43.8 against 90.0 ms and 23.3 against 47.4 ms on an FS
+  chain), not 10 to 100 times. Against the TypeScript engine that ships, the typed-array
+  session is 1 to 2 times faster per drag frame, and the TypeScript engine already
+  meets its 33 ms frame budget.
+- **Maintenance cost.** The crate is 3,654 lines of code (11,604 raw, 46% of them
+  inline tests) against 670 (1,387 raw) for the TypeScript preview, and took 10,019
+  lines of source churn outside its inline tests since 2026-06-01 (15,714 raw) against
+  1,824.
+
+The "Performance targets" table, measured (single runs, one Apple-silicon laptop):
+
+| Metric | Target | Measured 2026-12-12 |
+|--------|--------|---------------------|
+| `compute_schedule` (5,000 tasks) | <50 ms | 23 to 44 ms. Met |
+| `incremental_update` (5,000 tasks) | <10 ms | 24 to 37 ms for the stateless function, which is a full recompute. Met only by `SchedulerSession.recalcIncrementalTyped` (2.2 to 6.5 ms) |
+| WASM bundle size (gzip) | <80 KB | 144 KB (336 KB raw, 119 KB brotli), plus 7 KB of JS glue. Missed |
+| Cold start (instantiate module) | <20 ms | 0.5 ms in Node 24. Not measured in a browser |
+
+The 500-task target was not measured. Sources, method and the limits of these figures
+are in ADR-1573.
+

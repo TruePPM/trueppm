@@ -97,6 +97,12 @@ word.**
    refusal; carrying the rollup in the contract, with a summary-task fixture, is
    tracked by #5007. The engine is frozen until the 0.6 decision, see
    ADR-0015.)*
+   *(Amendment pointer 2026-12-12, #4743:
+   [ADR-1573](1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md),
+   `Proposed`, proposes withdrawing this exception: no on-device from-scratch
+   recompute, the crate retired, and a client with no network showing the same
+   advisory preview as exception 1 (ADR-1465). Until ADR-1573 is Accepted this
+   exception stands as written.)*
 
 3. **The scheduling engine as a separable library.**
    `trueppm-scheduler` (PyPI) and the Rust crate are usable with no API — embedded
