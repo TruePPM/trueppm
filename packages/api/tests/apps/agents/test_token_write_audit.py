@@ -8,32 +8,39 @@ The acceptance test the issue asked for first is
 Most of these run at savepoint depth, which is enough for the properties they pin: the
 choke point's outer ``atomic`` is a savepoint inside the test transaction, so "the
 write rolls back with a row it could not get" is observable without a real commit. The
-two ``transaction=True`` tests at the bottom cover what only a real ``COMMIT`` shows:
-a deferred foreign key is checked there, and a committed write must have committed its
-row.
+``transaction=True`` tests further down cover what only a real ``COMMIT`` shows: a
+deferred foreign key is checked there, and a committed write must have committed its
+row. The lock-order races need two real connections, and the ASGI tests need the
+request to cross Django's sync/async adapters the way production (uvicorn) does.
 """
 
 from __future__ import annotations
 
+import json
 import secrets
 import threading
 import time
 import uuid
 from collections.abc import Callable
 from datetime import date
+from io import StringIO
 from typing import Any
 from unittest import mock
 
 import pytest
+from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.db import connection, transaction
+from django.http import HttpRequest, HttpResponse
+from django.test import AsyncClient
 from django.urls import get_resolver
 from rest_framework.request import Request
 from rest_framework.test import APIClient, APIRequestFactory
 from rest_framework_simplejwt.tokens import AccessToken
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.agents import control
+from trueppm_api.apps.agents import control, services
 from trueppm_api.apps.agents.models import (
     AgentAction,
     AgentActionChainHead,
@@ -47,6 +54,7 @@ from trueppm_api.apps.agents.write_audit import (
     _summary,
     mark_request_audited,
     needs_token_write_row,
+    record_token_write,
 )
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
@@ -54,6 +62,7 @@ from trueppm_api.apps.projects.models import (
     SCOPE_MCP_READ,
     ApiToken,
     Calendar,
+    Dependency,
     Project,
     Task,
 )
@@ -374,7 +383,11 @@ def test_rolled_back_token_write_leaves_neither_write_nor_row() -> None:
 
 
 def _race(
-    first_appender: Callable[[], None], row_locker: Callable[[threading.Event], None]
+    first_appender: Callable[..., None],
+    row_locker: Callable[[threading.Event], None],
+    *,
+    holds_mid_append: bool = False,
+    hold_seconds: float = 1.5,
 ) -> dict[str, str]:
     """Run the two sides of the race and return any error each raised.
 
@@ -384,17 +397,30 @@ def _race(
     With the fix the locker blocks on the row before it can set the event, the wait
     times out, the appender commits and the locker proceeds. Without it the two
     deadlock and PostgreSQL aborts one of them.
+
+    ``holds_mid_append`` is for an appender that writes several rows: it is passed a
+    ``hold`` callable and calls it between two appends, which is where the locker is
+    let in. ``hold_seconds`` is raised by the tests that take the fix out: there the
+    locker is never blocked, so a long wait costs nothing and a loaded machine cannot
+    let the appender commit before the locker has its row.
     """
 
     appended, locked = threading.Event(), threading.Event()
     errors: dict[str, str] = {}
 
+    def hold() -> None:
+        appended.set()
+        locked.wait(hold_seconds)
+
     def appender() -> None:
         try:
             with transaction.atomic():
-                first_appender()
+                if holds_mid_append:
+                    first_appender(hold)
+                else:
+                    first_appender()
                 appended.set()
-                locked.wait(1.5)
+                locked.wait(hold_seconds)
                 time.sleep(0.2)
         except Exception as exc:
             errors["appender"] = repr(exc)
@@ -484,6 +510,219 @@ def test_revoke_racing_a_write_by_the_same_token_does_not_deadlock(
     assert token.revoked_at is not None
     assert AgentAction.objects.filter(action="agent.revoke").count() == 1
     assert verify_chain().ok
+
+
+def _finished_token_request(token: ApiToken, owner: Any) -> HttpRequest:
+    """A token POST as the choke point sees it once the view has returned."""
+    request: HttpRequest = APIRequestFactory().post("/api/v1/dependencies/", {}, format="json")
+    request.auth = token  # type: ignore[attr-defined]
+    request.user = owner
+    return request
+
+
+def _child_insert_race(hold_seconds: float = 1.5) -> dict[str, str]:
+    """A token write that inserted a dependency on task T, against a lock on T."""
+
+    owner, project = _seed()
+    token, _ = _mint(owner)
+    task = Task.objects.create(project=project, name="T", duration=1)
+    successor = Task.objects.create(project=project, name="S", duration=1)
+    request = _finished_token_request(token, owner)
+
+    def insert_child_then_append() -> None:
+        Dependency.objects.create(predecessor=task, successor=successor)
+        assert record_token_write(request, HttpResponse(status=201))
+
+    def lock_task_then_append(locked: threading.Event) -> None:
+        with transaction.atomic():
+            Task.objects.select_for_update().get(pk=task.pk)
+            locked.set()
+            _write_row(token, project.pk)
+
+    return _race(insert_child_then_append, lock_task_then_append, hold_seconds=hold_seconds)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_task_lock_racing_a_token_write_that_inserted_a_child_does_not_deadlock() -> None:
+    """The write's own inserts have deferred foreign keys too.
+
+    A token write inserts a dependency on task T: the key-share lock on T is taken only
+    when that deferred check runs. Left to COMMIT, it is requested while holding the
+    chain head, against a transaction that locked T FOR UPDATE (a structural operation,
+    a regroup) and is waiting on the head to append. The choke point settles the
+    deferred checks before it takes the head, so the lock on T is waited for first.
+    """
+
+    errors = _child_insert_race()
+
+    assert not errors, errors
+    assert Dependency.objects.count() == 1
+    assert AgentAction.objects.count() == 2
+    assert verify_chain().ok
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_child_insert_race_deadlocks_without_the_settle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The control for the test above: with the settle taken out, the same race is a
+    deadlock. Without this, a race that no longer raced would still pass."""
+
+    monkeypatch.setattr(services, "settle_deferred_constraints", lambda: None)
+
+    errors = _child_insert_race(hold_seconds=20)
+
+    assert any("deadlock" in error for error in errors.values()), errors
+
+
+def _multi_row_sweep_race(
+    monkeypatch: pytest.MonkeyPatch, hold_seconds: float = 1.5
+) -> dict[str, str]:
+    """``revoke_api_tokens --all`` over two projects' agent tokens, against a lock on
+    the project of whichever row it appends second."""
+
+    owner, first_project = _seed()
+    _, second_project = _seed()
+    for project in (first_project, second_project):
+        raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+        ApiToken.objects.create(
+            project=project,
+            created_by=owner,
+            name="project-agent",
+            token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+            token_hash=sha256_hex(raw),
+            scopes=[SCOPE_MCP_READ],
+        )
+
+    real_record = control.record_token_revoke
+    appended_for: list[Any] = []
+    holder: dict[str, Callable[[], None]] = {}
+
+    def record_then_hold_after_the_first(revoked: ApiToken, *args: Any, **kwargs: Any) -> bool:
+        written = real_record(revoked, *args, **kwargs)
+        appended_for.append(revoked.project_id)
+        if len(appended_for) == 1:
+            holder["hold"]()
+        return written
+
+    monkeypatch.setattr(control, "record_token_revoke", record_then_hold_after_the_first)
+
+    def sweep(hold: Callable[[], None]) -> None:
+        holder["hold"] = hold
+        call_command("revoke_api_tokens", "--all", "--commit", "--yes", stdout=StringIO())
+
+    def lock_the_other_project_then_append(locked: threading.Event) -> None:
+        other = next(pk for pk in (first_project.pk, second_project.pk) if pk != appended_for[0])
+        with transaction.atomic():
+            list(Project.objects.select_for_update().filter(pk=other))
+            locked.set()
+            # No token and no principal: the sweep holds every token FOR UPDATE, and
+            # this side must wait on the chain head alone.
+            record_agent_action(
+                actor_token=None,
+                principal=None,
+                action="tasks:list",
+                method="GET",
+                capability_used=SCOPE_MCP_READ,
+                verdict=AgentActionVerdict.ALLOWED,
+                payload_hash="h",
+                project_id=other,
+            )
+
+    return _race(
+        sweep,
+        lock_the_other_project_then_append,
+        holds_mid_append=True,
+        hold_seconds=hold_seconds,
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_project_lock_racing_a_multi_row_sweep_does_not_deadlock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A sweep that appends several rows locks every row's references before the first.
+
+    ``revoke_api_tokens --all`` appends one ``agent.revoke`` row per agent token, each
+    naming its own project. After the first it holds the chain head, so the second
+    row's project must already be locked: otherwise a transaction holding that project
+    FOR UPDATE and waiting on the head to append deadlocks with it.
+    """
+
+    errors = _multi_row_sweep_race(monkeypatch)
+
+    assert not errors, errors
+    assert AgentAction.objects.filter(action="agent.revoke").count() == 2
+    assert AgentAction.objects.count() == 3
+    assert verify_chain().ok
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_multi_row_sweep_race_deadlocks_without_the_up_front_locks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The control for the test above: with the up-front locks taken out, the sweep's
+    second row waits for its project while holding the chain head."""
+
+    monkeypatch.setattr(control, "lock_token_revoke_references", lambda *a, **k: None)
+
+    errors = _multi_row_sweep_race(monkeypatch, hold_seconds=20)
+
+    assert any("deadlock" in error for error in errors.values()), errors
+
+
+# ---------------------------------------------------------------------------
+# ASGI: the path production serves on
+# ---------------------------------------------------------------------------
+#
+# Production runs under uvicorn. The middleware is synchronous, so the ASGI handler
+# runs it through ``sync_to_async`` and hands it a ``get_response`` that bridges back
+# into the async chain. The choke point is only fail-closed if the view's ORM work
+# still lands on the connection whose transaction the middleware opened; these go
+# through ``AsyncClient`` (the real ``ASGIHandler``) with a real COMMIT to prove it.
+
+
+def _asgi_patch(raw: str, path: str, body: dict[str, Any]) -> Any:
+    client = AsyncClient(raise_request_exception=False)
+    return async_to_sync(client.patch)(
+        path,
+        data=json.dumps(body),
+        content_type="application/json",
+        headers={"Authorization": f"Bearer {raw}"},
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_asgi_token_write_records_exactly_one_row() -> None:
+    owner, project = _seed()
+    _, raw = _mint(owner)
+    task = Task.objects.create(project=project, name="Before", duration=1)
+
+    response = _asgi_patch(raw, f"/api/v1/tasks/{task.id}/", {"name": "After"})
+
+    assert response.status_code == 200, response.content
+    task.refresh_from_db()
+    assert task.name == "After"
+    row = AgentAction.objects.get()
+    assert row.method == "PATCH"
+    assert row.object_id == str(task.id)
+    assert row.verdict == AgentActionVerdict.ALLOWED
+    assert verify_chain().ok
+
+
+@pytest.mark.django_db(transaction=True)
+def test_asgi_failed_audit_append_rolls_the_write_back() -> None:
+    owner, project = _seed()
+    _, raw = _mint(owner)
+    task = Task.objects.create(project=project, name="Before", duration=1)
+
+    with _failing_recorder():
+        response = _asgi_patch(raw, f"/api/v1/tasks/{task.id}/", {"name": "After"})
+
+    assert response.status_code == 500
+    task.refresh_from_db()
+    assert task.name == "Before"
+    assert not AgentAction.objects.exists()
 
 
 # ---------------------------------------------------------------------------

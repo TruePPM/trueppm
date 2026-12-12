@@ -42,6 +42,7 @@ from trueppm_api.core.extension_signals import dispatch_extension_signal
 from trueppm_api.core.request_secrets import redact_secret_fields
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from datetime import datetime
 
     from rest_framework.request import Request
@@ -148,8 +149,48 @@ def _record_refusal_detail(
 _CHAIN_REFERENCED_FKS = ("project", "actor_token", "principal")
 
 
-def _lock_referenced_rows(**ids: Any) -> None:
-    """Take ``FOR KEY SHARE`` on each row the new ``AgentAction`` will reference.
+def settle_deferred_constraints() -> None:
+    """Run this transaction's pending deferred constraint checks now.
+
+    **Lock order (ADR-0902, #4193 addendum): every row lock first, chain head last.**
+    Every foreign key Django creates is ``DEFERRABLE INITIALLY DEFERRED``, so a row a
+    view inserted (a dependency, a comment, a time entry) has its parent checked, and
+    locked ``FOR KEY SHARE``, only at ``COMMIT``. A token write appends its chain row
+    after the view and holds the chain head until that ``COMMIT``, so without this the
+    parent's key-share lock would be requested while holding the head. A concurrent
+    transaction that locked the same task ``FOR UPDATE`` (a structural operation, a
+    regroup) and then appended would wait on the head while the write waited on the
+    task: a deadlock. And a long transaction holding the task would park the write at
+    ``COMMIT`` with the head in hand, stalling every other append behind it.
+
+    Settling here, before the head is taken, makes the write wait for those rows while
+    it holds nothing another appender needs. ``SET CONSTRAINTS ALL IMMEDIATE`` runs
+    every queued check; ``ALL DEFERRED`` then restores deferral (the same pair as
+    Django's ``check_constraints``). It is safe inside a savepoint: if the savepoint
+    rolls back, PostgreSQL re-queues the checks it ran.
+
+    **Call it only where nothing but the append follows in the transaction** (the
+    token-write choke point, the tail of ``revoke_api_tokens``). It is deliberately not
+    part of :func:`record_agent_action`: a caller that appends in the middle of its
+    transaction may still be passing through a state its deferred constraints exist to
+    allow (the WBS renumbering in ``task_bulk``), and settling there would fail a write
+    that is consistent by ``COMMIT``. At the end of the transaction a violation raised
+    here is the one ``COMMIT`` would have raised.
+    """
+    if connection.vendor != "postgresql":
+        return
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
+
+
+def lock_chain_references(
+    *,
+    projects: Iterable[Any] = (),
+    tokens: Iterable[Any] = (),
+    principals: Iterable[Any] = (),
+) -> None:
+    """Take ``FOR KEY SHARE`` on every row that chain rows about to be appended reference.
 
     **Lock order (ADR-0902, #4193 addendum): referenced rows first, chain head second.**
     The row's foreign keys are ``DEFERRABLE INITIALLY DEFERRED``, so PostgreSQL checks
@@ -158,27 +199,47 @@ def _lock_referenced_rows(**ids: Any) -> None:
     life. A concurrent transaction that locks the same project or token ``FOR UPDATE``
     (baseline capture, sprint cadence, member changes, a token revoke) and then appends
     to the chain would wait on our chain head while we wait on its row at ``COMMIT``: a
-    deadlock. Taking the key-share locks here, before the chain head, puts every
-    appender on the same order, so the second one waits on the row before it holds
+    deadlock. Taking the key-share locks here, before the chain head, puts the wait
+    ahead of the head, so the second transaction waits on the row before it holds
     anything the first one needs.
+
+    :func:`record_agent_action` calls this for the one row it appends. **A caller that
+    appends several rows in one transaction must call it once, with the ids of every
+    row, before its first append** (the account-wide token sweep, ``revoke_api_tokens``):
+    from the second row on, the per-row call runs with the chain head already held,
+    which is the order this function exists to prevent. ``principals`` takes any user
+    id the transaction's own inserts reference, so a caller can pass the acting user of
+    a side audit row as well.
 
     ``FOR KEY SHARE`` is the lock the deferred check takes anyway, so this adds no new
     conflict; it only moves the wait ahead of the chain head. It does not conflict with
     a plain ``UPDATE`` of non-key columns (``FOR NO KEY UPDATE``). Django's
-    ``select_for_update`` cannot express it, hence the raw statement.
+    ``select_for_update`` cannot express it, hence the raw statement. Ids are locked in
+    a stable order per table; ``None`` and duplicates are skipped.
     """
+    wanted = {"project": projects, "actor_token": tokens, "principal": principals}
     with connection.cursor() as cursor:
         for name in _CHAIN_REFERENCED_FKS:
-            value = ids.get(name)
-            if value is None:
+            ids = sorted({value for value in wanted[name] if value is not None}, key=str)
+            if not ids:
                 continue
             field = AgentAction._meta.get_field(name)
             related = field.related_model._meta  # type: ignore[union-attr]
-            cursor.execute(
+            statement = (
                 f"SELECT 1 FROM {connection.ops.quote_name(related.db_table)} "
-                f"WHERE {connection.ops.quote_name(str(related.pk.column))} = %s FOR KEY SHARE",
-                [value],
+                f"WHERE {connection.ops.quote_name(str(related.pk.column))} = %s FOR KEY SHARE"
             )
+            for value in ids:
+                cursor.execute(statement, [value])
+
+
+def _lock_referenced_rows(**ids: Any) -> None:
+    """Lock the rows one new ``AgentAction`` references. See :func:`lock_chain_references`."""
+    lock_chain_references(
+        projects=[ids.get("project")],
+        tokens=[ids.get("actor_token")],
+        principals=[ids.get("principal")],
+    )
 
 
 def record_agent_action(
@@ -246,8 +307,9 @@ def record_agent_action(
     principal_id = getattr(principal, "pk", None)
 
     with transaction.atomic():
-        # Referenced rows before the chain head — see ``_lock_referenced_rows`` for the
-        # deadlock this order prevents.
+        # Referenced rows before the chain head — see ``lock_chain_references`` for the
+        # deadlock this order prevents. A caller appending several rows has already
+        # locked all of them; re-taking a lock this transaction holds never waits.
         _lock_referenced_rows(
             project=project_id,
             actor_token=getattr(actor_token, "pk", None),
@@ -392,6 +454,10 @@ def prune_agent_actions(
         raise ValueError("keep_days must be non-negative.")
 
     with transaction.atomic():
+        # Row locks before the chain head, as for an append: the checkpoint written
+        # below references the acting user, and its deferred foreign key would otherwise
+        # take that key-share lock at COMMIT, with the head held.
+        lock_chain_references(principals=[getattr(actor, "pk", None)])
         # Same lock the writer takes: serializes prune vs. append and prune vs. prune, and
         # keeps the rows at/below the cutoff stable (appends only add rows above the head).
         head = AgentActionChainHead.objects.select_for_update().get(pk=1)

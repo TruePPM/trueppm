@@ -820,8 +820,15 @@ def revoke_all_personal_access_tokens(
     # ``user`` so the row's principal needs no extra query per token.
     # layering-ok: the revoke and its chain row must commit together; an
     # extension-signal receiver would run outside this transaction.
-    from trueppm_api.apps.agents.control import record_token_revoke
+    from trueppm_api.apps.agents.control import (
+        lock_token_revoke_references,
+        record_token_revoke,
+    )
 
+    # Every row the loop's chain rows reference is locked before the first append takes
+    # the chain head (ADR-0902 addendum: row locks first, head last). ``actor`` is
+    # passed because the ``ApiTokenAuditEntry`` rows just inserted reference it too.
+    lock_token_revoke_references(doomed, users=[user.pk, getattr(actor, "pk", None)])
     for token in doomed:
         token.owner = user
         record_token_revoke(

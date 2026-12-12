@@ -49,11 +49,18 @@ from trueppm_api.apps.agents.models import (
     AgentActorKind,
     RefusalConstraint,
 )
-from trueppm_api.apps.agents.services import hash_request_payload, record_agent_action
+from trueppm_api.apps.agents.services import (
+    hash_request_payload,
+    lock_chain_references,
+    record_agent_action,
+    settle_deferred_constraints,
+)
 from trueppm_api.apps.projects.agent_scope import grant_of, validate_grant
 from trueppm_api.apps.projects.models import FULL_SCOPE_ALIASES, SCOPE_MCP_READ, ApiToken
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from django.db.models import QuerySet
     from rest_framework.request import Request
 
@@ -320,6 +327,42 @@ def revoke(request: Request, token: ApiToken, actor: Any, reason: str = "") -> A
     return row
 
 
+def lock_token_revoke_references(
+    tokens: Iterable[ApiToken], *, users: Iterable[Any] = (), settle: bool = False
+) -> None:
+    """Lock what the ``agent.revoke`` rows for ``tokens`` will reference, before the first.
+
+    A sweep that revokes several tokens appends one chain row per agent among them, in
+    one transaction. The lock order is row locks first, chain head last (ADR-0902,
+    #4193 addendum), and :func:`record_agent_action` can only keep it for the first
+    row: by the second it already holds the head. So the sweep calls this once, before
+    its loop over :func:`record_token_revoke`, and every project, token and owner the
+    rows will name is locked ``FOR KEY SHARE`` up front. A sweep with no agent token
+    appends nothing and locks nothing.
+
+    Args:
+        tokens: Every token the sweep is about to pass to :func:`record_token_revoke`,
+            with ``scopes``, ``owner_id`` and ``project_id`` loaded.
+        users: Ids of other users the transaction's own audit inserts reference (the
+            acting admin), locked in the same pass. ``None`` entries are skipped.
+        settle: Also run the transaction's pending deferred constraint checks first.
+            Only for a caller whose appends are the last thing its transaction does;
+            see ``settle_deferred_constraints``.
+    """
+    from trueppm_api.apps.projects.models import is_agent_token
+
+    agents = [token for token in tokens if is_agent_token(token)]
+    if not agents:
+        return
+    if settle:
+        settle_deferred_constraints()
+    lock_chain_references(
+        projects=[token.project_id for token in agents],
+        tokens=[token.pk for token in agents],
+        principals=[*(token.owner_id for token in agents), *users],
+    )
+
+
 def record_token_revoke(
     token: ApiToken,
     actor: Any,
@@ -349,10 +392,11 @@ def record_token_revoke(
     deletion, not a revoke, and the token, its project and its log go with it.
 
     "Agent" is :func:`~trueppm_api.apps.projects.models.is_agent_token`, the same
-    predicate that decides whether a token's own calls are recorded: any token without
+    predicate that decides whether a token's reads are recorded: any token without
     the full scope, owner-scoped or not. A full-scope token is the owner's own script,
-    whose calls the chain never records, so its revoke is not recorded either; it
-    keeps its ``ApiTokenAuditEntry`` row like every token. A project token's row carries
+    not an agent, so its revoke is not recorded here (the chain does record its
+    writes, #4193); it keeps its ``ApiTokenAuditEntry`` row like every token. A
+    project token's row carries
     its project, so it lands in that project's agent log beside the token's calls; a
     program token's row has neither principal nor project and is reachable through the
     chain (``audit_verify``) only.

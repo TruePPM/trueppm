@@ -147,20 +147,52 @@ object, so a bulk write is one acquisition). It is the price of a gap-free, tota
 ordered chain; sharding the head would break the single `prev_hash` link that
 `audit_verify` checks.
 
-**Lock order: referenced rows first, chain head second.** The row's foreign keys
-(`project`, `actor_token`, `principal`) are `DEFERRABLE INITIALLY DEFERRED`, so
-PostgreSQL checks them, taking `FOR KEY SHARE` on the referenced rows, only at COMMIT.
-A transaction holding the chain head would then wait at COMMIT on a project or token
-row that a second transaction had locked `FOR UPDATE` (baseline capture, sprint cadence,
-membership changes, the Agents-page revoke), while that second transaction waited on the
-chain head for its own append. That is a deadlock, reproduced against PostgreSQL. So
-`record_agent_action` takes `FOR KEY SHARE` on each non-null referenced row **before**
-it locks the chain head (`_lock_referenced_rows`). Every appender now acquires in the
-same order, and the second waits on the row before it holds anything the first needs.
-No caller may lock the chain head and then lock a referenced row `FOR UPDATE`; the
-only other chain-head holder, the chain-aware prune (ADR-0361), locks no such row.
-`test_token_write_audit.py` pins both races (project and same-token revoke) with two
-real connections.
+**Lock order: every row lock first, chain head last.** A transaction that holds the
+chain head must not then wait for a row lock, because another transaction may hold that
+row `FOR UPDATE` and be waiting on the head for its own append. Foreign keys make this
+easy to get wrong. Django creates them `DEFERRABLE INITIALLY DEFERRED`, so PostgreSQL
+checks them, taking `FOR KEY SHARE` on the referenced row, only at COMMIT, which for a
+token write comes after the append. Two sets of rows are involved, and a token write
+locks both before the head:
+
+1. **Rows the write's own inserts reference.** A token write that adds a dependency, a
+   comment or a time entry to task T has a deferred check on T. `record_token_write`
+   runs the transaction's pending deferred checks before the append
+   (`settle_deferred_constraints`: `SET CONSTRAINTS ALL IMMEDIATE`, then `ALL
+   DEFERRED`), so the write waits for T while it holds nothing another appender needs.
+   Left to COMMIT, that check deadlocked against a structural operation or a regroup
+   that held T `FOR UPDATE` and was waiting to append (reproduced against PostgreSQL),
+   and a long transaction holding T would park the write at COMMIT with the head in
+   hand. The settle sits in the choke point and not in `record_agent_action`
+   because it is only correct where the append is the last thing the transaction does.
+   An appender in the middle of a transaction may be passing through a state its
+   deferred constraints exist to allow (the WBS renumbering is one), and settling there
+   would fail a write that is consistent by COMMIT. At the end of the request, a
+   violation the settle raises is the one COMMIT would have raised, and it rolls the
+   write back the same way.
+2. **Rows the chain row itself references** (`project`, `actor_token`, `principal`).
+   `record_agent_action` takes `FOR KEY SHARE` on each non-null one before it locks the
+   head (`lock_chain_references`). Without it a project or token held `FOR UPDATE`
+   (baseline capture, sprint cadence, membership changes, the Agents-page revoke) by a
+   transaction waiting to append deadlocked the same way.
+
+`record_agent_action` can keep that order only for the first row a transaction appends:
+by the second, the head is already held. A caller that appends several rows therefore
+locks every row's references once, before its first append. The account-wide token
+sweep behind password reset and off-boarding and the `revoke_api_tokens` command do so
+through `lock_token_revoke_references`; the command, whose appends are the tail of its
+transaction, settles its deferred checks there as well. The seed importer also appends
+several rows, and needs no such call: the projects its rows name are created in the same
+transaction, so no other transaction can hold one.
+
+The token-write choke point is not the only code that takes the chain head. The MCP
+read path, the refusal drain, the agent control plane (pause, resume, revoke), the two
+token sweeps, the seed importer and the chain-aware prune (ADR-0361) all do. The prune
+locks the acting user before the head, for the checkpoint row it writes. The rule for
+each of them, and for any new appender: take every row lock the transaction needs, then
+the head. `test_token_write_audit.py` pins four races with two real connections: a
+project lock and a same-token revoke against a token write, a task lock against a token
+write that inserted a child of that task, and a project lock against a multi-row sweep.
 
 ## Related
 

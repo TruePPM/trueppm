@@ -34,10 +34,24 @@ the target agent, and this one is the only record of which credential acted.
 
 **Locking (ADR-0902, #4193 addendum).** Because the append happens inside the write's
 transaction, the chain-head ``FOR UPDATE`` lock is held until that transaction commits,
-so token-write commits serialize instance-wide. ``record_agent_action`` takes
-``FOR KEY SHARE`` on the rows the new row references before it takes the chain head;
-any code that locks the chain head must keep that order, or a concurrent project or
-token ``FOR UPDATE`` deadlocks against the deferred foreign-key check at ``COMMIT``.
+so token-write commits serialize instance-wide. The order is **every row lock first,
+chain head last**, in three steps, and the append is the last thing the transaction
+does:
+
+1. :func:`record_token_write` settles the transaction's deferred constraint checks
+   (``settle_deferred_constraints``). The view's own inserts have deferred foreign
+   keys, whose ``FOR KEY SHARE`` on the parent row (the task a new dependency, comment
+   or time entry points at) would otherwise be taken at ``COMMIT``, with the head held.
+2. ``record_agent_action`` takes ``FOR KEY SHARE`` on the rows the new chain row
+   itself references (``lock_chain_references``).
+3. Only then does it lock the chain head.
+
+So a token write waits for a row another transaction holds ``FOR UPDATE`` *before* it
+holds the head, never after. Step 1 belongs here and not in ``record_agent_action``
+because it is only correct where nothing but the append follows; see
+``settle_deferred_constraints``. A caller that appends more than one row per
+transaction locks every row's references before its first append (step 2's function,
+called once with all the ids).
 """
 
 from __future__ import annotations
@@ -269,8 +283,17 @@ def record_token_write(request: HttpRequest, response: HttpResponse) -> bool:
     """
     if not needs_token_write_row(request, response):
         return False
-    from trueppm_api.apps.agents.services import record_agent_action
+    from trueppm_api.apps.agents.services import (
+        record_agent_action,
+        settle_deferred_constraints,
+    )
 
-    record_agent_action(**token_write_audit_kwargs(request, response))
+    kwargs = token_write_audit_kwargs(request, response)
+    # The view is done and only the append follows, so every deferred check the write
+    # queued is run now: its row locks are taken before the chain head, not at COMMIT
+    # while holding it. A violation raised here is the one COMMIT would have raised,
+    # and rolls the write back the same way.
+    settle_deferred_constraints()
+    record_agent_action(**kwargs)
     mark_request_audited(request)
     return True

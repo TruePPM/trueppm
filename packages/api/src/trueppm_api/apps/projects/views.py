@@ -23401,9 +23401,11 @@ class _ApiTokenAuditPagination(pagination.LimitOffsetPagination):
         "Scoped to the caller; no other user's rows are ever returned. Requires a "
         "session or JWT — API tokens are refused on the credential-management "
         "surface.\n\n"
-        "This log records a token's lifecycle, not its use: per-request activity for "
-        "a `legacy:full` token is not audited, and the token's own `last_used_at` "
-        "field is the available signal for whether it is live."
+        "This log records a token's lifecycle, not its use. A successful write made "
+        "with a token is recorded in the agent-action log, one row per request. Reads "
+        "made with a full-access (`api:full` or `legacy:full`) token are not "
+        "recorded, and the token's own `last_used_at` field is the available signal "
+        "for whether it is live."
     ),
 )
 class MyApiTokenAuditView(generics.ListAPIView[Any]):

@@ -529,8 +529,18 @@ class Command(BaseCommand):
             # its own rows; `to_revoke` is empty then.)
             # layering-ok: the revoke and its chain row must commit together; an
             # extension-signal receiver would run outside this transaction.
-            from trueppm_api.apps.agents.control import record_token_revoke
+            from trueppm_api.apps.agents.control import (
+                lock_token_revoke_references,
+                record_token_revoke,
+            )
 
+            # "Taken last" has to hold for the locks PostgreSQL takes on this command's
+            # behalf as well: the sweeps above inserted rows whose deferred foreign keys
+            # lock their parents at COMMIT, and each chain row references a project and
+            # an owner. Nothing but the appends follows, so the deferred checks are
+            # settled here (``settle=True``), and every row the appends reference is
+            # locked before the first one takes the head (ADR-0902 addendum).
+            lock_token_revoke_references(to_revoke, settle=True)
             for token in to_revoke:
                 record_token_revoke(token, None, reason=REASON, via="the revoke_api_tokens command")
         return (
