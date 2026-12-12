@@ -73,9 +73,15 @@ test('at a pane too narrow for both floors the bar track yields and the outline 
   const leftReserve = resolveOutlineLeftReserve(false, true);
   expect(leftReserve).toBeGreaterThan(0);
 
+  // Poll the END STATE, not the initial wide layout: the first assertion that
+  // held at the pre-resize layout would let the boxes be read before the
+  // ResizeObserver re-resolved the split.
+  await expect
+    .poll(async () => Math.round((await canvas.boundingBox())?.width ?? Infinity), { timeout: 15_000 })
+    .toBeLessThan(MIN_BAR_TRACK);
   await expect
     .poll(async () => Math.round((await outline.boundingBox())?.width ?? 0), { timeout: 15_000 })
-    .toBeGreaterThanOrEqual(MIN_OUTLINE_WIDTH + leftReserve);
+    .toBe(MIN_OUTLINE_WIDTH + leftReserve);
   const outlineBox = await outline.boundingBox();
   const canvasBox = await canvas.boundingBox();
   expect(outlineBox).not.toBeNull();
