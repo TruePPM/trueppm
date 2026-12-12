@@ -462,7 +462,9 @@ esac
 # Guard: clean working tree on main
 # ---------------------------------------------------------------------------
 
-bash scripts/release-assert-clean-tree.sh || die "Refusing to tag: the release commit left tracked files uncommitted (see above)."
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  die "Working tree is not clean. Commit or stash changes first."
+fi
 
 CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 if [[ "$CURRENT_BRANCH" != "main" ]]; then
@@ -1062,11 +1064,7 @@ Automated release commit. See CHANGELOG.md for details."
 # bumps but the `git add` list above misses (CITATION.cff, #5332) would
 # otherwise ride out of the cut unstaged and the tag would disagree with it.
 # Tracked files only: an unrelated untracked scratch file is not a bump.
-if ! git diff --quiet || ! git diff --cached --quiet; then
-  git status --short --untracked-files=no >&2
-  die "Working tree is dirty after the release commit: a bumped file is missing from the git add list. Refusing to tag.
-   Recover: git reset --hard origin/main (the commit is local only), fix the list, re-run."
-fi
+bash scripts/release-assert-clean-tree.sh || die "Refusing to tag: the release commit left tracked files uncommitted (see above)."
 
 git tag -a "$TAG" -m "Release $TAG"
 git tag -a "$SCHEDULER_TAG" -m "Release trueppm-scheduler ${NEW_PEP440}"
