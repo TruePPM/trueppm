@@ -94,6 +94,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "mention_resolution_failed",
         "milestone_signal_conflict",
         "milestone_targeted_by_sprint",
+        "non_project_category_required",
         "note_body_too_long",
         "note_count_cap",
         "note_edit_window_closed",
