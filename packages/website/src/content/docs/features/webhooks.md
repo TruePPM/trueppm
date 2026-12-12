@@ -548,7 +548,8 @@ PATCH /api/v1/projects/{project_id}/webhooks/{webhook_id}/
 
 | Action | Minimum role |
 |--------|-------------|
-| List / view webhooks | Viewer |
+| List / view webhooks | Viewer (URL redacted below Admin, from 0.5) |
+| See a webhook's full URL | Admin (from 0.5) |
 | Create / update / delete webhooks | Admin |
 | Send a test ping | Admin |
 | **Read the delivery history** | **Admin** |
@@ -557,6 +558,25 @@ The delivery history is Admin-only, not Viewer: each record carries the full eve
 payload that was sent, which is disclosure beyond plain project membership. A
 Viewer following the first row of this table can list webhooks but receives `403`
 from the `deliveries` endpoint.
+
+:::note[Ships in 0.5]
+Redacting the URL below Admin ships in 0.5. In 0.4 every role that can list
+webhooks receives the full URL.
+:::
+
+An incoming-webhook URL for Slack, Teams and similar services is a credential:
+anyone holding it can post to the channel. Below Admin, webhook list and detail
+responses and the `integrations-summary` endpoint will return only the scheme and
+host (for example `https://hooks.slack.com`), with no path, query or user info.
+Because redaction keeps the scheme and host, a service that puts its secret in the
+subdomain will still show that secret to roles below Admin. An API token carrying
+the `mcp:read` scope will get the same reduced form, whatever role its owner holds.
+Writing that reduced form back as `url` will be refused with `400`, so a read
+followed by an update cannot repoint delivery to the bare host.
+
+Deleting a program webhook stays allowed on a closed program, because the
+program's projects keep sending it events and deleting it is how you stop that
+without reopening the program.
 
 The same roles apply at each scope: project Viewer/Admin for project-scoped webhooks, program Viewer/Admin for program-scoped ones.
 

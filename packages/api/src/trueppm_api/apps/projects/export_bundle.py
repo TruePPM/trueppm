@@ -172,11 +172,10 @@ def _project_history_budget_gate(
     """Build a row transform that drops ``budget`` below project ADMIN (ADR-1324, L8).
 
     ``HistoricalProject`` tracks ``budget`` for audit, and ``.values()`` dumps every
-    column. The project bundle is Admin+-gated already, but the program bundle only
-    requires the requester to be a live *member* of each project — a Viewer there
-    must not read the budget out of the history rows. Evaluated once per project,
-    at build time (not enqueue time), like the membership check itself. A ``None``
-    requester reads nothing.
+    column. Both bundles are Admin+-gated per project, but the project bundle checks
+    that at enqueue time only, so a requester demoted while the job waited must not
+    read the budget out of the history rows. Evaluated once per project, at build
+    time. A ``None`` requester reads nothing.
     """
     from trueppm_api.apps.access.models import ProjectMembership, Role
 
@@ -437,8 +436,12 @@ def build_and_store_project_archive(job_id: str) -> tuple[str, int, str]:
                     exc_info=True,
                 )
                 counts["msproject_xml"] = 0
+            # Raw rows, all members: the one reader of other people's TimeEntry rows
+            # (ADR-0185 §4 amendment). A deleted entry was withdrawn by its author.
             counts["time_entries"] = _add_table(
-                tar, "time_entries.json", TimeEntry.objects.filter(task__project_id=project_id)
+                tar,
+                "time_entries.json",
+                TimeEntry.objects.filter(task__project_id=project_id, is_deleted=False),
             )
             _add_history(tar, project_id, task_ids, counts, requester=job.requested_by)
             _add_attachments(tar, project_id, counts)
@@ -456,10 +459,14 @@ def build_and_store_program_archive(job_id: str) -> tuple[str, int, str]:
     (#1958). The archive holds one canonical program seed (``seed.json``,
     round-trips through the importer) plus, **per member project**, that project's
     MS Project XML, attachments, time entries, and audit/change history nested
-    under ``projects/<project_id>/``. Reuses the same streaming helpers so peak
-    memory stays one row plus the gzip window even for a program with many large
-    projects.
+    under ``projects/<project_id>/``. A member project is included only where the
+    requester could build that project's own bundle (project Admin+, #5303): program
+    authority does not reach project content, and neither does a lower project role.
+
+    Reuses the same streaming helpers so peak memory stays one row plus the gzip
+    window even for a program with many large projects.
     """
+    from trueppm_api.apps.access.models import Role
     from trueppm_api.apps.access.permissions import live_member_project_ids
     from trueppm_api.apps.msproject.exporter import export_project_xml
     from trueppm_api.apps.projects.models import ProgramExportJob, Project, Task
@@ -473,10 +480,12 @@ def build_and_store_program_archive(job_id: str) -> tuple[str, int, str]:
         Project.objects.filter(program=program, is_deleted=False).order_by("code", "name", "pk")
     )
     # #4310: the requester is captured at enqueue time (job.requested_by) but their
-    # live membership is evaluated HERE, when the bundle is built, so a member removed
+    # live role is evaluated HERE, when the bundle is built, so a member removed
     # while the job waited in the queue is not included. A deleted requester (None)
     # yields no projects — fail closed.
-    readable = live_member_project_ids(job.requested_by, [p.pk for p in projects])
+    readable = live_member_project_ids(
+        job.requested_by, [p.pk for p in projects], min_role=Role.ADMIN
+    )
     projects = [p for p in projects if p.pk in readable]
 
     counts: dict[str, int] = {}
@@ -502,9 +511,13 @@ def build_and_store_program_archive(job_id: str) -> tuple[str, int, str]:
             _add_bytes(
                 tar,
                 "seed.json",
-                dump_seed(export_program(program, requesting_user=job.requested_by)).encode(
-                    "utf-8"
-                ),
+                dump_seed(
+                    export_program(
+                        program,
+                        requesting_user=job.requested_by,
+                        min_project_role=Role.ADMIN,
+                    )
+                ).encode("utf-8"),
             )
 
             counts["projects"] = len(projects)
@@ -532,7 +545,7 @@ def build_and_store_program_archive(job_id: str) -> tuple[str, int, str]:
                 counts[f"{cpfx}time_entries"] = _add_table(
                     tar,
                     f"{pfx}time_entries.json",
-                    TimeEntry.objects.filter(task__project_id=project_id),
+                    TimeEntry.objects.filter(task__project_id=project_id, is_deleted=False),
                 )
                 _add_history(
                     tar,

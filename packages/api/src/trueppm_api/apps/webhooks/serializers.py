@@ -15,6 +15,7 @@ from trueppm_api.apps.webhooks.models import (
     WebhookDelivery,
     WebhookEventType,
 )
+from trueppm_api.core.url_redaction import redact_webhook_url
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,10 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
     ``secret_set`` is the read-side counterpart: a boolean saying whether a secret
     is stored. The secret itself is encrypted at rest and there is no API path that
     reads the plaintext back.
+
+    ``url`` is returned in full only when the view sets ``show_full_url`` in the
+    serializer context (Admin and above); otherwise it is reduced to scheme and
+    host, because the rest of an incoming-webhook URL is a credential (#5307).
 
     The ``events`` field is validated against the known event type choices and is
     **required** — there is no "subscribe to everything" shorthand, so omitting it
@@ -213,6 +218,9 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
     def to_representation(self, instance: Webhook) -> dict[str, Any]:
         """Echo the secret once on create; never on any other read (#893)."""
         data = super().to_representation(instance)
+        # Fail closed: a caller that forgets the flag leaks nothing (#5307).
+        if not self.context.get("show_full_url"):
+            data["url"] = redact_webhook_url(data["url"])
         created_secret = getattr(self, "_created_secret", None)
         if created_secret is not None:
             data["secret"] = created_secret
@@ -248,6 +256,14 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
         # allow-list (EGRESS_ALLOWLISTED_HOSTS_WEBHOOKS), which assert_url_allowed
         # otherwise exempts. The SSO allow-list never applies here (#2851).
         unchanged = self.instance is not None and value == getattr(self.instance, "url", None)
+        # A reader handed the redacted form can write it straight back, which would
+        # silently repoint delivery to the bare host (#5307).
+        stored = getattr(self.instance, "url", None)
+        if not unchanged and stored and value == redact_webhook_url(stored):
+            raise serializers.ValidationError(
+                "This is the redacted form of the current URL. Send the full URL, "
+                "or leave url out of a PATCH to keep it."
+            )
         if not unchanged and urlsplit(value).scheme.lower() != "https":
             raise serializers.ValidationError(
                 "Webhook URLs must use https://. Plaintext http:// receivers expose "

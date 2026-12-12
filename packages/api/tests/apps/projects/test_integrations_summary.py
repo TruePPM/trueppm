@@ -230,8 +230,9 @@ class TestIntegrationsSummary:
         data = res.json()
         assert data["webhooks"]["total"] == 2
         assert data["webhooks"]["active_total"] == 2
-        urls = {item["url"] for item in data["webhooks"]["items"]}
-        assert urls == {"https://example.com/a", "https://example.com/b"}
+        # A Member is below Admin, so only scheme and host are returned (#5307).
+        urls = [item["url"] for item in data["webhooks"]["items"]]
+        assert urls == ["https://example.com", "https://example.com"]
 
     def test_webhooks_section_caps_items_at_five(
         self, client: APIClient, project: Project, membership: object

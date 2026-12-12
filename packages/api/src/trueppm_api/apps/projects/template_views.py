@@ -158,6 +158,50 @@ def _supersede_refusal(existing: ProjectTemplate, program: Any, user: Any) -> st
     )
 
 
+#: A collision with a template the caller cannot see: no id, no version (#5306).
+_HIDDEN_NAME_TAKEN = "A template with this name already exists. Give this one a different name."
+
+
+def _name_collision(program: Any, name: str) -> ProjectTemplate | None:
+    """The row ``name`` collides with for a publish from a project in ``program``.
+
+    Shared by ``publish`` and ``publish_preview`` so the preview cannot report a row
+    the publish itself would never consider (#5306). The pool is this program's
+    templates plus the workspace-wide ones (#3309); own-program rows outrank
+    workspace-wide ones so a program extends ITS chain on a tie.
+    """
+    return (
+        ProjectTemplate.objects.filter(Q(program=program) | Q(program__isnull=True), name=name)
+        .annotate(
+            _shared_pool=Case(
+                When(program__isnull=True, then=Value(1)),
+                default=Value(0),
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("_shared_pool", "-version")
+        .first()
+    )
+
+
+def _may_identify_template(row: ProjectTemplate, user: Any) -> bool:
+    """Whether a collision report may name ``row``'s id and version to ``user``.
+
+    Admin on a project inside a program is not program membership, and the gallery
+    hides that program's templates from a non-member. Guessing a name must not hand
+    back what the gallery withholds (#5306). The row's own publisher already knows it.
+    """
+    if row.program_id is None or user.pk in (row.published_by_id, row.owner_id):
+        return True
+    if is_workspace_admin(user):
+        return True
+    return (
+        ProgramMembership.live()
+        .filter(user=user, program_id=row.program_id, program__is_deleted=False)
+        .exists()
+    )
+
+
 # ---------------------------------------------------------------------------
 # Request declarations for the two hand-parsed bodies (#3319)
 # ---------------------------------------------------------------------------
@@ -698,7 +742,9 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
                 description=(
                     "A template with this name already exists in the pool the caller "
                     "can see. Carries ``code: name_taken`` plus ``template`` and "
-                    "``version``. ``next_version`` is present only when the caller may "
+                    "``version``, both omitted when that template belongs to a "
+                    "program the caller cannot see. ``next_version`` is present only "
+                    "when the caller may "
                     "publish a new version of it — resend with ``new_version: true``. "
                     "Without it, choose a different name."
                 )
@@ -757,28 +803,17 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         # find; and without ``new_version`` the 409 named — and gave the version of
         # — a template B has no access to. A supersede must only ever occur inside
         # a pool both parties can read.
-        #
-        # Own-program rows outrank workspace-wide ones on a tie, so a program that
-        # already owns this name extends ITS chain rather than forking whichever
-        # row happens to carry the higher version number.
         program = program_of(project)
-        scope = Q(program=program) | Q(program__isnull=True)
-        existing = (
-            ProjectTemplate.objects.filter(scope, name=name[:200])
-            .annotate(
-                _shared_pool=Case(
-                    When(program__isnull=True, then=Value(1)),
-                    default=Value(0),
-                    output_field=IntegerField(),
-                )
-            )
-            .order_by("_shared_pool", "-version")
-            .first()
-        )
+        existing = _name_collision(program, name[:200])
         supersede = _flag(body.get("new_version"))
         if existing is not None:
             refusal = _supersede_refusal(existing, program, request.user)
             if not supersede:
+                if not _may_identify_template(existing, request.user):
+                    return Response(
+                        {"code": "name_taken", "detail": _HIDDEN_NAME_TAKEN},
+                        status=status.HTTP_409_CONFLICT,
+                    )
                 conflict = {
                     "code": "name_taken",
                     "detail": refusal
@@ -841,7 +876,10 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
                     "Dry run: what publishing this project would carry — "
                     "{task_count, phase_count, gate_count, milestone_count, "
                     "dependency_count, methodology, carries, name_taken, "
-                    "next_version}. Writes nothing."
+                    "next_version, existing_template}. next_version is null when the "
+                    "name is taken by a template the caller may not publish a new "
+                    "version of; existing_template is null when the caller cannot see "
+                    "it. Writes nothing."
                 )
             ),
             403: OpenApiResponse(description="Caller is not Admin+ on the project."),
@@ -883,14 +921,17 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
 
         summary = summarize_structure(structure)
         proposed = (request.query_params.get("name") or "").strip()
-        existing = (
-            ProjectTemplate.objects.filter(name=proposed[:200]).order_by("-version").first()
-            if proposed
-            else None
-        )
+        program = program_of(project)
+        existing = _name_collision(program, proposed[:200]) if proposed else None
+        visible = existing is not None and _may_identify_template(existing, request.user)
+        next_version: int | None = 1
+        if existing is not None:
+            # Never offer "Publish vN" for a chain publish would refuse to extend.
+            allowed = visible and _supersede_refusal(existing, program, request.user) is None
+            next_version = existing.version + 1 if allowed else None
         summary["name_taken"] = existing is not None
-        summary["next_version"] = (existing.version + 1) if existing is not None else 1
-        summary["existing_template"] = str(existing.pk) if existing is not None else None
+        summary["next_version"] = next_version
+        summary["existing_template"] = str(existing.pk) if existing and visible else None
         return Response(summary, status=status.HTTP_200_OK)
 
     @extend_schema(

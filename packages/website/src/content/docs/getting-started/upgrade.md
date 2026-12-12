@@ -131,6 +131,14 @@ retried, so a delivery attempted during the window is not replayed automatically
 once you fix the list. Set the new variables on the API, Celery worker, and Celery
 beat processes. See [Networking](/administration/networking/#split-horizon-and-internal-only-names).
 
+### Program exports require project Admin on each member project
+
+A program export, both the synchronous JSON seed and the bundle, will include a member project only where the requester is Project
+Manager or above on it, so a Program Manager who is a Viewer, Member or Scheduler on
+a project will get an export without it. Project and program bundles will also leave
+out deleted time entries. See
+[Which member projects a program export includes](/administration/data-export/#which-member-projects-a-program-export-includes).
+
 ### First-run setup does not reopen on an install in use
 
 The upgrade will mark first-run setup completed on any install that already

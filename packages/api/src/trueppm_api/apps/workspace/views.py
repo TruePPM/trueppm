@@ -1470,7 +1470,13 @@ class InviteLinkRedeemView(IdempotencyMixin, APIView):
     Public: the link token in the body is the credential. Mounted under
     ``invites/accept/`` so the edge auth rate limit that covers the accept path
     covers this one too. Success is always the same 202 whether or not an email was
-    sent, so a link-holder cannot probe which addresses have accounts.
+    sent, so a link-holder cannot probe which addresses have accounts. The service
+    also does the same synchronous work either way (#5305).
+
+    Residual: timing is equalized, not constant. A rolled-back write is not exactly
+    as costly as a committed one, and a registered ``audit_event_created`` receiver
+    (none in OSS) runs only when an invite is really created. The per-IP throttle and
+    the per-link redemption cap bound the number of samples.
     """
 
     permission_classes = [AllowAny]

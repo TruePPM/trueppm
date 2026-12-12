@@ -26,6 +26,7 @@ from rest_framework.test import APIClient
 from trueppm_api.apps.access.services import revoke_pending_workspace_invites
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import SCOPE_LEGACY_FULL, ApiToken
+from trueppm_api.apps.workspace import services
 from trueppm_api.apps.workspace.models import (
     AuditEvent,
     AuditEventType,
@@ -257,7 +258,6 @@ def test_issue_locks_the_workspace_row_before_revoking(owner: Any) -> None:
     Without the row lock two POSTs each revoke only the links they can see and both
     commit a live one. The lock must come before the revoke to close that window.
     """
-    from trueppm_api.apps.workspace import services
 
     with CaptureQueriesContext(connection) as ctx:
         services.issue_invite_link(created_by=owner)
@@ -339,6 +339,41 @@ def test_redeem_does_not_reveal_existing_accounts_or_pending_invites(owner: Any)
     # Only the genuinely new address cost an invite and a redemption.
     assert list(WorkspaceInvite.objects.values_list("email", flat=True)) == ["fresh@x.io"]
     assert WorkspaceInviteLink.objects.get().redemption_count == 1
+
+
+@pytest.mark.django_db
+def test_redeem_does_the_same_synchronous_work_for_known_and_new_addresses(
+    owner: Any, django_capture_on_commit_callbacks: Any
+) -> None:
+    """Equal statements and an equal drain nudge, so timing does not mark accounts (#5305)."""
+    _user("exists")
+    token = _issue(owner)
+
+    def redeem(email: str) -> tuple[list[str], int]:
+        with (
+            patch("trueppm_api.apps.workspace.services.drain_invite_emails_soon") as nudge,
+            CaptureQueriesContext(connection) as queries,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            services.redeem_invite_link(token=token, email=email)
+        # Statement verb and table only: parameters and savepoint ids differ.
+        shape = [
+            " ".join(re.findall(r'^\w+|(?:FROM|INTO|UPDATE) "\w+"', q["sql"]))
+            for q in queries.captured_queries
+            if not q["sql"].startswith(("SAVEPOINT", "RELEASE", "ROLLBACK"))
+        ]
+        return shape, nudge.call_count
+
+    known_shape, known_nudges = redeem("exists@example.com")
+    assert not WorkspaceInvite.objects.exists()
+    assert not AuditEvent.objects.filter(event_type=AuditEventType.INVITE_SENT).exists()
+    assert WorkspaceInviteLink.objects.get().redemption_count == 0
+
+    new_shape, new_nudges = redeem("fresh@x.io")
+
+    assert known_shape == new_shape
+    assert any(s.startswith("INSERT") for s in known_shape)
+    assert known_nudges == new_nudges == 1
 
 
 @pytest.mark.django_db
@@ -435,7 +470,6 @@ def test_bulk_locks_the_workspace_row_before_the_pending_check(owner: Any) -> No
     The pending-invite index is a plain index, so the lock must be taken before
     the pending read or both requests pass the check and each mails the address.
     """
-    from trueppm_api.apps.workspace import services
 
     with CaptureQueriesContext(connection) as ctx:
         services.bulk_create_invites(rows=[("lock@x.io", WorkspaceRole.MEMBER)], invited_by=owner)
@@ -450,7 +484,6 @@ def test_bulk_locks_the_workspace_row_before_the_pending_check(owner: Any) -> No
 @pytest.mark.django_db
 def test_redeem_takes_the_link_row_lock_before_the_cap_check(owner: Any) -> None:
     """Redemptions at a cap of one serialize on the link row (FOR UPDATE)."""
-    from trueppm_api.apps.workspace import services
 
     token = _issue(owner)
     with CaptureQueriesContext(connection) as ctx:
@@ -474,7 +507,6 @@ def test_redeem_locks_the_workspace_row_before_the_link_and_the_pending_check(
     revoke UPDATE; a redeemer that locked the link first and then waited on the
     workspace would deadlock against it.
     """
-    from trueppm_api.apps.workspace import services
 
     token = _issue(owner)
     with CaptureQueriesContext(connection) as ctx:
@@ -494,7 +526,6 @@ def test_redeem_locks_the_workspace_row_before_the_link_and_the_pending_check(
 @pytest.mark.django_db
 def test_redeem_rechecks_the_link_under_the_lock(owner: Any) -> None:
     """A link revoked between the unlocked screen and the lock is refused (#5252)."""
-    from trueppm_api.apps.workspace import services
 
     token = _issue(owner)
     real_lock = services.lock_workspace_for_invites

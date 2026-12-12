@@ -944,7 +944,9 @@ def redeem_invite_link(*, token: str, email: str) -> None:
 
     Returns silently, without mailing anyone and without spending a redemption,
     when the address already has an active account or a pending invite: the
-    response must not tell a link-holder which addresses exist.
+    response must not tell a link-holder which addresses exist. Response *time* must
+    not either (#5305), so that path runs the same reads and writes inside a
+    savepoint it rolls back, and publishes the same drain nudge.
 
     Raises:
         InviteError: unknown, revoked, expired or used-up link, or an issuer who is
@@ -977,33 +979,48 @@ def redeem_invite_link(*, token: str, email: str) -> None:
         if link is None or not invite_link_is_redeemable(link):
             raise InviteError(_INVALID_INVITE_LINK_MESSAGE)
         User = get_user_model()
-        if User.objects.filter(email__iexact=email, is_active=True).exists():
-            return
-        if WorkspaceInvite.objects.filter(
+        # Both reads always run: short-circuiting would be a timing signal of its own.
+        has_account = User.objects.filter(email__iexact=email, is_active=True).exists()
+        has_invite = WorkspaceInvite.objects.filter(
             email__iexact=email, status=InviteStatus.PENDING
-        ).exists():
-            return
-        invite = create_invite(
-            workspace=link.workspace,
-            email=email,
-            role=WorkspaceRole.MEMBER,
-            invited_by=link.created_by,
-        )
-        WorkspaceInviteLink.objects.filter(pk=link.pk).update(
-            redemption_count=F("redemption_count") + 1
-        )
-        record_audit_event(
-            event_type=AuditEventType.INVITE_SENT,
-            actor=link.created_by,
-            target_type="invite",
-            target_id=invite.pk,
-            target_label=invite.email,
-            metadata={
-                "role": WorkspaceRole.MEMBER.label,
-                "source": "link",
-                "invite_link": str(link.pk),
-            },
-        )
+        ).exists()
+        known = has_account or has_invite
+        with transaction.atomic():
+            _issue_link_invite(link, email)
+            if known:
+                # Discards the rows AND the on_commit callbacks registered above, so
+                # nothing is sent, spent, audited or dispatched to receivers.
+                transaction.set_rollback(True)
+        if known:
+            # The real path nudges the drain (from create_invite), a broker round
+            # trip inside the request. With nothing new queued the drain is a no-op.
+            # on-commit-ok: timing decoy with no work behind it, so nothing to lose (#5305)
+            transaction.on_commit(drain_invite_emails_soon)
+
+
+def _issue_link_invite(link: WorkspaceInviteLink, email: str) -> None:
+    """The writes one link redemption makes: invite, use count and audit row."""
+    invite = create_invite(
+        workspace=link.workspace,
+        email=email,
+        role=WorkspaceRole.MEMBER,
+        invited_by=link.created_by,
+    )
+    WorkspaceInviteLink.objects.filter(pk=link.pk).update(
+        redemption_count=F("redemption_count") + 1
+    )
+    record_audit_event(
+        event_type=AuditEventType.INVITE_SENT,
+        actor=link.created_by,
+        target_type="invite",
+        target_id=invite.pk,
+        target_label=invite.email,
+        metadata={
+            "role": WorkspaceRole.MEMBER.label,
+            "source": "link",
+            "invite_link": str(link.pk),
+        },
+    )
 
 
 # Statuses an admin may resend (ADR-0149). PENDING covers a lost/bounced live

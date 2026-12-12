@@ -322,6 +322,17 @@ risk.
 Both endpoints require authentication and share the per-user `resolve` rate limit
 (120/min, `TRUEPPM_THROTTLE_RESOLVE_RATE`).
 
+:::note[Ships in 0.5]
+The token checks below ship in 0.5. In 0.4 any token that authenticates reaches
+both endpoints.
+:::
+
+An API token will need the `mcp:read` or full-access scope here; a token with
+neither gets `403`. A token without full access will also be refused (`403`) while
+agent access is switched off for the instance or workspace, and `resolve/` will
+answer `404` for a project or program that has opted out of agent access. A token
+whose owner or minter account is disabled gets `401`.
+
 ### Resolve
 
 `ref` can be a current key, a retired key, a UUID, or (for `kind=project`) a

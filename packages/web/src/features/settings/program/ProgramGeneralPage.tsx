@@ -1212,7 +1212,7 @@ export function ProgramGeneralPage() {
 
           <FieldRow
             label="Export program"
-            hint="Download this program as a canonical JSON seed file. Re-importing it reproduces the program."
+            hint="Download this program as a canonical JSON seed file. It includes the member projects where you are Project Manager or above."
           >
             <button
               type="button"
@@ -1234,7 +1234,7 @@ export function ProgramGeneralPage() {
 
           <FieldRow
             label="Export program bundle"
-            hint="Download a .tar.gz archive of this program: the JSON seed plus, per member project you hold membership on, MS Project XML, attachments, time entries, and change history. A member project you are not a member of is omitted. Program Manager or above only; built in the background and the download link expires after a few days."
+            hint="Download a .tar.gz archive of this program: the JSON seed plus, per member project where you are Project Manager or above, MS Project XML, attachments, time entries, and change history. Other member projects are omitted. Program Manager or above only; built in the background and the download link expires after a few days."
           >
             {programId ? <ExportProgramBundle programId={programId} code={program?.code} /> : null}
           </FieldRow>

@@ -12789,7 +12789,7 @@
         "/api/v1/programs/{id}/export/": {
             "get": {
                 "operationId": "v1_programs_export_retrieve",
-                "description": "GET: synchronous JSON seed (#616). POST: queue the async bundle (#1958).\n\nBoth paths are Admin+ (#1957, see get_permissions). The GET path returns the\ncanonical JSON seed as a synchronous attachment; the POST path (ADR-0219)\nenqueues the richer async ``.tar.gz`` bundle across every member project the\nrequester holds project membership on (#4310) and returns ``202`` with the job row.",
+                "description": "GET: synchronous JSON seed (#616). POST: queue the async bundle (#1958).\n\nBoth paths are Admin+ (#1957, see get_permissions). The GET path returns the\ncanonical JSON seed as a synchronous attachment; the POST path (ADR-0219)\nenqueues the richer async ``.tar.gz`` bundle and returns ``202`` with the job row.\nBoth include only member projects where the requester is project Admin or above\n(#4310, #5303).",
                 "summary": "Export the program as a downloadable JSON seed file",
                 "parameters": [
                     {
@@ -12829,7 +12829,7 @@
                                 }
                             }
                         },
-                        "description": "A downloadable canonical JSON seed document describing this program and the member projects the caller holds project membership on (member projects the caller cannot read are omitted entirely; program-level blocks are always included). Delivered as a file attachment. Round-trips back through the importer. `resources[].email` and `accounts[].email` are withheld (key omitted) unless the caller holds workspace Admin+ — the endpoint itself stays reachable at program Admin+, which is self-grantable by creating a project/program, so the field is gated independently of endpoint access (#3627)."
+                        "description": "A downloadable canonical JSON seed document describing this program and the member projects where the caller is project Admin or above (other member projects are omitted entirely; program-level blocks are always included). Delivered as a file attachment. Round-trips back through the importer. `resources[].email` and `accounts[].email` are withheld (key omitted) unless the caller holds workspace Admin+ — the endpoint itself stays reachable at program Admin+, which is self-grantable by creating a project/program, so the field is gated independently of endpoint access (#3627)."
                     },
                     "403": {
                         "description": "Not a program Admin — or an agent (`mcp:read`) token where a member project has opted out of agent reads and `TRUEPPM_MCP_PROGRAM_EXPORT_POLICY` is `withhold` (#3014). The body carries the ADR-0809 refusal envelope naming `capability_scope`."
@@ -12854,7 +12854,7 @@
             },
             "post": {
                 "operationId": "v1_programs_export_create",
-                "description": "GET: synchronous JSON seed (#616). POST: queue the async bundle (#1958).\n\nBoth paths are Admin+ (#1957, see get_permissions). The GET path returns the\ncanonical JSON seed as a synchronous attachment; the POST path (ADR-0219)\nenqueues the richer async ``.tar.gz`` bundle across every member project the\nrequester holds project membership on (#4310) and returns ``202`` with the job row.",
+                "description": "GET: synchronous JSON seed (#616). POST: queue the async bundle (#1958).\n\nBoth paths are Admin+ (#1957, see get_permissions). The GET path returns the\ncanonical JSON seed as a synchronous attachment; the POST path (ADR-0219)\nenqueues the richer async ``.tar.gz`` bundle and returns ``202`` with the job row.\nBoth include only member projects where the requester is project Admin or above\n(#4310, #5303).",
                 "summary": "Queue a richer asynchronous program export bundle",
                 "parameters": [
                     {
@@ -12949,7 +12949,7 @@
                                 }
                             }
                         },
-                        "description": "An async program export job (ADR-0219, #1958). The job builds a .tar.gz containing the canonical JSON seed plus, per member project the requester holds project membership on, MS Project XML, task attachments, time entries, and the audit/change history. Membership is evaluated when the bundle is built. Poll GET .../export/jobs/{job_id}/ until status is 'success', then fetch download_url. Admin+ only; an in-flight job is returned rather than queuing a duplicate build.",
+                        "description": "An async program export job (ADR-0219, #1958). The job builds a .tar.gz containing the canonical JSON seed plus, per member project where the requester is project Admin or above, MS Project XML, task attachments, time entries, and the audit/change history. The role is evaluated when the bundle is built. Poll GET .../export/jobs/{job_id}/ until status is 'success', then fetch download_url. Admin+ only; an in-flight job is returned rather than queuing a duplicate build.",
                         "headers": {
                             "Idempotent-Replay": {
                                 "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
@@ -20846,7 +20846,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope. On a PROJECT webhook the same status is also how an archived project refuses (#3414); the program-scoped route has no archived state. Declared once because this handler is shared by both viewsets."
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. Declared once because this handler is shared by both viewsets."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -22497,7 +22497,7 @@
                         "description": "The caller is below Project Manager (Admin) on the source project; or sent ``new_version: true`` for a template they may not supersede (they are neither its publisher nor a workspace admin, or it is workspace-wide and the source project is in a program — choose a different name); or sent ``source_kind: community`` without being a workspace admin."
                     },
                     "409": {
-                        "description": "A template with this name already exists in the pool the caller can see. Carries ``code: name_taken`` plus ``template`` and ``version``. ``next_version`` is present only when the caller may publish a new version of it — resend with ``new_version: true``. Without it, choose a different name."
+                        "description": "A template with this name already exists in the pool the caller can see. Carries ``code: name_taken`` plus ``template`` and ``version``, both omitted when that template belongs to a program the caller cannot see. ``next_version`` is present only when the caller may publish a new version of it — resend with ``new_version: true``. Without it, choose a different name."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -22587,7 +22587,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Dry run: what publishing this project would carry — {task_count, phase_count, gate_count, milestone_count, dependency_count, methodology, carries, name_taken, next_version}. Writes nothing."
+                        "description": "Dry run: what publishing this project would carry — {task_count, phase_count, gate_count, milestone_count, dependency_count, methodology, carries, name_taken, next_version, existing_template}. next_version is null when the name is taken by a template the caller may not publish a new version of; existing_template is null when the caller cannot see it. Writes nothing."
                     },
                     "403": {
                         "description": "Caller is not Admin+ on the project."
@@ -24917,7 +24917,7 @@
         "/api/v1/projects/{id}/export/": {
             "get": {
                 "operationId": "v1_projects_export_retrieve",
-                "description": "GET: synchronous JSON seed (#967). POST: queue the async bundle (#1266).\n\nThe GET path mirrors program export (#616): a synchronous JSON attachment built\nfrom ``export_project`` + ``dump_seed``, open to any project member, available on\narchived projects. The POST path (ADR-0219) enqueues the richer async ``.tar.gz``\nbundle and returns ``202`` with the job row; it is Admin+ (see get_permissions).",
+                "description": "GET: synchronous JSON seed (#967). POST: queue the async bundle (#1266).\n\nThe GET path mirrors program export (#616): a synchronous JSON attachment built\nfrom ``export_project`` + ``dump_seed``, available on archived projects. The POST\npath (ADR-0219) enqueues the richer async ``.tar.gz`` bundle and returns ``202``\nwith the job row. Both methods are Admin+ (see get_permissions).",
                 "summary": "Export project as canonical JSON seed (synchronous)",
                 "parameters": [
                     {
@@ -24979,7 +24979,7 @@
             },
             "post": {
                 "operationId": "v1_projects_export_create",
-                "description": "GET: synchronous JSON seed (#967). POST: queue the async bundle (#1266).\n\nThe GET path mirrors program export (#616): a synchronous JSON attachment built\nfrom ``export_project`` + ``dump_seed``, open to any project member, available on\narchived projects. The POST path (ADR-0219) enqueues the richer async ``.tar.gz``\nbundle and returns ``202`` with the job row; it is Admin+ (see get_permissions).",
+                "description": "GET: synchronous JSON seed (#967). POST: queue the async bundle (#1266).\n\nThe GET path mirrors program export (#616): a synchronous JSON attachment built\nfrom ``export_project`` + ``dump_seed``, available on archived projects. The POST\npath (ADR-0219) enqueues the richer async ``.tar.gz`` bundle and returns ``202``\nwith the job row. Both methods are Admin+ (see get_permissions).",
                 "summary": "Queue a richer asynchronous project export bundle",
                 "parameters": [
                     {
@@ -46009,7 +46009,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope. On a PROJECT webhook the same status is also how an archived project refuses (#3414); the program-scoped route has no archived state. Declared once because this handler is shared by both viewsets."
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. Declared once because this handler is shared by both viewsets."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -63389,7 +63389,7 @@
         "/api/v1/workspace/invites/accept/link/": {
             "post": {
                 "operationId": "v1_workspace_invites_accept_link_create",
-                "description": "POST /api/v1/workspace/invites/accept/link/ — request an invite via a shared link.\n\nPublic: the link token in the body is the credential. Mounted under\n``invites/accept/`` so the edge auth rate limit that covers the accept path\ncovers this one too. Success is always the same 202 whether or not an email was\nsent, so a link-holder cannot probe which addresses have accounts.",
+                "description": "POST /api/v1/workspace/invites/accept/link/ — request an invite via a shared link.\n\nPublic: the link token in the body is the credential. Mounted under\n``invites/accept/`` so the edge auth rate limit that covers the accept path\ncovers this one too. Success is always the same 202 whether or not an email was\nsent, so a link-holder cannot probe which addresses have accounts. The service\nalso does the same synchronous work either way (#5305).\n\nResidual: timing is equalized, not constant. A rolled-back write is not exactly\nas costly as a committed one, and a registered ``audit_event_created`` receiver\n(none in OSS) runs only when an invite is really created. The per-IP throttle and\nthe per-link redemption cap bound the number of samples.",
                 "tags": [
                     "workspace"
                 ],
@@ -80990,7 +80990,7 @@
             },
             "PatchedWebhookRequest": {
                 "type": "object",
-                "description": "Serializer for Webhook CRUD.\n\nThe ``secret`` field is write-only — it is never returned in GET/list\nresponses. It is echoed back exactly once, in the create response, so the\ncaller can record it; subsequent reads never expose it (#893). When omitted\non create, a cryptographically-strong secret is auto-generated. When\nsupplied it must be at least :data:`MIN_WEBHOOK_SECRET_LENGTH` non-whitespace\ncharacters.\n\n``secret_set`` is the read-side counterpart: a boolean saying whether a secret\nis stored. The secret itself is encrypted at rest and there is no API path that\nreads the plaintext back.\n\nThe ``events`` field is validated against the known event type choices and is\n**required** — there is no \"subscribe to everything\" shorthand, so omitting it\nreturns 400 rather than creating a silently empty subscription.\n\n``consecutive_failures``, ``last_failure_at``, ``last_failure_reason``,\n``disabled_at`` and ``disabled_reason`` are read-only delivery health, written\nonly by the delivery task or by ``revoke_personal_durable_grants`` (#4461) —\nnever by a client PATCH — so a subscription an admin paused by hand is\ndistinguishable from one TruePPM gave up on, which is distinguishable from one\na security sweep deactivated because a credential tied to it was revoked —\nthe registrant's own, **or** any other account's that ever set ``url``/\n``secret`` on it or re-enabled it while disabled (see ``WebhookEditor``).\nPATCHing ``is_active`` back to true clears the record (and, on a\ncurrently-inactive row, is itself recorded as an edit — see\n``WebhookViewSet.perform_update``).",
+                "description": "Serializer for Webhook CRUD.\n\nThe ``secret`` field is write-only — it is never returned in GET/list\nresponses. It is echoed back exactly once, in the create response, so the\ncaller can record it; subsequent reads never expose it (#893). When omitted\non create, a cryptographically-strong secret is auto-generated. When\nsupplied it must be at least :data:`MIN_WEBHOOK_SECRET_LENGTH` non-whitespace\ncharacters.\n\n``secret_set`` is the read-side counterpart: a boolean saying whether a secret\nis stored. The secret itself is encrypted at rest and there is no API path that\nreads the plaintext back.\n\n``url`` is returned in full only when the view sets ``show_full_url`` in the\nserializer context (Admin and above); otherwise it is reduced to scheme and\nhost, because the rest of an incoming-webhook URL is a credential (#5307).\n\nThe ``events`` field is validated against the known event type choices and is\n**required** — there is no \"subscribe to everything\" shorthand, so omitting it\nreturns 400 rather than creating a silently empty subscription.\n\n``consecutive_failures``, ``last_failure_at``, ``last_failure_reason``,\n``disabled_at`` and ``disabled_reason`` are read-only delivery health, written\nonly by the delivery task or by ``revoke_personal_durable_grants`` (#4461) —\nnever by a client PATCH — so a subscription an admin paused by hand is\ndistinguishable from one TruePPM gave up on, which is distinguishable from one\na security sweep deactivated because a credential tied to it was revoked —\nthe registrant's own, **or** any other account's that ever set ``url``/\n``secret`` on it or re-enabled it while disabled (see ``WebhookEditor``).\nPATCHing ``is_active`` back to true clears the record (and, on a\ncurrently-inactive row, is itself recorded as an edit — see\n``WebhookViewSet.perform_update``).",
                 "properties": {
                     "url": {
                         "type": "string",
@@ -90788,6 +90788,96 @@
                     "value"
                 ]
             },
+            "PublicStatusUpdateDecision": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "due_date": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "owner": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "due_date",
+                    "owner",
+                    "title"
+                ]
+            },
+            "PublicStatusUpdateMilestone": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "cpm_finish": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "baseline_finish": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "variance_days": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "baseline_finish",
+                    "cpm_finish",
+                    "name",
+                    "variance_days"
+                ]
+            },
+            "PublicStatusUpdateProject": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "short_id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name",
+                    "short_id"
+                ]
+            },
+            "PublicStatusUpdateRisk": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "probability": {
+                        "type": "integer"
+                    },
+                    "impact": {
+                        "type": "integer"
+                    },
+                    "severity": {
+                        "type": "integer"
+                    },
+                    "owner": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "impact",
+                    "owner",
+                    "probability",
+                    "severity",
+                    "title"
+                ]
+            },
             "PublicStatusUpdateShare": {
                 "type": "object",
                 "properties": {
@@ -90795,8 +90885,7 @@
                         "type": "string"
                     },
                     "project": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/PublicStatusUpdateProject"
                     },
                     "seq": {
                         "type": "integer"
@@ -90830,24 +90919,21 @@
                     "milestones": {
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": {}
+                            "$ref": "#/components/schemas/PublicStatusUpdateMilestone"
                         },
                         "nullable": true
                     },
                     "risks": {
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": {}
+                            "$ref": "#/components/schemas/PublicStatusUpdateRisk"
                         },
                         "nullable": true
                     },
                     "decisions": {
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": {}
+                            "$ref": "#/components/schemas/PublicStatusUpdateDecision"
                         },
                         "nullable": true
                     },
@@ -106936,7 +107022,7 @@
             },
             "Webhook": {
                 "type": "object",
-                "description": "Serializer for Webhook CRUD.\n\nThe ``secret`` field is write-only — it is never returned in GET/list\nresponses. It is echoed back exactly once, in the create response, so the\ncaller can record it; subsequent reads never expose it (#893). When omitted\non create, a cryptographically-strong secret is auto-generated. When\nsupplied it must be at least :data:`MIN_WEBHOOK_SECRET_LENGTH` non-whitespace\ncharacters.\n\n``secret_set`` is the read-side counterpart: a boolean saying whether a secret\nis stored. The secret itself is encrypted at rest and there is no API path that\nreads the plaintext back.\n\nThe ``events`` field is validated against the known event type choices and is\n**required** — there is no \"subscribe to everything\" shorthand, so omitting it\nreturns 400 rather than creating a silently empty subscription.\n\n``consecutive_failures``, ``last_failure_at``, ``last_failure_reason``,\n``disabled_at`` and ``disabled_reason`` are read-only delivery health, written\nonly by the delivery task or by ``revoke_personal_durable_grants`` (#4461) —\nnever by a client PATCH — so a subscription an admin paused by hand is\ndistinguishable from one TruePPM gave up on, which is distinguishable from one\na security sweep deactivated because a credential tied to it was revoked —\nthe registrant's own, **or** any other account's that ever set ``url``/\n``secret`` on it or re-enabled it while disabled (see ``WebhookEditor``).\nPATCHing ``is_active`` back to true clears the record (and, on a\ncurrently-inactive row, is itself recorded as an edit — see\n``WebhookViewSet.perform_update``).",
+                "description": "Serializer for Webhook CRUD.\n\nThe ``secret`` field is write-only — it is never returned in GET/list\nresponses. It is echoed back exactly once, in the create response, so the\ncaller can record it; subsequent reads never expose it (#893). When omitted\non create, a cryptographically-strong secret is auto-generated. When\nsupplied it must be at least :data:`MIN_WEBHOOK_SECRET_LENGTH` non-whitespace\ncharacters.\n\n``secret_set`` is the read-side counterpart: a boolean saying whether a secret\nis stored. The secret itself is encrypted at rest and there is no API path that\nreads the plaintext back.\n\n``url`` is returned in full only when the view sets ``show_full_url`` in the\nserializer context (Admin and above); otherwise it is reduced to scheme and\nhost, because the rest of an incoming-webhook URL is a credential (#5307).\n\nThe ``events`` field is validated against the known event type choices and is\n**required** — there is no \"subscribe to everything\" shorthand, so omitting it\nreturns 400 rather than creating a silently empty subscription.\n\n``consecutive_failures``, ``last_failure_at``, ``last_failure_reason``,\n``disabled_at`` and ``disabled_reason`` are read-only delivery health, written\nonly by the delivery task or by ``revoke_personal_durable_grants`` (#4461) —\nnever by a client PATCH — so a subscription an admin paused by hand is\ndistinguishable from one TruePPM gave up on, which is distinguishable from one\na security sweep deactivated because a credential tied to it was revoked —\nthe registrant's own, **or** any other account's that ever set ``url``/\n``secret`` on it or re-enabled it while disabled (see ``WebhookEditor``).\nPATCHing ``is_active`` back to true clears the record (and, on a\ncurrently-inactive row, is itself recorded as an edit — see\n``WebhookViewSet.perform_update``).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -107254,7 +107340,7 @@
             },
             "WebhookRequest": {
                 "type": "object",
-                "description": "Serializer for Webhook CRUD.\n\nThe ``secret`` field is write-only — it is never returned in GET/list\nresponses. It is echoed back exactly once, in the create response, so the\ncaller can record it; subsequent reads never expose it (#893). When omitted\non create, a cryptographically-strong secret is auto-generated. When\nsupplied it must be at least :data:`MIN_WEBHOOK_SECRET_LENGTH` non-whitespace\ncharacters.\n\n``secret_set`` is the read-side counterpart: a boolean saying whether a secret\nis stored. The secret itself is encrypted at rest and there is no API path that\nreads the plaintext back.\n\nThe ``events`` field is validated against the known event type choices and is\n**required** — there is no \"subscribe to everything\" shorthand, so omitting it\nreturns 400 rather than creating a silently empty subscription.\n\n``consecutive_failures``, ``last_failure_at``, ``last_failure_reason``,\n``disabled_at`` and ``disabled_reason`` are read-only delivery health, written\nonly by the delivery task or by ``revoke_personal_durable_grants`` (#4461) —\nnever by a client PATCH — so a subscription an admin paused by hand is\ndistinguishable from one TruePPM gave up on, which is distinguishable from one\na security sweep deactivated because a credential tied to it was revoked —\nthe registrant's own, **or** any other account's that ever set ``url``/\n``secret`` on it or re-enabled it while disabled (see ``WebhookEditor``).\nPATCHing ``is_active`` back to true clears the record (and, on a\ncurrently-inactive row, is itself recorded as an edit — see\n``WebhookViewSet.perform_update``).",
+                "description": "Serializer for Webhook CRUD.\n\nThe ``secret`` field is write-only — it is never returned in GET/list\nresponses. It is echoed back exactly once, in the create response, so the\ncaller can record it; subsequent reads never expose it (#893). When omitted\non create, a cryptographically-strong secret is auto-generated. When\nsupplied it must be at least :data:`MIN_WEBHOOK_SECRET_LENGTH` non-whitespace\ncharacters.\n\n``secret_set`` is the read-side counterpart: a boolean saying whether a secret\nis stored. The secret itself is encrypted at rest and there is no API path that\nreads the plaintext back.\n\n``url`` is returned in full only when the view sets ``show_full_url`` in the\nserializer context (Admin and above); otherwise it is reduced to scheme and\nhost, because the rest of an incoming-webhook URL is a credential (#5307).\n\nThe ``events`` field is validated against the known event type choices and is\n**required** — there is no \"subscribe to everything\" shorthand, so omitting it\nreturns 400 rather than creating a silently empty subscription.\n\n``consecutive_failures``, ``last_failure_at``, ``last_failure_reason``,\n``disabled_at`` and ``disabled_reason`` are read-only delivery health, written\nonly by the delivery task or by ``revoke_personal_durable_grants`` (#4461) —\nnever by a client PATCH — so a subscription an admin paused by hand is\ndistinguishable from one TruePPM gave up on, which is distinguishable from one\na security sweep deactivated because a credential tied to it was revoked —\nthe registrant's own, **or** any other account's that ever set ``url``/\n``secret`` on it or re-enabled it while disabled (see ``WebhookEditor``).\nPATCHing ``is_active`` back to true clears the record (and, on a\ncurrently-inactive row, is itself recorded as an edit — see\n``WebhookViewSet.perform_update``).",
                 "properties": {
                     "url": {
                         "type": "string",

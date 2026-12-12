@@ -26,11 +26,7 @@ import {
   type TemplateNameTaken,
 } from '@/hooks/useProjectTemplates';
 import type { ProgramMethodology } from '@/api/types';
-import {
-  TEMPLATE_CARD_CLASS,
-  TemplateCardBody,
-  carriesLine,
-} from '@/features/shell/TemplateCard';
+import { TEMPLATE_CARD_CLASS, TemplateCardBody, carriesLine } from '@/features/shell/TemplateCard';
 
 /** The 409 body, when the failure is a taken name rather than anything else. */
 function nameTaken(err: unknown): TemplateNameTaken | null {
@@ -169,9 +165,7 @@ export function PublishTemplateSheet({
             <label className="mt-3 block">
               <span className="text-xs font-medium text-neutral-text-secondary">
                 Description
-                <span className="ml-1 font-normal">
-                  — say who it is for, not what it contains
-                </span>
+                <span className="ml-1 font-normal">— say who it is for, not what it contains</span>
               </span>
               <textarea
                 value={description}
@@ -184,9 +178,7 @@ export function PublishTemplateSheet({
 
             <div className="mt-3">
               <label className="block">
-                <span className="text-xs font-medium text-neutral-text-secondary">
-                  Methodology
-                </span>
+                <span className="text-xs font-medium text-neutral-text-secondary">Methodology</span>
                 <select
                   value={methodology}
                   onChange={(e) => setMethodology(e.target.value as ProgramMethodology)}
@@ -204,13 +196,10 @@ export function PublishTemplateSheet({
                   announce as "Methodology From this project, and changeable. It
                   also decides where an adopting project lands: an Agile template
                   opens on…". Described, not named. */}
-              <p
-                id="publish-methodology-help"
-                className="mt-1 text-xs text-neutral-text-secondary"
-              >
-                From this project, and changeable. It also decides where an adopting project
-                lands: an <strong>Agile</strong> template opens on a seeded Product Backlog, not
-                on a Schedule of dateless bars.
+              <p id="publish-methodology-help" className="mt-1 text-xs text-neutral-text-secondary">
+                From this project, and changeable. It also decides where an adopting project lands:
+                an <strong>Agile</strong> template opens on a seeded Product Backlog, not on a
+                Schedule of dateless bars.
               </p>
             </div>
 
@@ -272,7 +261,7 @@ export function PublishTemplateSheet({
                   taskCount={preview.task_count}
                   carries={preview.carries}
                   carriesLine={carriesLine(preview)}
-                  usageLine={`v${preview.next_version}`}
+                  usageLine={preview.next_version === null ? '' : `v${preview.next_version}`}
                 />
               </div>
               <p className="mt-1 text-xs text-neutral-text-secondary">
@@ -293,7 +282,8 @@ export function PublishTemplateSheet({
                 type="button"
                 disabled={!name.trim()}
                 onClick={() => setStep('confirm')}
-                size="lg" className="min-h-11"
+                size="lg"
+                className="min-h-11"
               >
                 Review and publish
               </Button>
@@ -304,7 +294,8 @@ export function PublishTemplateSheet({
         {step === 'confirm' && (
           <>
             <h2 className="text-base font-semibold text-neutral-text-primary">
-              Publish &ldquo;{name.trim()}&rdquo; v{preview.next_version}
+              Publish &ldquo;{name.trim()}&rdquo;
+              {preview.next_version !== null && ` v${preview.next_version}`}
             </h2>
             <p className="mt-1 text-xs text-neutral-text-secondary">
               Step 2 of 2 · this is the last screen before anything is written
@@ -360,9 +351,14 @@ export function PublishTemplateSheet({
                 type="button"
                 disabled={publish.isPending}
                 onClick={() => submit(false)}
-                size="lg" className="min-h-11"
+                size="lg"
+                className="min-h-11"
               >
-                {publish.isPending ? 'Publishing…' : `Publish v${preview.next_version}`}
+                {publish.isPending
+                  ? 'Publishing…'
+                  : preview.next_version === null
+                    ? 'Publish'
+                    : `Publish v${preview.next_version}`}
               </Button>
             </footer>
           </>
@@ -390,7 +386,8 @@ export function PublishTemplateSheet({
                   onClose();
                   void navigate('/projects/new');
                 }}
-                size="lg" className="min-h-11"
+                size="lg"
+                className="min-h-11"
               >
                 Start a project from it
               </Button>

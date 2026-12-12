@@ -1364,7 +1364,9 @@ def effective_project_role(request: Request, project_id: Any) -> int | None:
     return _membership_role(request, project_id)
 
 
-def live_member_project_ids(user: Any, project_ids: list[Any]) -> set[Any]:
+def live_member_project_ids(
+    user: Any, project_ids: list[Any], *, min_role: int | None = None
+) -> set[Any]:
     """Return the subset of ``project_ids`` on which ``user`` holds live project membership.
 
     The non-request twin of :func:`_membership_role`, for code that builds project
@@ -1385,15 +1387,21 @@ def live_member_project_ids(user: Any, project_ids: list[Any]) -> set[Any]:
     yields an empty set — fail closed, never an over-permissive result. The check
     is evaluated on each call, so a membership revoked after a request was made
     stops counting once the work that depends on it actually runs.
+
+    ``min_role`` raises the floor from membership to a role ordinal, for content a
+    project itself gates above Viewer (program exports need ``Role.ADMIN``, #5303).
     """
     if not project_ids or user is None or not getattr(user, "is_active", False):
         return set()
-    return set(
-        ProjectMembership.live()
+    memberships = ProjectMembership.live().filter(
         # #4577: same trashed-project floor as `_membership_role`.
-        .filter(user=user, project_id__in=project_ids, project__is_deleted=False)
-        .values_list("project_id", flat=True)
+        user=user,
+        project_id__in=project_ids,
+        project__is_deleted=False,
     )
+    if min_role is not None:
+        memberships = memberships.filter(role__gte=min_role)
+    return set(memberships.values_list("project_id", flat=True))
 
 
 def effective_program_role(request: Request, program_id: Any) -> int | None:

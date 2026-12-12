@@ -134,7 +134,11 @@ or `no_baseline`, rather than left out.
 - **Top risks**: the three open or mitigating risks with the highest probability
   times impact.
 - **Open decisions**: awaiting program decisions linked to a task or risk of this
-  project.
+  project. These are records of the program, so only its members read them: a
+  project member outside the program gets an empty list marked
+  `decisions_withheld: true`, and their PDF says the decisions are shown to program
+  members only. A snapshot keeps the program its
+  decisions came from, even if the project later moves to another program.
 - **Computed health**: the health band the counts give at post time, stored beside
   the project manager's RAG call so a reader can see where the two disagreed.
 
@@ -174,7 +178,7 @@ filtered on the server:
 |---|---|---|
 | `show_milestone_dates` | on | The milestone rows. |
 | `show_risks` | off | The top risks. Risk titles are internal, so they are opt-in. |
-| `show_decisions` | off | The open decisions. Decision titles are internal, so they are opt-in. |
+| `show_decisions` | off | The open decisions. Decision titles are internal, so they are opt-in. Only a member of the program the decisions belong to can turn this on (otherwise `400`); an update with no decisions accepts it from anyone. The link stops showing them if its creator leaves that program (within about 30 seconds, while the shared view is cached), although the link list still reports the setting as it was requested. |
 | `show_assignees` | off | People's names: the author, and risk and decision owners. |
 
 Hiding milestones removes their rows, but the CPM finish and the counts are still

@@ -393,6 +393,53 @@ def _risks(project: Project) -> list[dict[str, Any]]:
     ]
 
 
+def decision_visibility(user: Any, snapshots: list[dict[str, Any]]) -> list[bool]:
+    """Whether ``user`` may read each snapshot's frozen program decisions (#5311).
+
+    ADR-1310 gates the program decision log on program membership, and project
+    membership alone does not admit to the program (ADR-0120 D5). A status update
+    freezes the awaiting decisions linked to the project's tasks and risks, so the
+    project's audience is wider than the decisions' own. A reader therefore sees a
+    snapshot's decisions only as a live member of every program they came from.
+
+    The program is resolved from each row's ``decision_id`` rather than from the
+    project, so a snapshot keeps its program's gate after the project moves to
+    another program. A row whose decision cannot be resolved withholds the list:
+    fail closed. A snapshot with no decision rows is visible to anyone, since there
+    is nothing to withhold. Two queries for the whole batch.
+    """
+    from trueppm_api.apps.access.models import ProgramMembership
+
+    rows_per_snap = [list(s.get("decisions") or []) for s in snapshots]
+    if not any(rows_per_snap):
+        return [True] * len(snapshots)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return [not rows for rows in rows_per_snap]
+    ids = {str(r.get("decision_id") or "") for rows in rows_per_snap for r in rows}
+    ids.discard("")
+    # ``_base_manager``: a decision soft-deleted since the post still names its program.
+    program_of = {
+        str(pk): program_id
+        for pk, program_id in ProgramDecision._base_manager.filter(pk__in=ids).values_list(
+            "id", "program_id"
+        )
+    }
+    member_of = set(
+        ProgramMembership.live()
+        .filter(
+            user=user,
+            program_id__in=set(program_of.values()),
+            program__is_deleted=False,
+        )
+        .values_list("program_id", flat=True)
+    )
+    result = []
+    for rows in rows_per_snap:
+        programs = [program_of.get(str(r.get("decision_id") or "")) for r in rows]
+        result.append(all(p is not None and p in member_of for p in programs))
+    return result
+
+
 def _decisions(project: Project) -> list[dict[str, Any]]:
     """Awaiting program decisions linked to a task or risk of this project (ADR-1310)."""
     if project.program_id is None:
@@ -577,6 +624,10 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
         raise ValueError("status-update share link is not bound to an update")
     snap = update.snapshot
     people = link.show_assignees
+    # The publisher's program membership is checked again on every serve (#5311):
+    # create refuses the reveal to a non-member, and a publisher who leaves the
+    # program, or a link minted before that check, stops publishing the decisions.
+    show_decisions = link.show_decisions and decision_visibility(link.created_by, [snap])[0]
     payload: dict[str, Any] = {
         "content_kind": link.content_kind,
         "project": {"name": link.project.name, "short_id": link.project.code or ""},
@@ -595,7 +646,7 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
         "show_assignees": people,
         "show_milestone_dates": link.show_milestone_dates,
         "show_risks": link.show_risks,
-        "show_decisions": link.show_decisions,
+        "show_decisions": show_decisions,
     }
     if people and update.author is not None:
         a = update.author
@@ -621,7 +672,7 @@ def serialize_public_status_update(link: ShareLink) -> dict[str, Any]:
             }
             for r in snap.get("risks") or []
         ]
-    if link.show_decisions:
+    if show_decisions:
         payload["decisions"] = [
             {
                 "title": d["title"],

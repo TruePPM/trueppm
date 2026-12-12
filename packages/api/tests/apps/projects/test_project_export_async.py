@@ -9,12 +9,14 @@ back-compat, and the drain/purge Celery maintenance tasks.
 from __future__ import annotations
 
 import io
+import json
 import tarfile
 from datetime import date, timedelta
 from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -517,3 +519,21 @@ def test_purge_deletes_expired_job_and_file(project: Project, owner: Any) -> Non
     project_tasks._do_purge_expired_project_exports()
     assert not ProjectExportJob.objects.filter(pk=job.pk).exists()
     assert not default_storage.exists(path)
+
+
+def test_bundle_omits_soft_deleted_time_entries(populated_project: Project, owner: Any) -> None:
+    """An entry its author deleted is not resurrected by the export (#5303)."""
+    task = Task.objects.get(project=populated_project)
+    TimeEntry.objects.create(task=task, user=owner, minutes=45, note="withdrawn", is_deleted=True)
+    job = ProjectExportJob.objects.create(project=populated_project, requested_by=owner)
+
+    _run_export(job)
+
+    job.refresh_from_db()
+    with default_storage.open(job.file_path, "rb") as fh:
+        raw = fh.read()
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+        member = tar.extractfile("time_entries.json")
+        assert member is not None
+        notes = [e["note"] for e in json.loads(member.read())]
+    assert notes == ["poured"]

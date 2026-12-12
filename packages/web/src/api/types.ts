@@ -1366,6 +1366,8 @@ export interface StatusUpdateRisk {
 
 /** The server-frozen snapshot (`status_update_services.build_snapshot`). Never recomputed. */
 export interface StatusUpdateSnapshot {
+  /** Present and true when the reader may not see this snapshot's program decisions. */
+  decisions_withheld?: boolean
   schema_version: number
   as_of: string
   previous_seq: number | null

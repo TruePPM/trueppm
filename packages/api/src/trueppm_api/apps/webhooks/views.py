@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import redis as redis_lib
 from django.db import transaction
@@ -55,7 +56,14 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.authentication import WebhookManageApiTokenAuthentication
-from trueppm_api.apps.projects.models import ApiToken, Program, Project
+from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
+    Program,
+    Project,
+    is_agent_token,
+    normalize_token_scopes,
+)
 from trueppm_api.apps.webhooks.dispatch import build_delivery_body
 from trueppm_api.apps.webhooks.models import (
     PING_EVENT_TYPE,
@@ -299,6 +307,26 @@ class WebhookViewSet(
             *super().get_authenticators(),
         ]
 
+    #: The role that may read a webhook's full delivery URL (#5307).
+    url_reader_permission: type[BasePermission] = IsProjectAdmin
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        context = dict(super().get_serializer_context())
+        # Absent request = schema generation; the serializer redacts by default.
+        if getattr(self, "request", None) is not None:
+            # An agent that reads is never handed the credential, whatever its owner's
+            # role. A token carrying only `webhooks:manage` manages these URLs and
+            # does not match.
+            auth = getattr(self.request, "auth", None)
+            reading_agent = is_agent_token(auth) and SCOPE_MCP_READ in normalize_token_scopes(
+                auth.scopes
+            )
+            context["show_full_url"] = (
+                not reading_agent
+                and self.url_reader_permission().has_permission(self.request, self)
+            )
+        return context
+
     def get_permissions(self) -> list[BasePermission]:
         # `deliveries` exposes the full event payload (task notes, comment
         # snippets, assignee emails) of every event ever sent (#903). That is
@@ -438,10 +466,10 @@ class WebhookViewSet(
             ),
             403: OpenApiResponse(
                 description=(
-                    "Caller lacks Admin on the webhook's scope. On a PROJECT webhook the "
-                    "same status is also how an archived project refuses (#3414); the "
-                    "program-scoped route has no archived state. Declared once because "
-                    "this handler is shared by both viewsets."
+                    "Caller lacks Admin on the webhook's scope. The same status is also "
+                    "how an archived project refuses (#3414), and a closed program "
+                    "refuses the same way. Declared once because this handler is shared "
+                    "by both viewsets."
                 )
             ),
         },
@@ -710,6 +738,8 @@ class ProgramWebhookViewSet(WebhookViewSet):
     before validation — refused with 403 otherwise, including a no-op PATCH. The
     delivery log is likewise restricted to the registrant, not to Admin+ generally.
     """
+
+    url_reader_permission = IsProgramAdmin
 
     def get_permissions(self) -> list[BasePermission]:
         # `deliveries` exposes the full event payload (task notes, comment

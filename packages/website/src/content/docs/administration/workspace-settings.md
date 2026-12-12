@@ -556,6 +556,9 @@ link is deliberately limited:
   old one off; Admins can also revoke it with `DELETE /api/v1/workspace/invite-link/`.
 - It stops working when the Admin who created it is deactivated or demoted, and
   a credential security sweep revokes it along with that Admin's invites.
+- The response is the same, and the server does the same database work, whether or
+  not the address already has an account or a pending invite. This evens out
+  response time but does not make it constant.
 - The token sits after `#` in the URL, so it is never sent to your server or
   written to its access logs. The join page removes it from the address bar and
   the browser history as soon as it has read it.
