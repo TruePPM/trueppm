@@ -20,7 +20,8 @@ DRILL="$REPO_ROOT/scripts/helm-install-drill.sh"
 
 extract() { awk -v n="$1" '$0 ~ "^" n "\\(\\) \\{" {p=1} p {print} p && /^\}$/ {exit}' "$DRILL"; }
 FUNCS=""
-for f in detect_prev_admin_delivery check_prev_admin_password check_prev_admin_after_upgrade; do
+for f in detect_prev_admin_delivery check_prev_admin_password check_prev_admin_after_upgrade \
+         check_admin_password_secret check_admin_secret_survives_upgrade; do
   body="$(extract "$f")"
   [ -n "$body" ] || { echo "FAIL: could not extract $f() from helm-install-drill.sh (#5336)" >&2; exit 1; }
   FUNCS="$FUNCS
@@ -36,6 +37,19 @@ printf '%s\n' "$STUB_HELM_OUT"
 exit "${STUB_HELM_RC:-0}"
 EOF
 chmod +x "$STUB_DIR/helm"
+cat >"$STUB_DIR/kubectl" <<'EOF'
+#!/usr/bin/env bash
+# Stub: `get secret` prints base64($STUB_SECRET_VALUE), or exits 1 (Secret missing)
+# when it is unset/empty. `get pods` lists nothing, so no pod holds a file copy.
+case "$*" in
+  *"get secret"*)
+    [ -n "${STUB_SECRET_VALUE:-}" ] || exit 1
+    printf '%s' "$STUB_SECRET_VALUE" | base64 ;;
+  *"get pods"*) : ;;
+esac
+exit 0
+EOF
+chmod +x "$STUB_DIR/kubectl"
 
 pass=0; fail_count=0
 check() { # check <desc> <expected> <actual>
@@ -71,6 +85,29 @@ out="$(run "" 0 'unset PREV_ADMIN_DELIVERY; check_prev_admin_password')"
 case "$out" in *"expected file or secret"*) pass=$((pass + 1)) ;; *) echo "  FAIL: unset delivery did not fail closed (pre): $out"; fail_count=$((fail_count + 1)) ;; esac
 out="$(run "" 0 'unset PREV_ADMIN_DELIVERY; check_prev_admin_after_upgrade')"
 case "$out" in *"expected file or secret"*) pass=$((pass + 1)) ;; *) echo "  FAIL: unset delivery did not fail closed (post): $out"; fail_count=$((fail_count + 1)) ;; esac
+
+echo "dispatch + secret branches:"
+# The legacy checks are stubbed to echo their own name so a swapped case arm shows.
+STUBS='check_admin_password() { echo "CALLED=check_admin_password"; }
+check_no_admin_secret_on_upgrade() { echo "CALLED=check_no_admin_secret_on_upgrade"; }'
+out="$(run "" 0 "$STUBS"$'\n''PREV_ADMIN_DELIVERY=file; check_prev_admin_password')"
+check "file, pre-upgrade -> legacy check_admin_password" "CALLED=check_admin_password" "$(echo "$out" | grep '^CALLED=')"
+out="$(run "" 0 "$STUBS"$'\n''PREV_ADMIN_DELIVERY=file; check_prev_admin_after_upgrade')"
+check "file, post-upgrade -> check_no_admin_secret_on_upgrade" "CALLED=check_no_admin_secret_on_upgrade" "$(echo "$out" | grep '^CALLED=')"
+out="$(STUB_SECRET_VALUE=s3cret run "" 0 "$STUBS"$'\n''PREV_ADMIN_DELIVERY=secret; check_prev_admin_password; echo "PW=$PREV_ADMIN_PASSWORD"')"
+check "secret, pre-upgrade captures the Secret value in the calling shell" "PW=s3cret" "$(echo "$out" | grep '^PW=')"
+check "secret, pre-upgrade does not call the legacy check" "" "$(echo "$out" | grep '^CALLED=')"
+out="$(STUB_SECRET_VALUE='' run "" 0 "$STUBS"$'\n''PREV_ADMIN_DELIVERY=secret; check_prev_admin_password; echo "PW=$PREV_ADMIN_PASSWORD"')"
+check "secret, pre-upgrade with a missing Secret fails, captures nothing" "" "$(echo "$out" | grep '^PW=')"
+out="$(STUB_SECRET_VALUE=s3cret run "" 0 "$STUBS"$'\n''PREV_ADMIN_DELIVERY=secret; PREV_ADMIN_PASSWORD=s3cret; check_prev_admin_after_upgrade; echo "OK_DONE"')"
+check "secret, post-upgrade: same value passes" "OK_DONE" "$(echo "$out" | grep '^OK_DONE')"
+check "secret, post-upgrade does not call the legacy check" "" "$(echo "$out" | grep '^CALLED=')"
+out="$(STUB_SECRET_VALUE=other run "" 0 "$STUBS"$'\n''PREV_ADMIN_DELIVERY=secret; PREV_ADMIN_PASSWORD=s3cret; check_prev_admin_after_upgrade; echo "OK_DONE"')"
+check "secret, post-upgrade: changed value fails" "" "$(echo "$out" | grep '^OK_DONE')"
+case "$out" in *"changed value"*) pass=$((pass + 1)) ;; *) echo "  FAIL: no re-mint message: $out"; fail_count=$((fail_count + 1)) ;; esac
+out="$(STUB_SECRET_VALUE='' run "" 0 "$STUBS"$'\n''PREV_ADMIN_DELIVERY=secret; PREV_ADMIN_PASSWORD=s3cret; check_prev_admin_after_upgrade; echo "OK_DONE"')"
+check "secret, post-upgrade: missing Secret fails" "" "$(echo "$out" | grep '^OK_DONE')"
+case "$out" in *"is gone after helm upgrade"*) pass=$((pass + 1)) ;; *) echo "  FAIL: no gone message: $out"; fail_count=$((fail_count + 1)) ;; esac
 
 echo "passed=$pass failed=$fail_count"
 [ "$fail_count" -eq 0 ]
