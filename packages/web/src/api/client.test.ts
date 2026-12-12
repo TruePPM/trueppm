@@ -9,6 +9,7 @@ import { resetIdentityVerdictCache, resetUnverifiedTokenForTests } from './clien
 import * as authBroadcast from '@/lib/authBroadcast';
 import { resetServiceWorkerStateForTests } from '@/lib/pwa/registerServiceWorker';
 import { purgePwaUserData } from '@/lib/pwa/pwaStore';
+import { resetChangesetHintsForTest } from '@/lib/changesetHints';
 
 vi.mock('@/lib/pwa/pwaStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/pwa/pwaStore')>()),
@@ -342,7 +343,11 @@ describe('apiClient', () => {
           expect(
             outcomes.some((e) => (e as Error).message === 'Signed in as a different user'),
           ).toBe(true);
-          expect(toastError).toHaveBeenCalledWith(expect.stringContaining('3 unsent changes'));
+          // "Up to": the count includes every pending mutation, and one whose request
+          // already left on a still-valid token is not actually lost.
+          expect(toastError).toHaveBeenCalledWith(
+            'Up to 3 unsent changes were discarded because another user signed in',
+          );
         } finally {
           onlineManager.setOnline(true);
           restore();
@@ -440,6 +445,203 @@ describe('apiClient', () => {
             expect(adapterSpy).toHaveBeenCalledTimes(1);
             expect(getSpy).toHaveBeenCalledTimes(1);
           } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+      });
+
+      // The mark is per token and only a `same` verdict for that exact token removes it,
+      // so no ordering of refreshes, checks and refusals can leave the tab's CURRENT
+      // token unmarked while it is unconfirmed.
+      describe('an unverified token stays marked however refreshes and checks interleave', () => {
+        function deferred<T>() {
+          let resolve!: (value: T) => void;
+          let reject!: (reason: unknown) => void;
+          const promise = new Promise<T>((res, rej) => {
+            resolve = res;
+            reject = rej;
+          });
+          return { promise, resolve, reject };
+        }
+
+        const identityCheckWith = (token: string) =>
+          [
+            '/api/v1/auth/me/',
+            expect.objectContaining({ headers: { Authorization: `Bearer ${token}` } }),
+          ] as const;
+
+        // (1) a write 401s, refresh R1 mints T1 and its `/auth/me/` check is held open;
+        // (2) a read sent on the old token 401s, refresh R2 mints T2 (owned by `t2Owner`);
+        // (3) T1's check fails. The tab now holds T2, which nothing has confirmed.
+        async function rotateWhileACheckIsOpen(t2Owner: number) {
+          const ctx = await setup(t2Owner);
+          const t1 = `fresh-${t2Owner}`;
+          ctx.postSpy.mockResolvedValueOnce({ data: { access: 'T2' } });
+          const t1Check = deferred<never>();
+          ctx.getSpy.mockReturnValueOnce(t1Check.promise);
+
+          const write = ctx.rejected(unauthorized('patch')).catch((e: Error) => e);
+          await vi.waitFor(() => expect(ctx.getSpy).toHaveBeenCalledTimes(1));
+          expect(ctx.getSpy).toHaveBeenLastCalledWith(...identityCheckWith(t1));
+          expect(useAuthStore.getState().accessToken).toBe(t1);
+
+          await ctx.rejected(unauthorized('get'));
+          expect(ctx.postSpy).toHaveBeenCalledTimes(2);
+          expect(useAuthStore.getState().accessToken).toBe('T2');
+
+          t1Check.reject(new Error('Network Error'));
+          expect((await write).message).toContain('Could not confirm');
+          expect(useAuthStore.getState().accessToken).toBe('T2');
+          ctx.getSpy.mockClear();
+          ctx.adapterSpy.mockClear();
+          return ctx;
+        }
+
+        it('checks a write on the current token after the check for an OLDER token fails', async () => {
+          const { client, getSpy, adapterSpy, restore } = await rotateWhileACheckIsOpen(1);
+          try {
+            await client.patch('/tasks/1/', {});
+            expect(getSpy).toHaveBeenCalledTimes(1);
+            expect(getSpy).toHaveBeenCalledWith(...identityCheckWith('T2'));
+            expect(adapterSpy).toHaveBeenCalledTimes(1);
+            // The identity check ran BEFORE the write reached the network.
+            expect(getSpy.mock.invocationCallOrder[0]).toBeLessThan(
+              adapterSpy.mock.invocationCallOrder[0],
+            );
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        it('refuses that write when the current token is another user, sending nothing', async () => {
+          const { client, getSpy, adapterSpy, restore } = await rotateWhileACheckIsOpen(2);
+          try {
+            await expect(client.patch('/tasks/1/', {})).rejects.toThrow(
+              'Signed in as a different user',
+            );
+            expect(getSpy).toHaveBeenCalledWith(...identityCheckWith('T2'));
+            expect(adapterSpy).not.toHaveBeenCalled();
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        // A 401 that coalesces onto a refresh it did not start gets that refresh's token:
+        // the token is as unverified as one the 401 interceptor minted itself.
+        it('marks a page-load token that a 401 coalesced onto', async () => {
+          const { client, rejected, postSpy, getSpy, adapterSpy, restore } = await setup(1);
+          const { bootstrapAccessToken } = await import('./client');
+          const refresh = deferred<{ data: { access: string } }>();
+          postSpy.mockReset();
+          postSpy.mockReturnValueOnce(refresh.promise);
+          try {
+            const boot = bootstrapAccessToken();
+            const read = rejected(unauthorized('get'));
+            refresh.resolve({ data: { access: 'boot-token' } });
+            await Promise.all([boot, read]);
+            expect(postSpy).toHaveBeenCalledTimes(1);
+            expect(useAuthStore.getState().accessToken).toBe('boot-token');
+            adapterSpy.mockClear();
+
+            await client.patch('/tasks/1/', {});
+            expect(getSpy).toHaveBeenCalledTimes(1);
+            expect(getSpy).toHaveBeenCalledWith(...identityCheckWith('boot-token'));
+            expect(getSpy.mock.invocationCallOrder[0]).toBeLessThan(
+              adapterSpy.mock.invocationCallOrder[0],
+            );
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        it('does not mark a page-load token that no 401 waited for', async () => {
+          const { client, getSpy, adapterSpy, restore } = await setup(1);
+          const { bootstrapAccessToken } = await import('./client');
+          try {
+            expect(await bootstrapAccessToken()).toBe(true);
+            expect(useAuthStore.getState().accessToken).toBe('fresh-1');
+            await client.patch('/tasks/1/', {});
+            expect(getSpy).not.toHaveBeenCalled();
+            expect(adapterSpy).toHaveBeenCalledTimes(1);
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        // Reads keep working on an unverified token, so the shell's own `/auth/me/` read
+        // can refetch under it and replace the cached identity with the token's owner.
+        // The comparison is with the user held when the token arrived, and a later
+        // refresh inherits that user instead of reading the overwritten cache.
+        it('compares with the user the tab held, not with a cache a read has since overwritten', async () => {
+          const { client, rejected, postSpy, getSpy, adapterSpy, restore } = await setup(2);
+          postSpy.mockResolvedValueOnce({ data: { access: 'fresh-2-again' } });
+          try {
+            await rejected(unauthorized('get'));
+            queryClient.setQueryData(['current-user'], { id: 2 });
+            await rejected(unauthorized('get'));
+            expect(useAuthStore.getState().accessToken).toBe('fresh-2-again');
+            adapterSpy.mockClear();
+
+            await expect(client.patch('/tasks/1/', {})).rejects.toThrow(
+              'Signed in as a different user',
+            );
+            expect(getSpy).toHaveBeenCalledWith(...identityCheckWith('fresh-2-again'));
+            expect(adapterSpy).not.toHaveBeenCalled();
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        it('carries on as the new user once a proven mismatch has cleared the cache', async () => {
+          const { client, rejected, getSpy, adapterSpy, restore } = await setup(2);
+          try {
+            await expect(rejected(unauthorized('patch'))).rejects.toThrow(
+              'Signed in as a different user',
+            );
+            // Nothing to compare against until the new user's identity lands.
+            await expect(client.patch('/tasks/1/', {})).rejects.toThrow('Could not confirm');
+            expect(adapterSpy).not.toHaveBeenCalled();
+            queryClient.setQueryData(['current-user'], { id: 2 });
+            await client.patch('/tasks/1/', {});
+            expect(adapterSpy).toHaveBeenCalledTimes(1);
+            expect(getSpy).toHaveBeenCalledTimes(2);
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        // Attaching the changeset hints consumes the "start a new group" boundary
+        // (ADR-1477 §3), so they are attached only once the write is certain to go out.
+        it('leaves the changeset group boundary for the next write when a write is refused', async () => {
+          const { client, rejected, getSpy, adapterSpy, restore } = await setup(1);
+          try {
+            await rejected(unauthorized('get'));
+            adapterSpy.mockClear();
+            resetChangesetHintsForTest();
+            getSpy.mockRejectedValueOnce(new Error('Network Error'));
+
+            await expect(client.post('/projects/p1/tasks/', { name: 'refused' })).rejects.toThrow(
+              'Could not confirm',
+            );
+            expect(adapterSpy).not.toHaveBeenCalled();
+
+            await client.post('/projects/p1/tasks/', { name: 'sent' });
+            expect(adapterSpy).toHaveBeenCalledTimes(1);
+            const sent = adapterSpy.mock.calls[0][0] as { data: string };
+            expect(JSON.parse(sent.data)).toEqual({
+              name: 'sent',
+              surface: 'api',
+              amend_group: 'new',
+            });
+          } finally {
+            resetChangesetHintsForTest();
             restore();
             queryClient.clear();
           }

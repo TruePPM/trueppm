@@ -113,25 +113,65 @@ apiClient.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
-  // Changeset grouping hints on structural writes (ADR-1477 §3).
-  const hinted = withChangesetHints(config);
   // A write about to go out on a token a 401 refresh minted that no identity check has
   // confirmed yet: check it now, before it leaves the tab, or a retried edit would go
   // out as whoever the shared cookie belongs to with no 401 to stop it. A pinned token
   // is the outbox's, already confirmed. Synchronous otherwise, as before.
+  //
+  // The changeset grouping hints (ADR-1477 §3) are attached only to a write that is
+  // certain to be sent, so after the check: attaching them consumes the "start a new
+  // group" boundary, and a refused write must leave it for the next one that goes out.
   if (
     token &&
-    token === unverifiedToken &&
     config.pinnedAccessToken === undefined &&
+    unverifiedTokens.has(token) &&
     isWriteMethod(config.method)
   ) {
-    return confirmIdentityForWrite(token).then(() => hinted);
+    return confirmIdentityForWrite(token).then(() => withChangesetHints(config));
   }
-  return hinted;
+  return withChangesetHints(config);
 });
 
 // Track whether a token refresh is already in-flight to prevent concurrent retries.
 let refreshPromise: Promise<string> | null = null;
+
+/**
+ * Whether a 401 is waiting on the in-flight refresh. Its token is then unverified
+ * whoever started the refresh: the 401 interceptor, `bootstrapAccessToken` or
+ * `adoptSiblingSession`.
+ */
+let refreshServes401 = false;
+
+/** The token the in-flight refresh has already put in the store, until it ends. */
+let refreshStoredToken: string | null = null;
+
+/** Every refresh ends here, so the next one starts from a clean slate. */
+function endRefreshFlight(): void {
+  refreshPromise = null;
+  refreshServes401 = false;
+  refreshStoredToken = null;
+}
+
+/**
+ * Put a freshly minted token in the store. A token a 401 is waiting for is marked
+ * unverified BEFORE the store holds it, so no write can pick it up unmarked, not even
+ * one a store subscriber issues synchronously.
+ */
+function storeMintedToken(token: string, options?: { broadcast?: boolean }): void {
+  if (refreshServes401) markUnverified(token);
+  refreshStoredToken = token;
+  useAuthStore.getState().setAccessToken(token, options);
+}
+
+/**
+ * Tell the in-flight refresh, if any, that a 401 now waits on it. A refresh that has
+ * already stored its token (but not ended) has that token marked here instead, so the
+ * mark never depends on which of the two happened first.
+ */
+function claimRefreshFor401(): void {
+  refreshServes401 = true;
+  if (refreshStoredToken !== null) markUnverified(refreshStoredToken);
+}
 
 /** Web Lock name that serializes cookie refreshes across every tab of this origin. */
 export const REFRESH_LOCK_NAME = 'trueppm-auth-refresh';
@@ -245,7 +285,7 @@ async function requestRefreshLock<T>(locks: LockManager, fn: () => Promise<T>): 
 async function refreshAccessToken(): Promise<string> {
   const response = await withCrossTabRefreshLock(postCookieRefreshWithSiblingRetry);
   const newAccessToken = response.data.access;
-  useAuthStore.getState().setAccessToken(newAccessToken);
+  storeMintedToken(newAccessToken);
   return newAccessToken;
 }
 
@@ -281,7 +321,7 @@ async function adoptSiblingSession(): Promise<string> {
   // The offline My Work copy goes too: it is read only where identity cannot be checked.
   if (!sameUser) clearUserData();
   // The sibling already announced the sign-in; do not echo it back.
-  useAuthStore.getState().setAccessToken(token, { broadcast: false });
+  storeMintedToken(token, { broadcast: false });
   return token;
 }
 
@@ -304,9 +344,7 @@ async function adoptSiblingSession(): Promise<string> {
  */
 export async function bootstrapAccessToken(): Promise<boolean> {
   try {
-    refreshPromise ??= refreshAccessToken().finally(() => {
-      refreshPromise = null;
-    });
+    refreshPromise ??= refreshAccessToken().finally(endRefreshFlight);
     await refreshPromise;
     return true;
   } catch (error: unknown) {
@@ -324,22 +362,64 @@ export async function bootstrapAccessToken(): Promise<boolean> {
 let identityVerdict: { token: string; verdict: Promise<'same' | 'different' | 'unknown'> } | null =
   null;
 
-/**
- * The token a 401 refresh minted that no identity check has confirmed as the user this
- * tab already held. Set when the 401 interceptor mints a token (the read-triggered
- * refresh included) and again whenever a write is refused because the check could not
- * run or failed; cleared only by a `same` verdict. The minted token stays the tab's
- * token so reads keep working, and the request interceptor re-checks every write that
- * would carry it. Keyed by the token string, so any newly minted or signed-in token is
- * not covered by an old mark. A token minted by `bootstrapAccessToken` on page load is
- * not marked: a fresh tab holds no earlier identity, and its paused mutations do not
- * survive a reload.
- */
-let unverifiedToken: string | null = null;
+/** The id of the user this tab held when a token was marked; `null` when it held none. */
+type HeldUserId = CurrentUser['id'] | null;
 
-/** Test seam: forget the unverified-token mark between cases. */
+/**
+ * How many unverified tokens are remembered. A tab that only reads never confirms one,
+ * so each refresh adds an entry; the oldest is dropped past this. A dropped token is
+ * many refreshes old and long expired, so a write carrying it gets a 401 and a new,
+ * marked token rather than going out.
+ */
+const MAX_UNVERIFIED_TOKENS = 16;
+
+/**
+ * Every token a 401 waited for that no identity check has confirmed as the user this
+ * tab already held, with that user's id as of the moment the token arrived.
+ *
+ * A token is added when the refresh a 401 waits on stores it (the read-triggered
+ * refresh included, and a `bootstrapAccessToken` or `adoptSiblingSession` refresh a 401
+ * coalesced onto), and removed ONLY by a `same` verdict for that exact token. Nothing
+ * else moves a mark: a refusal for an older token leaves the tab's current token marked,
+ * however the refresh and the check interleave. The minted token stays the tab's token
+ * so reads keep working, and the request interceptor checks every write that would
+ * carry a marked one. A token nobody 401'd onto (page load, sign-in, SSO, the demo
+ * session) is a different string and is never marked: a fresh tab holds no earlier
+ * identity, and its paused mutations do not survive a reload.
+ *
+ * The held id is recorded here, not read from the cache at check time, because reads
+ * keep working on an unverified token: the shell's own `/auth/me/` read can refetch
+ * under it and overwrite the cached identity with the token's owner, after which a
+ * comparison against the cache would pass for anyone.
+ */
+const unverifiedTokens = new Map<string, HeldUserId>();
+
+/**
+ * Mark `token` unverified, recording who this tab held. When the tab's current token
+ * is itself unverified, its recorded user carries over: the cache may already describe
+ * that token's owner.
+ */
+function markUnverified(token: string): void {
+  if (unverifiedTokens.has(token)) return;
+  const current = useAuthStore.getState().accessToken;
+  const inherited = current === null ? undefined : unverifiedTokens.get(current);
+  unverifiedTokens.set(
+    token,
+    inherited === undefined
+      ? (queryClient.getQueryData<CurrentUser>(['current-user'])?.id ?? null)
+      : inherited,
+  );
+  if (unverifiedTokens.size > MAX_UNVERIFIED_TOKENS) {
+    const oldest = unverifiedTokens.keys().next();
+    if (!oldest.done) unverifiedTokens.delete(oldest.value);
+  }
+}
+
+/** Test seam: forget every unverified-token mark between cases. */
 export function resetUnverifiedTokenForTests(): void {
-  unverifiedToken = null;
+  unverifiedTokens.clear();
+  refreshServes401 = false;
+  refreshStoredToken = null;
 }
 
 function isWriteMethod(method: string | undefined): boolean {
@@ -352,6 +432,13 @@ export function resetIdentityVerdictCache(): void {
   identityVerdict = null;
 }
 onUserDataCleared(resetIdentityVerdictCache);
+// The user this tab held is gone with their data (sign-out, a proven mismatch, a
+// sibling's sign-in as someone else), so no marked token has an earlier user to protect
+// any more. The marks stay: each is compared with the identity the cache holds next,
+// and its writes are refused until one lands.
+onUserDataCleared(() => {
+  for (const token of unverifiedTokens.keys()) unverifiedTokens.set(token, null);
+});
 
 const IDENTITY_UNCONFIRMED_MESSAGE =
   'Could not confirm who you are signed in as, so the change was not sent';
@@ -359,10 +446,14 @@ const IDENTITY_UNCONFIRMED_MESSAGE =
 /**
  * Whether sending a write under the refresh-minted `token` keeps it the same user's.
  * Runs on the 401 replay of a write and, while `token` is still unverified, on every
- * later write that would carry it (see {@link unverifiedToken}). Reads never come here:
- * they carry no authority to misattribute.
+ * later write that would carry it (see {@link unverifiedTokens}). Reads never come
+ * here: they carry no authority to misattribute.
  *
- * Fails closed, like `adoptSiblingSession`: a write is refused when there is no cached
+ * The token's owner is compared with the user this tab held when the token arrived
+ * (recorded with the mark), or with the cached identity when none was recorded: the tab
+ * held nobody then, or their data has been cleared since.
+ *
+ * Fails closed, like `adoptSiblingSession`: a write is refused when there is no
  * identity to compare against (the shell's `/auth/me/` read never landed), when the
  * check itself fails, and when the token belongs to someone else. A write cannot be
  * issued before sign-in (login and SSO completion use plain `axios`, not this client),
@@ -370,42 +461,39 @@ const IDENTITY_UNCONFIRMED_MESSAGE =
  * cannot break the first-login flow. Only a proven MISMATCH clears the user's data: a
  * transient check failure refuses just this write and leaves the cache and every other
  * paused offline edit intact, because the failure proves nothing about who the cookie
- * belongs to and wiping would silently drop unrelated queued work. The refused token
- * stays marked unverified and its failed verdict is not cached, so the next write that
- * would carry it is checked again. One check serves every write coalesced onto the
- * same token.
+ * belongs to and wiping would silently drop unrelated queued work. A refused token
+ * keeps its mark (only a `same` verdict removes one) and its failed verdict is not
+ * cached, so the next write that would carry it is checked again. One check serves
+ * every write coalesced onto the same token.
  */
 async function confirmIdentityForWrite(token: string): Promise<void> {
-  const previous = queryClient.getQueryData<CurrentUser>(['current-user']);
-  if (!previous) {
-    unverifiedToken = token;
-    throw new Error(IDENTITY_UNCONFIRMED_MESSAGE);
-  }
+  const heldId =
+    unverifiedTokens.get(token) ?? queryClient.getQueryData<CurrentUser>(['current-user'])?.id;
+  if (heldId === undefined) throw new Error(IDENTITY_UNCONFIRMED_MESSAGE);
   if (identityVerdict?.token !== token) {
     const verdict = axios
       .get<CurrentUser>('/api/v1/auth/me/', {
         headers: { Authorization: `Bearer ${token}` },
         timeout: REFRESH_TIMEOUT_MS,
       })
-      .then((me): 'same' | 'different' =>
-        isSameUser(me.data.id, previous.id) ? 'same' : 'different',
-      )
+      .then((me): 'same' | 'different' => (isSameUser(me.data.id, heldId) ? 'same' : 'different'))
       .catch((): 'unknown' => 'unknown');
     identityVerdict = { token, verdict };
   }
   const result = await identityVerdict.verdict;
   if (result === 'same') {
-    if (unverifiedToken === token) unverifiedToken = null;
+    unverifiedTokens.delete(token);
     return;
   }
   if (result === 'unknown') {
     if (identityVerdict?.token === token) identityVerdict = null;
-    unverifiedToken = token;
     throw new Error(IDENTITY_UNCONFIRMED_MESSAGE);
   }
   // Paused OR pending: `resumePausedMutations` flips each resumed mutation's
   // `isPaused` to false (TanStack's `continue` action) before its request reaches
-  // this check, so a paused-only count reads ~0 at exactly this moment.
+  // this check, so a paused-only count reads ~0 at exactly this moment. That makes the
+  // count an upper bound, and the toast says so: a pending mutation whose request
+  // already left on a token that was still valid is counted too, though it was sent.
   const dropped = queryClient
     .getMutationCache()
     .getAll()
@@ -413,7 +501,7 @@ async function confirmIdentityForWrite(token: string): Promise<void> {
   clearUserData();
   if (dropped > 0) {
     toast.error(
-      `${dropped} unsent ${dropped === 1 ? 'change was' : 'changes were'} discarded because another user signed in`,
+      `Up to ${dropped} unsent ${dropped === 1 ? 'change was' : 'changes were'} discarded because another user signed in`,
     );
   }
   throw new Error('Signed in as a different user');
@@ -463,17 +551,12 @@ apiClient.interceptors.response.use(
 
     let newAccessToken: string;
     try {
+      // The token this 401 waits for is unverified until a check says otherwise,
+      // however the refresh was triggered and whoever started it: a read's 401 mints
+      // the same shared-cookie token a later write would carry.
+      claimRefreshFor401();
       // Coalesce concurrent 401s onto a single refresh attempt
-      refreshPromise ??= refreshAccessToken()
-        .then((minted) => {
-          // Unverified until a check says otherwise, however the refresh was triggered:
-          // a read's 401 mints the same shared-cookie token a later write would carry.
-          unverifiedToken = minted;
-          return minted;
-        })
-        .finally(() => {
-          refreshPromise = null;
-        });
+      refreshPromise ??= refreshAccessToken().finally(endRefreshFlight);
 
       newAccessToken = await refreshPromise;
     } catch (refreshError: unknown) {
@@ -530,9 +613,7 @@ subscribeAuthMessages((type) => {
       if (state.sessionExpired) {
         // Failure leaves this tab expired: its own Sign in is still there, and a
         // failed attempt here must not re-expire the tab that just signed in.
-        refreshPromise ??= adoptSiblingSession().finally(() => {
-          refreshPromise = null;
-        });
+        refreshPromise ??= adoptSiblingSession().finally(endRefreshFlight);
         void refreshPromise.catch(() => undefined);
       }
       break;
