@@ -82190,7 +82190,7 @@
             },
             "PinnedItem": {
                 "type": "object",
-                "description": "One entry in ``GET /auth/me/pinned/`` — a project or a program (#2390).\n\nA merged shape rather than two lists: the rail renders one flat jump group,\nand ``kind`` is what the client switches on for the route and the glyph.\n\n``pinned_at`` appears on this serializer and nowhere else. It is the caller's\nown timestamp on their own pin; putting it on a shared Project/Program\npayload would make \"she hasn't pinned it in weeks\" expressible to a\nteammate, which ADR-0627 §D5 forecloses.",
+                "description": "One entry in ``GET /me/pinned/`` (and its deprecated ``/auth/me/pinned/`` alias).\n\nA project or a program (#2390).\n\nA merged shape rather than two lists: the rail renders one flat jump group,\nand ``kind`` is what the client switches on for the route and the glyph.\n\n``pinned_at`` appears on this serializer and nowhere else. It is the caller's\nown timestamp on their own pin; putting it on a shared Project/Program\npayload would make \"she hasn't pinned it in weeks\" expressible to a\nteammate, which ADR-0627 §D5 forecloses.",
                 "properties": {
                     "kind": {
                         "type": "string",

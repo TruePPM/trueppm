@@ -229,7 +229,9 @@ class RecentProjectSerializer(serializers.Serializer[Any]):
 
 
 class PinnedItemSerializer(serializers.Serializer[Any]):
-    """One entry in ``GET /auth/me/pinned/`` — a project or a program (#2390).
+    """One entry in ``GET /me/pinned/`` (and its deprecated ``/auth/me/pinned/`` alias).
+
+    A project or a program (#2390).
 
     A merged shape rather than two lists: the rail renders one flat jump group,
     and ``kind`` is what the client switches on for the route and the glyph.

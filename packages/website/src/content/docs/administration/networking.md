@@ -941,7 +941,8 @@ that. Every other path beneath it (`beat`, `system`, `dead-letter`, `email`, and
 operator, so none of them can serve as a probe target and none should be exposed to
 the internet for that purpose. The `/api/v1/health/email/` Prometheus gauges and the
 JSON `GET /api/v1/workspace/email-settings/health/` card are different surfaces for
-different readers (a scraper and the settings page), not duplicates.
+different readers (a scraper and the settings page), not duplicates, so neither is
+deprecated in favor of the other.
 
 :::caution[`/api/v1/readyz` has no trailing slash]
 Every sibling path on this page ends in `/`. This one does not, and Django will

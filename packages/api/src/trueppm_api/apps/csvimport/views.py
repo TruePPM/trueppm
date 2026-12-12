@@ -706,6 +706,7 @@ class CsvImportStatusView(APIView):
         _require_project_scheduler(request.user, project_pk)
 
         from trueppm_api.apps.csvimport.models import CsvImportRequest
+        from trueppm_api.apps.projects.models import Project
 
         # Scope by project as well as pk so an id leaked from another project
         # cannot be read here (IDOR).
@@ -714,7 +715,11 @@ class CsvImportStatusView(APIView):
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
 
         can_undo = can_user_undo_batch_operation(request, project_pk)
-        blocked = _import_undo_blocked_reason(req, can_undo=can_undo)
+        blocked = _import_undo_blocked_reason(
+            req,
+            can_undo=can_undo,
+            project_archived=Project.objects.filter(pk=project_pk, is_archived=True).exists(),
+        )
         return Response(
             {
                 "id": str(req.id),
@@ -749,10 +754,12 @@ class CsvImportStatusView(APIView):
         )
 
 
-def _import_undo_blocked_reason(req: Any, *, can_undo: bool) -> str:
+def _import_undo_blocked_reason(req: Any, *, can_undo: bool, project_archived: bool) -> str:
     """The import's ``undo_blocked_reason`` (#4294), in the batch ledgers' order:
-    authority, then state. Mirrors the checks ``CsvImportUndoView`` enforces. The
-    archived case never surfaces here: this read is itself ``IsProjectNotArchived``.
+    authority, then status, then archived. Mirrors the checks ``CsvImportUndoView``
+    enforces. The archived case does surface on this read: ``IsProjectNotArchived``
+    lets every safe method through, so an archived project's GET still answers and
+    must not claim an undo the POST would refuse with a 403.
     """
     from trueppm_api.apps.csvimport.models import CsvImportStatus
 
@@ -762,6 +769,8 @@ def _import_undo_blocked_reason(req: Any, *, can_undo: bool) -> str:
         return BatchUndoBlockedReason.ALREADY_UNDONE.value
     if req.status != CsvImportStatus.DONE:
         return BatchUndoBlockedReason.NOT_COMPLETED.value
+    if project_archived:
+        return BatchUndoBlockedReason.PROJECT_ARCHIVED.value
     return BatchUndoBlockedReason.NONE.value
 
 

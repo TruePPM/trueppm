@@ -3,9 +3,11 @@
 `api/stability.md` § Deprecation window promises that a deprecated endpoint,
 query parameter or alias answers with a ``Deprecation`` header (and a ``Link``
 to its replacement) for at least one minor release before removal, so a client
-can detect reliance on it without reading release notes. This module is the one
-place that header set is spelled, so every deprecated surface emits the same
-shape and a test can assert it with one helper.
+can detect reliance on it without reading release notes. The 0.5 contract
+deprecations spell that header set here so they share one shape and a test can
+assert it with one helper. ``with_hidden_views_deprecation`` (profiles) predates this
+module and still spells its own set, because it links a doc page with
+``rel="deprecation"`` rather than a ``successor-version``.
 """
 
 from __future__ import annotations

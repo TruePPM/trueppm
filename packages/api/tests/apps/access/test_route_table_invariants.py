@@ -2249,7 +2249,8 @@ def test_only_the_liveness_probe_is_anonymous_under_health() -> None:
         assert cls is not None, path
         seen += 1
         classes = getattr(cls, "permission_classes", [])
-        if any(isinstance(p, type) and issubclass(p, AllowAny) for p in classes):
+        # An empty list is anonymous too: it opts the view out of the default gate.
+        if not classes or any(isinstance(p, type) and issubclass(p, AllowAny) for p in classes):
             anonymous.add(path)
     assert seen > 1  # the operator routes were walked, not skipped
     assert anonymous == {"api/v1/health/"}

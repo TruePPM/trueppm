@@ -16,6 +16,8 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -134,6 +136,34 @@ def test_batch_ledger_reports_state_reasons() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("ledger", BATCH_LEDGERS)
+def test_batch_ledger_archived_check_costs_one_query_per_distinct_project(
+    ledger: str,
+) -> None:
+    """Rows share a project, so the archived lookup must be memoized per project, not
+    per row — otherwise a page of N rows pays N extra queries."""
+    a, b = _project("A"), _project("B")
+    admin = _member(a, "admin", Role.ADMIN)
+    ProjectMembership.objects.create(project=b, user=admin, role=Role.ADMIN)
+    for _ in range(4):
+        _rows(a, admin)
+        _rows(b, admin)
+    c = _client(admin)
+
+    with CaptureQueriesContext(connection) as ctx:
+        rows = _results(c.get(f"/api/v1/{ledger}/"))
+    assert len(rows) == 8
+    archived_lookups = [
+        q["sql"]
+        for q in ctx.captured_queries
+        if 'FROM "projects_project"' in q["sql"]
+        and '"is_archived"' in q["sql"]
+        and "LIMIT 1" in q["sql"]
+    ]
+    assert len(archived_lookups) == 2
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     ("role", "status", "expected"),
     [
@@ -141,12 +171,20 @@ def test_batch_ledger_reports_state_reasons() -> None:
         (Role.ADMIN, CsvImportStatus.UNDONE, (False, "already_undone", True)),
         (Role.ADMIN, CsvImportStatus.DEAD, (False, "not_completed", True)),
         (Role.SCHEDULER, CsvImportStatus.DONE, (False, "forbidden", False)),
+        # Archived: the GET still answers (safe methods pass IsProjectNotArchived) but the
+        # undo POST is a 403, so the read must say so. Status outranks archived.
+        (Role.ADMIN, "archived", (False, "project_archived", True)),
+        (Role.ADMIN, "archived_undone", (False, "already_undone", True)),
     ],
 )
 def test_csv_import_status_carries_the_pair_beside_can_undo(
     role: int, status: str, expected: tuple[bool, str, bool]
 ) -> None:
     p = _project("P")
+    if status.startswith("archived"):
+        p.is_archived = True
+        p.save(update_fields=["is_archived"])
+        status = CsvImportStatus.UNDONE if status == "archived_undone" else CsvImportStatus.DONE
     user = _member(p, "u", role)
     req = CsvImportRequest.objects.create(project=p, filename="plan.csv", status=status)
     resp = _client(user).get(f"/api/v1/projects/{p.pk}/import/csv/{req.pk}/")
