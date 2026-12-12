@@ -295,7 +295,9 @@ def _make_pert_chain(n: int, start: date = date(2026, 1, 5)) -> Project:
     )
 
 
-def test_monte_carlo_large_run_performance() -> None:
+def test_monte_carlo_large_run_performance(
+    record_property: Callable[[str, object], None],
+) -> None:
     """monte_carlo() on 1,000 PERT tasks x 10,000 runs must stay well-bounded.
 
     10M task-samples is the stress case the vectorized sampler is built for; a
@@ -310,6 +312,10 @@ def test_monte_carlo_large_run_performance() -> None:
     t0 = time.perf_counter()
     result = monte_carlo(project, runs=10_000, seed=1862)
     elapsed = time.perf_counter() - t0
+
+    # Documented target (<500 ms, scheduler-engine skill table) is evidence only; the
+    # 8.0 s gate below is unchanged.
+    _emit_target_evidence(record_property, "monte_carlo_1000_tasks_10000_runs", elapsed, 0.500)
 
     assert result.p50 <= result.p80 <= result.p95
     assert elapsed < 8.0, (

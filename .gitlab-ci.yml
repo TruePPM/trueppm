@@ -4281,6 +4281,12 @@ scheduler:conformance-report:
   # ISSUES_API_TOKEN) is the supported path; CI_JOB_TOKEN is only the fallback, and whether it can
   # list pipelines depends on the instance's job-token allowlist. The mutation artifact keeps its
   # 30-day retention, so a stale nightly fails the job rather than publishing an old score.
+  # UNVERIFIED in real CI: the tag-time path (explicit job-id resolution with a read_api token from
+  # CONFORMANCE_API_TOKEN, else ISSUES_API_TOKEN, else CI_JOB_TOKEN) has not run in a real
+  # pipeline; only its fake-API self-test (lint:conformance-fetch) has. The CI_JOB_TOKEN fallback is
+  # the credential that failed on scheduler-v0.5.0a1. A read_api variable must be exposed to
+  # protected scheduler-v* tag pipelines (a protected-only variable is not injected otherwise).
+  # Prove it before the next scheduler tag by running this job manually from an MR pipeline.
   # --strict makes a missing artifact FAIL this job, naming it, rather than publish a partial
   # page. Stays its own job, not a check inside an aggregate: it is tag-scoped and reads other
   # pipelines' artifacts.

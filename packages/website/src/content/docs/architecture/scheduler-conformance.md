@@ -8,10 +8,16 @@ documentedFor: "0.5"
 This page ships in 0.5. The per-release report it describes (mutation score,
 benchmark timings, engine version and git sha) is intended to be attached to each
 `scheduler-v*` tag pipeline as an artifact by the `scheduler:conformance-report`
-job. That job ran once on the `scheduler-v0.5.0a1` tag and could not fetch its
-inputs, so no report exists yet, and none is published to this site. Anything a release cannot measure yet (the Rust parity run
-result, the cross-version result-stability diff count) is meant to be stated in the
-report as `not available in this release`, never left blank. Until a report has
+job. That job ran once, on the `scheduler-v0.5.0a1` tag, and failed while fetching
+its inputs, so no report exists yet and none is published to this site. The fetch
+has since been rewritten to resolve each input's job explicitly, but that tag-time
+path has not yet run in a real pipeline: it needs a `read_api` token (the job token
+that failed on `scheduler-v0.5.0a1` is only the fallback), exposed to protected
+`scheduler-v*` tag pipelines, and is to be proven by running the job manually from
+a merge request pipeline before the next scheduler tag. Anything a release cannot
+measure yet (the Rust parity run result, the cross-version result-stability diff
+count) is meant to be stated in the report as `not available in this release`,
+never left blank. Until a report has
 been produced, only the static sections below exist, and they describe the test
 suites in the repository, not a published measurement.
 :::

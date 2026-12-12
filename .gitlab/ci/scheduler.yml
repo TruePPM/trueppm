@@ -313,7 +313,7 @@ scheduler:post-test:
   <<: *rules-scheduler
   script:
     - cd packages/scheduler
-    - sh ../../scripts/ci/step.sh scheduler:bench bash -o pipefail -c 'pytest tests/test_bench.py -v -rP --tb=short 2>&1 | tee bench-output.txt'
+    - sh ../../scripts/ci/step.sh scheduler:bench bash -o pipefail -c 'pytest tests/test_bench.py -v -rP --tb=short -o junit_family=xunit1 --junitxml=bench-junit.xml 2>&1 | tee bench-output.txt'
     - sh ../../scripts/ci/step.sh scheduler:benchmarks pytest tests/benchmarks/bench_engine.py --benchmark-only --benchmark-json=benchmark.json
     - sh ../../scripts/ci/step.sh scheduler:notebooks sh -c 'python -m venv --system-site-packages "$HOME/nbenv" && "$HOME/nbenv/bin/pip" install --quiet jupyter nbconvert && "$HOME/nbenv/bin/jupyter" nbconvert --to notebook --execute --inplace notebooks/*.ipynb'
     # scheduler:sbom, folded in (#5097): same image, same rules-scheduler trigger.
@@ -338,6 +338,7 @@ scheduler:post-test:
   artifacts:
     paths:
       - packages/scheduler/bench-output.txt
+      - packages/scheduler/bench-junit.xml
       - packages/scheduler/benchmark.json
       - packages/scheduler/notebooks/*.ipynb
       - packages/scheduler/sbom.cdx.json
