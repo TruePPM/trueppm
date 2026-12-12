@@ -35,6 +35,11 @@ interface ApiResource {
   calendar: string | null;
   max_units: string;
   is_deleted?: boolean;
+  /**
+   * Integer id of the linked user account, or null when unlinked (#5237). Omitted
+   * unless the caller holds workspace ADMIN; set only through `link-user/`.
+   */
+  user?: number | null;
   skills: ApiResourceSkill[];
 }
 
@@ -58,6 +63,11 @@ export interface OrgResource {
   calendarId: string | null;
   maxUnits: number;
   isDeleted: boolean;
+  /**
+   * Linked account id (#5237): `null` = unlinked, `undefined` = withheld (caller is
+   * not a workspace Admin). Compare with `isSameUser`, never `===`.
+   */
+  linkedUserId?: number | null;
   skills: ResourceSkill[];
 }
 
@@ -80,6 +90,7 @@ function mapResource(r: ApiResource): OrgResource {
     calendarId: r.calendar,
     maxUnits: Number.parseFloat(r.max_units),
     isDeleted: r.is_deleted ?? false,
+    linkedUserId: r.user,
     skills: r.skills.map(mapSkill),
   };
 }
@@ -226,6 +237,38 @@ export function useRestoreResource() {
     },
     onSuccess: (restored) => {
       queryClient.setQueryData(['org-resource', restored.id], restored);
+      void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// useLinkResourceUser — POST / DELETE /api/v1/resources/{id}/link-user/
+// ---------------------------------------------------------------------------
+
+export interface LinkResourceUserPayload {
+  id: string;
+  /** User account id to link, or `null` to unlink. */
+  userId: number | null;
+}
+
+/**
+ * Link a catalog resource to the account it represents, or unlink it (#5237).
+ * Workspace Admin only; the server refuses a user who already has a linked
+ * resource (409) and audits every change.
+ */
+export function useLinkResourceUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, userId }: LinkResourceUserPayload) => {
+      const res =
+        userId === null
+          ? await apiClient.delete<ApiResource>(`/resources/${id}/link-user/`)
+          : await apiClient.post<ApiResource>(`/resources/${id}/link-user/`, { user: userId });
+      return mapResource(res.data);
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['org-resource', updated.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
     },
   });

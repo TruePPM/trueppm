@@ -56,6 +56,7 @@ from trueppm_api.apps.resources.models import (
 from trueppm_api.apps.resources.serializers import (
     ProjectResourceSerializer,
     ResourceAssignmentSerializer,
+    ResourceLinkUserSerializer,
     ResourceRateResponseSerializer,
     ResourceRateSerializer,
     ResourceSerializer,
@@ -66,9 +67,11 @@ from trueppm_api.apps.resources.serializers import (
     TaskSkillRequirementSerializer,
 )
 from trueppm_api.apps.resources.services import (
+    ResourceLinkRefused,
     ensure_project_resource,
     record_assignment_event,
     set_resource_rate,
+    set_resource_user,
     task_is_summary,
 )
 from trueppm_api.apps.scheduling.services import enqueue_recalculate as _enqueue_recalculate
@@ -1092,12 +1095,14 @@ class ResourceViewSet(
     #:   (``?include_deleted=true`` is on the same floor) nor deactivate.
     #: * ``rate`` — reads and re-costs a salary proxy across every project the
     #:   person worked on (ADR-1324 §5). Exfiltration and a history rewrite.
+    #: * ``link_user`` / ``unlink_user`` — decide which account a resource is "me"
+    #:   for, and so whose "My tasks" and load it lands in (#5237). Identity mapping.
     # Read by the OpenAPI hook as well as get_permissions (schema generation cannot
     # resolve per-action permissions, #4665).
     token_refused_actions: frozenset[str] = frozenset({"rate"})
 
     _WORKSPACE_ADMIN_ACTIONS: frozenset[str] = frozenset(
-        {"assignments", "destroy", "restore", "rate"}
+        {"assignments", "destroy", "restore", "rate", "link_user", "unlink_user"}
     )
 
     def get_permissions(self) -> list[BasePermission]:
@@ -1419,6 +1424,58 @@ class ResourceViewSet(
             include_projects=IsWorkspaceAdminStrict().has_permission(request, self),
         )
         return Response(ResourceRateResponseSerializer(result).data)
+
+    @extend_schema(
+        summary="Link a resource to a user account",
+        request=ResourceLinkUserSerializer,
+        responses={
+            200: ResourceSerializer,
+            400: OpenApiResponse(description="No active user with that id, or it is deactivated."),
+            404: OpenApiResponse(description="Resource not found."),
+            409: OpenApiResponse(description="The user already has a linked resource."),
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="link-user")
+    def link_user(self, request: Request, pk: str | None = None) -> Response:
+        """Link (POST) or unlink (DELETE) the account a resource represents (#5237).
+
+        ``Resource.user`` is the sole identity test behind ``is_me``, the Board
+        "My tasks" filter and ``?mine=true`` since #3665, and it is read-only on the
+        serializer, so without this action a resource created after that upgrade was
+        "not me" for everyone until someone edited the database. A dedicated action
+        rather than a writable field keeps the gate, the one-resource-per-user refusal
+        and the audit row in one place (``set_resource_user``).
+
+        Workspace ADMIN (``_WORKSPACE_ADMIN_ACTIONS``). Looked up from the unfiltered
+        manager, like ``rate`` and ``restore``, so a deactivated resource's stale link
+        can be removed — it would otherwise block linking the person's new resource.
+        DELETE on an unlinked resource is a no-op 200.
+        """
+        resource = get_object_or_404(Resource.objects.all(), pk=pk)
+        body = ResourceLinkUserSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return self._set_user(request, resource, body.validated_data["user"])
+
+    @extend_schema(
+        summary="Unlink a resource from its user account",
+        request=None,
+        responses={
+            200: ResourceSerializer,
+            404: OpenApiResponse(description="Resource not found."),
+        },
+    )
+    @link_user.mapping.delete
+    def unlink_user(self, request: Request, pk: str | None = None) -> Response:
+        """Unlink (DELETE) the account a resource represents — see :meth:`link_user`."""
+        resource = get_object_or_404(Resource.objects.all(), pk=pk)
+        return self._set_user(request, resource, None)
+
+    def _set_user(self, request: Request, resource: Resource, user_id: int | None) -> Response:
+        try:
+            resource = set_resource_user(resource, user_id, actor=request.user)
+        except ResourceLinkRefused as refusal:
+            return Response({"detail": refusal.detail, "code": refusal.code}, status=refusal.status)
+        return Response(self.get_serializer(resource).data)
 
     @extend_schema(
         parameters=UNDECLARE_FILTER_PARAMS,

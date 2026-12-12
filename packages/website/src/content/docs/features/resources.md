@@ -449,10 +449,19 @@ Read-only agent tokens cannot use the check yet; agent access is tracked in #514
    already-covered rows stay unlinked. If you had a second, unlinked resource with
    your email next to a resource already linked to you, tasks assigned to that
    duplicate counted as yours by email before the upgrade; after it, they drop out of
-   your Board **My tasks** because the duplicate stays unlinked. The `user` link is not writable through the
-   resources API or the web UI yet, so until the admin linking action (#5237) ships,
-   the link for a resource created after the upgrade can only be set directly in the
-   database, and that resource does not count as "me" until then.
+   your Board **My tasks** because the duplicate stays unlinked. From 0.5, a workspace
+   Admin will link and unlink a resource in **People › Resources**: select the
+   resource, then under **Linked account** choose **Link account** and pick a
+   workspace member, or choose **Unlink**. A resource created after the upgrade (in
+   the catalog, through the API, or by MS Project import) starts unlinked and becomes
+   "me" for that person once it is linked. A person can have only one linked resource:
+   linking someone who already has one is refused and names that resource, so unlink
+   it first (a deactivated resource still holds its link, and you can unlink it while
+   it is deactivated). Deactivated members are not offered. Every link and unlink is
+   recorded in the [audit log](/administration/audit-log/) as `resource_user_linked`
+   or `resource_user_unlinked`. The API is `POST` / `DELETE`
+   `/api/v1/resources/{id}/link-user/`, and the linked account's id is returned as
+   `user` on a resource to workspace Admins only.
 2. Maintain the Workspace skill catalog and tag resources with proficiency (in 0.5 this needs the workspace Admin role).
 3. Build per-project rosters with role and capacity overrides.
 4. Assign resources to tasks at fractional capacity.

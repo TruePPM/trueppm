@@ -558,7 +558,12 @@ describe('ResourceDetailPanel — catalog-write gate (#3583)', () => {
     userRef.role = 100;
     renderWithProviders(
       <MemoryRouter>
-        <ResourceDetailPanel mode="view" resource={RESOURCE} onDeactivated={vi.fn()} onRestored={vi.fn()} />
+        <ResourceDetailPanel
+          mode="view"
+          resource={RESOURCE}
+          onDeactivated={vi.fn()}
+          onRestored={vi.fn()}
+        />
       </MemoryRouter>,
     );
     expect(await screen.findByDisplayValue('Alice Nguyen')).toBeDisabled();
@@ -569,10 +574,123 @@ describe('ResourceDetailPanel — catalog-write gate (#3583)', () => {
   it('keeps the row editable for a workspace Admin', async () => {
     renderWithProviders(
       <MemoryRouter>
-        <ResourceDetailPanel mode="view" resource={RESOURCE} onDeactivated={vi.fn()} onRestored={vi.fn()} />
+        <ResourceDetailPanel
+          mode="view"
+          resource={RESOURCE}
+          onDeactivated={vi.fn()}
+          onRestored={vi.fn()}
+        />
       </MemoryRouter>,
     );
     expect(await screen.findByDisplayValue('Alice Nguyen')).toBeEnabled();
     expect(screen.getByRole('button', { name: /add skill/i })).toBeInTheDocument();
+  });
+});
+
+describe('ResourceDetailPanel — linked account (#5237)', () => {
+  const MEMBERS = [
+    {
+      id: '7',
+      name: 'Maria Chen',
+      initials: 'MC',
+      color: '#000',
+      email: 'maria@example.com',
+      role: 'Member',
+      role_value: 100,
+      groups: [],
+      project_count: 0,
+      last_active: null,
+      status: 'active',
+      sso: false,
+      two_fa: false,
+    },
+    {
+      id: '9',
+      name: 'Gone Person',
+      initials: 'GP',
+      color: '#000',
+      email: 'gone@example.com',
+      role: 'Member',
+      role_value: 100,
+      groups: [],
+      project_count: 0,
+      last_active: null,
+      status: 'deactivated',
+      sso: false,
+      two_fa: false,
+    },
+  ];
+
+  beforeEach(() => {
+    getMock.mockImplementation((url: string) => {
+      if (url.startsWith('/workspace/members/')) return Promise.resolve(paginated(MEMBERS));
+      return Promise.resolve(paginated([]));
+    });
+  });
+
+  it('is hidden when the server withheld the link (caller is not a workspace Admin)', () => {
+    renderPanel({ ...RESOURCE, linkedUserId: undefined });
+    expect(screen.queryByText('Linked account')).not.toBeInTheDocument();
+  });
+
+  it('links an active member and offers no deactivated one', async () => {
+    const user = userEvent.setup();
+    postMock.mockResolvedValue({ data: { ...RESOURCE_WIRE, user: 7 } });
+    renderPanel({ ...RESOURCE, linkedUserId: null });
+    expect(screen.getByText(/Not linked/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Link account' }));
+    const listbox = await screen.findByRole('listbox', { name: 'Select account' });
+    expect(within(listbox).queryByRole('option', { name: /Gone Person/ })).not.toBeInTheDocument();
+    await user.click(await within(listbox).findByRole('option', { name: /Maria Chen/ }));
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/resources/res-1/link-user/', { user: 7 }),
+    );
+  });
+
+  it('shows the refusal the server sends for a person who already has a resource', async () => {
+    const user = userEvent.setup();
+    postMock.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 409'), {
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: {
+            detail:
+              'Maria Chen is already linked to the resource "Maria (old)". Unlink that resource first.',
+            code: 'user_already_linked',
+          },
+        },
+      }),
+    );
+    renderPanel({ ...RESOURCE, linkedUserId: null });
+    await user.click(screen.getByRole('button', { name: 'Link account' }));
+    await user.click(await screen.findByRole('option', { name: /Maria Chen/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'already linked to the resource "Maria (old)"',
+    );
+  });
+
+  it('names the linked member and unlinks through DELETE', async () => {
+    const user = userEvent.setup();
+    deleteMock.mockResolvedValue({ data: { ...RESOURCE_WIRE, user: null } });
+    renderPanel({ ...RESOURCE, linkedUserId: 7 });
+    // Member ids arrive as strings, the link as a number — matched with isSameUser.
+    await waitFor(() =>
+      expect(screen.getByTestId('resource-linked-account')).toHaveTextContent('Maria Chen'),
+    );
+    await user.click(screen.getByRole('button', { name: 'Unlink Maria Chen from Alice Nguyen' }));
+    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/resources/res-1/link-user/'));
+  });
+
+  it('offers no link picker on a deactivated, unlinked resource', () => {
+    renderPanel({ ...DEACTIVATED, linkedUserId: null });
+    expect(screen.getByText(/Not linked/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Link account' })).not.toBeInTheDocument();
+  });
+
+  it('is hidden for a non-admin even if a link value is present', () => {
+    userRef.role = 100;
+    renderPanel({ ...RESOURCE, linkedUserId: 7 });
+    expect(screen.queryByText('Linked account')).not.toBeInTheDocument();
   });
 });

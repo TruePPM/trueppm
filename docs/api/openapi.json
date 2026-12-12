@@ -48853,6 +48853,205 @@
                 "summary": "Retrieve assignment"
             }
         },
+        "/api/v1/resources/{id}/link-user/": {
+            "post": {
+                "operationId": "v1_resources_link_user_create",
+                "description": "Link (POST) or unlink (DELETE) the account a resource represents (#5237).\n\n``Resource.user`` is the sole identity test behind ``is_me``, the Board\n\"My tasks\" filter and ``?mine=true`` since #3665, and it is read-only on the\nserializer, so without this action a resource created after that upgrade was\n\"not me\" for everyone until someone edited the database. A dedicated action\nrather than a writable field keeps the gate, the one-resource-per-user refusal\nand the audit row in one place (``set_resource_user``).\n\nWorkspace ADMIN (``_WORKSPACE_ADMIN_ACTIONS``). Looked up from the unfiltered\nmanager, like ``rate`` and ``restore``, so a deactivated resource's stale link\ncan be removed — it would otherwise block linking the person's new resource.\nDELETE on an unlinked resource is a no-op 200.",
+                "summary": "Link a resource to a user account",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this resource.",
+                        "required": true
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "resources"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResourceLinkUserRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResourceLinkUserRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResourceLinkUserRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Resource"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "No active user with that id, or it is deactivated."
+                    },
+                    "404": {
+                        "description": "Resource not found."
+                    },
+                    "409": {
+                        "description": "The user already has a linked resource."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "v1_resources_link_user_destroy",
+                "description": "Unlink (DELETE) the account a resource represents — see :meth:`link_user`.",
+                "summary": "Unlink a resource from its user account",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this resource.",
+                        "required": true
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "resources"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Resource"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
+                    }
+                }
+            }
+        },
         "/api/v1/resources/{id}/rate/": {
             "post": {
                 "operationId": "v1_resources_rate_create",
@@ -60594,6 +60793,8 @@
                                 "rate_editor_granted",
                                 "rate_editor_revoked",
                                 "resource_rate_changed",
+                                "resource_user_linked",
+                                "resource_user_unlinked",
                                 "sso_account_linked",
                                 "sso_provider_created",
                                 "sso_provider_deleted",
@@ -91837,6 +92038,12 @@
                         "nullable": true,
                         "description": "Hourly cost in the workspace currency, or null when unrated. Present only for workspace Admins and Rate editors (ADR-1462); set it with POST /resources/{id}/rate/."
                     },
+                    "user": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Integer id of the linked user account, or null when unlinked. Present only for workspace Admins; set it with POST /resources/{id}/link-user/."
+                    },
                     "skills": {
                         "type": "array",
                         "items": {
@@ -91930,6 +92137,19 @@
                     "task",
                     "task_name",
                     "units"
+                ]
+            },
+            "ResourceLinkUserRequest": {
+                "type": "object",
+                "description": "Body for ``POST /resources/{id}/link-user/`` (#5237).\n\n``user`` is the stock ``auth.User`` integer PK (TruePPM has no custom user model).",
+                "properties": {
+                    "user": {
+                        "type": "integer",
+                        "description": "Integer id of the user account to link."
+                    }
+                },
+                "required": [
+                    "user"
                 ]
             },
             "ResourceRateProject": {
