@@ -292,7 +292,6 @@ export function ProjectActivityPage() {
         ) : (
           <>
             <ActivityBody
-              projectId={projectId}
               entries={entries}
               isLoading={isLoading}
               isError={isError}
@@ -317,7 +316,6 @@ export function ProjectActivityPage() {
 }
 
 interface ActivityBodyProps {
-  projectId: string | undefined;
   entries: ChangelogEntry[];
   isLoading: boolean;
   isError: boolean;
