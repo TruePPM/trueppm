@@ -37,12 +37,11 @@ from typing import Any
 
 from django.http import HttpRequest, HttpResponse
 
+from trueppm_api.apps.agents.deferred import AUDITED_ATTR, mark_request_audited
+
 logger = logging.getLogger(__name__)
 
-#: Request marker set by any producer that already appended an allowed/approval row for
-#: this request inline (the MCP mixin does, for agent tokens, commitment slips and task
-#: placements). The choke point skips a marked request so one write is one row.
-AUDITED_ATTR = "_trueppm_token_write_audited"
+__all__ = ["AUDITED_ATTR", "mark_request_audited", "record_token_write"]
 
 #: Ids named in a batch row's hashed summary. Past this the summary records the count
 #: and how many ids were left out, so a pathological batch cannot bloat the chain row.
@@ -53,15 +52,6 @@ _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 #: Response keys that hold a list of affected objects (``tasks/bulk/`` reports
 #: ``applied``; collection-shaped writes return ``results``).
 _ID_LIST_KEYS = ("applied", "results", "created", "updated", "deleted")
-
-
-def _host(request: Any) -> Any:
-    return getattr(request, "_request", request)
-
-
-def mark_request_audited(request: Any) -> None:
-    """Record that this request's write already has its chain row (see ``AUDITED_ATTR``)."""
-    setattr(_host(request), AUDITED_ATTR, True)
 
 
 def presents_api_token(request: HttpRequest) -> bool:

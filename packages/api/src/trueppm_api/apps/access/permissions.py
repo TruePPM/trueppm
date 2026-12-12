@@ -3469,7 +3469,7 @@ class McpReadableViewMixin(_McpViewBase):
         if allowed and not slip_pending and placement_audit is None and not is_agent_token(token):
             return
 
-        from trueppm_api.apps.agents.deferred import queue_agent_action
+        from trueppm_api.apps.agents.deferred import mark_request_audited, queue_agent_action
         from trueppm_api.apps.agents.models import AgentActionVerdict, AgentActorKind
         from trueppm_api.apps.agents.services import (
             hash_request_payload,
@@ -3555,8 +3555,6 @@ class McpReadableViewMixin(_McpViewBase):
             record_agent_action(**audit_kwargs)
             # This request's write (if it was one) now has its row, so the token-write
             # choke point in AgentActionAuditMiddleware must not append a second (#4193).
-            from trueppm_api.apps.agents.write_audit import mark_request_audited
-
             mark_request_audited(request)
             return
 

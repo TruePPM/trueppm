@@ -62,6 +62,19 @@ def _host_request(request: Any) -> Any:
     return getattr(request, "_request", request)
 
 
+#: Request marker set by any producer that already appended an allowed/approval row for
+#: this request inline (the MCP mixin does, for agent tokens, commitment slips and task
+#: placements). The token-write choke point (#4193, ``write_audit``) skips a marked
+#: request so one write is one row. Lives here, beside the other request-local audit
+#: plumbing, so the permission layer can set it through the import it already has.
+AUDITED_ATTR = "_trueppm_token_write_audited"
+
+
+def mark_request_audited(request: Any) -> None:
+    """Record that this request's write already has its chain row (see ``AUDITED_ATTR``)."""
+    setattr(_host_request(request), AUDITED_ATTR, True)
+
+
 def queue_agent_action(request: Any, **kwargs: Any) -> None:
     """Queue one ``record_agent_action(**kwargs)`` to run after the request transaction.
 
