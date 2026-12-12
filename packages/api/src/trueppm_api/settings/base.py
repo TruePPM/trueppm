@@ -579,6 +579,37 @@ TRUEPPM_WS_RATE_LIMIT_WINDOW_SECONDS: int = env.int(
     "TRUEPPM_WS_RATE_LIMIT_WINDOW_SECONDS", default=10
 )
 
+# Socket bounds for every Celery connection to Valkey: broker and result backend,
+# data node and Sentinel, in both topologies (#5253). Without them a connection
+# to a primary that has vanished (a force-deleted pod, a lost node) does not
+# fail, it waits: kombu sets no socket timeouts at all, Celery's result backend
+# defaults to a 120 s read timeout and NO connect timeout, so a connect to the
+# dead address waits for the kernel to give up on SYN retries (about 127 s on a
+# Linux default of tcp_syn_retries=6). The failover drill measured ~138 s from
+# the kill to a Celery verdict, against a 90 s window, while Sentinel had
+# promoted a new primary within 11-23 s. The block is on the path every API
+# request that publishes a task uses, not only the drill's.
+#
+# The values are far above any healthy Valkey round trip (sub-millisecond
+# in-cluster) and well below the 90 s window, so a call stuck on the dead primary
+# raises in time for kombu's and Celery's own retry to re-ask Sentinel for the
+# new one. The read timeout must not break a legitimate long read: the worker's
+# BRPOP asks the server to block for at most ``brpop_timeout`` (kombu default
+# 1 s) and is driven by kombu's poller, and result-backend waits read pub/sub
+# through ``get_message(timeout=...)``, which applies its own timeout rather
+# than this one. ``retry_on_timeout`` is deliberately left off: re-sending a
+# timed-out LPUSH could enqueue a task twice, and kombu already retries a
+# TimeoutError as a connection error.
+VALKEY_CELERY_SOCKET_TIMEOUT = 10.0
+VALKEY_CELERY_SOCKET_CONNECT_TIMEOUT = 5.0
+_celery_socket_bounds: dict[str, object] = {
+    "socket_timeout": VALKEY_CELERY_SOCKET_TIMEOUT,
+    "socket_connect_timeout": VALKEY_CELERY_SOCKET_CONNECT_TIMEOUT,
+}
+# Result backend (RedisBackend and SentinelBackend both read these).
+CELERY_REDIS_SOCKET_TIMEOUT = VALKEY_CELERY_SOCKET_TIMEOUT
+CELERY_REDIS_SOCKET_CONNECT_TIMEOUT = VALKEY_CELERY_SOCKET_CONNECT_TIMEOUT
+
 # Celery accepts a sentinel:// URL, but ONLY together with a master_name in the
 # transport options — the URL alone silently connects to whichever sentinel
 # answers rather than to the primary. Broker and result backend take separate
@@ -591,12 +622,19 @@ if VALKEY_SENTINEL_MODE:
     )
     CELERY_BROKER_URL = _sentinel_authority
     CELERY_RESULT_BACKEND = _sentinel_authority
+    # sentinel_kwargs is always set, never left to inherit: redis-py copies the
+    # socket_* options to the Sentinel connections only when sentinel_kwargs is
+    # None, and Celery's result backend passes ``{}`` when it is absent, so a
+    # query to a Sentinel on the killed pod would otherwise be unbounded.
+    _celery_sentinel_kwargs: dict[str, object] = dict(_celery_socket_bounds)
+    if VALKEY_SENTINEL_PASSWORD:
+        _celery_sentinel_kwargs["password"] = VALKEY_SENTINEL_PASSWORD
     _celery_transport_options: dict[str, object] = {
         "master_name": VALKEY_MASTER_NAME,
         "db": 0,
+        **_celery_socket_bounds,
+        "sentinel_kwargs": _celery_sentinel_kwargs,
     }
-    if VALKEY_SENTINEL_PASSWORD:
-        _celery_transport_options["sentinel_kwargs"] = {"password": VALKEY_SENTINEL_PASSWORD}
     CELERY_BROKER_TRANSPORT_OPTIONS = _celery_transport_options
     CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = _celery_transport_options
 else:
@@ -618,7 +656,7 @@ else:
     # shorter than the work redelivers a task that is still running, which turns
     # one slow import into two concurrent ones. Raise it if you raise
     # terminationGracePeriodSeconds on the worker past this.
-    CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 900}
+    CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 900, **_celery_socket_bounds}
 
 # Queue topology (#2276). Heavy tasks (imports, exports, Monte Carlo, CPM
 # recalculation) go to their own queue so a burst of them cannot head-of-line

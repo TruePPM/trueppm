@@ -558,7 +558,7 @@
           }
         },
         "sentinel": {
-          "description": "EXPERIMENTAL in 0.4 (#2554, ADR-0716): wiring is unit-tested but has NOT been verified against a live Sentinel quorum performing a real failover \u2014 there is no continuous end-to-end promotion test (an advisory `helm:valkey-failover` drill exists, #3404, and has not yet run green). Do not treat failover as proven until #3778/#3404 close. Shape may still change before 0.5.",
+          "description": "EXPERIMENTAL in 0.4 (#2554, ADR-0716): wiring is unit-tested but has NOT been verified against a live Sentinel quorum performing a real failover \u2014 there is no continuous end-to-end promotion test (an advisory `helm:valkey-failover` drill exists, #3404, and has not yet passed within its failover window; its earlier green runs finished the Celery check outside it, #5253). Do not treat failover as proven until #3778/#3404 close. Shape may still change before 0.5.",
           "type": "object",
           "additionalProperties": false,
           "properties": {

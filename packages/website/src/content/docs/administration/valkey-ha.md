@@ -90,8 +90,9 @@ reach every one of TruePPM's Valkey consumers — but it has **not been verified
 against a live Sentinel quorum with a real failover**. TruePPM's bundled
 development stack is a single-node Valkey, so there is no continuous end-to-end
 test of promotion behavior. An advisory `helm:valkey-failover` drill (#3404) kills
-the primary on a kind cluster and checks recovery, but it has not yet run green, so
-it does not change this status.
+the primary on a kind cluster and checks recovery, but it has not yet passed within
+its failover window (its earlier green runs finished the Celery check about 138 s
+after the kill, against a 90 s window; #5253), so it does not change this status.
 
 Treat it as experimental: **validate a full failover in a staging environment that
 mirrors your production topology before you depend on it**, and prefer a
@@ -339,7 +340,7 @@ StatefulSet `<release>-valkey` gets fresh PVCs. Plan for it:
    kubectl -n <ns> delete pvc data-<release>-valkey-primary-0
    ```
 
-:::caution[The CI failover drill has not yet run green]
+:::caution[The CI failover drill has not yet passed within its window]
 The topology has been exercised by hand (a three-node Sentinel set in Docker
 promoted a replica about six seconds after the primary hung, kept the data, and
 a rescheduled pod rejoined as a replica). A kind-based drill
@@ -347,12 +348,15 @@ a rescheduled pod rejoined as a replica). A kind-based drill
 exists for both this topology and the external Sentinel path: it force-deletes
 the primary and asserts that Sentinel promotes a different node, `/readyz`
 returns 200 again within the failover window, a Celery task submitted after the kill
-command was issued is executed (this shows the system accepts and runs work
+command was issued is executed and its result is back within the same window (this shows the system accepts and runs work
 after the kill; it does not prove the task crossed the promotion), a fresh channel-layer client exchanges a group message
 through the new primary, and the old primary, once recreated, reports `role:slave` while the new primary
-reports `role:master`. It is
-advisory until its first green CI run, so this page keeps the experimental label
-until then. It does not drive a browser WebSocket and does not reconnect one: it checks
+reports `role:master`. Its earlier green runs do not count: the Celery check was not
+held to the window then, and it finished about 138 s after the kill. TruePPM now bounds
+every Celery connection to Valkey (5 s to connect, 10 s per read) so a call that
+reaches the dead primary fails over to the new one instead of waiting on the operating
+system's TCP timeouts (#5253). The drill stays advisory, and this page keeps the
+experimental label, until both legs pass within the window repeatedly. It does not drive a browser WebSocket and does not reconnect one: it checks
 channel-layer delivery only. Replay of missed WebSocket events is read from the
 database, not Valkey, and the drill does not exercise it.
 Validate a failover in staging before you depend on it, and record it in the
