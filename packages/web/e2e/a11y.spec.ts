@@ -588,7 +588,12 @@ test.describe('accessibility @a11y — routes', () => {
       timeout: 10_000,
     });
 
-    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
+    // `aria-dialog-name` is best-practice-tagged, so the WCAG tag filter skips it; run
+    // it explicitly so an always-mounted drawer cloned without a name is caught (#3550).
+    await expectNoA11yViolations(page, testInfo, {
+      gateModerate: true,
+      enableRules: ['aria-dialog-name'],
+    });
   });
 
   // #4669: axe `color-contrast` is theme-sensitive, and every route scan above is
