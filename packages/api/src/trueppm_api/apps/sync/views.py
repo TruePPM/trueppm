@@ -505,8 +505,11 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 # cross-project scheduling arrives with the program-sync slice
                 # (D3/D4); until then the sync payload stays byte-identical to the
                 # pre-cross-project behaviour.
+                # ``sync_project`` is the predecessor's project (#4098): the scan
+                # seeks the (sync_project, sync_seq, id) index and the successor
+                # check is one primary-key probe per delta row, not per task.
                 Dependency.objects.filter(
-                    predecessor__project=project,
+                    sync_project=project,
                     successor__project=project,
                     sync_seq__gt=since,
                 ).select_related("predecessor"),
@@ -541,20 +544,24 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             ),
             ("sprint_retros", retro_qs, SyncSprintRetroSerializer),
             ("retro_action_items", retro_action_item_qs, SyncRetroActionItemSerializer),
+            # The task-child collections below filter the denormalized
+            # ``sync_project`` (#4098) rather than joining through ``task``, so an
+            # incremental pull seeks one (sync_project, sync_seq, id) index and its
+            # cost tracks the delta, not the project's task count.
             (
                 "task_suggested_assignees",
-                TaskSuggestedAssignee.objects.filter(task__project=project, sync_seq__gt=since),
+                TaskSuggestedAssignee.objects.filter(sync_project=project, sync_seq__gt=since),
                 SyncTaskSuggestedAssigneeSerializer,
             ),
             (
                 "task_links",
-                TaskLink.objects.filter(task__project=project, sync_seq__gt=since),
+                TaskLink.objects.filter(sync_project=project, sync_seq__gt=since),
                 SyncTaskLinkSerializer,
             ),
             (
                 "task_recurrence_rules",
                 TaskRecurrenceRule.objects.filter(
-                    task__project=project, sync_seq__gt=since
+                    sync_project=project, sync_seq__gt=since
                 ).select_related("task"),
                 SyncTaskRecurrenceRuleSerializer,
             ),
@@ -565,7 +572,7 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 # yields a tombstone through the standard _collect path.
                 "time_entries",
                 TimeEntry.objects.filter(
-                    task__project=project,
+                    sync_project=project,
                     user=cast("_User", request.user),
                     sync_seq__gt=since,
                 ).select_related("task"),
@@ -584,11 +591,11 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 # cross-project relation's counterpart task may live in a project
                 # this client has not synced (mirrors the Dependency same-project
                 # scoping above). Pull-only, like Dependency — never in the upload
-                # WRITABLE_COLLECTIONS. The delta joins via ``source`` since
-                # TaskRelation carries no direct project FK.
+                # WRITABLE_COLLECTIONS. ``sync_project`` is the source task's
+                # project (#4098); the target check is a per-delta-row probe.
                 "task_relations",
                 TaskRelation.objects.filter(
-                    source__project=project,
+                    sync_project=project,
                     target__project=project,
                     sync_seq__gt=since,
                 ).select_related("source"),

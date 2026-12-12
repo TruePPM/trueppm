@@ -20,7 +20,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
-from trueppm_api.apps.projects.models import VersionedModel
+from trueppm_api.apps.projects.models import SyncProjectMixin, VersionedModel
 
 
 class TimeEntrySource(models.TextChoices):
@@ -100,7 +100,7 @@ def week_is_approved(user_id: Any, d: date, *, lock: bool = False) -> bool:
     return status == TimesheetStatus.APPROVED
 
 
-class TimeEntry(VersionedModel):
+class TimeEntry(SyncProjectMixin, VersionedModel):
     """A contributor's logged effort against a task (ADR-0185 §2).
 
     The durable, sync-eligible record of *where a user's hours went*. The row is owned
@@ -169,7 +169,11 @@ class TimeEntry(VersionedModel):
             models.Index(fields=["user", "task", "entry_date"]),
             # Per-project sync delta pull (task → server_version).
             models.Index(fields=["task", "server_version"]),
-            models.Index(fields=["task", "sync_seq", "id"]),
+            # Project sync pull keyset seek, per caller (#4098, ADR-0185 §6).
+            models.Index(
+                fields=["sync_project", "user", "sync_seq", "id"],
+                name="timeentry_proj_syncseq_idx",
+            ),
         ]
 
     def __str__(self) -> str:

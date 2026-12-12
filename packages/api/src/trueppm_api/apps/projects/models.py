@@ -6,7 +6,7 @@ import re
 import uuid
 from collections.abc import Callable, Collection, Iterable, Sequence
 from datetime import time, timedelta
-from typing import Any, TypeGuard
+from typing import Any, ClassVar, TypeGuard, TypeVar, cast
 
 from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
@@ -5200,6 +5200,121 @@ class AcceptanceCriterion(VersionedModel):
 # ---------------------------------------------------------------------------
 
 
+def fill_sync_project(model: type[models.Model], objs: Iterable[Any]) -> None:
+    """Stamp ``sync_project_id`` on task-child rows from their owning task (#4098).
+
+    The value is always re-derived, never trusted from the caller, so a row whose
+    owning task changed (a time entry moved to another task) follows it, and no
+    client payload can point a row at a project it does not belong to. A parent
+    already cached on the instance is read for free; the rest cost one query for
+    the whole batch.
+
+    Args:
+        model: A model mixing in :class:`SyncProjectMixin`.
+        objs: Unsaved or loaded instances of ``model``.
+    """
+    source: str = model.SYNC_PROJECT_SOURCE  # type: ignore[attr-defined]
+    field = cast("models.ForeignKey[Any, Any]", model._meta.get_field(source))
+    pending: dict[Any, list[Any]] = {}
+    for obj in objs:
+        if field.is_cached(obj):
+            parent = getattr(obj, source)
+            obj.sync_project_id = parent.project_id if parent is not None else None
+            continue
+        parent_id = getattr(obj, f"{source}_id")
+        if parent_id is not None:
+            # Keyed on str: a caller may assign the FK as a string UUID, while the
+            # lookup below returns ``uuid.UUID`` values.
+            pending.setdefault(str(parent_id), []).append(obj)
+    if not pending:
+        return
+    parent_model = field.related_model
+    assert isinstance(parent_model, type)
+    rows = parent_model._default_manager.filter(pk__in=list(pending)).values_list(
+        "pk", "project_id"
+    )
+    for parent_id, project_id in rows:
+        for obj in pending[str(parent_id)]:
+            obj.sync_project_id = project_id
+
+
+_SyncM = TypeVar("_SyncM", bound=models.Model)
+
+
+class SyncProjectQuerySet(QuerySet[_SyncM]):
+    """QuerySet whose ``bulk_create`` stamps :attr:`SyncProjectMixin.sync_project`.
+
+    ``bulk_create`` skips ``save()``, and several writers (the MS Project and seed
+    importers, project templates, the capacity seeder) build these rows in bulk.
+    Filling the column here, on the default manager, covers every one of them —
+    including callers that hold the model in a variable — instead of trusting each
+    call site to remember a denormalized column.
+    """
+
+    def bulk_create(self, objs: Iterable[_SyncM], *args: Any, **kwargs: Any) -> list[_SyncM]:
+        objs = list(objs)
+        fill_sync_project(self.model, objs)
+        return super().bulk_create(objs, *args, **kwargs)
+
+
+class SyncProjectManager(models.Manager[_SyncM]):
+    """Default manager for :class:`SyncProjectMixin` models (see the queryset)."""
+
+    def get_queryset(self) -> SyncProjectQuerySet[_SyncM]:
+        return SyncProjectQuerySet(self.model, using=self._db)
+
+
+class SyncProjectMixin(models.Model):
+    """Denormalized owning project for a task-child sync collection (#4098).
+
+    The project sync pull scopes each collection by project and seeks on
+    ``(project, sync_seq, id)``. Task-child rows reached their project only through
+    a join on the task, so an incremental pull probed every task in the project and
+    could not use an index for its keyset order: a poll that changed nothing still
+    cost O(project tasks). This column lets the pull filter, order and page on one
+    composite index, so cost tracks the delta instead.
+
+    Invariant: ``sync_project_id`` is the project whose sequence draws the row's
+    ``sync_seq`` (``apps/sync/sequence.py`` resolves the owner from this column),
+    so the pull's filter and the row's cursor can never name different projects.
+    It is derived from ``SYNC_PROJECT_SOURCE`` on every save and bulk insert and is
+    not writable through any serializer (``editable=False``).
+
+    Deliberately not named ``project``: ``access.permissions._get_project_id_from_obj``
+    resolves object-level RBAC from a ``project_id`` attribute, and models such as
+    ``TimeEntry`` and ``TaskSuggestedAssignee`` rely on lacking one to stay
+    fail-closed. A sync-scoping column must not quietly change who may act on a row.
+    """
+
+    #: The FK to the owning task (``"task"``) or edge endpoint (``"predecessor"`` /
+    #: ``"source"``) the project is read from. Overridden per model.
+    SYNC_PROJECT_SOURCE = "task"
+
+    objects: ClassVar[SyncProjectManager[Any]] = SyncProjectManager()
+
+    sync_project = models.ForeignKey(
+        "projects.Project",
+        on_delete=models.CASCADE,
+        related_name="+",
+        editable=False,
+        help_text="Owning project, copied from the parent task for sync scoping (#4098).",
+    )
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Re-derive ``sync_project`` before the versioned save draws ``sync_seq``."""
+        fill_sync_project(type(self), [self])
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and f"{self.SYNC_PROJECT_SOURCE}_id" in {
+            *update_fields,
+            *(f"{name}_id" for name in update_fields),
+        }:
+            kwargs["update_fields"] = [*update_fields, "sync_project"]
+        super().save(*args, **kwargs)
+
+
 class TaskRecurrenceFrequency(models.TextChoices):
     """How often a recurrence rule spawns a new task occurrence."""
 
@@ -5217,7 +5332,7 @@ class RecurrenceEndType(models.TextChoices):
     AFTER_N = "AFTER_N", "After N occurrences"
 
 
-class TaskRecurrenceRule(VersionedModel):
+class TaskRecurrenceRule(SyncProjectMixin, VersionedModel):
     """A calendar rule that lazily spawns parallel task occurrences from a template.
 
     One rule per template task (OneToOne). The generator
@@ -5291,7 +5406,8 @@ class TaskRecurrenceRule(VersionedModel):
     # and the set-based cascades, cleared on restore. Never serialized.
     deleted_at = models.DateTimeField(null=True, blank=True, editable=False)
 
-    history = HistoricalRecords(excluded_fields=_HISTORY_EXCLUDED_BASE)
+    # ``sync_project`` is derived from ``task`` (#4098); history would only echo it.
+    history = HistoricalRecords(excluded_fields=[*_HISTORY_EXCLUDED_BASE, "sync_project"])
 
     class Meta:
         db_table = "projects_taskrecurrencerule"
@@ -5300,7 +5416,8 @@ class TaskRecurrenceRule(VersionedModel):
         indexes = [
             # Sync delta pull joins via task then filters server_version (#810).
             models.Index(fields=["task", "server_version"], name="trr_task_serverver_idx"),
-            models.Index(fields=["task", "sync_seq", "id"], name="trr_task_syncseq_idx"),
+            # Project sync pull keyset seek (#4098).
+            models.Index(fields=["sync_project", "sync_seq", "id"], name="trr_proj_syncseq_idx"),
         ]
 
     def __str__(self) -> str:
@@ -5344,7 +5461,7 @@ class TaskRecurrenceRule(VersionedModel):
 # ---------------------------------------------------------------------------
 
 
-class LiveDependencyManager(models.Manager["Dependency"]):
+class LiveDependencyManager(SyncProjectManager["Dependency"]):
     """Dependency edges that still constrain the schedule: not soft-deleted.
 
     Use this for every read that builds a scheduling network — CPM input, Monte
@@ -5365,16 +5482,19 @@ class LiveDependencyManager(models.Manager["Dependency"]):
     ``scripts/check-dependency-soft-delete.sh`` keeps the split mechanical.
     """
 
-    def get_queryset(self) -> models.QuerySet[Dependency]:
+    def get_queryset(self) -> SyncProjectQuerySet[Dependency]:
         return super().get_queryset().filter(is_deleted=False)
 
 
-class Dependency(VersionedModel):
+class Dependency(SyncProjectMixin, VersionedModel):
     """A scheduling dependency between two tasks.
 
     Extends VersionedModel so that dependency changes and deletions are
     visible to the mobile sync endpoint.
     """
+
+    #: An edge belongs to its predecessor's project, matching the sync owner (#4098).
+    SYNC_PROJECT_SOURCE = "predecessor"
 
     predecessor = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="successors")
     successor = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="predecessors")
@@ -5420,12 +5540,14 @@ class Dependency(VersionedModel):
     # save() never touches it, so it stays null while the edge is live.
     deleted_at = models.DateTimeField(null=True, blank=True)
 
-    history = HistoricalRecords(excluded_fields=_HISTORY_EXCLUDED_DEPENDENCY)
+    history = HistoricalRecords(excluded_fields=[*_HISTORY_EXCLUDED_DEPENDENCY, "sync_project"])
 
     # Default manager — unfiltered. Listed first so it remains _default_manager
     # (the sync delta pull, the tombstone reap and the restore paths all need to
     # see soft-deleted edges).
-    objects: models.Manager[Dependency] = models.Manager()
+    objects: ClassVar[SyncProjectManager[Dependency]] = cast(
+        "SyncProjectManager[Dependency]", SyncProjectManager()
+    )
     # Scheduling-input manager — excludes soft-deleted edges. See the
     # LiveDependencyManager docstring (#3532).
     live: LiveDependencyManager = LiveDependencyManager()
@@ -5451,7 +5573,8 @@ class Dependency(VersionedModel):
             # Dependency has no direct project FK; (predecessor, server_version) lets
             # the per-predecessor join seek the changed rows without a full scan.
             models.Index(fields=["predecessor", "server_version"], name="dep_pred_serverver_idx"),
-            models.Index(fields=["predecessor", "sync_seq", "id"], name="dep_pred_syncseq_idx"),
+            # Project sync pull keyset seek (#4098).
+            models.Index(fields=["sync_project", "sync_seq", "id"], name="dep_proj_syncseq_idx"),
         ]
 
     def __str__(self) -> str:
@@ -5488,7 +5611,7 @@ class RelationType(models.TextChoices):
     DUPLICATES = "duplicates", "Duplicates"
 
 
-class TaskRelation(VersionedModel):
+class TaskRelation(SyncProjectMixin, VersionedModel):
     """An informational, non-scheduling cross-reference between two tasks (ADR-0455).
 
     Extends :class:`VersionedModel` so relation changes/deletions reach the mobile
@@ -5499,6 +5622,9 @@ class TaskRelation(VersionedModel):
     inert (no CPM effect) there is deliberately NO consent gate and NO schedule
     recompute — the two differences from Dependency's write path.
     """
+
+    #: A relation belongs to its source task's project, matching the sync owner (#4098).
+    SYNC_PROJECT_SOURCE = "source"
 
     source = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="relations_out")
     target = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="relations_in")
@@ -5518,7 +5644,7 @@ class TaskRelation(VersionedModel):
     # sync/tasks.py so a soft-deleted relation survives the retention grace window).
     deleted_at = models.DateTimeField(null=True, blank=True)
 
-    history = HistoricalRecords(excluded_fields=_HISTORY_EXCLUDED_DEPENDENCY)
+    history = HistoricalRecords(excluded_fields=[*_HISTORY_EXCLUDED_DEPENDENCY, "sync_project"])
 
     class Meta:
         db_table = "projects_task_relation"
@@ -5540,7 +5666,10 @@ class TaskRelation(VersionedModel):
             # Sync delta pull: TaskRelation has no project FK, so the pull joins via
             # source. Mirrors dep_pred_serverver_idx.
             models.Index(fields=["source", "server_version"], name="taskrel_source_ver_idx"),
-            models.Index(fields=["source", "sync_seq", "id"], name="taskrel_source_syncseq_idx"),
+            # Project sync pull keyset seek (#4098).
+            models.Index(
+                fields=["sync_project", "sync_seq", "id"], name="taskrel_proj_syncseq_idx"
+            ),
             # Incoming-relations lookup for GET ?task=<id> (target side of the union).
             models.Index(fields=["target"], name="taskrel_target_idx"),
             # Tombstone reap seek — mirrors the Dependency deleted_at reap index.
@@ -7702,7 +7831,7 @@ class SuggestionState(models.TextChoices):
     REVOKED = "revoked"
 
 
-class TaskSuggestedAssignee(VersionedModel):
+class TaskSuggestedAssignee(SyncProjectMixin, VersionedModel):
     """A soft suggestion that a user own a Task, awaiting their acceptance.
 
     Created when a retro action item is promoted with an assignee who is
@@ -7772,7 +7901,8 @@ class TaskSuggestedAssignee(VersionedModel):
             ),
             # Sync delta pull joins via task then filters server_version (#810).
             models.Index(fields=["task", "server_version"], name="tsa_task_serverver_idx"),
-            models.Index(fields=["task", "sync_seq", "id"], name="tsa_task_syncseq_idx"),
+            # Project sync pull keyset seek (#4098).
+            models.Index(fields=["sync_project", "sync_seq", "id"], name="tsa_proj_syncseq_idx"),
         ]
 
     def __str__(self) -> str:
