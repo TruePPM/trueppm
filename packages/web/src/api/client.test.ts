@@ -2,9 +2,10 @@ import { describe, expect, it, beforeEach, vi, afterEach } from 'vitest';
 import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/components/Toast/toastStore';
-import { queryClient } from '@/lib/queryClient';
+import { onlineManager } from '@tanstack/react-query';
+import { clearUserData, queryClient } from '@/lib/queryClient';
 import { toast } from '@/components/Toast/toast';
-import { resetIdentityVerdictCache } from './client';
+import { resetIdentityVerdictCache, resetUnverifiedTokenForTests } from './client';
 import * as authBroadcast from '@/lib/authBroadcast';
 import { resetServiceWorkerStateForTests } from '@/lib/pwa/registerServiceWorker';
 import { purgePwaUserData } from '@/lib/pwa/pwaStore';
@@ -217,15 +218,21 @@ describe('apiClient', () => {
           config: { headers: {}, method },
         });
 
-      afterEach(() => resetIdentityVerdictCache());
+      afterEach(() => {
+        resetIdentityVerdictCache();
+        resetUnverifiedTokenForTests();
+      });
 
       async function setup(meId: number) {
         resetIdentityVerdictCache();
+        resetUnverifiedTokenForTests();
         useAuthStore.getState().setAccessToken('stale-access');
         queryClient.setQueryData(['current-user'], { id: 1 });
         const client = await getApiClient();
         const { rejected } = getResponseInterceptors(client);
-        vi.spyOn(axios, 'post').mockResolvedValueOnce({ data: { access: `fresh-${meId}` } });
+        const postSpy = vi
+          .spyOn(axios, 'post')
+          .mockResolvedValueOnce({ data: { access: `fresh-${meId}` } });
         const getSpy = vi.spyOn(axios, 'get').mockResolvedValue({ data: { id: meId } });
         const originalAdapter = client.defaults.adapter;
         const adapterSpy = vi
@@ -233,7 +240,9 @@ describe('apiClient', () => {
           .mockResolvedValue({ status: 200, data: {}, headers: {}, config: {} });
         client.defaults.adapter = adapterSpy;
         return {
+          client,
           rejected,
+          postSpy,
           getSpy,
           adapterSpy,
           restore: () => (client.defaults.adapter = originalAdapter),
@@ -306,19 +315,147 @@ describe('apiClient', () => {
         }
       });
 
-      it('reports how many paused offline edits a user switch discarded', async () => {
-        const { rejected, restore } = await setup(2);
-        vi.spyOn(queryClient.getMutationCache(), 'getAll').mockReturnValue([
-          { state: { isPaused: true } },
-          { state: { isPaused: true } },
-          { state: { isPaused: false } },
-        ] as never);
+      // Real paused mutations from the real QueryClient: `resumePausedMutations` flips
+      // `isPaused` to false on each one before its request even leaves, so the count
+      // has to include the pending ones or it reads 0 at the moment of the switch.
+      it('reports how many resumed offline edits a user switch discarded', async () => {
+        const { client, postSpy, adapterSpy, restore } = await setup(2);
+        postSpy.mockResolvedValue({ data: { access: 'fresh-2' } });
+        adapterSpy.mockImplementation((config: InternalAxiosRequestConfig) => {
+          const err = new AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config);
+          err.response = { status: 401, data: {}, statusText: '', headers: {}, config };
+          return Promise.reject(err);
+        });
         const toastError = vi.spyOn(toast, 'error');
+        onlineManager.setOnline(false);
         try {
-          await expect(rejected(unauthorized('patch'))).rejects.toThrow(
-            'Signed in as a different user',
+          const mutations = [1, 2, 3].map(() =>
+            queryClient.getMutationCache().build(queryClient, {
+              mutationFn: () => client.patch('/tasks/1/', {}),
+            }),
           );
-          expect(toastError).toHaveBeenCalledWith(expect.stringContaining('2 unsent changes'));
+          const runs = mutations.map((m) => m.execute(undefined).catch((e: unknown) => e));
+          await vi.waitFor(() => expect(mutations.every((m) => m.state.isPaused)).toBe(true));
+          onlineManager.setOnline(true);
+          await queryClient.resumePausedMutations();
+          const outcomes = await Promise.all(runs);
+          expect(
+            outcomes.some((e) => (e as Error).message === 'Signed in as a different user'),
+          ).toBe(true);
+          expect(toastError).toHaveBeenCalledWith(expect.stringContaining('3 unsent changes'));
+        } finally {
+          onlineManager.setOnline(true);
+          restore();
+          queryClient.clear();
+        }
+      });
+
+      describe('a refused write leaves no usable unverified token', () => {
+        it('checks the NEXT write after a failed check, and refuses it while the check still fails', async () => {
+          const { client, rejected, getSpy, adapterSpy, restore } = await setup(1);
+          getSpy.mockRejectedValue(new Error('Network Error'));
+          try {
+            await expect(rejected(unauthorized('patch'))).rejects.toThrow('Could not confirm');
+            // The minted token stays the tab's token (reads keep working)...
+            expect(useAuthStore.getState().accessToken).toBe('fresh-1');
+            // ...but the user's retry, which gets no 401, is checked before it is sent.
+            await expect(client.patch('/tasks/1/', {})).rejects.toThrow('Could not confirm');
+            expect(getSpy).toHaveBeenCalledTimes(2);
+            expect(adapterSpy).not.toHaveBeenCalled();
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        it('does not cache an unknown verdict: the next write re-checks and is sent once it passes', async () => {
+          const { client, rejected, getSpy, adapterSpy, restore } = await setup(1);
+          getSpy.mockRejectedValueOnce(new Error('Network Error'));
+          try {
+            await expect(rejected(unauthorized('patch'))).rejects.toThrow('Could not confirm');
+            await client.patch('/tasks/1/', {});
+            expect(getSpy).toHaveBeenCalledTimes(2);
+            expect(adapterSpy).toHaveBeenCalledTimes(1);
+            // Confirmed: later writes on the same token go straight out.
+            await client.post('/tasks/', {});
+            expect(getSpy).toHaveBeenCalledTimes(2);
+            expect(adapterSpy).toHaveBeenCalledTimes(2);
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        it('refuses the NEXT write after a refusal for a missing identity, sending nothing', async () => {
+          const { client, rejected, getSpy, adapterSpy, restore } = await setup(1);
+          queryClient.clear();
+          try {
+            await expect(rejected(unauthorized('patch'))).rejects.toThrow('Could not confirm');
+            await expect(client.delete('/tasks/1/')).rejects.toThrow('Could not confirm');
+            expect(getSpy).not.toHaveBeenCalled();
+            expect(adapterSpy).not.toHaveBeenCalled();
+          } finally {
+            restore();
+          }
+        });
+
+        it('checks a write on a token a READ refresh minted, and refuses it for another user', async () => {
+          const { client, rejected, getSpy, adapterSpy, restore } = await setup(2);
+          try {
+            await rejected(unauthorized('get'));
+            expect(adapterSpy).toHaveBeenCalledTimes(1);
+            await expect(client.patch('/tasks/1/', {})).rejects.toThrow(
+              'Signed in as a different user',
+            );
+            expect(getSpy).toHaveBeenCalledTimes(1);
+            expect(adapterSpy).toHaveBeenCalledTimes(1);
+            expect(queryClient.getQueryData(['current-user'])).toBeUndefined();
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        it('never blocks a read on an unverified token', async () => {
+          const { client, rejected, getSpy, adapterSpy, restore } = await setup(1);
+          getSpy.mockRejectedValue(new Error('Network Error'));
+          try {
+            await expect(rejected(unauthorized('patch'))).rejects.toThrow('Could not confirm');
+            await client.get('/tasks/');
+            await client.head('/tasks/');
+            expect(adapterSpy).toHaveBeenCalledTimes(2);
+            expect(getSpy).toHaveBeenCalledTimes(1);
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+
+        it('leaves a pinned (outbox-confirmed) token alone', async () => {
+          const { client, rejected, getSpy, adapterSpy, restore } = await setup(1);
+          getSpy.mockRejectedValue(new Error('Network Error'));
+          try {
+            await expect(rejected(unauthorized('patch'))).rejects.toThrow('Could not confirm');
+            await client.patch('/tasks/1/', {}, { pinnedAccessToken: 'confirmed' });
+            expect(adapterSpy).toHaveBeenCalledTimes(1);
+            expect(getSpy).toHaveBeenCalledTimes(1);
+          } finally {
+            restore();
+            queryClient.clear();
+          }
+        });
+      });
+
+      it('forgets a cached verdict when user data is cleared, so the same token is checked again', async () => {
+        const { rejected, postSpy, getSpy, restore } = await setup(1);
+        postSpy.mockResolvedValue({ data: { access: 'fresh-1' } });
+        try {
+          await rejected(unauthorized('patch'));
+          expect(getSpy).toHaveBeenCalledTimes(1);
+          clearUserData();
+          queryClient.setQueryData(['current-user'], { id: 1 });
+          await rejected(unauthorized('patch'));
+          expect(getSpy).toHaveBeenCalledTimes(2);
         } finally {
           restore();
           queryClient.clear();

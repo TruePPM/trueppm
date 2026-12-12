@@ -114,7 +114,20 @@ apiClient.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${token}`;
   }
   // Changeset grouping hints on structural writes (ADR-1477 §3).
-  return withChangesetHints(config);
+  const hinted = withChangesetHints(config);
+  // A write about to go out on a token a 401 refresh minted that no identity check has
+  // confirmed yet: check it now, before it leaves the tab, or a retried edit would go
+  // out as whoever the shared cookie belongs to with no 401 to stop it. A pinned token
+  // is the outbox's, already confirmed. Synchronous otherwise, as before.
+  if (
+    token &&
+    token === unverifiedToken &&
+    config.pinnedAccessToken === undefined &&
+    isWriteMethod(config.method)
+  ) {
+    return confirmIdentityForWrite(token).then(() => hinted);
+  }
+  return hinted;
 });
 
 // Track whether a token refresh is already in-flight to prevent concurrent retries.
@@ -307,9 +320,32 @@ export async function bootstrapAccessToken(): Promise<boolean> {
   }
 }
 
-/** The token last checked by {@link refreshKeepsIdentityForWrite}, and its verdict. */
+/** The token last checked by {@link confirmIdentityForWrite}, and its verdict. */
 let identityVerdict: { token: string; verdict: Promise<'same' | 'different' | 'unknown'> } | null =
   null;
+
+/**
+ * The token a 401 refresh minted that no identity check has confirmed as the user this
+ * tab already held. Set when the 401 interceptor mints a token (the read-triggered
+ * refresh included) and again whenever a write is refused because the check could not
+ * run or failed; cleared only by a `same` verdict. The minted token stays the tab's
+ * token so reads keep working, and the request interceptor re-checks every write that
+ * would carry it. Keyed by the token string, so any newly minted or signed-in token is
+ * not covered by an old mark. A token minted by `bootstrapAccessToken` on page load is
+ * not marked: a fresh tab holds no earlier identity, and its paused mutations do not
+ * survive a reload.
+ */
+let unverifiedToken: string | null = null;
+
+/** Test seam: forget the unverified-token mark between cases. */
+export function resetUnverifiedTokenForTests(): void {
+  unverifiedToken = null;
+}
+
+function isWriteMethod(method: string | undefined): boolean {
+  const verb = (method ?? 'get').toLowerCase();
+  return verb !== 'get' && verb !== 'head';
+}
 
 /** Forget the cached verdict: a sign-out or user switch makes it describe a past session. */
 export function resetIdentityVerdictCache(): void {
@@ -321,28 +357,30 @@ const IDENTITY_UNCONFIRMED_MESSAGE =
   'Could not confirm who you are signed in as, so the change was not sent';
 
 /**
- * Whether replaying a write under the freshly refreshed `token` keeps it the same
- * user's. Reads (GET/HEAD) always pass: they carry no authority to misattribute.
+ * Whether sending a write under the refresh-minted `token` keeps it the same user's.
+ * Runs on the 401 replay of a write and, while `token` is still unverified, on every
+ * later write that would carry it (see {@link unverifiedToken}). Reads never come here:
+ * they carry no authority to misattribute.
  *
  * Fails closed, like `adoptSiblingSession`: a write is refused when there is no cached
  * identity to compare against (the shell's `/auth/me/` read never landed), when the
  * check itself fails, and when the token belongs to someone else. A write cannot be
  * issued before sign-in (login and SSO completion use plain `axios`, not this client),
- * so refusing here cannot break the first-login flow. Only a proven MISMATCH clears
- * the user's data: a transient check failure refuses just this write and leaves the
- * cache and every other paused offline edit intact, because the failure proves nothing
- * about who the cookie belongs to and wiping would silently drop unrelated queued
- * work. The failed verdict is not cached, so the next replay re-checks. One check
- * serves every write coalesced onto the same token.
+ * and a signed-in token is a different string from any marked one, so refusing here
+ * cannot break the first-login flow. Only a proven MISMATCH clears the user's data: a
+ * transient check failure refuses just this write and leaves the cache and every other
+ * paused offline edit intact, because the failure proves nothing about who the cookie
+ * belongs to and wiping would silently drop unrelated queued work. The refused token
+ * stays marked unverified and its failed verdict is not cached, so the next write that
+ * would carry it is checked again. One check serves every write coalesced onto the
+ * same token.
  */
-async function refreshKeepsIdentityForWrite(
-  method: string | undefined,
-  token: string,
-): Promise<void> {
-  const verb = (method ?? 'get').toLowerCase();
-  if (verb === 'get' || verb === 'head') return;
+async function confirmIdentityForWrite(token: string): Promise<void> {
   const previous = queryClient.getQueryData<CurrentUser>(['current-user']);
-  if (!previous) throw new Error(IDENTITY_UNCONFIRMED_MESSAGE);
+  if (!previous) {
+    unverifiedToken = token;
+    throw new Error(IDENTITY_UNCONFIRMED_MESSAGE);
+  }
   if (identityVerdict?.token !== token) {
     const verdict = axios
       .get<CurrentUser>('/api/v1/auth/me/', {
@@ -356,15 +394,22 @@ async function refreshKeepsIdentityForWrite(
     identityVerdict = { token, verdict };
   }
   const result = await identityVerdict.verdict;
-  if (result === 'same') return;
+  if (result === 'same') {
+    if (unverifiedToken === token) unverifiedToken = null;
+    return;
+  }
   if (result === 'unknown') {
-    identityVerdict = null;
+    if (identityVerdict?.token === token) identityVerdict = null;
+    unverifiedToken = token;
     throw new Error(IDENTITY_UNCONFIRMED_MESSAGE);
   }
+  // Paused OR pending: `resumePausedMutations` flips each resumed mutation's
+  // `isPaused` to false (TanStack's `continue` action) before its request reaches
+  // this check, so a paused-only count reads ~0 at exactly this moment.
   const dropped = queryClient
     .getMutationCache()
     .getAll()
-    .filter((m) => m.state.isPaused).length;
+    .filter((m) => m.state.isPaused || m.state.status === 'pending').length;
   clearUserData();
   if (dropped > 0) {
     toast.error(
@@ -419,9 +464,16 @@ apiClient.interceptors.response.use(
     let newAccessToken: string;
     try {
       // Coalesce concurrent 401s onto a single refresh attempt
-      refreshPromise ??= refreshAccessToken().finally(() => {
-        refreshPromise = null;
-      });
+      refreshPromise ??= refreshAccessToken()
+        .then((minted) => {
+          // Unverified until a check says otherwise, however the refresh was triggered:
+          // a read's 401 mints the same shared-cookie token a later write would carry.
+          unverifiedToken = minted;
+          return minted;
+        })
+        .finally(() => {
+          refreshPromise = null;
+        });
 
       newAccessToken = await refreshPromise;
     } catch (refreshError: unknown) {
@@ -437,7 +489,7 @@ apiClient.interceptors.response.use(
     // sibling tab's sign-in can be another user's. This is the path a paused offline
     // mutation (ADR-0205) takes when its token expired while it waited, so confirm the
     // minted token still belongs to the user this tab held before sending it.
-    await refreshKeepsIdentityForWrite(originalRequest.method, newAccessToken);
+    if (isWriteMethod(originalRequest.method)) await confirmIdentityForWrite(newAccessToken);
 
     originalRequest.headers ??= {};
     (originalRequest.headers as Record<string, string>)['Authorization'] =
