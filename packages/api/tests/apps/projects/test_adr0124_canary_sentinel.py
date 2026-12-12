@@ -292,9 +292,12 @@ def test_sync_conflict_body_does_not_echo_the_canary_to_a_non_reader(
 _REVIEWED_FIELD_TOUCHPOINTS: dict[str, str] = {
     "apps/history/changelog.py": "diff feed — field dropped (sentinel: changelog, task history)",
     "apps/history/diff_policy.py": "HISTORY_DIFF_PRIVACY_GATED — the gate list itself",
+    "apps/csvimport/views.py": "unrelated: undo_blocked_reason ledger field",
     "apps/integrations/http.py": "unrelated: egress-blocked helper named blocked_reason()",
     "apps/projects/blocker_services.py": "roll-up reads emptiness only; can_read gate lives here",
+    "apps/projects/batch_operation_views.py": "unrelated: undo_blocked_reason ledger field",
     "apps/projects/export_bundle.py": "history rows gated per requester (sentinel: bundle)",
+    "apps/projects/ledger_undoability.py": "unrelated: undo_blocked_reason ledger field",
     "apps/projects/models.py": "the field + derived-stamp logic; never serialized here",
     "apps/projects/refusal_codes.py": "unrelated: undo_blocked_reason refusal code",
     "apps/projects/seed/exporter.py": "seed exporter gated per task (sentinel: seed export)",
@@ -306,8 +309,10 @@ _REVIEWED_FIELD_TOUCHPOINTS: dict[str, str] = {
     "apps/projects/standup_views.py": "standup view (sentinel: standup)",
     "apps/projects/structural_operation_services.py": "unrelated: undo_blocked_reason() helper",
     "apps/projects/structural_operation_views.py": "undo refusal wiring",
+    "apps/projects/template_views.py": "unrelated: undo_blocked_reason ledger field",
     "apps/projects/views.py": "task write/rollup views",
     "apps/workspace/export.py": "BLOCKER_REASON_EXCLUDE — column dropped from archive",
+    "settings/base.py": "unrelated: undo_blocked_reason in a settings comment",
 }
 
 
