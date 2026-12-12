@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0197_label_clamp_negative_position"),
+        ("projects", "0198_sync_project"),
     ]
 
     operations = [
