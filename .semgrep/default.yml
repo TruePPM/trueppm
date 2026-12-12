@@ -3455,7 +3455,9 @@ rules:
       ...
   - pattern: rc4.NewCipher(...)
 - id: go.lang.security.audit.crypto.use_of_weak_rsa_key.use-of-weak-rsa-key
-  message: RSA keys should be at least 2048 bits
+  message: RSA keys should be at least 3072 bits; 2048-bit keys are only acceptable
+    for legacy support. Plan a migration to post-quantum algorithms such as ML-KEM
+    (key establishment) or ML-DSA (signatures).
   languages:
   - go
   severity: WARNING
@@ -3485,10 +3487,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 9123
-        rv_id: 1262932
+        rv_id: 1582901
         rule_id: d8UjY3
-        version_id: xyTjz8L
-        url: https://semgrep.dev/playground/r/xyTjz8L/go.lang.security.audit.crypto.use_of_weak_rsa_key.use-of-weak-rsa-key
+        version_id: O9TBKqN
+        url: https://semgrep.dev/playground/r/O9TBKqN/go.lang.security.audit.crypto.use_of_weak_rsa_key.use-of-weak-rsa-key
         origin: community
         path: go.lang.security.audit.crypto.use_of_weak_rsa_key.use-of-weak-rsa-key
   patterns:
@@ -3499,11 +3501,10 @@ rules:
         rsa.GenerateMultiPrimeKey(..., $BITS)
   - metavariable-comparison:
       metavariable: $BITS
-      comparison: $BITS < 2048
+      comparison: $BITS < 3072
   - focus-metavariable:
     - $BITS
-  fix: |
-    2048
+  fix: '3072'
 - id: go.lang.security.audit.database.string-formatted-query.string-formatted-query
   languages:
   - go
@@ -7992,15 +7993,17 @@ rules:
     semgrep.dev:
       rule:
         r_id: 9188
-        rv_id: 1263050
+        rv_id: 1582903
         rule_id: KxUb1k
-        version_id: 5PTo1rW
-        url: https://semgrep.dev/playground/r/5PTo1rW/java.lang.security.audit.weak-ssl-context.weak-ssl-context
+        version_id: vdTdxwp
+        url: https://semgrep.dev/playground/r/vdTdxwp/java.lang.security.audit.weak-ssl-context.weak-ssl-context
         origin: community
         path: java.lang.security.audit.weak-ssl-context.weak-ssl-context
   message: An insecure SSL context was detected. TLS versions 1.0, 1.1, and all SSL
-    versions are considered weak encryption and are deprecated. Use SSLContext.getInstance("TLSv1.2")
-    for the best security.
+    versions are considered weak encryption and are deprecated. Use SSLContext.getInstance("TLSv1.3").
+    TLS 1.3 is required for post-quantum hybrid key exchange. Note that a "TLSv1.2"
+    context disables TLS 1.3 on the client side; use it only where TLS 1.3 is not
+    possible.
   severity: WARNING
   languages:
   - java
@@ -8010,7 +8013,7 @@ rules:
   - pattern: SSLContext.getInstance("...")
   fix-regex:
     regex: (.*?)\.getInstance\(.*?\)
-    replacement: \1.getInstance("TLSv1.2")
+    replacement: \1.getInstance("TLSv1.3")
 - id: java.lang.security.audit.xml-decoder.xml-decoder
   message: XMLDecoder should not be used to parse untrusted data. Deserializing user
     input can lead to arbitrary code execution. Use an alternative and explicitly
@@ -8489,7 +8492,9 @@ rules:
   - pattern: new ServerSocket(...)
   - pattern: new Socket(...)
 - id: java.lang.security.audit.crypto.weak-rsa.use-of-weak-rsa-key
-  message: RSA keys should be at least 2048 bits based on NIST recommendation.
+  message: RSA keys should be at least 3072 bits; 2048-bit keys are only acceptable
+    for legacy support. Plan a migration to post-quantum algorithms such as ML-KEM
+    (key establishment) or ML-DSA (signatures).
   languages:
   - java
   severity: WARNING
@@ -8526,10 +8531,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 9200
-        rv_id: 1263019
+        rv_id: 1582902
         rule_id: 0oU5P5
-        version_id: o5TbDLY
-        url: https://semgrep.dev/playground/r/o5TbDLY/java.lang.security.audit.crypto.weak-rsa.use-of-weak-rsa-key
+        version_id: e1TqXog
+        url: https://semgrep.dev/playground/r/e1TqXog/java.lang.security.audit.crypto.weak-rsa.use-of-weak-rsa-key
         origin: community
         path: java.lang.security.audit.crypto.weak-rsa.use-of-weak-rsa-key
   patterns:
@@ -8539,7 +8544,7 @@ rules:
       $KEY.initialize($BITS);
   - metavariable-comparison:
       metavariable: $BITS
-      comparison: $BITS < 2048
+      comparison: $BITS < 3072
 - id: java.lang.security.audit.crypto.ssl.avoid-implementing-custom-digests.avoid-implementing-custom-digests
   metadata:
     cwe:
@@ -19021,20 +19026,11 @@ rules:
   languages:
   - python
 - id: python.cryptography.security.insufficient-dsa-key-size.insufficient-dsa-key-size
-  patterns:
-  - pattern-either:
-    - pattern: cryptography.hazmat.primitives.asymmetric.dsa.generate_private_key(...,
-        key_size=$SIZE, ...)
-    - pattern: cryptography.hazmat.primitives.asymmetric.dsa.generate_private_key($SIZE,
-        ...)
-  - metavariable-comparison:
-      metavariable: $SIZE
-      comparison: $SIZE < 2048
-  - focus-metavariable: $SIZE
-  fix: |
-    2048
-  message: Detected an insufficient key size for DSA. NIST recommends a key size of
-    2048 or higher.
+  pattern: cryptography.hazmat.primitives.asymmetric.dsa.generate_private_key(...)
+  message: Detected generation of a DSA key. DSA is deprecated and should not be used
+    at any key size. Use ML-DSA for signatures. If a classical algorithm is required
+    as an interim measure, use ECDSA with P-384 or RSA with a key size of 3072 or
+    higher.
   metadata:
     cwe:
     - 'CWE-326: Inadequate Encryption Strength'
@@ -19065,10 +19061,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 9447
-        rv_id: 1263354
+        rv_id: 1582905
         rule_id: KxUb0x
-        version_id: GxTkeOK
-        url: https://semgrep.dev/playground/r/GxTkeOK/python.cryptography.security.insufficient-dsa-key-size.insufficient-dsa-key-size
+        version_id: ZRTW19q
+        url: https://semgrep.dev/playground/r/ZRTW19q/python.cryptography.security.insufficient-dsa-key-size.insufficient-dsa-key-size
         origin: community
         path: python.cryptography.security.insufficient-dsa-key-size.insufficient-dsa-key-size
   languages:
@@ -19078,17 +19074,15 @@ rules:
   patterns:
   - pattern-inside: cryptography.hazmat.primitives.asymmetric.ec.generate_private_key(...)
   - pattern: cryptography.hazmat.primitives.asymmetric.ec.$SIZE
-  - metavariable-pattern:
+  - metavariable-regex:
       metavariable: $SIZE
-      pattern-either:
-      - pattern: SECP192R1
-      - pattern: SECT163K1
-      - pattern: SECT163R2
+      regex: ^(?!SECP384R1$|SECP521R1$)(SECP|SECT|BrainpoolP)\w+$
   - focus-metavariable: $SIZE
-  fix: |
-    SECP256R1
-  message: Detected an insufficient curve size for EC. NIST recommends a key size
-    of 224 or higher. For example, use 'ec.SECP256R1'.
+  fix: SECP384R1
+  message: Detected use of the elliptic curve '$SIZE'. Only P-384 and P-521 are considered
+    sufficient; other curves, including P-256, should not be used. Use 'ec.SECP384R1()'
+    or 'ec.SECP521R1()' as an interim measure, and plan a migration to post-quantum
+    algorithms such as ML-KEM (key establishment) or ML-DSA (signatures).
   metadata:
     cwe:
     - 'CWE-326: Inadequate Encryption Strength'
@@ -19118,10 +19112,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 9448
-        rv_id: 1263355
+        rv_id: 1582906
         rule_id: qNUjZ3
-        version_id: RGT0LW6
-        url: https://semgrep.dev/playground/r/RGT0LW6/python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
+        version_id: nWTkAbr
+        url: https://semgrep.dev/playground/r/nWTkAbr/python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
         origin: community
         path: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
   languages:
@@ -19136,12 +19130,12 @@ rules:
         $SIZE, ...)
   - metavariable-comparison:
       metavariable: $SIZE
-      comparison: $SIZE < 2048
+      comparison: $SIZE < 3072
   - focus-metavariable: $SIZE
-  fix: |
-    2048
-  message: Detected an insufficient key size for RSA. NIST recommends a key size of
-    2048 or higher.
+  fix: '3072'
+  message: RSA keys should be at least 3072 bits; 2048-bit keys are only acceptable
+    for legacy support. Plan a migration to post-quantum algorithms such as ML-KEM
+    (key establishment) or ML-DSA (signatures).
   metadata:
     cwe:
     - 'CWE-326: Inadequate Encryption Strength'
@@ -19171,10 +19165,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 9449
-        rv_id: 1263356
+        rv_id: 1582907
         rule_id: lBU9jn
-        version_id: A8TgdPK
-        url: https://semgrep.dev/playground/r/A8TgdPK/python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size
+        version_id: ExT6PLK
+        url: https://semgrep.dev/playground/r/ExT6PLK/python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size
         origin: community
         path: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size
   languages:
@@ -29512,9 +29506,12 @@ rules:
   languages:
   - python
 - id: python.lang.security.audit.weak-ssl-version.weak-ssl-version
-  message: An insecure SSL version was detected. TLS versions 1.0, 1.1, and all SSL
-    versions are considered weak encryption and are deprecated. Use 'ssl.PROTOCOL_TLSv1_2'
-    or higher.
+  message: 'An insecure SSL version was detected. TLS versions 1.0, 1.1, and all SSL
+    versions are considered weak encryption and are deprecated. Use ''ssl.PROTOCOL_TLS_CLIENT''
+    or ''ssl.PROTOCOL_TLS_SERVER'' and set ''context.minimum_version = ssl.TLSVersion.TLSv1_3''
+    where possible (TLSv1_2 only where TLS 1.3 is not possible). Avoid ''ssl.PROTOCOL_TLSv1_2'':
+    it is deprecated and pins the connection to TLS 1.2, which rules out post-quantum
+    hybrid key exchange.'
   metadata:
     cwe:
     - 'CWE-326: Inadequate Encryption Strength'
@@ -29531,7 +29528,7 @@ rules:
     references:
     - https://tools.ietf.org/html/rfc7568
     - https://tools.ietf.org/id/draft-ietf-tls-oldversions-deprecate-02.html
-    - https://docs.python.org/3/library/ssl.html#ssl.PROTOCOL_TLSv1_2
+    - https://docs.python.org/3/library/ssl.html#ssl.SSLContext.minimum_version
     category: security
     technology:
     - python
@@ -29548,10 +29545,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 9649
-        rv_id: 1263520
+        rv_id: 1582908
         rule_id: KxUbNG
-        version_id: qkTR7Ev
-        url: https://semgrep.dev/playground/r/qkTR7Ev/python.lang.security.audit.weak-ssl-version.weak-ssl-version
+        version_id: 7ZTPqlW
+        url: https://semgrep.dev/playground/r/7ZTPqlW/python.lang.security.audit.weak-ssl-version.weak-ssl-version
         origin: community
         path: python.lang.security.audit.weak-ssl-version.weak-ssl-version
   languages:
@@ -31223,8 +31220,10 @@ rules:
   - pattern: Crypto.Hash.SHA.new(...)
   - pattern: Cryptodome.Hash.SHA.new (...)
 - id: python.pycryptodome.security.insufficient-dsa-key-size.insufficient-dsa-key-size
-  message: Detected an insufficient key size for DSA. NIST recommends a key size of
-    2048 or higher.
+  message: Detected generation of a DSA key. DSA is deprecated and should not be used
+    at any key size. Use ML-DSA for signatures. If a classical algorithm is required
+    as an interim measure, use ECDSA with P-384 or RSA with a key size of 3072 or
+    higher.
   metadata:
     cwe:
     - 'CWE-326: Inadequate Encryption Strength'
@@ -31255,26 +31254,18 @@ rules:
     semgrep.dev:
       rule:
         r_id: 9688
-        rv_id: 1263554
+        rv_id: 1582909
         rule_id: AbUWje
-        version_id: JdTzxbQ
-        url: https://semgrep.dev/playground/r/JdTzxbQ/python.pycryptodome.security.insufficient-dsa-key-size.insufficient-dsa-key-size
+        version_id: LjTBDWE
+        url: https://semgrep.dev/playground/r/LjTBDWE/python.pycryptodome.security.insufficient-dsa-key-size.insufficient-dsa-key-size
         origin: community
         path: python.pycryptodome.security.insufficient-dsa-key-size.insufficient-dsa-key-size
-  options:
-    symbolic_propagation: true
   languages:
   - python
   severity: WARNING
-  patterns:
-  - pattern-either:
-    - pattern: Crypto.PublicKey.DSA.generate(..., bits=$SIZE, ...)
-    - pattern: Crypto.PublicKey.DSA.generate($SIZE, ...)
-    - pattern: Cryptodome.PublicKey.DSA.generate(..., bits=$SIZE, ...)
-    - pattern: Cryptodome.PublicKey.DSA.generate($SIZE, ...)
-  - metavariable-comparison:
-      metavariable: $SIZE
-      comparison: $SIZE < 2048
+  pattern-either:
+  - pattern: Crypto.PublicKey.DSA.generate(...)
+  - pattern: Cryptodome.PublicKey.DSA.generate(...)
 - id: python.pycryptodome.security.insufficient-rsa-key-size.insufficient-rsa-key-size
   message: Detected an insufficient key size for RSA. NIST recommends a key size of
     3072 or higher.
@@ -48003,7 +47994,9 @@ rules:
   - pattern: |
       $DU.getSha1Digest().digest(...)
 - id: kotlin.lang.security.weak-rsa.use-of-weak-rsa-key
-  message: RSA keys should be at least 2048 bits based on NIST recommendation.
+  message: RSA keys should be at least 3072 bits; 2048-bit keys are only acceptable
+    for legacy support. Plan a migration to post-quantum algorithms such as ML-KEM
+    (key establishment) or ML-DSA (signatures).
   languages:
   - kt
   severity: WARNING
@@ -48038,10 +48031,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 15128
-        rv_id: 1263269
+        rv_id: 1582904
         rule_id: nJUZNL
-        version_id: X0TzypE
-        url: https://semgrep.dev/playground/r/X0TzypE/kotlin.lang.security.weak-rsa.use-of-weak-rsa-key
+        version_id: d6TL20j
+        url: https://semgrep.dev/playground/r/d6TL20j/kotlin.lang.security.weak-rsa.use-of-weak-rsa-key
         origin: community
         path: kotlin.lang.security.weak-rsa.use-of-weak-rsa-key
   patterns:
@@ -48052,7 +48045,7 @@ rules:
         $KEY.initialize($BITS)
   - metavariable-comparison:
       metavariable: $BITS
-      comparison: $BITS < 2048
+      comparison: $BITS < 3072
 - id: terraform.azure.security.keyvault.keyvault-content-type-for-secret.keyvault-content-type-for-secret
   message: Key vault Secret should have a content type set
   patterns:
@@ -59536,8 +59529,9 @@ rules:
             - pattern: $OPENSSL.export(...,$ASSIGN)
             - pattern: $OPENSSL.to_pem(...,$ASSIGN)
 - id: ruby.lang.security.insufficient-rsa-key-size.insufficient-rsa-key-size
-  message: The RSA key size $SIZE is insufficent by NIST standards. It is recommended
-    to use a key length of 2048 or higher.
+  message: The RSA key size $SIZE is insufficient. RSA keys should be at least 3072
+    bits; 2048-bit keys are only acceptable for legacy support. Plan a migration to
+    post-quantum algorithms such as ML-KEM (key establishment) or ML-DSA (signatures).
   languages:
   - ruby
   severity: WARNING
@@ -59566,10 +59560,10 @@ rules:
     semgrep.dev:
       rule:
         r_id: 20731
-        rv_id: 1263608
+        rv_id: 1582910
         rule_id: NbUe4N
-        version_id: qkTR76v
-        url: https://semgrep.dev/playground/r/qkTR76v/ruby.lang.security.insufficient-rsa-key-size.insufficient-rsa-key-size
+        version_id: 8KTnOJv
+        url: https://semgrep.dev/playground/r/8KTnOJv/ruby.lang.security.insufficient-rsa-key-size.insufficient-rsa-key-size
         origin: community
         path: ruby.lang.security.insufficient-rsa-key-size.insufficient-rsa-key-size
   patterns:
@@ -59598,7 +59592,7 @@ rules:
             - pattern: OpenSSL::PKey::RSA.generate($ASSIGN, ...)
   - metavariable-comparison:
       metavariable: $SIZE
-      comparison: $SIZE < 2048
+      comparison: $SIZE < 3072
 - id: ruby.rails.security.brakeman.check-redirect-to.check-redirect-to
   mode: taint
   pattern-sources:
