@@ -106,6 +106,7 @@ def mismatches(project: RefMonteCarloProject, seed: int, runs: int = RUNS) -> li
     want = reference_monte_carlo(project, runs, seed)
     assert got.samples is not None
     ids = got.samples.task_ids
+    assert set(ids) == set(want.runs[0].durations), "engine dropped or added a task"
     out: list[str] = []
     for i, run in enumerate(want.runs):
         for j, tid in enumerate(ids):

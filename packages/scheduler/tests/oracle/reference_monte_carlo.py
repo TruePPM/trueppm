@@ -55,7 +55,7 @@ Not modeled, and refused by :func:`check_modeled` rather than answered:
 * progress, a data date, a ``planned_start`` (SNET), and per-task calendars;
 * velocity sampling (ADR-1412).
 
-Those are the documented rules a fuller reference has to add; until then the
+Those are the documented rules a fuller reference has to add (#5333); until then the
 property draws only networks this module answers. Out of scope by the issue:
 correlated durations (#4137) and the Rust engine, which has no Monte Carlo.
 """

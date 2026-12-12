@@ -51,7 +51,7 @@ task and percentile for percentile on generated networks, with negative controls
 finish misread by a working day, a dropped fraction), a 1/sqrt(n) convergence check and
 two closed-form cases. It covers networks of work with FS and SS links on the project
 calendar; the shapes it refuses are listed in its module docstring and on the
-conformance page. Extend the reference rather than the refusal list when the engine
+conformance page, and tracked in #5333. Extend the reference rather than the refusal list when the engine
 gains a Monte Carlo rule.
 
 ### The correctness ledger
