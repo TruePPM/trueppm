@@ -1004,6 +1004,19 @@ for overlay in "" "$CHART/values-dev.yaml" "$CHART/values-prod.yaml"; do
     || fail "helm lint failed for overlay '${overlay:-<defaults>}' — values.schema.json rejects a value the chart ships (#2879)"
 done
 
+# 12a. Every root in values.schema.json is CLOSED except the blocks the chart
+#    hands wholesale to a subchart or to toYaml (#4390). `_resolved` — the internal
+#    credential memo — was the one open root that is NOT such a block: a user could
+#    pre-seed it and override the generated pgPassword/valkeyPassword. A new open
+#    root must be a deliberate, named addition to this allowlist, not an omission.
+open_roots="$(yq -p json -o json '[.properties | to_entries[] | select(.value.type == "object" and .value.additionalProperties == null) | .key] | sort | join(" ")' "$CHART/values.schema.json" | tr -d '"')"
+expected_open_roots="affinity containerSecurityContext global nodeSelector podSecurityContext"
+[ "$open_roots" = "$expected_open_roots" ] \
+  || fail "values.schema.json open object roots are '${open_roots}', expected exactly '${expected_open_roots}' — close the new root with additionalProperties:false, or add it to the allowlist in check 12a if the chart hands it wholesale to a subchart/toYaml (#4390)"
+if helm lint "$CHART" --set '_resolved.pgPassword=attacker' >/dev/null 2>&1; then
+  fail "--set _resolved.pgPassword=... passed schema validation — the internal credential memo must refuse user input (#4390)"
+fi
+
 # 12b. Values layout is concern-first, keyed by tier (ADR-1248, #4299).
 #    (a) Every component-first key that a 0.4 PRERELEASE shipped and 0.4.0 moved
 #        must be REFUSED, not ignored. A values file still carrying one is an

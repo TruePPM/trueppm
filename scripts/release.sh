@@ -1037,6 +1037,7 @@ git add \
   packages/scheduler/pyproject.toml \
   packages/scheduler/uv.lock \
   packages/scheduler/CHANGELOG.md \
+  packages/scheduler/CITATION.cff \
   packages/scheduler/README.md \
   packages/api/README.md \
   packages/mcp/README.md \
@@ -1058,6 +1059,12 @@ git add \
 git commit -m "chore(release): bump version to ${NEW_VERSION}
 
 Automated release commit. See CHANGELOG.md for details."
+
+# Refuse to tag a tree the release commit did not capture. A file the script
+# bumps but the `git add` list above misses (CITATION.cff, #5332) would
+# otherwise ride out of the cut unstaged and the tag would disagree with it.
+# Tracked files only: an unrelated untracked scratch file is not a bump.
+bash scripts/release-assert-clean-tree.sh || die "Refusing to tag: the release commit left tracked files uncommitted (see above)."
 
 git tag -a "$TAG" -m "Release $TAG"
 git tag -a "$SCHEDULER_TAG" -m "Release trueppm-scheduler ${NEW_PEP440}"

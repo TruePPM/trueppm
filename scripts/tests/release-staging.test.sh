@@ -57,6 +57,51 @@ ADD_BLOCK="$(awk '
 if grep -qF 'changelog.d' <<<"$ADD_BLOCK"; then r=0; else r=1; fi
 check "git add block includes changelog.d/" "$r"
 
+# #5332: every file bump_manifest edits must be staged, and the script must
+# refuse to tag if the tree is still dirty after its commit.
+echo "Case 1b: every bump_manifest target is staged; dirty tree refuses to tag"
+missing=""
+for f in $(grep -oE '^bump_manifest [^ ]+' "$RELEASE_SH" | awk '{print $2}' | sort -u); do
+  grep -qF "$f" <<<"$ADD_BLOCK" || missing="$missing $f"
+done
+if [[ -z "$missing" ]]; then r=0; else echo "  not staged:$missing"; r=1; fi
+check "git add block stages every bump_manifest target (CITATION.cff, #5332)" "$r"
+if awk '/git commit -m "chore\(release\)/{c=NR} /release-assert-clean-tree\.sh/{d=NR} /git tag -a "\$TAG"/{t=NR} END{exit !(c&&d&&t&&c<d&&d<t)}' "$RELEASE_SH"; then r=0; else r=1; fi
+check "dirty-tree guard sits between the release commit and the first tag" "$r"
+
+# --- Case 1c: behavioral — the guard refuses an unstaged bump, before any tag -
+echo "Case 1c: dirty tree after the release commit is refused (#5332)"
+if ! command -v git >/dev/null 2>&1; then
+  echo "  SKIP: git not available (zero-install CI image); Case 1b carries CI"
+  skip=$((skip + 1))
+else
+  G="$TMP/guard"
+  mkdir -p "$G"
+  (
+    cd "$G"
+    git init -q
+    git config user.email t@example.com
+    git config user.name test
+    echo 'version: 1' > CITATION.cff
+    echo x > staged.txt
+    git add -A
+    git commit -qm init
+    echo 'version: 2' > CITATION.cff     # bumped, never staged
+    echo y >> staged.txt
+    git add staged.txt                   # the release commit's add list
+    git commit -qm release
+  )
+  if ( cd "$G" && bash "$REPO_ROOT/scripts/release-assert-clean-tree.sh" ) >"$TMP/guard.out" 2>&1; then r=1; else r=0; fi
+  check "guard exits non-zero when a bumped file is unstaged" "$r"
+  if grep -q 'CITATION.cff' "$TMP/guard.out"; then r=0; else r=1; fi
+  check "guard names the unstaged file" "$r"
+  if [ -z "$(cd "$G" && git tag)" ]; then r=0; else r=1; fi
+  check "no tag exists after the refusal" "$r"
+  ( cd "$G" && git checkout -q -- CITATION.cff && echo scratch > untracked.txt )
+  if ( cd "$G" && bash "$REPO_ROOT/scripts/release-assert-clean-tree.sh" ) >/dev/null 2>&1; then r=0; else r=1; fi
+  check "guard passes on a clean tracked tree (untracked file ignored)" "$r"
+fi
+
 # --- Case 2: behavioral — staging captures the consumed-fragment deletion ----
 echo "Case 2: staging changelog.d/ captures the fragment deletion"
 if ! command -v git >/dev/null 2>&1; then
