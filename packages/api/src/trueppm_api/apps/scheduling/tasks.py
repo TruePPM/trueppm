@@ -2327,7 +2327,8 @@ def _run_schedule(
     _dispatch_marks: dict[str, float] = {}
 
     with transaction.atomic():
-        transaction.on_commit(lambda: _dispatch_marks.setdefault("start", perf_counter()))
+        # on-commit-ok: timing marker only, dispatches nothing
+        transaction.on_commit(functools.partial(_mark_dispatch, _dispatch_marks, "start"))
         # Leaf `duration` is excluded on purpose (#4371): see _CPM_WRITE_FIELDS.
         _bulk_write_cpm_results(
             Task, summary_durations, moved_tasks, float_only_ids, link_only_tasks
@@ -2394,7 +2395,8 @@ def _run_schedule(
             is_arming_status_date_floor=is_arming_status_date_floor,
             phase_status_changed=bool(status_changed),
         )
-        transaction.on_commit(lambda: _dispatch_marks.setdefault("end", perf_counter()))
+        # on-commit-ok: timing marker only, dispatches nothing
+        transaction.on_commit(functools.partial(_mark_dispatch, _dispatch_marks, "end"))
 
         # Capture a project-grain forecast snapshot for drift history (ADR-0154,
         # #388). Strictly post-commit and best-effort: a capture failure must never
@@ -2450,6 +2452,18 @@ def _run_schedule(
         payload={"project": project_id, **cpm_payload},
     )
     return False
+
+
+def _mark_dispatch(marks: dict[str, float], key: str) -> None:
+    """Record when an ``on_commit`` marker fires, to time the broadcast dispatch (#5340).
+
+    Registered before and after the write-back's broadcast registrations; the gap between
+    the two firings is the dispatch stage. First firing wins, so a retried commit cannot
+    stretch the interval.
+    """
+    from time import perf_counter
+
+    marks.setdefault(key, perf_counter())
 
 
 def _ws_cpm_summary(cpm_payload: dict[str, object]) -> dict[str, object]:
