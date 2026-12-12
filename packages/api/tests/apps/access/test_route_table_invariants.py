@@ -484,8 +484,9 @@ def test_token_reachable_write_surface_matches_the_inventory() -> None:
     agent-write work landing in the same window, it plausibly will.
 
     A route entering the set is the interesting direction: it means a new endpoint
-    is writable by any personal access token, with no agent-action record (#2749)
-    and attribution that resolves to the token's human owner.
+    is writable by any personal access token, with attribution that resolves to the
+    token's human owner; its writes are audited by the #4193 choke point (see
+    ``test_token_writes_pass_the_audit_choke_point``).
     """
 
     actual = _token_reachable_write_routes()
@@ -499,7 +500,7 @@ def test_token_reachable_write_surface_matches_the_inventory() -> None:
         + "\n".join(f"    {r}" for r in added)
         + f"\n\nIf that is intended, add them to {TOKEN_WRITE_SURFACE_FILE.name} in the "
         "same MR and say so in the description — a token-writable route is one 0.5 has "
-        "to govern (#2745, #2749) and writes no agent-action row today."
+        "to govern (#2745)."
     )
     assert not removed, (
         f"{len(removed)} route(s) left the token-writable set:\n"
@@ -523,6 +524,109 @@ def test_the_inventory_is_not_vacuous() -> None:
     assert "api/v1/projects/<pk>/tasks/bulk/" in pinned, (
         "the endpoint #2749 is specifically about is missing from the inventory — "
         "the walker is not seeing what it should"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Every token write passes the audit choke point (#4193)
+# ---------------------------------------------------------------------------
+
+TOKEN_WRITE_AUDIT_ALLOWLIST_FILE = Path(__file__).parent / "token_write_audit_allowlist.txt"
+
+#: Authenticators on token-writable routes that can never yield an ``ApiToken`` as
+#: ``request.auth``. Anything else must be a ``ProjectApiTokenAuthentication`` subclass,
+#: whose ``Bearer tppm_`` header check is what makes the middleware open its
+#: transaction before the view runs.
+_NON_TOKEN_AUTHENTICATORS = {
+    "CredentialCutoffJWTAuthentication",
+    "JWTAuthentication",
+    "SessionAuthentication",
+    "CsrfExemptSessionAuthentication",
+}
+
+
+def _read_audit_allowlist() -> set[str]:
+    lines = TOKEN_WRITE_AUDIT_ALLOWLIST_FILE.read_text().splitlines()
+    return {ln.strip() for ln in lines if ln.strip() and not ln.lstrip().startswith("#")}
+
+
+def _choke_point_bypasses() -> set[str]:
+    """Token-writable routes whose view the middleware's outer transaction cannot wrap."""
+
+    from django.db import DEFAULT_DB_ALIAS
+
+    surface = _token_reachable_write_routes()
+    return {
+        path
+        for path, entry in _walk()
+        if path in surface
+        and DEFAULT_DB_ALIAS in getattr(entry.callback, "_non_atomic_requests", set())
+    }
+
+
+def test_token_writes_pass_the_audit_choke_point() -> None:
+    """A token-writable route is audited atomically or listed — and the list only shrinks.
+
+    The choke point is ``AgentActionAuditMiddleware``: it wraps a token-presented unsafe
+    request in a transaction and appends the chain row before the one ``COMMIT``. A view
+    that opted out of ``ATOMIC_REQUESTS`` is not wrapped and is audited only after the
+    fact, so it has to be named in ``token_write_audit_allowlist.txt``.
+    """
+
+    bypasses = _choke_point_bypasses()
+    allowlist = _read_audit_allowlist()
+
+    unlisted = sorted(bypasses - allowlist)
+    stale = sorted(allowlist - bypasses)
+    assert not unlisted, (
+        f"{len(unlisted)} token-writable route(s) bypass the atomic audit choke point:\n"
+        + "\n".join(f"    {r}" for r in unlisted)
+        + "\n\nDrop transaction.non_atomic_requests from the view, or add the route to "
+        f"{TOKEN_WRITE_AUDIT_ALLOWLIST_FILE.name} with a reason and say so in the docs."
+    )
+    assert not stale, (
+        f"{len(stale)} allowlisted route(s) now pass the choke point:\n"
+        + "\n".join(f"    {r}" for r in stale)
+        + f"\n\nRemove them from {TOKEN_WRITE_AUDIT_ALLOWLIST_FILE.name} — it may only shrink."
+    )
+
+
+def test_every_token_write_authenticator_is_header_gated() -> None:
+    """A new way to authenticate a token write cannot slip past the header check.
+
+    The middleware decides to open its transaction from the ``Bearer tppm_`` header,
+    because it must decide before the view runs. That is sound only while every
+    authenticator able to yield an ``ApiToken`` is a ``ProjectApiTokenAuthentication``
+    subclass, which accepts nothing else.
+    """
+
+    from trueppm_api.apps.projects.authentication import ProjectApiTokenAuthentication
+
+    surface = _token_reachable_write_routes()
+    unclassified: set[str] = set()
+    for path, entry in _walk():
+        if path not in surface:
+            continue
+        cls = _view_class(entry)
+        for auth in getattr(cls, "authentication_classes", []):
+            if issubclass(auth, ProjectApiTokenAuthentication):
+                continue
+            if auth.__name__ not in _NON_TOKEN_AUTHENTICATORS:
+                unclassified.add(f"{auth.__module__}.{auth.__name__}")
+    assert not unclassified, (
+        "authenticator(s) on token-writable routes are neither header-gated token "
+        f"authenticators nor known non-token ones: {sorted(unclassified)}. If one can "
+        "yield an ApiToken, AgentActionAuditMiddleware must learn its credential shape."
+    )
+
+
+def test_the_audit_choke_point_is_installed_last() -> None:
+    """Guard the guard: the middleware has to be innermost to wrap the view's block."""
+
+    from django.conf import settings
+
+    assert settings.MIDDLEWARE[-1] == (
+        "trueppm_api.apps.agents.middleware.AgentActionAuditMiddleware"
     )
 
 

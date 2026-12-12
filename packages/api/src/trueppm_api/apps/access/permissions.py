@@ -3430,11 +3430,9 @@ class McpReadableViewMixin(_McpViewBase):
         # (#2877). The row would say otherwise on three fields at once —
         # ``actor_kind=MCP_TOKEN``, ``capability_used=mcp:read``, and a summary reading
         # "MCP POST …" — so logging a person's CI script there is the same inverted trail
-        # #2878 filed against the revocation log. It would also half-close #2749
-        # (governing ``legacy:full`` token writes, 0.5) on eight viewsets while leaving
-        # the ~260 other token-writable routes in
-        # ``tests/apps/access/token_write_surface.txt`` unrecorded, and a partial ledger
-        # is worse than a documented gap because it reads as complete.
+        # #2878 filed against the revocation log. A non-agent token's successful *write*
+        # is still recorded, just not here: AgentActionAuditMiddleware appends one row for
+        # every token write on every route (#4193), stamped with the token's real scope.
         #
         # A **refusal** is not scope-filtered, and the asymmetry is deliberate even
         # though it is inert today. Project and program tokens carry ``legacy:full`` by
@@ -3471,11 +3469,12 @@ class McpReadableViewMixin(_McpViewBase):
         if allowed and not slip_pending and placement_audit is None and not is_agent_token(token):
             return
 
-        from trueppm_api.apps.agents.deferred import queue_agent_action
+        from trueppm_api.apps.agents.deferred import mark_request_audited, queue_agent_action
         from trueppm_api.apps.agents.models import AgentActionVerdict, AgentActorKind
         from trueppm_api.apps.agents.services import (
             hash_request_payload,
             record_agent_action,
+            settle_deferred_constraints,
         )
         from trueppm_api.apps.projects.models import SCOPE_MCP_READ
 
@@ -3554,7 +3553,18 @@ class McpReadableViewMixin(_McpViewBase):
             # not audit must not be served, so the write shares the read's transaction —
             # it raises, ATOMIC_REQUESTS rolls back, and the request 500s. This is the
             # one case where being inside the request transaction is the point.
+            if (request.method or "").upper() not in SAFE_METHODS:
+                # A token write (a pending commitment slip, a placement batch, an
+                # agent-token write) appends its chain row here, and the mark below
+                # makes the choke point's ``record_token_write`` skip its own settle.
+                # So the view's deferred foreign-key checks (the slip or placement
+                # row's parents) run now, before the chain head is taken, not at
+                # COMMIT while holding it (ADR-0902, #4193 addendum).
+                settle_deferred_constraints()
             record_agent_action(**audit_kwargs)
+            # This request's write (if it was one) now has its row, so the token-write
+            # choke point in AgentActionAuditMiddleware must not append a second (#4193).
+            mark_request_audited(request)
             return
 
         # A refusal cannot be written here at all. DRF's exception_handler has already

@@ -423,12 +423,13 @@ class Command(BaseCommand):
 
                 for account in affected_users:
                     mark_credentials_revoked(account)
-            if options["user"] and affected_users:
+            revoke_user_pats = bool(options["user"] and affected_users)
+            if revoke_user_pats:
                 # --user: the service already owns the lock + re-filter + audit
                 # contract; reimplementing it here is how this command drifted (#4580).
-                from trueppm_api.apps.access.services import revoke_all_personal_access_tokens
-
-                revoked = revoke_all_personal_access_tokens(affected_users[0], reason=REASON)
+                # It runs at the tail of this transaction (below), because it appends
+                # agent-token chain rows and so takes the chain head.
+                revoked = 0
             else:
                 # The dry-run read happened outside this transaction, possibly minutes
                 # ago (the operator sat at the confirmation prompt). Re-apply the scope
@@ -526,13 +527,28 @@ class Command(BaseCommand):
             # UserProfile (every mode but --all) -> ApiToken -> chain head: the head
             # is always taken last, after every row lock this command holds.
             # (`--user` goes through revoke_all_personal_access_tokens, which writes
-            # its own rows; `to_revoke` is empty then.)
+            # its own rows after this block, as the last thing in the transaction;
+            # `to_revoke` is empty then.)
             # layering-ok: the revoke and its chain row must commit together; an
             # extension-signal receiver would run outside this transaction.
-            from trueppm_api.apps.agents.control import record_token_revoke
+            from trueppm_api.apps.agents.control import (
+                lock_token_revoke_references,
+                record_token_revoke,
+            )
 
+            # "Taken last" has to hold for the locks PostgreSQL takes on this command's
+            # behalf as well: the sweeps above inserted rows whose deferred foreign keys
+            # lock their parents at COMMIT, and each chain row references a project and
+            # an owner. Nothing but the appends follows, so the deferred checks are
+            # settled here (``settle=True``), and every row the appends reference is
+            # locked before the first one takes the head (ADR-0902 addendum).
+            lock_token_revoke_references(to_revoke, settle=True)
             for token in to_revoke:
                 record_token_revoke(token, None, reason=REASON, via="the revoke_api_tokens command")
+            if revoke_user_pats:
+                from trueppm_api.apps.access.services import revoke_all_personal_access_tokens
+
+                revoked = revoke_all_personal_access_tokens(affected_users[0], reason=REASON)
         return (
             revoked,
             links_revoked,

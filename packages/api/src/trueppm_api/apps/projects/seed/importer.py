@@ -2766,6 +2766,10 @@ class _SeedImporter:
             range(len(authored)),
             key=lambda i: (resolve_timestamp(authored[i]["at"], anchor=self.anchor), i),
         )
+        # Several rows in one transaction, without the up-front
+        # ``lock_chain_references`` a multi-row appender otherwise owes: every project
+        # these rows name was created by this import, in this transaction, so no other
+        # transaction can see one, let alone hold a lock on it.
         for i in ordered:
             data = authored[i]
             task, project = self._agent_action_refs(data)

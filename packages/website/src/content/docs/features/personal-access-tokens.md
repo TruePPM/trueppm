@@ -233,10 +233,18 @@ append-only and scoped to you; nobody else's rows are visible, and yours are not
 visible to anyone else.
 
 It answers *"when did this token appear and when was it cut off"*. It does not
-answer *"what did this token do"* — per-request activity for a full-access token
-is not recorded, and the token list's **Last used** column is the available
-signal for whether a token is live at all. (Per-call auditing exists for
-read-only AI tokens; see [agent oversight](/features/agent-oversight/).)
+answer *"what did this token do"*. That question belongs to the agent log (see
+[agent oversight](/features/agent-oversight/)), which records every call a
+read-only AI token makes. The token list's **Last used** column says whether a
+token is live at all.
+
+:::note[Ships in 0.5]
+From 0.5, every change made with a full-access token will be recorded in the agent
+log as well: one entry per write request, naming the token, what it changed and
+when. What a full-access token *reads* will still not be recorded. In 0.4,
+per-request activity for a full-access token is not recorded at all, and **Last
+used** is the only signal.
+:::
 
 ## Security notes
 

@@ -437,9 +437,9 @@ def test_a_full_access_pats_successful_read_is_not_audited_as_agent_activity(
 ) -> None:
     """The other half of the asymmetry: a person's own credential is not an agent.
 
-    A row here would claim ``actor_kind=MCP_TOKEN`` and ``capability_used=mcp:read``
-    about a CI script, and would half-close #2749 on eight viewsets while ~260 other
-    token-writable routes stay unrecorded. A partial ledger reads as a complete one.
+    A row here would claim ``capability_used=mcp:read`` about a CI script. Its
+    *writes* are recorded, by the choke point that covers every token-writable route
+    (#4193, ``test_token_write_audit.py``); its reads are not.
     """
     from trueppm_api.apps.agents.models import AgentAction
 

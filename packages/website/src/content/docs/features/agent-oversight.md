@@ -1,6 +1,6 @@
 ---
 title: Agent oversight
-description: A read-only view — per program, and per project on your own Activity tab — of what your team's agents read and which agent calls were refused. Every row is a link in a tamper-evident chain you can verify yourself. Governance of agents, never surveillance of people.
+description: A read-only view — per program, and per project on your own Activity tab — of what your team's agents read, which agent calls were refused and, from 0.5, every change made with a personal or CI API token. Every row is a link in a tamper-evident chain you can verify yourself. Governance of credentials, never surveillance of people.
 documentedFor: "0.5"
 ---
 
@@ -27,6 +27,9 @@ execution next to capacity for it.
 
 What lands in that log is every read an assistant makes with its own read-only
 access token, and every rejection of a token that has been revoked or has expired.
+From 0.5 it also holds one entry for every successful change made with any API token
+(a bulk change is one entry naming everything it touched); in the current release,
+token changes are not recorded.
 The scheduling engine's own "this isn't feasible" refusals apply to every caller,
 human or agent, and are *not* recorded here — there is no agent write yet for them
 to refuse. They join the log once assistants can make changes, in a later release,
@@ -248,6 +251,12 @@ exactly as an audit log names who holds a credential, and never as a throughput
 metric. Team-health signals like **velocity** (how much work the team finishes per
 sprint) and team pulse are governed separately, under their own privacy rules, and
 are not shown here.
+
+From 0.5 the log also lists changes made with a person's own API token, such as a CI
+script or a personal automation. That entry is about the **token**: it records that
+a credential, not a signed-in person, made a change, so a leaked or misused token
+leaves evidence. Changes a person makes in the app, signed in, are never recorded
+here, and token changes are not counted or ranked per person.
 
 ## What stays in the paid edition
 

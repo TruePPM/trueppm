@@ -716,7 +716,9 @@ def revoke_all_personal_access_tokens(
     they minted. Leaving PATs live after a reset would defeat the whole point of
     the reset — an attacker who phished the old password could keep the account via
     a PAT they created. This is the PAT analogue of the refresh-token revocation and
-    is called immediately after it in the same atomic block.
+    is called in the same atomic block, **last**: an agent token among the PATs
+    appends its ``agent.revoke`` chain row, which holds the chain head until COMMIT,
+    so every caller runs this after its other row writes (ADR-0902, #4193 addendum).
 
     Scope discipline: only ``owner=user`` (personal) tokens are revoked. Project-
     and program-scoped tokens are *org assets* minted by an Admin/PM — they are not
@@ -820,8 +822,15 @@ def revoke_all_personal_access_tokens(
     # ``user`` so the row's principal needs no extra query per token.
     # layering-ok: the revoke and its chain row must commit together; an
     # extension-signal receiver would run outside this transaction.
-    from trueppm_api.apps.agents.control import record_token_revoke
+    from trueppm_api.apps.agents.control import (
+        lock_token_revoke_references,
+        record_token_revoke,
+    )
 
+    # Every row the loop's chain rows reference is locked before the first append takes
+    # the chain head (ADR-0902 addendum: row locks first, head last). ``actor`` is
+    # passed because the ``ApiTokenAuditEntry`` rows just inserted reference it too.
+    lock_token_revoke_references(doomed, users=[user.pk, getattr(actor, "pk", None)])
     for token in doomed:
         token.owner = user
         record_token_revoke(

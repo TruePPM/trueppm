@@ -374,6 +374,9 @@ def _token_client(owner: Any) -> APIClient:
 def test_token_placement_records_one_entry_with_per_task_outcomes(
     project: Project, admin: Any
 ) -> None:
+    """One row, not two: the inline placement audit marks the request audited, so the
+    token-write choke point (``AgentActionAuditMiddleware``, #4193) adds nothing. With
+    ``mark_request_audited`` disabled this request records two rows."""
     a, b, loose = _task(project, "A"), _task(project, "B"), _task(project, "Loose")
     _link(a, b)
     started = _task(project, "Started", actual_start=date(2026, 1, 2))
