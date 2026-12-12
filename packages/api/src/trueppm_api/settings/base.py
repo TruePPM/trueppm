@@ -584,11 +584,13 @@ TRUEPPM_WS_RATE_LIMIT_WINDOW_SECONDS: int = env.int(
 # to a primary that has vanished (a force-deleted pod, a lost node) does not
 # fail, it waits: kombu sets no socket timeouts at all, Celery's result backend
 # defaults to a 120 s read timeout and NO connect timeout, so a connect to the
-# dead address waits for the kernel to give up on SYN retries (about 127 s on a
-# Linux default of tcp_syn_retries=6). The failover drill measured ~138 s from
-# the kill to a Celery verdict, against a 90 s window, while Sentinel had
-# promoted a new primary within 11-23 s. The block is on the path every API
-# request that publishes a task uses, not only the drill's.
+# dead address can wait for the kernel to give up on SYN retries (likely about
+# 127 s on a Linux default of tcp_syn_retries=6; a hypothesis, not a measured
+# finding: the drill's `celery-timing` lines show which call blocks). The
+# failover drill measured ~138 s from the kill to a Celery verdict, against a
+# 90 s window, while Sentinel had promoted a new primary within 11-23 s. The
+# same wait is on the path of every API request that publishes a task, not only
+# the drill's. Other Valkey clients (cache, channel layer) are tracked in #5341.
 #
 # The values are far above any healthy Valkey round trip (sub-millisecond
 # in-cluster) and well below the 90 s window, so a call stuck on the dead primary
@@ -597,9 +599,10 @@ TRUEPPM_WS_RATE_LIMIT_WINDOW_SECONDS: int = env.int(
 # BRPOP asks the server to block for at most ``brpop_timeout`` (kombu default
 # 1 s) and is driven by kombu's poller, and result-backend waits read pub/sub
 # through ``get_message(timeout=...)``, which applies its own timeout rather
-# than this one. ``retry_on_timeout`` is deliberately left off: re-sending a
-# timed-out LPUSH could enqueue a task twice, and kombu already retries a
-# TimeoutError as a connection error.
+# than this one. ``retry_on_timeout`` is deliberately left off: kombu's and
+# Celery's ``ensure()`` already retries on TimeoutError (it is in
+# ``connection_errors``) through a fresh Sentinel resolution, so a second retry
+# layer would only stack delays.
 VALKEY_CELERY_SOCKET_TIMEOUT = 10.0
 VALKEY_CELERY_SOCKET_CONNECT_TIMEOUT = 5.0
 _celery_socket_bounds: dict[str, object] = {

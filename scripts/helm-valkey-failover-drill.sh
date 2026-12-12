@@ -317,7 +317,7 @@ except Exception:
 }
 
 CHANNEL_ROUNDTRIP_PY='
-import os, sys, time
+import asyncio, os, sys, time
 import django
 django.setup()
 from asgiref.sync import async_to_sync
@@ -330,7 +330,9 @@ while time.time() < deadline:
             ch = await layer.new_channel()
             await layer.group_add("drill.valkey.failover", ch)
             await layer.group_send("drill.valkey.failover", {"type": "drill.event", "n": 1})
-            msg = await layer.receive(ch)
+            # Bounded: an unbounded receive on a dead primary would block past
+            # the deadline, which is only checked between attempts.
+            msg = await asyncio.wait_for(layer.receive(ch), 10)
             await layer.group_discard("drill.valkey.failover", ch)
             return msg
         msg = async_to_sync(once)()
@@ -345,7 +347,10 @@ sys.exit(1)
 '
 
 run_in_api() { # <deadline seconds> <python source>
-  printf '%s' "$2" | kubectl exec -i "$(api_pod)" -c api -- env DRILL_DEADLINE="$1" DRILL_AFTER_EPOCH="${DRILL_AFTER_EPOCH:-0}" python -
+  # The outer timeout (busybox `timeout SECS cmd` in the docker:27 CI image)
+  # keeps a stuck in-pod call from hanging `wait` on the background Celery leg
+  # until the job timeout; the in-pod deadline is only checked between attempts.
+  printf '%s' "$2" | timeout $(( $1 + 30 )) kubectl exec -i "$(api_pod)" -c api -- env DRILL_DEADLINE="$1" DRILL_AFTER_EPOCH="${DRILL_AFTER_EPOCH:-0}" python -
 }
 
 dump_diagnostics() {

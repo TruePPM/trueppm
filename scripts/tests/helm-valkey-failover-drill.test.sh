@@ -126,5 +126,11 @@ poll_until 10 0 flaky; check "poll_until absorbs a transient failure" 0 $?
 never() { return 1; }
 poll_until 1 1 never; check "poll_until fails a persistent failure at the deadline" 1 $?
 
+# The channel-layer receive and the in-pod exec must be bounded (#5253): the
+# deadline is only checked between attempts, so an unbounded call outlives it.
+grep -q 'asyncio.wait_for(layer.receive(ch), 10)' "$DRILL"; check "channel receive is bounded by wait_for" 0 $?
+grep -q 'timeout $(( $1 + 30 )) kubectl exec' "$DRILL"; rc=$?
+check "run_in_api wraps kubectl exec in an outer timeout" 0 "$rc"
+
 [ "$failures" -eq 0 ] && echo "all passed" && exit 0
 echo "$failures failed"; exit 1
