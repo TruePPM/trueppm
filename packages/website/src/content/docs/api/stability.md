@@ -165,7 +165,7 @@ deprecation window rather than being removed outright:
    header pointing at it), so a client can detect reliance on a deprecated
    surface without reading release notes. From 0.5 the deprecated aliases
    listed under [Current deprecations](#current-deprecations) will send `Deprecation`
-   (RFC 9745), `Sunset` (RFC 8594) and a `Link` with `rel="successor-version"`.
+   (RFC 9745), `Sunset` (RFC 8594) and, where there is a replacement, a `Link` with `rel="successor-version"`.
 3. **Window.** Once a deprecation is announced, the intent is for the
    deprecated element to keep working for **at least one full minor release**
    (roughly 10–12 weeks at the current [release cadence](/overview/roadmap/))

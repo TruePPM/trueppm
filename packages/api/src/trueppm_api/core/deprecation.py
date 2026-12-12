@@ -35,7 +35,7 @@ class Deprecation:
     replacement: str = ""
 
 
-#: The 0.5 contract-consistency deprecations (#4289, #4480, #4485) share one
+#: The 0.5 contract-consistency deprecations (#4289, #4480) share one
 #: announcement date and one earliest removal: one minor release after 0.5.
 CONTRACT_05_DEPRECATED_AT = "@1797033600"  # 2026-12-12T00:00:00Z
 CONTRACT_05_SUNSET = "Thu, 01 Jul 2027 00:00:00 GMT"

@@ -197,7 +197,7 @@ A **running timer** is treated differently from a logged entry, and the archived
 |---|---|---|
 | `GET`/`POST` | `/api/v1/tasks/{task_id}/time-entries/` | Your own entries on a task, plus your `total_logged_minutes`. `POST` creates one. |
 | `PATCH`/`DELETE` | `/api/v1/me/time-entries/{id}/` | Author-only edit or (soft) delete of one entry. |
-| `GET` | `/api/v1/me/time-entries/?from=&to=` | The weekly cross-project rollup that backs the grid: entries in range plus precomputed daily/cell/week totals and the week's submission marker. |
+| `GET` | `/api/v1/me/time-entries/?start=&end=` | The weekly cross-project rollup that backs the grid: entries in range plus precomputed daily/cell/week totals and the week's submission marker. From 0.5 the range parameters are `start` and `end`; the older `from` and `to` will keep working, flagged deprecated, until the sunset date announced in the response headers. |
 | `POST`/`DELETE` | `/api/v1/me/timesheets/{week_start}/submit/` | Submit or un-submit a week (`week_start` is normalized to its ISO Monday). |
 | `GET` | `/api/v1/me/reports/?week=` | From 0.5: your direct reports and each one's state and total minutes for the week. A draft week shows as `draft` with no minutes (`null`) and no submit time. |
 | `GET` | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/` | From 0.5: one direct report's submitted, approved, or returned week. `404` for a draft week and for anyone who is not your direct report, with the same response. |
