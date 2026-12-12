@@ -46,6 +46,7 @@ import { Tooltip } from '@/components/Tooltip';
 import { HeaderEstimateChip } from './HeaderEstimateChip';
 import { CollapsibleSection } from './sections/CollapsibleSection';
 import { SectionErrorBoundary } from './sections/SectionErrorBoundary';
+import { rowKindLabel, rowKindNoun } from './rowKindNoun';
 import { TaskScheduleStrip } from './TaskScheduleStrip';
 import { TaskSummaryStrip } from './TaskSummaryStrip';
 import { DrawerRecentActivity } from './DrawerRecentActivity';
@@ -684,13 +685,13 @@ export function TaskDetailDrawer({
   // rescue their unsaved draft to the clipboard before dismissing (the task is
   // gone server-side, so there is nothing left to save into); Dismiss tears the
   // now-orphaned drawer down via the normal close path (reset + focus restore).
+  const kindLabel = rowKindLabel(task);
   const [copiedDraft, setCopiedDraft] = useState(false);
   const handleCopyDeletedDraft = useCallback(() => {
-    // The blank-name fallback takes the neutral noun (#3031) — the drawer opens
-    // for whatever row was clicked. The `Task:` prefix is an older and wider
-    // claim (this component has no milestone or phase handling at all) and is
-    // tracked separately rather than changed in a mechanism branch.
-    const parts = [`Task: ${draft.name || ROW_VOCABULARY.minted.untitledRow}`];
+    // The blank-name fallback takes the neutral noun (#3031): a name is a type
+    // claim about a row whose name was never set. The prefix is the row's
+    // declared kind (#3051), since the drawer opens for milestones and phases too.
+    const parts = [`${kindLabel}: ${draft.name || ROW_VOCABULARY.minted.untitledRow}`];
     if (draft.notes.trim()) parts.push('', 'Notes:', draft.notes);
     const estimates = [
       draft.optimistic.trim() && `Optimistic: ${draft.optimistic}`,
@@ -708,7 +709,7 @@ export function TaskDetailDrawer({
            screen for a manual copy; swallow rather than crash the banner. */
       },
     );
-  }, [draft.name, draft.notes, draft.optimistic, draft.mostLikely, draft.pessimistic]);
+  }, [kindLabel, draft.name, draft.notes, draft.optimistic, draft.mostLikely, draft.pessimistic]);
   const handleDismissDeleted = useCallback(() => {
     setDeletedExternally(false);
     closeAndReset();
@@ -1441,7 +1442,7 @@ function DrawerContent({
             ref={closeButtonRef}
             type="button"
             onClick={onRequestClose}
-            aria-label="Close task detail"
+            aria-label={`Close ${rowKindNoun(task)} detail`}
             className="w-11 h-11 -mr-1.5 flex items-center justify-center rounded-control text-neutral-text-secondary
               hover:text-neutral-text-primary hover:bg-neutral-surface-raised
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
@@ -1455,7 +1456,7 @@ function DrawerContent({
         <h2 className="sr-only">{drawerTitle}</h2>
         <div className="flex items-baseline gap-1.5 mb-2">
           <input
-            aria-label="Task name"
+            aria-label={`${rowKindLabel(task)} name`}
             value={draftName}
             onChange={(e) => onNameChange(e.target.value)}
             onKeyDown={(e) => {

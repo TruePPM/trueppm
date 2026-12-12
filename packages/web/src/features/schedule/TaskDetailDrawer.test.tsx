@@ -1699,8 +1699,13 @@ describe('TaskDetailDrawer Cmd+S guards', () => {
 });
 
 describe('TaskDetailDrawer deleted-banner verbs (#2054)', () => {
-  async function deleteUnderDirtyDraft(user: ReturnType<typeof userEvent.setup>, name = ' x') {
-    const task = makeTask({ id: 't1', name: 'Foundation' });
+  async function deleteUnderDirtyDraft(
+    user: ReturnType<typeof userEvent.setup>,
+    name = ' x',
+    overrides: Partial<Task> = {},
+    nameLabel = 'Task name',
+  ) {
+    const task = makeTask({ id: 't1', name: 'Foundation', ...overrides });
     const sibling = makeTask({ id: 't2', name: 'Framing' });
     TASKS = [task, sibling];
     const onClose = vi.fn();
@@ -1711,12 +1716,12 @@ describe('TaskDetailDrawer deleted-banner verbs (#2054)', () => {
     );
     const { rerender } = render(ui(task));
     if (name === '') {
-      await user.clear(desktop().getByLabelText('Task name'));
-      await waitFor(() => expect(desktop().getByLabelText('Task name')).toHaveValue(''));
+      await user.clear(desktop().getByLabelText(nameLabel));
+      await waitFor(() => expect(desktop().getByLabelText(nameLabel)).toHaveValue(''));
     } else {
-      await user.type(desktop().getByLabelText('Task name'), name);
+      await user.type(desktop().getByLabelText(nameLabel), name);
       await waitFor(() =>
-        expect(desktop().getByLabelText('Task name')).toHaveValue(`Foundation${name}`),
+        expect(desktop().getByLabelText(nameLabel)).toHaveValue(`Foundation${name}`),
       );
     }
     TASKS = [sibling];
@@ -1746,6 +1751,26 @@ describe('TaskDetailDrawer deleted-banner verbs (#2054)', () => {
     const rescued = await navigator.clipboard.readText();
     expect(rescued).toContain('Untitled item');
     expect(rescued).not.toContain('Untitled task');
+  });
+
+  it.each([
+    ['milestone', { isMilestone: true }, 'Milestone'],
+    ['phase', { isPhase: true, isSummary: true }, 'Phase'],
+    ['task', {}, 'Task'],
+  ] as const)('prefixes the rescued text with the row kind: %s (#3051)', async (kind, overrides, label) => {
+    const user = userEvent.setup({ delay: null });
+    await deleteUnderDirtyDraft(user, ' x', overrides as Partial<Task>, `${label} name`);
+
+    await user.click(screen.getAllByRole('button', { name: 'Copy my text' })[0]);
+    const rescued = await navigator.clipboard.readText();
+    expect(rescued).toContain(`${label}: Foundation x`);
+    // Pinned both ways: the other kinds' prefixes must be absent.
+    for (const other of ['Milestone', 'Phase', 'Task'].filter((n) => n !== label)) {
+      expect(rescued).not.toContain(`${other}: `);
+    }
+    expect(
+      desktop().getByRole('button', { name: `Close ${kind} detail` }),
+    ).toBeInTheDocument();
   });
 
   it('keeps the banner usable when the clipboard write is blocked', async () => {
