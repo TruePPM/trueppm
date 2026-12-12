@@ -333,8 +333,8 @@ export function TaskDetailDrawer({
   // try again" discarded both, then advised the one action a 4xx has already
   // ruled out.
   const saveRefusal = useMemo(
-    () => describeWriteRefusal(saveError, "Couldn't save the task."),
-    [saveError],
+    () => describeWriteRefusal(saveError, `Couldn't save the ${rowKindNoun(task, allTasks ?? [])}.`),
+    [saveError, task, allTasks],
   );
   const hasSaveError = saveRefusal !== null;
   // 1046: thread the viewer's project role into the sections so write controls
@@ -685,7 +685,7 @@ export function TaskDetailDrawer({
   // rescue their unsaved draft to the clipboard before dismissing (the task is
   // gone server-side, so there is nothing left to save into); Dismiss tears the
   // now-orphaned drawer down via the normal close path (reset + focus restore).
-  const kindLabel = rowKindLabel(task);
+  const kindLabel = rowKindLabel(task, allTasks ?? []);
   const [copiedDraft, setCopiedDraft] = useState(false);
   const handleCopyDeletedDraft = useCallback(() => {
     // The blank-name fallback takes the neutral noun (#3031): a name is a type
@@ -1292,6 +1292,7 @@ function DrawerContent({
   onCancel,
   whyCritical,
 }: DrawerContentProps) {
+  const { tasks: allTasks } = useScheduleTasks();
   // Progressive-disclosure state (ADR-0605, #2315): which empty optional
   // sections the user re-added via "Add detail", and the configurable iteration
   // label for the Sprint add-button (SprintSection registers a static title —
@@ -1442,7 +1443,7 @@ function DrawerContent({
             ref={closeButtonRef}
             type="button"
             onClick={onRequestClose}
-            aria-label={`Close ${rowKindNoun(task)} detail`}
+            aria-label={`Close ${rowKindNoun(task, allTasks ?? [])} detail`}
             className="w-11 h-11 -mr-1.5 flex items-center justify-center rounded-control text-neutral-text-secondary
               hover:text-neutral-text-primary hover:bg-neutral-surface-raised
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
@@ -1456,7 +1457,7 @@ function DrawerContent({
         <h2 className="sr-only">{drawerTitle}</h2>
         <div className="flex items-baseline gap-1.5 mb-2">
           <input
-            aria-label={`${rowKindLabel(task)} name`}
+            aria-label={`${rowKindLabel(task, allTasks ?? [])} name`}
             value={draftName}
             onChange={(e) => onNameChange(e.target.value)}
             onKeyDown={(e) => {
@@ -1488,7 +1489,7 @@ function DrawerContent({
 
         {/* Tabs — arrow-key handling lives on each focusable tab button rather
             than the tablist (the tablist itself is not a tab stop). */}
-        <div role="tablist" aria-label="Task detail sections" className="flex gap-1 -mb-px">
+        <div role="tablist" aria-label={`${rowKindLabel(task, allTasks ?? [])} detail sections`} className="flex gap-1 -mb-px">
           {tabs.map((tab) => {
             const selected = tab.id === activeTab;
             const showCount = tab.id === 'subtasks' && subtaskStats.total > 0;

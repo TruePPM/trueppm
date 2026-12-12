@@ -1,4 +1,5 @@
 import type { Task } from '@/types';
+import { isPhaseTask } from '@/lib/isPhaseTask';
 
 /** What kind of row the detail drawer is showing (#3051). */
 export type RowKind = 'milestone' | 'phase' | 'task';
@@ -12,19 +13,25 @@ export type RowKind = 'milestone' | 'phase' | 'task';
  * noun is the declared one. A leaf that only carries drawer-added subtasks is a
  * task, not a phase, hence `isPhase` rather than `isSummary`.
  */
-export function rowKindOf(task: Pick<Task, 'isMilestone' | 'isPhase' | 'structureRole'> | null): RowKind {
-  if (task?.isMilestone === true || task?.structureRole === 'milestone') return 'milestone';
-  if (task?.isPhase === true || task?.structureRole === 'container') return 'phase';
+export function rowKindOf(
+  task: Pick<Task, 'id' | 'isMilestone' | 'isPhase' | 'isSubtask' | 'structureRole'> | null,
+  allTasks: readonly Task[] = [],
+): RowKind {
+  if (task === null) return 'task';
+  if (task.isMilestone === true || task.structureRole === 'milestone') return 'milestone';
+  // `isPhaseTask` prefers the server's `isPhase` and derives it from the loaded
+  // tasks when a payload omits it, so phase detection matches the rest of the app.
+  if (task.structureRole === 'container' || isPhaseTask(task as Task, allTasks)) return 'phase';
   return 'task';
 }
 
 /** Lowercase noun for the row kind: `milestone`, `phase` or `task`. */
-export function rowKindNoun(task: Parameters<typeof rowKindOf>[0]): RowKind {
-  return rowKindOf(task);
+export function rowKindNoun(task: Parameters<typeof rowKindOf>[0], allTasks?: readonly Task[]): RowKind {
+  return rowKindOf(task, allTasks);
 }
 
 /** Capitalized noun for labels and the clipboard-rescue prefix. */
-export function rowKindLabel(task: Parameters<typeof rowKindOf>[0]): string {
-  const noun = rowKindOf(task);
+export function rowKindLabel(task: Parameters<typeof rowKindOf>[0], allTasks?: readonly Task[]): string {
+  const noun = rowKindOf(task, allTasks);
   return noun.charAt(0).toUpperCase() + noun.slice(1);
 }

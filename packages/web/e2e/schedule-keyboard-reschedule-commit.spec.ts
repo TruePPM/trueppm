@@ -86,8 +86,12 @@ test.describe('Keyboard reschedule commits over the wire (#3197)', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
+    // Set when the PATCH handler ENTERS the gate: the proof that Enter really
+    // fired a request, so "not confirmed yet" below is not vacuously true.
+    let patchHeld = false;
     await page.route(TASK_URL, async (route) => {
       if (route.request().method() !== 'PATCH') return route.fallback();
+      patchHeld = true;
       await gate;
       return route.fallback();
     });
@@ -101,7 +105,8 @@ test.describe('Keyboard reschedule commits over the wire (#3197)', () => {
 
     // The request is the assertion, not the announcement: announcing without
     // writing is the original bug.
-    await expect.poll(() => store.patches.length).toBe(0);
+    await expect.poll(() => patchHeld).toBe(true);
+    expect(store.patches).toHaveLength(0);
     await expect(page.locator('[aria-live="assertive"]')).not.toHaveText(/Reschedule confirmed/);
 
     release();

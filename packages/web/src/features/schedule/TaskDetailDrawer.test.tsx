@@ -1773,6 +1773,17 @@ describe('TaskDetailDrawer deleted-banner verbs (#2054)', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['milestone', { isMilestone: true }, 'Milestone'],
+    ['phase', { isPhase: true, isSummary: true }, 'Phase'],
+    ['task', {}, 'Task'],
+  ] as const)('names the row kind in the tablist label: %s', (_kind, overrides, label) => {
+    const task = makeTask(overrides as Partial<Task>);
+    TASKS = [task];
+    renderDrawer(task);
+    expect(desktop().getByRole('tablist', { name: `${label} detail sections` })).toBeInTheDocument();
+  });
+
   it('keeps the banner usable when the clipboard write is blocked', async () => {
     const user = userEvent.setup({ delay: null });
     await deleteUnderDirtyDraft(user);
