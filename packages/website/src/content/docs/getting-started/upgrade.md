@@ -224,10 +224,10 @@ This describes the 0.5 upgrade. On 0.4 every time entry has a task and nothing b
 :::
 
 0.5 lets a time entry have no task, for paid time off, admin and training. The migration only
-relaxes a column, so no data is lost. During a rolling update, though, a 0.4 pod that is still
-serving will return `500` for a manager's week detail, approve, or return on a week that holds
-such an entry, and for an author's edit or delete of one. Retry the request: it succeeds on a
-0.5 pod. With two or more API replicas this lasts only until the rollout finishes.
+relaxes a column, so no data is lost. During a rolling update, a pod still running the previous
+image returns `500` for a manager's week detail, approve, or return on a week that holds such an
+entry, and for an author's edit or delete of one. Retry the request: it succeeds on a 0.5 pod.
+With two or more API replicas this lasts only until the rollout finishes.
 
 ### Workers must consume the `heavy` queue
 
