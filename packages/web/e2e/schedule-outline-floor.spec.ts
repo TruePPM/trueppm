@@ -7,6 +7,7 @@
  * accepts a 25px canvas (#3279).
  */
 import { test, expect } from './fixtures/coverage';
+import { pinFixtureClock } from './fixtures/fixture-clock';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { MIN_BAR_TRACK, MIN_OUTLINE_WIDTH } from '../src/features/schedule/paneFloors';
 import { resolveOutlineLeftReserve } from '../src/features/schedule/scheduleConstants';
@@ -41,6 +42,7 @@ test('at a pane too narrow for both floors the bar track yields and the outline 
   // Wide enough for the desktop layout (>= md), narrow enough that the pane
   // cannot hold MIN_BAR_TRACK + MIN_OUTLINE_WIDTH + the lanes + the splitter.
   await page.setViewportSize({ width: 768, height: 800 });
+  await pinFixtureClock(page);
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
