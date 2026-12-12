@@ -339,3 +339,32 @@ def test_api_patch_does_not_revert_a_column_it_did_not_touch(
     assert r.json()["notes"] == "peer notes"
     task.refresh_from_db()
     assert (task.name, task.notes) == ("Mine", "peer notes")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_phase_patch_does_not_revert_a_column_it_did_not_touch(
+    client: APIClient, project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#5289: PhaseViewSet.perform_update had the same load-then-full-row-save bug.
+
+    A second connection commits ``notes`` after ``get_object()`` loaded the phase and
+    before the save; renaming the phase must not write the stale ``notes`` back.
+    """
+    from trueppm_api.apps.projects import views
+
+    phase = Task.objects.create(project=project, name="Phase", wbs_path="1", duration=0)
+    real = views._snapshot_task_columns
+
+    def peer_commits_first(task_id: Any, *, lock: bool = False) -> dict[str, Any]:
+        if lock:  # after get_object(), before the row lock and the save
+            _commit_from_another_connection(task_id, notes="peer notes")
+        return real(task_id, lock=lock)
+
+    monkeypatch.setattr(views, "_snapshot_task_columns", peer_commits_first)
+    r = client.patch(
+        f"/api/v1/projects/{project.pk}/phases/{phase.pk}/", {"name": "Renamed"}, format="json"
+    )
+
+    assert r.status_code == 200, r.content
+    phase.refresh_from_db()
+    assert (phase.name, phase.notes) == ("Renamed", "peer notes")

@@ -4980,6 +4980,11 @@ class Task(VersionedModel):
         touched it): a derived write (``status`` from a past ``planned_start``,
         ``actual_finish`` from 100 %) still counts, an untouched column does not.
 
+        Residual: every key in ``validated_data`` counts as submitted, including keys
+        ``validate()`` injects from the stale instance (``duration`` from
+        ``instance.duration``, ``remaining_points`` from ``story_points``). Those
+        columns are written from the stale value, so they stay last-writer-wins.
+
         Args:
             baseline: :func:`task_column_baseline` of this instance, taken before any
                 value of this edit was applied to it.

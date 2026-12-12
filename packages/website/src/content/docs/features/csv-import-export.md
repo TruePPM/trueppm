@@ -460,10 +460,10 @@ imported** rather than dropping them quietly. Rows that will be *lost* and rows
 that will merely *land with a field defaulted* are counted separately, because
 they are different decisions.
 
-A file over the row cap is **rejected whole** at this step: nothing is imported,
-and the error names the cap and your file's row count, so you can split it. From
-0.5 this replaces the 0.4 behavior, where the first 5,000 rows were imported and
-the rest reported as skipped.
+In 0.5 a file over the row cap will be **rejected whole** at this step: nothing is
+imported, and the error names the cap and your file's row count, so you can split it.
+This ships in 0.5 and replaces the 0.4 behavior, where the first 5,000 rows are
+imported and the rest reported as skipped.
 
 **When it finishes**, you get the number of tasks created and, if any rows had
 problems, a list of them **by spreadsheet line number** so you can fix them at
@@ -588,7 +588,7 @@ single step per import and is only offered for a completed import, never a faile
 still-running one.
 
 **Importing and undoing an import both need the Project Manager role**, the same as
-MS Project and Jira import. From 0.5 a Resource Manager can no longer run a spreadsheet
+MS Project and Jira import. In 0.5 a Resource Manager will no longer be able to run a spreadsheet
 import (on 0.4 they can); they can still read the status of an import. If your role is
 below Project Manager, the wizard says so in place of the Undo control rather than
 offering an action the server would refuse, and `⌘Z` is left alone. The rows an import created are ordinary tasks, so you can still delete them

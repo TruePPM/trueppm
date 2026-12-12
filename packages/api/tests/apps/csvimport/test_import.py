@@ -821,6 +821,23 @@ class TestCsvImportViewRBAC:
         assert not CsvImportRequest.objects.filter(project=project).exists()
         mock_enqueue.assert_not_called()
 
+    def test_preview_over_the_row_cap_is_the_same_400(
+        self, project: Project, settings: object
+    ) -> None:
+        """#2486: the preview view refuses an over-cap file with the same structured 400."""
+        settings.CSV_IMPORT_MAX_ROWS = 3  # type: ignore[attr-defined]
+        body = b"Name\n" + b"".join(f"Task {i}\n".encode() for i in range(4))
+        user = self._user(project, Role.ADMIN, "admin_cap_preview")
+        r = self._client(user).post(
+            f"/api/v1/projects/{project.pk}/import/csv/preview/",
+            {"file": self._upload(body=body)},
+            format="multipart",
+        )
+        assert r.status_code == 400
+        assert r.data["code"] == "row_limit_exceeded"
+        assert (r.data["row_count"], r.data["max_rows"]) == (4, 3)
+        assert not CsvImportRequest.objects.filter(project=project).exists()
+
     def test_exactly_at_the_row_cap_is_queued(
         self, project: Project, settings: object, django_capture_on_commit_callbacks: object
     ) -> None:

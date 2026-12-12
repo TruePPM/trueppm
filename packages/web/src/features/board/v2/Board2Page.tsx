@@ -28,7 +28,7 @@ import { WipLimitConfirmDialog } from '../WipLimitConfirmDialog';
 import { wipBreachInfo, type WipBreach } from '../wipBreach';
 import { sprintAssignTarget } from '../sprintAssign';
 import { useBoardSprintScope } from '../boardView/useBoardSprintScope';
-import { ROLE_SCHEDULER } from '@/lib/roles';
+import { ROLE_ADMIN } from '@/lib/roles';
 import { useBoardOffline } from '../offline/useBoardOffline';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { toast } from '@/components/Toast/toast';
@@ -222,7 +222,7 @@ export function Board2Page() {
     sprintStateUnknown,
   } = useBoardSprintScope(projectId, searchParams, setSearchParams);
   const readOnly = boardReadOnly(currentRole, sprintClosed, sprintStateUnknown);
-  const canImport = currentRole !== null && currentRole >= ROLE_SCHEDULER;
+  const canImport = currentRole !== null && currentRole >= ROLE_ADMIN;
 
   // Card search (#323, ADR-0145): same hook and `?q=` mirror as v1. Matches dim the
   // other cards in place; an empty or match-less query dims nothing.
@@ -813,7 +813,7 @@ export function Board2Page() {
               {canImport && (
                 <Link
                   // The schedule's own CSV/Excel import wizard, opened by its `?import=csv`
-                  // deep link (gated there on Scheduler+, which `canImport` mirrors).
+                  // deep link (gated there on Admin+, which `canImport` mirrors).
                   to={`/projects/${projectId}/schedule?import=csv`}
                   className={`text-p1-text-1 underline ${FOCUS_RING}`}
                 >

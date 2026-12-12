@@ -518,9 +518,10 @@ export function CsvImportWizard({ projectId, onClose }: Props) {
     statusQuery.data?.status !== 'dead' &&
     !undone &&
     tasksCreated + parkedCount > 0;
-  // …and may THIS caller undo it? Committing an import is `IsProjectScheduler` (200)
-  // while `POST …/import/csv/{id}/undo/` is Admin+ (300), so a Scheduler reaches this
-  // step having cleared only the first floor (#3353). Both terms are required;
+  // …and may THIS caller undo it? Committing an import and
+  // `POST …/import/csv/{id}/undo/` are both Admin+ (300) for a human caller today, but
+  // they are separate server floors and a caller can clear the first without the
+  // second (#3353). Both terms are required;
   // neither implies the other, and folding them into one boolean would make a
   // `false` mean either.
   //

@@ -17887,9 +17887,27 @@ class PhaseViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVie
             )
 
     def perform_update(self, serializer: BaseSerializer[Task]) -> None:
+        from trueppm_api.apps.projects.models import task_column_baseline
         from trueppm_api.apps.sync.broadcast import defer_task_updated
 
-        instance = serializer.save()
+        # The instance was loaded by get_object() before this point, so a full-row
+        # save would write back the stale value of any column a peer committed in
+        # between (#5289). Lock the row, then write only what this edit changed;
+        # every other column is taken from the locked row (same as
+        # save_task_unless_noop). Runs inside ATOMIC_REQUESTS, so the lock holds
+        # until the response commits.
+        before = serializer.instance
+        assert before is not None  # update path only
+        loaded = task_column_baseline(before)
+        locked_row = _snapshot_task_columns(before.pk, lock=True)
+        before.scope_next_save_to_changes(
+            loaded, submitted=serializer.validated_data.keys(), locked_row=locked_row
+        )
+        try:
+            instance = serializer.save()
+        except BaseException:
+            before.__dict__.pop("_column_scoped_save", None)
+            raise
         # VersionedModel.save() already bumps server_version atomically via F() on
         # every UPDATE — no second bump needed here.
         # Attach the task count so the response body includes it (mirrors list).

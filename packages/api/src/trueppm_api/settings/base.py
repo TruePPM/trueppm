@@ -1685,8 +1685,8 @@ CSV_IMPORT_MAX_UPLOAD_MB: int = env_with_legacy(
 
 # Max data rows a single CSV/Excel import may contain (#743). The byte cap alone
 # is not enough — a 10 MB CSV can encode well over a million short rows, and the
-# parser builds one TaskData per row before anything is written. Rows past the
-# cap are reported back as `truncated_rows` rather than silently dropped.
+# parser builds one TaskData per row before anything is written. A file past the
+# cap is rejected whole with a 400 (`row_limit_exceeded`) before anything is queued.
 CSV_IMPORT_MAX_ROWS: int = env_with_legacy(
     env, "TRUEPPM_CSV_IMPORT_MAX_ROWS", "CSV_IMPORT_MAX_ROWS", 5_000, int
 )

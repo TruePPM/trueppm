@@ -634,10 +634,10 @@ test.describe('CSV/Excel import wizard (#746)', () => {
     await expect(page).toHaveURL(/\/schedule(?!.*import=csv)/);
   });
 
-  test('?import=csv does not let a Viewer past the Scheduler gate', async ({ page }) => {
+  test('?import=csv does not let a Viewer past the Admin gate', async ({ page }) => {
     // The deep link is a shortcut through the navigation, never through the
     // authorization — a pasted link must not open a wizard the toolbar would not
-    // offer, and whose server (IsProjectScheduler, ADR-0632) would reject anyway.
+    // offer, and whose server (Admin+, ADR-0773) would reject anyway.
     await gotoSchedule(page, { search: '?import=csv', role: 1 });
 
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({

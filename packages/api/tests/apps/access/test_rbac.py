@@ -2777,3 +2777,32 @@ def test_can_user_edit_task_reads_role_bands_like_role_can_author_plan(
     assert permissions.can_user_edit_task(request, task) is expected  # type: ignore[arg-type]
     if assignee:
         assert expected == permissions.role_can_author_plan(role)
+
+
+@pytest.mark.parametrize("mode", ["OPEN", "PM_ONLY"])
+def test_role_150_gets_member_verdict_from_edit_and_estimate_predicates(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    """#2748: a custom role at 150 (contributor band) gets the same verdict as built-in
+    Member (100) from BOTH ``can_user_edit_task`` (own assigned task) and
+    ``can_user_write_estimates``, so the two predicates read the band consistently."""
+    from types import SimpleNamespace
+
+    from trueppm_api.apps.access import permissions
+    from trueppm_api.apps.projects.models import EstimationMode
+
+    monkeypatch.setattr(permissions, "is_task_assignee", lambda _user, _task: True)
+    monkeypatch.setattr(permissions, "_is_product_owner", lambda _request, _pid: False)
+    request = SimpleNamespace(user=SimpleNamespace(is_authenticated=True))
+    task = SimpleNamespace(project_id="p", type="TASK")
+    project = SimpleNamespace(pk="p", estimation_mode=getattr(EstimationMode, mode))
+
+    def verdicts(role: int) -> tuple[bool, bool]:
+        monkeypatch.setattr(permissions, "_membership_role", lambda _request, _pid: role)
+        return (
+            permissions.can_user_edit_task(request, task),  # type: ignore[arg-type]
+            permissions.can_user_write_estimates(request, project),  # type: ignore[arg-type]
+        )
+
+    assert verdicts(150) == verdicts(100)
+    assert verdicts(150)[0] is True

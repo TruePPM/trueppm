@@ -353,9 +353,9 @@ until it is processed.
 
 The **row cap is a separate limit for a reason**: a 10 MB CSV can encode well
 over a million short rows, and the parser builds one task object per row before
-anything is written. From 0.5 a file over the cap is **rejected whole** with a `400`
-naming the cap and the file's row count, and nothing is imported, so an import is
-never quietly partial (on 0.4 the rows past the cap were skipped and reported).
+anything is written. In 0.5 a file over the cap will be **rejected whole** with a `400`
+naming the cap and the file's row count, and nothing will be imported, so an import is
+never quietly partial (on 0.4 the rows past the cap are skipped and reported).
 
 ```bash
 # Allow larger sheets. Keep the upload cap under the 110 MB upload tier,
