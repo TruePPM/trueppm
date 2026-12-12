@@ -219,3 +219,123 @@ def test_amend_reason_on_a_noop_edit_writes_no_history(task: Task, project: Proj
     assert task.history.count() == history_rows
     assert task.server_version == version
     assert not task.history.filter(history_change_reason__startswith="Amend").exists()
+
+
+def _commit_from_another_connection(task_id: Any, **values: Any) -> None:
+    """Commit ``values`` to the task row on a second database connection."""
+    import threading
+
+    errors: list[BaseException] = []
+
+    def peer() -> None:
+        from django.db import connection as conn
+
+        try:
+            with transaction.atomic():
+                Task.objects.filter(pk=task_id).update(**values)
+        except BaseException as exc:  # surfaced to the test thread below
+            errors.append(exc)
+        finally:
+            conn.close()
+
+    t = threading.Thread(target=peer)
+    t.start()
+    t.join(10)
+    assert not t.is_alive()
+    assert errors == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_peer_commit_to_another_column_between_load_and_save_is_not_reverted(
+    task: Task, project: Project
+) -> None:
+    """#5289: a PATCH writes only the columns it changed.
+
+    The instance is loaded, a second connection commits ``notes``, then the PATCH of
+    ``name`` saves. A full-row save wrote the stale ``notes=""`` back; the
+    column-scoped save leaves the peer's value alone, and the history row and the
+    returned instance carry it too.
+    """
+    from trueppm_api.apps.projects.views import save_task_unless_noop
+
+    user = User.objects.create_user(username="pm5289", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
+    stale = Task.objects.get(pk=task.pk)  # what get_object() returned
+    ser = _stale_serializer(stale, user, {"name": "Mine"})
+
+    _commit_from_another_connection(task.pk, notes="peer notes")
+
+    with transaction.atomic():
+        saved, changed, noop = save_task_unless_noop(ser)
+
+    assert noop is False
+    assert "notes" not in changed
+    task.refresh_from_db()
+    assert (task.name, task.notes) == ("Mine", "peer notes")
+    assert saved.notes == "peer notes"  # the response echoes the stored row
+    assert task.history.latest("history_date").notes == "peer notes"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_derived_write_still_lands_under_the_column_scoped_save(
+    task: Task, project: Project
+) -> None:
+    """A column the serializer derives (``status`` from 100 %) is written though never
+    submitted, while the peer's concurrent ``notes`` survives."""
+    from trueppm_api.apps.projects.views import save_task_unless_noop
+
+    user = User.objects.create_user(username="pm5289b", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
+    Task.objects.filter(pk=task.pk).update(planned_start=date(2026, 4, 1))
+    stale = Task.objects.get(pk=task.pk)
+    ser = _stale_serializer(stale, user, {"percent_complete": 100})
+
+    _commit_from_another_connection(task.pk, notes="peer notes")
+
+    with transaction.atomic():
+        save_task_unless_noop(ser)
+
+    task.refresh_from_db()
+    assert task.percent_complete == 100
+    assert task.status in {"REVIEW", "COMPLETE"}  # derived from 100 %, never submitted
+    assert task.actual_finish is not None
+    assert task.notes == "peer notes"
+
+
+@pytest.mark.django_db
+def test_column_scope_is_one_shot(task: Task) -> None:
+    """The marker is consumed by the save it scopes; the next save is full-row again."""
+    from trueppm_api.apps.projects.models import task_column_baseline
+
+    inst = Task.objects.get(pk=task.pk)
+    inst.scope_next_save_to_changes(task_column_baseline(inst), submitted=())
+    inst.name = "Scoped"
+    inst.save()
+    assert "_column_scoped_save" not in inst.__dict__
+    Task.objects.filter(pk=task.pk).update(notes="db")
+    inst.save()  # unscoped: writes the in-memory notes="" over the DB value
+    task.refresh_from_db()
+    assert (task.name, task.notes) == ("Scoped", "")
+
+
+@pytest.mark.django_db
+def test_api_patch_does_not_revert_a_column_it_did_not_touch(
+    client: APIClient, task: Task, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End to end through the PATCH: a peer write landing after get_object() survives."""
+    from trueppm_api.apps.projects import views
+
+    real = views._snapshot_task_columns
+
+    def peer_commits_first(task_id: Any, *, lock: bool = False) -> dict[str, Any]:
+        if lock:  # the moment after get_object() loaded the instance, before the save
+            Task.objects.filter(pk=task_id).update(notes="peer notes")
+        return real(task_id, lock=lock)
+
+    monkeypatch.setattr(views, "_snapshot_task_columns", peer_commits_first)
+    r = client.patch(f"/api/v1/tasks/{task.pk}/", {"name": "Mine"}, format="json")
+
+    assert r.status_code == 200, r.content
+    assert r.json()["notes"] == "peer notes"
+    task.refresh_from_db()
+    assert (task.name, task.notes) == ("Mine", "peer notes")

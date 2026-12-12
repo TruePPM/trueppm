@@ -6647,6 +6647,7 @@ def _snapshot_task_columns(task_id: Any, *, lock: bool = False) -> dict[str, Any
     with a queryset ``update()`` that the instance never saw.
     """
     qs = Task._default_manager.filter(pk=task_id)
+    columns = list(_task_diff_columns())
     if lock:
         # ``of=("self",)``: the row lock must not reach joined tables. Lock order is
         # Task, then the owning Project: VersionedModel._save_versioned bumps the
@@ -6654,7 +6655,15 @@ def _snapshot_task_columns(task_id: Any, *, lock: bool = False) -> dict[str, Any
         # start shift (serializer update) runs after this lock is already held, so
         # taking the Task first here introduces no inverted order.
         qs = qs.select_for_update(of=("self",))
-    row = qs.values(*_task_diff_columns()).first()
+        # The locked read also feeds the column-scoped save (#5289), which copies
+        # every column the edit leaves alone back onto the instance, bookkeeping
+        # stamps included. The diff ignores the extra keys.
+        columns += [
+            f.attname
+            for f in Task._meta.concrete_fields
+            if f.name in _TASK_DIFF_BOOKKEEPING and f.attname not in {"server_version", "sync_seq"}
+        ]
+    row = qs.values(*columns).first()
     return row or {}
 
 
@@ -6662,25 +6671,43 @@ def save_task_unless_noop(serializer: BaseSerializer[Task]) -> tuple[Task, set[s
     """Save a task edit, and undo the save when it changed nothing (#4937, #4935).
 
     Returns ``(instance, changed_fields, noop)``. The before-image is read under a
-    row lock, so a writer that commits ahead of this one is part of "before" and a
-    full-row save that reverts it shows up as a change instead of being classed a
-    no-op and never announced. When every stored column is unchanged afterwards
+    row lock, so a writer that commits ahead of this one is part of "before".
+
+    The save writes only the columns this edit changed (#5289): the instance was
+    loaded before the lock, so a full-row save would write back the stale value of
+    a column a peer changed in between and silently revert it. A column counts as
+    changed when it was submitted or its value moved from the instance as loaded
+    (derived writes included); every other column is taken from the locked row, so
+    the history row and the response carry the peer's value rather than the stale
+    one. Two edits to the *same* column are still last-writer-wins here; the
+    field-level conflict gate (ADR-0217) is what refuses those.
+
+    When every stored column is unchanged afterwards
     (``noop``), the save is rolled back to a savepoint: no ``server_version`` or
     ``sync_seq`` advance, no history row, no ``on_commit`` hook, so peers never hold
     a version the server never announced. The instance is re-read so the response
     echoes the stored row. A project start shift (#867) writes the Project row,
     which the column diff cannot see, so it is never a no-op.
     """
+    from trueppm_api.apps.projects.models import task_column_baseline
     from trueppm_api.apps.sync.sequence import batch_cache_keys, forget_batch_draws_since
 
     instance_before = serializer.instance
     assert instance_before is not None  # update path only
+    # Taken before the serializer applies anything, so it is the instance as loaded.
+    loaded = task_column_baseline(instance_before)
     columns_before = _snapshot_task_columns(instance_before.pk, lock=True)
+    instance_before.scope_next_save_to_changes(
+        loaded,
+        submitted=getattr(serializer, "validated_data", {}).keys(),
+        locked_row=columns_before,
+    )
     keys_before = batch_cache_keys()
     sid = transaction.savepoint()
     try:
         instance = serializer.save()
     except BaseException:
+        instance_before.__dict__.pop("_column_scoped_save", None)
         transaction.savepoint_rollback(sid)
         forget_batch_draws_since(keys_before)
         raise
