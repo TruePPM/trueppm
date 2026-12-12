@@ -227,7 +227,7 @@ def lock_chain_references(
             field = AgentAction._meta.get_field(name)
             related = field.related_model._meta  # type: ignore[union-attr]
             statement = (
-                f"SELECT 1 FROM {connection.ops.quote_name(related.db_table)} "
+                f"SELECT 1 FROM {connection.ops.quote_name(related.db_table)} "  # nosec B608 - identifiers quoted from model metadata, value bound
                 f"WHERE {connection.ops.quote_name(str(related.pk.column))} = %s FOR KEY SHARE"
             )
             for value in ids:
