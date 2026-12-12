@@ -68,7 +68,11 @@ that failed on a network error, a timeout or a 5xx ends the session in that tab
 alone. A tab that hears "signed out" drops its cached reads as well as its token.
 A tab that hears "session restored" asks `/auth/me/` with its new token before
 going live and clears its cache unless the signed-in user is provably the same
-one. Where `BroadcastChannel` is missing, a tab finds out on
+one. A write that has to be replayed after its access token expired (including
+an offline edit that waited for the network) gets the same check before it is
+sent: the client asks `/auth/me/` with the freshly minted token and sends the
+write only if it belongs to the user the tab already held. With no cached identity,
+or if the check fails, the write is refused rather than sent. Where `BroadcastChannel` is missing, a tab finds out on
 its next request instead. A tab that waits more than a second on a sibling's
 refresh lock shows "Signing in…" in the status bar, and stops waiting after six
 seconds and refreshes on its own.

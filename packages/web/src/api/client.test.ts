@@ -3,6 +3,8 @@ import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig 
 import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/components/Toast/toastStore';
 import { queryClient } from '@/lib/queryClient';
+import { toast } from '@/components/Toast/toast';
+import { resetIdentityVerdictCache } from './client';
 import * as authBroadcast from '@/lib/authBroadcast';
 import { resetServiceWorkerStateForTests } from '@/lib/pwa/registerServiceWorker';
 import { purgePwaUserData } from '@/lib/pwa/pwaStore';
@@ -215,7 +217,10 @@ describe('apiClient', () => {
           config: { headers: {}, method },
         });
 
+      afterEach(() => resetIdentityVerdictCache());
+
       async function setup(meId: number) {
+        resetIdentityVerdictCache();
         useAuthStore.getState().setAccessToken('stale-access');
         queryClient.setQueryData(['current-user'], { id: 1 });
         const client = await getApiClient();
@@ -254,6 +259,66 @@ describe('apiClient', () => {
           );
           expect(adapterSpy).not.toHaveBeenCalled();
           expect(queryClient.getQueryData(['current-user'])).toBeUndefined();
+        } finally {
+          restore();
+          queryClient.clear();
+        }
+      });
+
+      it('refuses a write when no identity is cached, sending nothing (fails closed)', async () => {
+        const { rejected, getSpy, adapterSpy, restore } = await setup(1);
+        queryClient.clear();
+        try {
+          await expect(rejected(unauthorized('patch'))).rejects.toThrow('Could not confirm');
+          expect(adapterSpy).not.toHaveBeenCalled();
+          expect(getSpy).not.toHaveBeenCalled();
+        } finally {
+          restore();
+        }
+      });
+
+      it('refuses a write when the identity check fails, without wiping the cache or claiming a mismatch', async () => {
+        const { rejected, getSpy, adapterSpy, restore } = await setup(1);
+        getSpy.mockRejectedValue(new Error('Network Error'));
+        const toastError = vi.spyOn(toast, 'error');
+        try {
+          const failure = await rejected(unauthorized('patch')).catch((e: Error) => e);
+          expect((failure as Error).message).toContain('Could not confirm');
+          expect((failure as Error).message).not.toContain('different user');
+          expect(adapterSpy).not.toHaveBeenCalled();
+          expect(queryClient.getQueryData(['current-user'])).toEqual({ id: 1 });
+          expect(toastError).not.toHaveBeenCalled();
+        } finally {
+          restore();
+          queryClient.clear();
+        }
+      });
+
+      it('checks identity once for two writes coalesced onto the same refreshed token', async () => {
+        const { rejected, getSpy, adapterSpy, restore } = await setup(1);
+        try {
+          await Promise.all([rejected(unauthorized('patch')), rejected(unauthorized('post'))]);
+          expect(getSpy).toHaveBeenCalledTimes(1);
+          expect(adapterSpy).toHaveBeenCalledTimes(2);
+        } finally {
+          restore();
+          queryClient.clear();
+        }
+      });
+
+      it('reports how many paused offline edits a user switch discarded', async () => {
+        const { rejected, restore } = await setup(2);
+        vi.spyOn(queryClient.getMutationCache(), 'getAll').mockReturnValue([
+          { state: { isPaused: true } },
+          { state: { isPaused: true } },
+          { state: { isPaused: false } },
+        ] as never);
+        const toastError = vi.spyOn(toast, 'error');
+        try {
+          await expect(rejected(unauthorized('patch'))).rejects.toThrow(
+            'Signed in as a different user',
+          );
+          expect(toastError).toHaveBeenCalledWith(expect.stringContaining('2 unsent changes'));
         } finally {
           restore();
           queryClient.clear();

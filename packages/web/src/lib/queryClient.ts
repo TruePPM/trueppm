@@ -51,6 +51,13 @@ export const queryClient = new QueryClient({
 // viewing. Counting them made every cold load look warm and skipped the modal.
 const PUBLIC_QUERY_ROOTS = new Set(['edition']);
 
+const clearListeners = new Set<() => void>();
+
+/** Run `listener` whenever user data is cleared, so module-level caches keyed to a user can reset. */
+export function onUserDataCleared(listener: () => void): void {
+  clearListeners.add(listener);
+}
+
 /**
  * Drop everything held for the current user: every cached read AND the installed
  * app's on-device copy (ADR-1523 §4). Called wherever a session ends or is replaced
@@ -62,6 +69,7 @@ const PUBLIC_QUERY_ROOTS = new Set(['edition']);
  */
 export function clearUserData(): void {
   queryClient.clear();
+  for (const listener of clearListeners) listener();
   // Keep the outbox: its entries are bound to their user, and the replayer deletes
   // any not belonging to whoever this sign-in confirms (ADR-1523 §6).
   void purgePwaUserData({ keepOutbox: true });

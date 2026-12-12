@@ -7,7 +7,7 @@ import { clearSessionCache, useAuthStore } from '@/stores/authStore';
 // happen.
 import { toast } from '@/components/Toast/toast';
 import { subscribeAuthMessages } from '@/lib/authBroadcast';
-import { clearUserData, queryClient } from '@/lib/queryClient';
+import { clearUserData, onUserDataCleared, queryClient } from '@/lib/queryClient';
 import { isSameUser } from '@/lib/userId';
 import type { CurrentUser } from '@/hooks/useCurrentUser';
 import { DEMO_REFUSAL_TOAST, isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
@@ -308,38 +308,70 @@ export async function bootstrapAccessToken(): Promise<boolean> {
 }
 
 /** The token last checked by {@link refreshKeepsIdentityForWrite}, and its verdict. */
-let identityVerdict: { token: string; verdict: Promise<boolean> } | null = null;
+let identityVerdict: { token: string; verdict: Promise<'same' | 'different' | 'unknown'> } | null =
+  null;
+
+/** Forget the cached verdict: a sign-out or user switch makes it describe a past session. */
+export function resetIdentityVerdictCache(): void {
+  identityVerdict = null;
+}
+onUserDataCleared(resetIdentityVerdictCache);
+
+const IDENTITY_UNCONFIRMED_MESSAGE =
+  'Could not confirm who you are signed in as, so the change was not sent';
 
 /**
  * Whether replaying a write under the freshly refreshed `token` keeps it the same
  * user's. Reads (GET/HEAD) always pass: they carry no authority to misattribute.
- * With no cached identity there is nothing to compare against, so the replay
- * proceeds (the offline queues that stamp an owner use `authForSend` instead). On a
- * different user, or a failed check, the cache is cleared (as `adoptSiblingSession`
- * does) and the write is refused: clearing costs a refetch, sending costs a
- * misattributed write. One check serves every write coalesced onto the same token.
+ *
+ * Fails closed, like `adoptSiblingSession`: a write is refused when there is no cached
+ * identity to compare against (the shell's `/auth/me/` read never landed), when the
+ * check itself fails, and when the token belongs to someone else. A write cannot be
+ * issued before sign-in (login and SSO completion use plain `axios`, not this client),
+ * so refusing here cannot break the first-login flow. Only a proven MISMATCH clears
+ * the user's data: a transient check failure refuses just this write and leaves the
+ * cache and every other paused offline edit intact, because the failure proves nothing
+ * about who the cookie belongs to and wiping would silently drop unrelated queued
+ * work. The failed verdict is not cached, so the next replay re-checks. One check
+ * serves every write coalesced onto the same token.
  */
 async function refreshKeepsIdentityForWrite(
   method: string | undefined,
   token: string,
-): Promise<boolean> {
+): Promise<void> {
   const verb = (method ?? 'get').toLowerCase();
-  if (verb === 'get' || verb === 'head') return true;
+  if (verb === 'get' || verb === 'head') return;
   const previous = queryClient.getQueryData<CurrentUser>(['current-user']);
-  if (!previous) return true;
+  if (!previous) throw new Error(IDENTITY_UNCONFIRMED_MESSAGE);
   if (identityVerdict?.token !== token) {
     const verdict = axios
       .get<CurrentUser>('/api/v1/auth/me/', {
         headers: { Authorization: `Bearer ${token}` },
         timeout: REFRESH_TIMEOUT_MS,
       })
-      .then((me) => isSameUser(me.data.id, previous.id))
-      .catch(() => false);
+      .then((me): 'same' | 'different' =>
+        isSameUser(me.data.id, previous.id) ? 'same' : 'different',
+      )
+      .catch((): 'unknown' => 'unknown');
     identityVerdict = { token, verdict };
   }
-  const same = await identityVerdict.verdict;
-  if (!same) clearUserData();
-  return same;
+  const result = await identityVerdict.verdict;
+  if (result === 'same') return;
+  if (result === 'unknown') {
+    identityVerdict = null;
+    throw new Error(IDENTITY_UNCONFIRMED_MESSAGE);
+  }
+  const dropped = queryClient
+    .getMutationCache()
+    .getAll()
+    .filter((m) => m.state.isPaused).length;
+  clearUserData();
+  if (dropped > 0) {
+    toast.error(
+      `${dropped} unsent ${dropped === 1 ? 'change was' : 'changes were'} discarded because another user signed in`,
+    );
+  }
+  throw new Error('Signed in as a different user');
 }
 
 // 401 interceptor with single-flight token refresh and original request retry
@@ -405,9 +437,7 @@ apiClient.interceptors.response.use(
     // sibling tab's sign-in can be another user's. This is the path a paused offline
     // mutation (ADR-0205) takes when its token expired while it waited, so confirm the
     // minted token still belongs to the user this tab held before sending it.
-    if (!(await refreshKeepsIdentityForWrite(originalRequest.method, newAccessToken))) {
-      throw new Error('Signed in as a different user');
-    }
+    await refreshKeepsIdentityForWrite(originalRequest.method, newAccessToken);
 
     originalRequest.headers ??= {};
     (originalRequest.headers as Record<string, string>)['Authorization'] =
