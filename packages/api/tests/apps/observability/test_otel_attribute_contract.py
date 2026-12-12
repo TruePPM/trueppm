@@ -106,6 +106,7 @@ class TestEmissionCoversTheEmittedSet:
             span.set_attribute(attributes.SCHEDULE_CRITICAL_COUNT, 2)
         with telemetry.monte_carlo_span("proj-1", simulation_count=1000):
             pass
+        telemetry.record_stage("proj-1", "load", 0.01, task_count=3)
 
         emitted = _emitted_keys(exporter)
         assert {
@@ -115,6 +116,7 @@ class TestEmissionCoversTheEmittedSet:
             attributes.SCHEDULE_TASK_COUNT,
             attributes.SCHEDULE_CRITICAL_COUNT,
             attributes.SCHEDULE_SIMULATION_COUNT,
+            attributes.SCHEDULE_STAGE_SECONDS,
         } <= emitted
 
     def test_agent_span_attributes_are_written_by_the_permission_layer(

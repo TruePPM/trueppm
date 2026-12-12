@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from time import time_ns
 
 from opentelemetry.trace import Span
 
@@ -78,3 +79,37 @@ def monte_carlo_span(project_id: str, *, simulation_count: int | None = None) ->
         if simulation_count is not None:
             span.set_attribute(attributes.SCHEDULE_SIMULATION_COUNT, simulation_count)
         yield span
+
+
+# The stages of ``recalculate_schedule`` other than the engine call, in pipeline order.
+# The engine stage keeps its own ``schedule.cpm`` span (:func:`cpm_span`).
+RECOMPUTE_STAGES: tuple[str, ...] = ("load", "graph_build", "selfcheck", "writeback", "broadcast")
+
+
+def record_stage(project_id: str, stage: str, seconds: float, *, task_count: int) -> None:
+    """Emit one ``schedule.stage.<stage>`` span for a stage that has already run (#5340).
+
+    The recompute's stages are not contiguous blocks (``load`` is the project read plus a
+    later dependency read, and ``broadcast`` is the gap between two ``on_commit``
+    markers), so the caller times them with ``perf_counter`` and this records the result
+    as a child of the current span, back-dated by ``seconds`` so the trace shows the
+    measured width. The span name stays low-cardinality: the stage is in the name, the
+    size in ``trueppm.schedule.task_count``.
+
+    Args:
+        project_id: The project being recomputed (``trueppm.project.id``).
+        stage: One of :data:`RECOMPUTE_STAGES`.
+        seconds: Measured wall-clock seconds for the stage.
+        task_count: Tasks the stage handled.
+    """
+    if stage not in RECOMPUTE_STAGES:
+        raise ValueError(f"unknown recompute stage {stage!r}")
+    tracer = otel.get_tracer(_TRACER_NAME)
+    end_ns = time_ns()
+    span = tracer.start_span(f"schedule.stage.{stage}", start_time=end_ns - int(seconds * 1e9))
+    try:
+        span.set_attribute(attributes.PROJECT_ID, str(project_id))
+        span.set_attribute(attributes.SCHEDULE_TASK_COUNT, task_count)
+        span.set_attribute(attributes.SCHEDULE_STAGE_SECONDS, seconds)
+    finally:
+        span.end(end_time=end_ns)

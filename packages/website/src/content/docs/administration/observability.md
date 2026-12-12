@@ -309,6 +309,7 @@ A backend processor may key on any of them.
 | `trueppm.user.role` | HTTP request span | `VIEWER` \| `MEMBER` \| `SCHEDULER` \| `ADMIN` \| `OWNER` |
 | `trueppm.schedule.recompute_reason` | CPM span | Why the recompute ran |
 | `trueppm.schedule.task_count` / `.dependency_count` / `.critical_count` | CPM span | Graph size |
+| `trueppm.schedule.stage_seconds` | CPM span and each `schedule.stage.*` span | Wall-clock seconds the stage took |
 | `trueppm.schedule.simulation_count` | Monte Carlo span | Iterations run |
 | `trueppm.agent.token_prefix` / `.capability` / `.actor_kind` / `.verdict` | HTTP request span, MCP/agent token calls | First 8 chars of the token, the scope checked, the actor kind, and the decision |
 
@@ -349,6 +350,7 @@ HTTP request through its database queries and any Celery work it enqueues.
 | **Celery tasks** | One span per task; trace context propagates from the enqueuing request into the worker, so a recompute links back to the request that triggered it | `messaging.*` semantic conventions |
 | **WebSocket** (Channels/ASGI) | One span per WebSocket connection | `http.*` (ASGI) semantic conventions |
 | **CPM recompute** | `schedule.cpm` span timing a full critical-path recompute | `trueppm.project.id`, `trueppm.schedule.recompute_reason`, `trueppm.schedule.task_count`, `trueppm.schedule.dependency_count`, `trueppm.schedule.critical_count` |
+| **Recompute stages** | `schedule.stage.load`, `.graph_build`, `.selfcheck`, `.writeback` and `.broadcast`, children of the recompute task span (the engine stage is `schedule.cpm` above) | `trueppm.project.id`, `trueppm.schedule.task_count`, `trueppm.schedule.stage_seconds` |
 | **Monte Carlo** | `schedule.monte_carlo` span timing a probabilistic forecast (including what-if) | `trueppm.project.id`, `trueppm.schedule.simulation_count` |
 
 :::note[Database spans dominate the volume]
