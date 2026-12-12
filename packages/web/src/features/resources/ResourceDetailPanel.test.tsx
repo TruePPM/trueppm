@@ -694,3 +694,16 @@ describe('ResourceDetailPanel — linked account (#5237)', () => {
     expect(screen.queryByText('Linked account')).not.toBeInTheDocument();
   });
 });
+
+describe('ResourceDetailPanel — linked account member-list failure (#5237)', () => {
+  it('says the member list failed instead of offering an empty picker', async () => {
+    getMock.mockImplementation((url: string) =>
+      url.startsWith('/workspace/members/')
+        ? Promise.reject(new Error('boom'))
+        : Promise.resolve(paginated([])),
+    );
+    renderPanel({ ...RESOURCE, linkedUserId: null });
+    expect(await screen.findByText(/Could not load workspace members/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Link account' })).not.toBeInTheDocument();
+  });
+});

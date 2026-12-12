@@ -387,7 +387,7 @@ interface LinkedAccountFieldProps {
  * the server refuses a person who already has a linked resource and names it.
  */
 function LinkedAccountField({ resource, onError, disabled }: LinkedAccountFieldProps) {
-  const { members, isLoading } = useWorkspaceMembers();
+  const { members, isLoading, isError } = useWorkspaceMembers();
   const link = useLinkResourceUser();
   const linkedId = resource.linkedUserId ?? null;
   const linked = linkedId === null ? undefined : members.find((m) => isSameUser(m.id, linkedId));
@@ -437,7 +437,12 @@ function LinkedAccountField({ resource, onError, disabled }: LinkedAccountFieldP
           >
             Not linked. Tasks assigned to this resource appear in nobody&rsquo;s My tasks.
           </p>
-          {!disabled && (
+          {!disabled && isError && (
+            <p role="alert" className="text-xs text-semantic-critical">
+              Could not load workspace members. Reload to link an account.
+            </p>
+          )}
+          {!disabled && !isError && (
             <EntitySelectCombobox
               value={null}
               options={options}
