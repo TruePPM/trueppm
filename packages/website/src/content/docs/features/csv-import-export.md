@@ -460,10 +460,10 @@ imported** rather than dropping them quietly. Rows that will be *lost* and rows
 that will merely *land with a field defaulted* are counted separately, because
 they are different decisions.
 
-In 0.5 a file over the row cap will be **rejected whole** at this step: nothing is
-imported, and the error names the cap and your file's row count, so you can split it.
-This ships in 0.5 and replaces the 0.4 behavior, where the first 5,000 rows are
-imported and the rest reported as skipped.
+In 0.5 a file over the row cap will be **rejected whole** at this step: nothing will
+be imported, and the error will name the cap and your file's row count, so you can
+split it. This will ship in 0.5 and replace the 0.4 behavior, where the first 5,000
+rows are imported and the rest reported as skipped.
 
 **When it finishes**, you get the number of tasks created and, if any rows had
 problems, a list of them **by spreadsheet line number** so you can fix them at
