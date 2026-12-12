@@ -79954,7 +79954,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "task_duration_change_percent_policy": {
                         "nullable": true,
@@ -80440,7 +80440,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -81791,7 +81791,12 @@
                         "$ref": "#/components/schemas/TermOverridePolicyEnum"
                     },
                     "methodology": {
-                        "$ref": "#/components/schemas/MethodologyEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MethodologyEnum"
+                            }
+                        ],
+                        "description": "Workspace default planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "methodology_override_policy": {
                         "$ref": "#/components/schemas/TermOverridePolicyEnum"
@@ -82637,11 +82642,11 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "effective_methodology": {
                         "type": "string",
-                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and does not restrict which resources can be created (for\nexample, sprints can still be created on a WATERFALL project), although a\nworkspace methodology policy can lock the value itself. Do not treat it as the\ngate for what an integration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {
@@ -83787,11 +83792,11 @@
                             }
                         ],
                         "readOnly": true,
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "effective_methodology": {
                         "type": "string",
-                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and does not restrict which resources can be created (for\nexample, sprints can still be created on a WATERFALL project), although a\nworkspace methodology policy can lock the value itself. Do not treat it as the\ngate for what an integration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {
@@ -83941,7 +83946,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "task_duration_change_percent_policy": {
                         "nullable": true,
@@ -85372,7 +85377,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -85389,7 +85394,7 @@
                     },
                     "effective_methodology": {
                         "type": "string",
-                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and does not restrict which resources can be created (for\nexample, sprints can still be created on a WATERFALL project), although a\nworkspace methodology policy can lock the value itself. Do not treat it as the\ngate for what an integration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {
@@ -86859,7 +86864,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -86876,7 +86881,7 @@
                     },
                     "effective_methodology": {
                         "type": "string",
-                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and does not restrict which resources can be created (for\nexample, sprints can still be created on a WATERFALL project), although a\nworkspace methodology policy can lock the value itself. Do not treat it as the\ngate for what an integration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {
@@ -88917,7 +88922,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -89592,7 +89597,7 @@
                                 "$ref": "#/components/schemas/MethodologyEnum"
                             }
                         ],
-                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and is NOT enforced on writes (for example, sprints can still be created on a WATERFALL project). Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
+                        "description": "Planning methodology preset. On create, when omitted: the program's effective methodology if 'program' is set, otherwise the workspace default. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "board_cadence": {
                         "$ref": "#/components/schemas/BoardCadenceEnum"
@@ -89609,7 +89614,7 @@
                     },
                     "effective_methodology": {
                         "type": "string",
-                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and is NOT enforced on writes (for example, sprints can still\nbe created on a WATERFALL project). Do not treat it as the gate for what an\nintegration or agent may do.",
+                        "description": "Resolved methodology preset: own override, else the inherited value.\n\nAdvisory presentation preset, not a constraint: it sets which surfaces clients\nshow by default and does not restrict which resources can be created (for\nexample, sprints can still be created on a WATERFALL project), although a\nworkspace methodology policy can lock the value itself. Do not treat it as the\ngate for what an integration or agent may do.",
                         "readOnly": true
                     },
                     "inherited_methodology": {
@@ -90467,7 +90472,7 @@
                     },
                     "methodology": {
                         "type": "string",
-                        "description": "The methodology the source project carried at publish time (ADR-0791).\n\nRead off the frozen ``structure`` document, mirroring ``get_task_count`` —\nnever re-queries the (possibly since-edited/archived/deleted) source\nproject, and can never disagree with what ``apply`` will actually seed.\nFalls back to ``Methodology.HYBRID`` (never null) for a structure written\nbefore this key existed, or one edited outside the publish path — Hybrid is\nthe lossless default everywhere else in the methodology chain\n(``methodology.DEFAULT_METHODOLOGY``), so an unresolved template under-hides\nrather than over-hides tabs.",
+                        "description": "The methodology the source project carried at publish time; HYBRID when the template does not record one. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.",
                         "readOnly": true
                     },
                     "task_count": {
@@ -90603,7 +90608,7 @@
                     },
                     "methodology": {
                         "type": "string",
-                        "description": "The methodology the source project carried at publish time (ADR-0791).\n\nRead off the frozen ``structure`` document, mirroring ``get_task_count`` —\nnever re-queries the (possibly since-edited/archived/deleted) source\nproject, and can never disagree with what ``apply`` will actually seed.\nFalls back to ``Methodology.HYBRID`` (never null) for a structure written\nbefore this key existed, or one edited outside the publish path — Hybrid is\nthe lossless default everywhere else in the methodology chain\n(``methodology.DEFAULT_METHODOLOGY``), so an unresolved template under-hides\nrather than over-hides tabs.",
+                        "description": "The methodology the source project carried at publish time; HYBRID when the template does not record one. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.",
                         "readOnly": true
                     },
                     "task_count": {
@@ -95461,6 +95466,7 @@
                             "AGILE",
                             "HYBRID"
                         ],
+                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.",
                         "x-trueppm-enum": "open"
                     },
                     "color": {
@@ -95606,6 +95612,7 @@
                             "AGILE",
                             "HYBRID"
                         ],
+                        "description": "Planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.",
                         "x-trueppm-enum": "open"
                     },
                     "start_date": {
@@ -109255,7 +109262,12 @@
                         "$ref": "#/components/schemas/TermOverridePolicyEnum"
                     },
                     "methodology": {
-                        "$ref": "#/components/schemas/MethodologyEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MethodologyEnum"
+                            }
+                        ],
+                        "description": "Workspace default planning methodology preset. Advisory presentation preset, not a constraint: it sets which surfaces clients show by default and does not restrict which resources can be created (for example, sprints can still be created on a WATERFALL project), although a workspace methodology policy can lock the value itself. Do not treat it as the gate for what an integration or agent may do.\n\n* `WATERFALL` - Waterfall\n* `AGILE` - Agile\n* `HYBRID` - Hybrid"
                     },
                     "methodology_override_policy": {
                         "$ref": "#/components/schemas/TermOverridePolicyEnum"

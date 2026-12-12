@@ -15,6 +15,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from trueppm_api.apps.access.models import Role
+from trueppm_api.apps.projects.methodology_advisory import METHODOLOGY_ADVISORY_NOTE
 from trueppm_api.apps.workspace.capabilities import (
     CAPABILITY_FIELDS,
     capabilities_payload,
@@ -269,6 +270,11 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
             # AlterField for a documentation change, while redeclaring drops the
             # ModelSerializer-derived attributes. This is the only published description
             # of what the field does — the schema showed a bare 64-char string (#3377).
+            "methodology": {
+                "help_text": (
+                    "Workspace default planning methodology preset. " + METHODOLOGY_ADVISORY_NOTE
+                )
+            },
             "currency": {
                 "help_text": (
                     "ISO 4217 code every cost amount (rates, budgets, actual cost) is "

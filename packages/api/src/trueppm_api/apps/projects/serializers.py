@@ -51,6 +51,7 @@ from trueppm_api.apps.projects.attachment_policy import (
     SYSTEM_ATTACHMENT_DENYLIST,
     SYSTEM_DEFAULT_ATTACHMENT_TYPES,
 )
+from trueppm_api.apps.projects.methodology_advisory import METHODOLOGY_ADVISORY_NOTE
 from trueppm_api.apps.projects.metric_provenance import (
     BURN_COMBINED_DEFINED,
     BURN_DEFINED,
@@ -789,19 +790,6 @@ _PROGRAM_LEAD_REFUSAL = (
 _PROGRAM_LEAD_CREATE_REFUSAL = (
     f"{_PROGRAM_LEAD_REFUSAL} A new program can only start with its creator as lead; "
     "add other members first, then assign the lead."
-)
-
-
-# Advisory contract for the methodology fields (#2620). ``methodology`` and the resolved
-# ``effective_methodology`` are presentation presets: they pick the default client
-# surface (tabs, sprint/point chrome) and are NOT enforced on writes, e.g. sprints can
-# still be created on a WATERFALL project. Stated in the schema so an integrator or
-# agent reading the spec alone does not take the value for a domain constraint.
-METHODOLOGY_ADVISORY_NOTE = (
-    "Advisory presentation preset, not a constraint: it sets which surfaces clients "
-    "show by default and is NOT enforced on writes (for example, sprints can still be "
-    "created on a WATERFALL project). Do not treat it as the gate for what an "
-    "integration or agent may do."
 )
 
 
@@ -2066,9 +2054,10 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         """Resolved methodology preset: own override, else the inherited value.
 
         Advisory presentation preset, not a constraint: it sets which surfaces clients
-        show by default and is NOT enforced on writes (for example, sprints can still
-        be created on a WATERFALL project). Do not treat it as the gate for what an
-        integration or agent may do.
+        show by default and does not restrict which resources can be created (for
+        example, sprints can still be created on a WATERFALL project), although a
+        workspace methodology policy can lock the value itself. Do not treat it as the
+        gate for what an integration or agent may do.
         """
         from .methodology import resolve_effective_methodology
 
@@ -3279,9 +3268,10 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
         """Resolved methodology preset: own override, else the inherited value.
 
         Advisory presentation preset, not a constraint: it sets which surfaces clients
-        show by default and is NOT enforced on writes (for example, sprints can still
-        be created on a WATERFALL project). Do not treat it as the gate for what an
-        integration or agent may do.
+        show by default and does not restrict which resources can be created (for
+        example, sprints can still be created on a WATERFALL project), although a
+        workspace methodology policy can lock the value itself. Do not treat it as the
+        gate for what an integration or agent may do.
         """
         from .methodology import resolve_effective_methodology
 

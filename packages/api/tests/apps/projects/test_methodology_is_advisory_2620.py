@@ -72,6 +72,10 @@ def schema() -> dict[str, Any]:
     return loaded
 
 
+_ADVISORY = "Advisory presentation preset, not a constraint"
+_NOT_A_GATE = "does not restrict which resources can be created"
+
+
 @pytest.mark.parametrize("schema_name", ["Project", "Program"])
 def test_effective_methodology_schema_says_advisory(
     schema: dict[str, Any], schema_name: str
@@ -79,11 +83,28 @@ def test_effective_methodology_schema_says_advisory(
     desc = schema["components"]["schemas"][schema_name]["properties"]["effective_methodology"][
         "description"
     ]
-    assert "Advisory" in desc
-    assert "NOT enforced on writes" in desc
+    desc = " ".join(desc.split())  # docstring-derived descriptions keep their line wraps
+    assert _ADVISORY in desc
+    assert _NOT_A_GATE in desc
 
 
-@pytest.mark.parametrize("schema_name", ["Project", "ProjectRequest", "Program"])
+@pytest.mark.parametrize(
+    "schema_name",
+    [
+        "Project",
+        "ProjectRequest",
+        "Program",
+        "WorkspaceSettings",
+        "PatchedWorkspaceSettingsRequest",
+        "SeedDocumentProject",
+        "SeedDocumentProgram",
+        "ProjectTemplate",
+        "ProjectTemplateDetail",
+    ],
+)
 def test_methodology_schema_says_advisory(schema: dict[str, Any], schema_name: str) -> None:
-    props = schema["components"]["schemas"][schema_name]["properties"]
-    assert "NOT enforced on writes" in props["methodology"]["description"]
+    desc = schema["components"]["schemas"][schema_name]["properties"]["methodology"]["description"]
+    desc = " ".join(desc.split())  # docstring-derived descriptions keep their line wraps
+    assert _ADVISORY in desc
+    assert _NOT_A_GATE in desc
+    assert "NOT enforced on writes" not in desc
