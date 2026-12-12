@@ -138,6 +138,7 @@ Project Managers can read a project's cost at `GET /api/v1/projects/{id}/cost/`.
 - the budget, actual cost, percent complete and earned value
 - cost variance, budget utilization, CPI, EAC, ETC, VAC and TCPI, each with a reason when it cannot be computed
 - a `provenance` block naming the inputs and method behind each figure
+- `p50_cost` and `p80_cost`, the cost percentiles from the latest recorded Monte Carlo run (see [P50 and P80 cost](#p50-and-p80-cost))
 - `cost_computable`, which is false when anyone in scope has no rate, `missing_rate_count`, and `cost_people_count` (how many people are in scope, so you can say "9 of 12 have no rate")
 - the people with no rate
 - logged, priced and unpriced hours
@@ -146,6 +147,22 @@ Project Managers can read a project's cost at `GET /api/v1/projects/{id}/cost/`.
 - a one-sentence definition of every figure
 
 Amounts are decimal strings in the workspace currency.
+
+## P50 and P80 cost
+
+A [Monte Carlo](/features/monte-carlo/) run also prices every simulated schedule, so the P80 cost sits beside the P80 date and both come from the same runs. The cost breakdown reports them as `p50_cost` and `p80_cost`:
+
+- **P80 cost**: 80% of the simulated schedules finish at or below this cost: actual to date + remaining assigned hours x each person's current rate. P50 is the same at 50%.
+- A task's remaining hours in a run are its remaining working days in that run x 8 hours, or the project calendar's hours per day, x the assignment's units. Completed tasks are not priced again; their cost is already in the actual.
+- A story forecast from velocity is priced by the share of sprint capacity it claims in that run, not by how long it waits for the team: three 20-point stories on a 20-point team finish one, two and three sprints out, but each is priced as one sprint of work. A partly done story is priced on its remaining points only. When velocity varies from sprint to sprint, the order stories are served in decides which sprints each one claims, so stories with different rates can total a different cost under a different order, although the claimed days in each run add up the same. Pricing also ignores the planned-duration floor the dates take: a lone 20-point story on a 20-point team can be scheduled as 30 days and priced as 10.
+- Each figure carries `as_of`, when that run was recorded, and `n_simulations`, how many schedules it is taken over. Rates have no history, so a rate change shows up from the next run.
+- A run records a cost only when a Scheduler or above starts it, as with [forecast history](/features/monte-carlo/#forecast-history). A Member's run records none. Until a run records one, each figure says `no_simulation`.
+- Each figure also carries `actual_to_date`, the actual cost that run started from, and `stale`, which is true when today's actual cost differs or a newer run recorded no cost. The percentiles are never adjusted after the run, so a stale P80 cost can be lower than today's actual. Run the simulation again to refresh it. `stale` compares actual cost only: a change to assignments, units or estimates does not set it.
+- A run whose cost inputs are invalid (for example negative units written directly to the database) still returns its dates but records no cost, so the figures stay those of the last run that did, with its `as_of`, and are marked `stale`.
+- When anyone in scope had no rate at the run, or has none now, each figure says `missing_rates` and gives no number. Pricing everyone else would understate every percentile. The date percentiles are not affected.
+- Non-human resources are not priced in 0.5.
+
+The Monte Carlo forecast response itself does not include cost, because any project member can read the forecast and cost is restricted to Project Managers.
 
 ## Changing a rate
 
