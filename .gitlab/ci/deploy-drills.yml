@@ -618,7 +618,8 @@ helm:valkey-failover:
   # runtime half of the in-cluster HA claim. Boots the Sentinel-managed Valkey,
   # force-deletes the PRIMARY, and asserts a different primary is promoted,
   # /readyz returns 200 inside the failover window, a Celery task submitted
-  # during the failover is executed, and a fresh channel-layer client exchanges
+  # during the failover is executed with its result back inside the same
+  # window (#5253), and a fresh channel-layer client exchanges
   # a group message through the new primary. Two legs run back to back in one
   # job (one job slot, two throwaway clusters): `replication` (the chart's own
   # `valkey.replication`) and `sentinel` (the external `valkey.sentinel` path,
@@ -626,10 +627,11 @@ helm:valkey-failover:
   # scripts/helm-valkey-failover-drill.sh for exactly what is and is not proven
   # (no browser WebSocket; ADR-0236 replay is database-backed and not exercised).
   #
-  # ADVISORY (allow_failure) on every trigger until the drill has run green in
-  # CI: it was validated statically when written. Promote it to blocking, and
-  # drop the "experimental" label in administration/valkey-ha.md, only after
-  # that first green run.
+  # ADVISORY (allow_failure) on every trigger until both legs pass within the
+  # failover window repeatedly. Its earlier green runs do not count: the Celery
+  # check was not held to the window then and finished ~138 s after the kill
+  # (#5253). Promote it to blocking, and drop the "experimental" label in
+  # administration/valkey-ha.md, only after that record exists.
   stage: test
   interruptible: false
   timeout: 40m
