@@ -283,8 +283,8 @@ describe('apiClient', () => {
         const toastError = vi.spyOn(toast, 'error');
         try {
           const failure = await rejected(unauthorized('patch')).catch((e: Error) => e);
-          expect((failure as Error).message).toContain('Could not confirm');
-          expect((failure as Error).message).not.toContain('different user');
+          expect(failure.message).toContain('Could not confirm');
+          expect(failure.message).not.toContain('different user');
           expect(adapterSpy).not.toHaveBeenCalled();
           expect(queryClient.getQueryData(['current-user'])).toEqual({ id: 1 });
           expect(toastError).not.toHaveBeenCalled();
