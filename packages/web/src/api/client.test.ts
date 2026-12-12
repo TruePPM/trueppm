@@ -207,6 +207,72 @@ describe('apiClient', () => {
       }
     });
 
+    describe('a refreshed write keeps the identity it was queued under', () => {
+      const unauthorized = (method: string) =>
+        Object.assign(new Error('Unauthorized'), {
+          isAxiosError: true,
+          response: { status: 401 },
+          config: { headers: {}, method },
+        });
+
+      async function setup(meId: number) {
+        useAuthStore.getState().setAccessToken('stale-access');
+        queryClient.setQueryData(['current-user'], { id: 1 });
+        const client = await getApiClient();
+        const { rejected } = getResponseInterceptors(client);
+        vi.spyOn(axios, 'post').mockResolvedValueOnce({ data: { access: `fresh-${meId}` } });
+        const getSpy = vi.spyOn(axios, 'get').mockResolvedValue({ data: { id: meId } });
+        const originalAdapter = client.defaults.adapter;
+        const adapterSpy = vi
+          .fn()
+          .mockResolvedValue({ status: 200, data: {}, headers: {}, config: {} });
+        client.defaults.adapter = adapterSpy;
+        return {
+          rejected,
+          getSpy,
+          adapterSpy,
+          restore: () => (client.defaults.adapter = originalAdapter),
+        };
+      }
+
+      it('replays a write when the minted token is the same user', async () => {
+        const { rejected, adapterSpy, restore } = await setup(1);
+        try {
+          await rejected(unauthorized('patch'));
+          expect(adapterSpy).toHaveBeenCalledTimes(1);
+        } finally {
+          restore();
+          queryClient.clear();
+        }
+      });
+
+      it('refuses a write, and clears the cache, when the minted token is another user', async () => {
+        const { rejected, adapterSpy, restore } = await setup(2);
+        try {
+          await expect(rejected(unauthorized('patch'))).rejects.toThrow(
+            'Signed in as a different user',
+          );
+          expect(adapterSpy).not.toHaveBeenCalled();
+          expect(queryClient.getQueryData(['current-user'])).toBeUndefined();
+        } finally {
+          restore();
+          queryClient.clear();
+        }
+      });
+
+      it('does not spend an identity check on a read', async () => {
+        const { rejected, getSpy, adapterSpy, restore } = await setup(2);
+        try {
+          await rejected(unauthorized('get'));
+          expect(getSpy).not.toHaveBeenCalled();
+          expect(adapterSpy).toHaveBeenCalledTimes(1);
+        } finally {
+          restore();
+          queryClient.clear();
+        }
+      });
+    });
+
     it('propagates the retried request failure without signing out when the refresh succeeded', async () => {
       useAuthStore.getState().setAccessToken('stale-access');
       const client = await getApiClient();

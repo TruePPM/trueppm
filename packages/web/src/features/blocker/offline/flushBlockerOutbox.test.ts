@@ -181,6 +181,24 @@ describe('flushBlockerOutbox', () => {
       expect(useBlockerOutboxStore.getState().opsByTask['t1']).toBeDefined();
     },
   );
+
+  it.each([
+    ['identity cannot be confirmed (network error)', 'auth'],
+    ['the send gets a 503', 'send'],
+  ])('stops after the first failure when %s: the second op is not attempted', async (_l, where) => {
+    const netErr = Object.assign(new Error('boom'), {
+      isAxiosError: true,
+      response: where === 'send' ? { status: 503 } : undefined,
+    });
+    if (where === 'auth') authMock.mockRejectedValue(netErr);
+    else patchMock.mockRejectedValue(netErr);
+    seed(op({ taskId: 'a', queuedAt: 1 }), op({ taskId: 'b', queuedAt: 2 }));
+    await flushBlockerOutbox(client);
+    // One identity call (and at most one send) for the whole queue, not one per op.
+    expect(authMock).toHaveBeenCalledTimes(1);
+    expect(patchMock).toHaveBeenCalledTimes(where === 'send' ? 1 : 0);
+    expect(Object.keys(useBlockerOutboxStore.getState().opsByTask).sort()).toEqual(['a', 'b']);
+  });
 });
 
 describe('queueOfflineBlocker owner stamping', () => {

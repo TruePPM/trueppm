@@ -307,6 +307,41 @@ export async function bootstrapAccessToken(): Promise<boolean> {
   }
 }
 
+/** The token last checked by {@link refreshKeepsIdentityForWrite}, and its verdict. */
+let identityVerdict: { token: string; verdict: Promise<boolean> } | null = null;
+
+/**
+ * Whether replaying a write under the freshly refreshed `token` keeps it the same
+ * user's. Reads (GET/HEAD) always pass: they carry no authority to misattribute.
+ * With no cached identity there is nothing to compare against, so the replay
+ * proceeds (the offline queues that stamp an owner use `authForSend` instead). On a
+ * different user, or a failed check, the cache is cleared (as `adoptSiblingSession`
+ * does) and the write is refused: clearing costs a refetch, sending costs a
+ * misattributed write. One check serves every write coalesced onto the same token.
+ */
+async function refreshKeepsIdentityForWrite(
+  method: string | undefined,
+  token: string,
+): Promise<boolean> {
+  const verb = (method ?? 'get').toLowerCase();
+  if (verb === 'get' || verb === 'head') return true;
+  const previous = queryClient.getQueryData<CurrentUser>(['current-user']);
+  if (!previous) return true;
+  if (identityVerdict?.token !== token) {
+    const verdict = axios
+      .get<CurrentUser>('/api/v1/auth/me/', {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: REFRESH_TIMEOUT_MS,
+      })
+      .then((me) => isSameUser(me.data.id, previous.id))
+      .catch(() => false);
+    identityVerdict = { token, verdict };
+  }
+  const same = await identityVerdict.verdict;
+  if (!same) clearUserData();
+  return same;
+}
+
 // 401 interceptor with single-flight token refresh and original request retry
 apiClient.interceptors.response.use(
   (response) => response,
@@ -366,6 +401,14 @@ apiClient.interceptors.response.use(
     // succeeds, so a failure of the replayed request (500, network, 403) is that
     // request's own error and must not sign the user out. A second 401 is
     // handled by the `_retried` guard above.
+    // A WRITE is replayed under the token the shared cookie just minted, which after a
+    // sibling tab's sign-in can be another user's. This is the path a paused offline
+    // mutation (ADR-0205) takes when its token expired while it waited, so confirm the
+    // minted token still belongs to the user this tab held before sending it.
+    if (!(await refreshKeepsIdentityForWrite(originalRequest.method, newAccessToken))) {
+      throw new Error('Signed in as a different user');
+    }
+
     originalRequest.headers ??= {};
     (originalRequest.headers as Record<string, string>)['Authorization'] =
       `Bearer ${newAccessToken}`;

@@ -13,7 +13,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import axios from 'axios';
 import { apiClient } from '@/api/client';
-import { authForSend, OutboxIdentityError, noteSendUnauthorized } from '@/lib/pwa/outboxReplay';
+import { authForSend, isTransientSendFailure, noteSendUnauthorized } from '@/lib/pwa/outboxReplay';
 import { resolveOutboxUserId } from '@/lib/pwa/outbox';
 import { toast } from '@/components/Toast/toast';
 import { handleSyncConflict } from '@/api/conflict';
@@ -126,11 +126,11 @@ export async function flushBlockerOutbox(client: QueryClient): Promise<void> {
       await store.remove(op.taskId);
       store.markSynced(op.taskId);
     } catch (err) {
-      // The session is not the one that queued this write, or its token went stale:
-      // transient. Keep the op and stop; the next reconnect confirms identity first.
-      const stale = axios.isAxiosError(err) && err.response?.status === 401;
-      if (err instanceof OutboxIdentityError || stale) {
-        if (stale) noteSendUnauthorized();
+      // Identity not confirmed, no response, 401/429/5xx: transient. Keep the op and
+      // stop (like the board flush), so the identity call is not repeated per queued
+      // op; the next reconnect confirms identity first.
+      if (isTransientSendFailure(err)) {
+        if (axios.isAxiosError(err) && err.response?.status === 401) noteSendUnauthorized();
         break;
       }
       // Overlapping blocker-field edit landed while we were offline: yield to the
