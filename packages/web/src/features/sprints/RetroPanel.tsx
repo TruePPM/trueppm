@@ -4,11 +4,6 @@ interface Props {
   sprintId: string;
   /** True when the sprint is COMPLETED — switches copy to read-only emphasis. */
   isClosed: boolean;
-  /**
-   * @deprecated since ADR-0071. Action items no longer auto-promote on save.
-   * Promotion happens via the explicit Promote button per item.
-   */
-  promoteToSprintId?: string | null;
   /** When the requesting user can change visibility (retro author or Project ADMIN+). */
   canEditVisibility?: boolean;
   /** Sprint lifecycle state, when known, so the board can gate read-only / not-yet-open. */

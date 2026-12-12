@@ -197,7 +197,6 @@ function EmptyGridShell({
       selectedSize={0}
       allSelected={false}
       onSelectAll={() => {}}
-      onClearSelection={() => {}}
       onDeleteClick={() => {}}
       onConfirmDelete={() => {}}
       onCancelDelete={() => {}}
@@ -763,7 +762,6 @@ export function GridView() {
         selectedSize={selectedIds.size}
         allSelected={selectionAllSelected || allSelected}
         onSelectAll={() => (selectionAllSelected ? clearSelection() : selectAll(allTaskIds))}
-        onClearSelection={clearSelection}
         onDeleteClick={handleDeleteClick}
         onConfirmDelete={handleConfirmDelete}
         onCancelDelete={handleCancelDelete}
@@ -887,7 +885,6 @@ interface ToolbarProps {
   selectedSize: number;
   allSelected: boolean;
   onSelectAll: () => void;
-  onClearSelection: () => void;
   onDeleteClick: () => void;
   onConfirmDelete: () => void;
   onCancelDelete: () => void;
