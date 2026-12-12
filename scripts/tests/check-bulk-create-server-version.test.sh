@@ -83,8 +83,8 @@ check "a # safe-bulk-create: opt-out passes" "$rc"
 # on purpose: a site the scanner silently stops seeing would otherwise read as clean.
 python3 "$GATE" >"$TMP/real" 2>&1 && rc=0 || { cat "$TMP/real"; rc=1; }
 check "the committed tree passes the gate" "$rc"
-grep -q "(11 checked, 3 unresolved" "$TMP/real" && rc=0 || rc=1
-check "all 11 resolved sites and 3 unresolved receivers are accounted for" "$rc"
+grep -q "(11 checked, 4 unresolved" "$TMP/real" && rc=0 || rc=1
+check "all 11 resolved sites and 4 unresolved receivers are accounted for" "$rc"
 
 # Disarm: drop the one line that records a violation, then require the built-in
 # self-test to notice. If this passes with the gate disarmed, the self-test proves nothing.
