@@ -651,6 +651,8 @@ _COST_PAYLOAD: dict[str, object] = {
     "cost_variance": {"available": False, "reason": "missing_rates"},
     "budget_utilization": {"available": False, "reason": "no_budget"},
     "cost_computable": False,
+    "p50_cost": {"available": False, "reason": "no_simulation", "as_of": None, "stale": False},
+    "p80_cost": {"available": False, "reason": "no_simulation", "as_of": None, "stale": False},
     "missing_rate_count": 1,
     "missing_rate_resources": [{"resource_id": None, "user_id": 7, "name": "Sam"}],
     "lines": [{"name": "Ana", "hours": "10.00", "rate": "120.00", "cost": "1200.00"}],

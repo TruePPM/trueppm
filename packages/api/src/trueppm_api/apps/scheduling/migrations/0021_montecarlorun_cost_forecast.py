@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("scheduling", "0019_headlineforecaststate_finish"),
+        ("scheduling", "0020_schedulerequest_movement_silent_reasons"),
     ]
 
     operations = [
