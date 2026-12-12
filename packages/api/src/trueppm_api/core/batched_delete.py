@@ -21,12 +21,12 @@ def delete_in_batches(qs: Any, *, batch_size: int | None = None) -> int:
     """
     batch_size = PURGE_BATCH_SIZE if batch_size is None else batch_size
     model = qs.model
-    total = 0
+    total: int = 0
     while True:
         pks = list(qs.order_by().values_list("pk", flat=True)[:batch_size])
         if not pks:
             return total
         deleted, _ = model.objects.filter(pk__in=pks).delete()
-        total += deleted
+        total += int(deleted)
         if len(pks) < batch_size:
             return total
