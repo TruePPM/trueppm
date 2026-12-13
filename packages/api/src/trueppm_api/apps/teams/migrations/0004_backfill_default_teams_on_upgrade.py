@@ -16,7 +16,7 @@ This migration closes that gap directly instead of relying on the squash restora
 which only helps installs that have not yet applied the squash. It is intentionally
 NOT elidable, so a future squash spanning this migration cannot silently drop it
 again the way the optimizer dropped the original. ``create_default_teams`` is
-``get_or_create``-shaped (see its docstring in ``0002_default_teams.py``), so re-running
+``get_or_create``-shaped (see ``teams/backfill.py``), so re-running
 it here is a safe no-op on every install that already has default teams — whether
 because the squash's restored op already created them on a fresh install, or because
 ``teams.signals``' membership-signal healing filled the gap already.
@@ -24,18 +24,9 @@ because the squash's restored op already created them on a fresh install, or bec
 
 from __future__ import annotations
 
-import importlib
-
 from django.db import migrations
 
-# The source module's file name starts with a digit, so it cannot be named in a
-# normal `from ... import ...` statement; resolve it the same way the squash's
-# `_original` helper does (0001_squashed_0002_default_teams.py).
-# nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import
-_default_teams_module = importlib.import_module(
-    "trueppm_api.apps.teams.migrations.0002_default_teams"
-)
-_create_default_teams = _default_teams_module.create_default_teams
+from trueppm_api.apps.teams.backfill import create_default_teams
 
 
 class Migration(migrations.Migration):
@@ -45,5 +36,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(_create_default_teams, migrations.RunPython.noop),
+        migrations.RunPython(create_default_teams, migrations.RunPython.noop),
     ]

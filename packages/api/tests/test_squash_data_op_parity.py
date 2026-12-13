@@ -19,8 +19,11 @@ that as a different, complementary safety net, not a gap this test also closes.
 
 from __future__ import annotations
 
+import ast
 import re
+from pathlib import Path
 
+from django.apps import apps
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.operations import RunPython, RunSQL
 from django.db.migrations.operations.base import Operation
@@ -98,3 +101,29 @@ def test_every_squash_keeps_the_data_ops_of_the_migrations_it_replaces() -> None
     assert not problems, "squash drops data operations:\n" + "\n".join(problems)
     stale = set(EXEMPT) - exempt_hit
     assert not stale, f"EXEMPT entries no longer match a dropped op: {sorted(stale)}"
+
+
+def test_every_original_referenced_by_a_squash_is_on_disk() -> None:
+    """``_original()`` imports a replaced migration by file name at module import time.
+
+    Deleting that file would break every ``manage.py`` command, not just ``migrate``
+    (#4667). Parsed statically, so the failure names the missing file instead of
+    surfacing as an ImportError from the migration loader.
+    """
+    configs = {
+        c.label: Path(c.path) for c in apps.get_app_configs() if c.name.startswith("trueppm_api.")
+    }
+    missing: list[str] = []
+    checked = 0
+    for label, root in configs.items():
+        for squash in sorted((root / "migrations").glob("*.py")):
+            for node in ast.walk(ast.parse(squash.read_text(encoding="utf-8"))):
+                if not (isinstance(node, ast.Call) and getattr(node.func, "id", "") == "_original"):
+                    continue
+                app, module, name = (ast.literal_eval(arg) for arg in node.args)
+                checked += 1
+                if not (configs[app] / "migrations" / f"{module}.py").is_file():
+                    missing.append(f"{label}/{squash.name}: {app}.{module}.{name}")
+
+    assert checked > 0
+    assert not missing, "replaced originals missing from disk:\n" + "\n".join(missing)

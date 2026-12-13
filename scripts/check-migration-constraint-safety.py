@@ -33,8 +33,11 @@ Four shapes are recognized as safe without a comment, because in each the constr
 provably cannot fail on data that is already there:
 
 * the model is created by a ``CreateModel`` in the same migration — the table is empty;
-* the migration declares ``replaces`` — a squash re-states constraints that were
-  already applied and validated by the migrations it stands in for;
+* the migration declares ``replaces`` **and every migration it replaces is listed in
+  ``scripts/released-migrations.txt``** — upgrading databases ran the originals one
+  release at a time, so they never run the squash's copy against their rows. A squash
+  of anything not on that list runs directly on populated tables and is held to the
+  ordinary rule (#4667);
 * the same migration runs ``AlterUniqueTogether`` for that model — a ``unique_together``
   being converted to a ``UniqueConstraint`` over the same columns is already enforced
   by the index it replaces (``AddConstraint`` only; it launders nothing for an
@@ -47,6 +50,16 @@ duplicate values unless a default is supplied; a default-valued unique ``AddFiel
 on a populated table fills every row with the same value and must carry a repair or
 be rejected in review.
 
+The released-migrations list
+----------------------------
+A migration is listed when the newest tag of a *closed* release line (a ``vX.Y`` line
+that a later line has been tagged after) ships it and no ``replaces=`` in that same
+tree covers it. So an original that first reached users already squashed -- the whole
+0.3 to 0.4 ``projects`` span, which shipped unsquashed only in 0.4 betas -- is not
+listed. The list is checked in because CI clones can be shallow and have no tags.
+Regenerate it with ``--update-released`` (it fails when there are no ``v*`` tags).
+A stale or missing list only exempts less.
+
 Be honest about the ceiling
 ---------------------------
 ``# safe-constraint:`` is an opt-out comment, and an opt-out comment is a rubber
@@ -58,6 +71,7 @@ prompt to think about existing rows at all.
 Usage:
     python3 scripts/check-migration-constraint-safety.py [--list] [--root DIR]
     python3 scripts/check-migration-constraint-safety.py --self-test
+    python3 scripts/check-migration-constraint-safety.py --update-released
 
 ``--root`` points the scan at another tree; it exists so the test suite can stage
 throwaway migrations and prove the gate actually fails on them. ``--self-test``
@@ -71,6 +85,8 @@ from __future__ import annotations
 import ast
 import contextlib
 import io
+import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -80,6 +96,10 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _API_SRC = _REPO_ROOT / "packages/api/src/trueppm_api/apps"
 _MIGRATIONS_GLOB = "*/migrations/*.py"
 _MARKER = "# safe-constraint:"
+_RELEASED_LIST = "scripts/released-migrations.txt"
+_APPS_DIR = "packages/api/src/trueppm_api/apps"
+_TAG = re.compile(r"^v(\d+)\.(\d+)\.\d+")
+_MIGRATION_PATH = re.compile(r"/([^/]+)/migrations/(\d\w*)\.py$")
 
 
 class _Operation:
@@ -226,7 +246,96 @@ def _has_marker(lines: list[str], op: _Operation) -> bool:
     return False
 
 
-def _scan(path: Path) -> tuple[list[str], list[str]]:
+def _replaces(cls: ast.ClassDef) -> list[tuple[str, str]] | None:
+    """The literal ``replaces`` pairs; ``[]`` when unreadable, ``None`` when absent."""
+    node = _assigned_list(cls, "replaces")
+    if node is None:
+        return None
+    try:
+        return [(str(app), str(name)) for app, name in ast.literal_eval(node)]
+    except (ValueError, TypeError):
+        return []
+
+
+def _released_migrations() -> set[tuple[str, str]]:
+    path = _REPO_ROOT / _RELEASED_LIST
+    if not path.exists():
+        return set()
+    released: set[tuple[str, str]] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        app, sep, name = line.strip().partition("/")
+        if sep and not app.startswith("#"):
+            released.add((app, name))
+    return released
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(_REPO_ROOT), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+def _closing_tags(tags: list[str]) -> list[str]:
+    """The newest tag of every release line except the newest (still open) line.
+
+    ``tags`` must be in version order, prereleases before their final release.
+    """
+    newest: dict[tuple[int, int], str] = {}
+    for tag in tags:
+        match = _TAG.match(tag)
+        if match:
+            newest[(int(match[1]), int(match[2]))] = tag
+    return [newest[line] for line in sorted(newest)[:-1]]
+
+
+def _released_in_tree(tag: str) -> set[tuple[str, str]]:
+    """Migrations ``tag`` ships that no squash in the same tree replaces."""
+    present: set[tuple[str, str]] = set()
+    replaced: set[tuple[str, str]] = set()
+    for file in _git("ls-tree", "-r", "--name-only", tag, "--", _APPS_DIR).split():
+        match = _MIGRATION_PATH.search(file)
+        if not match:
+            continue
+        present.add((match[1], match[2]))
+        source = _git("show", f"{tag}:{file}")
+        if "replaces" not in source:
+            continue
+        cls = _migration_class(ast.parse(source))
+        if cls is not None:
+            replaced.update(_replaces(cls) or [])
+    return present - replaced
+
+
+def _update_released() -> int:
+    tags = _git(
+        "-c", "versionsort.suffix=-", "tag", "--list", "v*", "--sort=v:refname"
+    ).split()
+    closing = _closing_tags(tags)
+    if not closing:
+        print(
+            "✗ --update-released needs v* tags from at least two release lines; "
+            "run `git fetch --tags` first. The list was not changed."
+        )
+        return 1
+    released: set[tuple[str, str]] = set()
+    for tag in closing:
+        released |= _released_in_tree(tag)
+    header = (
+        "# Generated by: python3 scripts/check-migration-constraint-safety.py --update-released\n"
+        "# Migrations that shipped, unsquashed, in a closed release line. A replaces=\n"
+        "# squash is exempt from the constraint-safety gate only if all it replaces is here.\n"
+        f"# Source tags: {' '.join(closing)}\n"
+    )
+    body = "".join(f"{app}/{name}\n" for app, name in sorted(released))
+    (_REPO_ROOT / _RELEASED_LIST).write_text(header + body, encoding="utf-8")
+    print(f"✓ Wrote {len(released)} released migrations to {_RELEASED_LIST}.")
+    return 0
+
+
+def _scan(path: Path, released: set[tuple[str, str]]) -> tuple[list[str], list[str]]:
     """Return (violations, safe-descriptions) for one migration file."""
     source = path.read_text(encoding="utf-8")
     if not any(
@@ -250,11 +359,12 @@ def _scan(path: Path) -> tuple[list[str], list[str]]:
         return [], []
     ops = [_Operation(el) for el in ops_list.elts if isinstance(el, ast.Call)]
 
-    if _assigned_list(cls, "replaces") is not None:
+    replaces = _replaces(cls)
+    if replaces and set(replaces) <= released:
         # Counted per constraint rather than per file so the total this prints is
         # comparable to a hand sweep of `grep AddConstraint`.
         return [], [
-            f"{rel}:{op.lineno} ({op.model_name()}): squash (replaces=), already applied upstream"
+            f"{rel}:{op.lineno} ({op.model_name()}): squash of released migrations, already applied upstream"
             for op in ops
             if _is_constraint_op(op)
         ]
@@ -298,6 +408,7 @@ class _Case(NamedTuple):
     operations: str  # the body of the migration's `operations` list, indented 8
     prelude: str = ""  # module-level defs the operations reference
     replaces: str = ""  # a `replaces = [...]` class attribute, if the case needs one
+    released: str = ""  # contents of the fixture tree's released-migrations list
     mentions: tuple[str, ...] = ()  # substrings a rejection must name
 
 
@@ -322,6 +433,15 @@ def _fixture(case: _Case) -> str:
 
 
 _REPAIR_DEF = "def _repair(apps, schema_editor):\n    pass\n\n\n"
+
+
+_SQUASH = '    replaces = [("projects", "0001_initial"), ("projects", "0002_thing")]\n'
+_BARE_CONSTRAINT = (
+    "        migrations.AddConstraint(\n"
+    '            model_name="task",\n'
+    '            constraint=models.UniqueConstraint(fields=["a"], name="uniq"),\n'
+    "        ),\n"
+)
 
 
 def _self_test_cases() -> list[_Case]:
@@ -429,20 +549,28 @@ def _self_test_cases() -> list[_Case]:
                 "        ),\n"
             ),
         ),
-        # --- ACCEPT: safe shape 2, a squash re-states validated constraints.
+        # --- ACCEPT: safe shape 2, a squash of fully released migrations. --
         _Case(
-            name="a replaces= squash migration",
+            name="a replaces= squash of released migrations",
             expect=0,
-            replaces=(
-                "    replaces = ["
-                '("projects", "0001_initial"), ("projects", "0002_thing")]\n'
-            ),
-            operations=(
-                "        migrations.AddConstraint(\n"
-                '            model_name="task",\n'
-                '            constraint=models.UniqueConstraint(fields=["a"], name="uniq"),\n'
-                "        ),\n"
-            ),
+            replaces=_SQUASH,
+            released="projects/0001_initial\nprojects/0002_thing\n",
+            operations=_BARE_CONSTRAINT,
+        ),
+        # --- REJECT: #4667, the squash runs on populated tables. ----------
+        _Case(
+            name="a replaces= squash of a migration that never shipped",
+            expect=1,
+            replaces=_SQUASH,
+            released="projects/0001_initial\n",
+            operations=_BARE_CONSTRAINT,
+        ),
+        _Case(
+            name="an unreleased squash with a preceding RunPython repair",
+            expect=0,
+            prelude=_REPAIR_DEF,
+            replaces=_SQUASH,
+            operations="        migrations.RunPython(_repair),\n" + _BARE_CONSTRAINT,
         ),
         # --- ACCEPT: the explicit opt-out.
         #
@@ -575,6 +703,8 @@ def _run_case(case: _Case, tree: Path) -> str | None:
     migrations_dir = tree / "packages/api/src/trueppm_api/apps/projects/migrations"
     migrations_dir.mkdir(parents=True)
     (migrations_dir / "0002_thing.py").write_text(source, encoding="utf-8")
+    (tree / "scripts").mkdir()
+    (tree / _RELEASED_LIST).write_text(case.released, encoding="utf-8")
 
     saved_root = _REPO_ROOT
     captured = io.StringIO()
@@ -606,6 +736,13 @@ def _self_test() -> int:
     """
     cases = _self_test_cases()
     failures: list[str] = []
+    # The list generator's selection rule: newest tag of each closed line only.
+    closing = _closing_tags(
+        ["v0.3.0-alpha.1", "v0.3.0-alpha.2", "v0.4.0", "v0.5.0-alpha.1"]
+    )
+    if closing != ["v0.3.0-alpha.2", "v0.4.0"] or _closing_tags(["v0.1.0"]):
+        failures.append(f"closed-line tag selection returned {closing}")
+        print(f"SELF-TEST FAIL: {failures[-1]}")
     with tempfile.TemporaryDirectory() as tmp:
         for index, case in enumerate(cases):
             failure = _run_case(case, Path(tmp) / f"case{index:02d}")
@@ -637,6 +774,8 @@ def main(argv: list[str]) -> int:
         return _self_test()
     if "--root" in argv:
         _REPO_ROOT = Path(argv[argv.index("--root") + 1]).resolve()
+    if "--update-released" in argv:
+        return _update_released()
     api_src = _REPO_ROOT / "packages/api/src/trueppm_api/apps"
     if not api_src.exists():
         print(
@@ -646,8 +785,9 @@ def main(argv: list[str]) -> int:
 
     violations: list[str] = []
     safe: list[str] = []
+    released = _released_migrations()
     for path in sorted(api_src.glob(_MIGRATIONS_GLOB)):
-        file_violations, file_safe = _scan(path)
+        file_violations, file_safe = _scan(path, released)
         violations.extend(file_violations)
         safe.extend(file_safe)
 
