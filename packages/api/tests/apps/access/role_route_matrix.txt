@@ -46,6 +46,7 @@
 -++++++  DELETE api/v1/^recurrence-rules/(?P<pk>[^/.]+)/$::destroy
 -------  DELETE api/v1/^resource-skills/(?P<pk>[^/.]+)/$::destroy
 -------  DELETE api/v1/^resources/(?P<pk>[^/.]+)/$::destroy
+-------  DELETE api/v1/^resources/(?P<pk>[^/.]+)/link-user/$::unlink_user
 -------  DELETE api/v1/^skills/(?P<pk>[^/.]+)/$::destroy
 -++++++  DELETE api/v1/^task-relations/(?P<pk>[^/.]+)/$::destroy
 -++++++  DELETE api/v1/^task-resources/(?P<pk>[^/.]+)/$::destroy
@@ -504,6 +505,7 @@
 -++++++  POST api/v1/^recurrence-rules/$::create
 -------  POST api/v1/^resource-skills/$::create
 -------  POST api/v1/^resources/$::create
+-------  POST api/v1/^resources/(?P<pk>[^/.]+)/link-user/$::link_user
 -------  POST api/v1/^resources/(?P<pk>[^/.]+)/rate/$::rate
 -------  POST api/v1/^resources/(?P<pk>[^/.]+)/restore/$::restore
 -------  POST api/v1/^skills/$::create

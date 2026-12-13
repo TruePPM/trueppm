@@ -599,3 +599,97 @@ test('a non-admin sees the catalog read-only: no add button, disabled fields, no
   await expect(page.getByRole('button', { name: '+ Add resource' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(0);
 });
+
+// ---------------------------------------------------------------------------
+// Linked account (#5237) — a workspace Admin links a resource to the account it
+// represents, which is what makes it "me" / My tasks for that person (#3665).
+// ---------------------------------------------------------------------------
+
+const LINK_MEMBERS = [
+  {
+    id: '7',
+    name: 'Maria Chen',
+    initials: 'MC',
+    color: '#3366ff',
+    email: 'maria@example.com',
+    role: 'Member',
+    role_value: 100,
+    groups: [],
+    project_count: 1,
+    last_active: null,
+    status: 'active',
+    availability_percent: 100,
+    availability_effective_from: null,
+    availability_effective_to: null,
+    availability_notes: '',
+    sso: false,
+    two_fa: false,
+  },
+];
+
+/**
+ * Stateful: the list GET serves `rows`, which the link handler mutates, so the list
+ * refetch the mutation's own invalidation fires echoes the write instead of erasing it.
+ */
+async function mockLinkRoutes(
+  page: import('@playwright/test').Page,
+  onLink: (
+    route: import('@playwright/test').Route,
+    rows: Array<(typeof FIXTURE_RESOURCES)[number] & { user: number | null }>,
+  ) => Promise<void>,
+) {
+  // An admin sees `user` on each row; null = unlinked.
+  const rows = FIXTURE_RESOURCES.map((r) => ({ ...r, user: null as number | null }));
+  await mockResourceRoutes(page, rows);
+  await page.route(/\/api\/v1\/workspace\/members\//, (route) =>
+    route.fulfill({ json: { results: LINK_MEMBERS, next: null, previous: null } }),
+  );
+  await page.route(/\/api\/v1\/workspace\/invites\//, (route) =>
+    route.fulfill({ json: { count: 0, results: [], next: null, previous: null } }),
+  );
+  await page.route('**/api/v1/resources/*/link-user/', (route) => onLink(route, rows));
+}
+
+test('a workspace admin links a resource to a member account', async ({ page }) => {
+  let linkedBody: unknown = null;
+  await mockLinkRoutes(page, async (route, rows) => {
+    linkedBody = route.request().postDataJSON();
+    rows[0].user = 7;
+    await route.fulfill({ json: rows[0] });
+  });
+  await seedAuthAndNavigate(page);
+
+  await page.getByRole('button', { name: /alice nguyen/i }).click();
+  await expect(page.getByText(/Not linked/)).toBeVisible();
+  await page.getByRole('button', { name: 'Link account' }).click();
+  await page.getByRole('option', { name: /Maria Chen/ }).click();
+
+  await expect(page.getByTestId('resource-linked-account')).toContainText('Maria Chen');
+  expect(linkedBody).toEqual({ user: 7 });
+  await expect(
+    page.getByRole('button', { name: 'Unlink Maria Chen from Alice Nguyen' }),
+  ).toBeVisible();
+});
+
+test('linking a member who already has a resource shows the refusal', async ({ page }) => {
+  await mockLinkRoutes(page, async (route) => {
+    await route.fulfill({
+      status: 409,
+      json: {
+        detail:
+          'Maria Chen is already linked to the resource "Maria (old)". Unlink that resource first.',
+        code: 'user_already_linked',
+      },
+    });
+  });
+  await seedAuthAndNavigate(page);
+
+  await page.getByRole('button', { name: /alice nguyen/i }).click();
+  await page.getByRole('button', { name: 'Link account' }).click();
+  await page.getByRole('option', { name: /Maria Chen/ }).click();
+
+  await expect(page.getByRole('alert')).toContainText(
+    'already linked to the resource "Maria (old)"',
+  );
+  await expect(page.getByText(/Not linked/)).toBeVisible();
+});

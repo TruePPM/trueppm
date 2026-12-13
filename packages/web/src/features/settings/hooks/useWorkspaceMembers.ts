@@ -122,8 +122,10 @@ export function useWorkspaceMembers() {
   const members = membersQuery.data ?? [];
   const pendingInvites: PendingInvite[] = (invitesQuery.data ?? []).map(mapInviteToPending);
   const isLoading = membersQuery.isLoading || invitesQuery.isLoading;
+  /** The member list itself failed to load (a picker over it has nothing to offer). */
+  const isError = membersQuery.isError;
 
-  return { members, pendingInvites, isLoading };
+  return { members, pendingInvites, isLoading, isError };
 }
 
 /** Exported so useWorkspaceInvites can reuse the raw → typed mapping. */

@@ -29,7 +29,8 @@ recorded:
 Rows marked *(0.5)* below are not in the 0.4 release. In 0.4, renaming a shared
 calendar, or editing one that no project uses, writes no `calendar_changed` row;
 those edits are recorded from 0.5. `resource_rate_changed`,
-`member_set_password_link_sent` and `sso_provider_test_connection` also ship in 0.5.
+`member_set_password_link_sent`, `sso_provider_test_connection`,
+`resource_user_linked` and `resource_user_unlinked` also ship in 0.5.
 :::
 
 | Event type | When it fires | Target | Metadata |
@@ -61,6 +62,8 @@ those edits are recorded from 0.5. `resource_rate_changed`,
 | `resource_rate_changed` *(0.5)* | A resource's hourly cost rate is changed, which re-costs that resource's past time entries | The resource | `cost_rate_before`, `cost_rate_after`, `projects_recosted` |
 | `rate_editor_granted` *(0.5)* | A workspace Admin makes a user a [Rate editor](/administration/rbac/#rate-editor-grant) | The grant | `user_id`, `scope_all` |
 | `rate_editor_revoked` *(0.5)* | A workspace Admin takes a Rate editor grant away, or its holder is deactivated, removed or made a guest | The grant | `user_id` |
+| `resource_user_linked` *(0.5)* | A workspace Admin links a resource to a user account (or re-points it), which decides whose **My tasks** its work lands in | The resource | `user_id`, `user_label`, `previous_user_id`, `previous_user_label` |
+| `resource_user_unlinked` *(0.5)* | A workspace Admin unlinks a resource from its user account | The resource | `previous_user_id`, `previous_user_label` |
 
 :::note[Why `invite_accepted` exists alongside `member_added`]
 They look redundant and are not. The invite-accept endpoint is **unauthenticated** —

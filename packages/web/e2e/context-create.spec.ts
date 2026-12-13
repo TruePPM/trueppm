@@ -354,6 +354,11 @@ test.describe('#1179 context-aware "+ New" (desktop)', () => {
     await page.route(`**/api/v1/projects/${NEW_PROJECT_ID}/velocity/`, (r) =>
       r.fulfill({ status: 200, contentType: 'application/json', body: pj({ sprints: [] }) }),
     );
+    // /members/ is a bare array; the project-detail catch-all would serve an
+    // object under that operation key (#3440 schema guard).
+    await page.route(`**/api/v1/projects/${NEW_PROJECT_ID}/members/`, (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: pj([]) }),
+    );
 
     await page.goto(`/programs/${GID}/overview`);
     await expect(page.getByRole('heading', { name: 'Delivery Program' })).toBeVisible();

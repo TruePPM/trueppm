@@ -152,6 +152,7 @@ api/v1/^resource-skills/$
 api/v1/^resource-skills/(?P<pk>[^/.]+)/$
 api/v1/^resources/$
 api/v1/^resources/(?P<pk>[^/.]+)/$
+api/v1/^resources/(?P<pk>[^/.]+)/link-user/$
 api/v1/^resources/(?P<pk>[^/.]+)/restore/$
 api/v1/^skills/$
 api/v1/^skills/(?P<pk>[^/.]+)/$

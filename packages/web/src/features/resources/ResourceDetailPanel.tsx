@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import axios from 'axios';
 import { WarningIcon } from '@/components/Icons';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -8,7 +9,12 @@ import {
   useDeactivateResource,
   useRestoreResource,
   useCreateResource,
+  useLinkResourceUser,
 } from '@/hooks/useResources';
+import { EntitySelectCombobox, type EntityOption } from '@/components/EntitySelectCombobox';
+import { useWorkspaceMembers } from '@/features/settings/hooks/useWorkspaceMembers';
+import { extractValidationMessage } from '@/lib/apiError';
+import { isSameUser } from '@/lib/userId';
 import {
   useResourceSkills,
   useAddResourceSkill,
@@ -213,6 +219,16 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
           />
         </Field>
 
+        {/* The account behind "me" / My tasks (#5237). The server sends `user` only to a
+            workspace Admin, so `undefined` means withheld and the field is not shown. */}
+        {canEdit && resource.linkedUserId !== undefined && (
+          <LinkedAccountField
+            resource={resource}
+            onError={setSaveError}
+            disabled={resource.isDeleted && resource.linkedUserId === null}
+          />
+        )}
+
         {/* Skills */}
         <div>
           <p className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary mb-2">
@@ -348,6 +364,134 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
               focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
           >
             {restoreMutation.isPending ? 'Restoring…' : 'Restore resource'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Linked account (#5237)
+// ---------------------------------------------------------------------------
+
+interface LinkedAccountFieldProps {
+  resource: OrgResource;
+  onError: (message: string | null) => void;
+  disabled: boolean;
+}
+
+/**
+ * Link or unlink the user account a resource represents. `is_me`, the Board's
+ * My tasks and `?mine=true` match a resource only through this link (#3665), so a
+ * resource with none is nobody's. Reuses the member picker the group drawer uses;
+ * the server refuses a person who already has a linked resource and names it.
+ */
+function LinkedAccountField({ resource, onError, disabled }: LinkedAccountFieldProps) {
+  const { members, isLoading, isError } = useWorkspaceMembers();
+  const link = useLinkResourceUser();
+  const linkedId = resource.linkedUserId ?? null;
+  const linked = linkedId === null ? undefined : members.find((m) => isSameUser(m.id, linkedId));
+
+  // Deactivated members cannot sign in, so linking work to one makes it nobody's.
+  const options: EntityOption[] = useMemo(
+    () =>
+      members
+        .filter((m) => m.status !== 'deactivated')
+        .map((m) => ({
+          id: m.id,
+          primaryText: m.name,
+          secondaryText: m.email,
+          initials: m.initials,
+        })),
+    [members],
+  );
+
+  function save(userId: number | null) {
+    onError(null);
+    link.mutate(
+      { id: resource.id, userId },
+      {
+        onError: (err) => {
+          // The members list reports a Django-inactive account as `active`, so the
+          // picker can offer one the server refuses; say why instead of echoing the
+          // generic "No active user with that id.".
+          if (
+            userId !== null &&
+            axios.isAxiosError(err) &&
+            (err.response?.data as { code?: unknown } | undefined)?.code === 'user_not_found'
+          ) {
+            onError('That account is inactive and cannot be linked to a resource.');
+            return;
+          }
+          onError(
+            extractValidationMessage(
+              err,
+              userId === null
+                ? 'Could not unlink the account. Try again.'
+                : 'Could not link the account. Try again.',
+            ),
+          );
+        },
+      },
+    );
+  }
+
+  return (
+    <div>
+      <p className="block text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary mb-1">
+        Linked account
+      </p>
+      {linkedId === null ? (
+        <>
+          <p
+            id={`resource-linked-account-hint-${resource.id}`}
+            className="text-xs text-neutral-text-secondary mb-1.5"
+          >
+            Not linked. Tasks assigned to this resource appear in nobody&rsquo;s My tasks.
+          </p>
+          {!disabled && isError && (
+            <p role="alert" className="text-xs text-semantic-critical">
+              Could not load workspace members. Reload to link an account.
+            </p>
+          )}
+          {!disabled && !isError && (
+            <EntitySelectCombobox
+              value={null}
+              options={options}
+              onChange={(id) => {
+                if (id) save(Number(id));
+              }}
+              label="account"
+              nullable={false}
+              isLoading={isLoading}
+              disabled={link.isPending}
+              unassignLabel="Link an account…"
+              triggerLabel={{ set: 'Link', unset: 'Link' }}
+              describedBy={`resource-linked-account-hint-${resource.id}`}
+            />
+          )}
+        </>
+      ) : (
+        <div className="flex items-center gap-2 min-h-8">
+          <span data-testid="resource-linked-account" className="flex-1 min-w-0 truncate text-xs">
+            <span className="text-neutral-text-primary">
+              {linked ? linked.name : isLoading ? 'Loading…' : `User ${linkedId}`}
+            </span>
+            {linked?.email && (
+              <span className="ml-1.5 text-neutral-text-secondary">{linked.email}</span>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => save(null)}
+            disabled={link.isPending}
+            aria-label={`Unlink ${linked ? linked.name : 'the account'} from ${resource.name}`}
+            className="shrink-0 min-h-11 md:min-h-7 px-2 rounded text-xs font-medium text-semantic-critical hover:underline
+              disabled:cursor-not-allowed disabled:text-neutral-text-secondary
+              focus:outline-none focus:ring-2 focus:ring-semantic-critical focus:ring-offset-1"
+          >
+            {link.isPending ? 'Unlinking…' : 'Unlink'}
           </button>
         </div>
       )}

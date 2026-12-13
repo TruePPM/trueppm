@@ -16,10 +16,16 @@ documentedFor: "0.5"
 | POST | `/api/v1/resources/{id}/restore/` | Reactivate a deactivated resource, restoring the roster rows the deactivation removed — **no body**; `400` if it is not deactivated; **workspace Admin only from 0.4** |
 | GET | `/api/v1/resources/{id}/assignments/` | Cross-project task assignments for one resource — **workspace Admin only from 0.4** |
 | POST | `/api/v1/resources/{id}/rate/` | Preview (`dry_run: true`, the default) or save (`dry_run: false`) the resource's hourly `cost_rate`; both return the same re-cost, with the resource's `total_hours` and `total_delta`. The per-project `projects` rows are returned to a workspace Admin only — **workspace Admin or a [Rate editor](/features/cost-model/#rate-editors), signed-in session only** (an API token gets `403`). See [Cost model](/features/cost-model/#changing-a-rate) |
+| POST | `/api/v1/resources/{id}/link-user/` | Link the resource to a user account, with a body of `{"user": <user id>}`; returns the resource. `400` if the user does not exist, is inactive, or is a deactivated workspace member; `409` (`code: "user_already_linked"`) if that user already has a linked resource, live or deactivated, naming it. An unchanged link is a no-op. **Workspace Admin, signed-in session only** (an API token gets `403`: the link makes that account the assignee of every task on the resource); audited as `resource_user_linked` (ships in 0.5) |
+| DELETE | `/api/v1/resources/{id}/link-user/` | Unlink the resource from its user account — **no body**; returns the resource; a no-op on an unlinked resource. Reaches a deactivated resource too, so its link can be cleared. **Workspace Admin** (a full-scope API token may unlink); audited as `resource_user_unlinked` (ships in 0.5) |
 | GET | `/api/v1/grants/rate-editor/` | List Rate editor grants — **workspace Admin** (ships in 0.5; see [Rate editors](/features/cost-model/#rate-editors)) |
 | POST | `/api/v1/grants/rate-editor/` | Make a user a Rate editor, with a body of `{"user": <user id>}` — **workspace Admin, signed-in session only**; audited |
 | GET | `/api/v1/grants/rate-editor/{id}/` | Retrieve one grant — **workspace Admin** |
 | DELETE | `/api/v1/grants/rate-editor/{id}/` | Take a grant away — **workspace Admin, signed-in session only**; audited |
+
+:::note[Ships in 0.5]
+The `link-user/` action and the `user` field ship in 0.5. `user` is the integer id of the linked account (or `null`), read-only, and returned only to a workspace Admin; `is_me`, the Board **My tasks** filter and `?mine=true` follow it. The current release has no API or UI that sets the link.
+:::
 
 :::note[Ships in 0.5]
 The `rate/` action and the `cost_rate` field ship in 0.5. When they land, `cost_rate` is read-only on this resource and is returned only to a workspace Admin or a Rate editor in a signed-in session; for everyone else the key is omitted. Sending it on `PUT`/`PATCH` returns `400`. In the current release resources carry no rate.

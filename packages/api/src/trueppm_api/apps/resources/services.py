@@ -599,3 +599,111 @@ def set_resource_rate(
     if include_projects:
         result["projects"] = projects
     return result
+
+
+class ResourceLinkRefused(Exception):
+    """A link-user request the rules refuse (#5237); carries the HTTP answer."""
+
+    def __init__(self, detail: str, *, code: str, status: int) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.code = code
+        self.status = status
+
+
+def _user_label(user: Any) -> str:
+    full = (user.get_full_name() or "").strip()
+    return full or user.email or user.username
+
+
+def set_resource_user(resource: Resource, user_id: int | None, *, actor: Any) -> Resource:
+    """Link ``resource`` to the account ``user_id``, or unlink it when ``None`` (#5237).
+
+    The one write path for ``Resource.user``, which is the sole identity test behind
+    ``is_me``, the Board "My tasks" filter and ``?mine=true`` (#3665). Rules:
+
+    * The target must be an active account that is not a deactivated workspace member:
+      linking work to an account that cannot sign in makes it nobody's.
+    * One resource per account. A second linked resource would make "My tasks" the
+      union of two catalog rows and split one person's load across two capacity rows,
+      so a user who already has a linked resource — live or deactivated, since restore
+      brings a deactivated one back with its link — is refused with ``409`` naming it.
+      There is no unique constraint behind this (pre-#3665 data may already hold
+      duplicates, and a constraint on a populated table needs a repair first), so the
+      check runs under a row lock on the target ``auth_user`` row: two concurrent
+      links of the same account serialize on that lock and the second sees the first.
+    * An unchanged link saves nothing and writes no audit row. A change writes one
+      ``resource_user_linked`` / ``resource_user_unlinked`` row carrying the previous
+      account, so a re-point is traceable.
+
+    No broadcast: the link changes ``is_me`` for at most two accounts and no shared
+    board state; every read recomputes it on GET (the same reasoning as the rate).
+    """
+    from django.contrib.auth import get_user_model
+    from django.db import transaction
+
+    from trueppm_api.apps.workspace.models import (
+        AuditEventType,
+        MemberStatus,
+        WorkspaceMembership,
+    )
+    from trueppm_api.apps.workspace.services import record_audit_event
+
+    user_model = get_user_model()
+    with transaction.atomic():
+        target = None
+        if user_id is not None:
+            target = user_model.objects.select_for_update().filter(pk=user_id).first()
+            if target is None or not target.is_active:
+                raise ResourceLinkRefused(
+                    "No active user with that id.", code="user_not_found", status=400
+                )
+            if WorkspaceMembership.objects.filter(
+                user_id=target.pk, status=MemberStatus.DEACTIVATED
+            ).exists():
+                raise ResourceLinkRefused(
+                    "That user is deactivated in this workspace.",
+                    code="user_deactivated",
+                    status=400,
+                )
+        resource = Resource.objects.select_for_update().get(pk=resource.pk)
+        previous_id = resource.user_id
+        if previous_id == user_id:
+            return resource
+        if target is not None:
+            other = (
+                Resource.objects.filter(user_id=target.pk)
+                .exclude(pk=resource.pk)
+                .order_by("name")
+                .first()
+            )
+            if other is not None:
+                raise ResourceLinkRefused(
+                    f"{_user_label(target)} is already linked to the resource "
+                    f'"{other.name}". Unlink that resource first.',
+                    code="user_already_linked",
+                    status=409,
+                )
+        previous = user_model.objects.filter(pk=previous_id).first() if previous_id else None
+        resource.user = target
+        resource.save()
+        metadata: dict[str, Any] = {
+            "previous_user_id": previous_id,
+            "previous_user_label": _user_label(previous) if previous is not None else "",
+        }
+        if target is not None:
+            metadata["user_id"] = target.pk
+            metadata["user_label"] = _user_label(target)
+        record_audit_event(
+            event_type=(
+                AuditEventType.RESOURCE_USER_LINKED
+                if target is not None
+                else AuditEventType.RESOURCE_USER_UNLINKED
+            ),
+            actor=actor,
+            target_type="resource",
+            target_id=resource.pk,
+            target_label=resource.name,
+            metadata=metadata,
+        )
+    return resource

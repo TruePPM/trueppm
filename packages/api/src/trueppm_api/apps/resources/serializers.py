@@ -213,6 +213,24 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         ),
     )
 
+    # The account this resource represents (#5237): the sole identity test behind
+    # ``is_me`` and "My tasks" (#3665). Read-only — the one write path is
+    # ``POST/DELETE /resources/{id}/link-user/``, which carries the workspace-ADMIN gate,
+    # the one-resource-per-user refusal and the audit row. A raw id, not a nested user,
+    # so rendering it costs no join on any list that embeds this serializer. Present
+    # only for a workspace ADMIN (to_representation): which account sits behind which
+    # resource is identity mapping, held to the same floor as ``email``.
+    user = serializers.IntegerField(
+        source="user_id",
+        read_only=True,
+        allow_null=True,
+        required=False,
+        help_text=(
+            "Integer id of the linked user account, or null when unlinked. Present only "
+            "for workspace Admins; set it with POST /resources/{id}/link-user/."
+        ),
+    )
+
     class Meta:
         model = Resource
         fields = [
@@ -225,6 +243,7 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             "calendar",
             "max_units",
             "cost_rate",
+            "user",
             "skills",
             "is_me",
             "skill_fit",
@@ -238,6 +257,7 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             "skills",
             "is_me",
             "cost_rate",
+            "user",
             "skill_fit",
             "missing_skills",
             "is_deleted",
@@ -313,6 +333,10 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             self._caller_is_workspace_admin() or self._caller_is_rate_editor()
         ):
             data.pop("cost_rate")
+        # ``user`` (#5237): workspace ADMIN only, no self-view carve-out — the caller's
+        # own link is already answered by ``is_me``.
+        if "user" in data and not self._caller_is_workspace_admin():
+            data.pop("user")
         # ``employee_id`` is HR data like ``email``: same read floor, same self-view carve-out.
         if "email" not in data and "employee_id" not in data:
             return data
@@ -346,6 +370,15 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             raise serializers.ValidationError(
                 {"cost_rate": "Set a resource's rate with POST /api/v1/resources/{id}/rate/."}
             )
+        # Same for the account link (#5237), whose write path also carries the audit
+        # row and the one-resource-per-user refusal. Only a *change* is refused, so a
+        # GET-then-PUT round trip that echoes the current ``user`` still saves.
+        if isinstance(initial, Mapping) and "user" in initial:
+            current = self.instance.user_id if isinstance(self.instance, Resource) else None
+            if initial["user"] != current:
+                raise serializers.ValidationError(
+                    {"user": "Link a resource with POST /api/v1/resources/{id}/link-user/."}
+                )
         if "email" in attrs and not self._caller_is_workspace_admin():
             raise serializers.ValidationError(
                 {"email": "Only a workspace admin may set a resource's email address."}
@@ -590,6 +623,15 @@ class ResourceAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
             "units",
         ]
         read_only_fields = fields
+
+
+class ResourceLinkUserSerializer(serializers.Serializer[dict[str, Any]]):
+    """Body for ``POST /resources/{id}/link-user/`` (#5237).
+
+    ``user`` is the stock ``auth.User`` integer PK (TruePPM has no custom user model).
+    """
+
+    user = serializers.IntegerField(help_text="Integer id of the user account to link.")
 
 
 class ResourceRateSerializer(serializers.Serializer[dict[str, Any]]):
