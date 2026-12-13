@@ -119,6 +119,8 @@ describe('RosterDetailPanel — failure feedback (#2150)', () => {
     act(() => softOpts.onError({ response: { status: 409, data: { assignment_count: 2 } } }));
     // Confirm the cascade → force delete fires a second mutate.
     fireEvent.click(screen.getByRole('button', { name: 'confirm-cascade' }));
+    // The count stays while the force delete is in flight, not 0 (#5348).
+    expect(screen.getByTestId('cascade-count')).toHaveTextContent('2');
     const forceOpts = removeMutate.mock.calls[1][1] as { onError: () => void };
     act(() => forceOpts.onError());
     expect(toastErrorMock).toHaveBeenCalledWith("Couldn't remove the resource — try again.");

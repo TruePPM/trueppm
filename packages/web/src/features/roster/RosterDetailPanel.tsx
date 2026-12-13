@@ -21,7 +21,7 @@ interface RosterDetailPanelProps {
 type RemoveState =
   | { phase: 'idle' }
   | { phase: 'confirm-cascade'; assignmentCount: number }
-  | { phase: 'removing' };
+  | { phase: 'removing'; assignmentCount: number };
 
 export function RosterDetailPanel({
   projectResource,
@@ -73,7 +73,10 @@ export function RosterDetailPanel({
   }
 
   function handleForceRemove() {
-    setRemoveState({ phase: 'removing' });
+    setRemoveState((prev) => ({
+      phase: 'removing',
+      assignmentCount: prev.phase === 'idle' ? 0 : prev.assignmentCount,
+    }));
     removeMutation.mutate(
       { id: projectResource.id, force: true },
       {
@@ -216,9 +219,7 @@ export function RosterDetailPanel({
       {(removeState.phase === 'confirm-cascade' || removeState.phase === 'removing') && (
         <CascadeDeleteDialog
           resourceName={resource.name}
-          assignmentCount={
-            removeState.phase === 'confirm-cascade' ? removeState.assignmentCount : 0
-          }
+          assignmentCount={removeState.assignmentCount}
           onConfirm={handleForceRemove}
           onCancel={() => setRemoveState({ phase: 'idle' })}
           isLoading={removeState.phase === 'removing'}
