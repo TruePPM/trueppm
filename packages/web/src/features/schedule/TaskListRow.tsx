@@ -36,6 +36,7 @@ import { ScopeChangedChip } from '@/features/sprints/ScopeChangedChip';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { toast } from '@/components/Toast';
+import { linkRefusalMessage } from '@/hooks/restoreRefusal';
 import { applyAssigneeCopies, ownersFromSource } from './copyAssignees';
 import {
   useUpdateTask,
@@ -3586,7 +3587,15 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
             // silently ignored, which is exactly the "looks applied, did nothing"
             // failure the token contract exists to prevent. Each has its own endpoint.
             if (parse.parentId && parse.parentId !== task.id) {
-              reparentTask.mutate({ taskId: task.id, newParentId: parse.parentId });
+              reparentTask.mutate(
+                { taskId: task.id, newParentId: parse.parentId },
+                {
+                  onError: (error) => {
+                    const message = linkRefusalMessage(error);
+                    if (message) toast.error(message);
+                  },
+                },
+              );
             }
             for (const predecessor of parse.predecessors) {
               // `mutateAsync` + a per-promise catch, never `mutate(vars, {onError})`:

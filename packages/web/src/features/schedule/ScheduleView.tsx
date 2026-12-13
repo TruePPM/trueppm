@@ -51,7 +51,7 @@ import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useCpmLeafSummaryIds } from './useCpmLeafSummaryIds';
 import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
-import { restoreRefusalMessage } from '@/hooks/restoreRefusal';
+import { linkRefusalMessage, restoreRefusalMessage } from '@/hooks/restoreRefusal';
 import { formatDrfErrorSummary } from '@/lib/apiError';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
@@ -2952,8 +2952,10 @@ export function ScheduleView() {
       // A refusal the server raised (a permission on some sibling in the level,
       // a race with another editor) is the one thing the drag preview could not
       // predict, so it is the one thing that must say so out loud.
-      const announceFailure = () => {
-        setScheduleActionToast({ message: 'Couldn’t move that row. Nothing changed.' });
+      const announceFailure = (error?: unknown) => {
+        setScheduleActionToast({
+          message: linkRefusalMessage(error) ?? 'Couldn’t move that row. Nothing changed.',
+        });
       };
 
       if (parentUnchanged) {
@@ -3151,7 +3153,8 @@ export function ScheduleView() {
             recordAct(sentence, undefined, false);
             onCreated?.(created);
           },
-          onError: () => toast.error("Couldn't add a new task — try again."),
+          onError: (error) =>
+            toast.error(linkRefusalMessage(error) ?? "Couldn't add a new task — try again."),
         },
       );
     },
@@ -3182,6 +3185,10 @@ export function ScheduleView() {
           onSuccess: (data) => {
             if (entryId !== null) attachTrailOperation(entryId, data.operation_id);
           },
+          onError: (error) => {
+            const message = linkRefusalMessage(error);
+            if (message) setScheduleActionToast({ message });
+          },
         });
       },
       outdent: (taskId) => {
@@ -3197,6 +3204,10 @@ export function ScheduleView() {
         outdentTask.mutate(taskId, {
           onSuccess: (data) => {
             if (entryId !== null) attachTrailOperation(entryId, data.operation_id);
+          },
+          onError: (error) => {
+            const message = linkRefusalMessage(error);
+            if (message) setScheduleActionToast({ message });
           },
         });
       },

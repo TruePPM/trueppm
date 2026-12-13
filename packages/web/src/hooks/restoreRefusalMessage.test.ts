@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { restoreRefusalMessage } from './restoreRefusal';
+import { linkRefusalMessage, restoreRefusalMessage } from './restoreRefusal';
 
 /** Shaped so the real `axios.isAxiosError` recognizes it (it checks `isAxiosError`). */
 function axiosError(status: number, data: unknown): unknown {
@@ -49,5 +49,29 @@ describe('restoreRefusalMessage', () => {
     expect(restoreRefusalMessage(new Error('offline'))).toBeNull();
     expect(restoreRefusalMessage(null)).toBeNull();
     expect(restoreRefusalMessage(undefined)).toBeNull();
+  });
+});
+
+describe('linkRefusalMessage (#4841)', () => {
+  const detail =
+    '“Build” cannot become a summary task: it drives “Test” (SS) with a Start-to-Start link.';
+  const body = (code: string) => ({ code, detail, blocking_dependencies: [] });
+
+  it('returns the server sentence for a 400 summary_start_link', () => {
+    expect(linkRefusalMessage(axiosError(400, body('summary_start_link')))).toBe(detail);
+  });
+
+  it('also covers summary_descendant_link', () => {
+    expect(linkRefusalMessage(axiosError(400, body('summary_descendant_link')))).toBe(detail);
+  });
+
+  it('declines other codes, other statuses and non-axios errors', () => {
+    expect(linkRefusalMessage(axiosError(400, body('something_else')))).toBeNull();
+    expect(linkRefusalMessage(axiosError(409, body('summary_start_link')))).toBeNull();
+    expect(linkRefusalMessage(new Error('x'))).toBeNull();
+  });
+
+  it('restoreRefusalMessage surfaces the restore 400 too', () => {
+    expect(restoreRefusalMessage(axiosError(400, body('summary_start_link')))).toBe(detail);
   });
 });

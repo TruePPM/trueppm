@@ -17,8 +17,29 @@ import axios from 'axios';
  * function has no reason to live behind a hooks module anyway.
  */
 export function restoreRefusalMessage(error: unknown): string | null {
-  if (!axios.isAxiosError(error) || error.response?.status !== 409) return null;
+  if (!axios.isAxiosError(error)) return null;
+  const data = error.response?.data as { detail?: unknown; code?: unknown } | undefined;
+  if (error.response?.status === 409 && data?.code === 'wbs_path_occupied') {
+    return typeof data.detail === 'string' ? data.detail : null;
+  }
+  return linkRefusalMessage(error);
+}
+
+const LINK_REFUSAL_CODES = new Set(['summary_start_link', 'summary_descendant_link']);
+
+/**
+ * The server's own sentence when a structural edit (indent, outdent, reparent, restore)
+ * is refused with a 400 because it would make a task a summary while it still has links
+ * a summary cannot carry (#4830).
+ *
+ * The `detail` already names the blocking links ("it drives “B” (SS)…"), so it is shown
+ * verbatim. Always read from the error of the call that was refused (the per-call
+ * `mutate(…, { onError })`), never from a shared mutation's `.error`, so the message
+ * cannot describe a different row than the one the user just acted on.
+ */
+export function linkRefusalMessage(error: unknown): string | null {
+  if (!axios.isAxiosError(error) || error.response?.status !== 400) return null;
   const data = error.response.data as { detail?: unknown; code?: unknown } | undefined;
-  if (data?.code !== 'wbs_path_occupied') return null;
-  return typeof data.detail === 'string' ? data.detail : null;
+  if (typeof data?.code !== 'string' || !LINK_REFUSAL_CODES.has(data.code)) return null;
+  return typeof data.detail === 'string' && data.detail ? data.detail : null;
 }

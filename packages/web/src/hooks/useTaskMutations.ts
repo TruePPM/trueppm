@@ -11,6 +11,7 @@ import {
 } from '@/api/conflict';
 import { requestSlipReason } from '@/stores/slipReasonPromptStore';
 import { toast } from '@/components/Toast';
+import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import {
   extractRejectReason,
   recordSchedulePreview,
@@ -462,10 +463,16 @@ function captureDemoOverlay(err: unknown, taskId: string, dates: DemoOverlayEntr
   });
 }
 
+/** Wait before the one-shot refetch when the socket is not live (CPM recompute latency). */
+const DEGRADED_WS_REFETCH_MS = 3000;
+
 /**
  * PATCH /api/v1/tasks/{id}/ for drag/resize — applies an optimistic cache update
  * so the Gantt reflects the new position instantly. Does not invalidate the tasks cache on
- * success; useScheduleTasks' refetchInterval picks up CPM-computed dates once Celery finishes.
+ * success while the WebSocket is live: the CPM-computed dates for dependents arrive as
+ * pushed events (or the 30 s fallback poll of `useScheduleTasks` when the socket is not
+ * live). With the socket down that is a long window of stale dependent bars, so a
+ * non-live socket schedules ONE delayed refetch (#2062).
  */
 export function useRescheduleTask() {
   const queryClient = useQueryClient();
@@ -575,11 +582,18 @@ export function useRescheduleTask() {
       );
     },
     onSuccess: (_data, { id, projectId }) => {
-      // Deliberately no ['tasks'] invalidation — useScheduleTasks' refetchInterval
-      // picks up CPM results without a stale snap-back. Task-history is a separate
+      // Deliberately no immediate ['tasks'] invalidation — it would snap the bar back
+      // to the pre-CPM value. With the socket live the pushed CPM event refreshes the
+      // dependents; otherwise (only the 30 s fallback poll would) refetch once after
+      // the recompute has had time to land (#2062). Task-history is a separate
       // key with no optimistic state, so refreshing the dragged task's Activity
       // feed here is safe (#1867).
       void queryClient.invalidateQueries({ queryKey: ['task-history', projectId, id] });
+      if (useWsConnectionStore.getState().state !== 'live') {
+        setTimeout(() => {
+          void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+        }, DEGRADED_WS_REFETCH_MS);
+      }
     },
   });
 
@@ -1652,7 +1666,7 @@ export type AddDependencyResult = ApiDependencyResponse;
  *   - `['tasks', projectId]` so post-CPM `early_start` / `early_finish`
  *     refetches into the Schedule list.
  *   - `['dependencies', projectId]` so the Schedule canvas redraws the new
- *     arrow without waiting on the next 2 s poll.
+ *     arrow without waiting on the fallback poll.
  *
  * The project-scoped keys matter because the WebSocket `dependency_created`
  * event is the only other invalidation path, and the WS goes silent under
