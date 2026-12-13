@@ -89,11 +89,17 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Register ``slow`` here, not in pyproject.toml (#3825).
+    """Register ``slow`` and ``wall_clock`` here, not in pyproject.toml (#3825).
 
     The scheduler pyproject is an input to the ci-api image tag digest, so adding a
     marker there would force a CI_API_TAG bump for a test-only change.
     """
     config.addinivalue_line(
         "markers", "slow: at-the-cap benchmarks; also need TRUEPPM_SLOW_BENCH=1 to run"
+    )
+    # Serial leg: pytest-xdist contention and coverage tracing both stretch elapsed time,
+    # so budgets set for one uncontended process flake under `-n` (CI: -m wall_clock).
+    config.addinivalue_line(
+        "markers",
+        "wall_clock: asserts on elapsed time; CI runs these serially, outside the xdist leg",
     )

@@ -11,8 +11,12 @@ name assigned from ``perf_counter()`` / ``monotonic()`` (or arithmetic on one) i
 Blind spots, all accepted: an assertion inside a non-test helper or fixture; a
 value that passes through a function call, tuple unpacking, container or
 attribute; a failure raised some other way (``if ...: raise``, ``pytest.fail``);
-other clocks (``time.time``, ``process_time``, ``*_ns``) and ``SIGALRM`` or
-``timeout=`` watchdogs; a clock imported under another name.
+other clocks (``time.time``, ``process_time``, ``*_ns``); a clock imported under
+another name.
+
+``SIGALRM`` and ``timeout=`` watchdogs are also a blind spot: a test or module with a
+tight one must be marked by hand. The 10 s ``HANG_SECONDS`` hang guard in
+``test_contract_fuzz.py`` is deliberately unmarked because its margin is large.
 """
 
 from __future__ import annotations

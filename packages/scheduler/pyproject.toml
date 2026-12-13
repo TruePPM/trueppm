@@ -151,9 +151,6 @@ packages = ["src/trueppm_scheduler"]
 testpaths = ["tests"]
 addopts = "--strict-markers --tb=short -q"
 markers = [
-    # Serial leg: pytest-xdist contention and coverage tracing both stretch elapsed time,
-    # so budgets set for one uncontended process flake under `-n` (CI: -m wall_clock).
-    "wall_clock: asserts on elapsed time; CI runs these serially, outside the xdist leg",
     "fuzz: property-based contract-fuzzing tests (#1456); run deep via HYPOTHESIS_PROFILE=deep",
     "perf_suite: pytest-benchmark timing suite (#4230); opt-in, files are bench_*.py so default collection skips them",
 ]
