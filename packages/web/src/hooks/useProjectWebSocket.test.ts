@@ -1002,6 +1002,69 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
       expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
     });
 
+    it.each([
+      ['closes it', 'IN_PROGRESS', 'COMPLETE', 1],
+      ['keeps it open', 'IN_PROGRESS', 'REVIEW', 0],
+    ])(
+      'with another row overallocated, a status frame that %s refetches as needed',
+      async (_label, from, to, refetches) => {
+        qc.setQueryData(['tasks', 'proj-1'], [
+          { id: 't1', serverVersion: 1, status: from },
+          { id: 't2', serverVersion: 1, status: from, assigneeIsOverallocated: true },
+        ] as unknown as Task[]);
+        apiGetMock.mockResolvedValue({ data: { id: 't1', server_version: 3, status: to } });
+        const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+        renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+        dispatchTaskUpdated({ id: 't1', actor_id: 'x', version: 3, changed_fields: ['status'] });
+        await settle();
+
+        expect(apiGetMock).toHaveBeenCalledTimes(1);
+        expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(refetches);
+      },
+    );
+
+    it.each([
+      ['an assignee', { assignee: 7 }, 1],
+      ['resource assignments', { assignments: [{ resource_id: 'r', units: '1.00' }] }, 1],
+      ['nobody on it', { assignee: null, assignments: [] }, 0],
+    ])(
+      'reopening a task with %s refetches only if it can flag rows',
+      async (_label, who, refetches) => {
+        qc.setQueryData(['tasks', 'proj-1'], [
+          { id: 't1', serverVersion: 1, status: 'COMPLETE' },
+        ] as unknown as Task[]);
+        apiGetMock.mockResolvedValue({
+          data: { id: 't1', server_version: 3, status: 'IN_PROGRESS', ...who },
+        });
+        const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+        renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+        // A progress edit that reopens the task: the transition is read off the fresh row.
+        dispatchTaskUpdated({
+          id: 't1',
+          actor_id: 'x',
+          version: 3,
+          changed_fields: ['percent_complete'],
+        });
+        await settle();
+
+        expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(refetches);
+      },
+    );
+
+    it('falls back once, with no GETs, for a burst of more than 20 dependency frames', async () => {
+      graph();
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      for (let i = 0; i < 21; i++) dispatchDependency('dependency_created', `new-${i}`);
+      await settle();
+
+      expect(apiGetMock).not.toHaveBeenCalled();
+      expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(1);
+    });
+
     it('refetches the list when a status edit has more successors than the burst cap', async () => {
       const many = Array.from({ length: 25 }, (_, i) => `s${i}`);
       qc.setQueryData(

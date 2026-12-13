@@ -192,6 +192,8 @@ export interface ApiTask {
   status_rollup_count?: number;
   priority_rank?: number | null;
   readiness?: string | null;
+  // Assignee user id; read only to decide whether a remote reopen can move overload flags (#4950).
+  assignee?: number | string | null;
   // Wave 3 (#210) — passive overalloc indicator in task drawer.
   assignee_is_overallocated?: boolean;
   // True when that load includes a full-time estimate for an assigned task with no tracked units (#3059).

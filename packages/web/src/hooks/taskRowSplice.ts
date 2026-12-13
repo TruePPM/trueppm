@@ -131,6 +131,11 @@ export function isSpliceableChange(changedFields: unknown): boolean {
   return changedFields.every((f) => typeof f === 'string' && SPLICEABLE_FIELDS.has(f));
 }
 
+/** Mirrors the statuses the server's overload annotation leaves out (`_open_q`). */
+function isOpenStatus(status: Task['status'] | undefined): boolean {
+  return status !== 'BACKLOG' && status !== 'COMPLETE';
+}
+
 export interface TaskRowSplicer {
   /** Queue a read-back of `taskId`; `version` is the frame's server_version. */
   request(taskId: string, version: number | null): void;
@@ -205,6 +210,14 @@ export function createTaskRowSplicer(opts: {
         fresh.serverVersion < frameVersion
       ) {
         return false;
+      }
+      // The server's overload count covers open tasks only, so crossing that line
+      // moves `assignee_is_overallocated` on the same person's OTHER rows, which
+      // the cache cannot identify: take the full path when it could matter.
+      if (isOpenStatus(current.status) !== isOpenStatus(fresh.status)) {
+        const couldFlag = data.assignee != null || (data.assignments?.length ?? 0) > 0;
+        const couldUnflag = cached.some((t) => t.id !== taskId && t.assigneeIsOverallocated);
+        if (isOpenStatus(fresh.status) ? couldFlag : couldUnflag) return false;
       }
       queryClient.setQueryData<Task[]>(key, (old) =>
         // `wbs` is derived client-side from tree position, not by mapTask.

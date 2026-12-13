@@ -108,6 +108,30 @@ describe('createTaskRowSplicer', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('keeps a queued frame version when a versionless ancestor request follows', async () => {
+    qc.setQueryData<Task[]>(
+      ['tasks', 'p1'],
+      [row('sum', 'S', 1), { ...row('kid', 'K', 1), parentId: 'sum' }],
+    );
+    // `sum` reads back older than the frame that announced it (version 4 < 5).
+    getMock.mockImplementation((url: string) =>
+      Promise.resolve({ data: api(url.split('/')[2], 'x', 4) }),
+    );
+    const s = make();
+    s.request('sum', 5);
+    s.requestWithAncestors('kid', 4);
+    await flush();
+    expect(fallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('requestDependency falls back with no GET while the task list is loading', async () => {
+    vi.spyOn(qc, 'isFetching').mockReturnValue(1);
+    make().requestDependency('d1', false);
+    expect(fallback).toHaveBeenCalledTimes(1);
+    await flush();
+    expect(getMock).not.toHaveBeenCalled();
+  });
+
   it('splices one row with a single GET and no fallback, keeping the client wbs', async () => {
     getMock.mockResolvedValue({ data: api('a', 'A2', 2) });
     make().request('a', 2);
