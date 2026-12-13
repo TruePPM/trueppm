@@ -302,6 +302,28 @@ def _self_test() -> int:
             True,
         ),
         (
+            "constraint on an existing model",
+            "        migrations.AddConstraint(model_name='task', constraint=None),",
+            "",
+            "",
+            True,
+        ),
+        (
+            "unique_together",
+            "        migrations.AlterUniqueTogether(name='task', "
+            "unique_together={('a', 'b')}),",
+            "",
+            "",
+            True,
+        ),
+        (
+            "constraint SQL",
+            "        migrations.RunSQL('ALTER TABLE t ADD CONSTRAINT c CHECK (a > 0)'),",
+            "",
+            "",
+            True,
+        ),
+        (
             "state-only index",
             f"        migrations.SeparateDatabaseAndState(state_operations=[\n{index}\n        ]),",
             "",

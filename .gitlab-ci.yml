@@ -2728,10 +2728,10 @@ helm:template:
               --set 'envFrom[0].secretRef.name=trueppm-env' --set "$bad" 2>&1); then
           echo "ROLLOUT REGRESSION (#4354): --set $bad rendered — the closed schema should have refused it"; exit 1
         fi
-        # Helm 3.14.0 (pinned above) renders "Additional property X is not allowed" /
-        # "rollout.api.strategy must be one of the following: ...", not the "additional
-        # properties 'X' not allowed" / "value must be one of ..." wording of newer Helm —
-        # match the stem case-insensitively so the check survives either.
+        # HELM_VERSION (3.22.2) renders "additional properties 'X' not allowed" /
+        # "value must be one of ...", while older Helm 3 such as 3.14 renders
+        # "Additional property X is not allowed" / "... must be one of the
+        # following: ..." — match the stem case-insensitively so either survives.
         echo "$out" | grep >/dev/null -i 'additional propert\|must be one of' \
           || { echo "ROLLOUT TEST INVALID: --set $bad failed, but not from a schema validation error:"; echo "$out"; exit 1; }
       done
@@ -2795,15 +2795,16 @@ mcp:registry-validate:
 # ---------------------------------------------------------------------------
 
 api:audit-upgrade-drill:
-  # Writes an agent-action chain with the previous release's code, upgrades that
-  # database to this commit and runs audit_verify (#4195). Every main push, with
+  # Writes an agent-action chain with a released version's code, upgrades that
+  # database to this commit and runs audit_verify (#4195), once from the newest
+  # release tag and once from the newest stable one. Every main push, with
   # no `changes:` filter: tag:wait-for-main reads the tagged commit's main
   # pipeline, so this is what blocks a release. On MRs only when the chain, a
   # migration or the drill changes.
   extends: .api
   stage: test
   variables:
-    # The previous release's tag and tree must be present.
+    # The released tags and their trees must be present.
     GIT_DEPTH: "0"
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
