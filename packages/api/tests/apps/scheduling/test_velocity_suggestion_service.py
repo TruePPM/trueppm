@@ -422,3 +422,20 @@ def test_compute_skips_a_phase(project: Project) -> None:
 
     assert compute_velocity_suggestions(closing.pk) == 0
     assert not VelocitySuggestion.objects.filter(task=phase).exists()
+
+
+@pytest.mark.django_db
+def test_velocity_denominator_uses_the_project_calendar_mask(db: object) -> None:
+    """A Mon-Thu project divides by 4 working days a week, not 5 (#3125)."""
+    cal = Calendar.objects.create(name="4-day", working_days=15)  # Mon-Thu
+    project = Project.objects.create(name="P4", start_date=date(2026, 1, 1), calendar=cal)
+    for i, (start, finish) in enumerate(
+        [
+            (date(2026, 1, 5), date(2026, 1, 18)),
+            (date(2026, 1, 19), date(2026, 2, 1)),
+            (date(2026, 2, 2), date(2026, 2, 15)),
+        ]
+    ):
+        _closed_sprint(project, name=f"S{i}", start=start, finish=finish, completed_points=8)
+    # Two weeks on a 4-day week = 8 working days -> 8 / 8 = 1.0 per day.
+    assert compute_team_velocity_per_day(project.pk) == Decimal("1.000")

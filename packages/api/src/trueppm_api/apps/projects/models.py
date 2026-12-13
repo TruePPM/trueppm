@@ -9721,6 +9721,9 @@ class TaskComment(models.Model):
             models.Index(
                 fields=["task", "is_deleted", "created_at"], name="ix_comment_task_chrono"
             ),
+            # Board card search matches comment bodies with ``icontains`` (#3058);
+            # a trigram GIN is what lets ILIKE '%q%' use an index.
+            GinIndex(fields=["body"], opclasses=["gin_trgm_ops"], name="comment_body_trgm"),
         ]
 
     def __str__(self) -> str:

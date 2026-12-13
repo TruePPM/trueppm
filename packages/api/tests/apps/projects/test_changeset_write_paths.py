@@ -240,3 +240,152 @@ def test_phase_reorder_on_a_committed_plan_records_one_move(committed: Project, 
     assert entries[0].kind == "move"
     assert entries[0].surface == "board"
     assert set(entries[0].task_ids) == {str(t.pk) for t in roots}
+
+
+# ── #5126: the four task-creating paths that used to record nothing ──────────
+
+
+def _add_entries(project: Project) -> list[ChangesetEntry]:
+    return list(ChangesetEntry.objects.filter(project=project, kind="add"))
+
+
+def test_inbound_task_push_records_one_add_and_a_repush_records_none(
+    committed: Project, owner: Any
+) -> None:
+    import secrets
+
+    from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+    from trueppm_api.apps.projects.models import ProjectApiToken
+
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ProjectApiToken.objects.create(
+        project=committed,
+        name="t",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        status_map={},
+        created_by=owner,
+    )
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    body = {"source": "jira", "external_id": "X-1", "title": "Pushed"}
+    url = f"/api/v1/projects/{committed.pk}/task-sync/"
+    first = c.post(url, body, format="json")
+    assert first.status_code == 201, first.content
+    entries = _add_entries(committed)
+    assert len(entries) == 1
+    assert entries[0].task_ids == [first.json()["task_id"]]
+    again = c.post(url, body, format="json")
+    assert again.status_code == 200, again.content
+    assert len(_add_entries(committed)) == 1
+
+
+def test_inbound_task_push_on_a_draft_records_nothing(owner: Any) -> None:
+    import secrets
+
+    from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+    from trueppm_api.apps.projects.models import ProjectApiToken
+
+    draft = Project.objects.create(
+        name="Draft",
+        start_date=date(2026, 3, 2),
+        calendar=Calendar.objects.create(name="Standard"),
+        lifecycle=ProjectLifecycle.DRAFT,
+    )
+    ProjectMembership.objects.create(project=draft, user=owner, role=Role.OWNER)
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ProjectApiToken.objects.create(
+        project=draft,
+        name="t",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        status_map={},
+        created_by=owner,
+    )
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    resp = c.post(
+        f"/api/v1/projects/{draft.pk}/task-sync/",
+        {"source": "jira", "external_id": "X-1", "title": "Pushed"},
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert _add_entries(draft) == []
+
+
+def test_sprint_promote_creating_a_milestone_records_one_add(
+    committed: Project, owner: Any
+) -> None:
+    from trueppm_api.apps.projects.models import Sprint
+
+    sprint = Sprint.objects.create(
+        project=committed,
+        name="S1",
+        start_date=date(2026, 3, 2),
+        finish_date=date(2026, 3, 13),
+    )
+    c = APIClient()
+    c.force_authenticate(user=owner)
+    resp = c.post(f"/api/v1/sprints/{sprint.id}/promote-to-milestone/", {}, format="json")
+    assert resp.status_code == 201, resp.content
+    entries = _add_entries(committed)
+    assert len(entries) == 1
+    sprint.refresh_from_db()
+    assert entries[0].task_ids == [str(sprint.target_milestone_id)]
+
+
+def test_template_apply_into_a_committed_plan_records_one_add(
+    committed: Project, owner: Any
+) -> None:
+    from trueppm_api.apps.projects.models import ProjectTemplate, TemplateApplication
+    from trueppm_api.apps.projects.project_templates import extract_structure
+    from trueppm_api.apps.projects.template_tasks import apply_template
+
+    source = Project.objects.create(
+        name="Source",
+        start_date=date(2026, 3, 2),
+        calendar=Calendar.objects.create(name="Standard"),
+    )
+    Task.objects.create(project=source, name="Design", duration=5, wbs_path="1")
+    Task.objects.create(project=source, name="Build", duration=10, wbs_path="2")
+    template = ProjectTemplate.objects.create(name="Skel", structure=extract_structure(source))
+    application = TemplateApplication.objects.create(
+        template=template, project=committed, applied_by=owner
+    )
+    apply_template.apply(args=[str(application.pk)]).get()
+    application.refresh_from_db()
+    entries = _add_entries(committed)
+    assert len(entries) == 1
+    assert sorted(entries[0].task_ids) == sorted(str(i) for i in application.created_task_ids)
+    assert len(entries[0].task_ids) == 2
+
+
+def test_recurring_occurrences_on_a_committed_plan_record_adds(committed: Project) -> None:
+    from datetime import datetime, time
+
+    from trueppm_api.apps.projects.models import (
+        RecurrenceEndType,
+        TaskRecurrenceFrequency,
+        TaskRecurrenceRule,
+    )
+    from trueppm_api.apps.projects.services import _generate_due_occurrences
+
+    template = Task.objects.create(
+        project=committed, name="Standup", duration=1, planned_start=date(2026, 6, 1)
+    )
+    rule = TaskRecurrenceRule.objects.create(
+        task=template,
+        frequency=TaskRecurrenceFrequency.DAILY,
+        interval=1,
+        end_type=RecurrenceEndType.NEVER,
+        time_of_day=time(9, 0),
+    )
+    template.is_recurring = True
+    template.save(update_fields=["is_recurring"])
+    created = _generate_due_occurrences(rule, horizon_days=3, now=datetime(2026, 6, 1, 12, 0))
+    assert created
+    entries = _add_entries(committed)
+    # One sweep is one act: the grouping window folds the occurrences into one entry.
+    assert len(entries) == 1
+    assert entries[0].surface == "api"
+    assert sorted(entries[0].task_ids) == sorted(str(o.pk) for o in created)

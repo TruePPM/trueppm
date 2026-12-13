@@ -8873,18 +8873,21 @@ class TaskViewSet(
         """Board card full-text search (#323, ADR-0145).
 
         Returns a slim ``[{id, name, status, short_id}]`` list of cards whose title
-        (``name``) or description (``notes``) contains ``?q=`` (case-insensitive
-        substring), so the board client can dim non-matching cards in place. The
+        (``name``), description (``notes``) or any live comment body contains ``?q=``
+        (case-insensitive substring), so the board client can dim non-matching cards in place. The
         slim shape deliberately carries no cost/budget/sensitive fields, so
         role-based field visibility is moot — project membership is the only gate.
         IDOR-safe: ``ProjectScopedViewSet`` already restricts the queryset to
         projects the requester is an active member of, and ``?project=`` is required.
 
-        Comment-body search is out of scope until task comments land an indexed body.
-        # TODO(#3058): include TaskComment.body — #311 (task comments) has since
-        # shipped, so the remaining work is wiring the search query itself.
+        A comment match is a filter, not a projection: the response shape is
+        unchanged. Comments carry no per-comment visibility (every project member
+        reads every non-deleted comment on a task they can read), so matching them
+        leaks nothing the membership-scoped queryset does not already expose;
+        soft-deleted comments are excluded. Matched through one ``EXISTS`` subquery
+        (no join, so no row duplication) backed by the ``comment_body_trgm`` index.
         """
-        from django.db.models import Case, IntegerField, Q, Value, When
+        from django.db.models import Case, Exists, IntegerField, OuterRef, Q, Value, When
 
         project_id = request.query_params.get("project")
         if not project_id:
@@ -8908,7 +8911,15 @@ class TaskViewSet(
             super()
             .get_queryset()
             .filter(project_id=project_id)
-            .filter(Q(name__icontains=q) | Q(notes__icontains=q))
+            .filter(
+                Q(name__icontains=q)
+                | Q(notes__icontains=q)
+                | Exists(
+                    TaskComment.objects.filter(
+                        task_id=OuterRef("pk"), is_deleted=False, body__icontains=q
+                    )
+                )
+            )
             # Title matches rank above description-only matches; name is the stable
             # tiebreak so results are deterministic.
             .annotate(
@@ -19068,6 +19079,12 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                     name=override_name,
                     target_date=override_target_date,
                 )
+                if created and sprint.target_milestone_id is not None:
+                    # ADR-1477 §2: the milestone this mints is a task added to the
+                    # plan. Binding an existing milestone (created False) adds none.
+                    amend.record_from_request(
+                        request, sprint.project, "add", [sprint.target_milestone_id]
+                    )
             except SprintAlreadyBound as exc:
                 return Response(
                     {
@@ -22623,6 +22640,11 @@ class TaskSyncView(IdempotencyMixin, APIView):
             payload=payload,
             source_ip=_client_ip(request),
         )
+        if result.created:
+            # ADR-1477 §2: an inbound push that creates a task adds to the plan, so
+            # on a committed plan it is one `add` act (no-op on a draft). Runs in
+            # the request transaction; an idempotent re-push records nothing.
+            amend.record_from_request(request, target_project, "add", [result.task.pk])
 
         body: dict[str, Any] = {
             "task_id": str(result.task.pk),

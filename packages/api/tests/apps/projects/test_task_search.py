@@ -15,7 +15,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Project, Task
+from trueppm_api.apps.projects.models import Calendar, Project, Task, TaskComment
 
 SEARCH_URL = "/api/v1/tasks/search/"
 
@@ -186,6 +186,68 @@ class TestBoardCardSearch:
         resp = client.get(SEARCH_URL, {"project": str(project.pk), "q": "roof"})
         assert resp.status_code == 200
         assert [r["name"] for r in resp.json()] == ["Roof"]
+
+    def test_matches_comment_body_only(
+        self,
+        auth_client: APIClient,
+        user: object,
+        project: Project,
+        tasks: dict[str, Task],
+        _membership: ProjectMembership,
+    ) -> None:
+        """A task whose only match is a comment body is found, once (#3058)."""
+        TaskComment.objects.create(
+            task=tasks["roof"], author=user, body="Waiting on SKYLIGHT order"
+        )
+        TaskComment.objects.create(task=tasks["roof"], author=user, body="skylight confirmed")
+        resp = auth_client.get(SEARCH_URL, {"project": str(project.pk), "q": "skylight"})
+        assert resp.status_code == 200
+        assert [r["name"] for r in resp.json()] == ["Roof"]
+
+    def test_soft_deleted_comment_does_not_match(
+        self,
+        auth_client: APIClient,
+        user: object,
+        project: Project,
+        tasks: dict[str, Task],
+        _membership: ProjectMembership,
+    ) -> None:
+        TaskComment.objects.create(
+            task=tasks["roof"], author=user, body="skylight", is_deleted=True
+        )
+        resp = auth_client.get(SEARCH_URL, {"project": str(project.pk), "q": "skylight"})
+        assert resp.json() == []
+
+    def test_comment_on_another_project_does_not_match(
+        self,
+        auth_client: APIClient,
+        user: object,
+        project: Project,
+        calendar: Calendar,
+        tasks: dict[str, Task],
+        _membership: ProjectMembership,
+    ) -> None:
+        other = Project.objects.create(name="Other", start_date=date(2026, 1, 1), calendar=calendar)
+        foreign = Task.objects.create(project=other, name="Foreign")
+        TaskComment.objects.create(task=foreign, author=user, body="skylight")
+        resp = auth_client.get(SEARCH_URL, {"project": str(project.pk), "q": "skylight"})
+        assert resp.json() == []
+
+    def test_comment_search_keeps_a_constant_query_count(
+        self,
+        auth_client: APIClient,
+        user: object,
+        project: Project,
+        tasks: dict[str, Task],
+        _membership: ProjectMembership,
+        django_assert_max_num_queries: object,
+    ) -> None:
+        for t in tasks.values():
+            for i in range(3):
+                TaskComment.objects.create(task=t, author=user, body=f"note {i} skylight")
+        with django_assert_max_num_queries(8):  # type: ignore[operator]
+            resp = auth_client.get(SEARCH_URL, {"project": str(project.pk), "q": "skylight"})
+        assert len(resp.json()) == 3
 
     def test_non_member_cannot_see_other_project_cards(
         self,

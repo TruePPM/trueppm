@@ -697,11 +697,20 @@ def record_monte_carlo_run(
 # ---------------------------------------------------------------------------
 
 
-def _sprint_working_days(sprint: Sprint) -> int:
-    """Count Mon–Fri days in the sprint window, inclusive of both endpoints."""
-    from trueppm_api.apps.projects.services import _working_days
+def _sprint_working_days(sprint: Sprint, calendar: Any | None = None) -> int:
+    """Count working days in the sprint window, inclusive of both endpoints.
 
-    return _working_days(sprint.start_date, sprint.finish_date)
+    Counted on the project's *composed* calendar (weekday mask, inherited base,
+    overlay layers and holiday exceptions), the same rule the capacity path uses.
+    A hardcoded Mon-Fri count divided a 4-day-week team's achieved velocity by
+    five (#3125). ``calendar`` lets a loop over one project's sprints compose once.
+    """
+    from trueppm_api.apps.projects.services import _layered_working_days
+    from trueppm_api.apps.scheduling.calendars import compose_project_calendar
+
+    if calendar is None:
+        calendar = compose_project_calendar(sprint.project)
+    return _layered_working_days(calendar, sprint.start_date, sprint.finish_date)
 
 
 def compute_team_velocity_per_day(
@@ -737,11 +746,16 @@ def compute_team_velocity_per_day(
     if len(closed) < MIN_CLOSED_SPRINTS_FOR_SUGGESTION:
         return None
 
+    from trueppm_api.apps.scheduling.calendars import compose_project_calendar
+
     per_day_samples: list[float] = []
+    calendar = None
     for s in closed:
         if s.completed_points is None:
             continue
-        working_days = _sprint_working_days(s)
+        if calendar is None:
+            calendar = compose_project_calendar(s.project)
+        working_days = _sprint_working_days(s, calendar)
         if working_days <= 0:
             continue
         per_day_samples.append(s.completed_points / working_days)

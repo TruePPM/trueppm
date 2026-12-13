@@ -561,9 +561,12 @@ def test_generation_broadcasts_bulk_event_per_project(
         generate_recurring_occurrences.run()
 
     # One bulk event per project — no per-task spam.
-    assert mock_bcast.call_count == 2
+    # The sweep also records one changeset `add` per committed project (ADR-1477,
+    # #5126), which announces its own event; it is not an occurrence event.
+    bulk_calls = [c for c in mock_bcast.call_args_list if c.args[1] != "changeset_updated"]
+    assert len(bulk_calls) == 2
     by_project: dict[str, set[str]] = {}
-    for call in mock_bcast.call_args_list:
+    for call in bulk_calls:
         pid, event_type, payload = call.args
         assert event_type == "tasks_bulk_mutated"
         by_project[pid] = set(payload["task_ids"])
@@ -722,7 +725,11 @@ def test_generation_emits_no_per_assignment_events(staffed_template: Task) -> No
         created = _generate_due_occurrences(rule, horizon_days=2, now=NOON)
 
     assert created
-    emitted = [call.args[1] for call in mock_broadcast.call_args_list if len(call.args) > 1]
+    emitted = [
+        call.args[1]
+        for call in mock_broadcast.call_args_list
+        if len(call.args) > 1 and call.args[1] != "changeset_updated"  # one `add` entry, #5126
+    ]
     assert emitted == [], f"generation should emit no board events itself, got {emitted}"
 
 

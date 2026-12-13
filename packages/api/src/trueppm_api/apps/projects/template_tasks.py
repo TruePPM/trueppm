@@ -14,6 +14,7 @@ from typing import Any
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
 
+from trueppm_api.apps.projects import amend
 from trueppm_api.core.idempotent import idempotent_task
 
 logger = logging.getLogger(__name__)
@@ -156,6 +157,10 @@ def apply_template(self: Any, application_id: str) -> dict[str, Any]:
                     "result_summary",
                 ]
             )
+            # ADR-1477 §2: applying a template into a committed plan adds its rows,
+            # one `add` act in the same transaction as the seeding. The undo path
+            # (`undo_template_application`) retracts this entry. No-op on a draft.
+            amend.record_import(application.project_id, created, application.applied_by_id)
     except TemplateStructureError as exc:
         # A malformed or unsupported structure is not retryable — retrying would
         # re-read the same bad document three more times and delay the user's
