@@ -5,12 +5,13 @@ import {
   isSpliceableChange,
   isRollupChange,
   cachedAncestorIds,
+  cachedSuccessorIds,
   TASK_SPLICE_COALESCE_MS,
   TASK_SPLICE_CONCURRENCY,
   TASK_SPLICE_MAX_BURST,
 } from './taskRowSplice';
 import type { ApiTask } from './useScheduleTasks';
-import type { Task } from '@/types';
+import type { Task, TaskLink } from '@/types';
 
 const getMock = vi.hoisted(() => vi.fn());
 vi.mock('@/api/client', () => ({ apiClient: { get: getMock } }));
@@ -67,6 +68,26 @@ describe('isRollupChange / cachedAncestorIds', () => {
     expect(cachedAncestorIds([r('c', 'b'), r('b', 'a'), r('a', null)], 'c')).toEqual(['b', 'a']);
     expect(cachedAncestorIds([r('c', 'b'), r('b', 'c')], 'c')).toEqual(['b']);
     expect(cachedAncestorIds([r('c', 'zzz')], 'c')).toEqual([]);
+  });
+});
+
+describe('cachedSuccessorIds', () => {
+  const rows = [
+    { id: 'a', predecessorCount: 0 },
+    { id: 'b', predecessorCount: 1 },
+  ] as unknown as Task[];
+  const link = (sourceId: string, targetId: string) =>
+    ({ id: `${sourceId}-${targetId}`, sourceId, targetId }) as unknown as TaskLink;
+
+  it('returns cached direct successors only', () => {
+    expect(cachedSuccessorIds(rows, [link('a', 'b'), link('a', 'elsewhere')], ['a'])).toEqual([
+      'b',
+    ]);
+  });
+
+  it('is unknown (null) without loaded links only when some row has a predecessor', () => {
+    expect(cachedSuccessorIds(rows, undefined, ['a'])).toBeNull();
+    expect(cachedSuccessorIds([rows[0]], undefined, ['a'])).toEqual([]);
   });
 });
 

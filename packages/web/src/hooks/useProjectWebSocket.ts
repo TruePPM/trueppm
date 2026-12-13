@@ -17,12 +17,15 @@
  *   task_created / task_deleted / task_restored → invalidate tasks
  *   task_updated → unless self-echo (actor_id === current user) or a duplicate/replayed
  *                  version (ADR-0152, #327): a plain field edit on a cached row reads that one
- *                  task back (GET /tasks/{id}/, coalesced) and splices it in (#2341); a status/progress/duration edit also reads the cached ancestor
- *                  summaries back (#4950); structural
- *                  fields / no changed_fields / uncached row / failed read → invalidate tasks
+ *                  task back (GET /tasks/{id}/, coalesced) and splices it in (#2341); a status/progress/duration
+ *                  edit also reads the cached ancestor summaries back, and a status change their
+ *                  dependency successors (#4950); structural fields / owners / assignee / no
+ *                  changed_fields / uncached row / failed read → invalidate tasks
  *   tasks_reordered / tasks_bulk_mutated → invalidate tasks
  *   tasks_restructured → invalidate tasks + dependencies (ungroup drops edges, undo restores them)
- *   dependency_created / dependency_updated / dependency_deleted / dependency_bulk_created
+ *   dependency_created / dependency_updated / dependency_deleted → invalidate dependencies,
+ *                     splice the successor row (#4950); invalidate tasks if it cannot be resolved
+ *   dependency_accepted / dependency_rejected / dependency_bulk_created
  *                     (also the 0.4 alias dependencies_bulk_created, removed in 0.6, #5096)
  *                     → invalidate dependencies + tasks
  *   baseline_created / baseline_activated / baseline_deleted → invalidate baselines + tasks
@@ -733,7 +736,8 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       } else if (cached && isRollupChange(payload.changed_fields)) {
         // Status/progress/duration edits move ancestor summaries' rolled-up values
         // too, and only the edited child is broadcast: read the chain back (#4950).
-        taskRowSplicer.requestWithAncestors(taskId, version);
+        const fields = payload.changed_fields as string[];
+        taskRowSplicer.requestWithAncestors(taskId, version, fields.includes('status'));
       } else {
         scheduleInvalidate('tasks');
       }
@@ -794,18 +798,24 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       queryKey: taskHistoryKey(projectIdRef.current, historyTaskId),
     });
   });
+  on(['dependency_created', 'dependency_updated', 'dependency_deleted'], (payload, eventType) => {
+    // #4950: a single edge moves only its successor's row, so splice that row
+    // rather than re-downloading the task list. The edge list itself is refetched.
+    scheduleInvalidate('dependencies', ...OVERVIEW_KEYS);
+    if (typeof payload.id === 'string') {
+      taskRowSplicer.requestDependency(payload.id, eventType === 'dependency_deleted');
+    } else {
+      scheduleInvalidate('tasks');
+    }
+  });
   on(
     [
-      'dependency_created',
-      'dependency_updated',
-      'dependency_deleted',
       'dependency_accepted',
       'dependency_rejected',
       // #3770: the aggregated form `POST /tasks/bulk/` emits for every edge a
       // batch applied — one event per request instead of one `dependency_created`
-      // per edge (up to TASK_BULK_MAX_DEPENDENCIES=500). Same invalidation as its
-      // singular sibling above; the payload just carries `dependency_ids` (plural)
-      // instead of a single `id`, which this handler does not need to read.
+      // per edge (up to TASK_BULK_MAX_DEPENDENCIES=500). Refetches the task list:
+      // a batch is usually past the splice burst cap.
       // #4481: `dependency_bulk_created` is the grammar-conforming name; the plural
       // above is its 0.4 alias, dual-emitted through 0.5 and removed in 0.6. Both
       // land on this one handler, so a client sees the same invalidation either way.
