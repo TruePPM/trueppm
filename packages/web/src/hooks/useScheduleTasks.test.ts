@@ -114,6 +114,15 @@ describe('useScheduleTasks mapper', () => {
     expect(task.deliveryMode).toBe('kanban');
   });
 
+  it('reads the decimal-string assignment units as a number (#4484)', () => {
+    const task = mapTask({
+      ...base,
+      assignments: [{ resource_id: 'r1', resource_name: 'Ada', units: '0.50' }],
+    });
+    // Strict equality matters: the bulk-edit preview compares `units` with `===`.
+    expect(task.assignees[0].units).toBe(0.5);
+  });
+
   it('leaves taxonomy fields undefined on legacy payloads that omit them', () => {
     const task = mapTask(base);
     expect(task.governanceClass).toBeUndefined();

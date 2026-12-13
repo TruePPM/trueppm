@@ -775,8 +775,8 @@ dependency-gates-check: ## Run the lint:dependency-gates check (in the lint:repo
 	@bash scripts/check-dependency-gates.sh
 
 web-types-drift-check: ## Run the lint:web-types-drift check (in the lint:repo-static CI job) locally (#2633)
-	@# packages/web/src/api/types.ts is hand-maintained. This fails when a field an
-	@# interface shares with its mapped schema in docs/api/openapi.json disagrees on
+	@# packages/web/src/api/types.ts and src/types/index.ts are hand-maintained. This fails
+	@# when a field an interface in either shares with its mapped schema in docs/api/openapi.json disagrees on
 	@# primitive kind — six user-id FKs sat typed `string` against integer PKs with
 	@# nothing noticing. Kind only; see the script's docstring for what it skips. ~50ms.
 	@python3 scripts/check-web-types-drift.py --self-test

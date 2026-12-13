@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """check-web-types-drift.py — hand-maintained web API types agree with the schema.
 
-Why this exists (#2633). ``packages/web/src/api/types.ts`` is written by hand, not
-generated, and nothing compared it to ``docs/api/openapi.json``. ``tsc --strict``
+Why this exists (#2633). ``packages/web/src/api/types.ts`` and
+``packages/web/src/types/index.ts`` are written by hand, not generated; nothing
+compared ``types.ts`` to ``docs/api/openapi.json``. ``tsc --strict``
 passing over it proved only that the interfaces agreed with their own consumers
 and with fixtures written from the same assumption. Six user-id fields
 (``Program.lead`` / ``created_by`` / ``closed_by``, ``Risk.owner`` /
@@ -10,8 +11,8 @@ and with fixtures written from the same assumption. Six user-id fields
 ``AutoField`` PKs, and every consumer built on them compared a number to a string
 — ``risk.owner === currentUserId`` could never be true.
 
-What it checks. For every ``export interface`` in types.ts that maps to an OpenAPI
-component schema, each field the two sides SHARE must resolve to the same
+What it checks. For every ``export interface`` in ``src/api/types.ts`` or
+``src/types/index.ts`` that maps to an OpenAPI component schema, each field the two sides SHARE must resolve to the same
 primitive kind set — ``number`` / ``string`` / ``boolean`` / ``array`` /
 ``object`` — with ``null`` ignored. Inline object literals (``lead_detail: { id:
 number; ... }``) are compared field-by-field against the ``$ref`` they mirror.
