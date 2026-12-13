@@ -516,6 +516,7 @@ per-million-rows figure.
 | `notifications.0012` | `notifications_notification` | reads and writes |
 | `projects.0159` | `projects_project` | reads and writes |
 | `projects.0162` | `projects_label` | reads and writes |
+| `projects.0163` | `projects_program`, `projects_historicalprogram`, `projects_project`, `projects_historicalproject` | reads and writes |
 | `projects.0166` | `projects_project` | writes |
 | `projects.0171` | `projects_task` | writes |
 | `projects.0178` | `projects_program`, `projects_historicalprogram` | reads and writes |
@@ -526,10 +527,12 @@ per-million-rows figure.
 | `projects.0200` | `projects_taskcomment` | writes |
 | `resources.0018` | `resources_project_resource` | reads and writes |
 | `resources.0020` | `resources_project_resource` | reads and writes |
+| `scheduling.0017` | `scheduling_montecarlorun` | reads and writes |
 | `taskruns.0002` | `taskruns_taskrun` | writes |
 | `timetracking.0006` | `timetracking_time_entry`, `timetracking_timesheet_submission` | reads and writes |
 | `workflow_engine.0004` | `workflow_engine_workflowoutboxrow` | reads and writes |
 | `workspace.0028` | `workspace_group_project` | reads and writes |
+| `workspace.0031` | `workspace_workspace`, `workspace_historicalworkspace` | reads and writes |
 | `workspace.0033` | `workspace_invite` | writes |
 
 ## Upgrading to 0.4

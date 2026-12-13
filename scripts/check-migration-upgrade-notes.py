@@ -24,6 +24,8 @@ has not run it) must be named in
   ``SlugField`` without ``db_index=False``, or any field with ``db_index=True``,
   ``unique=True`` or ``primary_key=True`` (``ManyToManyField`` creates a new
   table and does not count);
+* ``AddField`` of a ``Positive*IntegerField``, whose inline ``CHECK`` is validated
+  under ``ACCESS EXCLUSIVE``;
 * ``RunSQL`` with a ``CREATE INDEX`` that is not ``CONCURRENTLY`` or an ``ADD CONSTRAINT``;
 * an extension, as ``CreateExtension`` and friends or ``RunSQL CREATE EXTENSION``.
 
@@ -122,6 +124,12 @@ def _indexed(field: ast.expr | None) -> bool:
     return db_index is True
 
 
+def _has_inline_check(field: ast.Call) -> bool:
+    """Django adds ``CHECK (col >= 0)`` to these, validated under ACCESS EXCLUSIVE."""
+    name = _name(field)
+    return name.startswith("Positive") and name.endswith("IntegerField")
+
+
 def _operations(tree: ast.Module) -> tuple[list[ast.Call], list[str]]:
     """Return the database operations and the names a squash replaces."""
     ops: list[ast.Call] = []
@@ -190,10 +198,14 @@ def _reasons(
     if kind in ("AddConstraint", "AddIndex"):
         model = _text(_arg(call, "model_name", 0))
     elif kind == "AddField":
-        if not _indexed(_arg(call, "field", 2)):
-            return []
+        field = _arg(call, "field", 2)
         model = _text(_arg(call, "model_name", 0))
-        kind = "indexed AddField"
+        if model.lower() in new_models:
+            return []
+        reasons = ["indexed AddField"] if _indexed(field) else []
+        if isinstance(field, ast.Call) and _has_inline_check(field):
+            reasons.append("AddField with an inline CHECK")
+        return reasons
     elif kind == "AlterField":
         field = _arg(call, "field", 2)
         if not (isinstance(field, ast.Call) and _flag(field, "unique")):
@@ -434,6 +446,23 @@ def _self_test() -> int:
             "ForeignKey on a model this release creates",
             "        migrations.CreateModel(name='Task', fields=[]),\n        migrations.AddField(model_name='task', name='a', "
             "field=models.ForeignKey(to='a.b')),",
+            "",
+            "",
+            False,
+        ),
+        (
+            "new PositiveIntegerField",
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.PositiveIntegerField(null=True)),",
+            "",
+            "",
+            True,
+        ),
+        (
+            "PositiveSmallIntegerField on a model this release creates",
+            "        migrations.CreateModel(name='Task', fields=[]),\n"
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.PositiveSmallIntegerField(default=1)),",
             "",
             "",
             False,
