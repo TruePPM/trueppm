@@ -592,6 +592,8 @@ async def test_get_board_state_composes_columns_and_cards(settings: Settings) ->
 async def test_get_schedule_summary_adds_critical_task_count(settings: Settings) -> None:
     def tasks_handler(request: httpx.Request) -> httpx.Response:
         assert request.url.params.get("is_critical") == "true"
+        if request.url.params.get("is_cpm_rollup") == "true":
+            return _json(_page([], count=0))  # the #4300 probe; a honoring server has none
         # #5225: excludes CPM rollup rows so a parent rolled up critical=True (because
         # one of its children is) doesn't double-count that child, while a task with
         # only epic/recurring children (a CPM leaf) is still counted.
@@ -611,6 +613,42 @@ async def test_get_schedule_summary_adds_critical_task_count(settings: Settings)
     assert result["spi"] == 0.92
     assert result["critical_task_count"] == 2
     assert "empty" not in result
+
+
+def _rollup_server(*, honors_filter: bool, leaves: int, rollups: int) -> Routes:
+    """A ``/tasks/`` handler that does, or does not, apply ``is_cpm_rollup``."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        flag = request.url.params.get("is_cpm_rollup")
+        count = leaves + rollups
+        if honors_filter and flag == "false":
+            count = leaves
+        elif honors_filter and flag == "true":
+            count = rollups
+        return _json(_page([{"id": f"t-{i}"} for i in range(count)], count=count))
+
+    return {"projects/p-1/forecast/": _json({"cpm_finish": "2026-09-01"}), "tasks/": handler}
+
+
+async def test_get_schedule_summary_caveat_when_server_ignores_rollup_filter(
+    settings: Settings,
+) -> None:
+    routes = _rollup_server(honors_filter=False, leaves=2, rollups=1)
+    async with _client(settings, routes) as client:
+        result = await _get_schedule_summary(client, "p-1")
+    assert result["critical_task_count"] == 3
+    assert "is_cpm_rollup" in result["caveat"]
+
+
+@pytest.mark.parametrize(("leaves", "rollups"), [(2, 1), (1, 1), (3, 0), (0, 2)])
+async def test_get_schedule_summary_no_caveat_when_server_honors_rollup_filter(
+    settings: Settings, leaves: int, rollups: int
+) -> None:
+    routes = _rollup_server(honors_filter=True, leaves=leaves, rollups=rollups)
+    async with _client(settings, routes) as client:
+        result = await _get_schedule_summary(client, "p-1")
+    assert result["critical_task_count"] == leaves
+    assert "caveat" not in result
 
 
 # ---------------------------------------------------------------------------

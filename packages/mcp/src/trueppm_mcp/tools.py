@@ -591,6 +591,32 @@ async def _get_board_state(client: TruePPMClient, project_id: str) -> dict[str, 
     return result
 
 
+_ROLLUP_FILTER_CAVEAT = (
+    "critical_task_count may be inflated: the server does not apply the is_cpm_rollup "
+    "filter (it predates #5225), so rollup rows such as phases are counted on top of "
+    "the leaf tasks they roll up. Upgrade the server for an exact count."
+)
+
+
+async def _rollup_filter_ignored(
+    client: TruePPMClient, base: dict[str, Any], filtered_count: int
+) -> bool:
+    """Whether the server ignored ``is_cpm_rollup`` (a pre-#5225 server), by partition probe.
+
+    A server that honors the filter splits the critical tasks into disjoint rollup and
+    leaf sets, so the two counts sum to the unfiltered count. One that ignores it returns
+    the unfiltered count for every variant, so the "rollup only" count equals the
+    "leaf only" count. Equal and non-zero is therefore the ignored signature; it cannot
+    arise from a honoring server, whose two counts are both non-zero only if the unfiltered
+    count is their (larger) sum.
+    """
+    rollup_only = _count(await client.get(_TASKS_PATH, params={**base, "is_cpm_rollup": "true"}))
+    if rollup_only != filtered_count:
+        return False
+    unfiltered = _count(await client.get(_TASKS_PATH, params=base))
+    return unfiltered == filtered_count
+
+
 async def _get_schedule_summary(client: TruePPMClient, project_id: str) -> dict[str, Any]:
     """CPM/Monte-Carlo forecast plus the count of critical-path tasks.
 
@@ -614,21 +640,22 @@ async def _get_schedule_summary(client: TruePPMClient, project_id: str) -> dict[
     param (#5225) ignores the unknown query param rather than rejecting the
     request — DRF query-param filtering here has always matched on recognized
     names and passed unrecognized ones through unused — so this tool degrades to
-    a rollup-inflated count against such a server rather than erroring.
+    a rollup-inflated count against such a server rather than erroring. The result then
+    carries a ``caveat`` (#4300), found by a probe: when the server honors the filter,
+    ``is_cpm_rollup=false`` and ``is_cpm_rollup=true`` partition the critical tasks, so
+    their counts sum to the unfiltered count; an ignoring server returns the unfiltered
+    count for both. The probe runs only when the count is non-zero.
     """
     forecast = await client.get(f"projects/{project_id}/forecast/")
-    critical = await client.get(
-        _TASKS_PATH,
-        params={
-            "project": project_id,
-            "is_critical": "true",
-            "is_cpm_rollup": "false",
-            "is_subtask": "false",
-        },
-    )
+    base = {"project": project_id, "is_critical": "true", "is_subtask": "false"}
+    critical = await client.get(_TASKS_PATH, params={**base, "is_cpm_rollup": "false"})
     data = forecast if isinstance(forecast, Mapping) else {}
     result = _compact_mapping(data)
     result["critical_task_count"] = _count(critical)
+    if result["critical_task_count"] > 0 and await _rollup_filter_ignored(
+        client, base, result["critical_task_count"]
+    ):
+        result["caveat"] = _ROLLUP_FILTER_CAVEAT
     why = _schedule_summary_why(data, result["critical_task_count"])
     if why:
         result["why"] = why

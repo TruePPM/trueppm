@@ -4857,6 +4857,61 @@ class _TaskOnBehalfOfField(_TaskAssigneeField):
         return super().to_internal_value(data)
 
 
+class BlockingTaskDetailSerializer(serializers.Serializer[dict[str, Any]]):
+    """Shape of ``TaskSerializer.blocking_task_detail`` (the soft "waiting on" pointer)."""
+
+    id = serializers.UUIDField(read_only=True)
+    short_id = serializers.CharField(read_only=True, help_text="``T-<n>``, or empty.")
+    title = serializers.CharField(read_only=True)
+
+
+class BlockedByRefSerializer(serializers.Serializer[dict[str, Any]]):
+    """Shape of ``TaskSerializer.blocked_by``: the actor who flagged the task blocked."""
+
+    id = serializers.CharField(read_only=True, help_text="User primary key as a decimal string.")
+    username = serializers.CharField(read_only=True)
+
+
+class MilestoneRollupPayloadSerializer(serializers.Serializer[dict[str, Any]]):
+    """Shape of ``TaskSerializer.milestone_rollup`` (ADR-0074); aggregated only."""
+
+    percent_complete = serializers.FloatField(read_only=True, allow_null=True)
+    rollup_basis = serializers.ChoiceField(choices=["points", "tasks", "none"], read_only=True)
+    variance_days = serializers.IntegerField(read_only=True, allow_null=True)
+    sprint_scope_changed = serializers.BooleanField(read_only=True)
+    scope_change_sprint_id = serializers.CharField(read_only=True, allow_null=True)
+    binding_drifted = serializers.BooleanField(read_only=True)
+    sprint_count = serializers.IntegerField(read_only=True)
+
+
+#: ``custom_fields`` is a map keyed by field id, so its keys are data and cannot be
+#: declared as properties; the value is typed by the field's ``field_type``.
+CUSTOM_FIELD_VALUE_MAP_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "Per-task custom-field values keyed by field id. Value type follows the "
+        "field's field_type (string/number/bool/ISO-date/option-key/array/"
+        "{id,name,initials} person). Unset fields are omitted."
+    ),
+    "additionalProperties": {
+        "oneOf": [
+            {"type": "string"},
+            {"type": "number"},
+            {"type": "boolean"},
+            {"type": "array", "items": {"type": "string"}},
+            {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "initials": {"type": "string"},
+                },
+            },
+        ]
+    },
+}
+
+
 class TaskSerializer(serializers.ModelSerializer[Task]):
     assignee = _TaskAssigneeField(
         queryset=get_user_model()._default_manager.all(), required=False, allow_null=True
@@ -7288,6 +7343,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
 
         return can_user_log_time(request, obj)
 
+    @extend_schema_field(BlockingTaskDetailSerializer(allow_null=True))
     def get_blocking_task_detail(self, obj: Task) -> dict[str, Any] | None:
         """Lightweight read of the soft ``blocking_task`` link (ADR-0124, #1135).
 
@@ -7305,6 +7361,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "title": bt.name,
         }
 
+    @extend_schema_field(BlockedByRefSerializer(allow_null=True))
     def get_blocked_by(self, obj: Task) -> dict[str, Any] | None:
         """Return the actor who flagged the task blocked as ``{id, username}`` (#1135).
 
@@ -7605,17 +7662,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             return "ready"
         return "estimated"
 
-    @extend_schema_field(
-        {
-            "type": "object",
-            "additionalProperties": True,
-            "description": (
-                "Per-task custom-field values keyed by field id. Value type follows the "
-                "field's field_type (string/number/bool/ISO-date/option-key/array/"
-                "{id,name,initials} person). Unset fields are omitted."
-            ),
-        }
-    )
+    @extend_schema_field(CUSTOM_FIELD_VALUE_MAP_SCHEMA)
     def get_custom_fields(self, obj: Task) -> dict[str, Any]:
         """Flat ``{field_id: typed value}`` map of this task's set custom-field values.
 
@@ -7745,6 +7792,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "reason": row.reason,
         }
 
+    @extend_schema_field(MilestoneRollupPayloadSerializer(allow_null=True))
     def get_milestone_rollup(self, obj: Task) -> dict[str, Any] | None:
         """Sprint-driven rollup payload for milestone tasks (ADR-0074).
 

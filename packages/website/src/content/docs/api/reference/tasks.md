@@ -31,6 +31,18 @@ Every task row carries a read-only `auto_container` boolean: `true` when the row
 
 `?is_phase=false` excludes phase rows from the list — the rollup fields a phase carries (`status`, `is_critical`, `total_float`, and the rest) are derived from its children, not facts about the phase row itself, so a client counting or listing critical-path or at-risk work should filter it out to avoid double-counting a child's contribution. `?is_phase=true` returns only phase rows. A leaf whose only children are drawer subtasks (`is_subtask=true`) is **not** a phase — a drawer subtask is not structural work. The schedule recalculation does roll a drawer subtask's `is_critical` and `total_float` into that leaf, so a client counting critical-path or at-risk work once per chain should also pass `?is_subtask=false`, as the status summary, the health summary and the program totals do. Those server-side counts also treat a task as a leaf when its only children are epics or recurring tasks, which the recalculation never schedules; `?is_phase` still calls such a task a phase. To count that same leaf set, pass `?is_cpm_rollup=false&is_subtask=false` instead: `is_cpm_rollup` is true only for a task with at least one committed structural child (not a drawer subtask, epic, recurring or backlog row), which is the set whose critical and float values the recalculation rolls up from its children. The MCP `get_schedule_summary` critical count uses it.
 
+### Nested response fields
+
+Four read-only task fields carry a small fixed object (or `null`); the OpenAPI schema
+declares each one, so a generated client gets typed members rather than an opaque map.
+
+| Field | Shape |
+|---|---|
+| `blocked_by` | `{id, username}` of the person who flagged the task blocked, or `null` |
+| `blocking_task_detail` | `{id, short_id, title}` of the task this one is waiting on (a soft link, never a dependency edge), or `null` |
+| `milestone_rollup` | `{percent_complete, rollup_basis (points/tasks/none), variance_days, sprint_scope_changed, scope_change_sprint_id, binding_drifted, sprint_count}` on a milestone with targeting sprints, else `null` |
+| `custom_fields` | A map keyed by custom-field id. The keys are data, so it is declared as an object whose values are a string, number, boolean, list of option keys, or a `{id, name, initials}` person; unset fields are omitted |
+
 ### Who may create a task
 
 `POST /api/v1/tasks/` requires **Team Member or above, minus the Resource Manager
