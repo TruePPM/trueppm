@@ -60,6 +60,10 @@ function renderPage(path = '/resources') {
 
 const url = () => screen.getByTestId('url').textContent;
 
+// The detail panel loads assignments after the person renders. A test that ends before
+// then updates the tree outside act(), which fails the run (#3443).
+const assignmentsLoaded = () => screen.findByText('No current assignments.');
+
 // The router applies location changes in a React transition, so the page can render the
 // new selection before the URL catches up. Wait for any URL the page itself writes.
 const expectUrl = (search: string) => vi.waitFor(() => expect(url()).toBe(search));
@@ -77,6 +81,7 @@ describe('ResourcesPage selection (#2188)', () => {
 
     expect(await screen.findByDisplayValue('Xavier')).toBeInTheDocument();
     expect(url()).toBe('?person=res-X');
+    await assignmentsLoaded();
   });
 
   it('falls back to the first person on a 404 and drops the stale param', async () => {
@@ -85,6 +90,7 @@ describe('ResourcesPage selection (#2188)', () => {
 
     expect(await screen.findByDisplayValue('Alice')).toBeInTheDocument();
     await expectUrl('');
+    await assignmentsLoaded();
   });
 
   it('auto-selects on a plain load without writing the param', async () => {
@@ -93,6 +99,7 @@ describe('ResourcesPage selection (#2188)', () => {
 
     expect(await screen.findByDisplayValue('Alice')).toBeInTheDocument();
     expect(url()).toBe('');
+    await assignmentsLoaded();
   });
 
   it('keeps a person created from an empty catalog selected', async () => {
@@ -116,6 +123,7 @@ describe('ResourcesPage selection (#2188)', () => {
     );
     expect(screen.getByDisplayValue('Maria')).toBeInTheDocument();
     await expectUrl('?person=res-new');
+    await assignmentsLoaded();
   });
 
   it('keeps a new person who sorts past the loaded page selected', async () => {
@@ -131,6 +139,7 @@ describe('ResourcesPage selection (#2188)', () => {
 
     expect(await screen.findByDisplayValue('Zed')).toBeInTheDocument();
     await expectUrl('?person=res-new');
+    await assignmentsLoaded();
   });
 
   it('keeps the selected person when a search excludes them', async () => {
@@ -148,6 +157,7 @@ describe('ResourcesPage selection (#2188)', () => {
     );
     expect(await screen.findByDisplayValue('Bob')).toBeInTheDocument();
     expect(url()).toBe('?person=res-2');
+    await assignmentsLoaded();
   });
 
   it('does not reselect someone else when a later by-id lookup 404s', async () => {
@@ -181,7 +191,9 @@ describe('ResourcesPage catalog-write gate (#3583)', () => {
     serve(() => []);
     renderPage();
     expect(await screen.findByText('No resources yet')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /add your first resource/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /add your first resource/i }),
+    ).not.toBeInTheDocument();
   });
 
   it('shows the add controls to a workspace Admin', async () => {
@@ -190,5 +202,6 @@ describe('ResourcesPage catalog-write gate (#3583)', () => {
     renderPage();
     await screen.findByDisplayValue('Alice');
     expect(screen.getByRole('button', { name: '+ Add resource' })).toBeInTheDocument();
+    await assignmentsLoaded();
   });
 });

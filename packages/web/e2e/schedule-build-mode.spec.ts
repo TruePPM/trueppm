@@ -935,8 +935,8 @@ test.describe('Schedule build-mode — duplicate names what was not cloned (#291
     await page.getByRole('button', { name: 'Copy assignees' }).click();
 
     await expect.poll(() => store.patches.length, { timeout: 10_000 }).toBeGreaterThan(0);
-    // The read payload's decimal string is forwarded as-is — the server's field accepts it.
-    expect(store.patches[0]).toMatchObject({ owners: [{ resource: 'res-1', units: '0.50' }] });
+    // The task mapper reads the decimal string as a number (#4484); the server's field accepts it.
+    expect(store.patches[0]).toMatchObject({ owners: [{ resource: 'res-1', units: 0.5 }] });
     await expect(page.getByText('Assignees copied')).toBeVisible();
   });
 
