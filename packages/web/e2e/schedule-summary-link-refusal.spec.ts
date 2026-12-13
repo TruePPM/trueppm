@@ -124,7 +124,11 @@ test.describe('Schedule outline — summary_start_link refusal (#4841)', () => {
 
     // Drag Survey onto Mobilization (a leaf that drives an SS link): the grip is
     // revealed on hover; two intermediate moves cross the activation threshold.
-    const target = await page.getByRole('row').filter({ hasText: 'Mobilization' }).first().boundingBox();
+    const target = await page
+      .getByRole('row')
+      .filter({ hasText: 'Mobilization' })
+      .first()
+      .boundingBox();
     const source = await survey.boundingBox();
     if (!target || !source) throw new Error('rows have no bounding box');
     await survey.hover();

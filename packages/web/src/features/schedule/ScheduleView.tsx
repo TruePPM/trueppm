@@ -51,7 +51,11 @@ import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useCpmLeafSummaryIds } from './useCpmLeafSummaryIds';
 import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
-import { LINK_REFUSAL_TOAST_MS, linkRefusalMessage, restoreRefusalMessage } from '@/hooks/restoreRefusal';
+import {
+  LINK_REFUSAL_TOAST_MS,
+  linkRefusalMessage,
+  restoreRefusalMessage,
+} from '@/hooks/restoreRefusal';
 import { formatDrfErrorSummary } from '@/lib/apiError';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
@@ -3856,7 +3860,8 @@ export function ScheduleView() {
           onError: (error) =>
             setScheduleActionToast({
               message:
-                linkRefusalMessage(error) ?? `Couldn't add a task under ${target.name} — try again.`,
+                linkRefusalMessage(error) ??
+                `Couldn't add a task under ${target.name} — try again.`,
               durationMs: LINK_REFUSAL_TOAST_MS,
             }),
         },
