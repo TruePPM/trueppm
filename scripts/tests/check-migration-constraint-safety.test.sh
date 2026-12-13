@@ -214,6 +214,33 @@ check "--update-released fails with no v* tags" "$rc"
 [[ ! -e "$TMP/tree/scripts/released-migrations.txt" ]] \
   && check "a failed --update-released writes nothing" 0 || check "a failed --update-released writes nothing" 1
 
+# The generator's selection rule: what a closed line ships, minus what a squash in
+# that same tree replaces. v0.2.0 is the open line, so only v0.1.0 is read.
+rm -rf "$TMP/tree"
+mig="$TMP/tree/packages/api/src/trueppm_api/apps/projects/migrations"
+mkdir -p "$mig" "$TMP/tree/scripts"
+printf 'class Migration:\n    operations = []\n' > "$mig/0001_initial.py"
+printf 'class Migration:\n    operations = []\n' > "$mig/0002_thing.py"
+cat > "$mig/0002_squashed_0002.py" <<'PY'
+class Migration:
+    replaces = [("projects", "0002_thing")]
+    operations = []
+PY
+git -C "$TMP/tree" init -q
+git -C "$TMP/tree" add -A
+git -C "$TMP/tree" -c user.name=t -c user.email=t@example.invalid \
+  -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m release
+git -C "$TMP/tree" -c tag.gpgsign=false tag v0.1.0
+git -C "$TMP/tree" -c tag.gpgsign=false tag v0.2.0
+python3 "$GATE" --root "$TMP/tree" --update-released >"$TMP/out" 2>&1 \
+  && check "--update-released succeeds with two release lines" 0 \
+  || { cat "$TMP/out"; check "--update-released succeeds with two release lines" 1; }
+listed="$(grep -v '^#' "$TMP/tree/scripts/released-migrations.txt" 2>/dev/null || true)"
+expected=$'projects/0001_initial\nprojects/0002_squashed_0002'
+[[ "$listed" == "$expected" ]] \
+  && check "the list holds 0001 and the squash, not the replaced 0002" 0 \
+  || check "the list holds 0001 and the squash, not the replaced 0002 (got: $listed)" 1
+
 # ---------------------------------------------------------------------------
 # 8-10. The explicit opt-out, and where it has to sit to count.
 # ---------------------------------------------------------------------------
