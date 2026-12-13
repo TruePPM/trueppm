@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { axiosRefusal } from '@/test/axiosError';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Task, TaskLink } from '@/types';
@@ -361,6 +362,53 @@ describe('OutlineMode — handleDragEnd reparent path', () => {
     renderOutline();
     act(() => capturedHandlers.onDragEnd?.(dragEvent('t1', 'p2')));
     expect(reparentMutate).toHaveBeenCalled();
+  });
+});
+
+describe('OutlineMode — refusal announcements (#4841)', () => {
+  const refusal = () =>
+    axiosRefusal(400, {
+      code: 'summary_start_link',
+      detail: '“P” cannot become a summary task: it drives “C” (SS).',
+    });
+  const generic = () => axiosRefusal(400, { detail: 'Nope.' });
+  const failWith = (mock: ReturnType<typeof vi.fn>, err: () => unknown) =>
+    mock.mockImplementation((_arg: unknown, opts?: { onError?: (e: unknown) => void }) => {
+      opts?.onError?.(err());
+    });
+  const live = () => document.querySelector('[aria-live="polite"][aria-atomic="true"]');
+
+  it('indent announces the server reason, and the generic line for any other error', () => {
+    failWith(indentMutate, refusal);
+    renderOutline();
+    act(() => useWbsStore.setState({ selectedTaskId: 't2' }));
+    const grid = screen.getByRole('treegrid', { name: /outline task tree/i });
+    fireEvent.keyDown(grid, { key: 'ArrowRight', altKey: true });
+    expect(live()).toHaveTextContent('cannot become a summary task: it drives “C” (SS)');
+
+    failWith(indentMutate, generic);
+    fireEvent.keyDown(grid, { key: 'ArrowRight', altKey: true });
+    expect(live()).toHaveTextContent('Cannot indent this task');
+  });
+
+  it('outdent announces the server reason, and the generic line for any other error', () => {
+    failWith(outdentMutate, refusal);
+    renderOutline();
+    act(() => useWbsStore.setState({ selectedTaskId: 't1' }));
+    const grid = screen.getByRole('treegrid', { name: /outline task tree/i });
+    fireEvent.keyDown(grid, { key: 'ArrowLeft', altKey: true });
+    expect(live()).toHaveTextContent('cannot become a summary task: it drives “C” (SS)');
+
+    failWith(outdentMutate, generic);
+    fireEvent.keyDown(grid, { key: 'ArrowLeft', altKey: true });
+    expect(live()).toHaveTextContent('Cannot outdent this task');
+  });
+
+  it('drag-reparent announces the server reason when refused', () => {
+    failWith(reparentMutate, refusal);
+    renderOutline();
+    act(() => capturedHandlers.onDragEnd?.(dragEvent('t1', 'p2')));
+    expect(live()).toHaveTextContent('cannot become a summary task: it drives “C” (SS)');
   });
 });
 

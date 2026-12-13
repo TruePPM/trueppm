@@ -51,7 +51,11 @@ import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useCpmLeafSummaryIds } from './useCpmLeafSummaryIds';
 import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
-import { restoreRefusalMessage } from '@/hooks/restoreRefusal';
+import {
+  LINK_REFUSAL_TOAST_MS,
+  linkRefusalMessage,
+  restoreRefusalMessage,
+} from '@/hooks/restoreRefusal';
 import { formatDrfErrorSummary } from '@/lib/apiError';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
@@ -1060,8 +1064,12 @@ async function duplicateSubtreeRoots(
         idMap.set(node.task.id, created.id);
         if (node.children.length === 0) noteAssignees(node.task, created.id);
       }
-    } catch {
-      toast.error("Couldn't duplicate the task — try again.");
+    } catch (error) {
+      // Each copy is a create under a parent, refused like any other (#4830, #5046).
+      toast.error(
+        linkRefusalMessage(error) ?? "Couldn't duplicate the task — try again.",
+        LINK_REFUSAL_TOAST_MS,
+      );
       return;
     }
   }
@@ -2620,7 +2628,7 @@ export function ScheduleView() {
   // The apply reporting `success` does NOT mean the rows are on screen: they ride
   // `task_created` WS events, and `useScheduleTasks` drops its fallback poll to 120s
   // when the socket is healthy — so on a degraded socket the seeding state would
-  // clear at the 2s poll and hand the user straight back to the caret-stealing
+  // clear at the next fallback poll and hand the user straight back to the caret-stealing
   // draft row this whole change exists to withhold. Re-derive the rows ourselves on
   // the terminal transition instead of waiting for an event that may not come.
   const seedTerminalHandledRef = useRef(false);
@@ -2797,6 +2805,7 @@ export function ScheduleView() {
           // wear the generic retryable copy (#3071).
           setScheduleActionToast({
             message: restoreRefusalMessage(error) ?? 'Couldn’t restore the task.',
+            durationMs: LINK_REFUSAL_TOAST_MS,
           });
         },
       });
@@ -2952,8 +2961,11 @@ export function ScheduleView() {
       // A refusal the server raised (a permission on some sibling in the level,
       // a race with another editor) is the one thing the drag preview could not
       // predict, so it is the one thing that must say so out loud.
-      const announceFailure = () => {
-        setScheduleActionToast({ message: 'Couldn’t move that row. Nothing changed.' });
+      const announceFailure = (error?: unknown) => {
+        setScheduleActionToast({
+          message: linkRefusalMessage(error) ?? 'Couldn’t move that row. Nothing changed.',
+          durationMs: LINK_REFUSAL_TOAST_MS,
+        });
       };
 
       if (parentUnchanged) {
@@ -3151,7 +3163,11 @@ export function ScheduleView() {
             recordAct(sentence, undefined, false);
             onCreated?.(created);
           },
-          onError: () => toast.error("Couldn't add a new task — try again."),
+          onError: (error) =>
+            toast.error(
+              linkRefusalMessage(error) ?? "Couldn't add a new task — try again.",
+              LINK_REFUSAL_TOAST_MS,
+            ),
         },
       );
     },
@@ -3182,6 +3198,10 @@ export function ScheduleView() {
           onSuccess: (data) => {
             if (entryId !== null) attachTrailOperation(entryId, data.operation_id);
           },
+          onError: (error) => {
+            const message = linkRefusalMessage(error);
+            if (message) setScheduleActionToast({ message, durationMs: LINK_REFUSAL_TOAST_MS });
+          },
         });
       },
       outdent: (taskId) => {
@@ -3197,6 +3217,10 @@ export function ScheduleView() {
         outdentTask.mutate(taskId, {
           onSuccess: (data) => {
             if (entryId !== null) attachTrailOperation(entryId, data.operation_id);
+          },
+          onError: (error) => {
+            const message = linkRefusalMessage(error);
+            if (message) setScheduleActionToast({ message, durationMs: LINK_REFUSAL_TOAST_MS });
           },
         });
       },
@@ -3837,9 +3861,12 @@ export function ScheduleView() {
             focus.enterCellEdit(childId, 'name');
             if (!buildModeActive) setPendingAutoEditId(childId);
           },
-          onError: () =>
+          onError: (error) =>
             setScheduleActionToast({
-              message: `Couldn't add a task under ${target.name} — try again.`,
+              message:
+                linkRefusalMessage(error) ??
+                `Couldn't add a task under ${target.name} — try again.`,
+              durationMs: LINK_REFUSAL_TOAST_MS,
             }),
         },
       );
@@ -3871,6 +3898,11 @@ export function ScheduleView() {
     createTaskMut.mutate(
       { name: ROW_VOCABULARY.minted.newRow, duration: 1, parent_id: inferredParentId },
       {
+        onError: (error) =>
+          toast.error(
+            linkRefusalMessage(error) ?? "Couldn't add a phase — try again.",
+            LINK_REFUSAL_TOAST_MS,
+          ),
         onSuccess: (created) => {
           groupTasksMut.mutate(
             { taskIds: [created.id], name: ROW_VOCABULARY.minted.newPhase },
@@ -4115,6 +4147,11 @@ export function ScheduleView() {
             // callers, so a direct `createTaskMut.mutate` sits outside the guard.
             recordAct(insertSentence('child', actRow(phaseTaskId)), undefined, false);
           },
+          onError: (error) =>
+            toast.error(
+              linkRefusalMessage(error) ?? "Couldn't add a task to that phase — try again.",
+              LINK_REFUSAL_TOAST_MS,
+            ),
         },
       );
     },
@@ -4778,8 +4815,11 @@ export function ScheduleView() {
               false,
             );
           },
-          onError: () => {
-            toast.error(`Couldn't add "${name}" — try again.`);
+          onError: (error) => {
+            toast.error(
+              linkRefusalMessage(error) ?? `Couldn't add "${name}" — try again.`,
+              LINK_REFUSAL_TOAST_MS,
+            );
             opts?.onError?.();
           },
         },

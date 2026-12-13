@@ -1,5 +1,7 @@
 import { useState, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/components/Button';
+import { toast } from '@/components/Toast';
+import { LINK_REFUSAL_TOAST_MS, linkRefusalMessage } from '@/hooks/restoreRefusal';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useCreateTask } from '@/hooks/useTaskMutations';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
@@ -130,6 +132,15 @@ export function SubtasksSection({ taskId, projectId, userRole, canEdit }: Drawer
         onSuccess: () => {
           setIsAdding(false);
           setDraftName('');
+        },
+        // The first subtask makes this task a summary, which the server refuses while the
+        // task drives an SS/SF link (#4830); show its sentence, and keep the draft so the
+        // user can retry once the link is changed.
+        onError: (error) => {
+          toast.error(
+            linkRefusalMessage(error) ?? 'Couldn’t add the subtask — try again.',
+            LINK_REFUSAL_TOAST_MS,
+          );
         },
       },
     );

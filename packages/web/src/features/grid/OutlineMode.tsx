@@ -23,6 +23,7 @@ import { OutlineRow } from './OutlineRow';
 import { formatPredecessors } from './formatPredecessor';
 import { GridFilteredEmptyState } from './GridEmptyState';
 import { taskDndAnnouncements } from '@/lib/dndAnnouncements';
+import { linkRefusalMessage } from '@/hooks/restoreRefusal';
 import type { Task } from '@/types';
 import type { GridFilterState } from './filters';
 import { matchesFilters, hasAnyFilter } from './filters';
@@ -200,8 +201,11 @@ export function OutlineMode({
                 `${activeTask.name} moved under ${overTask.name}${warning}`,
               );
             },
-            onError: () =>
-              setLiveAnnouncement(`Couldn't move ${activeTask.name} under ${overTask.name}`),
+            onError: (error) =>
+              setLiveAnnouncement(
+                linkRefusalMessage(error) ??
+                  `Couldn't move ${activeTask.name} under ${overTask.name}`,
+              ),
           },
         );
         return;
@@ -260,7 +264,8 @@ export function OutlineMode({
               : '';
             setLiveAnnouncement(`Task outdented${warning}`);
           },
-          onError: () => setLiveAnnouncement('Cannot outdent: task is already at root level'),
+          onError: (error) =>
+            setLiveAnnouncement(linkRefusalMessage(error) ?? 'Cannot outdent this task'),
         });
       } else {
         indentTask.mutate(selectedTaskId, {
@@ -270,7 +275,8 @@ export function OutlineMode({
               : '';
             setLiveAnnouncement(`Task indented${warning}`);
           },
-          onError: () => setLiveAnnouncement('Cannot indent: no previous sibling to become parent'),
+          onError: (error) =>
+            setLiveAnnouncement(linkRefusalMessage(error) ?? 'Cannot indent this task'),
         });
       }
     },

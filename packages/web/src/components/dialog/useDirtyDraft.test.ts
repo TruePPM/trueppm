@@ -124,3 +124,16 @@ describe('useDirtyDraft', () => {
     expect(result.current.dirty).toBe(false);
   });
 });
+
+describe('Cancel during an in-flight save (#2062)', () => {
+  it('markSaved(sent) after reset() leaves the reverted draft dirty, never silently baselined', () => {
+    const { result } = renderHook(() => useDirtyDraft({ name: 'old' }));
+    act(() => result.current.setField('name', 'new'));
+    const sent = result.current.draft; // handleSave captures this when the PATCH goes out
+    act(() => result.current.reset()); // Cancel while the PATCH is in flight
+    act(() => result.current.markSaved(sent)); // PATCH lands
+    expect(result.current.baseline).toEqual({ name: 'new' });
+    expect(result.current.draft).toEqual({ name: 'old' });
+    expect(result.current.dirty).toBe(true);
+  });
+});

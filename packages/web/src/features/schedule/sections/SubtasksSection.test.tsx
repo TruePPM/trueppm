@@ -18,6 +18,15 @@ vi.mock('@/hooks/useTaskMutations', () => ({
   useCreateTask: () => ({ mutate: mockCreate, isPending: false }),
 }));
 
+const mockToastError = vi.fn();
+vi.mock('@/components/Toast', () => ({
+  toast: {
+    error: (...args: unknown[]) => {
+      mockToastError(...args);
+    },
+  },
+}));
+
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
@@ -179,5 +188,53 @@ describe('SubtasksSection', () => {
     renderWithProviders(<SubtasksSection taskId="parent-1" projectId="p1" canEdit />);
     expect(screen.queryByText(/Phases group work/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add subtask/i })).toBeInTheDocument();
+  });
+
+  // #4841: the first subtask makes the task a summary, which the server refuses while it
+  // drives an SS/SF link. `POST /tasks/` reports that as a field error on `parent_id`.
+  it('shows the server sentence when the create is refused with summary_start_link', () => {
+    const sentence =
+      '“Parent task” cannot become a summary task: it drives “Test” (SS) with a Start-to-Start link.';
+    mockCreate.mockReset();
+    mockToastError.mockClear();
+    mockCreate.mockImplementation((_payload: unknown, opts: { onError?: (e: unknown) => void }) => {
+      opts.onError?.({
+        isAxiosError: true,
+        response: { status: 400, data: { parent_id: [sentence], code: 'summary_start_link' } },
+      });
+    });
+    mockTasks.splice(0, mockTasks.length, baseTask);
+    renderWithProviders(<SubtasksSection taskId="parent-1" projectId="p1" canEdit />);
+    fireEvent.click(screen.getByRole('button', { name: /add subtask/i }));
+    fireEvent.change(screen.getByRole('textbox', { name: /new subtask name/i }), {
+      target: { value: 'My new subtask' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+    expect(mockToastError).toHaveBeenCalledWith(sentence, expect.any(Number));
+    // The draft survives so the user can retry once the link is changed.
+    expect(screen.getByRole('textbox', { name: /new subtask name/i })).toHaveValue(
+      'My new subtask',
+    );
+    mockCreate.mockReset();
+  });
+
+  it('falls back to generic copy for any other create failure', () => {
+    mockCreate.mockReset();
+    mockToastError.mockClear();
+    mockCreate.mockImplementation((_payload: unknown, opts: { onError?: (e: unknown) => void }) => {
+      opts.onError?.(new Error('Network Error'));
+    });
+    mockTasks.splice(0, mockTasks.length, baseTask);
+    renderWithProviders(<SubtasksSection taskId="parent-1" projectId="p1" canEdit />);
+    fireEvent.click(screen.getByRole('button', { name: /add subtask/i }));
+    fireEvent.change(screen.getByRole('textbox', { name: /new subtask name/i }), {
+      target: { value: 'x' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+    expect(mockToastError).toHaveBeenCalledWith(
+      'Couldn’t add the subtask — try again.',
+      expect.any(Number),
+    );
+    mockCreate.mockReset();
   });
 });

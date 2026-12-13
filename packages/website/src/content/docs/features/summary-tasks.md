@@ -160,7 +160,7 @@ with `code: "summary_start_link"` and a `blocking_dependencies` list. Each entry
 gives the link's `id` and `dep_type`, plus the `successor_id`, which is `null` when
 the successor is in another project. Structural undo answers `409` with the same
 code and list. Creating a task with `parent_id` answers `400` with the message under
-`parent_id` and no `code`.
+`parent_id`, `code: "summary_start_link"` beside it, and no `blocking_dependencies`.
 
 ### A summary cannot be linked to one of its own subtasks
 

@@ -35,6 +35,7 @@ import {
 import type { Task } from '@/types';
 import { applyTaskDatesDelta } from '@/hooks/useScheduleTasks';
 import { needsBaselineVarianceRefetch } from '@/lib/baselineFinishVariance';
+import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import { useDemoOverlayStore } from '@/stores/demoOverlayStore';
 import { useReconcileStore } from '@/stores/reconcileStore';
 import { queryClient as appQueryClient } from '@/lib/queryClient';
@@ -139,6 +140,47 @@ describe('useRescheduleTask', () => {
     await waitFor(() => {
       const cached = qc.getQueryData<Task[]>(['tasks', 'proj1']);
       expect(cached?.[0].start).toBe('2026-01-05');
+    });
+  });
+
+  describe('one-shot refetch with the socket not live (#2062)', () => {
+    const payload = {
+      id: 't1',
+      projectId: 'proj1',
+      planned_start: '2026-01-05',
+      optimistic: { start: '2026-01-05' },
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+      useWsConnectionStore.getState().markLive();
+    });
+
+    it('invalidates tasks once after the delay when the socket is not live', async () => {
+      useWsConnectionStore.getState().markDisconnected();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      const { result } = renderHook(() => useRescheduleTask(), { wrapper: makeWrapper(qc) });
+      result.current.mutate(payload);
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      const tasksCalls = () =>
+        spy.mock.calls.filter((c) => JSON.stringify(c[0]?.queryKey) === '["tasks","proj1"]');
+      expect(tasksCalls()).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(tasksCalls()).toHaveLength(1);
+    });
+
+    it('does not refetch when the socket is live', async () => {
+      useWsConnectionStore.getState().markLive();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      const { result } = renderHook(() => useRescheduleTask(), { wrapper: makeWrapper(qc) });
+      result.current.mutate(payload);
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(
+        spy.mock.calls.filter((c) => JSON.stringify(c[0]?.queryKey) === '["tasks","proj1"]'),
+      ).toHaveLength(0);
     });
   });
 

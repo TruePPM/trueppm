@@ -161,7 +161,7 @@ describe('TaskTrashDialog', () => {
       isAxiosError: true,
       response: { status: 409, data: { code: 'wbs_path_occupied', detail } },
     });
-    expect(toastSpies.error).toHaveBeenCalledWith(detail);
+    expect(toastSpies.error).toHaveBeenCalledWith(detail, expect.any(Number));
   });
 
   it('disables Restore when the server says the caller may not restore', () => {

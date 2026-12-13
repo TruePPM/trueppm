@@ -88,6 +88,51 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
     );
   });
 
+  it('lists result_summary.warnings (skipped links) and shows no notice list without them (#4841)', async () => {
+    getMock.mockImplementation((url: string) => {
+      if (url.includes('/template-applications/')) {
+        return Promise.resolve({
+          data: {
+            ...application,
+            result_summary: {
+              ...application.result_summary,
+              warnings: ['Skipped a Start-to-Start link out of "Design" (it is a summary).'],
+            },
+          },
+        });
+      }
+      return Promise.resolve({ data: project });
+    });
+    render(
+      <SeedBanner
+        projectId="proj-1"
+        applicationId="app-1"
+        tasks={[]}
+        currentRole={ROLE_ADMIN}
+        onDismiss={vi.fn()}
+      />,
+      { wrapper },
+    );
+    const list = await screen.findByRole('region', { name: 'Template notices' });
+    expect(list).toHaveTextContent('Skipped a Start-to-Start link out of "Design"');
+  });
+
+  it('shows no template notices when the apply carried no warnings', async () => {
+    mockGets();
+    render(
+      <SeedBanner
+        projectId="proj-1"
+        applicationId="app-1"
+        tasks={[]}
+        currentRole={ROLE_ADMIN}
+        onDismiss={vi.fn()}
+      />,
+      { wrapper },
+    );
+    await screen.findByTestId('seed-banner');
+    expect(screen.queryByRole('region', { name: 'Template notices' })).toBeNull();
+  });
+
   it('renders nothing while the application is still pending or running', async () => {
     getMock.mockImplementation((url: string) => {
       if (url.includes('/template-applications/')) {

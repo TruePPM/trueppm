@@ -606,9 +606,12 @@ export function TaskDetailDrawer({
     }
     const patch = buildScalarPatch(draft, baseline);
     if (Object.keys(patch).length === 0) return;
+    // Captured at fire time: Cancel can revert `draft` while this PATCH is in
+    // flight, and the baseline must become exactly what was SENT (#2062, #3658).
+    const sent = draft;
     updateTask(
       { id: task.id, projectId, baseVersion: task.serverVersion, ...patch },
-      { onSuccess: () => markSaved(draft) },
+      { onSuccess: () => markSaved(sent) },
     );
   }, [
     task,

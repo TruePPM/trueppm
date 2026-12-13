@@ -406,6 +406,33 @@ describe('TaskDetailDrawer save concurrency (#2038)', () => {
   });
 });
 
+describe('TaskDetailDrawer Cancel during an in-flight save (#2062)', () => {
+  it('baselines exactly what was SENT: edit -> Save -> Cancel -> PATCH lands leaves the reverted draft dirty', async () => {
+    const user = userEvent.setup({ delay: null });
+    const task = makeTask({ name: 'Original' });
+    TASKS = [task];
+    renderDrawer(task);
+
+    const name = desktop().getByLabelText('Task name');
+    await user.clear(name);
+    await user.type(name, 'Sent value');
+    await user.click(desktop().getByRole('button', { name: 'Save' }));
+    expect(mutate).toHaveBeenCalledTimes(1);
+    const [, opts] = mutate.mock.calls[0];
+
+    // Cancel while the PATCH is still in flight reverts the draft...
+    await user.click(desktop().getByRole('button', { name: 'Cancel' }));
+    expect(desktop().getByLabelText('Task name')).toHaveValue('Original');
+
+    // ...then the PATCH resolves. The baseline becomes the SENT value, so the
+    // reverted draft now differs from it and the Save bar must come back rather
+    // than the drawer reading clean with the server holding 'Sent value'.
+    act(() => opts?.onSuccess?.());
+    expect(desktop().getByLabelText('Task name')).toHaveValue('Original');
+    expect(desktop().getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+});
+
 describe('TaskDetailDrawer changed-elsewhere signal across all staged fields (#2172)', () => {
   it('reseeds an UNTOUCHED draft when the stored value arrives after the first seed (#3382)', async () => {
     // The host should never hand the drawer a slim bootstrap row, but if a row gains
