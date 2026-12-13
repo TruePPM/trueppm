@@ -494,6 +494,30 @@ web pod will still send dependency-slip and became-critical notices for that run
 
 ---
 
+### Other 0.5 migrations that lock a table
+
+0.5 will also run the migrations below. Each one holds a lock while PostgreSQL
+builds an index or checks existing rows, and the lock lasts until that migration
+commits. Build and check time grows with the table. We have not measured a
+per-million-rows figure.
+
+| Migration | Table | Blocked while it runs |
+|---|---|---|
+| `access.0020` | `access_project_membership`, `access_program_membership` | reads and writes |
+| `integrations.0015` | `integrations_tasklink` | writes |
+| `projects.0159` | `projects_project` | reads and writes |
+| `projects.0162` | `projects_label` | reads and writes |
+| `projects.0166` | `projects_project` | writes |
+| `projects.0171` | `projects_task` | writes |
+| `projects.0186` | `projects_task` (and `projects_historicaltask`) | reads and writes |
+| `projects.0200` | `projects_taskcomment` | writes |
+| `resources.0018` | `resources_project_resource` | reads and writes |
+| `taskruns.0002` | `taskruns_taskrun` | writes |
+| `timetracking.0006` | `timetracking_time_entry`, `timetracking_timesheet_submission` | reads and writes |
+| `workflow_engine.0004` | `workflow_engine_workflowoutboxrow` | reads and writes |
+| `workspace.0028` | `workspace_group_project` | reads and writes |
+| `workspace.0033` | `workspace_invite` | writes |
+
 ## Upgrading to 0.4
 
 **Migration behavior:** includes destructive ops (see below). Downtime: a

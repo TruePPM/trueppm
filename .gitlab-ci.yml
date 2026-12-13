@@ -2818,6 +2818,8 @@ api:static:
     - bash scripts/ci/step.sh api:migration-numbering python3 scripts/check-migration-numbering.py "origin/$CI_DEFAULT_BRANCH"
     - bash scripts/ci/step.sh api:migration-constraint-safety python3 scripts/check-migration-constraint-safety.py --self-test
     - bash scripts/ci/step.sh api:migration-constraint-safety python3 scripts/check-migration-constraint-safety.py
+    - bash scripts/ci/step.sh api:migration-upgrade-notes python3 scripts/check-migration-upgrade-notes.py --self-test
+    - bash scripts/ci/step.sh api:migration-upgrade-notes python3 scripts/check-migration-upgrade-notes.py
     - bash scripts/ci/step.sh api:migration-imports python3 scripts/check-migration-imports.py --self-test
     - bash scripts/ci/step.sh api:migration-imports python3 scripts/check-migration-imports.py
     - bash scripts/ci/step.sh api:bulk-create-server-version python3 scripts/check-bulk-create-server-version.py --self-test
