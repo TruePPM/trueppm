@@ -1298,55 +1298,120 @@ def _agent_with(world: dict[str, Any], **levels: str) -> APIClient:
 _NEUTRAL_DERIVED_TASK_FIELDS: dict[str, tuple[str, ...]] = {
     "is_blocked": ("dependencies",),
     "readiness": ("dependencies", "baselines"),
+    "schedule_variance_days": ("dependencies", "baselines"),
 }
 
-#: Source markers that mean a TaskSerializer method reads another area's data.
-_GATED_SOURCE_MARKER = re.compile(
-    r"baseline_|has_predecessors|predecessor|successor|\bDependency\b|\.assignments\b"
-)
+#: Source markers that mean a TaskSerializer method reads another area's data, mapped to
+#: the area whose strip set the field must sit in. A field matching several markers must
+#: sit in EVERY matching area's set: membership in some other set is not enough (#5276).
+_GATED_SOURCE_MARKERS: dict[str, re.Pattern[str]] = {
+    "dependencies": re.compile(r"has_predecessors|predecessor|successor|\bDependency\b"),
+    "baselines": re.compile(r"baseline_"),
+    "resources": re.compile(r"\.assignments\b"),
+}
+
+#: Model names an annotation can read, mapped to the area they belong to.
+_GATED_MODEL_AREAS: dict[str, str] = {
+    "Dependency": "dependencies",
+    "Baseline": "baselines",
+    "BaselineTask": "baselines",
+}
+
+
+def _area_task_fields() -> dict[str, tuple[str, ...]]:
+    return {
+        "dependencies": agent_scope.DEPENDENCY_TASK_FIELDS,
+        "baselines": agent_scope.BASELINE_TASK_FIELDS,
+        "resources": agent_scope.RESOURCE_TASK_FIELDS,
+    }
+
+
+def _annotation_areas(expr: Any) -> set[str]:
+    """Areas of every gated model an annotation expression reads, walking sub-queries."""
+    areas: set[str] = set()
+    query = getattr(expr, "query", None)
+    model = getattr(query, "model", None)
+    if model is not None:
+        area = _GATED_MODEL_AREAS.get(model.__name__)
+        if area:
+            areas.add(area)
+        for inner in getattr(query, "annotations", {}).values():
+            areas |= _annotation_areas(inner)
+    get_sources = getattr(expr, "get_source_expressions", None)
+    if get_sources:
+        for inner in get_sources():
+            if inner is not None:
+                areas |= _annotation_areas(inner)
+    return areas
+
+
+def _annotation_leaks(annotations: dict[str, Any], serializer_fields: set[str]) -> list[str]:
+    """Annotations that are serialized as a field yet read a gated area outside its set."""
+    leaks = []
+    by_area = _area_task_fields()
+    for name, expr in annotations.items():
+        if name not in serializer_fields:
+            continue
+        for area in _annotation_areas(expr):
+            if name not in by_area[area]:
+                leaks.append(f"{name} ({area})")
+    return leaks
 
 
 def test_neutral_named_task_fields_derived_from_a_gated_area_are_stripped() -> None:
-    """Scan fixture (#5276): a SerializerMethodField that reads Dependencies/Baselines/
-    Resources data under a neutral name must sit in a strip set, or be reviewed here.
+    """Scan fixture (#5276): a TaskSerializer field that reads Dependencies/Baselines/
+    Resources data under a neutral name must sit in THAT area's strip set.
 
-    Fails when someone adds ``get_foo`` reading ``baseline_*`` or ``has_predecessors``
-    without registering ``foo`` in ``agent_scope``'s task-field tuples.
+    Covers both SerializerMethodFields (source markers) and plain fields populated by a
+    queryset annotation (``is_blocked`` is a BooleanField fed by an ``Exists``).
     """
     import inspect
 
     from rest_framework import serializers as drf
 
+    from trueppm_api.apps.projects.models import Task
     from trueppm_api.apps.projects.serializers import TaskSerializer
+    from trueppm_api.apps.projects.views import annotate_tasks_queryset
 
-    stripped = {
-        *agent_scope.DEPENDENCY_TASK_FIELDS,
-        *agent_scope.BASELINE_TASK_FIELDS,
-        *agent_scope.RESOURCE_TASK_FIELDS,
-    }
+    by_area = _area_task_fields()
     # Reviewed as Schedule data: the soft "waiting on" pointer, not a Dependency row.
     reviewed_schedule_only = {"blocking_task_detail"}
+    fields = TaskSerializer().fields
     leaks = []
-    for name, field in TaskSerializer().fields.items():
-        if not isinstance(field, drf.SerializerMethodField):
+    for name, field in fields.items():
+        if not isinstance(field, drf.SerializerMethodField) or name in reviewed_schedule_only:
             continue
         method = getattr(TaskSerializer, field.method_name or f"get_{name}", None)
-        if method is None or not _GATED_SOURCE_MARKER.search(inspect.getsource(method)):
+        if method is None:
             continue
-        if name not in stripped and name not in reviewed_schedule_only:
-            leaks.append(name)
-    assert not leaks, f"derived from a gated area but not in a strip set: {leaks}"
-    # Non-vacuous: the scan does see readiness, and the registry is covered.
-    assert _GATED_SOURCE_MARKER.search(inspect.getsource(TaskSerializer.get_readiness)), (
-        "marker regex no longer matches the readiness derivation"
-    )
-    by_area = {
-        "dependencies": agent_scope.DEPENDENCY_TASK_FIELDS,
-        "baselines": agent_scope.BASELINE_TASK_FIELDS,
-    }
+        source = inspect.getsource(method)
+        for area, marker in _GATED_SOURCE_MARKERS.items():
+            if marker.search(source) and name not in by_area[area]:
+                leaks.append(f"{name} ({area})")
+    annotations = annotate_tasks_queryset(Task.objects.none()).query.annotations
+    leaks += _annotation_leaks(dict(annotations), set(fields))
+    assert not leaks, f"derived from a gated area but not in that area's strip set: {leaks}"
+    # Non-vacuous: the scans do see the known derivations.
+    readiness_src = inspect.getsource(TaskSerializer.get_readiness)
+    assert _GATED_SOURCE_MARKERS["baselines"].search(readiness_src)
+    assert _GATED_SOURCE_MARKERS["dependencies"].search(readiness_src)
+    assert _annotation_areas(annotations["is_blocked"]) == {"dependencies"}
     for fname, areas in _NEUTRAL_DERIVED_TASK_FIELDS.items():
         for area in areas:
             assert fname in by_area[area], (fname, area)
+
+
+def test_annotation_scan_flags_an_unregistered_dependency_annotation() -> None:
+    """Negative control (#5276): a new annotated field reading Dependency must FAIL."""
+    from django.db.models import Exists, OuterRef
+
+    from trueppm_api.apps.projects.models import Dependency
+
+    dummy = Exists(Dependency.objects.filter(successor=OuterRef("pk")))
+    assert _annotation_leaks({"dummy_edge": dummy}, {"dummy_edge"}) == ["dummy_edge (dependencies)"]
+    # Registered under the right area, or not a serialized field: clean.
+    assert _annotation_leaks({"is_blocked": dummy}, {"is_blocked"}) == []
+    assert _annotation_leaks({"dummy_edge": dummy}, {"other"}) == []
 
 
 @pytest.mark.django_db

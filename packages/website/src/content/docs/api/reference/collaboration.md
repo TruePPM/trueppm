@@ -78,6 +78,13 @@ follows a one-time-secret model:
 
 See [Offline Sync](/features/offline-sync/).
 
+The pull response's `changes` object is keyed by collection name. Each collection holds
+a bucket `{created: [row, ...], updated: [row, ...], deleted: [id, ...]}`: `created` and
+`updated` carry full rows and `deleted` carries ids only (tombstones). The schema
+declares only that envelope, on purpose: the collection names and each row's columns
+follow the synced model set and grow with it, so integrators should treat unknown
+collections and unknown row keys as additive.
+
 The push endpoint accepts a batch of `created` / `updated` / `deleted` task rows
 with a client-generated `client_batch_id` for idempotent replay. Two boundary
 rules:

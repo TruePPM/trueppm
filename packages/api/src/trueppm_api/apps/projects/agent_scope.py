@@ -147,7 +147,14 @@ RESOURCE_TASK_FIELDS: tuple[str, ...] = (
 #: predecessor, so both carry the edge set under a neutral name (#5276). They are
 #: stripped, not nulled, like every other field here: a ``false``/``"estimated"``
 #: would assert "no link" when the agent was simply not allowed to know.
-DEPENDENCY_TASK_FIELDS: tuple[str, ...] = ("predecessor_count", "is_blocked", "readiness")
+DEPENDENCY_TASK_FIELDS: tuple[str, ...] = (
+    "predecessor_count",
+    "is_blocked",
+    "readiness",
+    # Reads ``has_work_predecessor`` for a milestone's finish reading, so it carries one
+    # dependency bit as well as the baseline snapshot: either area missing drops it.
+    "schedule_variance_days",
+)
 
 #: Task fields computed from the active baseline's snapshot. A task read by an agent
 #: without ``baselines`` read drops them (:func:`strip_baseline_task_fields`): the two
@@ -157,6 +164,7 @@ BASELINE_TASK_FIELDS: tuple[str, ...] = (
     "baseline_start",
     "baseline_finish",
     "baseline_finish_variance_days",
+    # Also in DEPENDENCY_TASK_FIELDS (see there): withheld when either area is missing.
     "schedule_variance_days",
     "spi",
     "spi_band",

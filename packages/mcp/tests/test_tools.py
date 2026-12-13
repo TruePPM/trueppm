@@ -638,6 +638,8 @@ async def test_get_schedule_summary_caveat_when_server_ignores_rollup_filter(
         result = await _get_schedule_summary(client, "p-1")
     assert result["critical_task_count"] == 3
     assert "is_cpm_rollup" in result["caveat"]
+    explanation = result["why"]["explanation"]
+    assert "up to 3" in explanation and "may include phase rows" in explanation
 
 
 @pytest.mark.parametrize(("leaves", "rollups"), [(2, 1), (1, 1), (3, 0), (0, 2)])
@@ -649,6 +651,8 @@ async def test_get_schedule_summary_no_caveat_when_server_honors_rollup_filter(
         result = await _get_schedule_summary(client, "p-1")
     assert result["critical_task_count"] == leaves
     assert "caveat" not in result
+    if leaves:
+        assert f"driven by {leaves} critical-path task(s)" in result["why"]["explanation"]
 
 
 # ---------------------------------------------------------------------------
@@ -1182,6 +1186,9 @@ async def test_schedule_summary_attaches_compact_why(settings: Settings) -> None
     """The summary carries a ``why`` citing the CPM finish and critical-driver count."""
 
     def tasks_handler(request: httpx.Request) -> httpx.Response:
+        # A server that honors ``is_cpm_rollup``: the rollup probe finds no phase rows.
+        if request.url.params.get("is_cpm_rollup") == "true":
+            return _json(_page([], count=0))
         return _json(_page([{"id": "t-1"}, {"id": "t-2"}, {"id": "t-3"}], count=3))
 
     routes: Routes = {

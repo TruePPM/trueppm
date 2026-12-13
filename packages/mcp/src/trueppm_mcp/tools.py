@@ -376,7 +376,9 @@ def _whatif_why(payload: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _schedule_summary_why(payload: Mapping[str, Any], critical_task_count: int) -> dict[str, Any]:
+def _schedule_summary_why(
+    payload: Mapping[str, Any], critical_task_count: int, *, count_unreliable: bool = False
+) -> dict[str, Any]:
     """Compact "why" for the schedule summary — the CPM finish and its critical drivers.
 
     Distilled from the ``/forecast/`` payload (``cpm_finish``) and the critical-task
@@ -388,10 +390,19 @@ def _schedule_summary_why(payload: Mapping[str, Any], critical_task_count: int) 
     if cpm_finish:
         segments.append(f"the deterministic CPM finish is {cpm_finish}")
     if isinstance(critical_task_count, int):
-        segments.append(
-            f"driven by {critical_task_count} critical-path task(s) — zero float, so any "
-            "slip moves the finish"
-        )
+        if count_unreliable:
+            # The server ignored the phase filter (#4300): the number may include phase
+            # rows, so state it as an upper bound rather than a confident driver count.
+            segments.append(
+                f"driven by up to {critical_task_count} critical-path row(s) (the count "
+                "may include phase rows — see caveat) — zero float, so any slip moves "
+                "the finish"
+            )
+        else:
+            segments.append(
+                f"driven by {critical_task_count} critical-path task(s) — zero float, so "
+                "any slip moves the finish"
+            )
     if not segments:
         return {}
     return {
@@ -652,11 +663,12 @@ async def _get_schedule_summary(client: TruePPMClient, project_id: str) -> dict[
     data = forecast if isinstance(forecast, Mapping) else {}
     result = _compact_mapping(data)
     result["critical_task_count"] = _count(critical)
-    if result["critical_task_count"] > 0 and await _rollup_filter_ignored(
+    caveated = result["critical_task_count"] > 0 and await _rollup_filter_ignored(
         client, base, result["critical_task_count"]
-    ):
+    )
+    if caveated:
         result["caveat"] = _ROLLUP_FILTER_CAVEAT
-    why = _schedule_summary_why(data, result["critical_task_count"])
+    why = _schedule_summary_why(data, result["critical_task_count"], count_unreliable=caveated)
     if why:
         result["why"] = why
     return result

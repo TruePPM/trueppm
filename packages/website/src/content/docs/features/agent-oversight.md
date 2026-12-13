@@ -151,7 +151,7 @@ lacks the other area, rather than sending them empty:
 
 - **Baselines** governs the baseline reads (including a baseline's variance) and
   the figures computed against the active baseline in these reads: on a task, the baseline dates,
-  baseline finish variance, schedule variance, SPI and its band; in a project's
+  baseline finish variance, schedule variance, SPI and its band, and `readiness` (it reads `baselined` from the snapshot); in a project's
   overview, SPI, the schedule band and the next milestone's baseline date; in a
   program's rollup, the baseline and schedule variance, schedule health, program
   health, the on-track count and each project's commitment date and slip; and in a
@@ -167,7 +167,8 @@ lacks the other area, rather than sending them empty:
   `baseline_count` on the program projects list. Without Baselines read the overview rows
   are sorted by name instead of by slip, so the ranking cannot be read off them.
 - **Dependencies** also governs `unmodeled_predecessor_ids` and `unmodeled_dependency` on
-  the sprint reforecast preview, `predecessor_count` on a task and `dependency_count` on
+  the sprint reforecast preview, `predecessor_count`, `is_blocked`, `readiness` and `schedule_variance_days` on a task
+  (the last two also need Baselines read, and `readiness` and `schedule_variance_days` read dependency data) and `dependency_count` on
   each row of a program's project list.
 
 One gap remains:
