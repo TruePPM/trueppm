@@ -33,10 +33,19 @@ vi.mock('./CapacityInput', () => ({
 }));
 // Stub the cascade dialog to expose its confirm action.
 vi.mock('./CascadeDeleteDialog', () => ({
-  CascadeDeleteDialog: ({ onConfirm }: { onConfirm: () => void }) => (
-    <button type="button" onClick={onConfirm}>
-      confirm-cascade
-    </button>
+  CascadeDeleteDialog: ({
+    assignmentCount,
+    onConfirm,
+  }: {
+    assignmentCount: number;
+    onConfirm: () => void;
+  }) => (
+    <>
+      <span data-testid="cascade-count">{assignmentCount}</span>
+      <button type="button" onClick={onConfirm}>
+        confirm-cascade
+      </button>
+    </>
   ),
 }));
 
@@ -79,10 +88,11 @@ describe('RosterDetailPanel — failure feedback (#2150)', () => {
     render(<RosterDetailPanel projectResource={makeProjectResource()} />);
     fireEvent.click(screen.getByRole('button', { name: /Remove from project/i }));
     const opts = removeMutate.mock.calls[0][1] as { onError: (e: unknown) => void };
-    act(() => opts.onError({ response: { status: 409, data: { cascaded_assignment_count: 3 } } }));
+    act(() => opts.onError({ response: { status: 409, data: { assignment_count: 3 } } }));
     expect(toastErrorMock).not.toHaveBeenCalled();
     // The cascade dialog is now shown.
     expect(screen.getByRole('button', { name: 'confirm-cascade' })).toBeInTheDocument();
+    expect(screen.getByTestId('cascade-count')).toHaveTextContent('3');
   });
 
   it('toasts try-again, not the cascade dialog, for a deadlock 409 (`code: conflict`)', () => {
@@ -106,11 +116,11 @@ describe('RosterDetailPanel — failure feedback (#2150)', () => {
     // Reach the cascade dialog via a 409 on the soft delete.
     fireEvent.click(screen.getByRole('button', { name: /Remove from project/i }));
     const softOpts = removeMutate.mock.calls[0][1] as { onError: (e: unknown) => void };
-    act(() =>
-      softOpts.onError({ response: { status: 409, data: { cascaded_assignment_count: 2 } } }),
-    );
+    act(() => softOpts.onError({ response: { status: 409, data: { assignment_count: 2 } } }));
     // Confirm the cascade → force delete fires a second mutate.
     fireEvent.click(screen.getByRole('button', { name: 'confirm-cascade' }));
+    // The count stays while the force delete is in flight, not 0 (#5348).
+    expect(screen.getByTestId('cascade-count')).toHaveTextContent('2');
     const forceOpts = removeMutate.mock.calls[1][1] as { onError: () => void };
     act(() => forceOpts.onError());
     expect(toastErrorMock).toHaveBeenCalledWith("Couldn't remove the resource — try again.");

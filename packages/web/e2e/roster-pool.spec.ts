@@ -227,6 +227,21 @@ test('Add to project opens combobox with candidates', async ({ page }) => {
   await expect(page.getByRole('option', { name: /Bob Carter/i })).toBeVisible();
 });
 
+/** The 409 body of `DELETE /project-resources/{id}/`, as the server sends it (#5348). */
+function rosterConflict(count: number) {
+  const tasks = Array.from({ length: count }, (_, i) => ({
+    id: `00000000-0000-0000-0000-00000000000${i + 1}`,
+    name: `Task ${i + 1}`,
+  }));
+  return {
+    code: 'roster_has_assignments',
+    detail: 'Resource has task assignments.',
+    affected_tasks: tasks,
+    task_names: tasks.map((t) => t.name),
+    assignment_count: count,
+  };
+}
+
 test('Cascade delete dialog appears when server returns 409', async ({ page }) => {
   await seedAuthAndNavigate(page);
 
@@ -236,7 +251,7 @@ test('Cascade delete dialog appears when server returns 409', async ({ page }) =
       await route.fulfill({
         status: 409,
         contentType: 'application/json',
-        body: JSON.stringify({ detail: 'Resource has task assignments.', cascaded_assignment_count: 3 }),
+        body: JSON.stringify(rosterConflict(3)),
       });
     } else {
       await route.continue();
@@ -255,7 +270,7 @@ test('Cancel in cascade delete dialog dismisses it', async ({ page }) => {
 
   await page.route(`**/api/v1/project-resources/pr-1/`, async (route) => {
     if (route.request().method() === 'DELETE') {
-      await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail: 'Resource has task assignments.', cascaded_assignment_count: 2 }) });
+      await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(rosterConflict(2)) });
     } else {
       await route.continue();
     }
