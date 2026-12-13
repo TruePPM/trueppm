@@ -347,7 +347,7 @@ def _compare(
         return  # a bare null on either side says nothing about kind
     if ts.kinds != api.kinds:
         out[path] = (
-            f"types.ts {'|'.join(sorted(ts.kinds))} vs schema {'|'.join(sorted(api.kinds))}"
+            f"TS {'|'.join(sorted(ts.kinds))} vs schema {'|'.join(sorted(api.kinds))}"
         )
         return
     if ts.members is not None and api.ref:
@@ -411,7 +411,12 @@ def run(types_paths: tuple[Path, ...], openapi_path: Path) -> list[str]:
     for types_path in types_paths:
         src = types_path.read_text()
         found, missing, _ = find_drift(src, openapi)
-        mismatches.update(found)
+        shown = (
+            types_path.relative_to(REPO_ROOT)
+            if types_path.is_relative_to(REPO_ROOT)
+            else types_path
+        )
+        mismatches.update({k: f"{why} (in {shown})" for k, why in found.items()})
         unmapped += missing
         names = set(parse_types_ts(src)[0])
         for iface in sorted(interfaces & names):
@@ -606,7 +611,7 @@ def main() -> int:
     mapped = sum(find_drift(p.read_text(), spec)[2] for p in TYPES_FILES)
     if errors:
         print(
-            f"types.ts drift vs {OPENAPI.relative_to(REPO_ROOT) if OPENAPI.is_relative_to(REPO_ROOT) else OPENAPI}:"
+            f"web API type drift vs {OPENAPI.relative_to(REPO_ROOT) if OPENAPI.is_relative_to(REPO_ROOT) else OPENAPI}:"
         )
         for e in errors:
             print(f"  {e}")
@@ -617,7 +622,7 @@ def main() -> int:
         )
         return 1
     print(
-        f"types.ts drift: {mapped} interfaces compared against the schema on shared fields, "
+        f"web API type drift: {mapped} interfaces compared against the schema on shared fields, "
         f"{len(WAIVERS)} waived field(s), {len(UNMAPPED)} unmapped interface(s) — OK"
     )
     return 0
