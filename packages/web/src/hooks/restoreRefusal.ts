@@ -31,21 +31,42 @@ export function restoreRefusalMessage(error: unknown): string | null {
  */
 export const LINK_REFUSAL_TOAST_MS = 10000;
 
-const LINK_REFUSAL_CODES = new Set(['summary_start_link', 'summary_descendant_link']);
+/**
+ * Refusals of a structural edit whose sentence is worth showing verbatim: `summary_start_link`
+ * and `summary_descendant_link` (#4830, #4705) name the link a summary cannot carry, and
+ * `unschedulable_change` (#4828, #5046) names the graph the recalculation would refuse. All
+ * three arrive in the same two body shapes (see {@link linkRefusalMessage}).
+ */
+const LINK_REFUSAL_CODES = new Set([
+  'summary_start_link',
+  'summary_descendant_link',
+  'unschedulable_change',
+]);
 
 /**
- * The server's own sentence when a structural edit (indent, outdent, reparent, restore)
- * is refused with a 400 because it would make a task a summary while it still has links
- * a summary cannot carry (#4830).
+ * The server's own sentence when a structural edit (indent, outdent, reparent, restore, or
+ * a create under a parent) is refused with a 400 because it would make a task a summary
+ * while it still has links a summary cannot carry (#4830), or would leave a graph the
+ * recalculation refuses (#4828).
  *
- * The `detail` already names the blocking links ("it drives “B” (SS)…"), so it is shown
+ * Two body shapes carry the sentence, and both are read:
+ * - the WBS endpoints and restore answer `{code, detail, blocking_dependencies?}`;
+ * - `POST /tasks/` with a `parent_id` raises a field error, so the body is
+ *   `{parent_id: ["<sentence>"], code}` — no `detail` — with `code` attached by the
+ *   server's exception handler.
+ *
+ * The sentence already names the blocking links ("it drives “B” (SS)…"), so it is shown
  * verbatim. Always read from the error of the call that was refused (the per-call
  * `mutate(…, { onError })`), never from a shared mutation's `.error`, so the message
  * cannot describe a different row than the one the user just acted on.
  */
 export function linkRefusalMessage(error: unknown): string | null {
   if (!axios.isAxiosError(error) || error.response?.status !== 400) return null;
-  const data = error.response.data as { detail?: unknown; code?: unknown } | undefined;
+  const data = error.response.data as
+    | { detail?: unknown; code?: unknown; parent_id?: unknown }
+    | undefined;
   if (typeof data?.code !== 'string' || !LINK_REFUSAL_CODES.has(data.code)) return null;
-  return typeof data.detail === 'string' && data.detail ? data.detail : null;
+  if (typeof data.detail === 'string' && data.detail) return data.detail;
+  const field: unknown = Array.isArray(data.parent_id) ? data.parent_id[0] : data.parent_id;
+  return typeof field === 'string' && field ? field : null;
 }

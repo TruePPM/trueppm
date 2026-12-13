@@ -3587,15 +3587,15 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
             // silently ignored, which is exactly the "looks applied, did nothing"
             // failure the token contract exists to prevent. Each has its own endpoint.
             if (parse.parentId && parse.parentId !== task.id) {
-              reparentTask.mutate(
-                { taskId: task.id, newParentId: parse.parentId },
-                {
-                  onError: (error) => {
-                    const message = linkRefusalMessage(error);
-                    if (message) toast.error(message, LINK_REFUSAL_TOAST_MS);
-                  },
-                },
-              );
+              // `mutateAsync` + catch for the same reason as the predecessors below: this
+              // edit cell unmounts on `commitToRow()`, which drops a `mutate(…, {onError})`
+              // callback before the refusal arrives, so the reason would never be shown.
+              reparentTask
+                .mutateAsync({ taskId: task.id, newParentId: parse.parentId })
+                .catch((error: unknown) => {
+                  const message = linkRefusalMessage(error);
+                  if (message) toast.error(message, LINK_REFUSAL_TOAST_MS);
+                });
             }
             for (const predecessor of parse.predecessors) {
               // `mutateAsync` + a per-promise catch, never `mutate(vars, {onError})`:

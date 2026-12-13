@@ -682,6 +682,24 @@ it('surfaces the generic save-error copy when create rejects with a non-Error va
   expect(onClose).not.toHaveBeenCalled();
 });
 
+// #4841: a create under a parent that would make the parent a summary while it drives an
+// SS/SF link. `POST /tasks/` reports it as a field error on `parent_id` with no `detail`.
+it('shows the server sentence when a create under a parent is refused (summary_start_link)', async () => {
+  const sentence = '“Phase” cannot become a summary task: it drives “Test” (SS).';
+  const refusal = new AxiosError('Request failed with status code 400', undefined, undefined, undefined, {
+    status: 400,
+    data: { parent_id: [sentence], code: 'summary_start_link' },
+  } as AxiosResponse);
+  createMutate.mockRejectedValueOnce(refusal);
+  const onClose = vi.fn();
+  renderModal({ onClose });
+  fireEvent.change(screen.getByLabelText('Task name *'), { target: { value: 'Child' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+  expect(await screen.findByText(sentence)).toBeInTheDocument();
+  expect(screen.queryByText(/status code 400/)).not.toBeInTheDocument();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 // ----- Predecessor hydration transient-failure guard #2 (#354, line 416) ---
 // Once pristine holds real predecessors, a later empty resolve (a 401/transient
 // refetch that returns []) must NOT wipe the working copy.

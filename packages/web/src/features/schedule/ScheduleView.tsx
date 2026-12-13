@@ -1064,8 +1064,12 @@ async function duplicateSubtreeRoots(
         idMap.set(node.task.id, created.id);
         if (node.children.length === 0) noteAssignees(node.task, created.id);
       }
-    } catch {
-      toast.error("Couldn't duplicate the task — try again.");
+    } catch (error) {
+      // Each copy is a create under a parent, refused like any other (#4830, #5046).
+      toast.error(
+        linkRefusalMessage(error) ?? "Couldn't duplicate the task — try again.",
+        LINK_REFUSAL_TOAST_MS,
+      );
       return;
     }
   }

@@ -6,8 +6,9 @@
  * link, and the outline is unchanged. Before #4841 the indent endpoint's 400 was dropped
  * on the floor — no toast, and the session trail still said "Indented…".
  *
- * The 400 body is the real `{code, detail, blocking_dependencies}` shape from
- * `SummaryStartLinkBlock.body()` (docs/api/openapi.json, `summary_start_link`).
+ * The indent and reparent 400 bodies are the real `{code, detail, blocking_dependencies}`
+ * shape from `SummaryStartLinkBlock.body()` (docs/api/openapi.json, `summary_start_link`);
+ * the add-child case uses the create endpoint's own field-error shape (see that test).
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
@@ -148,6 +149,34 @@ test.describe('Schedule outline — summary_start_link refusal (#4841)', () => {
       'aria-level',
       '1',
     );
+  });
+
+  // `POST /tasks/` with a `parent_id` raises a DRF field error, so its body is NOT the WBS
+  // endpoints' `{code, detail, ...}`: it is `{parent_id: [sentence], code}`, with `code`
+  // attached by `exception_handlers._attach_code` (views.py `_resolve_parent_for_create`).
+  test('a refused add-child (⌘/Ctrl+Enter) shows the server reason from parent_id', async ({
+    page,
+  }) => {
+    const creates: { parent_id?: string | null }[] = [];
+    await page.route('**/api/v1/tasks/**', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      creates.push(route.request().postDataJSON() as { parent_id?: string | null });
+      await route.fulfill({
+        status: 400,
+        json: { parent_id: [DETAIL], code: 'summary_start_link' },
+      });
+    });
+    await page.goto(BASE_URL);
+    const row = page.locator('[data-row-id="smob"]');
+    await expect(row).toBeVisible();
+    await row.focus();
+    await page.keyboard.press('ControlOrMeta+Enter');
+
+    await expect.poll(() => creates.length).toBe(1);
+    expect(creates[0].parent_id).toBe('smob');
+    await expect(page.getByText(/cannot become a summary task/)).toBeVisible();
+    await expect(page.getByText(/it drives “Closeout” \(SS\)/)).toBeVisible();
+    await expect(page.getByText(/Couldn't add a new task/)).toHaveCount(0);
   });
 
   test('an indent refused for any other reason stays silent as before', async ({ page }) => {

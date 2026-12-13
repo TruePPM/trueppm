@@ -42,6 +42,7 @@ import {
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { ConfirmDiscardDialog } from '@/features/settings/components/ConfirmDiscardDialog';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { linkRefusalMessage } from '@/hooks/restoreRefusal';
 import { AssigneesEditor, type AssigneeWorkingRow } from './AssigneesEditor';
 import { PredecessorsEditor, type PredecessorWorkingRow } from './PredecessorsEditor';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
@@ -474,6 +475,10 @@ function classifySubmitError(
       message: `Set a Planned Start date (or assign a ${iterationLower}) before recording progress.`,
     };
   }
+  // A create under a parent that would make the parent a summary while it drives an
+  // SS/SF link (#4830): the server's sentence names the link, axios's message does not.
+  const refusal = linkRefusalMessage(err);
+  if (refusal) return { message: refusal };
   return { message: err instanceof Error ? err.message : `Couldn’t save the task. Try again.` };
 }
 
