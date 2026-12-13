@@ -19,14 +19,23 @@ has not run it) must be named in
 
 * ``AddConstraint``, ``AlterField`` to ``unique=True`` or a non-empty
   ``AlterUniqueTogether``;
-* ``AddIndex`` (``AddIndexConcurrently`` does not count), or ``RunSQL`` with a
-  ``CREATE INDEX`` that is not ``CONCURRENTLY`` or an ``ADD CONSTRAINT``;
+* ``AddIndex`` (``AddIndexConcurrently`` does not count);
+* ``AddField`` whose column is indexed: a ``ForeignKey``, ``OneToOneField`` or
+  ``SlugField`` without ``db_index=False``, or any field with ``db_index=True``,
+  ``unique=True`` or ``primary_key=True`` (``ManyToManyField`` creates a new
+  table and does not count);
+* ``RunSQL`` with a ``CREATE INDEX`` that is not ``CONCURRENTLY`` or an ``ADD CONSTRAINT``;
 * an extension, as ``CreateExtension`` and friends or ``RunSQL CREATE EXTENSION``.
 
 Table operations on a model that an unreleased migration of the same app creates
 are exempt: that table is empty for everyone upgrading. Only the database half of
-``SeparateDatabaseAndState`` is read. An implicit index (``db_index=True`` or a
-new ``ForeignKey``) is out of scope.
+``SeparateDatabaseAndState`` is read.
+
+Known limit: an ``AlterField`` that newly adds ``db_index`` (or turns a column
+into a ``ForeignKey``) is not detected. The operation carries only the new field
+definition, and telling whether the index is new would mean replaying the whole
+migration history. Only ``AlterField`` to ``unique=True`` is flagged. An index
+from a custom field class not named above is not seen either.
 
 ``# upgrade-note-exempt: <reason>`` on the operation's first line, or in the
 comment block above it, opts one operation out.
@@ -57,6 +66,7 @@ _EXTENSION_OPS = {
     "TrigramExtension",
     "UnaccentExtension",
 }
+_INDEXED_BY_DEFAULT = {"ForeignKey", "SlugField"}
 _SQL_RULES = (
     ("CREATE EXTENSION", re.compile(r"\bCREATE\s+EXTENSION\b", re.I)),
     (
@@ -88,6 +98,28 @@ def _text(node: ast.expr | None) -> str:
         if isinstance(node, ast.Constant) and isinstance(node.value, str)
         else ""
     )
+
+
+def _flag(field: ast.Call, keyword: str) -> bool | None:
+    """The literal boolean a field passes for ``keyword``, or None if not passed."""
+    for kw in field.keywords:
+        if kw.arg == keyword and isinstance(kw.value, ast.Constant):
+            return bool(kw.value.value)
+    return None
+
+
+def _indexed(field: ast.expr | None) -> bool:
+    """Whether adding this field's column also builds an index."""
+    if not isinstance(field, ast.Call) or _name(field) == "ManyToManyField":
+        return False
+    if _flag(field, "unique") or _flag(field, "primary_key"):
+        return True
+    db_index = _flag(field, "db_index")
+    if _name(field) == "OneToOneField":
+        return True
+    if _name(field) in _INDEXED_BY_DEFAULT:
+        return db_index is not False
+    return db_index is True
 
 
 def _operations(tree: ast.Module) -> tuple[list[ast.Call], list[str]]:
@@ -157,17 +189,14 @@ def _reasons(
         return [label for label, rule in _SQL_RULES if rule.search(sql)]
     if kind in ("AddConstraint", "AddIndex"):
         model = _text(_arg(call, "model_name", 0))
+    elif kind == "AddField":
+        if not _indexed(_arg(call, "field", 2)):
+            return []
+        model = _text(_arg(call, "model_name", 0))
+        kind = "indexed AddField"
     elif kind == "AlterField":
         field = _arg(call, "field", 2)
-        if not (
-            isinstance(field, ast.Call)
-            and any(
-                kw.arg == "unique"
-                and isinstance(kw.value, ast.Constant)
-                and kw.value.value is True
-                for kw in field.keywords
-            )
-        ):
+        if not (isinstance(field, ast.Call) and _flag(field, "unique")):
             return []
         model = _text(_arg(call, "model_name", 0))
     elif kind == "AlterUniqueTogether":
@@ -333,6 +362,78 @@ def _self_test() -> int:
         (
             "exempt marker",
             f"        # upgrade-note-exempt: empty table\n{index}",
+            "",
+            "",
+            False,
+        ),
+        (
+            "new ForeignKey",
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.ForeignKey(to='a.b')),",
+            "",
+            "",
+            True,
+        ),
+        (
+            "ForeignKey without index",
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.ForeignKey(to='a.b', db_index=False)),",
+            "",
+            "",
+            False,
+        ),
+        (
+            "new OneToOneField",
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.OneToOneField(to='a.b')),",
+            "",
+            "",
+            True,
+        ),
+        (
+            "new SlugField",
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.SlugField()),",
+            "",
+            "",
+            True,
+        ),
+        (
+            "db_index AddField",
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.CharField(db_index=True)),",
+            "",
+            "",
+            True,
+        ),
+        (
+            "unique AddField",
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.CharField(unique=True)),",
+            "",
+            "",
+            True,
+        ),
+        (
+            "plain AddField",
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.CharField(max_length=1)),",
+            "",
+            "",
+            False,
+        ),
+        (
+            "new ManyToManyField",
+            "        migrations.AddField(model_name='task', name='a', "
+            "field=models.ManyToManyField(to='a.b')),",
+            "",
+            "",
+            False,
+        ),
+        (
+            "ForeignKey on a model this release creates",
+            "        migrations.CreateModel(name='Task', fields=[]),\n        migrations.AddField(model_name='task', name='a', "
+            "field=models.ForeignKey(to='a.b')),",
             "",
             "",
             False,

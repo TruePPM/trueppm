@@ -117,6 +117,14 @@ allow-list is the single `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS` variable and needs n
 change.
 :::
 
+**Migration behavior:** 0.5 will run data backfills and data changes (see
+below). No 0.5 migration will drop a table or a model column.
+Downtime: no measured figure. Some 0.5 migrations will lock tables, including
+the task table, against writes, and some against reads too, until each one
+commits (see the sections on locking below). The lock types come from reading the
+migrations, not from measuring them. Time the upgrade on a restored copy of your
+database to size the window.
+
 **Breaking config: the egress allow-list is now per surface.**
 `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS` exempts **single sign-on only** from 0.5. Before
 you upgrade, move every non-SSO host out of it:
@@ -505,13 +513,19 @@ per-million-rows figure.
 |---|---|---|
 | `access.0020` | `access_project_membership`, `access_program_membership` | reads and writes |
 | `integrations.0015` | `integrations_tasklink` | writes |
+| `notifications.0012` | `notifications_notification` | reads and writes |
 | `projects.0159` | `projects_project` | reads and writes |
 | `projects.0162` | `projects_label` | reads and writes |
 | `projects.0166` | `projects_project` | writes |
 | `projects.0171` | `projects_task` | writes |
+| `projects.0178` | `projects_program`, `projects_historicalprogram` | reads and writes |
+| `projects.0179` | `projects_sharelink` | reads and writes |
+| `projects.0183` | `projects_api_token` | reads and writes |
+| `projects.0185` | `projects_sprintscopechange` | reads and writes |
 | `projects.0186` | `projects_task` (and `projects_historicaltask`) | reads and writes |
 | `projects.0200` | `projects_taskcomment` | writes |
 | `resources.0018` | `resources_project_resource` | reads and writes |
+| `resources.0020` | `resources_project_resource` | reads and writes |
 | `taskruns.0002` | `taskruns_taskrun` | writes |
 | `timetracking.0006` | `timetracking_time_entry`, `timetracking_timesheet_submission` | reads and writes |
 | `workflow_engine.0004` | `workflow_engine_workflowoutboxrow` | reads and writes |
