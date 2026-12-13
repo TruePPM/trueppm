@@ -717,7 +717,10 @@ Sampled durations are continuous, so a run's work can end part-way into a workin
 day. That run is shown on the day its work ends in: work that ends 0.3 of the way
 into a Monday finishes on Monday, not on the Friday before. A link carries the same
 fraction, so a successor starts part-way into a day unless its lag lands it on a
-day it does not work, in which case it starts when its next working day begins. A
+day it does not work, in which case it starts when its next working day begins.
+That exception covers FS and SS links only: FF and SF links carry the fraction
+without it, so an SF bound whose lag lands in non-working time can read up to a
+day late, never early. A
 run with no spread lands exactly on the CPM finish. A zero-duration task's sample
 under half a day is the exception: it rounds away and hands nothing on (see
 above). When every sample exceeds `duration` for a task that sets the finish on a

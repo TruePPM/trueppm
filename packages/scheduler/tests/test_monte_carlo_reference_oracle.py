@@ -260,6 +260,25 @@ def test_snapping_a_finish_bound_to_its_day_fails_the_comparison(
     assert any(m.startswith("run") and " d:" in m for m in mismatches(PINNED_FF_SF, 5333, 400))
 
 
+def test_landing_testing_a_finish_bound_fails_the_comparison(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Negative control: the FS/SS landing test applied to FF/SF is caught (ADR-1245)."""
+    exact = ref_mc.finish_bound
+
+    def landing_tested(link: RefLink, ruler: ref_mc._Ruler, start: float, finish: float) -> float:
+        anchor = finish if link.kind == "FF" else start
+        if ref_mc._whole(anchor) is None and link.lag:
+            day = ref_mc.day_ended_in(anchor) if link.kind == "FF" else math.floor(anchor)
+            landing = ruler.instant(day) + timedelta(days=link.lag)
+            if not ruler.cal.is_working(landing):
+                return float(ruler.index(ref_mc.first_working_on_or_after(landing, ruler.cal)))
+        return exact(link, ruler, start, finish)
+
+    monkeypatch.setattr(ref_mc, "finish_bound", landing_tested)
+    assert any(m.startswith("run") for m in mismatches(PINNED_FF_SF, 5333, 400))
+
+
 def test_flooring_an_sf_linked_task_at_the_project_start_fails_the_comparison(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

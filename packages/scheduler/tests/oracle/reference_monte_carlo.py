@@ -44,15 +44,17 @@ Rules modeled
   the bound is the same fraction into it. When it is not, the successor starts
   when its next working day begins, with no fraction.
 * **SNET (#1068, #4635).** A ``planned_start`` floors the task's start at the
-  opening of the first working day on or after it, whatever its links allow, and
-  is never read as a floor before the project start: it is a whole-day position,
-  so it carries no fraction into the run.
+  opening of the first working day on or after it, whatever its links allow, and,
+  for a task with no SF link, is never read as a floor before the project start.
+  It is a whole-day position, so it carries no fraction into the run.
 * **FF and SF (#4697, #4218).** The link bounds the successor's finish, which
   back-solves its start. For a whole anchor the bound is the CPM reference's
   :func:`reference_cpm.finish_meeting`; a fractional anchor (a finish for FF, a
   start for SF) takes the whole bound of the day it falls in plus its fraction,
-  wherever that lands, since a finish bound only moves within its day. A task with
-  an SF link has no project-start floor, so it may start before position 0.
+  without the landing test FS and SS links get. That is ADR-1245's approximation:
+  an FF bound only moves within its snapped day, while an SF bound whose lagged
+  point lands in non-working time can read up to a day late, never early. A task
+  with an SF link has no project-start floor, so it may start before position 0.
 * **Finish reading (#4697).** A run's finish is the latest task finish, shown on
   the day its work ends in: day ``ceil(x) - 1`` (0-based), so work ending 0.3 into a
   Monday finishes on Monday.
