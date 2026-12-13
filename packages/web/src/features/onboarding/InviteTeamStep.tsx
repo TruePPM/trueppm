@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Button } from '@/components/Button';
 import type { WorkspaceInviteRoleValue } from '@/api/types';
 import { useIsWorkspaceOwner } from '@/hooks/useIsWorkspaceOwner';
+import { WORKSPACE_ADMIN_ROLE, WORKSPACE_MEMBER_ROLE } from '@/lib/workspaceRoles';
 import { MAX_INVITE_ROWS, joinLinkUrl, useInviteLink, useIssueInviteLink } from './useInviteTeam';
 
 export interface InviteRowDraft {
@@ -21,10 +22,10 @@ export interface InviteRowDraft {
  * Owner verdict (loading, unknown) offers Member only, failing closed.
  */
 const ROLE_OPTIONS: ReadonlyArray<{ value: WorkspaceInviteRoleValue; label: string }> = [
-  { value: 100, label: 'Member' },
-  { value: 300, label: 'Admin' },
+  { value: WORKSPACE_MEMBER_ROLE, label: 'Member' },
+  { value: WORKSPACE_ADMIN_ROLE, label: 'Admin' },
 ];
-const MEMBER_ONLY = ROLE_OPTIONS.filter((o) => o.value === 100);
+const MEMBER_ONLY = ROLE_OPTIONS.filter((o) => o.value === WORKSPACE_MEMBER_ROLE);
 
 const FIELD =
   'h-11 rounded-md border border-neutral-border bg-neutral-surface px-3 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
@@ -32,7 +33,7 @@ const FIELD =
 let nextKey = 1;
 export function newInviteRow(): InviteRowDraft {
   nextKey += 1;
-  return { key: nextKey, email: '', role: 100 };
+  return { key: nextKey, email: '', role: WORKSPACE_MEMBER_ROLE };
 }
 
 /** Rows the step would send: filled-in emails only, trimmed. */

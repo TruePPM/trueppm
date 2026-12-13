@@ -180,6 +180,7 @@ class MsProjectImportView(IdempotencyMixin, APIView):
     parser_classes = [MultiPartParser]
 
     @extend_schema(
+        operation_id="v1_projects_import_msproject_into_project_create",
         summary="Import an MS Project file into an existing project",
         request=OpenApiTypes.BINARY,
         responses={

@@ -340,6 +340,23 @@ grep -rhoE "(environ(\.get)?|getenv|env(\.[a-z]+)?)\(['\"][A-Z][A-Z0-9_]+" packa
   | sed -E "s/.*\(['\"]//" | sort -u
 ```
 
+## Public contract surfaces — each has a freeze guard
+
+A surface a client, an operator or the Enterprise repo builds against needs a guard that fails on a rename, written **when the surface is created**. Each guard was added one surface at a time after a rename stayed green (#4387), so when a design adds a new kind of public surface, the ADR names its guard, or says why it needs none:
+
+| Surface | Guard |
+|---|---|
+| REST paths and schema components | `api:schema-drift` + `scripts/check-schema-regression.py` (presence only) |
+| Generated SDK names (enum components, component names, operationIds) | `packages/api/tests/test_openapi_sdk_names.py` |
+| Broadcast WebSocket event types | `FROZEN_WS_EVENT_TYPES` in `packages/api/tests/apps/sync/test_broadcast.py` |
+| Consumer-originated WebSocket frames and envelope keys | `packages/api/tests/test_public_contract_surfaces.py` |
+| Extension signal names and the kwargs their dispatch sites send | same file |
+| `register_*` seam names and parameters | same file |
+| MCP tool names and parameter names | `packages/mcp/tests/test_tool_surface_freeze.py` |
+| Webhook event types | the capped webhook catalog |
+| Provider registry objects `EXTERNAL_TASK_SOURCES`, `TASK_LINK_PROVIDERS`, `NOTIFICATION_CHANNELS`, `OUTGOING_CHANNEL_PROVIDERS` (`apps/integrations`) | none automated (#4387) |
+| Operator env vars and Helm values keys | none automated; the grep above |
+
 ## Key Architectural Constraints
 
 - **PostgreSQL is the only database.** No graph DB, no MongoDB, no DynamoDB.

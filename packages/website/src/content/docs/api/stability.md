@@ -900,6 +900,32 @@ documented behavior that never worked or never held:
 | Announced | 0.5 (declaration correction; no working call changes behavior) |
 | Migration | none for a client that used the documented attach/detach and group add/remove calls; read `count` as optional |
 
+### Order-suffixed `operationId`s given explicit names (#4664)
+
+**This is a pre-GA rename of generated method names, not a scheduled deprecation.**
+Four operations shared a path-derived `operationId` with a sibling route, and the
+schema generator told them apart with a numeric suffix that depended on URL
+registration order. An unrelated route reorder could therefore rename a method in a
+client generated from the schema. From 0.5 each carries an explicit name:
+
+| Operation | Was | Now |
+|---|---|---|
+| `GET /api/v1/agents/{id}/` | `v1_agents_retrieve_2` | `v1_agents_detail_retrieve` |
+| `POST /api/v1/projects/{project_pk}/import/msproject/` | `v1_projects_import_msproject_create_2` | `v1_projects_import_msproject_into_project_create` |
+| `GET /api/v1/projects/{project_pk}/status-updates/{update_id}/` | `v1_projects_status_updates_retrieve_2` | `v1_projects_status_updates_detail_retrieve` |
+| `GET /api/v1/reporting-lines/{user_id}/` | `v1_reporting_lines_retrieve_2` | `v1_reporting_lines_detail_retrieve` |
+
+Paths, methods, parameters and payloads are unchanged, so a client that calls the API
+directly sees no difference. No window applies: keeping the suffixed names would keep
+the order-dependence that is the defect. A schema test now fails on any `operationId`
+ending in `_<number>`, so the published names no longer move with route order.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Wire behavior | unchanged |
+| Migration | regenerate the client and update calls to the four renamed methods |
+
 ### `RoleEnum` replaced by `RoleOrdinal`
 
 **This is a pre-GA break with no deprecation window, not a scheduled

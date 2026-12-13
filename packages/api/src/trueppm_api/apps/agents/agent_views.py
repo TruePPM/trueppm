@@ -312,7 +312,11 @@ class _AgentObjectView(_AgentsBase):
 class AgentDetailView(_AgentObjectView):
     """One agent, with its recent actions."""
 
-    @extend_schema(summary="Retrieve an agent", responses={200: AgentDetailSerializer})
+    @extend_schema(
+        operation_id="v1_agents_detail_retrieve",
+        summary="Retrieve an agent",
+        responses={200: AgentDetailSerializer},
+    )
     def get(self, request: Request, pk: Any) -> Response:
         return self.respond(request, self.get_agent(request, pk, manage=False))
 
