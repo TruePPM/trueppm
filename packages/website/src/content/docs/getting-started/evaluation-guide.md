@@ -465,7 +465,7 @@ belongs to the team:
    Select **Sprint 3** — one of the two closed sprints (with Sprint 1) whose
    retro the sample seeds — and scroll to the **retrospective** panel below the
    timeline. Confirm a promoted action item carried into the project backlog
-   as a real task, reachable from its `→ T-XXXXXX` chip — the pipeline is real,
+   as a real task, reachable from the task chip on the item — the pipeline is real,
    not a checkbox.
 2. On the board, open **"Widget gallery"** — the mid-sprint scope injection that
    was **accepted** and recorded in the scope audit, not slipped in silently.

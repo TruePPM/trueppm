@@ -107,7 +107,7 @@ The retrospective panel lives inside the sprint workspace. It has two sections:
 1. **Notes** — free-form text for the retro discussion (what went well, what didn't, puzzles)
 2. **Action items** — structured list with assignee, story points, and a per-item **Promote to backlog** button
 
-A promoted action item becomes a real task in the project backlog — `BACKLOG` status, no sprint yet — and the item grows a `→ T-XXXXXX` chip that opens the task it became. You pull it into a sprint at the next planning session like any other backlog story.
+A promoted action item becomes a real task in the project backlog — `BACKLOG` status, no sprint yet — and the item grows a task chip that opens the task it became. You pull it into a sprint at the next planning session like any other backlog story.
 
 → See [Retrospective panel](/features/retrospective/)
 
@@ -152,7 +152,7 @@ The test: you should never need to open the Gantt. Run these steps in order — 
 
 4. **Walk the board.** Open **Deliver → Board** and find the column that has turned amber or red. That's WIP overload, surfaced *before* it becomes a team-health problem — not after. For the guided version, use the **Standup** button in the sprint panel header and step through the team with the ← / → keys.
 
-5. **Open the retrospective.** Back on **Sprints**, select **Sprint 3** — the closed sprint whose retro the sample seeds — and scroll to the retrospective panel below the timeline. Two action items came out of that retro; "Split stories larger than 8 points" was promoted and carries a `→ T-XXXXXX` chip that opens the real backlog task it became. No copy-paste out of Confluence.
+5. **Open the retrospective.** Back on **Sprints**, select **Sprint 3** — the closed sprint whose retro the sample seeds — and scroll to the retrospective panel below the timeline. Two action items came out of that retro; "Split stories larger than 8 points" was promoted and carries a task chip that opens the real backlog task it became. No copy-paste out of Confluence.
 
 6. **Notice what you didn't touch.** No schedule, no milestone, no dependency — you never opened the **Plan** group in the rail. The velocity you just read is what feeds the PM's forecast automatically.
 
