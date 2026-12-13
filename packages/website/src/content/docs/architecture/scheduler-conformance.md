@@ -61,15 +61,13 @@ longer matches the generator.
 
 | Pass | FS | SS | SF | FF |
 |---|---|---|---|---|
-| `monte_carlo()`, live / project calendar | reference-checked | reference-checked | not generated | not generated |
+| `monte_carlo()`, live / project calendar | reference-checked | reference-checked | reference-checked | reference-checked |
 
 *reference-checked*: each seeded run's sampled durations, every task's finish day, the `distribution` and P50/P80/P95 are compared exactly with an independent reference (`tests/oracle/reference_monte_carlo.py`) that draws the same per-task streams one scalar at a time and schedules each run one task at a time. Every other state and scope is not generated for this comparison. Cited: `test_monte_carlo_matches_the_reference_run_for_run`.
 
 **What the Monte Carlo reference refuses, verbatim from its documentation:**
 
 > * zero-duration tasks (milestones), and with them the half-day round-away rule for a sampled zero-duration task (#4698) and the start-of-day percentile reading (#4204);
->
-> * FF and SF links, whose finish bound back-solves a start;
 >
 > * progress, a data date, and per-task calendars;
 >

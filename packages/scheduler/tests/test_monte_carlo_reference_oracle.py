@@ -66,7 +66,7 @@ def mc_projects(draw: st.DrawFn, max_tasks: int = 6) -> RefMonteCarloProject:
 
     Same shape as :func:`tests.test_cpm_oracle.ref_projects` — a random DAG over
     its calendar generator, lags from -4 to 6 calendar days — restricted to tasks
-    with work and FS/SS links (the reference's refusals), plus a three-point
+    with work (the reference's refusals), plus a three-point
     estimate on some tasks. An estimate may sit wholly or partly below the task's
     ``duration``, so the floor (#3765) is exercised too. Some tasks carry an SNET
     from a few days before the project start to two weeks after it, so a pin that is
@@ -82,7 +82,7 @@ def mc_projects(draw: st.DrawFn, max_tasks: int = 6) -> RefMonteCarloProject:
                     RefLink(
                         pred=f"T{i}",
                         succ=f"T{j}",
-                        kind=draw(st.sampled_from(("FS", "SS"))),
+                        kind=draw(st.sampled_from(("FS", "SS", "FF", "SF"))),
                         lag=draw(st.integers(-4, 6)),
                     )
                 )
@@ -214,9 +214,62 @@ def test_an_snet_network_matches_the_reference() -> None:
 
 def test_ignoring_an_snet_fails_the_comparison(monkeypatch: pytest.MonkeyPatch) -> None:
     """Negative control: a reference that drops the SNET floor is caught (#5333)."""
-    monkeypatch.setattr(ref_mc, "snet_floor", lambda ruler, planned_start: 0.0)
+    monkeypatch.setattr(ref_mc, "snet_floor", lambda ruler, planned_start, sf_linked=False: 0.0)
     found = mismatches(PINNED_SNET, seed=5333, runs=400)
     assert any("distribution" in m for m in found)
+
+
+#: FF and SF links out of sampled work: ``b`` finishes a day after ``a``, ``c`` is
+#: SF-led far enough that it starts before the project start, and ``d`` follows
+#: ``b`` with a sampled duration so a finish bound's carried fraction reaches a shown day.
+PINNED_FF_SF = RefMonteCarloProject(
+    network=RefProject(
+        start=date(2026, 1, 5),
+        durations={"a": 3, "b": 2, "c": 2, "d": 2},
+        links=(
+            RefLink("a", "b", "FF", 1),
+            RefLink("a", "c", "SF", -6),
+            RefLink("b", "d", "FS", 0),
+        ),
+        calendar=RefCalendar(MON_TO_FRI),
+    ),
+    estimates={
+        "a": RefEstimate(2, 4, 9),
+        "b": RefEstimate(1, 2, 3),
+        "c": RefEstimate(1, 2, 5),
+        "d": RefEstimate(1, 2, 6),
+    },
+)
+
+
+def test_an_ff_sf_network_matches_the_reference() -> None:
+    assert mismatches(PINNED_FF_SF, seed=5333, runs=400) == []
+
+
+def test_snapping_a_finish_bound_to_its_day_fails_the_comparison(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Negative control: an FF bound that drops its anchor's fraction is caught (#5333)."""
+    exact = ref_mc.finish_bound
+
+    def snapped(link: RefLink, ruler: ref_mc._Ruler, start: float, finish: float) -> float:
+        return float(math.ceil(exact(link, ruler, start, finish) - ref_mc.WHOLE_TOLERANCE))
+
+    monkeypatch.setattr(ref_mc, "finish_bound", snapped)
+    assert any(m.startswith("run") and " d:" in m for m in mismatches(PINNED_FF_SF, 5333, 400))
+
+
+def test_flooring_an_sf_linked_task_at_the_project_start_fails_the_comparison(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Negative control: an SF-linked task given the project-start floor is caught."""
+    exact = ref_mc.snet_floor
+    monkeypatch.setattr(
+        ref_mc,
+        "snet_floor",
+        lambda ruler, planned_start, sf_linked=False: exact(ruler, planned_start),
+    )
+    assert any(m.startswith("run") and " c:" in m for m in mismatches(PINNED_FF_SF, 5333, 400))
 
 
 def test_misreading_a_runs_finish_by_a_day_fails_the_comparison(
