@@ -293,6 +293,29 @@ def test_dropping_a_carried_fraction_fails_the_comparison(monkeypatch: pytest.Mo
     assert mismatches(PINNED, seed=5267, runs=400) != []
 
 
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"durations": {**PINNED.network.durations, "b": 0}}, "day-edge deficit"),
+        ({"status_date": date(2026, 1, 7)}, "for pinned actuals"),
+        ({"task_calendar": {"b": "four-day"}}, "landing rule"),
+    ],
+    ids=["milestone", "data-date", "per-task-calendar"],
+)
+def test_each_unmodeled_shape_is_refused_with_its_reason(change: dict, reason: str) -> None:
+    """The reference refuses what it does not model, naming why (#5333)."""
+    net = PINNED.network
+    fields = {
+        "start": net.start,
+        "durations": net.durations,
+        "links": net.links,
+        "calendar": net.calendar,
+        **change,
+    }
+    with pytest.raises(NotImplementedError, match=reason):
+        reference_monte_carlo(RefMonteCarloProject(RefProject(**fields), PINNED.estimates), 1, 0)
+
+
 # ---------------------------------------------------------------------------
 # Independent of the reference: convergence and analytic cases
 # ---------------------------------------------------------------------------
