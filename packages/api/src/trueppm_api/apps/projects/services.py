@@ -6064,7 +6064,7 @@ def reforecast_preview(
     # true percentiles arrive with #411 MC. Uses this sprint's pace + remaining
     # committed work as the basis.
     remaining = current_committed_points(sprint.pk)
-    sprint_days = max(1, (sprint.finish_date - sprint.start_date).days)
+    sprint_days = max(1, (sprint.finish_date - sprint.start_date).days + 1)
     p50, p80, p95, usable = _velocity_band_percentiles(
         cpm_finish=cpm_finish,
         remaining=remaining,

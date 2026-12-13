@@ -439,3 +439,35 @@ def test_velocity_denominator_uses_the_project_calendar_mask(db: object) -> None
         _closed_sprint(project, name=f"S{i}", start=start, finish=finish, completed_points=8)
     # Two weeks on a 4-day week = 8 working days -> 8 / 8 = 1.0 per day.
     assert compute_team_velocity_per_day(project.pk) == Decimal("1.000")
+
+
+@pytest.mark.django_db
+def test_velocity_denominator_excludes_a_calendar_holiday_in_a_closed_sprint(
+    project: Project,
+) -> None:
+    """A holiday inside a closed sprint shrinks its working-day denominator (#3125)."""
+    from trueppm_api.apps.projects.models import CalendarException
+    from trueppm_api.apps.scheduling.services import _sprint_working_days
+
+    sprints = [
+        _closed_sprint(project, name=f"S{i}", start=start, finish=finish, completed_points=8)
+        for i, (start, finish) in enumerate(
+            [
+                (date(2026, 1, 5), date(2026, 1, 18)),
+                (date(2026, 1, 19), date(2026, 2, 1)),
+                (date(2026, 2, 2), date(2026, 2, 15)),
+            ]
+        )
+    ]
+    assert _sprint_working_days(sprints[0]) == 10
+    assert compute_team_velocity_per_day(project.pk) == Decimal("0.800")
+
+    CalendarException.objects.create(
+        calendar=project.calendar,
+        exc_start=date(2026, 1, 7),
+        exc_end=date(2026, 1, 7),
+        description="Holiday",
+    )
+    assert _sprint_working_days(sprints[0]) == 9
+    # (8/9 + 0.8 + 0.8) / 3 = 0.8296 -> quantized to three places.
+    assert compute_team_velocity_per_day(project.pk) == Decimal("0.830")

@@ -389,3 +389,105 @@ def test_recurring_occurrences_on_a_committed_plan_record_adds(committed: Projec
     assert len(entries) == 1
     assert entries[0].surface == "api"
     assert sorted(entries[0].task_ids) == sorted(str(o.pk) for o in created)
+
+
+def _draft_project(owner: Any) -> Project:
+    draft = Project.objects.create(
+        name="Draft",
+        start_date=date(2026, 3, 2),
+        calendar=Calendar.objects.create(name="Standard"),
+        lifecycle=ProjectLifecycle.DRAFT,
+    )
+    ProjectMembership.objects.create(project=draft, user=owner, role=Role.OWNER)
+    return draft
+
+
+def test_sprint_promote_on_a_draft_records_nothing(owner: Any) -> None:
+    from trueppm_api.apps.projects.models import Sprint
+
+    draft = _draft_project(owner)
+    sprint = Sprint.objects.create(
+        project=draft, name="S1", start_date=date(2026, 3, 2), finish_date=date(2026, 3, 13)
+    )
+    c = APIClient()
+    c.force_authenticate(user=owner)
+    resp = c.post(f"/api/v1/sprints/{sprint.id}/promote-to-milestone/", {}, format="json")
+    assert resp.status_code == 201, resp.content
+    assert _add_entries(draft) == []
+
+
+def test_template_apply_into_a_draft_records_nothing(owner: Any) -> None:
+    from trueppm_api.apps.projects.models import ProjectTemplate, TemplateApplication
+    from trueppm_api.apps.projects.project_templates import extract_structure
+    from trueppm_api.apps.projects.template_tasks import apply_template
+
+    source = Project.objects.create(
+        name="Source",
+        start_date=date(2026, 3, 2),
+        calendar=Calendar.objects.create(name="Standard"),
+    )
+    Task.objects.create(project=source, name="Design", duration=5, wbs_path="1")
+    template = ProjectTemplate.objects.create(name="Skel", structure=extract_structure(source))
+    draft = _draft_project(owner)
+    application = TemplateApplication.objects.create(
+        template=template, project=draft, applied_by=owner
+    )
+    apply_template.apply(args=[str(application.pk)]).get()
+    application.refresh_from_db()
+    assert application.created_task_ids
+    assert _add_entries(draft) == []
+
+
+def test_recurring_occurrences_on_a_draft_record_nothing(owner: Any) -> None:
+    from datetime import datetime, time
+
+    from trueppm_api.apps.projects.models import (
+        RecurrenceEndType,
+        TaskRecurrenceFrequency,
+        TaskRecurrenceRule,
+    )
+    from trueppm_api.apps.projects.services import _generate_due_occurrences
+
+    draft = _draft_project(owner)
+    template = Task.objects.create(
+        project=draft, name="Standup", duration=1, planned_start=date(2026, 6, 1)
+    )
+    rule = TaskRecurrenceRule.objects.create(
+        task=template,
+        frequency=TaskRecurrenceFrequency.DAILY,
+        interval=1,
+        end_type=RecurrenceEndType.NEVER,
+        time_of_day=time(9, 0),
+    )
+    template.is_recurring = True
+    template.save(update_fields=["is_recurring"])
+    created = _generate_due_occurrences(rule, horizon_days=3, now=datetime(2026, 6, 1, 12, 0))
+    assert created
+    assert _add_entries(draft) == []
+
+
+def test_template_apply_then_undo_retracts_the_add(committed: Project, owner: Any) -> None:
+    """Undoing a template application removes its forward `add` entry (ADR-1477 §3)."""
+    from trueppm_api.apps.projects.models import ProjectTemplate, TemplateApplication
+    from trueppm_api.apps.projects.project_templates import extract_structure
+    from trueppm_api.apps.projects.template_services import undo_template_application
+    from trueppm_api.apps.projects.template_tasks import apply_template
+
+    source = Project.objects.create(
+        name="Source",
+        start_date=date(2026, 3, 2),
+        calendar=Calendar.objects.create(name="Standard"),
+    )
+    Task.objects.create(project=source, name="Design", duration=5, wbs_path="1")
+    template = ProjectTemplate.objects.create(name="Skel", structure=extract_structure(source))
+    application = TemplateApplication.objects.create(
+        template=template, project=committed, applied_by=owner
+    )
+    apply_template.apply(args=[str(application.pk)]).get()
+    application.refresh_from_db()
+    assert len(_add_entries(committed)) == 1
+
+    summary = undo_template_application(application)
+    assert summary["deleted"] == 1
+    # The only task of the only add entry was retracted, so the entry is gone.
+    assert _add_entries(committed) == []

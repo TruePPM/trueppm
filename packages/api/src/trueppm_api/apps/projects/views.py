@@ -8832,7 +8832,7 @@ class TaskViewSet(
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @extend_schema(
-        summary="Full-text search board cards by title and description (#323)",
+        summary="Full-text search board cards by title, description and comments (#323)",
         parameters=[
             *UNDECLARE_FILTER_PARAMS,
             OpenApiParameter(
