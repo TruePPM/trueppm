@@ -2877,8 +2877,10 @@ def forecast_record_violations(
     control that proves the property sees them.
 
     ``settled_predecessors_only`` skips closing a milestone that has an open direct
-    predecessor, leaving the shapes a caller handing nothing back is promised (#4690):
-    closing a milestone whose predecessors are all complete, and starting one.
+    predecessor, and closing one that is the last open predecessor of an already-closed
+    milestone (which then stops linking from the start of its recorded day). That
+    leaves the shapes a caller handing nothing back is promised (#4690): closing a
+    milestone whose predecessors are all complete, and starting one.
     """
     base = run(project)
     want = {tid: _record_position(t) for tid, t in base.tasks.items()}
@@ -2900,13 +2902,31 @@ def forecast_record_violations(
             if base.tasks[tid].milestone_at_day_end
             else project.live_day_end_on
         )
-        open_pred = any(
-            not (project.progress.get(link.pred) or RefProgress()).complete
+
+        def is_open(pred: str) -> bool:
+            return not (project.progress.get(pred) or RefProgress()).complete
+
+        open_pred = any(is_open(link.pred) for link in project.links if link.succ == tid)
+        # Closing ``tid`` also settles a closed successor milestone whose only open
+        # predecessor was ``tid``. Without the hand-back that milestone linked from the
+        # start of its recorded day and now reads its predecessors' facts, so its own
+        # successors can move: #4740's shape on the successor, not a #4690 promise.
+        settles_a_closed_successor = any(
+            _is_closed_milestone(project, link.succ)
+            and not any(
+                is_open(other.pred)
+                for other in project.links
+                if other.succ == link.succ and other.pred != tid
+            )
             for link in project.links
-            if link.succ == tid
+            if link.pred == tid
         )
         for name, progress in variants.items():
-            if settled_predecessors_only and name == "closed" and open_pred:
+            if (
+                settled_predecessors_only
+                and name == "closed"
+                and (open_pred or settles_a_closed_successor)
+            ):
                 continue
             after = replace(
                 project,
@@ -3095,12 +3115,61 @@ def test_closing_ahead_of_open_work_moves_nothing_with_the_link_hand_back() -> N
     assert _link_hand_back(CLOSED_AHEAD_OF_OPEN_WORK, after) == {"M": date(2026, 8, 9)}
 
 
+#: #5345 — ``T2`` is already closed ahead of open ``T1``; ``T0`` is complete. Closing
+#: ``T1`` (whose predecessor ``T0`` is complete) settles ``T2``'s last open
+#: predecessor. With no hand-back ``T2`` linked from Mon 01-05 00:00 and ``T4`` sat at
+#: the end of Monday; once settled ``T2`` reads its predecessors' facts and ``T4``
+#: moves to the start of Monday. A deep-fuzz shrink, verbatim.
+CLOSING_SETTLES_A_CLOSED_SUCCESSOR = RefProject(
+    start=date(2026, 1, 5),
+    durations={"T0": 0, "T1": 0, "T2": 0, "T3": 0, "T4": 0},
+    links=(
+        RefLink("T0", "T1", "FS", 0),
+        RefLink("T0", "T2", "FS", 0),
+        RefLink("T1", "T2", "FS", 0),
+        RefLink("T2", "T4", "FS", 1),
+    ),
+    planned_start={
+        "T0": date(2026, 1, 5),
+        "T1": date(2026, 1, 5),
+        "T3": date(2026, 1, 5),
+        "T4": date(2026, 1, 5),
+    },
+    progress={
+        "T0": RefProgress(percent_complete=100.0, actual_start=date(2026, 1, 4)),
+        "T2": RefProgress(percent_complete=100.0, actual_start=date(2026, 1, 5)),
+    },
+)
+
+
+def test_closing_the_last_open_predecessor_of_a_closed_milestone() -> None:
+    """#5345: the hand-back clears it; without one it is #4740's shape, not a promise.
+
+    The no-hand-back property excludes this close; the unfiltered no-hand-back run is
+    the control that the exclusion hides a real move rather than an absent one.
+    """
+    assert forecast_record_violations(CLOSING_SETTLES_A_CLOSED_SUCCESSOR, python_run) == []
+    assert forecast_record_violations(
+        CLOSING_SETTLES_A_CLOSED_SUCCESSOR, python_run, hand_back_links=False
+    ) == ["T1 closed on 2026-01-05: moved ['T4']"]
+    assert (
+        forecast_record_violations(
+            CLOSING_SETTLES_A_CLOSED_SUCCESSOR,
+            python_run,
+            hand_back_links=False,
+            settled_predecessors_only=True,
+        )
+        == []
+    )
+
+
 @pytest.mark.fuzz
 @given(progress_projects())
 @example(CLOSING_RELEASES_A_FROZEN_EDGE)
 @example(CLOSING_ONE_OF_TWO_PREDECESSORS_OF_A_CLOSED_MILESTONE)
 @example(CLOSING_RELEASES_A_CLOSED_LINK_INSTANT)
 @example(CLOSED_AHEAD_OF_OPEN_WORK)
+@example(CLOSING_SETTLES_A_CLOSED_SUCCESSOR)
 def test_python_close_or_start_at_forecast_moves_nothing(project: RefProject) -> None:
     problems = forecast_record_violations(project, python_run)
     assert not problems, "\n".join([repr(project), *problems])
@@ -3111,6 +3180,7 @@ def test_python_close_or_start_at_forecast_moves_nothing(project: RefProject) ->
 @example(MILESTONE_AT_A_SUNDAY_INSTANT)
 @example(CLOSING_RELEASES_A_FROZEN_EDGE)
 @example(CLOSED_AHEAD_OF_OPEN_WORK)
+@example(CLOSING_SETTLES_A_CLOSED_SUCCESSOR)
 def test_python_close_with_no_hand_back_moves_nothing_once_predecessors_are_complete(
     project: RefProject,
 ) -> None:
