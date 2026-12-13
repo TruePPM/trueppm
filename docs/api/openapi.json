@@ -1631,7 +1631,7 @@
         },
         "/api/v1/agents/{id}/": {
             "get": {
-                "operationId": "v1_agents_retrieve_2",
+                "operationId": "v1_agents_detail_retrieve",
                 "description": "One agent, with its recent actions.",
                 "summary": "Retrieve an agent",
                 "parameters": [
@@ -35291,7 +35291,7 @@
         },
         "/api/v1/projects/{project_pk}/import/msproject/": {
             "post": {
-                "operationId": "v1_projects_import_msproject_create_2",
+                "operationId": "v1_projects_import_msproject_into_project_create",
                 "description": "Upload and import an MS Project file (.mpp or .xml).\n\nRequires project Admin role. The import runs asynchronously via Celery;\nthe response includes the celery_task_id for progress tracking.",
                 "summary": "Import an MS Project file into an existing project",
                 "parameters": [
@@ -41090,7 +41090,7 @@
         },
         "/api/v1/projects/{project_pk}/status-updates/{update_id}/": {
             "get": {
-                "operationId": "v1_projects_status_updates_retrieve_2",
+                "operationId": "v1_projects_status_updates_detail_retrieve",
                 "description": "GET one posted status update (project members, and ``mcp:read`` tokens). Read-only.",
                 "summary": "Retrieve one status update with its frozen snapshot and live diff",
                 "parameters": [
@@ -47171,7 +47171,7 @@
         },
         "/api/v1/reporting-lines/{user_id}/": {
             "get": {
-                "operationId": "v1_reporting_lines_retrieve_2",
+                "operationId": "v1_reporting_lines_detail_retrieve",
                 "description": "``/api/v1/reporting-lines/{user_id}/`` — read, set or clear a person's manager.\n\nWorkspace Admin+ only: setting a manager grants approval authority over a\nperson's time. ``PUT {\"manager\": <user id>}`` sets it, ``DELETE`` clears it. The\nservice refuses self-management and cycles and audits every change.",
                 "parameters": [
                     {

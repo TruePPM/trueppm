@@ -321,6 +321,7 @@ class ProjectStatusUpdateDetailView(McpReadableViewMixin, APIView):
     http_method_names = ["get", "head", "options"]  # noqa: RUF012
 
     @extend_schema(
+        operation_id="v1_projects_status_updates_detail_retrieve",
         summary="Retrieve one status update with its frozen snapshot and live diff",
         responses={200: StatusUpdateSerializer},
     )

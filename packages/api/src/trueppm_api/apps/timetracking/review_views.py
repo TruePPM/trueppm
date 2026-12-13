@@ -142,7 +142,11 @@ class ReportingLineDetailView(IdempotencyMixin, APIView):
     def _user_or_404(self, user_id: int) -> Any:
         return get_object_or_404(get_user_model(), pk=user_id)
 
-    @extend_schema(tags=["workspace"], responses={200: _REPORTING_LINE, 404: OpenApiTypes.OBJECT})
+    @extend_schema(
+        operation_id="v1_reporting_lines_detail_retrieve",
+        tags=["workspace"],
+        responses={200: _REPORTING_LINE, 404: OpenApiTypes.OBJECT},
+    )
     def get(self, request: Request, user_id: int) -> Response:
         line = get_object_or_404(
             ReportingLine.objects.select_related("user", "manager"), user_id=user_id
