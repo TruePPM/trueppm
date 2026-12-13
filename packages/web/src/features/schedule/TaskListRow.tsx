@@ -36,7 +36,7 @@ import { ScopeChangedChip } from '@/features/sprints/ScopeChangedChip';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { toast } from '@/components/Toast';
-import { linkRefusalMessage } from '@/hooks/restoreRefusal';
+import { LINK_REFUSAL_TOAST_MS, linkRefusalMessage } from '@/hooks/restoreRefusal';
 import { applyAssigneeCopies, ownersFromSource } from './copyAssignees';
 import {
   useUpdateTask,
@@ -3592,7 +3592,7 @@ function TaskNameBuildEditCell(props: TaskNameContentProps) {
                 {
                   onError: (error) => {
                     const message = linkRefusalMessage(error);
-                    if (message) toast.error(message);
+                    if (message) toast.error(message, LINK_REFUSAL_TOAST_MS);
                   },
                 },
               );

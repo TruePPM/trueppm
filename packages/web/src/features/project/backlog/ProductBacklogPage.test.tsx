@@ -819,7 +819,7 @@ describe('backlog seeding state', () => {
   it('re-derives the backlog when the apply reports success', () => {
     // Rule 374's corollary: `success` does NOT mean the rows are on screen. They
     // ride WS invalidations, and a degraded socket would clear the skeleton on the
-    // 2s poll and hand the user an empty CTA with the rows still in flight.
+    // fallback poll and hand the user an empty CTA with the rows still in flight.
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     try {
       h.applicationStatus = 'success';

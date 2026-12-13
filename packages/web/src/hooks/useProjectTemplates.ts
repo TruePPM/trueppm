@@ -124,6 +124,8 @@ export interface TemplateApplication {
     milestones_created?: number;
     dependencies_created?: number;
     undo?: { deleted: number; kept: number };
+    /** Edges or rows the apply skipped (e.g. a Start-to-Start link out of a summary). */
+    warnings?: string[];
   };
   error_detail: string;
   created_at: string;

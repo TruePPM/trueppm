@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ImportWarningList } from '@/components/import/ImportWarningList';
 import { formatChord } from '@/lib/platform';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/Button';
@@ -182,6 +183,8 @@ export function SeedBanner({
           ×
         </button>
       </div>
+
+      <ImportWarningList warnings={summary.warnings ?? []} label="Template notices" />
 
       {canManage && (
         <div className="flex flex-wrap items-center gap-2">

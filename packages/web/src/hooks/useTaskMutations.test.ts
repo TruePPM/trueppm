@@ -158,6 +158,7 @@ describe('useRescheduleTask', () => {
 
     it('invalidates tasks once after the delay when the socket is not live', async () => {
       useWsConnectionStore.getState().markDisconnected();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       const spy = vi.spyOn(qc, 'invalidateQueries');
       const { result } = renderHook(() => useRescheduleTask(), { wrapper: makeWrapper(qc) });
       result.current.mutate(payload);
@@ -165,7 +166,8 @@ describe('useRescheduleTask', () => {
       const tasksCalls = () =>
         spy.mock.calls.filter((c) => JSON.stringify(c[0]?.queryKey) === '["tasks","proj1"]');
       expect(tasksCalls()).toHaveLength(0);
-      await waitFor(() => expect(tasksCalls()).toHaveLength(1), { timeout: 5000 });
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(tasksCalls()).toHaveLength(1);
     });
 
     it('does not refetch when the socket is live', async () => {

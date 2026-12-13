@@ -1,7 +1,7 @@
 /**
  * useProjectWebSocket unit tests — focused on the `dependency_*` handlers
  * added in #314 so collaborators see new/edited dep edges (and their CPM
- * cascade) immediately rather than after the next 2 s poll.
+ * cascade) immediately rather than after the next fallback poll.
  *
  * The real `WebSocket` constructor is replaced with a mock that captures the
  * latest instance and lets tests dispatch synthetic message events.

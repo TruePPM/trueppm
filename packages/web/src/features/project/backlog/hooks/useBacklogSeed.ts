@@ -73,7 +73,7 @@ export function resolveBacklogSeeding(
  *   does not reopen a banner for an apply the user already dismissed (rule 374(b)).
  * - On terminal `success` the backlog query is invalidated once. The rows ride
  *   `task_*` WS events into `['product-backlog', projectId]` (`useProjectWebSocket`),
- *   but a degraded socket would clear the skeleton on the 2s poll and hand the user
+ *   but a degraded socket would clear the skeleton on the fallback poll and hand the user
  *   an empty CTA with the rows still in flight — rule 374's corollary.
  * - A retry from `SeedFailureBanner` mints a NEW application, so `handleRetried`
  *   resets the success latch, the timer, and the dismissal along with the id

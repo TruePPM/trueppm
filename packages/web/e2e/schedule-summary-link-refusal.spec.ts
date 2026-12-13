@@ -103,6 +103,49 @@ test.describe('Schedule outline — summary_start_link refusal (#4841)', () => {
     );
   });
 
+  test('a refused drag-reparent shows the server reason and the outline is unchanged', async ({
+    page,
+  }) => {
+    let reparents = 0;
+    await page.route('**/api/v1/projects/*/tasks/*/reparent/', async (route) => {
+      reparents += 1;
+      await route.fulfill({
+        status: 400,
+        json: {
+          code: 'summary_start_link',
+          detail: DETAIL,
+          blocking_dependencies: [{ id: 'dep-1', dep_type: 'SS', successor_id: 'stail' }],
+        },
+      });
+    });
+    await page.goto(BASE_URL);
+    const survey = page.getByRole('row').filter({ hasText: 'Survey' }).first();
+    await expect(survey).toBeVisible();
+
+    // Drag Survey onto Mobilization (a leaf that drives an SS link): the grip is
+    // revealed on hover; two intermediate moves cross the activation threshold.
+    const target = await page.getByRole('row').filter({ hasText: 'Mobilization' }).first().boundingBox();
+    const source = await survey.boundingBox();
+    if (!target || !source) throw new Error('rows have no bounding box');
+    await survey.hover();
+    const grip = await survey.getByTestId('row-reorder-grip').boundingBox();
+    if (!grip) throw new Error('grip has no bounding box');
+    const gx = grip.x + grip.width / 2;
+    await page.mouse.move(gx, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(gx, source.y + source.height / 2 - 8, { steps: 3 });
+    await page.mouse.move(gx, target.y + target.height / 2, { steps: 10 });
+    await page.mouse.up();
+
+    await expect.poll(() => reparents).toBe(1);
+    await expect(page.getByText(/cannot become a summary task/)).toBeVisible();
+    await expect(page.getByText(/it drives “Closeout” \(SS\)/)).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: 'Survey' }).first()).toHaveAttribute(
+      'aria-level',
+      '1',
+    );
+  });
+
   test('an indent refused for any other reason stays silent as before', async ({ page }) => {
     await page.route('**/api/v1/projects/*/tasks/*/indent/', async (route) => {
       await route.fulfill({ status: 400, json: { detail: 'Nope.' } });

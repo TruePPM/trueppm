@@ -25,6 +25,12 @@ export function restoreRefusalMessage(error: unknown): string | null {
   return linkRefusalMessage(error);
 }
 
+/**
+ * Dwell for a toast carrying the server's refusal sentence. It names the blocking link and a
+ * remedy (~250 characters), which the 2.6 s default cannot be read in (WCAG 2.2.1).
+ */
+export const LINK_REFUSAL_TOAST_MS = 10000;
+
 const LINK_REFUSAL_CODES = new Set(['summary_start_link', 'summary_descendant_link']);
 
 /**
