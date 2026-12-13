@@ -561,22 +561,14 @@ describe('LoginPage', () => {
 });
 
 describe('loginRedirectDest — post-login destination transform', () => {
-  it('redirects /projects/{id}/board to /projects/{id}/overview', () => {
-    expect(loginRedirectDest('/projects/abc-123/board')).toBe('/projects/abc-123/overview');
-  });
-
-  it('redirects nested board paths (e.g. /board?view=foo) to overview, dropping board children', () => {
-    expect(loginRedirectDest('/projects/abc-123/board/anything')).toBe(
-      '/projects/abc-123/overview',
+  it('keeps a board deep link, nested paths and query included (#2061)', () => {
+    expect(loginRedirectDest('/projects/abc-123/board')).toBe('/projects/abc-123/board');
+    expect(loginRedirectDest('/projects/abc-123/board/anything?view=foo')).toBe(
+      '/projects/abc-123/board/anything?view=foo',
     );
   });
 
-  it('preserves the project id with hyphens and uuids', () => {
-    const id = 'e2e-332-00000000-0000-0000-0000-000000000332';
-    expect(loginRedirectDest(`/projects/${id}/board`)).toBe(`/projects/${id}/overview`);
-  });
-
-  it('passes through non-board project routes untouched (deep-link preservation)', () => {
+  it('passes through other project routes untouched (deep-link preservation)', () => {
     expect(loginRedirectDest('/projects/abc-123/risk')).toBe('/projects/abc-123/risk');
     expect(loginRedirectDest('/projects/abc-123/schedule')).toBe('/projects/abc-123/schedule');
     expect(loginRedirectDest('/projects/abc-123/sprints')).toBe('/projects/abc-123/sprints');
@@ -587,12 +579,6 @@ describe('loginRedirectDest — post-login destination transform', () => {
 
   it('passes through the root path untouched', () => {
     expect(loginRedirectDest('/')).toBe('/');
-  });
-
-  it('does not match unrelated paths that contain the substring "board"', () => {
-    // "/dashboard" or "/projects/abc/dashboards" must not be rewritten.
-    expect(loginRedirectDest('/dashboard')).toBe('/dashboard');
-    expect(loginRedirectDest('/projects/abc/dashboards')).toBe('/projects/abc/dashboards');
   });
 });
 
@@ -614,10 +600,6 @@ describe('loginRedirectDest — open redirect hardening (#899)', () => {
 
   it('rejects a javascript: scheme', () => {
     expect(loginRedirectDest('javascript:alert(1)')).toBe('/');
-  });
-
-  it('still applies the board→overview rewrite for safe same-origin paths', () => {
-    expect(loginRedirectDest('/projects/abc-123/board')).toBe('/projects/abc-123/overview');
   });
 
   it('passes a normal same-origin relative path through untouched', () => {
