@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import { cleanup } from '@testing-library/react';
-import { afterEach, vi } from 'vitest';
+import { afterAll, afterEach, expect, vi } from 'vitest';
+import { ACT_WARNING_BASELINE } from './actWarningBaseline';
 
 // Silence jsdom's VirtualConsole noise from unmocked apiClient XHRs. When a
 // component leaks a request after unmount (TanStack Query polling, deferred
@@ -10,8 +11,27 @@ import { afterEach, vi } from 'vitest';
 // passes the stack as the first arg (a string) — filter by the exact jsdom
 // XHR signature so unrelated console.error calls still surface.
 const originalConsoleError = console.error;
+// Fail on React's "not wrapped in act(...)" warning (#3443): it means an
+// assertion may have run against a tree React had not finished updating. Files
+// already emitting it are capped at their measured count; everything else at 0.
+// A test that replaces console.error with a mock hides its warnings from this.
+const testFile = (expect.getState().testPath ?? '').replace(/\\/g, '/');
+const actCeiling =
+  Object.entries(ACT_WARNING_BASELINE).find(([file]) => testFile.endsWith(`/${file}`))?.[1] ?? 0;
+let actCount = 0;
+let actFailure: string | null = null;
+
 console.error = (...args: unknown[]) => {
   const first = args[0];
+  if (typeof first === 'string' && first.includes('not wrapped in act(')) {
+    actCount += 1;
+    if (actCount > actCeiling) {
+      actFailure =
+        `act() warning ${actCount} exceeds this file's ceiling of ${actCeiling} ` +
+        `(src/test/actWarningBaseline.ts). Await the state change (findBy*/waitFor) ` +
+        `instead of raising the ceiling. Component: ${String(args[1])}`;
+    }
+  }
   if (
     typeof first === 'string' &&
     first.startsWith('Error: AggregateError') &&
@@ -52,6 +72,16 @@ if (happyDom) {
     },
   };
 }
+
+// Thrown from hooks, not from console.error, where React would misroute it.
+// Registered before cleanup so it runs after it; afterAll catches late ones.
+function assertNoNewActWarnings(): void {
+  const failure = actFailure;
+  actFailure = null;
+  if (failure) throw new Error(failure);
+}
+afterEach(assertNoNewActWarnings);
+afterAll(assertNoNewActWarnings);
 
 // Explicit cleanup after every test — @testing-library/react auto-registers
 // afterEach(cleanup) per module, but in singleFork mode (all files share one
