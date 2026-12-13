@@ -1043,9 +1043,27 @@ At 5,000 tasks the profiled share of one `schedule()` call was validation about 
 to 27% (chain), the forward pass about 22%, float computation about 30% and the backward
 pass about 16%.
 
-Nothing above 5,000 tasks has been published: a trial at 10,000 and 20,000 tasks on the same
-busy host varied by more than 15% between passes (not measured: host too noisy), and no
-incremental-recompute series has been measured for the Python engine. The 2,000-task
+**`schedule()` at 10,000 and 20,000 tasks, measured on 2026-12-13** (a separate run from the
+one above, with the same `bench_engine.py` builders, `_BUILDERS["chain"]` and
+`_BUILDERS["mixed"]`, called at larger sizes). Apple M5 Pro (18 cores), CPython 3.12.6, on AC
+power, load average falling from about 9 to 2 during the run. Five passes with the size order
+alternating, 1 warm-up and 15 timed rounds per pass; median of the pass medians in
+milliseconds, with the range of pass medians in parentheses. This is a measurement and not a
+guarantee.
+
+| Entry point | Shape | 5,000 | 10,000 | 20,000 |
+|---|---|---|---|---|
+| `schedule()` | chain | 45.3 (44.7–47.8) | 96.1 (95.3–101.8) | 207.8 (199.7–207.9) |
+| `schedule()` | mixed | 68.4 (67.2–69.0) | 139.9 (139.5–146.1) | 306.3 (300.2–306.7) |
+
+The pass-to-pass range was at most 7% of the median in every cell, and the 5,000-task medians
+are within 5% of the 2026-12-12 figures above. Each doubling of the task count cost 2.05 to
+2.19 times as much, so over this range `schedule()` scales close to linearly. With the garbage
+collector disabled, times were 5 to 10% lower and the growth per doubling was still a little
+above 2x, so garbage collection is not a major factor. The benchmark suite's own sizes stop
+at 5,000 tasks, so the command below does not produce the 10,000 and 20,000 figures.
+
+No incremental-recompute series has been measured for the Python engine. The 2,000-task
 `schedule()` target of under 1 s on the CI runner is recorded, not gated: the
 `scheduler:post-test` job (its `scheduler:benchmarks` check) stores the benchmark JSON as an artifact on every run.
 
