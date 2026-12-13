@@ -29,6 +29,7 @@ from tests.oracle.reference_cpm import (
     MON_TO_FRI,
     RefCalendar,
     RefLink,
+    RefProgress,
     RefProject,
     reference_schedule,
 )
@@ -298,9 +299,10 @@ def test_dropping_a_carried_fraction_fails_the_comparison(monkeypatch: pytest.Mo
     [
         ({"durations": {**PINNED.network.durations, "b": 0}}, "day-edge deficit"),
         ({"status_date": date(2026, 1, 7)}, "for pinned actuals"),
+        ({"progress": {"b": RefProgress(percent_complete=50)}}, "for pinned actuals"),
         ({"task_calendar": {"b": "four-day"}}, "landing rule"),
     ],
-    ids=["milestone", "data-date", "per-task-calendar"],
+    ids=["milestone", "data-date", "progress", "per-task-calendar"],
 )
 def test_each_unmodeled_shape_is_refused_with_its_reason(change: dict, reason: str) -> None:
     """The reference refuses what it does not model, naming why (#5333)."""
