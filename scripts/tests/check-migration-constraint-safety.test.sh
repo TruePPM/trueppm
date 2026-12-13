@@ -9,7 +9,7 @@
 # clean tree is indistinguishable from a gate that always passes.
 #
 # The second thing it must prove is the opposite. Four shapes are legitimately safe
-# (empty table, squash, unique_together conversion, repair-first) and a gate that
+# (empty table, released squash, unique_together conversion, repair-first) and a gate that
 # red-flagged those would be papered over with blanket comments within a day, taking
 # the real protection with it.
 #
@@ -173,9 +173,11 @@ PY
 run_gate && check "a unique_together conversion passes" 0 || check "a unique_together conversion passes" 1
 
 # ---------------------------------------------------------------------------
-# 7. A squash re-states constraints its replaced migrations already validated.
+# 7. replaces= exempts only a squash whose replaced migrations are all released.
 # ---------------------------------------------------------------------------
-stage projects <<'PY'
+# squash <released-list-lines> <extra-op> — a two-migration squash plus its list.
+squash() {
+  stage projects <<PY
 from django.db import migrations, models
 
 
@@ -183,13 +185,61 @@ class Migration(migrations.Migration):
     replaces = [("projects", "0001_initial"), ("projects", "0002_thing")]
     dependencies = []
     operations = [
+        $2
         migrations.AddConstraint(
             model_name="task",
             constraint=models.UniqueConstraint(fields=["a"], name="uniq"),
         ),
     ]
 PY
-run_gate && check "a replaces= squash passes" 0 || check "a replaces= squash passes" 1
+  mkdir -p "$TMP/tree/scripts"
+  printf '%b' "$1" > "$TMP/tree/scripts/released-migrations.txt"
+}
+squash 'projects/0001_initial\nprojects/0002_thing\n' ''
+run_gate && check "a squash of released migrations passes" 0 || check "a squash of released migrations passes" 1
+squash 'projects/0001_initial\n' ''
+if run_gate; then rc=1; else rc=0; fi
+check "a squash of an unreleased migration fails" "$rc"
+squash '' 'migrations.RunPython(migrations.RunPython.noop),'
+run_gate && check "an unreleased squash with a preceding RunPython passes" 0 \
+  || check "an unreleased squash with a preceding RunPython passes" 1
+squash '' ''
+rm "$TMP/tree/scripts/released-migrations.txt"
+if run_gate; then rc=1; else rc=0; fi
+check "a missing released list exempts nothing" "$rc"
+# --update-released must fail closed where there are no tags to read.
+git -C "$TMP/tree" init -q
+if python3 "$GATE" --root "$TMP/tree" --update-released >"$TMP/out" 2>&1; then rc=1; else rc=0; fi
+check "--update-released fails with no v* tags" "$rc"
+[[ ! -e "$TMP/tree/scripts/released-migrations.txt" ]] \
+  && check "a failed --update-released writes nothing" 0 || check "a failed --update-released writes nothing" 1
+
+# The generator's selection rule: what a closed line ships, minus what a squash in
+# that same tree replaces. v0.2.0 is the open line, so only v0.1.0 is read.
+rm -rf "$TMP/tree"
+mig="$TMP/tree/packages/api/src/trueppm_api/apps/projects/migrations"
+mkdir -p "$mig" "$TMP/tree/scripts"
+printf 'class Migration:\n    operations = []\n' > "$mig/0001_initial.py"
+printf 'class Migration:\n    operations = []\n' > "$mig/0002_thing.py"
+cat > "$mig/0002_squashed_0002.py" <<'PY'
+class Migration:
+    replaces = [("projects", "0002_thing")]
+    operations = []
+PY
+git -C "$TMP/tree" init -q
+git -C "$TMP/tree" add -A
+git -C "$TMP/tree" -c user.name=t -c user.email=t@example.invalid \
+  -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m release
+git -C "$TMP/tree" -c tag.gpgsign=false tag v0.1.0
+git -C "$TMP/tree" -c tag.gpgsign=false tag v0.2.0
+python3 "$GATE" --root "$TMP/tree" --update-released >"$TMP/out" 2>&1 \
+  && check "--update-released succeeds with two release lines" 0 \
+  || { cat "$TMP/out"; check "--update-released succeeds with two release lines" 1; }
+listed="$(grep -v '^#' "$TMP/tree/scripts/released-migrations.txt" 2>/dev/null || true)"
+expected=$'projects/0001_initial\nprojects/0002_squashed_0002'
+[[ "$listed" == "$expected" ]] \
+  && check "the list holds 0001 and the squash, not the replaced 0002" 0 \
+  || check "the list holds 0001 and the squash, not the replaced 0002 (got: $listed)" 1
 
 # ---------------------------------------------------------------------------
 # 8-10. The explicit opt-out, and where it has to sit to count.

@@ -9,20 +9,34 @@ held to the same rule.
 It walks Django's own ``MigrationLoader`` graph and compares callables by identity, so
 it never imports a migration module by name (CLAUDE.md migration rule 3).
 
-Limitation: this only compares the *set* of restored data ops against the *set* of
-ops the replaced migrations carried — it does not check their relative order within
-a squash. A squash that restores the right ops in the wrong order (the projects
-0015/0019 bug fixed alongside this one) passes here and is only caught by an actual
-fresh-DB ``migrate`` run, such as CI's testdb-dump / ``--create-db`` test runs. Treat
-that as a different, complementary safety net, not a gap this test also closes.
+Order is checked for one pair only: a data op that a replaced migration runs before
+a constraint op must still precede it in the squash (#4667), because the
+constraint-safety gate credits any earlier ``RunPython`` and so cannot see a repair
+moved below its constraint.
+
+Limitation: no other ordering is checked, including a repair and its constraint that
+sit in two different replaced migrations. A squash that restores the right ops in the
+wrong order otherwise (the projects 0015/0019 bug) passes here and is only caught by
+an actual fresh-DB ``migrate`` run, such as CI's testdb-dump / ``--create-db`` test
+runs.
 """
 
 from __future__ import annotations
 
+import ast
 import re
+from pathlib import Path
 
+from django.apps import apps
 from django.db.migrations.loader import MigrationLoader
-from django.db.migrations.operations import RunPython, RunSQL
+from django.db.migrations.operations import (
+    AddConstraint,
+    AlterField,
+    AlterUniqueTogether,
+    CreateModel,
+    RunPython,
+    RunSQL,
+)
 from django.db.migrations.operations.base import Operation
 
 # (app, replaced migration, callable name) -> why the squash state cannot supply the
@@ -68,6 +82,70 @@ def _data_identity(op: Operation) -> tuple[str, ...] | None:
     return None
 
 
+def _constraint_identity(op: Operation) -> tuple[object, ...] | None:
+    """Return a stable identity for an op that validates existing rows, else None.
+
+    Same three shapes as ``scripts/check-migration-constraint-safety.py``.
+    """
+    if isinstance(op, AddConstraint):
+        return ("AddConstraint", op.model_name_lower, op.constraint.name)
+    if isinstance(op, AlterField) and op.field.unique:
+        return ("AlterField", op.model_name_lower, op.name_lower)
+    if isinstance(op, AlterUniqueTogether) and op.option_value:
+        return ("AlterUniqueTogether", op.name_lower, frozenset(op.option_value))
+    return None
+
+
+def _first_positions(
+    operations: list[Operation],
+) -> tuple[dict[tuple[str, ...], int], dict[tuple[object, ...], int]]:
+    """Return the first index of each data op and of each constraint in ``operations``."""
+    data_at: dict[tuple[str, ...], int] = {}
+    constraint_at: dict[tuple[object, ...], int] = {}
+    for index, op in enumerate(operations):
+        if (data := _data_identity(op)) is not None:
+            data_at.setdefault(data, index)
+        if (constraint := _constraint_identity(op)) is not None:
+            constraint_at.setdefault(constraint, index)
+        # The optimizer can fold an AddConstraint into its CreateModel; the constraint
+        # is then installed at the CreateModel's position (projects 0001 squash).
+        if isinstance(op, CreateModel):
+            for folded in op.options.get("constraints", ()):
+                constraint_at.setdefault(("AddConstraint", op.name_lower, folded.name), index)
+    return data_at, constraint_at
+
+
+def test_every_squash_keeps_data_ops_ahead_of_their_constraints() -> None:
+    loader = MigrationLoader(None, ignore_no_migrations=True)
+    problems: list[str] = []
+    checked = 0
+    for squash in loader.disk_migrations.values():
+        if not squash.replaces:
+            continue
+        data_at, constraint_at = _first_positions(squash.operations)
+        for app, name in squash.replaces:
+            earlier: list[tuple[str, ...]] = []
+            for op in loader.disk_migrations[(app, name)].operations:
+                if (data := _data_identity(op)) is not None:
+                    earlier.append(data)
+                constraint = _constraint_identity(op)
+                if constraint is None:
+                    continue
+                for data in earlier:
+                    # A data op the squash lacks entirely is the previous test's job.
+                    if data not in data_at:
+                        continue
+                    checked += 1
+                    where = f"{app}.{squash.name} ({app}.{name}): {constraint[:2]}"
+                    if constraint not in constraint_at:
+                        problems.append(f"{where} is not in the squash")
+                    elif data_at[data] > constraint_at[constraint]:
+                        problems.append(f"{where} now precedes {data[0]} {data[-1]}")
+
+    assert checked > 0
+    assert not problems, "squash reorders a data op below its constraint:\n" + "\n".join(problems)
+
+
 def test_every_squash_keeps_the_data_ops_of_the_migrations_it_replaces() -> None:
     loader = MigrationLoader(None, ignore_no_migrations=True)
     squashes = [mig for mig in loader.disk_migrations.values() if mig.replaces]
@@ -98,3 +176,29 @@ def test_every_squash_keeps_the_data_ops_of_the_migrations_it_replaces() -> None
     assert not problems, "squash drops data operations:\n" + "\n".join(problems)
     stale = set(EXEMPT) - exempt_hit
     assert not stale, f"EXEMPT entries no longer match a dropped op: {sorted(stale)}"
+
+
+def test_every_original_referenced_by_a_squash_is_on_disk() -> None:
+    """``_original()`` imports a replaced migration by file name at module import time.
+
+    Deleting that file would break every ``manage.py`` command, not just ``migrate``
+    (#4667). Parsed statically, so the failure names the missing file instead of
+    surfacing as an ImportError from the migration loader.
+    """
+    configs = {
+        c.label: Path(c.path) for c in apps.get_app_configs() if c.name.startswith("trueppm_api.")
+    }
+    missing: list[str] = []
+    checked = 0
+    for label, root in configs.items():
+        for squash in sorted((root / "migrations").glob("*.py")):
+            for node in ast.walk(ast.parse(squash.read_text(encoding="utf-8"))):
+                if not (isinstance(node, ast.Call) and getattr(node.func, "id", "") == "_original"):
+                    continue
+                app, module, name = (ast.literal_eval(arg) for arg in node.args)
+                checked += 1
+                if not (configs[app] / "migrations" / f"{module}.py").is_file():
+                    missing.append(f"{label}/{squash.name}: {app}.{module}.{name}")
+
+    assert checked > 0
+    assert not missing, "replaced originals missing from disk:\n" + "\n".join(missing)
