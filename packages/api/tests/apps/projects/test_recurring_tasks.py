@@ -561,9 +561,15 @@ def test_generation_broadcasts_bulk_event_per_project(
         generate_recurring_occurrences.run()
 
     # One bulk event per project — no per-task spam.
-    assert mock_bcast.call_count == 2
+    # The sweep also records one changeset `add` per committed project (ADR-1477,
+    # #5126), which announces its own event; it is not an occurrence event.
+    bulk_calls = [c for c in mock_bcast.call_args_list if c.args[1] != "changeset_updated"]
+    assert len(bulk_calls) == 2
+    # One counts-only changeset event per due rule: one rule in each of two projects.
+    changeset_calls = [c for c in mock_bcast.call_args_list if c.args[1] == "changeset_updated"]
+    assert len(changeset_calls) == 2
     by_project: dict[str, set[str]] = {}
-    for call in mock_bcast.call_args_list:
+    for call in bulk_calls:
         pid, event_type, payload = call.args
         assert event_type == "tasks_bulk_mutated"
         by_project[pid] = set(payload["task_ids"])
@@ -723,7 +729,11 @@ def test_generation_emits_no_per_assignment_events(staffed_template: Task) -> No
 
     assert created
     emitted = [call.args[1] for call in mock_broadcast.call_args_list if len(call.args) > 1]
-    assert emitted == [], f"generation should emit no board events itself, got {emitted}"
+    # The only event is the single counts-only changeset one for this rule's `add`.
+    assert emitted.count("changeset_updated") <= 1
+    assert [e for e in emitted if e != "changeset_updated"] == [], (
+        f"generation should emit no board events itself, got {emitted}"
+    )
 
 
 @pytest.mark.django_db

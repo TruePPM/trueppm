@@ -1195,6 +1195,23 @@ class TestAnnotateWipBreach:
 
 
 @pytest.mark.django_db
+def test_scan_targeting_sprints_counts_the_span_inclusively(project: Project) -> None:
+    """A Monday-to-Sunday fortnight reads 14 representative days, not 13 (#3126)."""
+    from trueppm_api.apps.projects.services import _scan_targeting_sprints
+
+    ms = Task.objects.create(project=project, name="GA", duration=0, is_milestone=True)
+    Sprint.objects.create(
+        project=project,
+        name="S1",
+        start_date=MONDAY,
+        finish_date=MONDAY + timedelta(days=13),
+        target_milestone=ms,
+    )
+    _remaining, sprint_days, _drifted = _scan_targeting_sprints(ms.pk)
+    assert sprint_days == 14
+
+
+@pytest.mark.django_db
 class TestTypicalSprintLengthDays:
     def test_falls_back_to_a_fortnight_without_sprints(self, project: Project) -> None:
         assert _typical_sprint_length_days(project.pk) == 14
@@ -1209,14 +1226,20 @@ class TestTypicalSprintLengthDays:
             start_date=MONDAY + timedelta(days=7),
             finish_date=MONDAY + timedelta(days=27),
         )
-        assert _typical_sprint_length_days(project.pk) == 20
+        assert _typical_sprint_length_days(project.pk) == 21  # inclusive span (#3126)
 
-    def test_zero_length_sprint_falls_back_to_the_default(self, project: Project) -> None:
-        """A one-day sprint yields a zero-day span, which is not a usable pace."""
+    def test_two_day_sprint_spans_two_days_inclusive(self, project: Project) -> None:
+        """Monday to Tuesday is two calendar days, not one (#3126)."""
         Sprint.objects.create(
             project=project, name="S1", start_date=MONDAY, finish_date=MONDAY + timedelta(days=1)
         )
-        assert _typical_sprint_length_days(project.pk) == 1
+        assert _typical_sprint_length_days(project.pk) == 2
+
+    def test_a_real_fortnight_is_fourteen_days_inclusive(self, project: Project) -> None:
+        Sprint.objects.create(
+            project=project, name="S1", start_date=MONDAY, finish_date=MONDAY + timedelta(days=13)
+        )
+        assert _typical_sprint_length_days(project.pk) == 14
 
 
 @pytest.mark.django_db
@@ -1238,8 +1261,8 @@ class TestSchedulerVelocityInputs:
         samples, sprint_length = scheduler_velocity_inputs(project.pk, 31)
         # Newest-first ordering by closed_at.
         assert samples == [13.0, 8.0]
-        # 13 calendar days × 5/7 working days per week, rounded.
-        assert sprint_length == 9
+        # 14 inclusive calendar days × 5/7 working days per week = 10 (#3126).
+        assert sprint_length == 10
 
     def test_velocity_excluded_sprint_is_not_a_sample(self, project: Project) -> None:
         Sprint.objects.create(
@@ -1267,7 +1290,7 @@ class TestSchedulerVelocityInputs:
             completed_points=8,
         )
         _samples, sprint_length = scheduler_velocity_inputs(project.pk, 0)
-        assert sprint_length == 9
+        assert sprint_length == 10
 
 
 @pytest.mark.django_db

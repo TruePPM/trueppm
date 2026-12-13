@@ -249,7 +249,7 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
 - **Sprint scoping, search and WIP confirmation are the board above's.** The sprint
   switcher scopes the columns to one sprint (a shareable `?sprint=` link, and a
   closed sprint is read-only); a card pulled in under a planned or active sprint
-  joins it. The search box finds cards by title and description, mirrors to `?q=`,
+  joins it. The search box finds cards by title, description and comments, mirrors to `?q=`,
   dims non-matches in place, and <kbd>/</kbd> focuses it. A move into a column that
   is already at its WIP limit asks first, with **Keep it here** as the default.
 - **Moving a card by touch on a phone.** Every card on the phone layout has a
@@ -312,7 +312,7 @@ The board toolbar (top of the board) groups its controls into these clusters:
 
 ## Search
 
-The toolbar's search box finds cards by **title and description** across the project. Press <kbd>/</kbd> anywhere on the board to focus it (typing in a form never steals focus to search).
+The toolbar's search box finds cards by **title, description and comments** across the project (a card whose only match is in a comment still lights up). Press <kbd>/</kbd> anywhere on the board to focus it (typing in a form never steals focus to search).
 
 - As you type, matching cards stay lit and the rest dim, so the card you want stands out in place — the board never reflows or hides cards.
 - A chip shows the match count; clear the search with the **×** button or <kbd>Esc</kbd>.

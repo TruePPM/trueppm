@@ -1,10 +1,15 @@
 ---
+documentedFor: "0.5"
 title: Velocity calibration
 description: On sprint close, TruePPM uses team velocity to suggest a more accurate most-likely duration for each task — non-destructively.
 ---
 
 :::note[0.1]
 Velocity calibration (ADR-0065 — `VelocitySuggestion` model and surfacing) shipped in 0.1.
+:::
+
+:::note[Ships in 0.5]
+From 0.5, "per working day" counts the project's own calendar, including its non-working weekdays and holidays. Earlier releases divide by a fixed Monday-to-Friday week.
 :::
 
 This is for PMs on a hybrid team, where the schedule's duration estimates and the team's own **velocity** — points completed per sprint — can drift apart. When a sprint closes, TruePPM looks at the team's rolling six-sprint velocity (points completed per working day) and, for each task in the closing sprint that has **story points** (the team's own size estimate) set, suggests a more realistic duration for the schedule. The suggestion appears in the task's detail drawer, in the **Estimates** section, as a "Revise estimate from Sprint N?" banner. The PM accepts or dismisses it; the estimate is never changed without that explicit choice.

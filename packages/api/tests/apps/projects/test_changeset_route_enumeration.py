@@ -57,22 +57,18 @@ STRUCTURAL: dict[str, str] = {
     # CSV import undo: retracts the import's `add` entry. The Jira and MS Project
     # importers have no undo route, so they have nothing to retract.
     "views.CsvImportUndoView.post": f"{_A}.projects.task_batch_services.undo_import_fix_operation",
-    # Structural by the ADR's rules but not yet recording; see PENDING.
+    # Structural by the ADR's rules; each records an add (#5126).
     "views.TaskSyncView.post": "",
     "views.SprintViewSet.promote_to_milestone": "",
     "views.PhaseReorderView.patch": "",
-    "template_views.ProjectTemplateViewSet.apply": "",
+    "template_views.ProjectTemplateViewSet.apply": f"{_A}.projects.template_tasks.apply_template",
 }
 
 #: Structural routes classified but not yet recording an amendment. This set may
 #: only shrink: an entry that starts calling ``amend`` fails until removed here.
 #: Recurring occurrences (`services._spawn_occurrence`, Celery) have no route and
-#: so are not enumerated here at all; TODO(#5126) covers them with the three below.
-PENDING: set[str] = {
-    "views.TaskSyncView.post",  # inbound task push: an add. TODO(#5126)
-    "views.SprintViewSet.promote_to_milestone",  # the sprint's milestone task. TODO(#5126)
-    "template_views.ProjectTemplateViewSet.apply",  # adds the template's rows. TODO(#5126)
-}
+#: so are not enumerated here at all; a direct pytest covers them.
+PENDING: set[str] = set()
 
 #: Writes task fields or ordering outside the plan's WBS shape.
 NON_STRUCTURAL: dict[str, str] = {

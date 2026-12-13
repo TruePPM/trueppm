@@ -625,3 +625,26 @@ def test_forecast_previous_velocity_band_suppressed_for_below_audience(
     assert pm_ms["previous"]["velocity_low"] is None
     assert pm_ms["previous"]["velocity_high"] is None
     assert pm_ms["previous"]["cpm_finish"] is not None
+
+
+@pytest.mark.django_db
+def test_reforecast_preview_counts_the_sprint_span_inclusively() -> None:
+    """A Wednesday-to-Tuesday fortnight feeds the band 14 days, not 13 (#3126)."""
+    from unittest.mock import patch
+
+    from trueppm_api.apps.projects import services
+    from trueppm_api.apps.projects.services import reforecast_preview
+
+    project = Project.objects.create(
+        name="P", start_date=date(2026, 4, 1), calendar=Calendar.objects.create(name="C")
+    )
+    _seed_velocity(project)
+    milestone = _milestone(project, early_finish=date(2026, 5, 1))
+    sprint = _bound_sprint_with_work(project, milestone, remaining=40)
+    assert (sprint.finish_date - sprint.start_date).days == 13
+
+    with patch.object(
+        services, "_velocity_band_percentiles", wraps=services._velocity_band_percentiles
+    ) as spy:
+        reforecast_preview(sprint, milestone_id=milestone.pk)
+    assert spy.call_args.kwargs["sprint_days"] == 14

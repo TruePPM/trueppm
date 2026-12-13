@@ -156,7 +156,7 @@ def test_excluded_sprints_do_not_feed_velocity() -> None:
 
     samples, sprint_len = scheduler_velocity_inputs(project.pk, cal.working_days)
     assert samples == [30.0]  # the excluded spike is absent
-    assert sprint_len == 8  # ~11 calendar days * 5/7 working days, rounded
+    assert sprint_len == 9  # 12 calendar days (Nov 3-14, both endpoints) * 5/7, rounded
 
 
 @pytest.mark.django_db

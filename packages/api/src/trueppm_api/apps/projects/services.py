@@ -6064,7 +6064,7 @@ def reforecast_preview(
     # true percentiles arrive with #411 MC. Uses this sprint's pace + remaining
     # committed work as the basis.
     remaining = current_committed_points(sprint.pk)
-    sprint_days = max(1, (sprint.finish_date - sprint.start_date).days)
+    sprint_days = max(1, (sprint.finish_date - sprint.start_date).days + 1)
     p50, p80, p95, usable = _velocity_band_percentiles(
         cpm_finish=cpm_finish,
         remaining=remaining,
@@ -6184,7 +6184,7 @@ def _scan_targeting_sprints(milestone_pk: uuid.UUID) -> tuple[int, int, bool]:
         ):
             drifted = True
         if sprint.start_date is not None and sprint.finish_date is not None:
-            day_lengths.append(max(1, (sprint.finish_date - sprint.start_date).days))
+            day_lengths.append(max(1, (sprint.finish_date - sprint.start_date).days + 1))
         if sprint.state != SprintState.COMPLETED:
             remaining += sum(
                 p
@@ -7052,8 +7052,9 @@ def _typical_sprint_length_days(project_id: str | uuid.UUID, default: int = 14) 
     )
     if sprint is None:
         return default
-    span = (sprint.finish_date - sprint.start_date).days
-    return span if span and span > 0 else default
+    # Inclusive of both endpoints, like every other sprint-span site (#3126).
+    span = (sprint.finish_date - sprint.start_date).days + 1
+    return span if span > 0 else default
 
 
 # Cells (runs x horizon) per bootstrap draw block — the same bound, and therefore
@@ -8173,6 +8174,21 @@ def _generate_due_occurrences(
         template_owners,
     )
     _advance_generated_through(rule, horizon_end)
+    if created:
+        # ADR-1477 §2: occurrences added to a committed plan are an `add`. One rule's
+        # sweep is one act, recorded once per rule (not per spawn, which would announce a
+        # changeset event per occurrence inside a Beat task that otherwise sends one bulk
+        # event; a project with N due rules still emits N counts-only events). Celery
+        # has no request or actor, so it records under the `api` surface with no author.
+        # The atomic is for the entry's row locks, which the sweep's autocommit lacks.
+        from django.db import transaction
+
+        from trueppm_api.apps.projects import amend
+
+        with transaction.atomic():
+            amend.record_ids(
+                template.project, "add", [o.pk for o in created], surface="api", actor=None
+            )
     return created
 
 
