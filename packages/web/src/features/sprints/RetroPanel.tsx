@@ -22,7 +22,7 @@ interface Props {
  *  - below the retro's ``team_visibility`` threshold it renders the counts-only
  *    ``RetroSummaryCard`` (psych-safety per ADR-0071 §3);
  *  - ``PriorRetroSection`` and ``RetroVisibilityToggle`` are unchanged;
- *  - the action-items save / promote / "Save first" states are intact.
+ *  - the action-items save / promote / "Save to promote" states are intact.
  *
  * The public export, props, and the summary-card fallback are kept stable so
  * existing callers (SprintsView) and tests continue to work.

@@ -5,7 +5,7 @@ import { setupCatchAll } from './fixtures/api-mocks';
  * Workspace → Settings → Roles & permissions: Enterprise upsell affordance (#541).
  *
  * Enterprise-only capability rows (Tamper-evident audit retention, Manage
- * integrations, Manage billing) carry an "EE" badge that links to the
+ * integrations) carry an "EE" badge that links to the
  * Enterprise page, so an evaluator can tell OSS rows from Enterprise rows
  * without leaving the matrix. Basic OIDC/OAuth SSO and workspace data export
  * ship in the OSS core, so "Manage SSO" and "Export workspace data" are NOT
@@ -76,7 +76,7 @@ test.describe('Roles matrix — Enterprise upsell (#541)', () => {
     // mounts at once. This count is specifically the Enterprise-only matrix rows.
     const matrix = roles.getByTestId('roles-matrix');
     const badges = matrix.getByRole('link', { name: /Available in TruePPM Enterprise/i });
-    await expect(badges).toHaveCount(3);
+    await expect(badges).toHaveCount(2);
     await expect(badges.first()).toHaveAttribute('href', 'https://trueppm.com/enterprise');
 
     // Basic SSO is OSS (#2165): the "Manage SSO" row header carries no EE badge.
