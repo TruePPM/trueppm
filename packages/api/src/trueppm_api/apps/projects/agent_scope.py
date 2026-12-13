@@ -113,10 +113,10 @@ AGENT_AREA_COVERS: dict[str, str] = {
         "program schedule, the rollup's cross-project link count and the unmodeled "
         "dependencies in a sprint reforecast preview (Dependencies); the project "
         "budget, overview utilization, program rollup cost and sprint member hours "
-        "(Resources). Not yet withheld: the forecast and Monte Carlo reads still return "
-        "the commitment date and the P80 delta against it without Baselines read, and a "
-        "task's blocked flag and readiness still derive from Dependencies and Baselines "
-        "data without those areas."
+        "(Resources). A task's blocked flag is left out without Dependencies, and its "
+        "readiness without Dependencies or Baselines (it derives from both). Not yet "
+        "withheld: the forecast and Monte Carlo reads still return the commitment date "
+        "and the P80 delta against it without Baselines read."
     ),
     "dependencies": (
         "Dependency links between tasks, the driving chain, and the derivation that "
@@ -142,8 +142,12 @@ RESOURCE_TASK_FIELDS: tuple[str, ...] = (
 
 #: Task fields that carry Dependencies data: the count of incoming edges is the edge
 #: set reduced to a number. A task read by an agent without ``dependencies`` read drops
-#: it (:func:`strip_dependency_task_fields`).
-DEPENDENCY_TASK_FIELDS: tuple[str, ...] = ("predecessor_count",)
+#: it (:func:`strip_dependency_task_fields`). ``is_blocked`` is an ``Exists`` over
+#: unfinished predecessor edges and ``readiness`` reads ``ready`` when the task has a
+#: predecessor, so both carry the edge set under a neutral name (#5276). They are
+#: stripped, not nulled, like every other field here: a ``false``/``"estimated"``
+#: would assert "no link" when the agent was simply not allowed to know.
+DEPENDENCY_TASK_FIELDS: tuple[str, ...] = ("predecessor_count", "is_blocked", "readiness")
 
 #: Task fields computed from the active baseline's snapshot. A task read by an agent
 #: without ``baselines`` read drops them (:func:`strip_baseline_task_fields`): the two
@@ -156,6 +160,9 @@ BASELINE_TASK_FIELDS: tuple[str, ...] = (
     "schedule_variance_days",
     "spi",
     "spi_band",
+    # ``baselined`` is returned when the task is in the active baseline (#5276). Also in
+    # DEPENDENCY_TASK_FIELDS: readiness derives from both, so either area missing drops it.
+    "readiness",
 )
 
 #: Project row fields that carry Resources data (the budget is cost data). A project

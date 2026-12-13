@@ -1293,6 +1293,89 @@ def _agent_with(world: dict[str, Any], **levels: str) -> APIClient:
     return _bearer(world["raw"])
 
 
+#: Task fields whose key is neutral but whose value derives from another area (#5276):
+#: field -> the areas it derives from. Withheld when the agent lacks ANY of them.
+_NEUTRAL_DERIVED_TASK_FIELDS: dict[str, tuple[str, ...]] = {
+    "is_blocked": ("dependencies",),
+    "readiness": ("dependencies", "baselines"),
+}
+
+#: Source markers that mean a TaskSerializer method reads another area's data.
+_GATED_SOURCE_MARKER = re.compile(
+    r"baseline_|has_predecessors|predecessor|successor|\bDependency\b|\.assignments\b"
+)
+
+
+def test_neutral_named_task_fields_derived_from_a_gated_area_are_stripped() -> None:
+    """Scan fixture (#5276): a SerializerMethodField that reads Dependencies/Baselines/
+    Resources data under a neutral name must sit in a strip set, or be reviewed here.
+
+    Fails when someone adds ``get_foo`` reading ``baseline_*`` or ``has_predecessors``
+    without registering ``foo`` in ``agent_scope``'s task-field tuples.
+    """
+    import inspect
+
+    from rest_framework import serializers as drf
+
+    from trueppm_api.apps.projects.serializers import TaskSerializer
+
+    stripped = {
+        *agent_scope.DEPENDENCY_TASK_FIELDS,
+        *agent_scope.BASELINE_TASK_FIELDS,
+        *agent_scope.RESOURCE_TASK_FIELDS,
+    }
+    # Reviewed as Schedule data: the soft "waiting on" pointer, not a Dependency row.
+    reviewed_schedule_only = {"blocking_task_detail"}
+    leaks = []
+    for name, field in TaskSerializer().fields.items():
+        if not isinstance(field, drf.SerializerMethodField):
+            continue
+        method = getattr(TaskSerializer, field.method_name or f"get_{name}", None)
+        if method is None or not _GATED_SOURCE_MARKER.search(inspect.getsource(method)):
+            continue
+        if name not in stripped and name not in reviewed_schedule_only:
+            leaks.append(name)
+    assert not leaks, f"derived from a gated area but not in a strip set: {leaks}"
+    # Non-vacuous: the scan does see readiness, and the registry is covered.
+    assert _GATED_SOURCE_MARKER.search(inspect.getsource(TaskSerializer.get_readiness)), (
+        "marker regex no longer matches the readiness derivation"
+    )
+    by_area = {
+        "dependencies": agent_scope.DEPENDENCY_TASK_FIELDS,
+        "baselines": agent_scope.BASELINE_TASK_FIELDS,
+    }
+    for fname, areas in _NEUTRAL_DERIVED_TASK_FIELDS.items():
+        for area in areas:
+            assert fname in by_area[area], (fname, area)
+
+
+@pytest.mark.django_db
+def test_neutral_derived_task_fields_follow_every_area_they_derive_from(
+    world: dict[str, Any],
+) -> None:
+    from trueppm_api.apps.projects.models import Task
+
+    task = Task.objects.create(project=world["project"], name="Wire", duration=1)
+    path = f"/api/v1/tasks/{task.id}/"
+    listing = f"/api/v1/tasks/?project={world['project'].id}"
+    agent = _bearer(world["raw"])
+    for field in _NEUTRAL_DERIVED_TASK_FIELDS:
+        assert field in agent.get(path).data, field
+    for lacked in ("dependencies", "baselines"):
+        agent = _agent_with(world, **{lacked: "none"})
+        for field, areas in _NEUTRAL_DERIVED_TASK_FIELDS.items():
+            gone = lacked in areas
+            assert (field not in agent.get(path).data) is gone, (lacked, field)
+            listed = agent.get(listing)
+            rows = listed.data["results"] if isinstance(listed.data, dict) else listed.data
+            assert rows and all((field not in r) is gone for r in rows), (lacked, field)
+        _set_scope(world, **{lacked: "read"})
+    # A person is never affected.
+    _set_scope(world, dependencies="none", baselines="none")
+    for field in _NEUTRAL_DERIVED_TASK_FIELDS:
+        assert field in _as(world["principal"]).get(path).data, field
+
+
 @pytest.mark.django_db
 def test_task_baseline_fields_follow_the_baselines_area(world: dict[str, Any]) -> None:
     from trueppm_api.apps.projects.models import Task
