@@ -539,7 +539,13 @@ class SyncPullResponseSerializer(serializers.Serializer):  # type: ignore[type-a
     """
 
     changes = serializers.DictField(
-        help_text="Per-collection WatermelonDB buckets (created/updated/deleted).",
+        help_text=(
+            "Per-collection WatermelonDB buckets keyed by collection name, each "
+            "`{created: [row, ...], updated: [row, ...], deleted: [id, ...]}`. "
+            "Intentionally open-ended: the collection names and each row's columns "
+            "follow the synced model set (see the sync reference), so the schema "
+            "declares only the envelope."
+        ),
     )
     timestamp = serializers.IntegerField(
         help_text=(

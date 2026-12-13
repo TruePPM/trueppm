@@ -90592,7 +90592,7 @@
                     "changes": {
                         "type": "object",
                         "additionalProperties": {},
-                        "description": "Per-collection WatermelonDB buckets (created/updated/deleted)."
+                        "description": "Per-collection WatermelonDB buckets keyed by collection name, each `{created: [row, ...], updated: [row, ...], deleted: [id, ...]}`. Intentionally open-ended: the collection names and each row's columns follow the synced model set (see the sync reference), so the schema declares only the envelope."
                     },
                     "timestamp": {
                         "type": "integer",
@@ -100799,7 +100799,7 @@
                     "changes": {
                         "type": "object",
                         "additionalProperties": {},
-                        "description": "Per-collection WatermelonDB buckets (created/updated/deleted)."
+                        "description": "Per-collection WatermelonDB buckets keyed by collection name, each `{created: [row, ...], updated: [row, ...], deleted: [id, ...]}`. Intentionally open-ended: the collection names and each row's columns follow the synced model set (see the sync reference), so the schema declares only the envelope."
                     },
                     "timestamp": {
                         "type": "integer",
