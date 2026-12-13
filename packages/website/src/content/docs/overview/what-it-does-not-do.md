@@ -216,7 +216,9 @@ re-fetches the whole project for everyone watching. From 0.5 plain field, status
 duration, actual-date and single dependency edits will read back only the affected rows;
 planned-date, parent, order, sprint, owner, assignee and blocker edits will still re-fetch,
 as will a status change that opens or closes a task when overload flags can move, and any
-edit to a task in a sprint that targets a milestone (#4950). And a program with cross-project dependencies
+edit to a task in a sprint that targets a milestone (#4950). Overload flags on other rows will
+also be able to lag a duration or date change, including the schedule recalculation that follows
+it, until the next full load; that remainder is tracked on #4950. And a program with cross-project dependencies
 recalculates as one project the size of all its members together. The remaining edits are tracked on #4950. The other limits are tracked for
 0.5, along with a first measurement of the browser at this scale (#3832); the sequence is
 on #3383. We are not publishing a target number until that work is measured — this page

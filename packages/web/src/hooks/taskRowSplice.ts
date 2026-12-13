@@ -45,10 +45,12 @@ export const TASK_SPLICE_MAX_BURST = 20;
 //    TaskResource rows, so the same resource's OTHER tasks can flip overallocated).
 // Rollup inputs (ROLLUP_FIELDS below) are spliced together with their ancestor
 // chain and, for a status change, their dependency successors (#4950).
-// Still full-refetch by design: owners and assignee (the affected rows are
-// keyed on the bare assignee user id, which the cached rows do not carry),
-// blocking_task/blocked_by, sprint, and structural fields (parent, wbs_path,
-// order/rank, structure_role).
+// Still full-refetch by design: owners, assignee, blocking_task/blocked_by,
+// sprint, and structural fields (parent, wbs_path, order/rank, structure_role).
+// TODO(#4950): splice owners/assignee/blocker edits. TaskSerializer emits
+// `assignee` (the user id) on each row, though mapTask does not keep it; for
+// `owners` what is missing is the resource-to-user mapping. Overload flags on
+// other rows can also lag a duration or date change until the next full load.
 const SPLICEABLE_FIELDS: ReadonlySet<string> = new Set([
   'name',
   'description',
