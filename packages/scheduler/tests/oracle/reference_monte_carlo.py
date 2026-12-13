@@ -43,6 +43,18 @@ Rules modeled
   added to the day the anchor falls in, and when that landing day is a working day
   the bound is the same fraction into it. When it is not, the successor starts
   when its next working day begins, with no fraction.
+* **SNET (#1068, #4635).** A ``planned_start`` floors the task's start at the
+  opening of the first working day on or after it, whatever its links allow, and,
+  for a task with no SF link, is never read as a floor before the project start.
+  It is a whole-day position, so it carries no fraction into the run.
+* **FF and SF (#4697, #4218).** The link bounds the successor's finish, which
+  back-solves its start. For a whole anchor the bound is the CPM reference's
+  :func:`reference_cpm.finish_meeting`; a fractional anchor (a finish for FF, a
+  start for SF) takes the whole bound of the day it falls in plus its fraction,
+  without the landing test FS and SS links get. That is ADR-1245's approximation:
+  an FF bound only moves within its snapped day, while an SF bound whose lagged
+  point lands in non-working time can read up to a day late, never early. A task
+  with an SF link has no project-start floor, so it may start before position 0.
 * **Finish reading (#4697).** A run's finish is the latest task finish, shown on
   the day its work ends in: day ``ceil(x) - 1`` (0-based), so work ending 0.3 into a
   Monday finishes on Monday.
@@ -53,14 +65,28 @@ Rules modeled
 A position within ``1e-9`` of a whole number is read as that whole number, the
 tolerance below which a float sum is noise rather than work.
 
-Not modeled, and refused by :func:`check_modeled` rather than answered:
+Not modeled, and refused by :func:`check_modeled` rather than answered, each for a
+named reason (#5333):
 
-* zero-duration tasks (milestones), and with them the half-day round-away rule for
-  a sampled zero-duration task (#4698) and the start-of-day percentile reading
-  (#4204);
-* FF and SF links, whose finish bound back-solves a start;
-* progress, a data date, a ``planned_start`` (SNET), and per-task calendars;
-* velocity sampling (ADR-1412).
+* zero-duration tasks (milestones), and with them per-milestone percentiles, the
+  half-day round-away rule for a sampled zero-duration task (#4698) and the
+  start-of-day percentile reading (#4204). Reason: a milestone is an instant, not a
+  position, and it carries the working time it lies short of its day's close into
+  its successors as a deficit read off a day edge; positions cannot express that
+  edge, so modeling it means a second, instant-based clock beside this one;
+* progress and a data date. Reason: the Monte Carlo pass layers its own rules on
+  the CPM reference's progress model (only remaining work is sampled, complete work
+  is pinned in date space from verbatim actuals, an SS or SF reader takes the
+  verbatim actual start, the data date caps finishes, #4539, #5043), and modeling
+  them is a larger extension than this module's position clock; the CPM reference
+  already checks the deterministic half;
+* per-task calendars. Reason: each calendar has its own positions, and a fractional
+  anchor crossing calendars carries its fraction only when it lands on a working day
+  of the successor's calendar; that needs a ruler per calendar and a cross-ruler
+  landing rule this module does not state independently;
+* velocity and throughput sampling and shared team capacity (ADR-1412). Reason: a
+  different sampler (points claimed against a run's sprint capacity, not a PERT
+  duration), with no input on ``RefProject``; it is checked by its own tests.
 
 Those are the documented rules a fuller reference has to add (#5333); until then the
 property draws only networks this module answers. Out of scope by the issue:
@@ -81,6 +107,7 @@ from tests.oracle.reference_cpm import (
     RefCalendar,
     RefLink,
     RefProject,
+    finish_meeting,
     first_working_on_or_after,
     incoming,
     link_need,
@@ -139,13 +166,19 @@ def check_modeled(project: RefMonteCarloProject) -> None:
     """Refuse the inputs this oracle does not model rather than answer them wrongly."""
     net = project.network
     if any(n == 0 for n in net.durations.values()):
-        raise NotImplementedError("reference Monte Carlo: zero-duration tasks are not modeled")
-    if any(link.kind in ("FF", "SF") for link in net.links):
-        raise NotImplementedError("reference Monte Carlo: FF and SF links are not modeled")
-    if net.progress or net.status_date or net.planned_start or net.task_calendar:
         raise NotImplementedError(
-            "reference Monte Carlo: progress, a data date, an SNET and per-task "
-            "calendars are not modeled"
+            "reference Monte Carlo: zero-duration tasks are not modeled (a milestone's "
+            "day-edge deficit is not a position)"
+        )
+    if net.progress or net.status_date:
+        raise NotImplementedError(
+            "reference Monte Carlo: progress and a data date are not modeled (no "
+            "position-clock rule for pinned actuals)"
+        )
+    if net.task_calendar:
+        raise NotImplementedError(
+            "reference Monte Carlo: per-task calendars are not modeled (no cross-calendar "
+            "landing rule)"
         )
 
 
@@ -258,18 +291,63 @@ def _fractional_bound(ruler: _Ruler, day_index: int, fraction: float, lag: int) 
     return float(ruler.index(first_working_on_or_after(landing, ruler.cal)))
 
 
+def _start_cell(position: float) -> int:
+    """0-based index of the working day work starting at ``position`` starts in."""
+    return math.floor(position + WHOLE_TOLERANCE)
+
+
+def _whole_span(kind: str, ruler: _Ruler, cell: int) -> tuple[date, date]:
+    """The span of a predecessor whose start (SS/SF) or finish (FS/FF) is whole ``cell``."""
+    instant = ruler.instant(cell)
+    if kind in ("SS", "SF"):
+        return instant, instant + ONE_DAY
+    return instant - ONE_DAY, instant
+
+
 def link_bound(link: RefLink, ruler: _Ruler, start: float, finish: float) -> float:
-    """The earliest start position ``link`` allows its successor in one run."""
+    """The earliest start position an FS/SS ``link`` allows its successor in one run."""
     anchor = finish if link.kind == "FS" else start
     whole = _whole(anchor)
     if whole is not None:
         # Whole-day anchor: the deterministic CPM link, read off the CPM reference.
-        instant = ruler.instant(whole)
-        span = (instant, instant + ONE_DAY) if link.kind == "SS" else (instant - ONE_DAY, instant)
-        need = link_need(link, span, ruler.cal)
+        need = link_need(link, _whole_span(link.kind, ruler, whole), ruler.cal)
         return float(ruler.index(first_working_on_or_after(need, ruler.cal)))
     day = day_ended_in(anchor) if link.kind == "FS" else math.floor(anchor)
     return _fractional_bound(ruler, day, anchor - day, link.lag)
+
+
+def finish_bound(link: RefLink, ruler: _Ruler, start: float, finish: float) -> float:
+    """The earliest finish position an FF/SF ``link`` allows its successor in one run.
+
+    The deterministic finish the link sets for a whole anchor on the day the run's
+    anchor falls in, moved by the anchor's fraction: a finish bound can only move
+    within the day it snapped to, so the fraction is carried whatever day it lands
+    on (#4697).
+    """
+    if link.kind == "FF":
+        anchor = finish
+        cell = day_ended_in(finish) + 1  # the whole finish that closes the same day
+    else:
+        anchor = start
+        cell = _start_cell(start)
+    need = link_need(link, _whole_span(link.kind, ruler, cell), ruler.cal)
+    whole_finish = ruler.index(finish_meeting(link, need, ruler.cal) - ONE_DAY) + 1
+    return anchor + (whole_finish - cell)
+
+
+def snet_floor(ruler: _Ruler, planned_start: date | None, sf_linked: bool = False) -> float:
+    """The start position an SNET and the project start allow together.
+
+    The opening of the SNET's first working day. A task with no SF link also has
+    the project-start floor, position 0, so a pin before it is no floor (#4635). A
+    task with an SF link has no project-start floor (#4218, #4220): its SNET is read
+    wherever it falls, before the project start included, and with no SNET nothing
+    floors it at all.
+    """
+    if planned_start is None:
+        return -math.inf if sf_linked else 0.0
+    pin = float(ruler.index(first_working_on_or_after(planned_start, ruler.cal)))
+    return pin if sf_linked else max(0.0, pin)
 
 
 def schedule_run(project: RefMonteCarloProject, durations: dict[str, float]) -> RefRun:
@@ -279,17 +357,26 @@ def schedule_run(project: RefMonteCarloProject, durations: dict[str, float]) -> 
     start: dict[str, float] = {}
     finish: dict[str, float] = {}
     for tid in topological_order(net):
-        bound = 0.0  # the project-start floor
-        for link in incoming(net, tid):
-            bound = max(bound, link_bound(link, ruler, start[link.pred], finish[link.pred]))
-        start[tid] = bound
-        finish[tid] = bound + durations[tid]
+        links = incoming(net, tid)
+        sf_linked = any(link.kind == "SF" for link in links)
+        # The project-start floor, raised by the task's SNET (#1068).
+        bound = snet_floor(ruler, net.planned_start.get(tid), sf_linked)
+        finish_floor = -math.inf
+        for link in links:
+            at = (link, ruler, start[link.pred], finish[link.pred])
+            if link.kind in ("FS", "SS"):
+                bound = max(bound, link_bound(*at))
+            else:
+                finish_floor = max(finish_floor, finish_bound(*at))
+        # An FF/SF finish bound back-solves the start; nothing else moves it earlier.
+        start[tid] = max(bound, finish_floor - durations[tid])
+        finish[tid] = start[tid] + durations[tid]
     project_finish = max(finish.values())
     return RefRun(
         durations=durations,
         start=start,
         finish=finish,
-        finish_day={t: ruler.day(day_ended_in(x)) for t, x in finish.items()},
+        finish_day={t: ruler.instant(day_ended_in(x)) for t, x in finish.items()},
         project_finish=project_finish,
         project_finish_day=ruler.day(day_ended_in(project_finish)),
     )

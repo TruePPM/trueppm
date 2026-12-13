@@ -61,19 +61,19 @@ longer matches the generator.
 
 | Pass | FS | SS | SF | FF |
 |---|---|---|---|---|
-| `monte_carlo()`, live / project calendar | reference-checked | reference-checked | not generated | not generated |
+| `monte_carlo()`, live / project calendar | reference-checked | reference-checked | reference-checked | reference-checked |
 
 *reference-checked*: each seeded run's sampled durations, every task's finish day, the `distribution` and P50/P80/P95 are compared exactly with an independent reference (`tests/oracle/reference_monte_carlo.py`) that draws the same per-task streams one scalar at a time and schedules each run one task at a time. Every other state and scope is not generated for this comparison. Cited: `test_monte_carlo_matches_the_reference_run_for_run`.
 
 **What the Monte Carlo reference refuses, verbatim from its documentation:**
 
-> * zero-duration tasks (milestones), and with them the half-day round-away rule for a sampled zero-duration task (#4698) and the start-of-day percentile reading (#4204);
+> * zero-duration tasks (milestones), and with them per-milestone percentiles, the half-day round-away rule for a sampled zero-duration task (#4698) and the start-of-day percentile reading (#4204). Reason: a milestone is an instant, not a position, and it carries the working time it lies short of its day's close into its successors as a deficit read off a day edge; positions cannot express that edge, so modeling it means a second, instant-based clock beside this one;
 >
-> * FF and SF links, whose finish bound back-solves a start;
+> * progress and a data date. Reason: the Monte Carlo pass layers its own rules on the CPM reference's progress model (only remaining work is sampled, complete work is pinned in date space from verbatim actuals, an SS or SF reader takes the verbatim actual start, the data date caps finishes, #4539, #5043), and modeling them is a larger extension than this module's position clock; the CPM reference already checks the deterministic half;
 >
-> * progress, a data date, a `planned_start` (SNET), and per-task calendars;
+> * per-task calendars. Reason: each calendar has its own positions, and a fractional anchor crossing calendars carries its fraction only when it lands on a working day of the successor's calendar; that needs a ruler per calendar and a cross-ruler landing rule this module does not state independently;
 >
-> * velocity sampling (ADR-1412).
+> * velocity and throughput sampling and shared team capacity (ADR-1412). Reason: a different sampler (points claimed against a run's sprint capacity, not a PERT duration), with no input on `RefProject`; it is checked by its own tests.
 
 ### Hypothesis budgets
 

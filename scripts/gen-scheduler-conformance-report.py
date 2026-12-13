@@ -85,7 +85,7 @@ for _l in LINKS:
 MC_ORACLE_FILE = f"{TESTS}/test_monte_carlo_reference_oracle.py"
 MC_REFERENCE = f"{TESTS}/oracle/reference_monte_carlo.py"
 _MC = ("test_monte_carlo_matches_the_reference_run_for_run",)
-MC_MATRIX: dict[str, tuple[str, tuple[str, ...]]] = {"FS": (REF, _MC), "SS": (REF, _MC)}
+MC_MATRIX: dict[str, tuple[str, tuple[str, ...]]] = dict.fromkeys(LINKS, (REF, _MC))
 MC_CITED = sorted({t for _, ts in MC_MATRIX.values() for t in ts})
 
 # Footnote markers appended to a cell's status.
