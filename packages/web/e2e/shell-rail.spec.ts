@@ -244,7 +244,7 @@ test.describe('Left-rail 3-tier restructure (#1642)', () => {
       pinnedNow = route.request().method() === 'POST';
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
-    await page.route('**/api/v1/auth/me/pinned/', (route) =>
+    await page.route('**/api/v1/me/pinned/', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',

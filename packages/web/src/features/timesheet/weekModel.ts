@@ -1,7 +1,7 @@
 /**
  * Pure model for the weekly timesheet grid (#1435, ADR-0224).
  *
- * Turns the flat `GET /me/time-entries/?from=&to=` payload into the row/column/cell
+ * Turns the flat `GET /me/time-entries/?start=&end=` payload into the row/column/cell
  * shape the grid renders — one row per task, seven day-columns (Mon..Sun), each cell the
  * *sum* of that `(task, date)`'s entries. Kept free of React / API imports so the grid's
  * layout math is unit-tested in isolation (the ADR-0224 multi-entry-cell rule lives here:

@@ -109,6 +109,42 @@ against the built-in ordinal at the bottom of its range. Show an ordinal you do 
 recognize by the range it falls in. A Community edition server accepts only the
 five built-in ordinals on write.
 
+### Workspace member `role`: a label on read, an integer on write
+
+On `GET /api/v1/workspace/members/` and the invite list (`GET /api/v1/workspace/invites/`),
+`role` is a display label such as `"Admin"`, and the ordinal sits beside it in
+`role_value`. The invite-link read (`GET /api/v1/workspace/invite-link/`) carries only
+the label, `"Member"`, and no `role_value`: a link cannot grant any other role. The write side
+(`PATCH /api/v1/workspace/members/{user_id}/` and `POST /api/v1/workspace/invites/`)
+takes `role` as the integer. A client therefore cannot read a member and send the
+`role` it read straight back: send `role_value` instead. Never compare or branch on
+the label; it is for display and can change wording.
+
+This asymmetry stays until the 1.0 freeze. The plan for the freeze is one shape
+everywhere: `role` becomes the integer ordinal on reads as well, and the
+display string moves to a new `role_label` field (ADR-0072 proposed `role_name`).
+That change will go through the [deprecation window](#deprecation-window--notice)
+and is tracked in #4610.
+
+## Query-parameter vocabulary
+
+:::note[Ships in 0.5]
+This vocabulary is written down in 0.5. On the current release
+`GET /api/v1/me/time-entries/` takes only `from` and `to`; it will accept `start` and
+`end` from 0.5.
+:::
+
+New endpoints use these names. Older endpoints that spell a concept differently are
+listed here and keep working. Only the date window is implemented in 0.5. The `search` and `include` names are listed as the intended vocabulary but are not implemented in 0.5: no endpoint accepts them.
+
+| Concept | Name | Notes |
+|---|---|---|
+| Date window | `start` and `end` | Inclusive ISO dates, sent together. `GET /api/v1/me/time-entries/` reads `start`/`end`; its 0.4 `from`/`to` are deprecated aliases (see [Current deprecations](#current-deprecations)). `GET /api/v1/tasks/` filters with `start__gte`, and the resource heat map takes `start` plus `weeks` |
+| Free-text search | `search` (not implemented in 0.5; no endpoint reads it) | Six endpoints read `q` (`/assets/`, `/me/search/`, `/programs/{id}/task-search/`, `/programs/{pk}/assets/`, `/projects/{pk}/assets/` and `/tasks/search/`) |
+| Embedding related data | `include` (not implemented in 0.5; no endpoint reads it) | `GET /api/v1/projects/{id}/monte-carlo/history/` reads `expand` |
+| Page-number pagination | `page` and `page_size` | The default for list endpoints |
+| Cursor pagination | `cursor` | Allowed only where rows can be inserted while a client pages through the list, so page numbers would skip or repeat rows. Each endpoint's schema says which style it uses |
+
 ## Deprecation window & notice
 
 [Current deprecations](#current-deprecations) is the single registry: every element
@@ -127,9 +163,9 @@ deprecation window rather than being removed outright:
 2. **Runtime signal.** The plan is for responses from a deprecated endpoint to
    carry a `Deprecation` header (and, where a replacement exists, a `Link`
    header pointing at it), so a client can detect reliance on a deprecated
-   surface without reading release notes. This header does not exist in the
-   codebase today; it will be built ahead of the first deprecation, not
-   asserted as already wired.
+   surface without reading release notes. From 0.5 the deprecated aliases
+   listed under [Current deprecations](#current-deprecations) will send `Deprecation`
+   (RFC 9745), `Sunset` (RFC 8594) and, where there is a replacement, a `Link` with `rel="successor-version"`.
 3. **Window.** Once a deprecation is announced, the intent is for the
    deprecated element to keep working for **at least one full minor release**
    (roughly 10–12 weeks at the current [release cadence](/overview/roadmap/))
@@ -477,6 +513,35 @@ the headings below.
 Still deprecated: `detail` and `cycle` on the `cyclic_dependency` 400
 (#3800) are replaced by `code` and `offending`. No removal date is set; it was announced
 as "one minor".
+
+### `/auth/me/pinned/` moves to `/me/pinned/` (#4289)
+
+`GET /api/v1/auth/me/pinned/` was the only per-user collection under `/auth/me/`.
+Every sibling, `/me/recent-projects/` among them, lives under `/me/`. From 0.5 the list
+will be served at `GET /api/v1/me/pinned/`, and the old path will be an alias that returns the
+same body.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | identical body; responses will carry `Deprecation`, `Sunset` and `Link: </api/v1/me/pinned/>; rel="successor-version"`; the operation will be `deprecated: true` in the schema |
+| Earliest removal | 0.6 |
+| Migration | read `GET /api/v1/me/pinned/` |
+
+### `from` / `to` on the weekly time-entry read (#4480)
+
+From 0.5, `GET /api/v1/me/time-entries/` will take its window as `start` and `end`, the
+[query-parameter vocabulary](#query-parameter-vocabulary) name. `from` and `to`,
+the only names on the current release, become deprecated aliases that filter the same way
+when neither `start` nor `end` is sent. Those responses will carry `Deprecation` and `Sunset` headers,
+and both parameters will be `deprecated: true` in the schema.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | `from`/`to` are read when `start`/`end` are absent; the response will be flagged |
+| Earliest removal | 0.6 |
+| Migration | send `start` and `end` |
 
 ### WebSocket `?token=` fallback removed (#4989)
 

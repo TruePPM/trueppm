@@ -2821,6 +2821,10 @@ SPECTACULAR_SETTINGS = {
         "StructuralUndoBlockedReasonEnum": (
             "trueppm_api.apps.projects.refusal_codes.StructuralUndoBlockedReason"
         ),
+        # #4294: the batch ledgers' and CSV import's undo_blocked_reason.
+        "BatchUndoBlockedReasonEnum": (
+            "trueppm_api.apps.projects.refusal_codes.BatchUndoBlockedReason"
+        ),
         # #3680: MonteCarloForecastDiagnosticSerializer.reason introduces a SECOND
         # "reason" choice set alongside TaskGroupLeftAloneEntrySerializer.reason
         # (an inline tuple, not an enum class — hence the raw-list value, same

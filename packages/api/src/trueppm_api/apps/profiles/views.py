@@ -33,6 +33,12 @@ from trueppm_api.apps.profiles.serializers import (
 )
 from trueppm_api.apps.projects.models import Project, is_agent_token
 from trueppm_api.apps.projects.program_access import program_of
+from trueppm_api.core.deprecation import (
+    CONTRACT_05_DEPRECATED_AT,
+    CONTRACT_05_SUNSET,
+    Deprecation,
+    mark_deprecated,
+)
 from trueppm_api.core.openapi import validation_envelope_400
 
 #: ``hidden_views`` deprecation (ADR-1478 §6.2, RFC 9745 / RFC 8594). The field is removed
@@ -87,7 +93,7 @@ class MyProfileView(APIView):
 
 
 class MyPinnedView(APIView):
-    """GET ``/api/v1/auth/me/pinned/`` — the caller's own pinned items (#2390).
+    """GET ``/api/v1/me/pinned/`` — the caller's own pinned items (#2390).
 
     Returns projects and programs in one merged, most-recently-pinned-first list
     so the rail can render its single flat jump group without two round-trips.
@@ -121,6 +127,36 @@ class MyPinnedView(APIView):
         )
         items = [item for pin in pins if (item := _pinned_item(pin)) is not None]
         return Response(PinnedItemSerializer(items, many=True).data)
+
+
+#: ``/auth/me/pinned/`` was the only per-user collection under ``/auth/me/``; every
+#: sibling (``/me/recent-projects/`` and the rest) lives under ``/me/``.
+PINNED_ALIAS_DEPRECATION = Deprecation(
+    deprecated_at=CONTRACT_05_DEPRECATED_AT,
+    sunset=CONTRACT_05_SUNSET,
+    replacement="/api/v1/me/pinned/",
+)
+
+
+class LegacyMyPinnedView(MyPinnedView):
+    """GET ``/api/v1/auth/me/pinned/`` — deprecated alias of ``/me/pinned/`` (#4289).
+
+    Serves the identical body and adds the deprecation headers, so a client built
+    against 0.4 keeps working for the window in `api/stability.md`.
+    """
+
+    @extend_schema(
+        summary="List the requesting user's pinned items (deprecated alias)",
+        description=(
+            "Deprecated alias of `GET /api/v1/me/pinned/`, with an identical body. "
+            "Responses carry `Deprecation`, `Sunset` and a `Link` to the "
+            "replacement. Earliest removal: 0.6."
+        ),
+        deprecated=True,
+        responses={200: PinnedItemSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        return mark_deprecated(super().get(request), PINNED_ALIAS_DEPRECATION)
 
 
 def _pinned_item(pin: UserPin) -> dict[str, Any] | None:

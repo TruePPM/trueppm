@@ -34,6 +34,7 @@ from trueppm_api.apps.access.permissions import (
     IsProjectPlanAuthor,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.projects.ledger_undoability import IS_UNDOABLE_HELP, LEDGER_LIST_SCHEMA
 from trueppm_api.apps.projects.models import (
     Project,
     StructuralOperation,
@@ -74,6 +75,15 @@ class StructuralOperationSerializer(serializers.ModelSerializer[StructuralOperat
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._reason_cache = {}
+        #: project_id -> is_archived, one query per distinct project on a page.
+        self._archived_cache: dict[Any, bool] = {}
+
+    def _project_archived(self, project_id: Any) -> bool:
+        if project_id not in self._archived_cache:
+            self._archived_cache[project_id] = Project.objects.filter(
+                pk=project_id, is_archived=True
+            ).exists()
+        return self._archived_cache[project_id]
 
     def _reason(self, obj: StructuralOperation) -> str:
         """The blocked-reason for this row, computed at most once.
@@ -96,6 +106,11 @@ class StructuralOperationSerializer(serializers.ModelSerializer[StructuralOperat
                 cached = StructuralUndoBlockedReason.FORBIDDEN.value
             else:
                 cached = undo_blocked_reason(obj, check_shape=bool(self.context.get("detail")))
+                # Last in precedence (authority -> state -> archived), as on the batch
+                # ledgers: the undo POST is a 403 on an archived project, so a read that
+                # said "undoable" would disagree with the write.
+                if not cached and self._project_archived(obj.project_id):
+                    cached = StructuralUndoBlockedReason.PROJECT_ARCHIVED.value
             self._reason_cache[obj.pk] = cached
         return cached
 
@@ -116,7 +131,17 @@ class StructuralOperationSerializer(serializers.ModelSerializer[StructuralOperat
             "undone_at",
         ]
         read_only_fields = fields
+        extra_kwargs = {  # noqa: RUF012
+            "undoable": {
+                "help_text": (
+                    "Capture-time flag: `false` when the region was too large to record "
+                    "a reversal for. Never changes after the operation runs. Do not read "
+                    'it as "can be undone now"; read `is_undoable`.'
+                )
+            }
+        }
 
+    @extend_schema_field(serializers.BooleanField(help_text=IS_UNDOABLE_HELP))
     def get_is_undoable(self, obj: StructuralOperation) -> bool:
         return not self._reason(obj)
 
@@ -178,6 +203,7 @@ class StructuralOperationUndoSerializer(StructuralOperationSerializer):
         return dict((obj.result_summary or {}).get("undo") or {})
 
 
+@LEDGER_LIST_SCHEMA
 class StructuralOperationViewSet(
     IdempotencyMixin, viewsets.ReadOnlyModelViewSet[StructuralOperation]
 ):

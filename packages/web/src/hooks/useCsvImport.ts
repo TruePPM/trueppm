@@ -268,6 +268,9 @@ export interface CsvImportStatusResponse {
    * which no role clears and this field does not report.
    */
   can_undo: boolean;
+  /** The full answer (#4294): authority and state. `true` exactly when `undo_blocked_reason` is `''`. */
+  is_undoable: boolean;
+  undo_blocked_reason: '' | 'already_undone' | 'not_completed' | 'project_archived' | 'forbidden';
 }
 
 function buildForm(

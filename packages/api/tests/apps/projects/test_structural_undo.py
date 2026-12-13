@@ -745,6 +745,42 @@ def test_undo_is_refused_on_an_archived_project(project: Project, owner_client: 
 
 
 @pytest.mark.django_db
+def test_ledger_read_agrees_with_the_undo_refusal_on_an_archived_project(
+    project: Project, owner_client: APIClient, admin_client: APIClient
+) -> None:
+    """The read must not say "undoable" for a row whose undo POST is a 403."""
+    tasks = make_tasks(project, ["1", "2"])
+    response = act(owner_client, INDENT_URL.format(pk=project.pk, task_id=tasks["2"].pk))
+    op_id = response.json()["operation_id"]
+    url = f"/api/v1/structural-operations/{op_id}/"
+
+    live = admin_client.get(url).json()
+    assert (live["is_undoable"], live["undo_blocked_reason"]) == (True, "")
+
+    Project.objects.filter(pk=project.pk).update(is_archived=True)
+
+    detail = admin_client.get(url).json()
+    listed = admin_client.get("/api/v1/structural-operations/").json()["results"][0]
+    for row in (detail, listed):
+        assert (row["is_undoable"], row["undo_blocked_reason"]) == (False, "project_archived")
+    assert undo(admin_client, op_id).status_code == 403
+
+
+@pytest.mark.django_db
+def test_status_outranks_archived_on_the_structural_ledger(
+    project: Project, owner_client: APIClient
+) -> None:
+    tasks = make_tasks(project, ["1", "2"])
+    response = act(owner_client, INDENT_URL.format(pk=project.pk, task_id=tasks["2"].pk))
+    op_id = response.json()["operation_id"]
+    assert undo(owner_client, op_id).status_code == 200
+    Project.objects.filter(pk=project.pk).update(is_archived=True)
+
+    row = owner_client.get(f"/api/v1/structural-operations/{op_id}/").json()
+    assert (row["is_undoable"], row["undo_blocked_reason"]) == (False, "already_undone")
+
+
+@pytest.mark.django_db
 def test_an_admin_may_undo_someone_elses_act(
     project: Project, owner_client: APIClient, admin_client: APIClient
 ) -> None:

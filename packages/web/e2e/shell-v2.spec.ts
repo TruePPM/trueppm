@@ -211,7 +211,7 @@ test.describe('shell v2 (shell_v2 flag)', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
     const mockPins = (page: Page, body: unknown[] = []) =>
-      page.route('**/api/v1/auth/me/pinned/', (route) =>
+      page.route('**/api/v1/me/pinned/', (route) =>
         route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }),
       );
 

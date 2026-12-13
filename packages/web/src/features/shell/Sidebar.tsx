@@ -475,7 +475,7 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
   // being resolved by looking ids up in the loaded project/program lists. That
   // lookup was silently lossy: a pinned project past the list page ceiling
   // resolved to `undefined` and vanished from the rail with no indication that
-  // anything was missing. `/auth/me/pinned/` returns the display fields inline,
+  // anything was missing. `/me/pinned/` returns the display fields inline,
   // so a pinned item renders whether or not it is on the current page.
   const { data: pinnedItems, isLoading: pinsLoading, isError: pinsError } = usePinned();
   const pinnedProgramList = useMemo(
@@ -752,7 +752,7 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
 type ProjectListItem = NonNullable<ReturnType<typeof useProjects>['data']>[number];
 type ProgramListItem = NonNullable<ReturnType<typeof usePrograms>['data']>[number];
 /**
- * A pinned project as the rail renders it: identity from `/auth/me/pinned/`,
+ * A pinned project as the rail renders it: identity from `/me/pinned/`,
  * health and count enriched from the loaded project list when it happens to be
  * there (#2390).
  */

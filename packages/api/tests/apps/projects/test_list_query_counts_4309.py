@@ -105,3 +105,33 @@ def test_template_list_query_count_is_constant_and_superseded_is_correct(
     rows = {r["id"]: r for r in response.json()["results"]}
     assert rows[str(first.pk)]["is_superseded"] is True
     assert sum(1 for r in rows.values() if r["is_superseded"]) == 1
+
+
+@pytest.mark.django_db
+def test_structural_operation_archived_lookup_is_one_query_per_distinct_project(
+    user: Any, client: APIClient
+) -> None:
+    """The archived reason is memoized per project, not paid per row."""
+    projects = []
+    for name in ("A", "B"):
+        project = Project.objects.create(
+            name=name, start_date=date(2026, 1, 1), calendar=Calendar.objects.create(name=name)
+        )
+        ProjectMembership.objects.create(project=project, user=user, role=Role.OWNER)
+        projects.append(project)
+    for project in projects:
+        for _i in range(4):
+            _op(project, user)
+    with CaptureQueriesContext(connection) as ctx:
+        response = client.get(OPS_URL)
+    assert len(response.json()["results"]) == 8
+    lookups = [
+        q["sql"]
+        for q in ctx.captured_queries
+        if 'FROM "projects_project"' in q["sql"]
+        and '"is_archived"' in q["sql"]
+        and "LIMIT 1" in q["sql"]
+    ]
+    # Only each project's newest row reaches the archived arm (the rest are
+    # not_top_of_stack), so at most one lookup per distinct project.
+    assert len(lookups) == 2

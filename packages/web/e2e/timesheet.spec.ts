@@ -203,7 +203,7 @@ async function setupTimesheet(page: Page, opts: TimesheetOpts = {}): Promise<voi
     const method = req.method();
 
     if (method === 'GET') {
-      const from = url.searchParams.get('from') ?? mondayOf(new Date().toISOString().slice(0, 10));
+      const from = url.searchParams.get('start') ?? mondayOf(new Date().toISOString().slice(0, 10));
       ensureWeek(from);
       const by_day: Record<string, number> = {};
       const by_cell: Record<string, number> = {};

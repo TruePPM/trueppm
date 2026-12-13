@@ -109,6 +109,9 @@ export interface TemplateApplication {
   template_version: number;
   project: string;
   status: 'pending' | 'running' | 'success' | 'failed' | 'undone';
+  /** May THIS caller undo it now (#4294)? `true` exactly when `undo_blocked_reason` is `''`. */
+  is_undoable: boolean;
+  undo_blocked_reason: '' | 'already_undone' | 'not_completed' | 'project_archived' | 'forbidden';
   /**
    * `tasks_created`/`milestones_created`/`dependencies_created` are read off what
    * `materialize_structure` already built in memory at apply time (ADR-0799 §2) —

@@ -2613,8 +2613,8 @@
         "/api/v1/auth/me/pinned/": {
             "get": {
                 "operationId": "v1_auth_me_pinned_list",
-                "description": "Returns **only the requesting user's own** pins, most recently pinned first. There is no parameter that selects another user, and no endpoint anywhere reports who pinned an item or how many users pinned it. A pin is a private wayfinding preference.",
-                "summary": "List the requesting user's pinned projects and programs",
+                "description": "Deprecated alias of `GET /api/v1/me/pinned/`, with an identical body. Responses carry `Deprecation`, `Sunset` and a `Link` to the replacement. Earliest removal: 0.6.",
+                "summary": "List the requesting user's pinned items (deprecated alias)",
                 "tags": [
                     "auth"
                 ],
@@ -2629,6 +2629,7 @@
                         "cookieAuth": []
                     }
                 ],
+                "deprecated": true,
                 "responses": {
                     "200": {
                         "content": {
@@ -4549,6 +4550,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only rows for this project."
                     }
                 ],
                 "tags": [
@@ -9944,6 +9954,58 @@
                 }
             }
         },
+        "/api/v1/me/pinned/": {
+            "get": {
+                "operationId": "v1_me_pinned_list",
+                "description": "Returns **only the requesting user's own** pins, most recently pinned first. There is no parameter that selects another user, and no endpoint anywhere reports who pinned an item or how many users pinned it. A pin is a private wayfinding preference.",
+                "summary": "List the requesting user's pinned projects and programs",
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/PinnedItem"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/recent-projects/": {
             "get": {
                 "operationId": "v1_me_recent_projects_list",
@@ -10485,15 +10547,35 @@
         "/api/v1/me/time-entries/": {
             "get": {
                 "operationId": "v1_me_time_entries_retrieve",
-                "description": "``/api/v1/me/time-entries/?from=&to=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
                 "parameters": [
+                    {
+                        "in": "query",
+                        "name": "end",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Last day of the window (inclusive). Send with `start`."
+                    },
                     {
                         "in": "query",
                         "name": "from",
                         "schema": {
                             "type": "string",
                             "format": "date"
-                        }
+                        },
+                        "description": "Deprecated alias of `start` (#4480); earliest removal 0.6.",
+                        "deprecated": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "First day of the window (inclusive). Send with `end`."
                     },
                     {
                         "in": "query",
@@ -10501,7 +10583,9 @@
                         "schema": {
                             "type": "string",
                             "format": "date"
-                        }
+                        },
+                        "description": "Deprecated alias of `end` (#4480); earliest removal 0.6.",
+                        "deprecated": true
                     }
                 ],
                 "tags": [
@@ -10550,7 +10634,7 @@
             },
             "post": {
                 "operationId": "v1_me_time_entries_create",
-                "description": "``/api/v1/me/time-entries/?from=&to=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
                 "tags": [
                     "me"
                 ],
@@ -11417,6 +11501,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only rows for this project."
                     }
                 ],
                 "tags": [
@@ -55160,6 +55253,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only rows for this project."
                     }
                 ],
                 "tags": [
@@ -59890,6 +59992,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only rows for this project."
                     }
                 ],
                 "tags": [
@@ -68440,6 +68551,17 @@
                     "top_slip"
                 ]
             },
+            "BatchUndoBlockedReasonEnum": {
+                "enum": [
+                    "already_undone",
+                    "not_completed",
+                    "project_archived",
+                    "forbidden"
+                ],
+                "type": "string",
+                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                "x-trueppm-enum": "open"
+            },
             "BeatHealthResponse": {
                 "type": "object",
                 "properties": {
@@ -69056,6 +69178,7 @@
             },
             "CascadeClassificationOperation": {
                 "type": "object",
+                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -69085,6 +69208,23 @@
                         ],
                         "readOnly": true
                     },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
                     "task_snapshots": {
                         "readOnly": true
                     },
@@ -69107,11 +69247,13 @@
                     "applied_by",
                     "created_at",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
                     "subtree_id",
                     "task_snapshots",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -69146,6 +69288,23 @@
                             }
                         ],
                         "readOnly": true
+                    },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
                     },
                     "task_snapshots": {
                         "readOnly": true
@@ -69191,12 +69350,14 @@
                     "applied_by",
                     "created_at",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
                     "subtree_id",
                     "task_snapshots",
                     "undo",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -70820,7 +70981,22 @@
                     },
                     "can_undo": {
                         "type": "boolean",
-                        "description": "May THIS caller undo the import? (#3353) Committing is the Scheduler band and `POST …/import/csv/{id}/undo/` is Admin+, so reaching this endpoint at all says nothing about the undo's gate. **Authority only** — a `true` is not a promise the undo will succeed: it additionally requires the project to be unarchived, and the import to still be in `done` state. Orthogonal to `status`, which answers whether there is anything to undo."
+                        "description": "May THIS caller undo the import? (#3353) Committing is the Scheduler band and `POST …/import/csv/{id}/undo/` is Admin+, so reaching this endpoint at all says nothing about the undo's gate. **Authority only** — a `true` is not a promise the undo will succeed: it additionally requires the project to be unarchived, and the import to still be in `done` state. Orthogonal to `status`, which answers whether there is anything to undo. Equal to `undo_blocked_reason != \"forbidden\"`; read `is_undoable` for the full answer (#4294)."
+                    },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag."
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this import cannot be undone, from the same closed set the batch ledgers use (#4294). The empty string means it can.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -70829,9 +71005,11 @@
                     "date_order_confirmed",
                     "filename",
                     "id",
+                    "is_undoable",
                     "requested_at",
                     "status",
-                    "summary"
+                    "summary",
+                    "undo_blocked_reason"
                 ]
             },
             "CsvImportUndoResponse": {
@@ -79128,6 +79306,7 @@
             },
             "PasteManyOperation": {
                 "type": "object",
+                "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -79152,6 +79331,23 @@
                         ],
                         "readOnly": true
                     },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
                     "created_task_versions": {
                         "readOnly": true
                     },
@@ -79175,9 +79371,11 @@
                     "created_at",
                     "created_task_versions",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -79207,6 +79405,23 @@
                             }
                         ],
                         "readOnly": true
+                    },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
                     },
                     "created_task_versions": {
                         "readOnly": true
@@ -79253,10 +79468,12 @@
                     "created_at",
                     "created_task_versions",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
                     "undo",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -81973,7 +82190,7 @@
             },
             "PinnedItem": {
                 "type": "object",
-                "description": "One entry in ``GET /auth/me/pinned/`` — a project or a program (#2390).\n\nA merged shape rather than two lists: the rail renders one flat jump group,\nand ``kind`` is what the client switches on for the route and the glyph.\n\n``pinned_at`` appears on this serializer and nowhere else. It is the caller's\nown timestamp on their own pin; putting it on a shared Project/Program\npayload would make \"she hasn't pinned it in weeks\" expressible to a\nteammate, which ADR-0627 §D5 forecloses.",
+                "description": "One entry in ``GET /me/pinned/`` (and its deprecated ``/auth/me/pinned/`` alias).\n\nA project or a program (#2390).\n\nA merged shape rather than two lists: the rail renders one flat jump group,\nand ``kind`` is what the client switches on for the route and the glyph.\n\n``pinned_at`` appears on this serializer and nowhere else. It is the caller's\nown timestamp on their own pin; putting it on a shared Project/Program\npayload would make \"she hasn't pinned it in weeks\" expressible to a\nteammate, which ADR-0627 §D5 forecloses.",
                 "properties": {
                     "kind": {
                         "type": "string",
@@ -100008,14 +100225,16 @@
                     },
                     "undoable": {
                         "type": "boolean",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Capture-time flag: `false` when the region was too large to record a reversal for. Never changes after the operation runs. Do not read it as \"can be undone now\"; read `is_undoable`."
                     },
                     "is_undoable": {
                         "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this operation cannot be undone, from a closed set (#3037). The empty string means it can. `shape_changed` is evaluated only on the detail read — it is racy by construction, and the 409 on the write is authoritative either way.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this operation cannot be undone, from a closed set (#3037). The empty string means it can. `shape_changed` is evaluated only on the detail read — it is racy by construction, and the 409 on the write is authoritative either way.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -100111,14 +100330,16 @@
                     },
                     "undoable": {
                         "type": "boolean",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Capture-time flag: `false` when the region was too large to record a reversal for. Never changes after the operation runs. Do not read it as \"can be undone now\"; read `is_undoable`."
                     },
                     "is_undoable": {
                         "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
                         "readOnly": true
                     },
                     "undo_blocked_reason": {
-                        "description": "Why this operation cannot be undone, from a closed set (#3037). The empty string means it can. `shape_changed` is evaluated only on the detail read — it is racy by construction, and the 409 on the write is authoritative either way.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `forbidden` - Forbidden",
+                        "description": "Why this operation cannot be undone, from a closed set (#3037). The empty string means it can. `shape_changed` is evaluated only on the detail read — it is racy by construction, and the 409 on the write is authoritative either way.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
                         "readOnly": true,
                         "oneOf": [
                             {
@@ -100206,10 +100427,11 @@
                     "too_large",
                     "not_top_of_stack",
                     "shape_changed",
+                    "project_archived",
                     "forbidden"
                 ],
                 "type": "string",
-                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `forbidden` - Forbidden",
+                "description": "* `` - Undoable\n* `already_undone` - Already undone\n* `too_large` - Region too large to reverse\n* `not_top_of_stack` - Not top of stack\n* `shape_changed` - Outline changed since\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
                 "x-trueppm-enum": "open"
             },
             "StructureRoleConflict": {
@@ -106161,6 +106383,23 @@
                         ],
                         "readOnly": true
                     },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
                     "result_summary": {
                         "readOnly": true
                     },
@@ -106192,12 +106431,14 @@
                     "created_at",
                     "error_detail",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
                     "template",
                     "template_name",
                     "template_version",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },
@@ -106254,6 +106495,23 @@
                         ],
                         "readOnly": true
                     },
+                    "is_undoable": {
+                        "type": "boolean",
+                        "description": "Can THIS caller undo this row right now? `true` exactly when `undo_blocked_reason` is the empty string. A live check, not a capture-time flag.",
+                        "readOnly": true
+                    },
+                    "undo_blocked_reason": {
+                        "description": "Why this row cannot be undone, from a closed set (#4294). The empty string means it can. A `true` read is not a promise: the undo can still refuse with `unschedulable_change`.\n\n* `` - Undoable\n* `already_undone` - Already undone\n* `not_completed` - Not completed\n* `project_archived` - Project archived\n* `forbidden` - Forbidden",
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BatchUndoBlockedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
                     "result_summary": {
                         "readOnly": true
                     },
@@ -106307,6 +106565,7 @@
                     "created_at",
                     "error_detail",
                     "id",
+                    "is_undoable",
                     "project",
                     "result_summary",
                     "status",
@@ -106314,6 +106573,7 @@
                     "template_name",
                     "template_version",
                     "undo",
+                    "undo_blocked_reason",
                     "undone_at"
                 ]
             },

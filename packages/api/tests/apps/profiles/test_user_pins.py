@@ -24,7 +24,9 @@ from trueppm_api.apps.projects.models import Calendar, Program, Project
 
 User = get_user_model()
 
-PINNED_URL = "/api/v1/auth/me/pinned/"
+PINNED_URL = "/api/v1/me/pinned/"
+#: Deprecated alias kept for one minor (#4289).
+LEGACY_PINNED_URL = "/api/v1/auth/me/pinned/"
 
 
 def _client(user: object) -> APIClient:
@@ -127,6 +129,28 @@ def test_pinned_at_never_appears_on_a_shared_payload(member, project):
 @pytest.mark.django_db
 def test_pinned_requires_auth():
     assert APIClient().get(PINNED_URL).status_code == 401
+    assert APIClient().get(LEGACY_PINNED_URL).status_code == 401
+
+
+@pytest.mark.django_db
+def test_legacy_pinned_alias_serves_identical_body_with_deprecation_headers(
+    member, project, program_member, program
+):
+    """`/auth/me/pinned/` is a deprecated alias of `/me/pinned/` (#4289): same body,
+    plus `Deprecation`, `Sunset` and a `Link` to the successor."""
+    c = _client(member)
+    assert c.post(_pin_url(str(project.pk))).status_code == 200
+
+    canonical = c.get(PINNED_URL)
+    legacy = c.get(LEGACY_PINNED_URL)
+
+    assert canonical.status_code == legacy.status_code == 200
+    assert len(canonical.data) == 1
+    assert legacy.data == canonical.data
+    assert "Deprecation" not in canonical
+    assert legacy["Deprecation"].startswith("@")
+    assert legacy["Sunset"].endswith("GMT")
+    assert legacy["Link"] == '</api/v1/me/pinned/>; rel="successor-version"'
 
 
 # ---------------------------------------------------------------------------

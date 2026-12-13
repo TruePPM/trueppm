@@ -133,9 +133,45 @@ class StructuralUndoBlockedReason(models.TextChoices):
     #: The outline changed inside the affected region since the operation ran.
     SHAPE_CHANGED = "shape_changed", "Outline changed since"
 
+    #: The project is archived, so the undo POST is refused by ``IsProjectNotArchived``
+    #: (a 403, not a 409). Ranked last, after authority and the state reasons, and
+    #: shares its wire value with :attr:`BatchUndoBlockedReason.PROJECT_ARCHIVED`. It is
+    #: a read-side reason only: the write refuses before any ``409`` body is built.
+    PROJECT_ARCHIVED = "project_archived", "Project archived"
+
     #: This caller may not undo this operation. Shares its wire value with
     #: :attr:`BulkRefusalCode.FORBIDDEN` deliberately — one word for one meaning
     #: across both surfaces.
+    FORBIDDEN = "forbidden", "Forbidden"
+
+
+class BatchUndoBlockedReason(models.TextChoices):
+    """Why a paste-many, cascade-classification or template-application ledger row
+    cannot be undone — or that it can (#4294).
+
+    The batch-ledger counterpart of :class:`StructuralUndoBlockedReason`: the same
+    ``is_undoable`` + ``undo_blocked_reason`` pair, the same empty-string
+    :attr:`NONE`, and the same wire values where the meaning is the same. It is a
+    separate set because the batch undos refuse for different reasons — they have no
+    stack or region, but they do refuse an archived project and an application that
+    never completed.
+    """
+
+    #: Undoable — no blocking reason. The empty string, on the wire and here.
+    NONE = "", "Undoable"
+
+    #: The batch has already been reversed.
+    ALREADY_UNDONE = "already_undone", "Already undone"
+
+    #: A template application that never reached ``success`` (pending, running or
+    #: failed) has nothing to reverse.
+    NOT_COMPLETED = "not_completed", "Not completed"
+
+    #: The project is archived. No role clears this; the project must be unarchived.
+    PROJECT_ARCHIVED = "project_archived", "Project archived"
+
+    #: This caller is below the undo role floor (Admin+). Same wire value as
+    #: :attr:`StructuralUndoBlockedReason.FORBIDDEN`.
     FORBIDDEN = "forbidden", "Forbidden"
 
 

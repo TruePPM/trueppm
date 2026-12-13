@@ -6,7 +6,7 @@
  *   - create → `POST /tasks/{taskId}/time-entries/`  (owner is server-set — IDOR-safe)
  *   - delete → `DELETE /me/time-entries/{id}/`        (author-only soft delete → undo)
  *
- * Reads reuse the weekly rollup `GET /me/time-entries/?from=&to=` via `useWeekTimesheet`
+ * Reads reuse the weekly rollup `GET /me/time-entries/?start=&end=` via `useWeekTimesheet`
  * (one shared query — React Query dedupes the many row subscribers to a single request),
  * so a logged-today chip and the header "N logged today · HH:MM this week" both read the
  * server's authoritative fold without a second endpoint.

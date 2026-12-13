@@ -261,8 +261,39 @@ The structural-undo surface publishes its own separate set as
 `StructuralUndoBlockedReasonEnum` (`undo_blocked_reason` on a
 `StructuralOperation`, and `code` in the `409` from `POST .../undo/`). Its values
 are `already_undone`, `too_large`, `not_top_of_stack`, `shape_changed`,
-`forbidden` — plus the **empty string**, which means the operation *is* undoable
+`project_archived` (read-side only; the undo `POST` on an archived project is a
+`403`), `forbidden` — plus the **empty string**, which means the operation *is* undoable
 and is the value you will see most often.
+
+#### Reading undoability off a ledger row
+
+:::note[Ships in 0.5]
+On the current release only `StructuralOperation` rows carry this pair, and the
+`project` filter is accepted but not declared in the schema.
+:::
+
+Every undo ledger reports undoability with the same two fields:
+`GET /api/v1/structural-operations/`, `/paste-many-operations/`,
+`/cascade-classification-operations/`, `/template-applications/`, and the CSV import
+status at `GET /api/v1/projects/{id}/import/csv/{import_id}/`.
+
+| Field | Meaning |
+|---|---|
+| `is_undoable` | May **this caller** undo the row right now? `true` exactly when `undo_blocked_reason` is the empty string |
+| `undo_blocked_reason` | Why not, from a closed set. The empty string means it can |
+
+The paste-many, cascade-classification, template-application and CSV import rows
+use `BatchUndoBlockedReasonEnum`: `already_undone`, `not_completed` (a template
+application or import that never finished), `project_archived` and `forbidden`
+(below Project Manager). Structural rows use `StructuralUndoBlockedReasonEnum` above.
+A `true` is not a promise: the undo can still refuse with `unschedulable_change`.
+
+`StructuralOperation.undoable` is a different thing: a capture-time flag that is
+`false` only when the region was too large to record. Read `is_undoable`, not
+`undoable`. The CSV import's `can_undo` stays as the authority half alone; it equals
+`undo_blocked_reason != "forbidden"`.
+
+Every ledger list takes `?project=<uuid>` to return one project's rows.
 
 #### Undoing a batch
 

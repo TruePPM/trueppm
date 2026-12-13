@@ -26,6 +26,7 @@ export type UndoBlockedReason =
   | 'too_large'
   | 'not_top_of_stack'
   | 'shape_changed'
+  | 'project_archived'
   | 'forbidden';
 
 export interface StructuralUndoSummary {
@@ -141,6 +142,8 @@ export function describeStructuralUndoRefusal(refusal: StructuralUndoRefusal): s
       return 'That change affected too many rows to be reversed automatically.';
     case 'already_undone':
       return 'That change has already been undone.';
+    case 'project_archived':
+      return 'This project is archived. Unarchive it to undo changes.';
     case 'forbidden':
       return 'You do not have permission to undo that change.';
     default:

@@ -1121,7 +1121,7 @@ export interface AgentAuditVerify {
 }
 
 /**
- * One entry from `GET /auth/me/pinned/` — the caller's own pinned items,
+ * One entry from `GET /me/pinned/` — the caller's own pinned items,
  * projects and programs merged, most recently pinned first (#2390, ADR-0627).
  *
  * `pinned_at` is exposed here and nowhere else: a recency timestamp on a shared

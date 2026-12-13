@@ -46,6 +46,10 @@ from trueppm_api.apps.access.permissions import (
     role_can_undo_batch_operation,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.projects.ledger_undoability import (
+    LEDGER_LIST_SCHEMA,
+    BatchLedgerUndoabilityMixin,
+)
 from trueppm_api.apps.projects.models import (
     Methodology,
     Project,
@@ -67,6 +71,7 @@ from trueppm_api.apps.projects.project_templates import (
     summarize_structure,
     validate_structure,
 )
+from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
 from trueppm_api.apps.projects.template_services import (
     enqueue_template_apply,
     undo_template_application,
@@ -505,7 +510,9 @@ class ProjectTemplateDetailSerializer(ProjectTemplateSerializer):
         return outline_structure(obj.structure or {})
 
 
-class TemplateApplicationSerializer(serializers.ModelSerializer[TemplateApplication]):
+class TemplateApplicationSerializer(
+    BatchLedgerUndoabilityMixin, serializers.ModelSerializer[TemplateApplication]
+):
     """The adoption record — also what the Start sheet polls while seeding runs."""
 
     class Meta:
@@ -518,6 +525,8 @@ class TemplateApplicationSerializer(serializers.ModelSerializer[TemplateApplicat
             "project",
             "applied_by",
             "status",
+            "is_undoable",
+            "undo_blocked_reason",
             "result_summary",
             "error_detail",
             "created_at",
@@ -525,6 +534,13 @@ class TemplateApplicationSerializer(serializers.ModelSerializer[TemplateApplicat
             "undone_at",
         ]
         read_only_fields = fields
+
+    def status_block_reason(self, obj: Any) -> str:
+        if obj.status == TemplateApplicationStatus.UNDONE:
+            return BatchUndoBlockedReason.ALREADY_UNDONE.value
+        if obj.status != TemplateApplicationStatus.SUCCESS:
+            return BatchUndoBlockedReason.NOT_COMPLETED.value
+        return BatchUndoBlockedReason.NONE.value
 
 
 class TemplateApplicationUndoSerializer(TemplateApplicationSerializer):
@@ -1003,6 +1019,7 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         )
 
 
+@LEDGER_LIST_SCHEMA
 class TemplateApplicationViewSet(
     IdempotencyMixin, viewsets.ReadOnlyModelViewSet[TemplateApplication]
 ):

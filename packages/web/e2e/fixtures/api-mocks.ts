@@ -320,7 +320,7 @@ export async function setupCatchAll(page: Page): Promise<void> {
   // its "Couldn't load pins" error state in every spec that renders the rail off
   // a project, which is both noise and a false failure signal. Specs that need
   // seeded pins call `setupPinned` AFTER this so their route wins.
-  await page.route('**/api/v1/auth/me/pinned/', (route) => route.fulfill(jsonResponse([], 200)));
+  await page.route('**/api/v1/me/pinned/', (route) => route.fulfill(jsonResponse([], 200)));
   await setupIdentityResolver(page);
 }
 
@@ -382,7 +382,7 @@ export async function setupIdentityResolver(page: Page): Promise<void> {
   });
 }
 
-/** One entry of `GET /auth/me/pinned/` — the merged project+program wire shape. */
+/** One entry of `GET /me/pinned/` — the merged project+program wire shape. */
 export interface PinnedFixture {
   kind: 'project' | 'program';
   id: string;
@@ -401,7 +401,7 @@ export interface PinnedFixture {
  * `page.addInitScript` to write `trueppm.rail.pinned`.
  */
 export async function setupPinned(page: Page, items: PinnedFixture[]): Promise<void> {
-  await page.route('**/api/v1/auth/me/pinned/', (route) =>
+  await page.route('**/api/v1/me/pinned/', (route) =>
     route.fulfill(
       jsonResponse(
         items.map((i) => ({
