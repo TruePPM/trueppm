@@ -7,6 +7,10 @@
  * of a 1,000+ task project — we read the one task back through the serializer
  * (so per-user gating still applies) and patch that row into the cached list.
  *
+ * The same splice serves the other rows a change is known to move: ancestor
+ * summaries, a status change's dependency successors, and the successor of a
+ * remote dependency edit (#4950).
+ *
  * Anything this cannot do safely falls back to the full coalesced invalidate:
  * structural fields (WBS numbering is array-index based), a row that is not
  * cached, a failed GET (a 404 for a deleted/moved task included), or a read
@@ -16,7 +20,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { mapTask, type ApiTask } from '@/hooks/useScheduleTasks';
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency';
-import type { Task } from '@/types';
+import type { Task, TaskLink } from '@/types';
 
 /** Frames for the same task inside this window share one GET. */
 export const TASK_SPLICE_COALESCE_MS = 100;
@@ -39,11 +43,14 @@ export const TASK_SPLICE_MAX_BURST = 20;
 //  - cross-row derived state (blocking_task, blocked_by, assignee, owners): they
 //    change another row's `is_blocked` / `assignee_is_overallocated` (`owners` upserts
 //    TaskResource rows, so the same resource's OTHER tasks can flip overallocated).
-// Rollup inputs that only move ANCESTOR summaries (ROLLUP_FIELDS below) are spliced
-// together with their ancestor chain (#4950); cross-row and structural edits still
-// take the full refetch.
-// TODO(#4950): still full-refetch — owners, assignee, blocking_task/blocked_by,
+// Rollup inputs (ROLLUP_FIELDS below) are spliced together with their ancestor
+// chain and, for a status change, their dependency successors (#4950).
+// Still full-refetch by design: owners, assignee, blocking_task/blocked_by,
 // sprint, and structural fields (parent, wbs_path, order/rank, structure_role).
+// TODO(#4950): splice owners/assignee/blocker edits. TaskSerializer emits
+// `assignee` (the user id) on each row, though mapTask does not keep it; for
+// `owners` what is missing is the resource-to-user mapping. Overload flags on
+// other rows can also lag a duration or date change until the next full load.
 const SPLICEABLE_FIELDS: ReadonlySet<string> = new Set([
   'name',
   'description',
@@ -99,6 +106,24 @@ export function cachedAncestorIds(rows: readonly Task[], taskId: string): string
 }
 
 /**
+ * Tasks whose `is_blocked` depends on the status of one of `ids`: their direct
+ * dependency successors that are cached rows. Null when that cannot be known
+ * (dependencies not loaded although some row has a predecessor).
+ */
+export function cachedSuccessorIds(
+  rows: readonly Task[],
+  links: readonly TaskLink[] | undefined,
+  ids: readonly string[],
+): string[] | null {
+  if (!links) return rows.some((t) => (t.predecessorCount ?? 0) > 0) ? null : [];
+  const sources = new Set(ids);
+  const cached = new Set(rows.map((t) => t.id));
+  return links
+    .filter((l) => sources.has(l.sourceId) && cached.has(l.targetId))
+    .map((l) => l.targetId);
+}
+
+/**
  * True when the frame names a concrete set of changed fields that are ALL known
  * row-local ones. A missing/empty list (legacy emitters, `{"id"}`-only frames)
  * means "unknown", which must take the full-refetch path.
@@ -108,15 +133,28 @@ export function isSpliceableChange(changedFields: unknown): boolean {
   return changedFields.every((f) => typeof f === 'string' && SPLICEABLE_FIELDS.has(f));
 }
 
+/** Mirrors the statuses the server's overload annotation leaves out (`_open_q`). */
+function isOpenStatus(status: Task['status'] | undefined): boolean {
+  return status !== 'BACKLOG' && status !== 'COMPLETE';
+}
+
 export interface TaskRowSplicer {
   /** Queue a read-back of `taskId`; `version` is the frame's server_version. */
   request(taskId: string, version: number | null): void;
   /**
    * Like `request`, plus a read-back of every cached ancestor summary, whose
    * rolled-up values move with the edited row (#4950). Ancestors have no frame
-   * version, so they are only protected by the newer-write race check.
+   * version, so they are only protected by the newer-write race check. With
+   * `statusChanged`, also reads the dependency successors, whose `is_blocked`
+   * follows their predecessor's status.
    */
-  requestWithAncestors(taskId: string, version: number | null): void;
+  requestWithAncestors(taskId: string, version: number | null, statusChanged?: boolean): void;
+  /**
+   * A remote single-edge dependency event: read back the successor row(s), whose
+   * `is_blocked` / `predecessor_count` moved. A deleted edge is resolved from the
+   * cached dependencies; a created or updated one is also read from the API.
+   */
+  requestDependency(dependencyId: string, deleted: boolean): void;
   /** Cancel pending work; in-flight results are discarded. */
   dispose(): void;
 }
@@ -129,6 +167,7 @@ export function createTaskRowSplicer(opts: {
 }): TaskRowSplicer {
   const { queryClient, getProjectId, fallback } = opts;
   const pending = new Map<string, number | null>();
+  const pendingEdges = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
   // One flush at a time: a new 100 ms window must not start more GETs while a slow
@@ -174,6 +213,14 @@ export function createTaskRowSplicer(opts: {
       ) {
         return false;
       }
+      // The server's overload count covers open tasks only, so crossing that line
+      // moves `assignee_is_overallocated` on the same person's OTHER rows, which
+      // the cache cannot identify: take the full path when it could matter.
+      if (isOpenStatus(current.status) !== isOpenStatus(fresh.status)) {
+        const couldFlag = data.assignee != null || (data.assignments?.length ?? 0) > 0;
+        const couldUnflag = cached.some((t) => t.id !== taskId && t.assigneeIsOverallocated);
+        if (isOpenStatus(fresh.status) ? couldFlag : couldUnflag) return false;
+      }
       queryClient.setQueryData<Task[]>(key, (old) =>
         // `wbs` is derived client-side from tree position, not by mapTask.
         old?.map((t) => (t.id === taskId ? { ...fresh, wbs: t.wbs } : t)),
@@ -184,35 +231,72 @@ export function createTaskRowSplicer(opts: {
     }
   }
 
+  async function readEdge(projectId: string, dependencyId: string): Promise<boolean> {
+    try {
+      const { data } = await apiClient.get<{ predecessor: string; successor: string }>(
+        `/dependencies/${dependencyId}/`,
+        { signal: abort.signal },
+      );
+      if (disposed || getProjectId() !== projectId) return true;
+      const rows = queryClient.getQueryData<Task[]>(['tasks', projectId]) ?? [];
+      const has = (id: string) => rows.some((t) => t.id === id);
+      if (has(data.successor)) enqueue(data.successor, null);
+      // A cross-project edge whose successor lives elsewhere moves no row here;
+      // an edge with neither end cached is something this cache cannot explain.
+      return has(data.successor) || has(data.predecessor);
+    } catch {
+      return false;
+    }
+  }
+
   async function flush(): Promise<void> {
     timer = null;
     if (flushing) return; // the running flush re-arms the timer when it ends
-    const batch = [...pending];
-    pending.clear();
     const projectId = getProjectId();
-    if (!projectId || batch.length === 0) return;
-    if (batch.length > TASK_SPLICE_MAX_BURST) {
+    const edges = [...pendingEdges];
+    pendingEdges.clear();
+    if (!projectId) {
+      pending.clear();
+      return;
+    }
+    if (pending.size + edges.length > TASK_SPLICE_MAX_BURST) {
+      pending.clear();
       fallback();
       return;
     }
     flushing = true;
     try {
+      // Edges first: each adds its successor to `pending` for the row reads below.
+      const resolved = await mapWithConcurrency(edges, TASK_SPLICE_CONCURRENCY, (id) =>
+        readEdge(projectId, id),
+      );
+      if (disposed) return;
+      const batch = [...pending];
+      pending.clear();
+      if (resolved.some((ok) => !ok) || batch.length > TASK_SPLICE_MAX_BURST) {
+        fallback();
+        return;
+      }
       const results = await mapWithConcurrency(batch, TASK_SPLICE_CONCURRENCY, ([id, v]) =>
         readOne(projectId, id, v),
       );
       if (!disposed && results.some((ok) => !ok)) fallback();
     } finally {
       flushing = false;
-      if (!disposed && pending.size > 0) {
-        timer ??= setTimeout(() => void flush(), TASK_SPLICE_COALESCE_MS);
-      }
+      if (!disposed && (pending.size > 0 || pendingEdges.size > 0)) arm();
     }
+  }
+
+  function arm(): void {
+    timer ??= setTimeout(() => void flush(), TASK_SPLICE_COALESCE_MS);
   }
 
   function enqueue(taskId: string, version: number | null): void {
     const prev = pending.get(taskId);
-    pending.set(taskId, prev == null || version === null ? version : Math.max(prev, version));
-    timer ??= setTimeout(() => void flush(), TASK_SPLICE_COALESCE_MS);
+    // A versionless request (ancestor, successor) must not erase a queued frame version.
+    const next = prev == null ? version : version === null ? prev : Math.max(prev, version);
+    pending.set(taskId, next);
+    arm();
   }
 
   return {
@@ -220,11 +304,48 @@ export function createTaskRowSplicer(opts: {
       if (disposed) return;
       enqueue(taskId, version);
     },
-    requestWithAncestors(taskId, version) {
+    requestWithAncestors(taskId, version, statusChanged = false) {
       if (disposed) return;
+      const projectId = getProjectId();
+      const rows = queryClient.getQueryData<Task[]>(['tasks', projectId]) ?? [];
+      const chain = [taskId, ...cachedAncestorIds(rows, taskId)];
+      const successors = statusChanged
+        ? cachedSuccessorIds(
+            rows,
+            queryClient.getQueryData<TaskLink[]>(['dependencies', projectId]),
+            chain,
+          )
+        : [];
+      if (successors === null) {
+        fallback();
+        return;
+      }
       enqueue(taskId, version);
-      const rows = queryClient.getQueryData<Task[]>(['tasks', getProjectId()]) ?? [];
-      for (const id of cachedAncestorIds(rows, taskId)) enqueue(id, null);
+      for (const id of [...chain.slice(1), ...successors]) enqueue(id, null);
+    },
+    requestDependency(dependencyId, deleted) {
+      if (disposed) return;
+      const projectId = getProjectId();
+      const rows = queryClient.getQueryData<Task[]>(['tasks', projectId]);
+      const link = queryClient
+        .getQueryData<TaskLink[]>(['dependencies', projectId])
+        ?.find((l) => l.id === dependencyId);
+      // A list load in flight may predate this edit and would overwrite a splice,
+      // so queue the follow-up load instead. An unknown deleted edge names no row.
+      if (!rows || queryClient.isFetching({ queryKey: ['tasks', projectId] }) > 0) {
+        fallback();
+        return;
+      }
+      if (deleted && !link) {
+        fallback();
+        return;
+      }
+      // The cached (old) successor covers a deletion or a re-pointed edge.
+      if (link && rows.some((t) => t.id === link.targetId)) enqueue(link.targetId, null);
+      if (!deleted) {
+        pendingEdges.add(dependencyId);
+        arm();
+      }
     },
     dispose() {
       disposed = true;
@@ -232,6 +353,7 @@ export function createTaskRowSplicer(opts: {
       if (timer !== null) clearTimeout(timer);
       timer = null;
       pending.clear();
+      pendingEdges.clear();
     },
   };
 }

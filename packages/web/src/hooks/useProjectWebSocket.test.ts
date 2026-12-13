@@ -943,6 +943,180 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
       expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
     });
 
+    function dispatchDependency(eventType: string, id: string) {
+      act(() => {
+        MockWebSocket.instances[0].dispatch('message', {
+          data: JSON.stringify({ event_type: eventType, payload: { id } }),
+        });
+      });
+    }
+
+    // #4950: rows whose derived fields another row's change moves.
+    const graph = () => {
+      qc.setQueryData(['tasks', 'proj-1'], [
+        { id: 'sum', serverVersion: 1, wbs: '1', parentId: null, progress: 0 },
+        { id: 't1', serverVersion: 1, wbs: '1.1', parentId: 'sum', progress: 0 },
+        { id: 't2', serverVersion: 1, wbs: '2', parentId: null, isBlocked: true },
+        { id: 't3', serverVersion: 1, wbs: '3', parentId: null, isBlocked: false },
+      ] as unknown as Task[]);
+      qc.setQueryData(['dependencies', 'proj-1'], [{ id: 'd1', sourceId: 't1', targetId: 't2' }]);
+    };
+    const readRows = (edge = { predecessor: 't1', successor: 't3' }) =>
+      apiGetMock.mockImplementation((url: string) => {
+        const [, resource, id] = url.split('/');
+        if (resource === 'dependencies') return Promise.resolve({ data: edge });
+        return Promise.resolve({
+          data: { id, server_version: 3, percent_complete: 50, is_blocked: false },
+        });
+      });
+    const gets = () => apiGetMock.mock.calls.map((c) => String(c[0])).sort();
+
+    it('updates the ancestor rollup in the cache after a child percent edit', async () => {
+      graph();
+      readRows();
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchTaskUpdated({
+        id: 't1',
+        actor_id: 'x',
+        version: 3,
+        changed_fields: ['percent_complete'],
+      });
+      await settle();
+
+      expect(gets()).toEqual(['/tasks/sum/', '/tasks/t1/']);
+      expect(qc.getQueryData<Task[]>(['tasks', 'proj-1'])![0].progress).toBe(50);
+    });
+
+    it('also reads dependency successors on a status edit, with no list refetch', async () => {
+      graph();
+      readRows();
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchTaskUpdated({ id: 't1', actor_id: 'x', version: 3, changed_fields: ['status'] });
+      await settle();
+
+      expect(gets()).toEqual(['/tasks/sum/', '/tasks/t1/', '/tasks/t2/']);
+      expect(qc.getQueryData<Task[]>(['tasks', 'proj-1'])![2].isBlocked).toBe(false);
+      expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
+    });
+
+    it.each([
+      ['closes it', 'IN_PROGRESS', 'COMPLETE', 1],
+      ['keeps it open', 'IN_PROGRESS', 'REVIEW', 0],
+    ])(
+      'with another row overallocated, a status frame that %s refetches as needed',
+      async (_label, from, to, refetches) => {
+        qc.setQueryData(['tasks', 'proj-1'], [
+          { id: 't1', serverVersion: 1, status: from },
+          { id: 't2', serverVersion: 1, status: from, assigneeIsOverallocated: true },
+        ] as unknown as Task[]);
+        apiGetMock.mockResolvedValue({ data: { id: 't1', server_version: 3, status: to } });
+        const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+        renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+        dispatchTaskUpdated({ id: 't1', actor_id: 'x', version: 3, changed_fields: ['status'] });
+        await settle();
+
+        expect(apiGetMock).toHaveBeenCalledTimes(1);
+        expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(refetches);
+      },
+    );
+
+    it.each([
+      ['an assignee', { assignee: 7 }, 1],
+      ['resource assignments', { assignments: [{ resource_id: 'r', units: '1.00' }] }, 1],
+      ['nobody on it', { assignee: null, assignments: [] }, 0],
+    ])(
+      'reopening a task with %s refetches only if it can flag rows',
+      async (_label, who, refetches) => {
+        qc.setQueryData(['tasks', 'proj-1'], [
+          { id: 't1', serverVersion: 1, status: 'COMPLETE' },
+        ] as unknown as Task[]);
+        apiGetMock.mockResolvedValue({
+          data: { id: 't1', server_version: 3, status: 'IN_PROGRESS', ...who },
+        });
+        const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+        renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+        // A progress edit that reopens the task: the transition is read off the fresh row.
+        dispatchTaskUpdated({
+          id: 't1',
+          actor_id: 'x',
+          version: 3,
+          changed_fields: ['percent_complete'],
+        });
+        await settle();
+
+        expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(refetches);
+      },
+    );
+
+    it('falls back once, with no GETs, for a burst of more than 20 dependency frames', async () => {
+      graph();
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      for (let i = 0; i < 21; i++) dispatchDependency('dependency_created', `new-${i}`);
+      await settle();
+
+      expect(apiGetMock).not.toHaveBeenCalled();
+      expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(1);
+    });
+
+    it('refetches the list when a status edit has more successors than the burst cap', async () => {
+      const many = Array.from({ length: 25 }, (_, i) => `s${i}`);
+      qc.setQueryData(
+        ['tasks', 'proj-1'],
+        ['t1', ...many].map((id) => ({ id, serverVersion: 1 })) as unknown as Task[],
+      );
+      qc.setQueryData(
+        ['dependencies', 'proj-1'],
+        many.map((id) => ({ id: `d-${id}`, sourceId: 't1', targetId: id })),
+      );
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchTaskUpdated({ id: 't1', actor_id: 'x', version: 2, changed_fields: ['status'] });
+      await settle();
+
+      expect(apiGetMock).not.toHaveBeenCalled();
+      expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(1);
+    });
+
+    it.each([
+      ['dependency_created', 'd2', ['/dependencies/d2/', '/tasks/t3/']],
+      ['dependency_updated', 'd1', ['/dependencies/d1/', '/tasks/t2/', '/tasks/t3/']],
+      ['dependency_deleted', 'd1', ['/tasks/t2/']],
+    ])('splices the successor row(s) on %s with no list refetch', async (event, id, expected) => {
+      graph();
+      readRows();
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchDependency(event, id);
+      await settle();
+
+      expect(gets()).toEqual(expected);
+      expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
+    });
+
+    it.each([
+      ['a deleted edge that is not cached', 'dependency_deleted', 'unknown'],
+      ['an edge read that fails', 'dependency_created', 'd2'],
+    ])('refetches the list for %s', async (_label, event, id) => {
+      graph();
+      apiGetMock.mockRejectedValue(new Error('404'));
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchDependency(event, id);
+      await settle();
+
+      expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(1);
+    });
+
     it.each([
       ['structural field', { changed_fields: ['parent'] }],
       ['sprint rollup input', { changed_fields: ['sprint'] }],

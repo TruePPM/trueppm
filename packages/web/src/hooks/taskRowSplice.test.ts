@@ -5,12 +5,13 @@ import {
   isSpliceableChange,
   isRollupChange,
   cachedAncestorIds,
+  cachedSuccessorIds,
   TASK_SPLICE_COALESCE_MS,
   TASK_SPLICE_CONCURRENCY,
   TASK_SPLICE_MAX_BURST,
 } from './taskRowSplice';
 import type { ApiTask } from './useScheduleTasks';
-import type { Task } from '@/types';
+import type { Task, TaskLink } from '@/types';
 
 const getMock = vi.hoisted(() => vi.fn());
 vi.mock('@/api/client', () => ({ apiClient: { get: getMock } }));
@@ -70,6 +71,26 @@ describe('isRollupChange / cachedAncestorIds', () => {
   });
 });
 
+describe('cachedSuccessorIds', () => {
+  const rows = [
+    { id: 'a', predecessorCount: 0 },
+    { id: 'b', predecessorCount: 1 },
+  ] as unknown as Task[];
+  const link = (sourceId: string, targetId: string) =>
+    ({ id: `${sourceId}-${targetId}`, sourceId, targetId }) as unknown as TaskLink;
+
+  it('returns cached direct successors only', () => {
+    expect(cachedSuccessorIds(rows, [link('a', 'b'), link('a', 'elsewhere')], ['a'])).toEqual([
+      'b',
+    ]);
+  });
+
+  it('is unknown (null) without loaded links only when some row has a predecessor', () => {
+    expect(cachedSuccessorIds(rows, undefined, ['a'])).toBeNull();
+    expect(cachedSuccessorIds([rows[0]], undefined, ['a'])).toEqual([]);
+  });
+});
+
 describe('createTaskRowSplicer', () => {
   let qc: QueryClient;
   let fallback: ReturnType<typeof vi.fn<() => void>>;
@@ -86,6 +107,30 @@ describe('createTaskRowSplicer', () => {
     qc.setQueryData<Task[]>(['tasks', 'p1'], [row('a', 'A', 1), row('b', 'B', 1)]);
   });
   afterEach(() => vi.useRealTimers());
+
+  it('keeps a queued frame version when a versionless ancestor request follows', async () => {
+    qc.setQueryData<Task[]>(
+      ['tasks', 'p1'],
+      [row('sum', 'S', 1), { ...row('kid', 'K', 1), parentId: 'sum' }],
+    );
+    // `sum` reads back older than the frame that announced it (version 4 < 5).
+    getMock.mockImplementation((url: string) =>
+      Promise.resolve({ data: api(url.split('/')[2], 'x', 4) }),
+    );
+    const s = make();
+    s.request('sum', 5);
+    s.requestWithAncestors('kid', 4);
+    await flush();
+    expect(fallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('requestDependency falls back with no GET while the task list is loading', async () => {
+    vi.spyOn(qc, 'isFetching').mockReturnValue(1);
+    make().requestDependency('d1', false);
+    expect(fallback).toHaveBeenCalledTimes(1);
+    await flush();
+    expect(getMock).not.toHaveBeenCalled();
+  });
 
   it('splices one row with a single GET and no fallback, keeping the client wbs', async () => {
     getMock.mockResolvedValue({ data: api('a', 'A2', 2) });

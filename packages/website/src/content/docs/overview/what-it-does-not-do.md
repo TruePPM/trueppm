@@ -211,16 +211,21 @@ of JSON to the browser.
 Opening the Schedule is not the only wall on the way to 100,000 tasks. The scheduler
 bounds the longest dependency chain, not the task count, so parallel work no longer trips its span guard (#3830); the total of all durations and lags has a separate ceiling of 3,660,000 days, which a 100,000-task project at 20 days each (2M) is within. In 0.4, recalculation needs ~30 KB of memory
 per task against a 2 GiB worker limit; 0.5 will improve that to about 13 KB per task,
-measured up to 16,000 tasks (#3831). A remote edit to status, progress,
-duration, dates, parent, order, sprint, dependency, owner or assignee still re-fetches the whole
-project for everyone watching (#4950); plain field edits refresh one row. And a program with cross-project dependencies
+measured up to 16,000 tasks (#3831). In 0.4 every remote edit
+re-fetches the whole project for everyone watching. From 0.5 plain field, status, progress,
+duration, actual-date and single dependency edits will read back only the affected rows;
+planned-date, parent, order, sprint, owner, assignee and blocker edits will still re-fetch,
+as will a status change that opens or closes a task when overload flags can move, and any
+edit to a task in a sprint that targets a milestone (#4950). Overload flags on other rows will
+also be able to lag a duration or date change, including the schedule recalculation that follows
+it, until the next full load; that remainder is tracked on #4950. And a program with cross-project dependencies
 recalculates as one project the size of all its members together. The remaining edits are tracked on #4950. The other limits are tracked for
 0.5, along with a first measurement of the browser at this scale (#3832); the sequence is
 on #3383. We are not publishing a target number until that work is measured — this page
 published two figures in 2026 that better measurement overturned.
 
 :::note[Ships in 0.5]
-The current release (0.4) re-fetches the whole project into every open Schedule on every remote edit. From 0.5 a plain field edit (name, notes, labels, custom fields) refreshes only the edited task (#2341).
+The current release (0.4) re-fetches the whole project into every open Schedule on every remote edit. From 0.5 a plain field edit (name, notes, labels, custom fields) refreshes only the edited task (#2341), unless the task is in a sprint that targets a milestone.
 :::
 
 :::note[Ships in 0.5]
