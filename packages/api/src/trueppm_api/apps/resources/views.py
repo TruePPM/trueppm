@@ -54,6 +54,8 @@ from trueppm_api.apps.resources.models import (
     TaskSkillRequirement,
 )
 from trueppm_api.apps.resources.serializers import (
+    ProjectResourceDeleteConflictSerializer,
+    ProjectResourceDeleteResponseSerializer,
     ProjectResourceSerializer,
     ResourceAssignmentSerializer,
     ResourceLinkUserSerializer,
@@ -351,7 +353,7 @@ class ResourceSkillViewSet(IdempotencyMixin, viewsets.ModelViewSet[ResourceSkill
         ],
         responses={
             200: OpenApiResponse(
-                response=OpenApiTypes.OBJECT,
+                response=ProjectResourceDeleteResponseSerializer,
                 description=(
                     "Resource removed from the roster. Body carries "
                     "`cascaded_assignment_count` — the number of TaskResource rows "
@@ -359,7 +361,7 @@ class ResourceSkillViewSet(IdempotencyMixin, viewsets.ModelViewSet[ResourceSkill
                 ),
             ),
             409: OpenApiResponse(
-                response=OpenApiTypes.OBJECT,
+                response=ProjectResourceDeleteConflictSerializer,
                 description=(
                     "The resource still has live task assignments on this project and "
                     "`force=true` was not passed. Body carries `code: "

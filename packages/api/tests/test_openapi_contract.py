@@ -1579,6 +1579,9 @@ _FREE_FORM_FIXED_BY_3652: frozenset[tuple[str, str, str]] = frozenset(
         ("post", "/api/v1/projects/{id}/sync/", "200"),
         ("post", "/api/v1/projects/{id}/acceptance-results/", "200"),
         ("post", "/api/v1/tasks/{id}/reorder/", "200"),
+        # #3855: the last waived free-form operation, project-resource delete.
+        ("delete", "/api/v1/project-resources/{id}/", "200"),
+        ("delete", "/api/v1/project-resources/{id}/", "409"),
     }
 )
 
@@ -1603,6 +1606,23 @@ def test_3652_operations_no_longer_declare_a_free_form_body(
         f"{method.upper()} {path} ({status_code}) regressed to a free-form body "
         f"the #3652 fix removed: {body}"
     )
+
+
+@pytest.mark.parametrize("component", ["Task", "TaskWriteResponse"])
+@pytest.mark.parametrize(
+    "field", ["blocked_by", "blocking_task_detail", "milestone_rollup", "custom_fields"]
+)
+def test_3855_task_derived_fields_are_not_free_form(
+    schema: dict, component: str, field: str
+) -> None:
+    """The four task fields #3855 typed must not slip back to a bare object."""
+    components = schema["components"]["schemas"]
+    node = components[component]["properties"][field]
+    if field == "custom_fields":
+        # A typed map: free of named properties by design, but its values are declared.
+        assert node["additionalProperties"].get("oneOf"), node
+    else:
+        assert not _is_free_form(node, components), f"{component}.{field} is free-form: {node}"
 
 
 def test_login_declares_401_and_403_detail_envelope(schema: dict) -> None:

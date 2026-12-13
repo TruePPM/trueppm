@@ -666,6 +666,33 @@ class ResourceRateProjectSerializer(serializers.Serializer[dict[str, Any]]):
     cost_computable_after = serializers.BooleanField(read_only=True)
 
 
+class ProjectResourceDeleteResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    """200 body of ``DELETE /project-resources/{id}/``."""
+
+    detail = serializers.CharField(read_only=True)
+    cascaded_assignment_count = serializers.IntegerField(
+        read_only=True,
+        help_text="TaskResource rows severed on this project; 0 when none were live.",
+    )
+
+
+class ProjectResourceDeleteAffectedTaskSerializer(serializers.Serializer[dict[str, Any]]):
+    """One task still assigned to the resource being removed."""
+
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+
+
+class ProjectResourceDeleteConflictSerializer(serializers.Serializer[dict[str, Any]]):
+    """409 body of ``DELETE /project-resources/{id}/`` without ``force=true``."""
+
+    code = serializers.ChoiceField(choices=["roster_has_assignments"], read_only=True)
+    detail = serializers.CharField(read_only=True)
+    affected_tasks = ProjectResourceDeleteAffectedTaskSerializer(many=True, read_only=True)
+    task_names = serializers.ListField(child=serializers.CharField(), read_only=True)
+    assignment_count = serializers.IntegerField(read_only=True)
+
+
 class ResourceRateResponseSerializer(serializers.Serializer[dict[str, Any]]):
     """Response for ``POST /resources/{id}/rate/`` — identical for preview and save.
 

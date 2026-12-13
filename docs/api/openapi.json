@@ -22271,8 +22271,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "$ref": "#/components/schemas/ProjectResourceDeleteResponse"
                                 }
                             }
                         },
@@ -22291,8 +22290,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "$ref": "#/components/schemas/ProjectResourceDeleteConflict"
                                 }
                             }
                         },
@@ -68594,6 +68592,25 @@
                 ],
                 "x-trueppm-enum": "exhaustive"
             },
+            "BlockedByRef": {
+                "type": "object",
+                "description": "Shape of ``TaskSerializer.blocked_by``: the actor who flagged the task blocked.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "User primary key as a decimal string."
+                    },
+                    "username": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "username"
+                ]
+            },
             "BlockedTaskRow": {
                 "type": "object",
                 "description": "One row of a blocked-task roll-up (:func:`blocker_services._blocked_row`, #3652).\n\nReason text is deliberately never included (ADR-0124 §4) — see the builder's\ndocstring. Shared by the sprint- and project-scoped roll-ups since both call\nthe same row builder.",
@@ -68683,6 +68700,31 @@
                 "type": "string",
                 "description": "* `dependency` - Waiting on dependency\n* `resource` - Missing resource\n* `vendor` - External vendor\n* `decision` - Decision needed\n* `other` - Other",
                 "x-trueppm-enum": "open"
+            },
+            "BlockingTaskDetail": {
+                "type": "object",
+                "description": "Shape of ``TaskSerializer.blocking_task_detail`` (the soft \"waiting on\" pointer).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "short_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "``T-<n>``, or empty."
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "short_id",
+                    "title"
+                ]
             },
             "BoardActivityChange": {
                 "type": "object",
@@ -75580,6 +75622,57 @@
                     "is_bound",
                     "name",
                     "wbs_path"
+                ]
+            },
+            "MilestoneRollupPayload": {
+                "type": "object",
+                "description": "Shape of ``TaskSerializer.milestone_rollup`` (ADR-0074); aggregated only.",
+                "properties": {
+                    "percent_complete": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "rollup_basis": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RollupBasisEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "variance_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "sprint_scope_changed": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "scope_change_sprint_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "binding_drifted": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "sprint_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "binding_drifted",
+                    "percent_complete",
+                    "rollup_basis",
+                    "scope_change_sprint_id",
+                    "sprint_count",
+                    "sprint_scope_changed",
+                    "variance_days"
                 ]
             },
             "MilestoneSlip": {
@@ -89323,6 +89416,95 @@
                     "units"
                 ]
             },
+            "ProjectResourceDeleteAffectedTask": {
+                "type": "object",
+                "description": "One task still assigned to the resource being removed.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "ProjectResourceDeleteConflict": {
+                "type": "object",
+                "description": "409 body of ``DELETE /project-resources/{id}/`` without ``force=true``.",
+                "properties": {
+                    "code": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectResourceDeleteConflictCodeEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "detail": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "affected_tasks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectResourceDeleteAffectedTask"
+                        },
+                        "readOnly": true
+                    },
+                    "task_names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    },
+                    "assignment_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "affected_tasks",
+                    "assignment_count",
+                    "code",
+                    "detail",
+                    "task_names"
+                ]
+            },
+            "ProjectResourceDeleteConflictCodeEnum": {
+                "enum": [
+                    "roster_has_assignments"
+                ],
+                "type": "string",
+                "description": "* `roster_has_assignments` - roster_has_assignments",
+                "x-trueppm-enum": "open"
+            },
+            "ProjectResourceDeleteResponse": {
+                "type": "object",
+                "description": "200 body of ``DELETE /project-resources/{id}/``.",
+                "properties": {
+                    "detail": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "cascaded_assignment_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "TaskResource rows severed on this project; 0 when none were live."
+                    }
+                },
+                "required": [
+                    "cascaded_assignment_count",
+                    "detail"
+                ]
+            },
             "ProjectResourceHeatmap": {
                 "type": "object",
                 "description": "Response for ``GET /api/v1/projects/{id}/resources/heatmap/`` (issue #217, ADR-0042, #3679).\n\n``group_by`` echoes the grouping actually applied — ``role`` or ``none``; a\nrequested ``project`` is served as ``none`` (see\n:func:`utilization.aggregate_utilization_weekly`).",
@@ -90410,7 +90592,7 @@
                     "changes": {
                         "type": "object",
                         "additionalProperties": {},
-                        "description": "Per-collection WatermelonDB buckets (created/updated/deleted)."
+                        "description": "Per-collection WatermelonDB buckets keyed by collection name, each `{created: [row, ...], updated: [row, ...], deleted: [id, ...]}`. Intentionally open-ended: the collection names and each row's columns follow the synced model set (see the sync reference), so the schema declares only the envelope."
                     },
                     "timestamp": {
                         "type": "integer",
@@ -93484,6 +93666,16 @@
                 ],
                 "type": "string",
                 "description": "* `worst` - Worst-case\n* `average` - Average\n* `weighted_by_budget` - Budget-weighted\n* `task_weighted` - Task-weighted",
+                "x-trueppm-enum": "open"
+            },
+            "RollupBasisEnum": {
+                "enum": [
+                    "points",
+                    "tasks",
+                    "none"
+                ],
+                "type": "string",
+                "description": "* `points` - points\n* `tasks` - tasks\n* `none` - none",
                 "x-trueppm-enum": "open"
             },
             "RosterUserSummary": {
@@ -100607,7 +100799,7 @@
                     "changes": {
                         "type": "object",
                         "additionalProperties": {},
-                        "description": "Per-collection WatermelonDB buckets (created/updated/deleted)."
+                        "description": "Per-collection WatermelonDB buckets keyed by collection name, each `{created: [row, ...], updated: [row, ...], deleted: [id, ...]}`. Intentionally open-ended: the collection names and each row's columns follow the synced model set (see the sync reference), so the schema declares only the envelope."
                     },
                     "timestamp": {
                         "type": "integer",
@@ -101231,10 +101423,12 @@
                         "nullable": true
                     },
                     "blocking_task_detail": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BlockingTaskDetail"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "Lightweight read of the soft ``blocking_task`` link (ADR-0124, #1135).\n\nReturns ``{id, short_id, title}`` for the task this one is waiting on, or\n``None`` when no soft link is set. Reads the ``select_related`` relation so\na list response adds no per-row query. This is a *soft* link — it never\nfeeds CPM (distinct from a ``Dependency`` edge).",
                         "readOnly": true
                     },
                     "blocked_since": {
@@ -101244,10 +101438,12 @@
                         "nullable": true
                     },
                     "blocked_by": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BlockedByRef"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "Return the actor who flagged the task blocked as ``{id, username}`` (#1135).\n\nTeam-visible (per the ADR-0121 actor-attribution precedent). ``None`` when\nthe task is not flagged or the actor record was cleared.",
                         "readOnly": true
                     },
                     "blocked_age_seconds": {
@@ -101398,10 +101594,12 @@
                         "description": "A date change held for acceptance in the sprint the task is in now, or null. When more than one requester has one pending, the newest; `GET sprints/{id}/scope-changes/` lists all."
                     },
                     "milestone_rollup": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneRollupPayload"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "Sprint-driven rollup payload for milestone tasks (ADR-0074).\n\nReturns ``None`` for non-milestone tasks and for milestones with no\nlive targeting sprints — both cases let the manual ``percent_complete``\napply unchanged. Aggregated only — never includes per-assignee task\nlists or raw point counts (Morgan VoC guardrail, ADR-0074 §Broadcast\npayload shape).",
                         "readOnly": true
                     },
                     "type": {
@@ -101542,8 +101740,40 @@
                     },
                     "custom_fields": {
                         "type": "object",
-                        "additionalProperties": true,
                         "description": "Per-task custom-field values keyed by field id. Value type follows the field's field_type (string/number/bool/ISO-date/option-key/array/{id,name,initials} person). Unset fields are omitted.",
+                        "additionalProperties": {
+                            "oneOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "boolean"
+                                },
+                                {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "initials": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        },
                         "readOnly": true
                     },
                     "source_kind": {
@@ -105694,10 +105924,12 @@
                         "nullable": true
                     },
                     "blocking_task_detail": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BlockingTaskDetail"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "Lightweight read of the soft ``blocking_task`` link (ADR-0124, #1135).\n\nReturns ``{id, short_id, title}`` for the task this one is waiting on, or\n``None`` when no soft link is set. Reads the ``select_related`` relation so\na list response adds no per-row query. This is a *soft* link — it never\nfeeds CPM (distinct from a ``Dependency`` edge).",
                         "readOnly": true
                     },
                     "blocked_since": {
@@ -105707,10 +105939,12 @@
                         "nullable": true
                     },
                     "blocked_by": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BlockedByRef"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "Return the actor who flagged the task blocked as ``{id, username}`` (#1135).\n\nTeam-visible (per the ADR-0121 actor-attribution precedent). ``None`` when\nthe task is not flagged or the actor record was cleared.",
                         "readOnly": true
                     },
                     "blocked_age_seconds": {
@@ -105861,10 +106095,12 @@
                         "description": "A date change held for acceptance in the sprint the task is in now, or null. When more than one requester has one pending, the newest; `GET sprints/{id}/scope-changes/` lists all."
                     },
                     "milestone_rollup": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneRollupPayload"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "Sprint-driven rollup payload for milestone tasks (ADR-0074).\n\nReturns ``None`` for non-milestone tasks and for milestones with no\nlive targeting sprints — both cases let the manual ``percent_complete``\napply unchanged. Aggregated only — never includes per-assignee task\nlists or raw point counts (Morgan VoC guardrail, ADR-0074 §Broadcast\npayload shape).",
                         "readOnly": true
                     },
                     "type": {
@@ -106005,8 +106241,40 @@
                     },
                     "custom_fields": {
                         "type": "object",
-                        "additionalProperties": true,
                         "description": "Per-task custom-field values keyed by field id. Value type follows the field's field_type (string/number/bool/ISO-date/option-key/array/{id,name,initials} person). Unset fields are omitted.",
+                        "additionalProperties": {
+                            "oneOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "boolean"
+                                },
+                                {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "initials": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            ]
+                        },
                         "readOnly": true
                     },
                     "source_kind": {

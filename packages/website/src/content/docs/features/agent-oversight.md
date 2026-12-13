@@ -134,7 +134,7 @@ the matrix shows the same list under each area's name:
 
 | Area | What an agent without **Read** here is refused |
 |---|---|
-| Schedule & tasks | Projects, programs, tasks, phases, sprints, risks, labels, custom fields, acceptance criteria, history, status updates, forecasts, Monte Carlo, My Work and search. A task's blocked flag and readiness are served here (see the gaps below). |
+| Schedule & tasks | Projects, programs, tasks, phases, sprints, risks, labels, custom fields, acceptance criteria, history, status updates, forecasts, Monte Carlo, My Work and search. A task's `is_blocked` flag is left out without Dependencies, and its `readiness` without Dependencies or Baselines. |
 | Dependencies | Dependency links between tasks, the schedule's driving chain, and the derivation that explains a computed date. |
 | Resources | Project cost and rates, utilization, resource allocation, the resource heat map and resource summary, and a program's resource contention view. A task read still works, but leaves out the task's resource assignments and its overallocation flags. |
 | Baselines | Baselines and their task snapshots. |
@@ -151,7 +151,7 @@ lacks the other area, rather than sending them empty:
 
 - **Baselines** governs the baseline reads (including a baseline's variance) and
   the figures computed against the active baseline in these reads: on a task, the baseline dates,
-  baseline finish variance, schedule variance, SPI and its band; in a project's
+  baseline finish variance, schedule variance, SPI and its band, and `readiness` (it reads `baselined` from the snapshot); in a project's
   overview, SPI, the schedule band and the next milestone's baseline date; in a
   program's rollup, the baseline and schedule variance, schedule health, program
   health, the on-track count and each project's commitment date and slip; and in a
@@ -167,21 +167,16 @@ lacks the other area, rather than sending them empty:
   `baseline_count` on the program projects list. Without Baselines read the overview rows
   are sorted by name instead of by slip, so the ranking cannot be read off them.
 - **Dependencies** also governs `unmodeled_predecessor_ids` and `unmodeled_dependency` on
-  the sprint reforecast preview, `predecessor_count` on a task and `dependency_count` on
+  the sprint reforecast preview, `predecessor_count`, `is_blocked`, `readiness` and `schedule_variance_days` on a task
+  (the last two also need Baselines read, and `readiness` and `schedule_variance_days` read dependency data) and `dependency_count` on
   each row of a program's project list.
 
-Two gaps remain:
+One gap remains:
 
 - The project forecast and the Monte Carlo reads are not yet covered. They still return
   the commitment date, its source and the P80 slip against it to an agent without
   Baselines read, and the commitment date is the active baseline's finish when one
   exists ([#5202](https://gitlab.com/trueppm/trueppm/-/issues/5202)).
-- Two task fields are still derived from another area's data and served without it.
-  `is_blocked` is true when an unfinished predecessor holds the task, which is
-  Dependencies data. `readiness` reads `baselined` when the task is in the active
-  baseline and `ready` when it has a predecessor, so it discloses Baselines and
-  Dependencies data. Neither names a baseline date, a link or a lag. Withholding them
-  is tracked in [#5276](https://gitlab.com/trueppm/trueppm/-/issues/5276).
 
 A person is never affected. The aggregated project changelog, which includes
 dependency history, is not on the agent read surface at all. The resource list
