@@ -2774,6 +2774,29 @@ mcp:registry-validate:
 # without waiting for other packages' lint jobs.
 # ---------------------------------------------------------------------------
 
+api:audit-upgrade-drill:
+  # Writes an agent-action chain with the previous release's code, upgrades that
+  # database to this commit and runs audit_verify (#4195). Every main push, with
+  # no `changes:` filter: tag:wait-for-main reads the tagged commit's main
+  # pipeline, so this is what blocks a release. On MRs only when the chain, a
+  # migration or the drill changes.
+  extends: .api
+  stage: test
+  variables:
+    # The previous release's tag and tree must be present.
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - packages/api/src/trueppm_api/apps/agents/**/*
+        - packages/api/src/trueppm_api/apps/*/migrations/*.py
+        - scripts/audit-upgrade-drill.sh
+  script:
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - git fetch origin --tags --quiet
+    - bash scripts/audit-upgrade-drill.sh
+
 api:static:
   # The API's always-on static gates in one job (#5097). Each was its own job,
   # paying a runner slot for 3-31s of work, and GitLab caps active jobs across
