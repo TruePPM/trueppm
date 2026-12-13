@@ -53,14 +53,14 @@ export function RosterDetailPanel({
         },
         onError: (err) => {
           const status = (
-            err as { response?: { status: number; data: { cascaded_assignment_count?: number } } }
+            err as { response?: { status: number; data: { assignment_count?: number } } }
           ).response?.status;
           // The retryable `conflict` 409 is a deadlock abort, not the cascade
           // prompt: nothing was removed, so it takes the try-again toast below.
           if (status === 409 && !isRetryableConflict(err)) {
             const count =
-              (err as { response?: { data: { cascaded_assignment_count?: number } } }).response
-                ?.data?.cascaded_assignment_count ?? 1;
+              (err as { response?: { data: { assignment_count?: number } } }).response?.data
+                ?.assignment_count ?? 1;
             setRemoveState({ phase: 'confirm-cascade', assignmentCount: count });
           } else {
             // A 403/500/network failure isn't the cascade case — it produced zero
