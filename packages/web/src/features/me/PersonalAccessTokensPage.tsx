@@ -27,10 +27,9 @@ import {
   type MyApiToken,
 } from '@/hooks/useMyApiTokens';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { McpConnectPanel } from '@/features/settings/components/integrations/McpConnectPanel';
+import { CopyButton, McpConnectPanel } from '@/features/settings/components/integrations/McpConnectPanel';
 import { MeSettingsSubNav } from '@/features/me/MeSettingsSubNav';
 import { docsUrl } from '@/lib/docsUrl';
-import { CheckIcon } from '@/components/Icons';
 
 /** Whether a created/listed token carries the read-only MCP scope. */
 function isMcpRead(scopes: readonly string[] | undefined): boolean {
@@ -490,7 +489,7 @@ function TokenReveal({
           aria-label="New personal access token"
           className="tppm-mono flex-1 h-9 px-2 text-[12px] border border-neutral-border rounded-control bg-neutral-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
         />
-        <CopyButton value={token} />
+        <CopyButton value={token} label="Copy" accessibleName="Copy token" />
       </div>
       <div className="flex justify-end">
         <button
@@ -570,40 +569,6 @@ function RevokeDialog({
         </div>
       </div>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Copy-to-clipboard button
-// ---------------------------------------------------------------------------
-
-function CopyButton({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* clipboard unavailable — the value is selectable in its field */
-    }
-  }
-  return (
-    <button
-      type="button"
-      onClick={() => void copy()}
-      aria-label="Copy token"
-      className="h-9 px-3 shrink-0 rounded-control bg-brand-primary text-neutral-text-inverse text-[12px] font-medium hover:bg-brand-primary-dark focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
-    >
-      {copied ? (
-        <>
-          Copied
-          <CheckIcon className="inline-block h-3 w-3 align-[-0.125em] ml-1" aria-hidden="true" />
-        </>
-      ) : (
-        'Copy'
-      )}
-    </button>
   );
 }
 

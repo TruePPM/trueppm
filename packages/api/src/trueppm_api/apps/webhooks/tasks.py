@@ -133,7 +133,7 @@ def _dead_letter_delivery(
 
     Calling ``record_failed_task`` directly gives the FAILED state a real consumer
     — a ``FailedTask`` row, the ``celery_task_permanently_failed`` extension signal
-    (so the OSS alert receiver logs and Enterprise's PagerDuty receiver fires), and
+    (so the OSS alert receiver logs and any registered paging receiver fires), and
     the health-endpoint counter — without pretending the task crashed.
 
     The ``task_id`` falls back to a delivery-derived key when there is no live

@@ -51,8 +51,8 @@ run again. At that point, three things happen exactly once per failed task:
    | `exception_type` | The exception class name that caused the final failure |
    | `project_id` | The owning project id, or `null` when the task is not project-scoped |
 
-3. **A `celery_task_permanently_failed` signal** fires, which Enterprise (or your
-   own code) can subscribe to for off-box alerting. The OSS receiver only logs —
+3. **A `celery_task_permanently_failed` signal** fires, which your own code can
+   subscribe to for off-box alerting. The OSS receiver only logs —
    see [Routing alerts off-box](#routing-alerts-off-box).
 
 The alert fires **once per newly dead-lettered task**: a re-delivered failure for a

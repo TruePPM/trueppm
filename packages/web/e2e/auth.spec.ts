@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures/coverage';
-import { setupCatchAll } from './fixtures';
+import { setupApiMocks, setupCatchAll } from './fixtures';
 
 /**
  * Authentication E2E flows — login form happy path and error handling.
@@ -88,6 +88,41 @@ test.describe('Login flow', () => {
     await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible();
   });
 
+  test('signing in from a shared board link lands on the board (#2061)', async ({ page }) => {
+    const projectId = 'e2e-auth-00000000-0000-0000-0000-000000002061';
+    const boardPath = `/projects/${projectId}/board`;
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projectId,
+      projects: [
+        {
+          id: projectId,
+          name: 'Shared Board Project',
+          description: '',
+          start_date: '2026-04-01',
+          calendar: 'default',
+        },
+      ],
+      tasks: [],
+    });
+    await page.route(AUTH_TOKEN_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ access: 'mock-access-token' }),
+      }),
+    );
+
+    await page.goto(`/login?next=${encodeURIComponent(boardPath)}`);
+    await page.getByLabel('Email').fill('sarah@example.com');
+    await page.getByLabel('Password', { exact: true }).fill('correct-password');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`${boardPath}$`));
+    await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Group/ }).first()).toBeVisible();
+  });
+
   test('invalid credentials shows error message', async ({ page }) => {
     await page.route(AUTH_TOKEN_URL, (route) =>
       route.fulfill({
@@ -106,9 +141,7 @@ test.describe('Login flow', () => {
     // The refusal must also name the username path (#3468) — the server checks the
     // username first and the email second, and an invited user chose a username at
     // accept time, so copy naming only "email" points them at the wrong identifier.
-    await expect(page.getByRole('alert')).toContainText(
-      'You can also sign in with your username',
-    );
+    await expect(page.getByRole('alert')).toContainText('You can also sign in with your username');
     // Must stay on /login after failure.
     await expect(page).toHaveURL(/\/login/);
   });
