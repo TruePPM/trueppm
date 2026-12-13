@@ -56,9 +56,7 @@ export function PriorRetroSection({ prior }: Props) {
                     >
                       <td className="px-1 py-1 text-neutral-text-primary">{it.text}</td>
                       <td className="px-1 py-1 tppm-mono text-neutral-text-secondary">
-                        {it.promoted_task_id
-                          ? `→ T-${it.promoted_task_id.slice(0, 6)}`
-                          : 'Open'}
+                        {it.promoted_task_id ? '→ Task' : 'Open'}
                       </td>
                     </tr>
                   ))}

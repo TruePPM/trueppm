@@ -29,6 +29,7 @@ import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { formatChord } from '@/lib/platform';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { Task, TaskStatus, TaskReadiness } from '@/types';
+import { IDENTITY_SWATCHES } from '@/lib/identityColors';
 import { ReadinessChip } from './ReadinessChip';
 
 const STORAGE_KEY = 'trueppm.board.backlogBand.collapsed';
@@ -67,12 +68,10 @@ interface AvatarProps {
   size?: number;
 }
 
-const RESOURCE_COLOR_PALETTE = ['#3E8C6D', '#C17A10', '#0EA5E9', '#7C3AED', '#DC2626', '#0891B2'];
-
 function colorForInitials(initials: string): string {
   let hash = 0;
   for (let i = 0; i < initials.length; i++) hash = Math.trunc(hash * 31 + initials.charCodeAt(i));
-  return RESOURCE_COLOR_PALETTE[Math.abs(hash) % RESOURCE_COLOR_PALETTE.length];
+  return IDENTITY_SWATCHES[Math.abs(hash) % IDENTITY_SWATCHES.length];
 }
 
 // 24px is the smallest circle that holds two initials at the text-xs floor (rule 50);

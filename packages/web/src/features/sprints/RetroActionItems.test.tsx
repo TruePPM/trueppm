@@ -53,7 +53,7 @@ describe('RetroActionItems', () => {
     const promoted = makePersisted({ promoted_task_id: 'task-abc123' });
     renderUnderProject([{ id: promoted.id, text: promoted.text, story_points: '3' }], [promoted]);
 
-    const link = screen.getByRole('link', { name: /T-task-a/i });
+    const link = screen.getByRole('link', { name: /Open promoted task for action item 1/i });
     // Regression (#1288): this was previously href="#task-..." — a dead in-page
     // anchor that navigated nowhere. It must be a real project-scoped route.
     expect(link).toHaveAttribute('href', '/projects/proj-1/schedule#task-task-abc123');
@@ -69,10 +69,10 @@ describe('RetroActionItems', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('shows "Save first" for an unsaved draft item', () => {
+  it('shows a visible "Save to promote" for an unsaved draft item', () => {
     renderUnderProject([{ text: 'A brand new idea', story_points: '' }], []);
 
-    expect(screen.getByText(/Save first/i)).toBeInTheDocument();
+    expect(screen.getByText(/Save to promote/i)).toBeInTheDocument();
   });
 
   it('promotes the row it is on when two rows share the same text (#4591)', () => {
@@ -92,8 +92,12 @@ describe('RetroActionItems', () => {
     expect(onPromote.mock.calls).toEqual([['action-1'], ['action-2']]);
   });
 
-  it('shows the task chip of the row\'s own item when texts collide', () => {
-    const promoted = makePersisted({ id: 'action-1', text: 'Same', promoted_task_id: 'task-aaa111' });
+  it("shows the task chip of the row's own item when texts collide", () => {
+    const promoted = makePersisted({
+      id: 'action-1',
+      text: 'Same',
+      promoted_task_id: 'task-aaa111',
+    });
     const plain = makePersisted({ id: 'action-2', text: 'Same', promoted_task_id: null });
     renderUnderProject(
       [
@@ -102,7 +106,9 @@ describe('RetroActionItems', () => {
       ],
       [promoted, plain],
     );
-    expect(screen.getByRole('button', { name: /Promote action item 1 to backlog/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Promote action item 1 to backlog/i }),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 });

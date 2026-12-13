@@ -1871,9 +1871,12 @@ function ChartSkeleton({ label }: { label: string }) {
     <div
       role="status"
       aria-label={`Loading ${label}`}
-      className="rounded-card border border-neutral-border bg-neutral-surface-raised p-4 min-h-[180px] flex items-center justify-center"
+      className="rounded-card border border-neutral-border bg-neutral-surface-raised p-4 min-h-[180px]"
     >
-      <span className="text-xs text-neutral-text-secondary">Loading {label}…</span>
+      <div aria-hidden="true" className="motion-safe:animate-pulse">
+        <div className="h-4 w-32 rounded-chip bg-neutral-surface-sunken" />
+        <div className="mt-3 h-28 rounded-card bg-neutral-surface-sunken" />
+      </div>
     </div>
   );
 }

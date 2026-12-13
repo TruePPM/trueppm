@@ -39,7 +39,7 @@ interface Props {
  *
  * Refactored out of the original RetroPanel editor with its behavior preserved
  * EXACTLY: the per-item "Promote ↗" button (#858, unchanged), the
- * "→ T-xxxxxx" promoted chip, and the "Save first" state for unsaved items.
+ * "→ Task" promoted chip, and the "Save to promote" state for unsaved items.
  * Distinct from the multi-writer discussion stickies (a sticky can be converted
  * into one of these via the card's convert affordance).
  */
@@ -77,7 +77,7 @@ export function RetroActionItems({
           {items.map((item, idx) => {
             // By id, not text: two rows can share a text, and a lookup by text would
             // point one row's Promote at the other's item. A row whose text was
-            // edited since the save still shows "Save first", as before.
+            // edited since the save still shows "Save to promote", as before.
             const byId = item.id ? persistedById.get(item.id) : undefined;
             const persisted = byId && byId.text === item.text ? byId : undefined;
             const isPromoted = persisted?.promoted_task_id != null;
@@ -113,12 +113,12 @@ export function RetroActionItems({
                 {isPromoted && persisted ? (
                   <Link
                     to={`/projects/${projectId}/schedule#task-${persisted.promoted_task_id}`}
-                    title={`Promoted to task ${persisted.promoted_task_id} — open in Schedule`}
+                    aria-label={`Open promoted task for action item ${idx + 1}`}
                     className="tppm-mono text-xs px-1.5 py-0.5 rounded border border-semantic-on-track/40 text-semantic-on-track
                       whitespace-nowrap
                       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
                   >
-                    → T-{persisted.promoted_task_id!.slice(0, 6)}
+                    → Task
                   </Link>
                 ) : persisted ? (
                   <button
@@ -133,14 +133,14 @@ export function RetroActionItems({
                       whitespace-nowrap"
                   >
                     Promote{' '}
-                    <ExternalLinkIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" />
+                    <ExternalLinkIcon
+                      aria-hidden="true"
+                      className="inline-block h-3 w-3 align-[-0.125em]"
+                    />
                   </button>
                 ) : (
-                  <span
-                    className="text-xs text-neutral-text-secondary italic whitespace-nowrap px-2"
-                    title="Save retro first to enable promote"
-                  >
-                    Save first
+                  <span className="text-xs text-neutral-text-secondary italic whitespace-nowrap px-2">
+                    Save to promote
                   </span>
                 )}
                 <button

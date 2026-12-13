@@ -60,7 +60,7 @@ describe('PriorRetroSection', () => {
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.getByText('Write the runbook')).toBeInTheDocument();
     // A promoted item shows the short task id; an unpromoted one reads "Open".
-    expect(screen.getByText('→ T-abcdef')).toBeInTheDocument();
+    expect(screen.getByText('→ Task')).toBeInTheDocument();
     expect(screen.getByText('Open')).toBeInTheDocument();
   });
 

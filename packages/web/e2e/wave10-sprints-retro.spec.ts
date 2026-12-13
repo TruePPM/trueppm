@@ -394,6 +394,6 @@ test.describe('Wave 10 — Sprint retrospective panel', () => {
 
     await expect(panel.locator('textarea').first()).toHaveValue(/Burndown skewed/i);
     await expect(panel.locator('input[type="text"]').first()).toHaveValue('Add deploy gate');
-    await expect(panel.getByText(/^→ T-task-a/i)).toBeVisible();
+    await expect(panel.getByRole('link', { name: /Open promoted task/i })).toBeVisible();
   });
 });
