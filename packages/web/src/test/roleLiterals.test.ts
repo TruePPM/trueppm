@@ -20,9 +20,22 @@ const ALLOWLIST: Record<string, string> = {
   'src/api/types.ts': 'wire type unions (`WorkspaceInviteRoleValue = 100 | 300`) mirror the schema',
 };
 
+/**
+ * Lines in role-naming files whose 100 is not a role. Keyed by exact line text so the
+ * rest of each file stays scanned.
+ */
+const NOT_A_ROLE: Record<string, string> = {
+  "src/features/schedule/buildMode/bulkEdit/bulkEditSpec.ts: if (r.value === 100 && r.kind === 'updated' && !AUTO_STATUS_EXEMPT.has(t.status)) {":
+    'percent complete',
+  'src/features/settings/workspace/WorkspaceGeneralPage.tsx: const [mcHistoryRetentionCap, setMcHistoryRetentionCap] = useState(100);':
+    'Monte Carlo history retention cap',
+};
+
 const SRC = join(process.cwd(), 'src');
 const ORD = '(?:1|100|200|300|400)';
 const NAME = '[A-Za-z_.?]*[Rr]ole[A-Za-z_]*';
+/** The ordinals both ladders share. */
+const TIER = '(?:100|300|400)';
 const OP = '(?:>=|<=|===|!==|==|!=|<|>)';
 
 /** A role-named value compared with, or assigned / defaulted to, a ladder ordinal. */
@@ -34,6 +47,35 @@ export const RAW_ROLE_LITERAL = new RegExp(
   ].join('|'),
   'i',
 );
+
+/**
+ * Shapes that name no role on the line itself: option lists, state seeds and setter
+ * calls. Only meaningful in a file that deals in roles (see `dealsInRoles`), since
+ * `useState(100)` elsewhere is just a number.
+ */
+export const ROLE_FILE_LITERAL = new RegExp(
+  [
+    `\\bvalue\\s*:\\s*${TIER}\\b`,
+    `\\buseState(?:<[^()]*>)?\\(\\s*${TIER}\\b`,
+    `\\bset[A-Za-z_]*Role[A-Za-z_]*\\(\\s*${TIER}\\b`,
+    `\\.value\\s*(?:===|!==|==|!=)\\s*${TIER}\\b`,
+  ].join('|'),
+);
+
+/** Names a role anywhere, which includes importing either ladder module. */
+function dealsInRoles(source: string): boolean {
+  return /role/i.test(source);
+}
+
+/** Line numbers and text of every raw ordinal in one file's source. */
+export function findRawRoleLiterals(source: string): string[] {
+  const roleFile = dealsInRoles(source);
+  return source.split('\n').flatMap((line, i) => {
+    if (/^\s*(\*|\/\/)/.test(line)) return [];
+    const hit = RAW_ROLE_LITERAL.test(line) || (roleFile && ROLE_FILE_LITERAL.test(line));
+    return hit ? [`${i + 1}: ${line.trim()}`] : [];
+  });
+}
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -51,12 +93,10 @@ describe('role ordinals come from lib/roles.ts or lib/workspaceRoles.ts', () => 
     for (const file of walk(SRC)) {
       const rel = relative(process.cwd(), file);
       if (rel in ALLOWLIST) continue;
-      readFileSync(file, 'utf8')
-        .split('\n')
-        .forEach((line, i) => {
-          if (/^\s*(\*|\/\/)/.test(line)) return;
-          if (RAW_ROLE_LITERAL.test(line)) hits.push(`${rel}:${i + 1}: ${line.trim()}`);
-        });
+      for (const hit of findRawRoleLiterals(readFileSync(file, 'utf8'))) {
+        const text = hit.slice(hit.indexOf(' ') + 1);
+        if (!(`${rel}: ${text}` in NOT_A_ROLE)) hits.push(`${rel}:${hit}`);
+      }
     }
     expect(hits).toEqual([]);
   });
@@ -78,5 +118,17 @@ describe('role ordinals come from lib/roles.ts or lib/workspaceRoles.ts', () => 
     ]) {
       expect(RAW_ROLE_LITERAL.test(line), line).toBe(false);
     }
+  });
+
+  it.each([
+    "{ value: 100, label: 'Member' },",
+    'const [inviteRole, setInviteRole] = useState(100);',
+    'const [tier, setTier] = useState<number>(400);',
+    'setInviteRole(300);',
+    'const MEMBER_ONLY = OPTIONS.filter((o) => o.value === 100);',
+  ])('negative control: catches `%s` in a file that names a role', (line) => {
+    const inRoleFile = `import { X } from '@/lib/workspaceRoles';\n${line}`;
+    expect(findRawRoleLiterals(inRoleFile)).toEqual([`2: ${line}`]);
+    expect(findRawRoleLiterals(line.replace(/role/gi, 'kind'))).toEqual([]);
   });
 });

@@ -16,6 +16,11 @@ import { toast } from '@/components/Toast';
 import { FieldHelp } from '@/components/FieldHelp';
 import { IDENTITY_VIOLET, tintedChipStyle } from '@/lib/identityColors';
 import { filterMembers } from './filterMembers';
+import {
+  WORKSPACE_ADMIN_ROLE,
+  WORKSPACE_MEMBER_ROLE,
+  WORKSPACE_OWNER_ROLE,
+} from '@/lib/workspaceRoles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { isSameUser } from '@/lib/userId';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
@@ -71,9 +76,9 @@ const STATUS_DOT: Record<string, string> = {
  * `renderRoleOptions` is what keeps the control honest.
  */
 const ROLE_INT_OPTIONS = [
-  { label: 'Member', value: 100 },
-  { label: 'Admin', value: 300 },
-  { label: 'Owner', value: 400 },
+  { label: 'Member', value: WORKSPACE_MEMBER_ROLE },
+  { label: 'Admin', value: WORKSPACE_ADMIN_ROLE },
+  { label: 'Owner', value: WORKSPACE_OWNER_ROLE },
 ];
 
 /**
@@ -553,7 +558,7 @@ export function WorkspaceMembersPage() {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState(100);
+  const [inviteRole, setInviteRole] = useState<number>(WORKSPACE_MEMBER_ROLE);
   // Role ceiling: offer only roles strictly below the caller's own (the server refuses
   // the rest). Invites fall back to Member while the caller's role is unknown, since
   // Member is below every workspace role that can reach this page.
@@ -614,7 +619,7 @@ export function WorkspaceMembersPage() {
     createInvite.mutateAsync({ email: inviteEmail.trim(), role: inviteRole }).then(
       () => {
         setInviteEmail('');
-        setInviteRole(100);
+        setInviteRole(WORKSPACE_MEMBER_ROLE);
       },
       () => setInviteError(true),
     );
