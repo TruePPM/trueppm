@@ -8175,9 +8175,10 @@ def _generate_due_occurrences(
     )
     _advance_generated_through(rule, horizon_end)
     if created:
-        # ADR-1477 §2: occurrences added to a committed plan are an `add`. One sweep is
-        # one act, recorded once (not per spawn, which would announce a changeset event
-        # per occurrence inside a Beat task that otherwise sends one bulk event). Celery
+        # ADR-1477 §2: occurrences added to a committed plan are an `add`. One rule's
+        # sweep is one act, recorded once per rule (not per spawn, which would announce a
+        # changeset event per occurrence inside a Beat task that otherwise sends one bulk
+        # event; a project with N due rules still emits N counts-only events). Celery
         # has no request or actor, so it records under the `api` surface with no author.
         # The atomic is for the entry's row locks, which the sweep's autocommit lacks.
         from django.db import transaction
