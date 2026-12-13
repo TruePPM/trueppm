@@ -1,15 +1,8 @@
 import { useCurrentUser } from './useCurrentUser';
+import { WORKSPACE_OWNER_ROLE } from '@/lib/workspaceRoles';
 
-/**
- * WorkspaceRole.OWNER ordinal (backend `apps/workspace/models.py`, ADR-0072
- * 100-unit banding). The workspace lifecycle endpoints — transfer ownership,
- * export (create / status / download), and hard-delete — gate on
- * `role >= WorkspaceRole.OWNER` server-side (`IsWorkspaceOwner`, and the inline
- * `request_is_workspace_owner()` check `WorkspaceSettingsView.delete` uses);
- * this mirrors that threshold for render-gates only — the server is always
- * authoritative. One band above `WORKSPACE_ADMIN_ROLE` in `useIsWorkspaceAdmin`.
- */
-export const WORKSPACE_OWNER_ROLE = 400;
+/** Re-exported from `lib/workspaceRoles.ts`, the one home of the workspace ordinals. */
+export { WORKSPACE_OWNER_ROLE };
 
 /**
  * What `/auth/me` can say about the signed-in user's workspace OWNERSHIP.

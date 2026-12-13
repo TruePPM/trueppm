@@ -1,12 +1,8 @@
 import { useCurrentUser } from './useCurrentUser';
+import { WORKSPACE_ADMIN_ROLE } from '@/lib/workspaceRoles';
 
-/**
- * WorkspaceRole.ADMIN ordinal (backend `apps/workspace/models.py`, ADR-0072
- * 100-unit banding). Workspace-scoped settings writes gate on
- * `role >= WorkspaceRole.ADMIN` server-side (`IsWorkspaceAdmin`); this mirrors
- * that threshold for render-gates only — the server is always authoritative.
- */
-export const WORKSPACE_ADMIN_ROLE = 300;
+/** Re-exported from `lib/workspaceRoles.ts`, the one home of the workspace ordinals. */
+export { WORKSPACE_ADMIN_ROLE };
 
 /**
  * What `/auth/me` can say about the signed-in user's workspace role.

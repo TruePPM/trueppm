@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Button } from '@/components/Button';
 import type { WorkspaceInviteRoleValue } from '@/api/types';
 import { useIsWorkspaceOwner } from '@/hooks/useIsWorkspaceOwner';
+import { WORKSPACE_MEMBER_ROLE } from '@/lib/workspaceRoles';
 import { MAX_INVITE_ROWS, joinLinkUrl, useInviteLink, useIssueInviteLink } from './useInviteTeam';
 
 export interface InviteRowDraft {
@@ -32,7 +33,7 @@ const FIELD =
 let nextKey = 1;
 export function newInviteRow(): InviteRowDraft {
   nextKey += 1;
-  return { key: nextKey, email: '', role: 100 };
+  return { key: nextKey, email: '', role: WORKSPACE_MEMBER_ROLE };
 }
 
 /** Rows the step would send: filled-in emails only, trimmed. */
