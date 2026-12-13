@@ -1043,13 +1043,13 @@ At 5,000 tasks the profiled share of one `schedule()` call was validation about 
 to 27% (chain), the forward pass about 22%, float computation about 30% and the backward
 pass about 16%.
 
-**`schedule()` at 10,000 and 20,000 tasks, measured on 2026-12-13** (a separate run from the
-one above, with the same `bench_engine.py` builders, `_BUILDERS["chain"]` and
-`_BUILDERS["mixed"]`, called at larger sizes). Apple M5 Pro (18 cores), CPython 3.12.6, on AC
-power, load average falling from about 9 to 2 during the run. Five passes with the size order
-alternating, 1 warm-up and 15 timed rounds per pass; median of the pass medians in
-milliseconds, with the range of pass medians in parentheses. This is a measurement and not a
-guarantee.
+**`schedule()` at 10,000 and 20,000 tasks, measured on 2026-12-13** (on `main` at `32b34fad2`;
+a separate run from the one above, with the same `bench_engine.py` builders,
+`_BUILDERS["chain"]` and `_BUILDERS["mixed"]`, called at larger sizes). Apple M5 Pro (18
+cores), CPython 3.12.6, on AC power, load average falling from about 9 to 2 during the run.
+Five passes with the size order alternating, 1 warm-up and 15 timed rounds per pass; median of
+the pass medians in milliseconds, with the range of pass medians in parentheses. This is a
+measurement and not a guarantee.
 
 | Entry point | Shape | 5,000 | 10,000 | 20,000 |
 |---|---|---|---|---|
