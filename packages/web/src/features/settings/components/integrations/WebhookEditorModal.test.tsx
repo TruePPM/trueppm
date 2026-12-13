@@ -119,6 +119,14 @@ beforeEach(() => {
   h.deliveries.mockReturnValue({ data: [], isLoading: false });
 });
 
+/** Save is gated on a change (web-rule 217), so edit the URL first. */
+function editUrlAndSave() {
+  fireEvent.change(screen.getByPlaceholderText(/hooks\.slack\.com/), {
+    target: { value: 'https://example.com/changed' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+}
+
 describe('WebhookEditorModal', () => {
   beforeEach(() => {
     h.createMutate.mockReset();
@@ -190,13 +198,13 @@ describe('WebhookEditorModal', () => {
     );
     expect(screen.getByRole('heading', { name: 'Edit webhook' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    editUrlAndSave();
 
     expect(h.updateMutate).toHaveBeenCalledTimes(1);
     const [arg] = h.updateMutate.mock.calls[0] as [{ id: string; body: Record<string, unknown> }];
     expect(arg).toMatchObject({
       id: 'w1',
-      body: { url: 'https://old.example/hook', events: ['task.created'], format: 'slack' },
+      body: { url: 'https://example.com/changed', events: ['task.created'], format: 'slack' },
     });
     // Blank secret is omitted from the edit payload (keeps the stored one).
     expect(arg.body).not.toHaveProperty('secret');
@@ -278,7 +286,7 @@ describe('WebhookEditorModal — event selection', () => {
     );
     expect(screen.getByText('2 selected')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    editUrlAndSave();
     const [arg] = h.updateMutate.mock.calls[0] as [{ body: Record<string, unknown> }];
     expect(arg.body.events).toEqual(['task.created', 'portfolio.rebalanced']);
   });
@@ -296,7 +304,7 @@ describe('WebhookEditorModal — event selection', () => {
 
     // Unchecking it is a decision, and that decision is honored.
     selectEvent('portfolio.rebalanced');
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    editUrlAndSave();
     const [arg] = h.updateMutate.mock.calls[0] as [{ body: Record<string, unknown> }];
     expect(arg.body.events).toEqual(['task.created']);
   });
@@ -339,7 +347,7 @@ describe('WebhookEditorModal — event selection', () => {
     fireEvent.change(screen.getByPlaceholderText(/unchanged/), {
       target: { value: `  ${LONG_SECRET}  ` },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    editUrlAndSave();
 
     const [arg] = h.updateMutate.mock.calls[0] as [{ body: Record<string, unknown> }];
     expect(arg.body.secret).toBe(LONG_SECRET);
@@ -384,6 +392,25 @@ describe('WebhookEditorModal — format picker', () => {
 });
 
 describe('WebhookEditorModal — dismissal', () => {
+  it('disables Save until something changes, and guards a dirty dismiss (#2940)', () => {
+    const onClose = vi.fn();
+    render(
+      <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={onClose} onSaved={vi.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText(/hooks\.slack\.com/), {
+      target: { value: 'https://example.com/changed' },
+    });
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('closes on Escape, the ✕ button, and Cancel', () => {
     const onClose = vi.fn();
     render(<WebhookEditorModal scope={SCOPE} onClose={onClose} onSaved={vi.fn()} />);
@@ -465,7 +492,7 @@ describe('WebhookEditorModal — server error surfacing', () => {
     render(
       <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={vi.fn()} />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    editUrlAndSave();
     const [, callbacks] = h.updateMutate.mock.calls[0] as [
       { id: string; body: Record<string, unknown> },
       MutationCallbacks,
@@ -474,7 +501,7 @@ describe('WebhookEditorModal — server error surfacing', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('events: Unknown event.');
 
     // A second valid submit clears the banner before dispatching again.
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    editUrlAndSave();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(h.updateMutate).toHaveBeenCalledTimes(2);
   });
@@ -484,7 +511,7 @@ describe('WebhookEditorModal — server error surfacing', () => {
     render(
       <WebhookEditorModal scope={SCOPE} webhook={makeWebhook()} onClose={vi.fn()} onSaved={onSaved} />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    editUrlAndSave();
     const [, callbacks] = h.updateMutate.mock.calls[0] as [
       { id: string; body: Record<string, unknown> },
       MutationCallbacks,

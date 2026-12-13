@@ -186,6 +186,8 @@ test.describe('Project Integrations — CRUD UI', () => {
     const patchReq = page.waitForRequest(
       (req) => req.url().includes(`/webhooks/${WIDE.id}/`) && req.method() === 'PATCH',
     );
+    // Save is gated on a change (web-rule 217): fix the URL, the story this guards.
+    await dialog.getByPlaceholder(/hooks\.slack\.com/).fill('https://example.com/fixed');
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     const body = (await (await patchReq).postDataJSON()) as { events: string[] };
     expect(body.events).toContain('portfolio.rebalanced');

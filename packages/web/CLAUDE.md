@@ -80,6 +80,7 @@ These rules are enforced at review time. Violations block merge.
 429. **A permanently-mounted live region must stay in the accessibility tree while it is empty — `empty:sr-only`, never `empty:hidden`; and responsive copy hidden with `hidden md:inline` is hidden from assistive technology too, so a sentence that must be complete at every width uses `sr-only md:not-sr-only`.** → [rule](../../docs/design/invariants/429-a-permanently-mounted-live-region-must-stay-in-the-tree.md)
 435. **`--neutral-text-disabled` now clears 4.5:1 on every surface, in both themes; it is no longer AA-exempt** — supersedes rules 87 and 169. → [rule](../../docs/design/invariants/435-neutral-text-disabled-now-clears-4-5-1-on-every-surface.md)
 481. **Side-by-side touch pads never overlap: in a row of adjacent icon triggers, bound each pad's width to its share of the gap (keep the 44px height), because the later-painted pad takes every tap in an overlap.** → [rule](../../docs/design/invariants/481-side-by-side-touch-pads-never-overlap.md)
+486. **An async action whose only output is its own trigger's label needs a live region, and a busy trigger uses `aria-disabled`, never `disabled`.** → [rule](../../docs/design/invariants/486-a-result-that-lives-only-in-a-button-label-needs-a-live-region.md)
 
 ## Color and tokens
 
@@ -276,6 +277,7 @@ These rules are enforced at review time. Violations block merge.
 411. **`disabled` on a form control removes it from the tab order and takes its `aria-describedby` explanation with it — so the state that most needs explaining becomes the one a keyboard or screen-reader user cannot reach. Use `readOnly` + an `onChange` guard for "inert right now", and reserve `disabled` for controls with no explanation to offer.** → [rule](../../docs/design/invariants/411-disabled-on-a-form-control-removes-it-from-the-tab-order.md)
 469. **A write that outlives the surface that started it (a closed sheet, an Undo-window post) reports its outcome through `mutateAsync(...).then`, never through per-call `mutate` callbacks, which TanStack drops on unmount.** → [rule](../../docs/design/invariants/469-a-write-that-outlives-its-surface-uses-mutateasync.md)
 479. **A control that navigates away from a task surface (a section link, a toast action) goes through `requestLeave`, so an unsaved draft or unsent composer text prompts first.** → [rule](../../docs/design/invariants/479-leaving-a-task-surface-goes-through-the-leave-guard.md)
+485. **A surface that reveals a value the server will never return again is a one-time-reveal surface, and all of them reuse the shipped panel parts.** → [rule](../../docs/design/invariants/485-one-time-reveal-surfaces-share-one-implementation.md)
 
 ## Canvas
 
