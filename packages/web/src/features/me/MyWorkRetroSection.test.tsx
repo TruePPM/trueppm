@@ -87,7 +87,7 @@ describe('MyWorkRetroSection', () => {
     expect(screen.getByRole('button', { name: 'Decline' })).toBeDisabled();
   });
 
-  it('renders owned items with the short id, or a slice of the task id when none', () => {
+  it('renders owned items with the short id, or a task chip when none', () => {
     render(
       <MyWorkRetroSection
         items={[
@@ -106,7 +106,8 @@ describe('MyWorkRetroSection', () => {
     expect(screen.getByText(/^Owned/)).toHaveTextContent('2');
     expect(screen.queryByText(/Suggested for you/)).toBeNull();
     expect(screen.getByText('T-RIV-07')).toBeInTheDocument();
-    expect(screen.getByText('T-zzzzzz')).toBeInTheDocument();
+    expect(screen.getByText('→ Task')).toBeInTheDocument();
+    expect(screen.queryByText(/zzzzzz/)).not.toBeInTheDocument();
     expect(screen.getByText('IN_PROGRESS')).toBeInTheDocument();
     expect(screen.getByText('retro')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();

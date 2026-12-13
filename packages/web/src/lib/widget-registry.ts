@@ -52,7 +52,7 @@ export type SlotId =
   // --- Project settings slots (issue #569 / ADR-0076) ---
   | 'project_settings.integrations' // LIVE (Project/ProgramIntegrationsPage): extra cards rendered below the OSS three sections (Enterprise extension point)
   // --- User settings slots (issue #587 / ADR-0049) ---
-  | 'user_settings.connected_accounts' // LIVE (ConnectedAccountsPage): extra provider cards on User → Settings → Connected Accounts (Enterprise extension point for org connectors such as ServiceNow / Bitbucket / Azure DevOps; a personal read-only Jira pull or preview is OSS and registers on the API's EXTERNAL_TASK_SOURCES / TASK_LINK_PROVIDERS)
+  | 'user_settings.connected_accounts' // LIVE (ConnectedAccountsPage): extra provider cards on User → Settings → Connected Accounts (Enterprise extension point for org connectors such as ServiceNow / Bitbucket / Azure DevOps; a personal read-only Jira pull is OSS and registers on the API's EXTERNAL_TASK_SOURCES)
   // --- Unified Today view slots (issue 412 / ADR-0180) ---
   | 'today_view.gate_status'; // LIVE (SchedulePulse): Enterprise gate-status + change-request alert cards on the Today schedule strip; renders nothing in OSS
 

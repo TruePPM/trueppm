@@ -1,7 +1,7 @@
 """Task lifecycle Django signals.
 
-Enterprise extension point: connect receivers for PagerDuty, Slack, or
-custom alerting without modifying OSS code.
+Extension point: connect receivers for monitoring or custom alerting without
+modifying this module.
 
 These are bridged from Celery's framework signals in SchedulingConfig.ready().
 
@@ -49,10 +49,9 @@ celery_task_retried = django.dispatch.Signal()
 # exception, traceback_str, project_id (None when the failing task carries no
 # project).
 #
-# Enterprise registers an additional receiver here for PagerDuty/Slack alerting
-# (ADR-0084) in its own AppConfig.ready(); the OSS default receiver lives in
-# scheduling/receivers.py and only logs. Fired via send_robust so no receiver
-# can break the dead-letter recording path.
+# Additional receivers register in their own AppConfig.ready(); the OSS default
+# receiver lives in scheduling/receivers.py and only logs. Fired via send_robust
+# so no receiver can break the dead-letter recording path.
 celery_task_permanently_failed = django.dispatch.Signal()
 
 # Sent when a project's latest Monte Carlo forecast is found to no longer describe the

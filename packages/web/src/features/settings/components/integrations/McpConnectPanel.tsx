@@ -224,16 +224,18 @@ export function CopyButton({
   label: string;
   accessibleName: string;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   async function copy() {
+    // A missing clipboard (insecure context) throws here too. The failure must
+    // show, or a blocked copy is indistinguishable from a dead button.
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      setResult('copied');
     } catch {
-      /* clipboard unavailable — the value is selectable in its field */
+      setResult('failed');
     }
+    window.setTimeout(() => setResult('idle'), 2000);
   }
 
   return (
@@ -243,11 +245,13 @@ export function CopyButton({
       aria-label={accessibleName}
       className="shrink-0"
     >
-      {copied ? (
+      {result === 'copied' ? (
         <>
           Copied
           <CheckIcon className="inline-block h-3 w-3 align-[-0.125em] ml-1" aria-hidden="true" />
         </>
+      ) : result === 'failed' ? (
+        'Copy failed'
       ) : (
         label
       )}

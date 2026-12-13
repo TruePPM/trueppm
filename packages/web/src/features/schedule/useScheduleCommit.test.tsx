@@ -920,7 +920,7 @@ describe('useScheduleCommit', () => {
       const engine = new ControllableEngine();
       const { result } = renderCommit(engine, { projectStartDate: '2026-01-20' });
       act(() => engine.emit('drag-task-end', { id: 't1', left: 10, cancelled: false }));
-      act(() => result.current.handleConfirm());
+      // Declined at the drop: no "Confirm or cancel" popover opens at all.
       expect(result.current.beforeStartPrompt).toBeNull();
       expect(result.current.state).toBeNull();
       expect(patchMock).not.toHaveBeenCalled();

@@ -511,8 +511,8 @@ function RevokeCredentialDialog({
 // ---------------------------------------------------------------------------
 // Enterprise extension slot: org connectors (ServiceNow / Bitbucket / Azure
 // DevOps) register here from the enterprise overlay. Empty in OSS. A personal
-// read-only Jira pull or preview is OSS: it registers on the API's
-// EXTERNAL_TASK_SOURCES / TASK_LINK_PROVIDERS, not in this slot (ADR-0097).
+// read-only Jira pull is OSS: it registers on the API's EXTERNAL_TASK_SOURCES,
+// not in this slot (ADR-0097).
 // ---------------------------------------------------------------------------
 
 function EnterpriseProviderSlots() {

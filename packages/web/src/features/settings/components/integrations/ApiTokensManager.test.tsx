@@ -452,7 +452,7 @@ describe('ApiTokensManager', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('never lets a backdrop press dismiss the one-time reveal (#2205)', () => {
+  it('never lets a backdrop press or Escape dismiss the one-time reveal (#2205)', () => {
     useApiTokens.mockReturnValue(LOADED([]));
     createMutate.mockImplementation((_body: unknown, opts: CreateHandlers) => {
       opts.onSuccess({ ...TOKEN, id: 'tok-9', scopes: ['legacy:full'], token: 'tppm_ONE_SHOT' });
@@ -467,6 +467,9 @@ describe('ApiTokensManager', () => {
     const reveal = screen.getByRole('dialog', { name: 'Token created' });
     fireEvent.pointerDown(reveal);
 
+    expect(screen.getByDisplayValue('tppm_ONE_SHOT')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByDisplayValue('tppm_ONE_SHOT')).toBeInTheDocument();
   });
 

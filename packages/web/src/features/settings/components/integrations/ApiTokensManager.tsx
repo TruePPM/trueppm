@@ -218,13 +218,13 @@ function CreateTokenModal({ scope, onClose }: { scope: IntegrationScope; onClose
 
   // Multi-state dialog (#1776): the trap re-seats focus when the phase flips from
   // the create form to the one-time-reveal panel, so focus never drops to <body>
-  // when the form controls unmount. Escape/close is guarded while the create
-  // mutation is in-flight to mirror the backdrop-dismiss guard.
+  // when the form controls unmount. Escape is guarded while the create mutation
+  // is in-flight and once the token is revealed, mirroring the backdrop guard.
   const phase = created ? 'reveal' : 'form';
   const trapRef = useFocusTrap<HTMLDivElement>(
     true,
     () => {
-      if (!create.isPending) onClose();
+      if (!create.isPending && !created) onClose();
     },
     phase,
   );

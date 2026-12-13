@@ -427,6 +427,22 @@ export function useScheduleCommit({
       // A drop on the non-working days just before the bar snaps back onto its
       // own start — no net move after all.
       if (proposed.newStart === task.start) return;
+      // A later move of an engine-placed pre-start task is declined at the drop
+      // (#4221): a popover here could only offer a Confirm that always refuses.
+      const floor = effectiveFloorDate ?? projectStartDate;
+      if (floor && isMoveWithinEnginePreStart(task.start, proposed.newStart, floor)) {
+        engine.updateTask(id, {
+          start: task.start,
+          finish: task.finish,
+          duration: task.duration,
+          milestoneAtDayEnd: task.milestoneAtDayEnd,
+        });
+        setScheduleActionToast({ message: ENGINE_PRE_START_MESSAGE });
+        if (ariaAssertiveRef.current) {
+          ariaAssertiveRef.current.textContent = ENGINE_PRE_START_MESSAGE;
+        }
+        return;
+      }
       // A drop earlier than the network allows is held where the drag preview
       // held it, so the pending bar and the popover show the held start, not the
       // raw drop (#5194). Only the preview's answer for THIS drop counts.
@@ -504,6 +520,8 @@ export function useScheduleCommit({
   }, [
     engine,
     projectId,
+    projectStartDate,
+    effectiveFloorDate,
     computeAnchor,
     findActiveSprintName,
     ariaAssertiveRef,
@@ -786,19 +804,6 @@ export function useScheduleCommit({
     // The guard reads the date the PATCH carries (`plannedStart`, the raw drop),
     // not the held start the bar shows: it is `planned_start` the server refuses.
     const floor = effectiveFloorDate ?? projectStartDate;
-    if (
-      action.kind === 'reschedule' &&
-      floor &&
-      isMoveWithinEnginePreStart(state.originalStart, plannedStart, floor)
-    ) {
-      revertEngine(state);
-      setState(null);
-      setScheduleActionToast({ message: ENGINE_PRE_START_MESSAGE });
-      if (ariaAssertiveRef.current) {
-        ariaAssertiveRef.current.textContent = ENGINE_PRE_START_MESSAGE;
-      }
-      return;
-    }
     if (action.kind === 'reschedule' && floor && plannedStart < floor) {
       setBeforeStartPrompt({
         taskId,
@@ -902,7 +907,6 @@ export function useScheduleCommit({
     revertEngine,
     setScheduleError,
     ariaAssertiveRef,
-    setScheduleActionToast,
   ]);
 
   // --- Project-start floor prompt handlers (#868) ---------------------------
