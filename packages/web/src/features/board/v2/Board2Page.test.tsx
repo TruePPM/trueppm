@@ -308,14 +308,14 @@ describe('Board2Page', () => {
     expect(h.move).not.toHaveBeenCalled();
   });
 
-  it('hides "Import tasks" from a role the importer would refuse', () => {
-    h.role = 100;
+  it.each([100, 200])('hides "Import tasks" from role %i, which the importer would refuse', (role) => {
+    h.role = role;
     renderWithRouter(<Board2Page />);
     expect(screen.queryByRole('link', { name: 'Import tasks' })).toBeNull();
   });
 
   it('opens the backlog pane with a quiet empty state and the actions that fill it', () => {
-    h.role = 200;
+    h.role = 300;
     renderWithRouter(<Board2Page />);
     const pane = screen.getByTestId('board2-backlog-empty');
     expect(within(pane).getByRole('button', { name: 'Add to backlog' })).toBeTruthy();

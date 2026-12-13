@@ -300,7 +300,10 @@ def _finalize_summary(summary: dict[str, Any], parsed: Any, filename: str) -> No
     summary["error_count"] = parsed.error_count
     summary["warning_count"] = parsed.warning_count
     summary["rows_read"] = parsed.total_rows
-    summary["rows_skipped"] = parsed.truncated_rows
+    # Always 0 since #2486: a file over the row cap is rejected before any row is
+    # read into the plan, never truncated. Kept so a client reading the key does
+    # not break; error-skipped rows are counted in ``row_error_count``.
+    summary["rows_skipped"] = 0
     # Parser warnings first, then the ones the shared persistence step recorded —
     # assigning only the parser's used to discard the latter, so a link
     # ``import_project`` skipped (an SS/SF predecessor on a summary row, #4830)

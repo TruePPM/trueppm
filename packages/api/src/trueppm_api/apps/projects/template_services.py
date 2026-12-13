@@ -45,9 +45,24 @@ def enqueue_template_apply(
 
     Returns the application immediately — the Start sheet polls it and never blocks
     on seeding (issue §2).
+
+    Adopts a live application (#3015): when this template already has a
+    ``pending`` or ``running`` application to this project, that row is returned and
+    nothing is queued, the convention every other job-creating ``enqueue_*`` helper
+    follows (``enqueue_project_export`` and siblings). Two applies of one template in
+    flight at once would seed its structure into the project twice, which is a
+    duplicate to undo rather than adoption history. Scoped to the same template: a
+    *different* template applied to the same project is a supported flow and still
+    queues, and so does re-applying a template whose earlier application has
+    finished. The template row is locked first so two concurrent requests serialize
+    here and the second one sees the first one's row instead of racing past it.
     """
     from trueppm_api.apps.access.permissions import assert_project_not_archived
-    from trueppm_api.apps.projects.models import TemplateApplication
+    from trueppm_api.apps.projects.models import (
+        ProjectTemplate,
+        TemplateApplication,
+        TemplateApplicationStatus,
+    )
 
     # Archived is lifecycle state, not authority — a property of the target plan, so
     # it holds regardless of who is calling (#3354). This module's contract is that
@@ -55,6 +70,23 @@ def enqueue_template_apply(
     # cannot be routed around; `ProjectTemplateViewSet.apply` repeats it so the
     # refusal arrives before any row is written (ADR-0184 defense-in-depth).
     assert_project_not_archived(project)
+
+    # Held until the caller's transaction commits (ATOMIC_REQUESTS for the view), so a
+    # concurrent apply of the same template blocks here until this one's row is
+    # visible. Not the Project row: that one is drawn on by every synced write in the
+    # project (the sync_seq allocator), and a template row is cold.
+    list(ProjectTemplate.objects.select_for_update().filter(pk=template.pk).values_list("pk"))
+    live = (
+        TemplateApplication.objects.filter(
+            template=template,
+            project=project,
+            status__in=[TemplateApplicationStatus.PENDING, TemplateApplicationStatus.RUNNING],
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if live is not None:
+        return live
 
     application = TemplateApplication.objects.create(
         template=template,

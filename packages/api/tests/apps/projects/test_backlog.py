@@ -1155,3 +1155,26 @@ def test_pull_query_count_is_bounded(
             format="json",
         )
     assert resp.status_code == 201
+
+
+@pytest.mark.django_db
+def test_pull_refuses_the_resource_management_band(
+    owner: object, program: Program, project: Project
+) -> None:
+    """#2748: a pull creates a Task, so it takes the plan-authoring rule (ADR-0773 §2).
+
+    The program owner passes the program-write gate; on the target project they hold
+    the Resource Manager role, which may not author a task over REST or sync.
+    """
+    from trueppm_api.apps.access.models import ProjectMembership, Role
+
+    ProjectMembership.objects.create(project=project, user=owner, role=Role.SCHEDULER)
+    item = _item(program)
+    resp = _client(owner).post(
+        f"/api/v1/programs/{program.pk}/backlog-items/{item.pk}/pull/",
+        {"project_id": str(project.pk)},
+        format="json",
+    )
+    assert resp.status_code == 403
+    item.refresh_from_db()
+    assert item.status == BacklogItemStatus.PROPOSED

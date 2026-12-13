@@ -140,13 +140,13 @@ async function gotoSchedule(page: Page, opts: { search?: string; role?: number }
       }),
     }),
   );
-  // Scheduler (200) — the CSV wizard's own server floor, one rung below the
+  // Project Manager (300) — the CSV wizard's server floor since #2748, the same
   // Admin gate the MS Project import uses.
   await page.route('**/api/v1/projects/*/members/**', (r) =>
     r.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: pj([{ role: opts.role ?? 200 }]),
+      body: pj([{ role: opts.role ?? 300 }]),
     }),
   );
   await page.route('**/api/v1/projects/*/presence/', (r) =>
@@ -552,18 +552,15 @@ test.describe('CSV/Excel import wizard (#746)', () => {
     expect(authHeader).toContain('Bearer');
   });
 
-  test('surfaces whole-file parser decisions and the truncated row count', async ({ page }) => {
+  test('surfaces whole-file parser decisions', async ({ page }) => {
     await gotoSchedule(page);
     await routeImport(page, {
       preview: {
         status: 200,
         body: {
           ...PREVIEW_BODY,
-          row_count: 5000,
-          truncated_rows: 1000,
           warnings: [
             "Only the first sheet ('Sheet1') was imported. 2 other sheet(s) were ignored.",
-            'Only the first 5,000 rows were imported; 1,000 were skipped.',
           ],
         },
       },
@@ -582,10 +579,8 @@ test.describe('CSV/Excel import wizard (#746)', () => {
 
     await dialog.getByRole('button', { name: 'Next' }).click();
 
-    // Step 3 — "5,000" on its own would be a lie about a 6,000-row file. The
-    // overflow itself is spelled out once, by the parser's own notice.
-    await expect(dialog.getByText('5,000 of 6,000')).toBeVisible();
-    await expect(notices).toContainText('1,000 were skipped');
+    // Step 3 — the confirm step reaches the review summary.
+    await expect(dialog.getByText('Rows read')).toBeVisible();
   });
 
   test('an unmapped required field blocks Next with a reason', async ({ page }) => {
@@ -639,10 +634,10 @@ test.describe('CSV/Excel import wizard (#746)', () => {
     await expect(page).toHaveURL(/\/schedule(?!.*import=csv)/);
   });
 
-  test('?import=csv does not let a Viewer past the Scheduler gate', async ({ page }) => {
+  test('?import=csv does not let a Viewer past the Admin gate', async ({ page }) => {
     // The deep link is a shortcut through the navigation, never through the
     // authorization — a pasted link must not open a wizard the toolbar would not
-    // offer, and whose server (IsProjectScheduler, ADR-0632) would reject anyway.
+    // offer, and whose server (Admin+, ADR-0773) would reject anyway.
     await gotoSchedule(page, { search: '?import=csv', role: 1 });
 
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({

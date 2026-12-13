@@ -8,6 +8,8 @@ Decision section is historical and no longer canonical.
 **Amended 2026-10-19 (#4593)**: see *Amendment 2* below. The role is no longer
 published as a closed `RoleEnum`.
 
+**Note 2026-12-12 (#2748 item 3):** how `can_user_edit_task` reads the custom-role bands was settled under ADR-0773 §2, not here. A custom role in 101-199 now gets edit on its own assigned tasks, like Member; roles in 1-99 and 201-299 are unchanged, and built-in roles are unchanged. It agrees with `role_can_author_plan` and `can_user_write_estimates`.
+
 ## Amendment 2 (2026-10-19, #4593): the wire role is a banded integer
 
 § *Public API surface* below said `RoleEnum` "regenerates" to the new ordinals. That

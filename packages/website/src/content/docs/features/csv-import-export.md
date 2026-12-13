@@ -460,9 +460,10 @@ imported** rather than dropping them quietly. Rows that will be *lost* and rows
 that will merely *land with a field defaulted* are counted separately, because
 they are different decisions.
 
-If your file is over the row cap, the count reads **5,000 of 6,000** — never a
-bare `5,000` that would look like the whole file arrived. What was dropped is
-spelled out under **How we read this file**.
+In 0.5 a file over the row cap will be **rejected whole** at this step: nothing will
+be imported, and the error will name the cap and your file's row count, so you can
+split it. This will ship in 0.5 and replace the 0.4 behavior, where the first 5,000
+rows are imported and the rest reported as skipped.
 
 **When it finishes**, you get the number of tasks created and, if any rows had
 problems, a list of them **by spreadsheet line number** so you can fix them at
@@ -586,11 +587,11 @@ and the confirmation names how many. Undo is a
 single step per import and is only offered for a completed import, never a failed or
 still-running one.
 
-**Undoing an import needs the Project Manager role — importing does not.** Running an
-import is open to Resource Manager and above; reversing one in a single step is Project
-Manager and above. If your role is below that line, the wizard says so in place of the
-Undo control rather than offering an action the server would refuse, and `⌘Z` is left
-alone. The rows an import created are ordinary tasks, so you can still delete them
+**Importing and undoing an import both need the Project Manager role**, the same as
+MS Project and Jira import. In 0.5 a Resource Manager will no longer be able to run a spreadsheet
+import (on 0.4 they can); they can still read the status of an import. If your role is
+below Project Manager, the wizard says so in place of the Undo control rather than
+offering an action the server would refuse, and `⌘Z` is left alone. The rows an import created are ordinary tasks, so you can still delete them
 yourself, or ask a project manager to undo the import. The status endpoint reports the
 answer as `can_undo`, so an API client can make the same decision without hard-coding
 the role table.
@@ -651,9 +652,11 @@ column is mapped to a date field.
 | Levels in a dotted WBS code | 100 | — |
 | Digits in one level of a dotted WBS code | 18 | — |
 
-Rows past the task-import cap are **reported back to you** as skipped, not
-silently dropped. A risk import over its cap is **rejected outright** rather
-than partially imported. See
+A task import over its row cap is **rejected outright** with a `400` naming the
+cap and the file's row count (`code: row_limit_exceeded`, `row_count`,
+`max_rows`), rather than partially imported; on 0.4 the rows past the cap were
+skipped and reported instead. A risk import over its cap is also rejected
+outright. See
 [CSV / Excel import limits](/administration/configuration/limits/#csv--excel-import-limits)
 for operator configuration.
 

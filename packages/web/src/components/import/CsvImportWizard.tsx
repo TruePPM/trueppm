@@ -518,9 +518,10 @@ export function CsvImportWizard({ projectId, onClose }: Props) {
     statusQuery.data?.status !== 'dead' &&
     !undone &&
     tasksCreated + parkedCount > 0;
-  // …and may THIS caller undo it? Committing an import is `IsProjectScheduler` (200)
-  // while `POST …/import/csv/{id}/undo/` is Admin+ (300), so a Scheduler reaches this
-  // step having cleared only the first floor (#3353). Both terms are required;
+  // …and may THIS caller undo it? Committing an import and
+  // `POST …/import/csv/{id}/undo/` are both Admin+ (300) for a human caller today, but
+  // they are separate server floors and a caller can clear the first without the
+  // second (#3353). Both terms are required;
   // neither implies the other, and folding them into one boolean would make a
   // `false` mean either.
   //
@@ -1052,18 +1053,7 @@ function ConfirmStep({
     <div className="flex flex-col gap-3">
       <dl className="grid grid-cols-2 gap-2 text-sm">
         <dt className="text-neutral-text-secondary">Rows read</dt>
-        {/* "5,000" alone is a lie on a 6,000-row file: `row_count` is
-                  post-truncation. State both numbers when the cap bit. */}
-        {/* The overflow itself is spelled out by the parser's own notice
-                  below; this only has to stop the bare count reading as though
-                  the whole file arrived. */}
-        <dd className={`font-medium ${preview.truncated_rows > 0 ? 'text-semantic-at-risk' : ''}`}>
-          {preview.truncated_rows > 0
-            ? `${preview.row_count.toLocaleString()} of ${(
-                preview.row_count + preview.truncated_rows
-              ).toLocaleString()}`
-            : preview.row_count.toLocaleString()}
-        </dd>
+        <dd className="font-medium">{preview.row_count.toLocaleString()}</dd>
         <dt className="text-neutral-text-secondary">Tasks to create</dt>
         <dd className="font-medium">{preview.task_count.toLocaleString()}</dd>
         <dt className="text-neutral-text-secondary">People named in the file</dt>

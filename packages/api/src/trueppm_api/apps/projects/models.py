@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 import uuid
 from collections.abc import Callable, Collection, Iterable, Sequence
@@ -342,6 +343,26 @@ _HISTORY_EXCLUDED_DEPENDENCY = [*_HISTORY_EXCLUDED_BASE, "deleted_at", "is_drivi
 #: ``tombstone_floor`` (#2474) is raised by the tombstone reaper with a dedicated
 #: ``UPDATE``; a request holding a stale in-memory ``Project`` must not lower it.
 _SERVER_OWNED_FIELDS = frozenset({"server_version", "last_sync_version", "tombstone_floor"})
+
+#: Counters a column-scoped task save (#5289) never lists itself: VersionedModel
+#: bumps ``server_version`` and appends the freshly drawn ``sync_seq``.
+_COLUMN_SCOPE_COUNTERS = frozenset({"server_version", "sync_seq"})
+
+
+def task_column_baseline(task: Any) -> dict[str, Any]:
+    """Copy every loaded, non-key column of ``task`` as it stands, keyed by attname.
+
+    The baseline for :meth:`Task.scope_next_save_to_changes`. Deep-copied so a
+    helper that mutates a list or dict column in place still reads as a change.
+    """
+    return copy.deepcopy(
+        {
+            f.attname: task.__dict__[f.attname]
+            for f in task._meta.concrete_fields
+            if not f.primary_key and f.attname in task.__dict__
+        }
+    )
+
 
 #: Django app-label reference for the Project model.
 #:
@@ -4881,6 +4902,11 @@ class Task(VersionedModel):
         is_new = not type(self).objects.filter(pk=self.pk).exists() if self.pk else True
         if is_new and not self.short_id:
             self.short_id = _next_short_id(self.project_id)
+        # One-shot: consumed by this save whichever path it takes, so a later save of
+        # the same instance is a plain full-row save again (#5289).
+        scope = self.__dict__.pop("_column_scoped_save", None)
+        if scope is not None and not is_new:
+            kwargs = self._scope_save_to_changed_columns(kwargs, scope)
 
         # Read the caller's update_fields once, before any stamp widens it — the
         # "is this column being written?" questions must be answered against what
@@ -4936,6 +4962,72 @@ class Task(VersionedModel):
         if self.estimate_status is None:
             exclude = {*(exclude or ()), "estimate_status"}
         super().clean_fields(exclude=exclude)
+
+    def scope_next_save_to_changes(
+        self,
+        baseline: dict[str, Any],
+        *,
+        submitted: Collection[str],
+        locked_row: dict[str, Any] | None = None,
+    ) -> None:
+        """Make the next ``save()`` write only the columns this edit changed (#5289).
+
+        A full-row save writes every column from the in-memory instance, so a peer
+        write that committed after the instance was loaded is silently reverted by
+        the stale value still held for a column this edit never touched. With this
+        set, ``save()`` writes a column only when it was submitted or its value now
+        differs from ``baseline`` (the instance as loaded, before the serializer
+        touched it): a derived write (``status`` from a past ``planned_start``,
+        ``actual_finish`` from 100 %) still counts, an untouched column does not.
+
+        Residual: every key in ``validated_data`` counts as submitted, including keys
+        ``validate()`` injects from the stale instance (``duration`` from
+        ``instance.duration``, ``remaining_points`` from ``story_points``). Those
+        columns are written from the stale value, so they stay last-writer-wins.
+
+        Args:
+            baseline: :func:`task_column_baseline` of this instance, taken before any
+                value of this edit was applied to it.
+            submitted: The field names the caller submitted; written even when the
+                value equals the loaded one, so an explicit write still lands.
+            locked_row: The row as read under ``SELECT ... FOR UPDATE`` just before
+                the save, keyed by attname. Every column the edit leaves alone is
+                set from it on the instance, so the history row, the response and
+                the broadcast echo the stored value rather than the stale one.
+        """
+        self._column_scoped_save = (baseline, frozenset(submitted), locked_row)
+
+    def _scope_save_to_changed_columns(
+        self, kwargs: dict[str, Any], scope: tuple[dict[str, Any], frozenset[str], Any]
+    ) -> dict[str, Any]:
+        """Turn a full-row save into an ``update_fields`` save (see ``scope_next_save_to_changes``).
+
+        A caller that already passed ``update_fields`` chose its own columns and is
+        left alone. The version counters are not listed here: ``VersionedModel``
+        bumps and appends them itself, and the stamps ``save()`` adds afterwards
+        (``edited_at``, ``status_changed_at``, ...) go through ``_also_write``.
+        """
+        if kwargs.get("update_fields") is not None:
+            return kwargs
+        baseline, submitted, locked_row = scope
+        written: list[str] = []
+        for field in self._meta.concrete_fields:
+            attname = field.attname
+            if field.primary_key or attname in _COLUMN_SCOPE_COUNTERS:
+                continue
+            if attname not in self.__dict__:
+                # Deferred and never loaded: nothing in memory to write or to fix.
+                continue
+            if (
+                field.name in submitted
+                or attname in submitted
+                or attname not in baseline
+                or self.__dict__[attname] != baseline[attname]
+            ):
+                written.append(field.name)
+            elif locked_row is not None and attname in locked_row:
+                setattr(self, attname, locked_row[attname])
+        return {**kwargs, "update_fields": written}
 
     @staticmethod
     def _also_write(kwargs: dict[str, Any], *names: str) -> dict[str, Any]:

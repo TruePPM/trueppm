@@ -2748,3 +2748,61 @@ class TestMcpTokenGuards:
         req = _make_request(user, method="GET")
         req.auth = None
         assert TokenIsOwnerScoped().has_permission(req, _make_view()) is True
+
+
+@pytest.mark.parametrize(
+    ("role", "assignee", "expected"),
+    [
+        (150, True, True),  # contributor band: own-assigned, like Member
+        (150, False, False),
+        (250, True, False),  # resource-management band: never task content
+        (100, True, True),
+        (200, True, False),
+    ],
+)
+def test_can_user_edit_task_reads_role_bands_like_role_can_author_plan(
+    monkeypatch: pytest.MonkeyPatch, role: int, assignee: bool, expected: bool
+) -> None:
+    """#2748: an ADR-0072 custom role gets its band's verdict instead of falling through
+    to False, and the band agrees with ``role_can_author_plan`` (ADR-0773 §2)."""
+    from types import SimpleNamespace
+
+    from trueppm_api.apps.access import permissions
+
+    monkeypatch.setattr(permissions, "_membership_role", lambda _request, _pid: role)
+    monkeypatch.setattr(permissions, "is_task_assignee", lambda _user, _task: assignee)
+    monkeypatch.setattr(permissions, "_is_product_owner", lambda _request, _pid: False)
+    request = SimpleNamespace(user=SimpleNamespace(is_authenticated=True))
+    task = SimpleNamespace(project_id="p", type="TASK")
+    assert permissions.can_user_edit_task(request, task) is expected  # type: ignore[arg-type]
+    if assignee:
+        assert expected == permissions.role_can_author_plan(role)
+
+
+@pytest.mark.parametrize("mode", ["OPEN", "PM_ONLY"])
+def test_role_150_gets_member_verdict_from_edit_and_estimate_predicates(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    """#2748: a custom role at 150 (contributor band) gets the same verdict as built-in
+    Member (100) from BOTH ``can_user_edit_task`` (own assigned task) and
+    ``can_user_write_estimates``, so the two predicates read the band consistently."""
+    from types import SimpleNamespace
+
+    from trueppm_api.apps.access import permissions
+    from trueppm_api.apps.projects.models import EstimationMode
+
+    monkeypatch.setattr(permissions, "is_task_assignee", lambda _user, _task: True)
+    monkeypatch.setattr(permissions, "_is_product_owner", lambda _request, _pid: False)
+    request = SimpleNamespace(user=SimpleNamespace(is_authenticated=True))
+    task = SimpleNamespace(project_id="p", type="TASK")
+    project = SimpleNamespace(pk="p", estimation_mode=getattr(EstimationMode, mode))
+
+    def verdicts(role: int) -> tuple[bool, bool]:
+        monkeypatch.setattr(permissions, "_membership_role", lambda _request, _pid: role)
+        return (
+            permissions.can_user_edit_task(request, task),  # type: ignore[arg-type]
+            permissions.can_user_write_estimates(request, project),  # type: ignore[arg-type]
+        )
+
+    assert verdicts(150) == verdicts(100)
+    assert verdicts(150)[0] is True

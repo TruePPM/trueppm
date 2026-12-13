@@ -256,10 +256,11 @@ export interface CsvImportStatusResponse {
   /**
    * May THIS caller undo the import? (#3353, web rule 373(a))
    *
-   * Committing an import is `IsProjectScheduler` (200); `POST …/import/csv/{id}/undo/`
-   * is Admin+ (300). So a Scheduler runs an import successfully and is refused the
-   * Undo — the server's verdict has to ride the payload the wizard already reads,
-   * because the 202 on the commit answers a different question.
+   * Committing an import and `POST …/import/csv/{id}/undo/` are both Admin+ (300) for a
+   * human caller (ADR-0773), so the two floors currently agree. The verdict still
+   * rides the payload the wizard already reads rather than being inferred from the
+   * commit's 202, which answers a different question, and so that the two floors can
+   * diverge again (an Enterprise band role, a token scope) without the client lying.
    *
    * Orthogonal to `status`: `status === 'done'` says there is something to undo,
    * this says whether you may. The wizard requires both.

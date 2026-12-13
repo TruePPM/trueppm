@@ -268,12 +268,18 @@ def can_user_edit_task(request: Request, task: Any, *, method: str = "PATCH") ->
         ) and _is_product_owner(request, project_id):
             return True
 
-    # Resource Manager (Role.SCHEDULER): cannot edit task content (only resource assignment).
-    if role == Role.SCHEDULER:
+    # Bands, not identities (ADR-0072), read the way ``role_can_author_plan`` reads
+    # them (ADR-0773 §2), so an Enterprise custom role gets the verdict of its band
+    # instead of falling through to ``False`` (#2748).
+    #
+    # Resource-management band (Role.SCHEDULER .. below Role.ADMIN): cannot edit
+    # task content (only resource assignment).
+    if Role.SCHEDULER <= role < Role.ADMIN:
         return False
 
-    # Team Member (Role.MEMBER): may only edit their own assigned tasks.
-    if role == Role.MEMBER:
+    # Contributor band (Role.MEMBER .. below Role.SCHEDULER): may only edit their own
+    # assigned tasks.
+    if role >= Role.MEMBER:
         return is_task_assignee(request.user, task)
 
     # Viewer (Role.VIEWER): no writes.

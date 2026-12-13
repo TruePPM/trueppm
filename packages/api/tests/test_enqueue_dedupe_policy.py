@@ -60,11 +60,10 @@ POLICY: dict[str, tuple[str, str]] = {
         "dispatch is a no-op rather than duplicated work.",
     ),
     "enqueue_template_apply": (
-        NO_DEDUPE,
-        "Structurally the same shape as pre-fix enqueue_sprint_close, but bounded by "
-        "SeedImportThrottle on the apply action, and a TemplateApplication row is adoption "
-        "HISTORY that a dedupe would swallow. Whether a second concurrent apply to the same "
-        "project should 409 is an open product question — see #3015.",
+        DEDUPES,
+        "Returns an existing PENDING/RUNNING application of the same template to the same "
+        "project (#3015): two in flight at once would seed the structure twice. A different "
+        "template, or a re-apply after the first finished, still queues — that is history.",
     ),
     "enqueue_import": (
         NO_DEDUPE,

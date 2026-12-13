@@ -566,12 +566,37 @@ class TestStructuralRejection:
 
 
 class TestRowCap:
-    def test_rows_past_the_cap_are_reported_not_silently_dropped(self) -> None:
-        rows = b"Name,Duration\n" + b"".join(f"Task {i},1\n".encode() for i in range(50))
-        result = parse_spreadsheet(rows, "plan.csv", max_rows=10)
+    """#2486: over the cap is rejected whole, never truncated (spec §5.7, §6.5)."""
+
+    @staticmethod
+    def _rows(n: int) -> bytes:
+        return b"Name,Duration\n" + b"".join(f"Task {i},1\n".encode() for i in range(n))
+
+    def test_one_row_over_the_cap_is_rejected_naming_both_counts(self) -> None:
+        from trueppm_api.apps.csvimport.parser import CsvRowLimitError
+
+        with pytest.raises(CsvRowLimitError) as exc:
+            parse_spreadsheet(self._rows(11), "plan.csv", max_rows=10)
+        assert (exc.value.row_count, exc.value.max_rows) == (11, 10)
+        assert "11" in str(exc.value) and "10" in str(exc.value)
+
+    def test_exactly_at_the_cap_parses_every_row(self) -> None:
+        result = parse_spreadsheet(self._rows(10), "plan.csv", max_rows=10)
         assert len(result.project_data.tasks) == 10
-        assert result.truncated_rows == 40
-        assert any("40" in w for w in result.warnings)
+        assert result.total_rows == 10
+
+    def test_blank_and_comment_rows_do_not_count_toward_the_cap(self) -> None:
+        from trueppm_api.apps.csvimport.parser import check_row_limit
+
+        body = self._rows(10) + b"\n# a comment\n,\n"
+        check_row_limit(body, "plan.csv", max_rows=10)
+        parse_spreadsheet(body, "plan.csv", max_rows=10)
+
+    def test_check_row_limit_matches_the_parser(self) -> None:
+        from trueppm_api.apps.csvimport.parser import CsvRowLimitError, check_row_limit
+
+        with pytest.raises(CsvRowLimitError):
+            check_row_limit(self._rows(11), "plan.csv", max_rows=10)
 
 
 class TestTemplate:

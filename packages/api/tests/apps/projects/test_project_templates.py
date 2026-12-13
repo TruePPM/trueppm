@@ -2445,3 +2445,38 @@ def test_undo_keeps_a_summary_somebody_added_a_row_under(target_project: Project
 
     assert _live_names(target_project) == {"root", "added by hand"}
     assert summary == {"deleted": 1, "kept": 1}
+
+
+@pytest.mark.django_db
+def test_a_second_apply_of_the_same_template_adopts_the_live_application(
+    owner: Any, source_project: Project, target_project: Project
+) -> None:
+    """#3015: a PENDING/RUNNING application of the same template to the same project is
+    returned, and nothing is queued twice; once it has finished a re-apply queues again,
+    and a different template is never adopted."""
+    from unittest.mock import patch
+
+    from trueppm_api.apps.projects.models import ProjectTemplate, TemplateApplicationStatus
+    from trueppm_api.apps.projects.template_services import enqueue_template_apply
+
+    structure = {"version": 1, "tasks": [], "dependencies": []}
+    template = ProjectTemplate.objects.create(name="A", structure=structure, owner=owner)
+    other = ProjectTemplate.objects.create(name="B", structure=structure, owner=owner)
+
+    with patch("trueppm_api.apps.projects.template_tasks.apply_template.delay"):
+        first = enqueue_template_apply(template, target_project, applied_by=owner)
+        assert enqueue_template_apply(template, target_project, applied_by=owner).pk == first.pk
+
+        TemplateApplication.objects.filter(pk=first.pk).update(
+            status=TemplateApplicationStatus.RUNNING
+        )
+        assert enqueue_template_apply(template, target_project, applied_by=owner).pk == first.pk
+
+        assert enqueue_template_apply(other, target_project, applied_by=owner).pk != first.pk
+
+        TemplateApplication.objects.filter(pk=first.pk).update(
+            status=TemplateApplicationStatus.SUCCESS
+        )
+        again = enqueue_template_apply(template, target_project, applied_by=owner)
+    assert again.pk != first.pk
+    assert TemplateApplication.objects.filter(template=template).count() == 2

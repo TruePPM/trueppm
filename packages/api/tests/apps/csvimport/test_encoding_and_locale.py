@@ -228,7 +228,7 @@ class TestUploadEndpointDecodeBoundary:
         from trueppm_api.apps.access.models import ProjectMembership, Role
 
         user = get_user_model().objects.create_user(username="euro-pm", password="x")
-        ProjectMembership.objects.create(project=project, user=user, role=Role.SCHEDULER)
+        ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
         client = APIClient()
         client.force_authenticate(user=user)
         return client

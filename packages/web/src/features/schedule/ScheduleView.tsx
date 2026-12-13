@@ -114,7 +114,6 @@ import { useActiveBaselineDates, useBaselines, useCreateBaseline } from '@/hooks
 import { useSurfaceVisibility } from '@/hooks/useSurfaceVisibility';
 import {
   ROLE_ADMIN,
-  ROLE_SCHEDULER,
   canAuthorDependencies,
   canAuthorPlan,
   canEditTaskRow,
@@ -2541,12 +2540,12 @@ export function ScheduleView() {
   // useCurrentUserRole pessimistic-gating contract. The server is authoritative.
   const [importOpen, setImportOpen] = useState(false);
   const canImport = currentRole !== null && currentRole >= ROLE_ADMIN;
-  // CSV/Excel import (#746) is gated one rung lower than MS Project — at
-  // Scheduler — because that is what ITS server requires (IsProjectScheduler,
-  // ADR-0632). Same "match the server" rule as above, different server floor:
-  // gating the wizard at Admin would hide it from Schedulers the API accepts.
+  // CSV/Excel import (#746) has the same Admin floor as MS Project import, because
+  // that is what its server requires since #2748 (IsProjectAdmin, ADR-0773's
+  // "Import into an existing project"). Kept as its own flag because the deep
+  // link below gates on it.
   const [csvImportOpen, setCsvImportOpen] = useState(false);
-  const canImportCsv = currentRole !== null && currentRole >= ROLE_SCHEDULER;
+  const canImportCsv = currentRole !== null && currentRole >= ROLE_ADMIN;
   // `?import=csv` deep link (#2710) — how "Create & import spreadsheet" in the
   // new-project flow lands the user in the wizard instead of on an empty project.
   //
@@ -2555,7 +2554,7 @@ export function ScheduleView() {
   // either open the wizard before the role is known or need the same gate anyway.
   // Waiting for the role means a pasted link cannot get a Viewer past
   // `canImportCsv` — the deep link is a shortcut through the *navigation*, never
-  // through the authorization (the server gate at IsProjectScheduler is the real
+  // through the authorization (the server gate at IsProjectAdmin is the real
   // boundary; this keeps the UI from disagreeing with it).
   //
   // The ref makes it one-shot: without it, closing the wizard while the param is
