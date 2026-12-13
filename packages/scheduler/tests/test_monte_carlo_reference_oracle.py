@@ -68,7 +68,9 @@ def mc_projects(draw: st.DrawFn, max_tasks: int = 6) -> RefMonteCarloProject:
     its calendar generator, lags from -4 to 6 calendar days — restricted to tasks
     with work and FS/SS links (the reference's refusals), plus a three-point
     estimate on some tasks. An estimate may sit wholly or partly below the task's
-    ``duration``, so the floor (#3765) is exercised too.
+    ``duration``, so the floor (#3765) is exercised too. Some tasks carry an SNET
+    from a few days before the project start to two weeks after it, so a pin that is
+    no floor, one on a non-working day and one that outruns its links are all drawn.
     """
     n = draw(st.integers(1, max_tasks))
     durations = {f"T{i}": draw(st.integers(1, 6)) for i in range(n)}
@@ -91,11 +93,18 @@ def mc_projects(draw: st.DrawFn, max_tasks: int = 6) -> RefMonteCarloProject:
             m = draw(st.integers(o, o + 4))
             p = draw(st.integers(m, m + 8))
             estimates[tid] = RefEstimate(o, m, p)
+    start = _oracle._EPOCH + timedelta(days=draw(st.integers(0, 9)))
+    planned_start = {
+        tid: start + timedelta(days=draw(st.integers(-3, 14)))
+        for tid in durations
+        if draw(st.integers(0, 3)) == 0
+    }
     network = RefProject(
-        start=_oracle._EPOCH + timedelta(days=draw(st.integers(0, 9))),
+        start=start,
         durations=durations,
         links=tuple(links),
         calendar=draw(_oracle.ref_calendars()),
+        planned_start=planned_start,
     )
     return RefMonteCarloProject(network=network, estimates=estimates)
 
@@ -184,6 +193,30 @@ PINNED = RefMonteCarloProject(
 
 def test_the_pinned_network_matches_the_reference() -> None:
     assert mismatches(PINNED, seed=5267, runs=400) == []
+
+
+#: :data:`PINNED` with an SNET on a Saturday that outruns ``c``'s links in most runs.
+PINNED_SNET = RefMonteCarloProject(
+    network=RefProject(
+        start=PINNED.network.start,
+        durations=PINNED.network.durations,
+        links=PINNED.network.links,
+        calendar=PINNED.network.calendar,
+        planned_start={"c": date(2026, 1, 17)},
+    ),
+    estimates=PINNED.estimates,
+)
+
+
+def test_an_snet_network_matches_the_reference() -> None:
+    assert mismatches(PINNED_SNET, seed=5333, runs=400) == []
+
+
+def test_ignoring_an_snet_fails_the_comparison(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Negative control: a reference that drops the SNET floor is caught (#5333)."""
+    monkeypatch.setattr(ref_mc, "snet_floor", lambda ruler, planned_start: 0.0)
+    found = mismatches(PINNED_SNET, seed=5333, runs=400)
+    assert any("distribution" in m for m in found)
 
 
 def test_misreading_a_runs_finish_by_a_day_fails_the_comparison(

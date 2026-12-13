@@ -43,6 +43,10 @@ Rules modeled
   added to the day the anchor falls in, and when that landing day is a working day
   the bound is the same fraction into it. When it is not, the successor starts
   when its next working day begins, with no fraction.
+* **SNET (#1068, #4635).** A ``planned_start`` floors the task's start at the
+  opening of the first working day on or after it, whatever its links allow, and
+  is never read as a floor before the project start: it is a whole-day position,
+  so it carries no fraction into the run.
 * **Finish reading (#4697).** A run's finish is the latest task finish, shown on
   the day its work ends in: day ``ceil(x) - 1`` (0-based), so work ending 0.3 into a
   Monday finishes on Monday.
@@ -59,7 +63,7 @@ Not modeled, and refused by :func:`check_modeled` rather than answered:
   a sampled zero-duration task (#4698) and the start-of-day percentile reading
   (#4204);
 * FF and SF links, whose finish bound back-solves a start;
-* progress, a data date, a ``planned_start`` (SNET), and per-task calendars;
+* progress, a data date, and per-task calendars;
 * velocity sampling (ADR-1412).
 
 Those are the documented rules a fuller reference has to add (#5333); until then the
@@ -142,10 +146,9 @@ def check_modeled(project: RefMonteCarloProject) -> None:
         raise NotImplementedError("reference Monte Carlo: zero-duration tasks are not modeled")
     if any(link.kind in ("FF", "SF") for link in net.links):
         raise NotImplementedError("reference Monte Carlo: FF and SF links are not modeled")
-    if net.progress or net.status_date or net.planned_start or net.task_calendar:
+    if net.progress or net.status_date or net.task_calendar:
         raise NotImplementedError(
-            "reference Monte Carlo: progress, a data date, an SNET and per-task "
-            "calendars are not modeled"
+            "reference Monte Carlo: progress, a data date and per-task calendars are not modeled"
         )
 
 
@@ -272,6 +275,17 @@ def link_bound(link: RefLink, ruler: _Ruler, start: float, finish: float) -> flo
     return _fractional_bound(ruler, day, anchor - day, link.lag)
 
 
+def snet_floor(ruler: _Ruler, planned_start: date | None) -> float:
+    """The start position an SNET allows: the opening of its first working day.
+
+    A pin at or before the project start's first working day is the project-start
+    floor every task already has, so it is never below position 0 (#4635).
+    """
+    if planned_start is None:
+        return 0.0
+    return float(max(0, ruler.index(first_working_on_or_after(planned_start, ruler.cal))))
+
+
 def schedule_run(project: RefMonteCarloProject, durations: dict[str, float]) -> RefRun:
     """Schedule one run's sampled durations, one task at a time in topological order."""
     net = project.network
@@ -279,7 +293,8 @@ def schedule_run(project: RefMonteCarloProject, durations: dict[str, float]) -> 
     start: dict[str, float] = {}
     finish: dict[str, float] = {}
     for tid in topological_order(net):
-        bound = 0.0  # the project-start floor
+        # The project-start floor, raised by the task's SNET (#1068).
+        bound = snet_floor(ruler, net.planned_start.get(tid))
         for link in incoming(net, tid):
             bound = max(bound, link_bound(link, ruler, start[link.pred], finish[link.pred]))
         start[tid] = bound

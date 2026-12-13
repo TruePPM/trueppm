@@ -53,8 +53,8 @@ on the distribution oracle (#3546) and the order-independence tests.
 `tests/test_monte_carlo_reference_oracle.py` compares the two run for run, task for
 task and percentile for percentile on generated networks, with negative controls (a
 finish misread by a working day, a dropped fraction), a 1/sqrt(n) convergence check and
-two closed-form cases. It covers networks of work with FS and SS links on the project
-calendar; the shapes it refuses are listed in its module docstring and on the
+two closed-form cases. It covers networks of work with FS and SS links and SNET floors
+on the project calendar; the shapes it refuses are listed in its module docstring and on the
 conformance page, and tracked in #5333. Extend the reference rather than the refusal list when the engine
 gains a Monte Carlo rule.
 

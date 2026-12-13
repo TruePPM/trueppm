@@ -71,7 +71,7 @@ longer matches the generator.
 >
 > * FF and SF links, whose finish bound back-solves a start;
 >
-> * progress, a data date, a `planned_start` (SNET), and per-task calendars;
+> * progress, a data date, and per-task calendars;
 >
 > * velocity sampling (ADR-1412).
 
