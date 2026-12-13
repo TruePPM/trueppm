@@ -102,6 +102,27 @@ export interface BeforeStartPromptState {
   error: string | null;
 }
 
+/**
+ * True when a move lands before the floor on a task that ALREADY sits there
+ * (#4221). The server refuses a user-authored date before the project start by
+ * pulling the project start back to it (#867), so a task found there was placed
+ * by the engine (an SF anchor, #4218) or by actuals. Moving it later, but still
+ * short of the floor, must neither prompt (both choices defeat the link) nor
+ * write (the write would silently move the project start). An EARLIER target is
+ * the user's own edit and still prompts.
+ */
+function isMoveWithinEnginePreStart(
+  currentStart: string,
+  attemptedStart: string,
+  floor: string,
+): boolean {
+  return currentStart < floor && attemptedStart >= currentStart && attemptedStart < floor;
+}
+
+/** Toast and announcement for a move {@link isMoveWithinEnginePreStart} declines. */
+const ENGINE_PRE_START_MESSAGE =
+  'The schedule places this task before the project start — change not saved.';
+
 export interface UseScheduleCommitOptions {
   engine: GanttEngine | null;
   projectId: string | null;
@@ -679,6 +700,13 @@ export function useScheduleCommit({
       // nudge below the floor opens the snap/move/cancel prompt instead of
       // PATCHing, so the two paths cannot disagree about what is legal.
       const floor = effectiveFloorDate ?? projectStartDate;
+      if (floor && isMoveWithinEnginePreStart(task.start, proposed.newStart, floor)) {
+        setScheduleActionToast({ message: ENGINE_PRE_START_MESSAGE });
+        if (ariaAssertiveRef.current) {
+          ariaAssertiveRef.current.textContent = ENGINE_PRE_START_MESSAGE;
+        }
+        return;
+      }
       if (floor && proposed.newStart < floor) {
         setBeforeStartPrompt({
           taskId,
@@ -734,6 +762,7 @@ export function useScheduleCommit({
       rescheduleTask,
       ariaAssertiveRef,
       setScheduleError,
+      setScheduleActionToast,
     ],
   );
 
@@ -757,6 +786,19 @@ export function useScheduleCommit({
     // The guard reads the date the PATCH carries (`plannedStart`, the raw drop),
     // not the held start the bar shows: it is `planned_start` the server refuses.
     const floor = effectiveFloorDate ?? projectStartDate;
+    if (
+      action.kind === 'reschedule' &&
+      floor &&
+      isMoveWithinEnginePreStart(state.originalStart, plannedStart, floor)
+    ) {
+      revertEngine(state);
+      setState(null);
+      setScheduleActionToast({ message: ENGINE_PRE_START_MESSAGE });
+      if (ariaAssertiveRef.current) {
+        ariaAssertiveRef.current.textContent = ENGINE_PRE_START_MESSAGE;
+      }
+      return;
+    }
     if (action.kind === 'reschedule' && floor && plannedStart < floor) {
       setBeforeStartPrompt({
         taskId,
@@ -860,6 +902,7 @@ export function useScheduleCommit({
     revertEngine,
     setScheduleError,
     ariaAssertiveRef,
+    setScheduleActionToast,
   ]);
 
   // --- Project-start floor prompt handlers (#868) ---------------------------

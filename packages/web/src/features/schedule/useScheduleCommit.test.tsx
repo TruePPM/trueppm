@@ -832,11 +832,11 @@ describe('useScheduleCommit', () => {
       projectStartDate: '2026-02-01',
       effectiveFloorDate: '2026-02-02',
     });
-    act(() => result.current.commitKeyboardReschedule('t1', '2026-01-20'));
+    act(() => result.current.commitKeyboardReschedule('t1', '2026-01-05'));
     // Same rule as the pointer path: below the floor opens the snap/move/cancel
     // prompt rather than silently clamping or writing.
     expect(patchMock).not.toHaveBeenCalled();
-    expect(result.current.beforeStartPrompt?.attemptedStart).toBe('2026-01-20');
+    expect(result.current.beforeStartPrompt?.attemptedStart).toBe('2026-01-05');
   });
 
   it('Confirm on resize PATCHes planned_finish, not duration (#951)', async () => {
@@ -913,6 +913,38 @@ describe('useScheduleCommit', () => {
   // --- Project-start floor prompt (#868) -----------------------------------
   // Scale is 1px/day from 2026-01-01: left=5 → 2026-01-06, left=25 → 2026-01-26.
   describe('project-start floor (#868)', () => {
+    // #4221: t1 starts 2026-01-10, already short of a 2026-01-20 floor, so the
+    // engine put it there. A later move that stays short of the floor must
+    // neither prompt nor write (a write would move the project start, #867).
+    it('does not prompt or PATCH a later drag of an engine-placed pre-start task (#4221)', () => {
+      const engine = new ControllableEngine();
+      const { result } = renderCommit(engine, { projectStartDate: '2026-01-20' });
+      act(() => engine.emit('drag-task-end', { id: 't1', left: 10, cancelled: false }));
+      act(() => result.current.handleConfirm());
+      expect(result.current.beforeStartPrompt).toBeNull();
+      expect(result.current.state).toBeNull();
+      expect(patchMock).not.toHaveBeenCalled();
+      expect(engine.updateTaskCalls.at(-1)?.patch).toEqual({
+        start: '2026-01-10',
+        finish: '2026-01-15',
+        duration: 5,
+      });
+      expect(useScheduleStore.getState().scheduleActionToast?.message).toBe(
+        'The schedule places this task before the project start — change not saved.',
+      );
+    });
+
+    it('does not prompt or PATCH a later keyboard nudge of an engine-placed task (#4221)', () => {
+      const engine = new ControllableEngine();
+      const { result } = renderCommit(engine, { projectStartDate: '2026-01-20' });
+      act(() => result.current.commitKeyboardReschedule('t1', '2026-01-12'));
+      expect(result.current.beforeStartPrompt).toBeNull();
+      expect(patchMock).not.toHaveBeenCalled();
+      expect(useScheduleStore.getState().scheduleActionToast?.message).toContain(
+        'change not saved',
+      );
+    });
+
     it('Confirm before the project start opens the prompt and fires no PATCH', () => {
       const engine = new ControllableEngine();
       const { result } = renderCommit(engine, { projectStartDate: '2026-01-20' });
