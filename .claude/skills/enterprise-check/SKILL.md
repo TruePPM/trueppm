@@ -126,7 +126,8 @@ OSS feature list (non-exhaustive):
 - **Offline on-device schedule recompute** — the Rust/WASM CPM engine
   (`packages/wasm-scheduler`, `license = "Apache-2.0"`) running with no network.
   ADR-0599 names it one of the three sanctioned OSS non-API paths; the server
-  still has the last word. OSS #26.
+  still has the last word. OSS #26. **Retiring:** ADR-1573 removes the crate after
+  the 0.5 tag, so classify no new work against this path.
 - **Mobile/PWA individual-productivity features** — push-notification foundation
   (OSS #2132), photo/file capture attached to tasks, and a personal standup
   digest. One person or team doing their own work; no cross-program or

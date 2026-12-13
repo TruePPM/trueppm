@@ -9,7 +9,8 @@ description: >
   2.0 Python library `packages/scheduler` (`trueppm-scheduler`, ships on PyPI)
   and the Rust + petgraph CPM engine `packages/wasm-scheduler` (compiled to WASM
   via wasm-pack for browser/offline recompute). A change to scheduling semantics
-  must keep the two in conformance.
+  must keep the two in conformance. The crate is retiring after the 0.5 tag
+  (ADR-1573): port no new features to it.
 ---
 
 # Scheduler Engine Skill
@@ -48,11 +49,12 @@ You are working on trueppm-scheduler, a pure Python library with ZERO Django dep
 4. Seed RNG for reproducible tests.
 
 ## WASM engine — `packages/wasm-scheduler`
-The browser (live impact simulation) and mobile (offline CPM) recompute path is
-served by `packages/wasm-scheduler`: a Rust CPM engine built on **petgraph** and
-compiled to WebAssembly with **wasm-pack**. It is a coordinated reimplementation
-of the same CPM semantics as the Python library, not a Pyodide wrapper.
-Target: <10ms incremental recalc for 5K tasks.
+
+> **Retiring (ADR-1573, Accepted).** The crate is removed after the 0.5 tag. Do not
+> add features to it; new scheduling work targets the Python engine (and the
+> TypeScript drag preview where it applies). Until the removal merges, parity
+> maintenance continues only as far as needed to keep `main` green, so a change that
+> moves a shared fixture still updates the Rust side and the gates below still apply.
 
 Neither implementation is declared "canonical" — they must agree. Any change to
 scheduling semantics in one must be mirrored in the other and proven by the
