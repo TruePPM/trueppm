@@ -173,7 +173,7 @@ Sidebar collapses to 60px icon rail at 1024px, hamburger at <768px.
 
 ### Live impact simulation
 
-On drag START: WASM CPM runs downstream from that task. Ghost bars (Blue 100 fill, dashed) show new positions. Tooltip near most-impacted milestone. Critical change: Red 100 flash. On drag END: ghosts animate to final positions (200ms ease-out). Escape cancels immediately. Target: <10ms per frame at 60fps.
+On drag START: the TypeScript preview (`cpmEngine.ts`, advisory; the server reconciles on commit, ADR-1573) runs downstream from that task. Ghost bars (Blue 100 fill, dashed) show new positions. Tooltip near most-impacted milestone. Critical change: Red 100 flash. On drag END: ghosts animate to final positions (200ms ease-out). Escape cancels immediately. Target: <10ms per frame at 60fps.
 
 ### Monte Carlo display
 
@@ -254,7 +254,7 @@ Bottom tab bar, 52px tall, icon 20px + label 10px. Active: Blue 600. Inactive: t
 | State | Visual indicator | Behavior |
 |-------|-----------------|---------|
 | Online | None | WebSocket sync, push notifications active |
-| Offline | Amber banner: "Working offline — N changes pending" | Reads from WatermelonDB. Writes queue locally. Local CPM via WASM |
+| Offline | Amber banner: "Working offline — N changes pending" | Reads from WatermelonDB. Writes queue locally. Schedule dates are recomputed by the server on sync; no on-device full recompute (ADR-1573) |
 | Syncing | Green banner: "Syncing…" with progress | Push/pull in progress. UI remains interactive |
 | Sync conflict | Alert card: "This task was modified by [user] while you were offline" | Show both versions. User picks (WBS re-parenting). Time entries auto-merge |
 | Sync error | Red banner: "Sync failed — will retry in 30s" | Exponential backoff. No data loss |

@@ -51,14 +51,10 @@ You are working on trueppm-scheduler, a pure Python library with ZERO Django dep
 ## WASM engine — `packages/wasm-scheduler`
 
 > **Retiring (ADR-1573, Accepted).** The crate is removed after the 0.5 tag. Do not
-> port new features or parity work to it; new scheduling work targets the Python engine
-> (and the TypeScript drag preview where it applies). Until the removal merges, the gates
-> below still apply, so a change that moves a shared fixture must keep them green.
-The browser (live impact simulation) and mobile (offline CPM) recompute path is
-served by `packages/wasm-scheduler`: a Rust CPM engine built on **petgraph** and
-compiled to WebAssembly with **wasm-pack**. It is a coordinated reimplementation
-of the same CPM semantics as the Python library, not a Pyodide wrapper.
-Target: <10ms incremental recalc for 5K tasks.
+> add features to it; new scheduling work targets the Python engine (and the
+> TypeScript drag preview where it applies). Until the removal merges, parity
+> maintenance continues only as far as needed to keep `main` green, so a change that
+> moves a shared fixture still updates the Rust side and the gates below still apply.
 
 Neither implementation is declared "canonical" — they must agree. Any change to
 scheduling semantics in one must be mirrored in the other and proven by the
