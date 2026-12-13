@@ -40,6 +40,8 @@ When a project is created through the API without a `methodology`, 0.5 stores th
 
 The preset communicates *"this is not how we work here"*, not *"this is not allowed."* Power users who know what they want can always reach a hidden view by direct URL. Mobile or API consumers are unaffected. Hiding lowers cognitive load at onboarding without restricting the system.
 
+The same holds for integrations and agents: `methodology` and the resolved `effective_methodology` are advisory presentation presets, not constraints, and they do not restrict which resources can be created (a workspace methodology policy can still lock the value itself). For example, `POST /api/v1/projects/{id}/sprints/` succeeds on a Waterfall project. Do not read `effective_methodology: "WATERFALL"` as "sprints are not allowed here"; the OpenAPI schema marks both fields as advisory.
+
 Landing on a hidden view by direct URL never blocks the route, but it also never pretends the view is the project's normal workflow. `/sprints` and `/backlog` on a Waterfall project (and `/schedule` and `/calendar` on an Agile one) show a distinct empty state that names the mismatch, points the primary action at the view the project's methodology actually uses, and demotes "use this anyway" to a secondary action that opens **Settings → How this team works** — so enabling the hidden surface is a deliberate configuration change, never an incidental click.
 
 Flipping a project's methodology never touches existing data, and a hidden view that still holds work says so. Wherever a hidden surface is **not** empty, it renders the work as usual under a banner naming the mismatch — the same four surfaces the empty state covers, and their mobile counterparts:

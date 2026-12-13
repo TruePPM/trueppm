@@ -13,6 +13,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from trueppm_api.apps.projects.methodology_advisory import METHODOLOGY_ADVISORY_NOTE
+
 #: The component the export operations reference.
 SEED_DOCUMENT_COMPONENT = "SeedDocument"
 
@@ -74,6 +76,11 @@ def seed_components() -> dict[str, Any]:
     components = {SEED_DOCUMENT_COMPONENT: document}
     for name, definition in source["$defs"].items():
         components[_component_name(name)] = _to_oas30(definition)
+    # The seed file is shared with the importer, so the advisory wording is added to the
+    # published components only (#2620).
+    for component in ("SeedDocumentProject", "SeedDocumentProgram"):
+        methodology = components[component]["properties"]["methodology"]
+        methodology["description"] = "Planning methodology preset. " + METHODOLOGY_ADVISORY_NOTE
     return components
 
 

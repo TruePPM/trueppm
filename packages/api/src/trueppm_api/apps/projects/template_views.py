@@ -50,6 +50,7 @@ from trueppm_api.apps.projects.ledger_undoability import (
     LEDGER_LIST_SCHEMA,
     BatchLedgerUndoabilityMixin,
 )
+from trueppm_api.apps.projects.methodology_advisory import METHODOLOGY_ADVISORY_NOTE
 from trueppm_api.apps.projects.models import (
     Methodology,
     Project,
@@ -423,6 +424,15 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
         tasks = structure.get("tasks")
         return len(tasks) if isinstance(tasks, list) else 0
 
+    @extend_schema_field(
+        {
+            "type": "string",
+            "description": (
+                "The methodology the source project carried at publish time; HYBRID "
+                "when the template does not record one. " + METHODOLOGY_ADVISORY_NOTE
+            ),
+        }
+    )
     def get_methodology(self, obj: ProjectTemplate) -> str:
         """The methodology the source project carried at publish time (ADR-0791).
 
