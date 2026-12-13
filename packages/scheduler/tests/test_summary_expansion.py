@@ -651,6 +651,7 @@ class TestNestedChainRefusalIsCheap:
             find_cycle([(d.predecessor_id, d.successor_id) for d in deps], children_map)
         assert calls == []
 
+    @pytest.mark.wall_clock
     def test_large_chain_refused_within_generous_wall_clock(self) -> None:
         """k = m = 6000 took ~11-18 s on the old code; allow 5 s so a loaded runner passes."""
         import time

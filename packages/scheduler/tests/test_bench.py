@@ -34,6 +34,10 @@ from trueppm_scheduler import (
     schedule,
 )
 
+# Budgets here assume one uncontended process: xdist workers and coverage tracing
+# stretch elapsed time, so CI runs this file in the serial leg.
+pytestmark = pytest.mark.wall_clock
+
 
 def _make_fs_chain(n: int, start: date = date(2026, 1, 4)) -> Project:
     """Build an n-task FS chain — worst-case for forward-pass traversal."""

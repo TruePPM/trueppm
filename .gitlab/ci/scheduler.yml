@@ -156,6 +156,9 @@ scheduler:test:
     # pytest-xdist worker count (#5319). Passed on the command line, not in
     # `addopts`, so local runs and scheduler:mutation stay serial. Fixed rather
     # than `auto`: `auto` reads the host's core count, not the runner's share.
+    # Tests marked `wall_clock` assert on elapsed time, so they are kept out of the
+    # parallel step and run afterwards in one process. Coverage is appended
+    # across the two steps; the gate and the TOTAL line come from the second.
     SCHEDULER_XDIST_WORKERS: "4"
   script:
     # The runner owns the checkout as a different uid than this image's user, so
@@ -165,7 +168,8 @@ scheduler:test:
     # this checkout and never creates origin/main, which the test reads (#5087).
     - 'git fetch origin "+refs/heads/main:refs/remotes/origin/main" || echo "warning: could not fetch origin/main; the stability fragment check may fail on a missing merge base"'
     - cd packages/scheduler
-    - pytest -n "${SCHEDULER_XDIST_WORKERS:-4}" --cov=trueppm_scheduler --cov-report=term-missing --cov-report=xml --cov-fail-under=95
+    - pytest -n "${SCHEDULER_XDIST_WORKERS:-4}" -m "not wall_clock" --cov=trueppm_scheduler --cov-report=
+    - pytest -m wall_clock --cov=trueppm_scheduler --cov-append --cov-report=term-missing --cov-report=xml --cov-fail-under=95
   coverage: '/TOTAL.*\s(\d+%)/'
   artifacts:
     paths:
@@ -222,7 +226,8 @@ scheduler:test:compat:
   script:
     - python --version
     - cd packages/scheduler
-    - pytest -n "${SCHEDULER_XDIST_WORKERS:-4}"
+    - pytest -n "${SCHEDULER_XDIST_WORKERS:-4}" -m "not wall_clock"
+    - pytest -m wall_clock
 
 # Dependency-floor leg (#4473). The wheel's Requires-Dist floor (numpy>=1.26) is
 # immutable once published, yet every other scheduler:* job runs on the locked set
@@ -272,7 +277,8 @@ scheduler:test-lowest:
       assert np.startswith("1.26.0"), f"numpy resolved to {np}, expected floor 1.26.0"
       PY
     - cd packages/scheduler
-    - /tmp/lowest-venv/bin/python -m pytest -n "${SCHEDULER_XDIST_WORKERS:-4}"
+    - /tmp/lowest-venv/bin/python -m pytest -n "${SCHEDULER_XDIST_WORKERS:-4}" -m "not wall_clock"
+    - /tmp/lowest-venv/bin/python -m pytest -m wall_clock
 
 scheduler:post-test:
   # The four scheduler jobs that run after scheduler:test (bench, benchmarks, notebooks, sbom), as checks in one job

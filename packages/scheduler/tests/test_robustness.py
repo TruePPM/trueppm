@@ -306,6 +306,7 @@ class TestProjectSpan:
         # Σ durations = ~1.05M > MAX_PROJECT_SPAN_DAYS, longest chain = 22.
         _validate_span_bounds(p)
 
+    @pytest.mark.wall_clock
     def test_wide_fan_out_above_serial_sum_schedules_end_to_end(self) -> None:
         # Σ durations (13 x 36,525 = 474,825) exceeds MAX_PROJECT_SPAN_DAYS but stays
         # under the work ceiling, and the longest chain is a single max-duration leaf
@@ -453,6 +454,7 @@ class TestChildrenMapGuards:
         cmap = {"r": ["L", "R"], "L": ["x", "y"], "R": ["y", "z"]}
         assert _collect_leaves("r", cmap) == ["x", "y", "z"]
 
+    @pytest.mark.wall_clock
     def test_diamond_lattice_find_cycle_is_linear(self) -> None:
         """2**16 paths x 1000-node chain must not cost 2**k x L visits (#4693)."""
         cmap = self._diamond_lattice(16, 1000)
@@ -460,6 +462,7 @@ class TestChildrenMapGuards:
         assert find_cycle([("j0", "x")], children_map=cmap).cycle is None
         assert time.perf_counter() - t0 < 0.5
 
+    @pytest.mark.wall_clock
     def test_diamond_lattice_expand_summary_dependencies_is_linear(self) -> None:
         cmap = self._diamond_lattice(16, 1000)
         # Every id the map names must be a task (unknown children are refused, #4100).
