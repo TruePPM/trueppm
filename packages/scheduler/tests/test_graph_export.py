@@ -366,6 +366,7 @@ def _bare_doc(nodes: list[dict[str, Any]], edges: list[dict[str, Any]] | None = 
 class TestLoaderHardening:
     """#5016: linear duplicate check, size cap, deep nesting, input leniencies."""
 
+    @pytest.mark.wall_clock
     def test_duplicate_check_is_linear(self) -> None:
         import time
 

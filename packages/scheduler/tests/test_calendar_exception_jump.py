@@ -329,6 +329,7 @@ def _fan_out(dep_type: DependencyType, lag: timedelta, calendar: Calendar = _BLA
     )
 
 
+@pytest.mark.wall_clock
 @pytest.mark.parametrize(
     ("dep_type", "lag", "finish"),
     [
@@ -358,6 +359,7 @@ def test_fan_out_over_blanket_exception_is_flat_in_edges(
     assert elapsed < _BUDGET_S, f"{dep_type.name}: {elapsed:.2f}s for {_EDGES} edges"
 
 
+@pytest.mark.wall_clock
 @pytest.mark.parametrize(
     "calendar",
     [_BLANKET, _WEEKLY_BLANKET],

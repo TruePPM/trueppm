@@ -661,6 +661,7 @@ class TestFindCycle:
 class TestExpansionCap:
     """The summary→summary cross product is bounded by MAX_EXPANDED_EDGES (#357)."""
 
+    @pytest.mark.wall_clock
     def test_wide_summary_to_summary_edge_is_rejected_fast(self) -> None:
         # A single 1,000-leaf → 1,000-leaf summary edge would fan out to 1,000,000
         # leaf tuples. Before the cap this allocated the full cross product (or
@@ -981,6 +982,7 @@ class TestMonteCarlo:
         # All runs identical → P50 = P80 = P95
         assert r.p50 == r.p80 == r.p95
 
+    @pytest.mark.wall_clock
     def test_performance_10k_runs_200_tasks(self) -> None:
         """10 000 runs on a 200-task chain must complete in under 5 seconds."""
         import time

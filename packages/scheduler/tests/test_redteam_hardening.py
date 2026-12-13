@@ -90,6 +90,7 @@ def test_deterministic_monte_carlo_collapses_to_cpm(seed: int) -> None:
     assert all(d == result.project_finish for d in mc.distribution)
 
 
+@pytest.mark.wall_clock
 def test_lag_delta_build_is_fast_with_many_distinct_lags() -> None:
     """The pathological 'many distinct lags' input (#1205) no longer drives a
     multi-second pure-Python build. Vectorised, it stays well under a second."""
@@ -600,6 +601,7 @@ def _doubling_children_map(depth: int) -> dict[str, list[str]]:
     return {f"s{i}": [f"s{i + 1}", f"s{i + 1}"] for i in range(depth)}
 
 
+@pytest.mark.wall_clock
 @pytest.mark.parametrize("depth", [25, 40, 200])
 def test_collect_leaves_exponential_map_rejected_fast(depth: int) -> None:
     """A doubling children_map must be rejected in bounded time via find_cycle and
@@ -628,6 +630,7 @@ def test_collect_leaves_exponential_map_rejected_fast(depth: int) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.wall_clock
 def test_forward_pass_snap_memoized_over_blanket_calendar() -> None:
     """A valid calendar whose exceptions blanket a ~36k-day gap after the start
     (one working day just past it, so validation's reachability probe passes) used to

@@ -27,6 +27,10 @@ from trueppm_scheduler import Calendar
 from trueppm_scheduler.engine import _snap_to_working_day
 from trueppm_scheduler.models import DateRange
 
+# The 0.3 s SIGALRM watchdog and the Hypothesis deadline are elapsed-time budgets, so
+# the whole module runs in CI's serial leg.
+pytestmark = pytest.mark.wall_clock
+
 _MONDAY = date(2026, 3, 2)
 _WATCHDOG_SECONDS = 0.3
 
