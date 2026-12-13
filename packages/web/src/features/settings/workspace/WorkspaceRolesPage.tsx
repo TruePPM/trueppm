@@ -153,7 +153,6 @@ const SECTIONS: CapabilitySection[] = [
       // Enterprise, and those are not represented by this row, so no EE badge (#2165).
       { label: 'Manage SSO', grants: [false, false, false, false, true] },
       { label: 'Manage integrations', grants: [false, false, false, false, true], ee: true },
-      { label: 'Manage billing', grants: [false, false, false, false, true], ee: true },
       // Project/program/workspace data export ships in the OSS core (the CSV
       // export on this very page works in the community edition) — not Enterprise.
       { label: 'Export workspace data', grants: [false, false, false, false, true] },

@@ -65,7 +65,7 @@ describe('WorkspaceRolesPage — Enterprise upsell (#541)', () => {
   // audit log" moved off this list in #4380 — the OSS API serves it to
   // Admin and Owner; only the compliance-grade retention/signing layer
   // ("Tamper-evident audit retention") stays Enterprise.
-  const EE_ROWS = ['Tamper-evident audit retention', 'Manage integrations', 'Manage billing'];
+  const EE_ROWS = ['Tamper-evident audit retention', 'Manage integrations'];
 
   it('renders an EE badge on every Enterprise-only matrix row in the community edition', () => {
     render(<WorkspaceRolesPage />);
@@ -76,6 +76,12 @@ describe('WorkspaceRolesPage — Enterprise upsell (#541)', () => {
       name: /Available in TruePPM Enterprise/i,
     });
     expect(badges).toHaveLength(EE_ROWS.length);
+  });
+
+  it('has no billing row: no edition ships billing (#4653)', () => {
+    render(<WorkspaceRolesPage />);
+    const matrix = screen.getByTestId('roles-matrix');
+    expect(within(matrix).queryByText(/billing/i)).toBeNull();
   });
 
   it('does not badge Manage SSO — basic OIDC/OAuth SSO is OSS (#2165)', () => {
@@ -92,7 +98,7 @@ describe('WorkspaceRolesPage — Enterprise upsell (#541)', () => {
   it('points each EE badge at the Enterprise page (no dead cells)', () => {
     render(<WorkspaceRolesPage />);
     const badges = screen.getAllByRole('link', { name: /Available in TruePPM Enterprise/i });
-    // Matrix rows (3) + the custom-roles caption (1).
+    // Matrix rows (2) + the custom-roles caption (1).
     expect(badges).toHaveLength(EE_ROWS.length + 1);
     for (const badge of badges) {
       expect(badge).toHaveAttribute('href', 'https://trueppm.com/enterprise');
@@ -111,7 +117,7 @@ describe('WorkspaceRolesPage — Enterprise upsell (#541)', () => {
     // "View tasks" (granted to everyone) is OSS — its row must not carry a badge.
     const viewTasks = screen.getByText('View tasks');
     expect(viewTasks.querySelector('a')).toBeNull();
-    // Exactly the five Workspace-section rows are badged inside the matrix.
+    // Only the Enterprise rows are badged inside the matrix.
     const matrix = screen.getByTestId('roles-matrix');
     expect(
       within(matrix).getAllByRole('link', { name: /Available in TruePPM Enterprise/i }),

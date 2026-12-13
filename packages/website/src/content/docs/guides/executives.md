@@ -53,7 +53,7 @@ The features most relevant to an executive sponsor are split across the communit
 | Portfolio dashboard | Health scores, RAG status across all projects | Enterprise |
 | Demand intake | Prioritization workspace for project proposals | Enterprise |
 | Cross-program coordination | Dependencies and alignment across multiple programs | Enterprise |
-| Schedule forensics | Narrative detection of what changed and why | Enterprise |
+| Cross-program schedule forensics | Narrative detection of what changed and why | Enterprise |
 | Basic single sign-on | OIDC/OAuth login against your own identity provider (shipped in 0.4) | Community |
 | Org identity governance | SAML 2.0 federation, SCIM provisioning, LDAP/AD directory sync, enforced org-wide SSO | Enterprise |
 | Immutable audit trail | Compliance-ready change history | Enterprise |
