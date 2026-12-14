@@ -31,6 +31,22 @@ import { useBoardSprintScope } from '../boardView/useBoardSprintScope';
 import { ROLE_ADMIN } from '@/lib/roles';
 import { useBoardOffline } from '../offline/useBoardOffline';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useCurrentUserResourceId } from '@/hooks/useCurrentUserResourceId';
+import {
+  ALL_DUE_WINDOWS,
+  ALL_PRIORITY_BANDS,
+  DUE_WINDOW_LABEL,
+  EMPTY_FACETS,
+  PRIORITY_BAND_LABEL,
+  UNASSIGNED,
+  activeFacetCount,
+  collectAssigneeOptions,
+  collectLabelOptions,
+  matchesFacets,
+  toggleFacetValue,
+} from '../boardFacets';
+import { useBoardFacets } from '../useBoardFacets';
+import { labelDotStyle } from '@/lib/labelColors';
 import { toast } from '@/components/Toast/toast';
 import { fmtUtcLong } from '@/lib/formatUtcDate';
 import { BoardPrintLayout } from '../export/BoardPrintLayout';
@@ -65,6 +81,18 @@ const WIP_DEFINITION =
 const fmtDay = (iso: string | null) => (iso ? fmtUtcShort(iso) : null);
 
 const TOOL = `inline-flex h-9 items-center gap-1.5 rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 hover:bg-p1-surface-2 aria-pressed:bg-p1-brand-tint max-md:h-11 [@media(pointer:coarse)]:h-11 ${FOCUS_RING}`;
+
+/** A named section inside a toolbar menu. */
+function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="border-t border-p1-hairline pt-1 mt-1">
+      <div aria-hidden="true" className="px-3 py-1 text-xs font-semibold text-p1-text-2">
+        {label}
+      </div>
+      {children}
+    </div>
+  );
+}
 
 /** A toolbar popover: closes on Escape (focus returns to the trigger) and on an outside press. */
 function Popover({
@@ -142,7 +170,7 @@ function MenuCheck({
   onChange,
   children,
 }: {
-  checked: boolean;
+  checked: boolean | 'mixed';
   onChange: () => void;
   children: ReactNode;
 }) {
@@ -155,7 +183,7 @@ function MenuCheck({
       className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 md:h-9 ${FOCUS_RING}`}
     >
       <span aria-hidden="true" className="w-4">
-        {checked ? '✓' : ''}
+        {checked === 'mixed' ? '−' : checked ? '✓' : ''}
       </span>
       {children}
     </button>
@@ -211,6 +239,16 @@ export function Board2Page() {
   const { formatInstantTime } = useUserDateFormat();
   const isDesktop = useMinWidth(768);
   const [searchParams, setSearchParams] = useSearchParams();
+  // Assignee, Priority, Due and Label are the v1 board's facets, state and URL
+  // params included (#5359); only the menu that sets them differs.
+  // Must stay above the sprint scope: both seed the URL on mount, functional
+  // `setSearchParams` calls do not queue, so the last writer wins. `?sprint=` has to be
+  // last; the facets still apply from state.
+  const { facetFilters, onFacetsChange } = useBoardFacets(
+    projectIdOrNull,
+    searchParams,
+    setSearchParams,
+  );
   // Sprint scope is the v1 hook, unchanged: `?sprint=`, the one-shot smart default,
   // and the closed-sprint write lock all come from it so the two boards never disagree.
   const {
@@ -274,6 +312,11 @@ export function Board2Page() {
   } | null>(null);
 
   const [filter, setFilter] = useState<Board2Filter>({ criticalOnly: false, blockedOnly: false });
+  const { resourceIds: myResourceIds } = useCurrentUserResourceId(projectIdOrNull ?? undefined);
+  const clearFilters = () => {
+    setFilter({ criticalOnly: false, blockedOnly: false });
+    onFacetsChange(EMPTY_FACETS);
+  };
   const [lanesOn, setLanesOn] = useState(true);
   const [lanesByPerson, setLanesByPerson] = useState(false);
   const [exportRequested, setExportRequested] = useState(false);
@@ -329,6 +372,13 @@ export function Board2Page() {
     () => all.filter((t) => isCard(t) && t.status === 'BACKLOG'),
     [all, isCard],
   );
+  // Facet options come from the committed cards, as on the v1 board.
+  const committed = useMemo(
+    () => all.filter((t) => isCard(t) && t.status !== 'BACKLOG'),
+    [all, isCard],
+  );
+  const assigneeOptions = useMemo(() => collectAssigneeOptions(committed), [committed]);
+  const labelOptions = useMemo(() => collectLabelOptions(committed), [committed]);
   const heads = useMemo(
     () =>
       columnHeads(
@@ -338,11 +388,11 @@ export function Board2Page() {
     [columns, all],
   );
   const lanes = useMemo(() => {
+    const now = new Date();
     const shown = new Set(
-      applyFilter(
-        all.filter((t) => isCard(t) && t.status !== 'BACKLOG'),
-        filter,
-      ).map((t) => t.id),
+      applyFilter(committed, filter)
+        .filter((t) => matchesFacets(t, facetFilters, now))
+        .map((t) => t.id),
     );
     if (lanesOn && lanesByPerson) {
       return groupIntoPersonLanes(
@@ -351,7 +401,7 @@ export function Board2Page() {
       );
     }
     return groupIntoLanes(all, undefined, lanesOn, (t) => shown.has(t.id));
-  }, [all, isCard, filter, lanesOn, lanesByPerson]);
+  }, [all, committed, filter, facetFilters, lanesOn, lanesByPerson]);
 
   const targets: TaskStatus[] = useMemo(
     () => [
@@ -368,6 +418,41 @@ export function Board2Page() {
   // the active filter and lane grouping with no second derivation.
   const { data: projectDetail } = useProject(projectIdOrNull);
   const { user: currentUser } = useCurrentUser();
+  // The PDF carries only the filtered cards, so its footer has to say what narrowed them.
+  const facetSummary = useMemo(() => {
+    const assigneeName = (id: string) => {
+      if (id === UNASSIGNED) return 'Unassigned';
+      const option = assigneeOptions.find((o) => o.resourceId === id);
+      if (option) return option.name;
+      return (myResourceIds.has(id) && currentUser?.display_name) || 'Unknown';
+    };
+    const group = (label: string, values: string[]) =>
+      values.length > 0 ? [`${label}: ${[...new Set(values)].join(', ')}`] : [];
+    return [
+      ...(filter.criticalOnly ? ['Critical only'] : []),
+      ...(filter.blockedOnly ? ['Blocked only'] : []),
+      ...group('Assignee', facetFilters.assignees.map(assigneeName)),
+      ...group(
+        'Priority',
+        facetFilters.priority.map((b) => PRIORITY_BAND_LABEL[b]),
+      ),
+      ...group(
+        'Due',
+        facetFilters.due.map((w) => DUE_WINDOW_LABEL[w]),
+      ),
+      ...group(
+        'Label',
+        facetFilters.labels.map((id) => labelOptions.find((l) => l.id === id)?.name ?? 'Unknown'),
+      ),
+    ];
+  }, [
+    filter,
+    facetFilters,
+    assigneeOptions,
+    labelOptions,
+    myResourceIds,
+    currentUser?.display_name,
+  ]);
   const printData = useMemo(
     () =>
       exportRequested
@@ -385,10 +470,11 @@ export function Board2Page() {
               showCost: false,
               searchQuery: '',
               savedViewName: null,
+              facetSummary,
             },
           })
         : null,
-    [exportRequested, projectDetail?.name, columns, lanes, currentUser?.display_name],
+    [exportRequested, projectDetail?.name, columns, lanes, currentUser?.display_name, facetSummary],
   );
   useEffect(() => {
     if (!exportRequested) return;
@@ -512,7 +598,33 @@ export function Board2Page() {
     return n;
   };
 
-  const activeFilters = Number(filter.criticalOnly) + Number(filter.blockedOnly);
+  // A user can sit on two roster rows, shown as one "Me" option, so it counts once.
+  const myPicked = facetFilters.assignees.filter((id) => myResourceIds.has(id)).length;
+  const activeFilters =
+    Number(filter.criticalOnly) +
+    Number(filter.blockedOnly) +
+    activeFacetCount(facetFilters) -
+    Math.max(0, myPicked - 1);
+  const assigneeCheck = (id: string, name: ReactNode, key = id) => (
+    <MenuCheck
+      key={key}
+      checked={facetFilters.assignees.includes(id)}
+      onChange={() => onFacetsChange(toggleFacetValue(facetFilters, 'assignees', id))}
+    >
+      {name}
+    </MenuCheck>
+  );
+  // "Me" selects every row at once. A v1 or shared link can carry only some of them,
+  // which reads as mixed; pressing it then selects the rest.
+  const meChecked = myResourceIds.size > 0 && myPicked >= myResourceIds.size;
+  const meState = meChecked ? true : myPicked > 0 ? 'mixed' : false;
+  const toggleMe = () => {
+    const others = facetFilters.assignees.filter((id) => !myResourceIds.has(id));
+    onFacetsChange({
+      ...facetFilters,
+      assignees: meChecked ? others : [...others, ...myResourceIds],
+    });
+  };
   const canCompose = !readOnly;
 
   const toolbar = (
@@ -549,6 +661,70 @@ export function Board2Page() {
         >
           Blocked only
         </MenuCheck>
+        <MenuGroup label="Assignee">
+          {myResourceIds.size > 0 && (
+            <MenuCheck checked={meState} onChange={toggleMe}>
+              Me
+            </MenuCheck>
+          )}
+          {assigneeCheck(UNASSIGNED, 'Unassigned')}
+          {assigneeOptions
+            .filter((o) => !myResourceIds.has(o.resourceId))
+            .map((o) =>
+              assigneeCheck(o.resourceId, <span className="truncate">{o.name}</span>, o.resourceId),
+            )}
+        </MenuGroup>
+        <MenuGroup label="Priority">
+          {ALL_PRIORITY_BANDS.map((band) => (
+            <MenuCheck
+              key={band}
+              checked={facetFilters.priority.includes(band)}
+              onChange={() => onFacetsChange(toggleFacetValue(facetFilters, 'priority', band))}
+            >
+              {PRIORITY_BAND_LABEL[band]}
+            </MenuCheck>
+          ))}
+        </MenuGroup>
+        <MenuGroup label="Due">
+          {ALL_DUE_WINDOWS.map((w) => (
+            <MenuCheck
+              key={w}
+              checked={facetFilters.due.includes(w)}
+              onChange={() => onFacetsChange(toggleFacetValue(facetFilters, 'due', w))}
+            >
+              {DUE_WINDOW_LABEL[w]}
+            </MenuCheck>
+          ))}
+        </MenuGroup>
+        {labelOptions.length > 0 && (
+          <MenuGroup label="Label">
+            {labelOptions.map((l) => (
+              <MenuCheck
+                key={l.id}
+                checked={facetFilters.labels.includes(l.id)}
+                onChange={() => onFacetsChange(toggleFacetValue(facetFilters, 'labels', l.id))}
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={labelDotStyle(l.color)}
+                />
+                <span className="truncate">{l.name}</span>
+              </MenuCheck>
+            ))}
+          </MenuGroup>
+        )}
+        {/* Always mounted: unmounting on click would drop focus out of the menu. */}
+        <button
+          type="button"
+          role="menuitem"
+          aria-disabled={activeFilters === 0}
+          onClick={clearFilters}
+          className={`mt-1 flex h-11 w-full items-center gap-2 border-t border-p1-hairline px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 aria-disabled:text-p1-text-2 md:h-9 ${FOCUS_RING}`}
+        >
+          <span aria-hidden="true" className="w-4" />
+          Clear filters
+        </button>
       </Popover>
       {isDesktop && (
         <button
@@ -729,6 +905,16 @@ export function Board2Page() {
     );
   };
 
+  const clearFiltersLink = (
+    <button
+      type="button"
+      onClick={clearFilters}
+      className={`h-9 rounded-md text-p1-text-1 underline max-md:h-11 ${FOCUS_RING}`}
+    >
+      Clear filters
+    </button>
+  );
+
   const desktopBoard = (
     <div className="flex min-w-0 gap-3">
       <div className="min-w-0 flex-1" role="group" aria-label="Board">
@@ -743,7 +929,9 @@ export function Board2Page() {
           ))}
         </div>
         {lanes.length === 0 && (
-          <p className="py-6 text-sm text-p1-text-2">No cards match the filter.</p>
+          <p className="py-6 text-sm text-p1-text-2">
+            No cards match the filter. {activeFilters > 0 && clearFiltersLink}
+          </p>
         )}
         {lanes.map((lane) => {
           const s = summarizeLane(lane.tasks);
@@ -847,13 +1035,15 @@ export function Board2Page() {
 
   const phoneActive = phoneStatus ?? columns[0]?.status ?? 'NOT_STARTED';
   const phoneHead = heads.find((h) => h.status === phoneActive);
-  const phoneLanes = lanes.filter((l) => phoneLane === 'all' || l.id === phoneLane);
+  // A filter can remove the picked lane; fall back to all rather than show a blank board.
+  const shownLane = lanes.some((l) => l.id === phoneLane) ? phoneLane : 'all';
+  const phoneLanes = lanes.filter((l) => shownLane === 'all' || l.id === shownLane);
   const phoneCards = phoneLanes.flatMap((l) => l.tasks.filter((t) => t.status === phoneActive));
   const phoneBoard = (
     <div className="flex flex-col gap-2">
       <select
         aria-label="Lane"
-        value={phoneLane}
+        value={shownLane}
         onChange={(e) => setPhoneLane(e.target.value)}
         className={`h-11 rounded-md border border-p1-hairline bg-p1-surface-1 px-2 text-sm text-p1-text-1 ${FOCUS_RING}`}
       >
@@ -884,6 +1074,11 @@ export function Board2Page() {
             {phoneHead.count} cards
             {phoneHead.wipLimit != null && ` · WIP ${phoneHead.count}/${phoneHead.wipLimit}`}
             {` · ▲ ${phoneCards.filter((t) => t.isCritical).length} critical`}
+          </p>
+        )}
+        {lanes.length === 0 && activeFilters > 0 && (
+          <p className="m-0 py-4 text-sm text-p1-text-2">
+            No cards match the filter. {clearFiltersLink}
           </p>
         )}
         <ul className="m-0 flex flex-col gap-2 p-0">

@@ -121,14 +121,8 @@ import {
   isFacetsActive,
   collectAssigneeOptions,
   collectLabelOptions,
-  parseFacetsFromParams,
-  writeFacetsToParams,
-  paramsHaveFacets,
-  facetsStorageKey,
-  serializeFacets,
-  deserializeFacets,
-  type FacetFilters,
 } from './boardFacets';
+import { useBoardFacets } from './useBoardFacets';
 import { useBoardTaskMaps } from './boardView/useBoardTaskMaps';
 import { useBoardSprintScope } from './boardView/useBoardSprintScope';
 import { BoardChrome } from './boardView/BoardChrome';
@@ -1773,6 +1767,10 @@ export function BoardView() {
   const { heights: phaseHeights, setHeight: setPhaseHeight } = useBoardPhaseHeights();
 
   const [searchParams, setSearchParams] = useSearchParams();
+  // Must stay above the sprint scope: both seed the URL on mount, functional
+  // `setSearchParams` calls do not queue, so the last writer wins. `?sprint=` has to be
+  // last; the facets still apply from state.
+  const { facetFilters, onFacetsChange } = useBoardFacets(projectId, searchParams, setSearchParams);
 
   // Board sprint view (#429, #1141). The selected sprint scopes the phase
   // columns to a single sprint; `null` = Project view (all committed tasks).
@@ -1969,63 +1967,8 @@ export function BoardView() {
   // matches nothing) leaves the board undimmed so it never greys out wholesale.
   const effectiveHighlightIds = searchDimSet(searchQuery, searchMatchIds, highlightedTaskIds);
 
-  // Board facet filters (issue 1091, ADR-0199). URL params (fa/fp/fd) are the
-  // shareable source of truth; localStorage per project seeds them once on first
-  // mount when the URL carries no facet params (a shared link is authoritative).
-  const [facetFilters, setFacetFilters] = useState<FacetFilters>(() =>
-    parseFacetsFromParams(searchParams),
-  );
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
-  const facetSeededRef = useRef(false);
-  useEffect(() => {
-    if (facetSeededRef.current) return;
-    if (!projectId) return;
-    facetSeededRef.current = true;
-    // A URL that already carries facets wins — never override a shared link.
-    if (paramsHaveFacets(searchParams)) return;
-    let stored: FacetFilters = EMPTY_FACETS;
-    try {
-      stored = deserializeFacets(localStorage.getItem(facetsStorageKey(projectId)));
-    } catch {
-      /* localStorage unavailable — start empty */
-    }
-    if (isFacetsActive(stored)) {
-      setFacetFilters(stored);
-      setSearchParams(
-        (prev: URLSearchParams) => {
-          const next = new URLSearchParams(prev);
-          writeFacetsToParams(next, stored);
-          return next;
-        },
-        { replace: true },
-      );
-    }
-  }, [projectId, searchParams, setSearchParams]);
-
-  // Single writer for facet changes: pushes to both the URL (shareable) and
-  // per-project localStorage (persistence). One path so the two never diverge.
-  const onFacetsChange = useCallback(
-    (next: FacetFilters) => {
-      setFacetFilters(next);
-      setSearchParams(
-        (prev: URLSearchParams) => {
-          const params = new URLSearchParams(prev);
-          writeFacetsToParams(params, next);
-          return params;
-        },
-        { replace: true },
-      );
-      if (projectId) {
-        try {
-          localStorage.setItem(facetsStorageKey(projectId), serializeFacets(next));
-        } catch {
-          /* best-effort persistence */
-        }
-      }
-    },
-    [setSearchParams, projectId],
-  );
   const onClearAllFacets = useCallback(() => onFacetsChange(EMPTY_FACETS), [onFacetsChange]);
   const toggleFilterPanel = useCallback(() => setFilterPanelOpen((v) => !v), []);
 

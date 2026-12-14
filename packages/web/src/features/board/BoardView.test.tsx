@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -273,8 +273,11 @@ vi.mock('@/features/schedule/TaskDetailDrawer', () => ({
 // useProjectVelocity / useSprintMutations from this module (ADR-0073); stub
 // them all so BoardView renders without hitting the network. Each stub
 // returns the "no active sprint" shape so SprintPanel renders nothing.
+// Mutable so the facet-seeding suite can offer an active sprint; reassigned, never
+// mutated, so the array stays referentially stable as the query cache's would.
+let mockSprints: { id: string; name: string; state: string; goal: string }[] = [];
 vi.mock('@/hooks/useSprints', () => ({
-  useSprints: () => ({ sprints: [], isLoading: false }),
+  useSprints: () => ({ sprints: mockSprints, isLoading: false }),
   useActiveSprint: () => ({ sprint: null, isLoading: false }),
   useProjectVelocity: () => ({ data: undefined, isLoading: false }),
   // FlowAnalyticsPanel (collapsed by default) calls this on every render (#1188);
@@ -3287,6 +3290,9 @@ describe('dependency-chain hover dimming (#2459)', () => {
 
 describe('facet filters — link and storage seeding (#2459)', () => {
   beforeEach(reset2459);
+  afterEach(() => {
+    mockSprints = [];
+  });
 
   // A filtered-out card stays on the board (dimmed in place) but drops out of
   // the accessibility tree, so a role query is the cleanest "is it in view" probe.
@@ -3313,6 +3319,22 @@ describe('facet filters — link and storage seeding (#2459)', () => {
     renderBoard();
     expect(inView(/Discovery & Design/)).toBeInTheDocument();
     expect(inView(/Documentation/)).toBeNull();
+  });
+
+  it('keeps the default sprint scope when stored facets seed the same bare URL', () => {
+    mockSprints = [{ id: 's1', name: 'Sprint 1', state: 'ACTIVE', goal: '' }];
+    mockTasks = FIXTURE_TASKS.map((task) => ({
+      ...task,
+      sprintId: task.name === 'Documentation' ? 's2' : 's1',
+    }));
+    localStorage.setItem(
+      facetsStorageKey('project-1'),
+      serializeFacets({ assignees: ['r1'], priority: [], due: [], labels: [] }),
+    );
+    renderBoard();
+    expect(inView(/Discovery & Design/)).toBeInTheDocument();
+    // Outside the default sprint: unmounted by the scope, not merely dimmed.
+    expect(screen.queryByText('Documentation')).toBeNull();
   });
 
   it('lets a shared link win over a conflicting stored facet set', () => {

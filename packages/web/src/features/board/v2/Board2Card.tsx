@@ -78,9 +78,14 @@ export function Board2Card({
               c.kind === 'critical' ? (
                 <StatusChip key="c" tone="critical" label="Critical" />
               ) : c.kind === 'blocked' ? (
-                <StatusChip key="b" tone="blocked" label={`Blocked: ${c.reason}`} />
+                <StatusChip key="b" tone="blocked" label={`Blocked: ${c.reason}`} truncate />
               ) : (
-                <StatusChip key="n" tone="risk" label={`Near-critical · ${c.floatDays}d float`} />
+                <StatusChip
+                  key="n"
+                  tone="risk"
+                  label={`Near-critical · ${c.floatDays}d float`}
+                  truncate
+                />
               ),
             )}
           </span>

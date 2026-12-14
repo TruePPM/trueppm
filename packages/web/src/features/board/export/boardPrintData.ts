@@ -69,6 +69,8 @@ export interface BoardPrintFilters {
   showCost: boolean;
   searchQuery: string;
   savedViewName: string | null;
+  /** Facet and quick-filter selections, pre-formatted ("Priority: High"). */
+  facetSummary?: string[];
 }
 
 function toPrintCard(task: Task): BoardPrintCard {
@@ -98,6 +100,7 @@ export function buildContextLabel(filters: BoardPrintFilters): string {
   if (filters.myTasks) parts.push('My tasks');
   if (filters.atRisk) parts.push('At-risk');
   if (filters.techDebt) parts.push('Tech debt');
+  parts.push(...(filters.facetSummary ?? []));
   if (filters.searchQuery.trim()) parts.push(`Search: "${filters.searchQuery.trim()}"`);
   return parts.length > 0 ? `Filtered — ${parts.join(' · ')}` : 'All cards';
 }

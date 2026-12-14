@@ -59,7 +59,18 @@ describe('buildContextLabel', () => {
         searchQuery: '  payments  ',
         savedViewName: 'Release readiness',
       }),
-    ).toBe('Filtered — View: Release readiness · My tasks · At-risk · Tech debt · Search: "payments"');
+    ).toBe(
+      'Filtered — View: Release readiness · My tasks · At-risk · Tech debt · Search: "payments"',
+    );
+  });
+
+  it('names the facet selections on the "Filtered —" line', () => {
+    expect(
+      buildContextLabel({
+        ...NO_FILTERS,
+        facetSummary: ['Assignee: Ana Ruiz', 'Priority: High'],
+      }),
+    ).toBe('Filtered — Assignee: Ana Ruiz · Priority: High');
   });
 
   it('ignores a whitespace-only search query', () => {
@@ -83,7 +94,12 @@ describe('buildBoardPrintData', () => {
           id: 'p1',
           name: 'Phase 1',
           tasks: [
-            task({ id: 't1', status: 'NOT_STARTED', name: 'Design', assignees: [{ name: 'Ada Lovelace' }] as Task['assignees'] }),
+            task({
+              id: 't1',
+              status: 'NOT_STARTED',
+              name: 'Design',
+              assignees: [{ name: 'Ada Lovelace' }] as Task['assignees'],
+            }),
             task({ id: 't2', status: 'IN_PROGRESS', name: 'Build' }),
             // BACKLOG is not a visible column → must be excluded.
             task({ id: 't3', status: 'BACKLOG', name: 'Someday' }),

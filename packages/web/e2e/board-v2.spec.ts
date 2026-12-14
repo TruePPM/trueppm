@@ -119,6 +119,52 @@ test.describe('shell v2 board', () => {
       ).toContainText('▲ 1 critical');
     });
 
+    test('filters by assignee, mirrors it to ?fa= and shows an empty state (#5359)', async ({
+      page,
+    }) => {
+      await open(page, [
+        PHASE,
+        card(1, 'Write brief', 'NOT_STARTED', {
+          assignments: [{ resource_id: 'r1', resource_name: 'Ana Ruiz', units: '1.00' }],
+        }),
+        card(2, 'Interview users', 'IN_PROGRESS'),
+      ]);
+      await page.getByRole('button', { name: 'Filter cards' }).click();
+      await page.getByRole('menuitemcheckbox', { name: 'Ana Ruiz' }).click();
+      await expect(page.getByText('Write brief')).toBeVisible();
+      await expect(page.getByText('Interview users')).toHaveCount(0);
+      await expect(page).toHaveURL(/[?&]fa=r1/);
+
+      // No card is both Ana's and critical.
+      await page.getByRole('menuitemcheckbox', { name: 'Critical only' }).click();
+      await expect(page.getByText('No cards match the filter.')).toBeVisible();
+      await page.getByRole('menuitem', { name: 'Clear filters' }).click();
+      await expect(page.getByText('Interview users')).toBeVisible();
+      await expect(page).not.toHaveURL(/[?&]fa=/);
+    });
+
+    test('a long blocked reason stays inside its card (#5364)', async ({ page }) => {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await open(page, [PHASE, card(1, 'Webinar prep', 'NOT_STARTED', { is_blocked: true })]);
+      const c = page.locator('[data-board2-card="c1"]');
+      const chip = c.getByTitle('Blocked: waiting on a predecessor');
+      const cardBox = (await c.boundingBox())!;
+      const chipBox = (await chip.boundingBox())!;
+      expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+      await expect(c).toHaveAccessibleName(/Blocked: waiting on a predecessor/);
+    });
+
+    test('the near-critical chip stays inside its card at 1024', async ({ page }) => {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await open(page, [PHASE, card(1, 'Draft report', 'NOT_STARTED', { total_float: 2 })]);
+      const c = page.locator('[data-board2-card="c1"]');
+      const chip = c.getByTitle('Near-critical · 2d float');
+      const cardBox = (await c.boundingBox())!;
+      const chipBox = (await chip.boundingBox())!;
+      expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+      await expect(c).toHaveAccessibleName(/Near-critical · 2d float/);
+    });
+
     test('moves a card with the keyboard and the write survives the refetch', async ({ page }) => {
       const store = await open(page);
       const c = page.locator('[data-board2-card="c1"]');
