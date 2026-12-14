@@ -335,6 +335,16 @@ def _mkrepo(tmp: str) -> dict[str, str]:
 
 
 def self_test() -> int:
+    # A git hook in a linked worktree exports GIT_DIR, which overrides `git -C tmp`:
+    # the fixture's `git init` would set core.bare=true on the real repo (#5198).
+    listed = subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    for name in listed.stdout.split():
+        os.environ.pop(name, None)
     tmp_dir = tempfile.TemporaryDirectory()
     tmp = tmp_dir.name
     r = _mkrepo(tmp)
