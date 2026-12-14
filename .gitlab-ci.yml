@@ -3251,7 +3251,11 @@ web:build:
   # independently.
   extends: .web
   stage: analyze
-  needs: [web:lint]
+  # No edge to web:lint (#5361): nothing here reads anything it produces, and
+  # the ~3 min wait sat on every web MR's critical path. Lint still blocks the
+  # merge. The empty list is deliberate; without `needs:` the job would wait for
+  # the whole lint stage.
+  needs: []
   <<: *rules-web
   # `web:type-check` is a check in this job, not a job of its own (#5097). It ran
   # on the same image and rules right after web:lint and web:build waited on the
@@ -4845,8 +4849,8 @@ api:test-durations:
 web:static:
   # web:knip and web:test-integrity as checks in one job (#5097). Both run on
   # .web with rules-web, and neither has a dependant. Neither is folded into
-  # web:lint: web:build and web:test both `needs:` web:lint, so
-  # anything appended there would run in front of every other web job.
+  # web:lint, which stays the lint job: a knip finding should not read as a lint
+  # failure, and web:lint's timing and cache are tuned on their own.
   #
   # web:knip is the dead-surface regrowth gate (#3375). It is BLOCKING, not
   # allow_failure. The ratchet lives in knip's own per-rule severity (`rules` in
@@ -4918,19 +4922,19 @@ web:test:
   # reads dist/ — see web:build's own comment), and the web:type-check check inside web:build emits
   # no artifact at all. Because needs: defaults to artifacts: true, all six shards
   # were also downloading the dist/ artifact and never opening it. Dropping both
-  # edges lets the shards start when web:lint lands (~194s → ~100s once #3276
-  # lands) instead of waiting out web:build at ~285s. web:lint is kept as a cheap
-  # fail-fast gate so a full 6-shard run stays off obviously-broken code.
-  # Trade-off, identical to the one #1121 accepted for api:test: a run can proceed
-  # while the web:type-check check is failing, spending 6 × ~378s of runner compute on a
-  # branch with a type error. Both gates still block the merge.
+  # edges stopped the shards waiting out web:build at ~285s. The web:lint edge
+  # kept then as a fail-fast gate is gone too (#5361): no downstream job uses
+  # anything lint produces, so the shards start at pipeline creation.
+  # Trade-off: a run can proceed while web:lint or the web:type-check check is
+  # failing, spending 6 × ~378s of runner compute on a branch that cannot merge.
+  # Both still block the merge; a new push cancels the run (interruptible).
   #
   # Each shard writes partial istanbul coverage (coverage-final.json) to
   # coverage-<index>/; web:coverage stitches them (merge-coverage.mjs discovers the
   # coverage-<n>/ dirs dynamically — shard-count-agnostic) for the diff-coverage
   # gate. The `--` forwards the shard + output-dir flags to vitest while preserving
   # the dir filter and coverage config from test:coverage.
-  needs: [web:lint]
+  needs: []
   parallel: 6
   <<: *rules-web
   script:
@@ -5234,7 +5238,6 @@ web:e2e:
   # the existing registry mirror tag), present on a Playwright bump so the pull
   # waits for the fresh mirror instead of hitting throttled MCR.
   needs:
-    - web:lint
     - web:build
     - job: ci:mirror-playwright-base
       optional: true
