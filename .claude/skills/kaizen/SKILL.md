@@ -261,6 +261,10 @@ Two `completeness-check` readings go beyond yield (see that skill's § Recording
 If most MRs have no `## Gates` section, that is itself the finding — report the adoption
 gap and stop, rather than drawing conclusions from a handful of MRs.
 
+**Hook misses.** A `## Cost of this MR` record whose footer carries `- Posted by: sweep (host <id>).`
+was posted by `post-mr-cost.py --sweep`, not by the PostToolUse hook (#5352): count them to see how
+often the hook missed. The scheduled `cost-record-gaps` job lists merged MRs that still have none.
+
 **Cost beside yield.** The same `## Gates` section carries the cost-ledger lines
 (`subagent-tokens:`, `orchestrator-tokens:`, `est-cost-usd:`, or the single marker
 `cost-ledger: off`; `docs/harness/cost-ledger.md`). The yield parser above ignores them (it

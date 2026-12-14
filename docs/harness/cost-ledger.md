@@ -609,6 +609,69 @@ K, never: the lines file is read as one); 2 usage or an unreadable file; 3 the l
 unreadable, or the lines carry `cost-ledger: off`, so no record and no API call; 4 the notes or the
 token's user could not be read or written; 5 refused, the window belongs to an earlier record.
 
+### Records the hook missed: trailers and the sweep
+
+Provenance: trueppm/trueppm#5352, ported from macrodream/blueprint#500. The PostToolUse hook fires
+once, in the creating session, on the machine that holds its transcript. When it is missed (a session
+run through Claude Desktop or Remote Control on another machine, a hook that never fired), nothing
+retried until this.
+
+- **Commit trailers.** `scripts/git-hooks/prepare-commit-msg` adds `Claude-Session: <session id>` and
+  `Claude-Host: <host id>` to every commit made in a Claude Code session (`$CLAUDE_CODE_SESSION_ID`
+  set) while `scripts/cost-ledger enabled` prints `on`. It never duplicates a trailer (amend, rebase and
+  cherry-pick keep the first session), skips the merge and squash messages git generates, and never
+  fails a commit. It is a git hook, so it fires wherever git runs: the CLI, Desktop, Remote Control,
+  subagents in worktrees.
+- **The host id is opaque.** `scripts/cost-ledger host-id` prints it: 8 hex characters from
+  `secrets`, made once and kept at `${CLAUDE_CONFIG_DIR:-~/.claude}/mr-cost-host-id` (mode 0600). It is
+  never derived from the hostname or anything else about the machine, because this repo is public.
+- **Install.** pre-commit installs the hook at its `prepare-commit-msg` stage (the
+  `claude-session-trailers` hook in `.pre-commit-config.yaml`, listed in `default_install_hook_types`),
+  so `make setup` (`scripts/setup-hooks.sh`) installs it with the others. `scripts/wt new` installs
+  any missing hook type when `pre-commit` is on PATH (worktrees share the clone's hooks directory),
+  and `scripts/doctor.sh` reports a clone that misses one (`git hooks not installed: ...`). A clone set
+  up before #5352 has `pre-commit` and `pre-push` but not `prepare-commit-msg`: run `make setup` once.
+- **`python3 scripts/post-mr-cost.py --sweep [--since 14d] [--dry-run]`**, or
+  `scripts/cost-ledger sweep [--since 30d]`: for the `origin` project of the checkout, it lists the
+  token user's MRs (open, or merged or closed within `--since`) that have no `## Cost of this MR` note
+  by the token user or the MR's author (a heading anyone else posted does not count), and for each:
+  - finds the exact creating session in a **local** transcript: the Bash `glab mr create` tool_use and
+    the tool_result of that same call printing this project's MR URL. A create that went to the
+    background matches only through the task-output tool's result for that same task, or through a
+    later `post-mr-cost.py --retry --mr <iid>` that names no other session and ran inside this repo.
+    A URL printed anywhere else (`glab mr view`, an Agent report) is not a create. Sessions named by
+    `Claude-Session` trailers on the MR's commits are read first; otherwise the transcript
+    directories of this repo only (the main checkout, its `-wt` worktrees, `.claude/worktrees`), never
+    a sibling repo whose path shares the prefix (`<repo>-www`);
+  - posts record 1 through the same path as the hook (same locks, pending claim and state), with the
+    window ending at the MR's `created_at`, never at now, so later work in that session is left for
+    later records. The record's footer gains `- Posted by: sweep (host <id>).`;
+  - posts a **pointer record** instead when an earlier record of the session already measured past the
+    MR's creation: no figures, only `Counted in !N record K, window S to U`. A pointer is a record with
+    zero figures: `--round` after it posts record 2, and `--next-since` reads the pointer's end;
+  - posts nothing when no local transcript created the MR, and says so with the `Claude-Host` ids from
+    its commits, so you know which machine to run it on;
+  - posts nothing when two local sessions match and no trailer chooses between them.
+  Each transcript is read once per sweep. MRs are handled newest first, but a session's older MRs post
+  before its newer one, so a newer record cannot absorb an older MR's tokens. Merged or closed MRs
+  known to carry a record are cached (`mr-cost-sweep-cache.json` in the config dir). Concurrent sweeps
+  are safe: the session lock and the re-read of the notes inside it allow one record per MR.
+- **A create whose output went to a file or a pipe** (`glab mr create ... > mr.txt`) leaves no URL in
+  the transcript. The sweep cannot match it; when a trailer names a local session it prints the exact
+  command to run by hand: `python3 scripts/post-mr-cost.py --retry --mr <iid> --session <sid>`.
+- **Automatic.** `.claude/hooks/cost-sweep.sh` runs on `SessionStart` and `SessionEnd` and starts the
+  sweep detached (`--background`): it returns at once, skips when this project was swept in the last
+  15 minutes (a stamp under `mr-cost-sweep/` in the config dir), and the child runs under a hard
+  timeout (`$COST_SWEEP_TIMEOUT`, default 300 s) that kills it and any hanging `glab`. Its lines go to
+  `mr-cost-hook.log` in `git rev-parse --git-common-dir`, stamped `sweep`. `scripts/cost-ledger off
+  --local` turns it off with everything else.
+- **The gap report.** The scheduled CI job `cost-record-gaps` (`scripts/cost-record-gaps.py`, report
+  only, `allow_failure`) lists merged MRs older than 2 hours with no record and the `Claude-Host` ids
+  from their commits. CI holds no transcripts, so it never posts. It reads with `ISSUES_API_TOKEN`
+  through the shared HTTP helper `scripts/lib/forge_http.py`. Its `--self-test` runs on every MR in
+  `lint:repo-static`.
+- **Backfill.** Run `scripts/cost-ledger sweep --since 30d` once on each machine used for this repo.
+
 ### What a record shows
 
 - **One column pair per family.** A tokens and an estimated-cost column per model family, for subagents and
