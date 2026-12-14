@@ -1074,6 +1074,11 @@ lint:repo-static:
     - bash scripts/ci/step.sh lint:cost-ledger python3 scripts/post-mr-cost.py --self-test
     - bash scripts/ci/step.sh lint:cost-ledger python3 scripts/mr-cost-means.py --self-test
     - bash scripts/ci/step.sh lint:cost-ledger python3 scripts/lib/ledger_lines.py --self-test
+    # The commit-trailer hook and its install helpers (#5352): git hooks, not CI gates, tested here
+    # because they feed the cost ledger. `--mutate` proves the duplicate checks can fail.
+    - bash scripts/ci/step.sh lint:cost-ledger bash scripts/tests/prepare-commit-msg.test.sh
+    - bash scripts/ci/step.sh lint:cost-ledger bash scripts/tests/prepare-commit-msg.test.sh --mutate
+    - bash scripts/ci/step.sh lint:cost-ledger bash scripts/tests/setup-hooks.test.sh
     - bash scripts/ci/step.sh lint:package-licenses bash scripts/check-package-licenses.sh --self-test
     - bash scripts/ci/step.sh lint:package-licenses bash scripts/check-package-licenses.sh
     - bash scripts/ci/step.sh lint:ws-handler-conformance bash scripts/check-ws-handler-conformance.sh

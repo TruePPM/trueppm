@@ -878,6 +878,28 @@ assert_claimable() {
 # Subcommands
 # ---------------------------------------------------------------------------
 
+# Install the repo's git hooks when any is missing (#5352, ported from macrodream/blueprint#500): a
+# clone on a second machine that never ran `make setup` would otherwise commit without the
+# Claude-Session trailer (scripts/git-hooks/prepare-commit-msg, which post-mr-cost.py --sweep reads)
+# and without the pre-commit checks. Worktrees share the clone's hooks directory, so this installs
+# them for the main checkout and every worktree at once. Only when pre-commit is already on PATH:
+# setup-hooks.sh would otherwise pip-install it, which `wt new` must not do. Best-effort: warns.
+wt_ensure_hooks() {
+  local lib="$REPO_ROOT/scripts/lib/git-hooks-dir.sh" missing
+  [[ -f "$lib" && -f "$REPO_ROOT/scripts/setup-hooks.sh" ]] || return 0
+  # shellcheck source=lib/git-hooks-dir.sh
+  . "$lib"
+  missing="$(missing_git_hooks "$REPO_ROOT" | tr '\n' ' ')"
+  [[ -n "$missing" ]] || return 0
+  if ! command -v pre-commit >/dev/null 2>&1; then
+    warn "git hooks missing (${missing% }) and pre-commit is not installed; run 'make setup'"
+  elif (cd "$REPO_ROOT" && bash scripts/setup-hooks.sh) >/dev/null 2>&1; then
+    ok "installed missing git hooks: ${missing% }"
+  else
+    warn "git hooks missing (${missing% }) and scripts/setup-hooks.sh failed; run 'make setup'"
+  fi
+}
+
 cmd_new() {
   local input="" force="" adr_flag="" no_adr=""
   while [[ $# -gt 0 ]]; do
@@ -949,6 +971,7 @@ cmd_new() {
   else
     warn "main checkout has no packages/web/node_modules; run 'cd packages/web && npm ci' in main first"
   fi
+  wt_ensure_hooks
 
   # Per-worktree Postgres test-DB name so parallel `pytest` runs don't collide
   # on one shared `test_trueppm` (which previously forced an out-of-band flock

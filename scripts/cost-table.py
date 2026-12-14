@@ -239,6 +239,27 @@ FOOTER_K = (
     "per-model split; never typed by hand._"
 )
 TS = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"
+# trueppm/trueppm#5352 (port of macrodream/blueprint#500): a record the reconciler (post-mr-cost.py --sweep)
+# posted says so in its footer, so /kaizen can count how often the PostToolUse hook missed. The host is the
+# opaque id from scripts/lib/cost_host.py, never a hostname.
+POSTED_BY = "- Posted by: sweep (host %s)."
+POSTED_BY_RE = re.compile(r"^- Posted by: sweep \(host ([0-9a-f]{8})\)\.$")
+HOST_ARG_RE = re.compile(r"^[0-9a-f]{8}\Z")
+# A pointer record: record 1 of an MR whose creating session's window an earlier record already claimed.
+POINTER_FOOTER = (
+    "_Posted by `scripts/post-mr-cost.py --sweep`: a pointer record, which carries no figures; never typed "
+    "by hand._"
+)
+POINTER_RE = re.compile(
+    r"^- Counted in !([0-9]{1,9}) record ([0-9]{1,4}|\?), window ("
+    + TS
+    + r") to ("
+    + TS
+    + r")\. "
+)
+POINTER_UNNAMED_RE = re.compile(
+    r"^- Counted in an earlier record of the same session, window to (" + TS + r")\. "
+)
 TS_FMT = "%Y-%m-%dT%H:%M:%SZ"
 HEAD_RE = re.compile(
     r"^## Cost of this MR(?: \(#[0-9]{1,9}\))?(?: " + DASH + r" record ([0-9]{1,4}))?$"
@@ -718,11 +739,84 @@ def comment_lines(
     prior=None,
     session_start=False,
     others=None,
+    posted_by=None,
 ):
-    """The comment as a list of lines."""
-    return _render(
+    """The comment as a list of lines. `posted_by` (a host id) adds the sweep's line just above the footer."""
+    out = _render(
         body, issue, until, split_text, record, since, prior, session_start, others
     )[0]
+    if posted_by:
+        out[-2:-2] = [POSTED_BY % posted_by]
+    return out
+
+
+def pointer_lines(mr, k, start, end, created, watermark, host):
+    """A pointer record (trueppm/trueppm#5352): record 1 for an MR opened inside a window an earlier record
+    of its creating session already measured. No figures, so nothing is counted twice; it names the record
+    that holds the tokens, or says that the session's cost state does not name it."""
+    if mr and start and end:
+        where = "- Counted in !%d record %s, window %s to %s. " % (
+            mr,
+            k if k else "?",
+            start,
+            end,
+        )
+    else:
+        where = (
+            "- Counted in an earlier record of the same session, window to %s. "
+            % watermark
+        )
+    return [
+        COMMENT_HEADING,
+        "",
+        where
+        + "This MR was opened at %s, inside that window, so this record carries no figures: its creating "
+        "session's spend up to then is in that record, and nothing is counted twice."
+        % created,
+        "- Later work on this MR is counted by `post-mr-cost.py --round` records, as usual.",
+        POSTED_BY % host if host else "- Posted by: sweep.",
+        "",
+        POINTER_FOOTER,
+    ]
+
+
+def parse_pointer(body):
+    """{'k': 1, 'pointer': {...}, ...} for a strictly formatted pointer record, else None. Its window keys
+    are None, so no reader sums or windows it; `pointer` names the record that holds the tokens."""
+    lines = [ln.rstrip("\r") for ln in body.split("\n")]
+    while lines and lines[-1] == "":
+        lines.pop()
+    if (
+        not lines
+        or lines[0] != COMMENT_HEADING
+        or lines[-1] != POINTER_FOOTER
+        or not "".join(lines).isascii()
+    ):
+        return None
+    named = [m for m in map(POINTER_RE.match, lines) if m]
+    unnamed = [m for m in map(POINTER_UNNAMED_RE.match, lines) if m]
+    if len(named) + len(unnamed) != 1:
+        return None
+    if named:
+        g = named[0].groups()
+        ref = {
+            "mr": int(g[0]),
+            "k": None if g[1] == "?" else int(g[1]),
+            "start": g[2],
+            "end": g[3],
+        }
+    else:
+        ref = {"mr": None, "k": None, "start": None, "end": unnamed[0].group(1)}
+    hosts = [m.group(1) for m in map(POSTED_BY_RE.match, lines) if m]
+    return {
+        "k": 1,
+        "pointer": ref,
+        "start": None,
+        "end": None,
+        "fams": [],
+        "total": {},
+        "posted_by": hosts[0] if len(hosts) == 1 else None,
+    }
 
 
 # --- reading earlier records back (untrusted note text) --------------------------------------
@@ -749,6 +843,8 @@ def parse_record(body):
         return None
     while lines and lines[-1] == "":
         lines.pop()
+    if k == 1 and lines and lines[-1] == POINTER_FOOTER:
+        return parse_pointer(body)
     if not lines or lines[-1] != (FOOTER_1 if k == 1 else FOOTER_K):
         return None
     if not "".join(lines[1:]).isascii():
@@ -799,7 +895,16 @@ def parse_record(body):
             return None
     if end is not None and not _valid_ts(end):
         return None
-    return {"k": k, "start": start, "end": end, "fams": fams, "total": total}
+    # trueppm/trueppm#5352: the sweep's footer line; None for a record the hook (or --round) posted.
+    hosts = [m.group(1) for m in map(POSTED_BY_RE.match, lines) if m]
+    return {
+        "k": k,
+        "start": start,
+        "end": end,
+        "fams": fams,
+        "total": total,
+        "posted_by": hosts[0] if len(hosts) == 1 else None,
+    }
 
 
 LAST_API_ERR = [
@@ -1024,6 +1129,10 @@ def plan_followup(own, foreign, since, until):
         # earlier record of ITS session claimed, so two sessions' records on one MR may cover the same hours
         # and still count different tokens. The running total therefore sums the records whatever their
         # windows; a gap between windows is stated, not a reason to withhold the total.
+        # A pointer record (trueppm/trueppm#5352) is a record with zero figures: it keeps its number, but it
+        # has no window of its own, so it is left out of the window-end checks, the gaps and the sum.
+        recs = [r for r in recs if not r.get("pointer")]
+        prev = recs[-1] if recs else None
         gaps = []
         bad = None
         for a, b in zip(recs, recs[1:]):
@@ -1034,12 +1143,12 @@ def plan_followup(own, foreign, since, until):
                 gaps.append((a["end"], b["start"]))
         if bad:
             prior["reason"] = bad
-        elif prev["end"] is None:
+        elif prev is not None and prev["end"] is None:
             prior["reason"] = "record %d states no window end" % prev["k"]
         else:
             prior["records"] = recs
             prior["gaps"] = gaps
-            if since > prev["end"]:
+            if prev is not None and since > prev["end"]:
                 prior["gaps"].append((prev["end"], since))
     return 0, "", target, k, prior
 
@@ -1094,7 +1203,7 @@ def _read_capped(path, cap):
 USAGE = (
     "usage: cost-table.py --comment (--file <description.md> | --ledger <lines.txt> --since T --until T --mr <iid>) "
     "[--issue N] [--until T] [--since T] [--session-start] [--split F] [--project ns/proj] [--other-sessions S:A:T] "
-    "[--post [--mr <iid>]] | "
+    "[--posted-by <host id>] [--post [--mr <iid>]] | "
     "--next-since --mr <iid> | --self-test"
 )
 
@@ -1111,6 +1220,7 @@ def comment_main(argv, enabled, stdout, stderr, api):
         "--mr",
         "--project",
         "--other-sessions",
+        "--posted-by",
     )
     post_it = next_since = session_start = False
     while i < len(argv):
@@ -1149,6 +1259,13 @@ def comment_main(argv, enabled, stdout, stderr, api):
             )
             return 2
         others = tuple(int(g) for g in m.groups())
+    posted_by = opts.pop("--posted-by", None)
+    if posted_by is not None and not HOST_ARG_RE.match(posted_by):
+        print(
+            "cost-table: --posted-by must be an 8-hex host id (scripts/cost-ledger host-id)",
+            file=stderr,
+        )
+        return 2
     nums = {}
     for k in ("--issue", "--mr"):
         v = opts.get(k)
@@ -1170,6 +1287,11 @@ def comment_main(argv, enabled, stdout, stderr, api):
             if err:
                 return err_rc(err), err
             latest = max(own, key=lambda o: o["k"] or 0) if own else None
+            ptr = (latest or {}).get("rec") and latest["rec"].get("pointer")
+            if ptr and ptr.get("end"):
+                # A pointer record has no window of its own; it names the end of the record (or the
+                # watermark) that holds its tokens, which is where the next record may start (#5352).
+                return 0, ptr["end"]
             if not latest or not latest["rec"] or not latest["rec"]["end"]:
                 return (
                     1,
@@ -1236,6 +1358,7 @@ def comment_main(argv, enabled, stdout, stderr, api):
                 since=since,
                 session_start=session_start,
                 others=others,
+                posted_by=posted_by,
             )
         )
         if not post_it:
@@ -1263,6 +1386,7 @@ def comment_main(argv, enabled, stdout, stderr, api):
                 prior=prior,
                 session_start=session_start,
                 others=others,
+                posted_by=posted_by,
             )
         )
         if not post_it:
@@ -3135,6 +3259,132 @@ def self_test():
 
     # The real setting reader answers with one of its three codes.
     check("ledger_enabled: answers 0, 1 or 2", ledger_enabled() in (0, 1, 2))
+
+    # trueppm/trueppm#5352: the sweep's footer line, and the pointer record.
+    sw = comment_lines(
+        full,
+        until="2026-11-07T10:00:00Z",
+        since="2026-11-07T09:00:00Z",
+        posted_by="0a1b2c3d",
+    )
+    rec = parse_record("\n".join(sw)) or {}
+    check(
+        "#5352: a swept record parses and carries its host in `posted_by`",
+        rec.get("posted_by") == "0a1b2c3d"
+        and sw[-1] == FOOTER_1
+        and sw[-3] == POSTED_BY % "0a1b2c3d",
+        repr((rec.get("posted_by"), sw[-3:])),
+    )
+    hook_rec = parse_record(
+        "\n".join(
+            comment_lines(
+                full, until="2026-11-07T10:00:00Z", since="2026-11-07T09:00:00Z"
+            )
+        )
+    ) or {"posted_by": 1}
+    check("#5352: a hook record has no `posted_by`", hook_rec.get("posted_by") is None)
+    pl = "\n".join(
+        pointer_lines(
+            41,
+            2,
+            "2026-11-07T09:00:00Z",
+            "2026-11-07T11:00:00Z",
+            "2026-11-07T10:00:00Z",
+            "2026-11-07T11:00:00Z",
+            "0a1b2c3d",
+        )
+    )
+    pr = parse_record(pl) or {}
+    check(
+        "#5352: a pointer record parses as record 1 with no window and names the record holding the tokens",
+        pr.get("k") == 1
+        and pr.get("start") is None
+        and pr.get("end") is None
+        and pr.get("posted_by") == "0a1b2c3d"
+        and pr.get("pointer")
+        == {
+            "mr": 41,
+            "k": 2,
+            "start": "2026-11-07T09:00:00Z",
+            "end": "2026-11-07T11:00:00Z",
+        }
+        and "Counted in !41 record 2, window 2026-11-07T09:00:00Z to 2026-11-07T11:00:00Z"
+        in pl,
+        repr(pr),
+    )
+    unnamed_pl = "\n".join(
+        pointer_lines(
+            None,
+            None,
+            None,
+            None,
+            "2026-11-07T10:00:00Z",
+            "2026-11-07T12:00:00Z",
+            "0a1b2c3d",
+        )
+    )
+    pu = parse_record(unnamed_pl) or {}
+    check(
+        "#5352: a pointer whose record the state does not name still parses",
+        (pu.get("pointer") or {}).get("end") == "2026-11-07T12:00:00Z",
+    )
+    check(
+        "#5352: a pointer with a figure-bearing line twice, or a forged pointer footer on a record, does not parse",
+        parse_record(
+            pl.replace(
+                "- Later work",
+                "- Counted in !1 record 1, window 2026-11-07T09:00:00Z to 2026-11-07T11:00:00Z. x\n- Later work",
+            )
+        )
+        is None
+        and parse_record("\n".join(sw[:-1] + [POINTER_FOOTER])) is None,
+    )
+    # A pointer is a record with zero figures: it keeps its number and does not stop a later record.
+    for body, want in (
+        (pl, "2026-11-07T11:00:00Z\n"),
+        (unnamed_pl, "2026-11-07T12:00:00Z\n"),
+    ):
+        o = io.StringIO()
+        rc = main(
+            ["--next-since", "--mr", "47"],
+            enabled=on,
+            stdout=o,
+            stderr=io.StringIO(),
+            api=fake([note(10, body)], []),
+        )
+        check(
+            "#5352: --next-since on an MR whose only record is a pointer prints the pointer's end (exit 0)",
+            rc == 0 and o.getvalue() == want,
+            repr((rc, o.getvalue())),
+        )
+    rc_p, _m, _t, k_p, prior_p = plan_followup(
+        [{"id": 10, "k": 1, "rec": pr}],
+        0,
+        "2026-11-07T12:00:00Z",
+        "2026-11-07T13:00:00Z",
+    )
+    check(
+        "#5352: plan_followup([pointer]) numbers the next record 2 with no reason, no gap and nothing to sum",
+        rc_p == 0
+        and k_p == 2
+        and prior_p["reason"] is None
+        and prior_p["records"] == []
+        and prior_p["gaps"] == [],
+        repr((rc_p, k_p, prior_p)),
+    )
+    o, e = io.StringIO(), io.StringIO()
+    check(
+        "#5352: --posted-by refuses anything but an 8-hex host id",
+        comment_main(
+            ["--comment", "--file", "/dev/null", "--posted-by", "my-laptop"],
+            on,
+            o,
+            e,
+            None,
+        )
+        == 2
+        and "8-hex" in e.getvalue(),
+    )
 
     if fails:
         for f in fails:

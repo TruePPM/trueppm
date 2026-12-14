@@ -62,6 +62,19 @@ else
   info "pre-commit not found — run: pip install pre-commit && pre-commit install"
 fi
 
+# Git hooks installed? (#5352, ported from macrodream/blueprint#500) Every type pre-commit installs,
+# prepare-commit-msg included: a clone without it commits with no Claude-Session trailer, and
+# `post-mr-cost.py --sweep` then cannot tie its MRs to a session. Optional like pre-commit itself.
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=lib/git-hooks-dir.sh
+. "$REPO_ROOT/scripts/lib/git-hooks-dir.sh"
+MISSING_HOOKS="$(missing_git_hooks "$REPO_ROOT" | tr '\n' ' ')"
+if [[ -z "$MISSING_HOOKS" ]]; then
+  ok "git hooks installed"
+else
+  info "git hooks not installed: ${MISSING_HOOKS% } — run: make setup"
+fi
+
 if command -v uv &>/dev/null; then
   ok "uv installed (fast Python package manager)"
 else

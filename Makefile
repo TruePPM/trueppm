@@ -773,6 +773,9 @@ cost-ledger-check: ## Run the lint:cost-ledger check (in the lint:repo-static CI
 	@python3 scripts/post-mr-cost.py --self-test
 	@python3 scripts/mr-cost-means.py --self-test
 	@python3 scripts/lib/ledger_lines.py --self-test
+	@bash scripts/tests/prepare-commit-msg.test.sh
+	@bash scripts/tests/prepare-commit-msg.test.sh --mutate
+	@bash scripts/tests/setup-hooks.test.sh
 
 dependency-gates-check: ## Run the lint:dependency-gates check (in the lint:repo-static CI job) locally (#3196)
 	@bash scripts/check-dependency-gates.sh --self-test
