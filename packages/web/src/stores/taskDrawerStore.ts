@@ -11,7 +11,12 @@ import type { Task } from '@/types';
  * This is deliberately separate from `scheduleStore.selectedTaskId` (which drives
  * the Schedule view's own drawer) and BoardView's local state, so lifting a
  * palette-initiated drawer app-wide neither double-opens with nor refactors those
- * view-local mounts. The palette is the only writer of this store.
+ * view-local mounts. Its writers are the palette, the Grid and a risk's linked-task
+ * list.
+ *
+ * `task` is the opener's snapshot and nothing rewrites it while the drawer is open:
+ * read it for identity only. `GlobalTaskDrawer` renders the live row from the
+ * project's task list in its place (#5354).
  */
 interface TaskDrawerState {
   /** The task to render in the drawer, or null when closed. */

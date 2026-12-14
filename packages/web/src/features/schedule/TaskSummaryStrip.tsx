@@ -108,6 +108,10 @@ function BaselineCell({ task }: { task: Task }) {
 }
 
 export function TaskSummaryStrip({ task }: { task: Task }) {
+  // The owner is the first resource assignment — the same `TaskResource` read the
+  // Schedule's Owner column and the drawer's Assignees section use, never the
+  // single `Task.assignee` FK, which the Assignees section does not write (#5354).
+  // Its freshness is the host's job: every host must hand the drawer the live row.
   const owner = task.assignees?.[0];
 
   return (
