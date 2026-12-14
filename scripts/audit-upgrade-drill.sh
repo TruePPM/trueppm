@@ -16,6 +16,9 @@
 # tags, and the API's dependencies installed for `python`. The public schema is
 # dropped between the two runs. A previous release
 # runs from its tagged source on this checkout's dependencies, not from its image.
+# A dependency that release declares and this checkout has since dropped
+# (networkx after v0.4.0) is pip-installed into a temporary directory that only
+# that release's runs see, so the upgraded checkout cannot lean on it.
 #
 # Env: PREV_TAGS (space-separated; default: the newest v* tag and the newest
 # stable vX.Y.Z tag merged into HEAD that do not contain HEAD), PYTHON
@@ -49,6 +52,7 @@ manage() {
   (
     cd "$ROOT/packages/api"
     export PYTHONPATH="$tree/packages/api/src:$tree/packages/scheduler/src"
+    [ ! -d "$tree/deps" ] || PYTHONPATH="$PYTHONPATH:$tree/deps"
     "$PYTHON" -c "import sys, trueppm_api; sys.exit(0 if trueppm_api.__file__.startswith('$tree/') else 'trueppm_api imported from ' + trueppm_api.__file__)"
     "$PYTHON" -m django "$@"
   )
@@ -74,7 +78,34 @@ fi
 first=
 prev="$work/$tag"
 mkdir -p "$prev"
-git -C "$ROOT" archive "$tag" packages/api/src packages/scheduler/src | tar -x -C "$prev"
+git -C "$ROOT" archive "$tag" packages/api/src packages/scheduler/src \
+  packages/api/pyproject.toml packages/scheduler/pyproject.toml | tar -x -C "$prev"
+
+# Only what is absent altogether: an installed package keeps this checkout's version.
+missing=$("$PYTHON" - "$prev"/packages/{api,scheduler}/pyproject.toml <<'PY'
+import sys, tomllib
+from importlib.metadata import PackageNotFoundError, version
+
+from packaging.requirements import Requirement
+
+for path in sys.argv[1:]:
+    with open(path, "rb") as handle:
+        declared = tomllib.load(handle)["project"]["dependencies"]
+    for requirement in map(Requirement, declared):
+        if requirement.name == "trueppm-scheduler":  # comes from the tagged tree
+            continue
+        if requirement.marker and not requirement.marker.evaluate():
+            continue
+        try:
+            version(requirement.name)
+        except PackageNotFoundError:
+            print(requirement)
+PY
+)
+if [ -n "$missing" ]; then
+  echo "== $tag also needs: ${missing//$'\n'/, }"
+  "$PYTHON" -m pip install --quiet --target "$prev/deps" -r <(printf '%s\n' "$missing")
+fi
 
 echo "== previous release $tag: migrate and write a chain"
 manage "$prev" migrate --noinput -v 0
