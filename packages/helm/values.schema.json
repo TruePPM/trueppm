@@ -387,6 +387,50 @@
         }
       }
     },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "host": { "type": "string" },
+        "annotations": { "type": "object" },
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "termination": { "type": "string", "enum": ["edge", "reencrypt"] },
+            "insecureEdgeTerminationPolicy": { "type": "string", "enum": ["Redirect", "Allow", "None"] },
+            "destinationCACertificate": { "type": "string" }
+          }
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path"],
+            "properties": {
+              "path": { "type": "string", "pattern": "^/" },
+              "service": { "type": "string", "enum": ["api", "web"] },
+              "weight": { "type": "integer", "minimum": 0, "maximum": 256 },
+              "alternateBackends": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "weight"],
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1 },
+                    "weight": { "type": "integer", "minimum": 0, "maximum": 256 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "postgresql": {
       "description": "Bundled PostgreSQL subchart (packages/helm/charts/postgresql). `enabled` is the parent's condition key; `mode` and `operator` are parent-owned; the rest is the subchart's own surface.",
       "type": "object",

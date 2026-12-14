@@ -2657,6 +2657,29 @@ if grep -q 'includeSubDomains binds' <<<"$(hsts_notice --set service.web.type=Lo
   fail "the HSTS notice still fires once web.securityHeaders.strictTransportSecurity is set (#3784)"
 fi
 
+# 13d. Native OpenShift Routes (#3732): off by default, refused beside an Ingress,
+#      on a non-OpenShift cluster, with the default NetworkPolicy peer, or when demo
+#      mode would be bypassed; otherwise one Route per path.
+route_render() {
+  helm template trueppm "$CHART" --api-versions route.openshift.io/v1 \
+    --set route.enabled=true --set route.host=a.example.com \
+    --set networkPolicy.ingressControllerConfirmed=true "$@" 2>&1
+}
+if grep -q '^kind: Route' <<<"$(helm template trueppm "$CHART" --api-versions route.openshift.io/v1)"; then
+  fail "a Route renders with route.enabled unset (#3732)"
+fi
+[ "$(grep -c '^kind: Route' <<<"$(route_render)")" = 3 ] \
+  || fail "route.enabled does not render one Route per default path (#3732)"
+for case in \
+  "ingress.enabled=true|would compete" \
+  "route.host=|route.host is empty" \
+  "route.tls.destinationCACertificate=x|applies only to route.tls.termination=reencrypt" \
+  "demo.enabled=true|does not go to the web tier alone" \
+  "networkPolicy.ingressControllerConfirmed=false|ingressControllerSelector is still the chart default"; do
+  grep -qF -- "${case#*|}" <<<"$(route_render --set "${case%%|*}" || true)" \
+    || fail "route.enabled with ${case%%|*} did not refuse with '${case#*|}' (#3732)"
+done
+
 # 14. App-tier ingress policies: upgrade transition guard, distro peer, monitoring
 #     peer (#4000, #4001).
 #

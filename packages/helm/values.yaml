@@ -408,6 +408,33 @@ ingress:
   #      - trueppm.example.com
 
 # https://docs.trueppm.com/administration/helm-values/#bundled-datastores
+# Native OpenShift Routes (#3732). Leave off unless you need Route spec that the
+# Ingress-to-Route conversion cannot express: weighted alternateBackends, or a
+# re-encrypt destinationCACertificate. Mutually exclusive with ingress.enabled.
+# https://docs.trueppm.com/administration/openshift/#native-route-objects
+route:
+  enabled: false
+  # Required when enabled. Also list it in ALLOWED_HOSTS.
+  host: ""
+  # Copied onto every Route (e.g. haproxy.router.openshift.io/timeout).
+  annotations: {}
+  tls:
+    # edge: the router terminates TLS. reencrypt: the router opens TLS to the
+    # pod, which needs something in front of the app that serves TLS.
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+    # PEM CA that signed the backend's certificate (reencrypt only).
+    destinationCACertificate: ""
+  # One Route per entry. Optional per path: weight (default 100) and
+  # alternateBackends, a list of up to three {name: <Service>, weight: <n>}.
+  paths:
+    - path: /api
+      service: api
+    - path: /ws
+      service: api
+    - path: /
+      service: web
+
 postgresql:
   # Three database paths (see /administration/deployment/):
   #   bundled  — this single-node subchart; dev and demo only.

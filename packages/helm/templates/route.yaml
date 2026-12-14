@@ -1,0 +1,69 @@
+{{- if .Values.route.enabled }}
+{{- /*
+  Native OpenShift Routes (#3732). Off by default: OpenShift already converts the
+  chart's Ingress into Routes. This exists for Route spec the conversion cannot
+  express: weighted alternateBackends and a re-encrypt destinationCACertificate.
+  One Route per path, as the conversion does.
+*/ -}}
+{{- if .Values.ingress.enabled }}
+{{- fail "route.enabled and ingress.enabled are both true. OpenShift converts the Ingress into Routes of its own for the same host and paths, so the two would compete. Set exactly one (#3732)." }}
+{{- end }}
+{{- if not (.Capabilities.APIVersions.Has "route.openshift.io/v1") }}
+{{- fail "route.enabled is true, but this cluster does not serve route.openshift.io/v1 (not OpenShift). Use ingress.enabled instead. To render offline, pass --api-versions route.openshift.io/v1 (#3732)." }}
+{{- end }}
+{{- $route := .Values.route }}
+{{- if not $route.host }}
+{{- fail "route.enabled is true but route.host is empty. Set the hostname clients use; it must also be in ALLOWED_HOSTS (#3732)." }}
+{{- end }}
+{{- if not $route.paths }}
+{{- fail "route.enabled is true but route.paths is empty (#3732)." }}
+{{- end }}
+{{- if and $route.tls.destinationCACertificate (ne $route.tls.termination "reencrypt") }}
+{{- fail "route.tls.destinationCACertificate applies only to route.tls.termination=reencrypt (#3732)." }}
+{{- end }}
+{{- if and .Values.networkPolicy.enabled (not .Values.networkPolicy.ingressControllerConfirmed) (include "trueppm.ingressControllerSelectorIsDefault" .) }}
+{{- fail "route.enabled is true and networkPolicy.ingressControllerSelector is still the chart default (a namespace called ingress-nginx), so the api and web ingress policies would refuse the OpenShift router while every pod stays Ready. Set it to the router's namespace:\n\n  --set-json 'networkPolicy.ingressControllerSelector={\"namespaceSelector\":{\"matchLabels\":{\"network.openshift.io/policy-group\":\"ingress\"}},\"podSelector\":{}}'\n\nor set networkPolicy.ingressControllerConfirmed=true if you have reviewed it (#3732)." }}
+{{- end }}
+{{- range $p := $route.paths }}
+{{- $web := and (eq ($p.service | default "api") "web") $.Values.web.enabled }}
+{{- /* Same guard as the Ingress (#3908): demo mode's read-only allowlist lives only in the web tier. */}}
+{{- if and $.Values.demo.enabled (or (not $web) $p.alternateBackends) }}
+{{- fail (printf "demo.enabled and route.enabled are both true, but route path %q does not go to the web tier alone. Demo mode's read-only allowlist lives only in the web tier's nginx, so every route.paths entry must use `service: web` with web.enabled=true and no alternateBackends (#3732)." $p.path) }}
+{{- end }}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "trueppm.fullname" $ }}-{{ $p.path | trimAll "/" | replace "/" "-" | default "root" }}
+  labels:
+    {{- include "trueppm.labels" $ | nindent 4 }}
+  {{- with $route.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  host: {{ $route.host | quote }}
+  path: {{ $p.path | quote }}
+  to:
+    kind: Service
+    name: {{ include "trueppm.fullname" $ }}-{{ $web | ternary "web" "api" }}
+    weight: {{ hasKey $p "weight" | ternary $p.weight 100 }}
+  {{- with $p.alternateBackends }}
+  alternateBackends:
+    {{- range . }}
+    - kind: Service
+      name: {{ .name | quote }}
+      weight: {{ .weight }}
+    {{- end }}
+  {{- end }}
+  port:
+    targetPort: http
+  tls:
+    termination: {{ $route.tls.termination }}
+    insecureEdgeTerminationPolicy: {{ $route.tls.insecureEdgeTerminationPolicy }}
+    {{- with $route.tls.destinationCACertificate }}
+    destinationCACertificate: |
+      {{- . | trim | nindent 6 }}
+    {{- end }}
+{{- end }}
+{{- end }}

@@ -339,6 +339,10 @@ the API Service, and never with `demo.enabled`.
 `buffering` middleware with `maxRequestBodyBytes`; HAProxy uses
 `haproxy.org/client-body-buffer-size`. Set the equivalent for your controller.
 
+From 0.5, OpenShift operators will be able to set `route.enabled` to render native
+`Route` objects instead of an Ingress; see
+[Native Route objects](/administration/openshift/#native-route-objects).
+
 ## Bundled datastores
 
 :::caution[Dev / demo only]
