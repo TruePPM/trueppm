@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { ChevronDownIcon, ChevronUpIcon, InfoIcon } from '@/components/Icons';
 import type { ReactNode, RefObject } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useProjectId } from '@/hooks/useProjectId';
@@ -1000,9 +1001,9 @@ function Toolbar({
               <span
                 role="img"
                 aria-label="Tasks with multiple assignees appear under each resource"
-                className="text-neutral-text-disabled cursor-help select-none text-xs"
+                className="text-neutral-text-secondary cursor-help select-none text-xs"
               >
-                ⓘ
+                <InfoIcon aria-hidden="true" className="inline-block h-3.5 w-3.5 align-[-0.125em]" />
               </span>
             </Tooltip>
           )}
@@ -1134,7 +1135,7 @@ function Toolbar({
 
       {mode === 'outline' && (
         <>
-          {/* Icon-only (⤢/⤡): `Tooltip` surfaces the existing `aria-label` to a
+          {/* Icon-only (chevrons): `Tooltip` surfaces the existing `aria-label` to a
               sighted hover/focus/touch user (#2454, rule 287); `describe={false}`
               since the tooltip would otherwise restate the label verbatim. */}
           <Tooltip content="Expand all" describe={false}>
@@ -1147,7 +1148,7 @@ function Toolbar({
                 focus:outline-none focus:ring-2 focus:ring-brand-primary
                 focus:ring-offset-1"
             >
-              ⤢
+              <ChevronDownIcon aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
           </Tooltip>
           <Tooltip content="Collapse all" describe={false}>
@@ -1160,7 +1161,7 @@ function Toolbar({
                 focus:outline-none focus:ring-2 focus:ring-brand-primary
                 focus:ring-offset-1"
             >
-              ⤡
+              <ChevronUpIcon aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
           </Tooltip>
         </>
@@ -1174,7 +1175,8 @@ function Toolbar({
         className="
           text-xs text-neutral-text-secondary border border-neutral-border rounded
           h-7 px-3 hover:text-neutral-text-primary hover:border-neutral-text-secondary
-          disabled:opacity-40 disabled:cursor-not-allowed
+          disabled:text-neutral-text-disabled disabled:cursor-not-allowed
+          disabled:hover:text-neutral-text-disabled disabled:hover:border-neutral-border
           focus:outline-none focus:ring-2 focus:ring-brand-primary
           focus:ring-offset-1 transition-colors
         "

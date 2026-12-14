@@ -111,7 +111,7 @@ function OwnedGroup({ items }: { items: MyWorkRetroActionItem[] }) {
             className="border-b border-neutral-border/60 px-2 py-2 flex items-center gap-2"
           >
             <span className="tppm-mono text-xs text-neutral-text-secondary w-20 shrink-0">
-              T-{it.task_short_id ?? it.task_id.slice(0, 6)}
+              {it.task_short_id ? `T-${it.task_short_id}` : '→ Task'}
             </span>
             <span className="flex-1 min-w-0 text-sm text-neutral-text-primary truncate">{it.text}</span>
             <span className="text-xs text-neutral-text-disabled tppm-mono shrink-0">

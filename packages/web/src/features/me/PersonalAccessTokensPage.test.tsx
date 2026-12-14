@@ -737,8 +737,8 @@ describe('PersonalAccessTokensPage', () => {
       fireEvent.click(copyBtn);
       await Promise.resolve();
     });
-    // No "Copied" flip, no crash — the value stays selectable in its field.
-    expect(copyBtn).toHaveTextContent('Copy');
+    // The refusal is shown (rule 485) and the value stays selectable in its field.
+    expect(copyBtn).toHaveTextContent('Copy failed');
     expect(copyBtn).not.toHaveTextContent('Copied');
     expect(screen.getByLabelText('New personal access token')).toHaveValue('tppm_no_clipboard');
   });

@@ -15,7 +15,7 @@ Step 8 ([Close — retro, lessons learned, baseline variance](/the-story/#8-clos
 - **Action items list** — text + optional story points
 - **Save retro** — upserts notes and applies your edits to the action items: edited items keep their identity (and their promotion link), removed items are deleted, and new items are added; saving never promotes anything
 - **Promote to backlog** — an explicit per-item action; the created task lands in the project backlog (`BACKLOG`, no sprint)
-- **`→ T-XXXXXX` chip** — appears next to action items whose `promoted_task_id` is set
+- **Task link chip** — appears next to action items whose `promoted_task_id` is set
 - **Prior retro** — a context section showing the most recent prior completed sprint's retro, so last sprint's lessons are in view while you write this one
 - **Visibility toggle** — the retro author or a Project Manager can switch `team_visibility` between team-only and project-wide
 

@@ -59,7 +59,7 @@ export function useSprintBacklog(
       );
       const rows: SprintBacklogTask[] = res.data.results.map((t) => ({
         id: t.id,
-        short_id: t.short_id_display ?? (t.short_id ? `T-${t.short_id}` : `T-${t.id.slice(0, 6)}`),
+        short_id: t.short_id_display ?? (t.short_id ? `T-${t.short_id}` : '—'),
         qualified_id: t.qualified_id,
         name: t.name,
         wbs_path: t.wbs_path,

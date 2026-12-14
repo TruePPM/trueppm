@@ -22,8 +22,8 @@ def record_failed_task(
     Safe to call from within a Celery worker — uses its own DB connection.
 
     On the *terminal* transition (a FailedTask row is newly created) this fires
-    ``celery_task_permanently_failed`` so OSS logs an alert and Enterprise can
-    register PagerDuty/Slack receivers (ADR-0084). A repeat dead-letter of the
+    ``celery_task_permanently_failed`` so OSS logs an alert and any registered
+    receiver can page off-box, e.g. PagerDuty or Slack (ADR-0084). A repeat dead-letter of the
     same ``task_id`` only bumps ``failure_count`` and does **not** re-alert, so
     the signal means "newly dead-lettered", not "failed again". ``project_id``
     is threaded through from the caller when known (it is not derivable here).
@@ -85,7 +85,7 @@ def record_failed_task(
     )
 
     if created:
-        # A misbehaving receiver (incl. enterprise PagerDuty/Slack) must never
+        # A misbehaving receiver (incl. one paging PagerDuty/Slack) must never
         # break the dead-letter recording path.
         #
         # sender=None: this signal is about a worker run, not a model row. This

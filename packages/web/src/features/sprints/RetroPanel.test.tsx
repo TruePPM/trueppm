@@ -163,7 +163,7 @@ describe('RetroPanel', () => {
     expect(await screen.findByDisplayValue('Burndown skewed')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Add deploy gate')).toBeInTheDocument();
     expect(screen.getByDisplayValue('3')).toBeInTheDocument();
-    expect(screen.getByText(/T-task-u/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open promoted task/i })).toBeInTheDocument();
   });
 
   it('renders the Promote button on an unpromoted persisted item and fires the mutation', async () => {

@@ -2,10 +2,9 @@
 
 The default dead-letter alerting receiver (ADR-0084). When a Celery task is
 permanently dead-lettered, OSS emits a single structured WARNING line that an
-operator (or a log-based metrics aggregator) can alert on. Enterprise registers
-*additional* receivers on the same signal for PagerDuty/Slack in its own
-AppConfig.ready() — this module is never imported by enterprise and imports
-nothing from it.
+operator (or a log-based metrics aggregator) can alert on. Another app can register
+*additional* receivers on the same signal (e.g. PagerDuty or Slack) in its own
+AppConfig.ready() — this module imports nothing from such an app.
 
 Also holds the start/success/retry structured-log receivers (#1917) that
 complement the dead-letter alert above — each Celery task's full lifecycle

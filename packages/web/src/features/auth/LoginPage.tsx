@@ -21,11 +21,8 @@ import { clearDemoSessionMarker, markDemoSession } from './demoMarker';
 import { DemoModePanelNote } from './DemoModePanelNote';
 
 /**
- * Post-login destination. A safe `next` deep link always wins (the captured
- * route the user was trying to reach), with a project `/board` route folded to
- * Overview — the common "logged out from board, log back in" case. Other deep
- * links (risk, schedule, sprints, resources, etc.) pass through untouched so
- * shared URLs still work after a re-auth.
+ * Post-login destination. A safe `next` deep link always wins, unchanged: a
+ * shared board link must land on the board, not on Overview (#2061).
  *
  * When there is no safe `next`, defer to the server-resolved app front door
  * (ADR-0129) — `me.landing.path`, guarded by the same allowlist — instead
@@ -47,7 +44,7 @@ export function loginRedirectDest(next: string, landingPath?: string): string {
   } catch {
     return fallback;
   }
-  return next.replace(/^(\/projects\/[^/]+)\/board(\/.*)?$/, '$1/overview');
+  return next;
 }
 
 /**

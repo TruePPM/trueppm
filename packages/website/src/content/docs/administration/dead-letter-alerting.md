@@ -1,6 +1,6 @@
 ---
 title: Dead-letter Alerting
-description: How TruePPM surfaces permanently-failed background tasks via a structured alert log, a Prometheus gauge, and an Enterprise signal for off-box paging.
+description: How TruePPM surfaces permanently-failed background tasks via a structured alert log, a Prometheus gauge, and a signal for off-box paging.
 documentedFor: "0.5"
 ---
 
@@ -19,10 +19,9 @@ durable row, emits a structured alert log line, and is counted on a Prometheus
 endpoint you can scrape and alert on.
 
 :::note[Edition]
-Routing dead-letter alerts to PagerDuty or Slack is an Enterprise extension (see
-[Routing alerts off-box](#routing-alerts-off-box-enterprise)). This page covers the
-basic detection layer every adopter gets: the durable record, the alert log line,
-and the Prometheus gauge.
+Everything on this page is part of the community edition: the durable record, the
+alert log line, and the Prometheus gauge. There is no built-in PagerDuty or Slack
+receiver. To page someone, see [Routing alerts off-box](#routing-alerts-off-box).
 :::
 
 ## What happens when a task is dead-lettered
@@ -52,9 +51,9 @@ run again. At that point, three things happen exactly once per failed task:
    | `exception_type` | The exception class name that caused the final failure |
    | `project_id` | The owning project id, or `null` when the task is not project-scoped |
 
-3. **A `celery_task_permanently_failed` signal** fires, which Enterprise (or your
-   own code) can subscribe to for off-box alerting. The OSS receiver only logs —
-   see [Routing alerts off-box](#routing-alerts-off-box-enterprise).
+3. **A `celery_task_permanently_failed` signal** fires, which your own code can
+   subscribe to for off-box alerting. The OSS receiver only logs —
+   see [Routing alerts off-box](#routing-alerts-off-box).
 
 The alert fires **once per newly dead-lettered task**: a re-delivered failure for a
 task id that is already parked does not re-alert, so you do not get an alert storm
@@ -181,31 +180,32 @@ Because the metric is a gauge of *currently parked* work, the alert clears
 automatically once the parked tasks are retried, dismissed, or purged — no manual
 alert reset.
 
-## Routing alerts off-box (Enterprise)
+## Routing alerts off-box
 
-The OSS edition only **logs** the alert and **counts** it on the metrics endpoint.
-It never calls out to PagerDuty, Slack, or any external pager — that is an
-Enterprise capability.
+TruePPM itself only **logs** the alert and **counts** it on the metrics endpoint.
+It never calls out to PagerDuty, Slack, or any external pager. Paging the operator
+of your own install needs no Enterprise license. The simplest route is Prometheus
+and Alertmanager, using the rule above with a PagerDuty or Slack receiver.
 
-The integration point is the `celery_task_permanently_failed` Django signal in
-`scheduling/signals.py`. Enterprise (or your own custom app) registers an
-**additional** receiver against it from its own `AppConfig.ready()` — the OSS
-log-only receiver stays in place and the two run side by side:
+You can also register your own receiver. The integration point is the
+`celery_task_permanently_failed` Django signal in `scheduling/signals.py`. A custom
+app registers an **additional** receiver against it from its own `AppConfig.ready()`;
+the built-in log-only receiver stays in place and the two run side by side:
 
 ```python
-# In an enterprise / custom app's apps.py
+# In a custom app's apps.py
 from django.apps import AppConfig
 
 
 class AlertingConfig(AppConfig):
-    name = "trueppm_enterprise.alerting"
+    name = "my_alerting"
 
     def ready(self) -> None:
         # Importing scheduling.signals gives the stable extension contract;
         # connecting a new receiver does not modify or replace the OSS one.
         from trueppm_api.apps.scheduling import signals
 
-        @signals.celery_task_permanently_failed.connect(weak=False, dispatch_uid="enterprise.page_on_dead_letter")
+        @signals.celery_task_permanently_failed.connect(weak=False, dispatch_uid="my_alerting.page_on_dead_letter")
         def page_on_dead_letter(sender, *, task_name, task_id, exception, project_id, **kwargs):
             pagerduty.trigger(
                 summary=f"TruePPM task {task_name} permanently failed",

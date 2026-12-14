@@ -25,6 +25,7 @@
  */
 
 import { Button } from '@/components/Button';
+import { UnsavedChangesDialog, useUnsavedChangesGuard } from '@/components/dialog';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { isAxiosError } from 'axios';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -111,6 +112,23 @@ export function WebhookEditorModal({ scope, webhook, onClose, onSaved }: Webhook
   // that removal must be a decision, not a side effect of pressing Save.
   const unknownEvents = (webhook?.events ?? []).filter((id) => !ALL_WEBHOOK_EVENT_IDS.includes(id));
 
+  // Web-rule 217: an edit with nothing changed cannot be saved, and dismissing a
+  // changed form asks first. Never dirty in the reveal phase, which has its own gate.
+  const savedEvents = webhook?.events ?? [];
+  const dirty =
+    createdSecret === null &&
+    (url !== (webhook?.url ?? '') ||
+      format !== (webhook?.format ?? 'slack') ||
+      secret !== '' ||
+      generateSecret !== !isEdit ||
+      events.size !== savedEvents.length ||
+      savedEvents.some((id) => !events.has(id)));
+  const { requestClose, guardOpen, keepEditing, discard } = useUnsavedChangesGuard({
+    dirty,
+    onClose,
+    escapeToClose: false,
+  });
+
   // Trap focus and route Escape to close (guarded while saving, matching the
   // backdrop-dismiss guard). The hook seats initial focus on the first focusable
   // and restores focus to the trigger on close. `focusKey` re-seats focus when the
@@ -122,9 +140,10 @@ export function WebhookEditorModal({ scope, webhook, onClose, onSaved }: Webhook
   // or a reflexive Escape would be permanent data loss with no undo and no diff. Only
   // the explicit Done/Close controls may leave that phase.
   const trapRef = useFocusTrap<HTMLDivElement>(
-    true,
+    // Yield to the unsaved-changes dialog's own trap (web-rule 245).
+    !guardOpen,
     () => {
-      if (!saving && createdSecret === null) onClose();
+      if (!saving && createdSecret === null) requestClose();
     },
     createdSecret === null ? 'form' : 'created',
   );
@@ -184,276 +203,279 @@ export function WebhookEditorModal({ scope, webhook, onClose, onSaved }: Webhook
   }
 
   return (
-    <div
-      ref={trapRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="webhook-editor-title"
-      tabIndex={-1}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-overlay p-4 focus:outline-none motion-safe:animate-scrim-fade"
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget && !saving && createdSecret === null) onClose();
-      }}
-    >
-      <div className="bg-neutral-surface border border-neutral-border rounded-card w-full max-w-3xl max-h-[90vh] overflow-auto motion-safe:animate-modal-scale-in flex flex-col">
-        <div className="px-5 pt-4 pb-3 border-b border-neutral-border flex items-start justify-between">
-          <div>
-            <h2
-              id="webhook-editor-title"
-              className="text-[15px] font-semibold text-neutral-text-primary outline-none"
+    <>
+      <div
+        ref={trapRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="webhook-editor-title"
+        tabIndex={-1}
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-overlay p-4 focus:outline-none motion-safe:animate-scrim-fade"
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget && !saving && createdSecret === null) requestClose();
+        }}
+      >
+        <div className="bg-neutral-surface border border-neutral-border rounded-card w-full max-w-3xl max-h-[90vh] overflow-auto motion-safe:animate-modal-scale-in flex flex-col">
+          <div className="px-5 pt-4 pb-3 border-b border-neutral-border flex items-start justify-between">
+            <div>
+              <h2
+                id="webhook-editor-title"
+                className="text-[15px] font-semibold text-neutral-text-primary outline-none"
+              >
+                {modalTitle(createdSecret !== null, isEdit)}
+              </h2>
+              <p className="text-[12px] text-neutral-text-secondary mt-0.5">
+                {createdSecret !== null
+                  ? 'Copy the signing secret now — it is shown once.'
+                  : `Fires whenever a subscribed event happens in this ${scope.kind}.`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={createdSecret !== null ? onSaved : requestClose}
+              disabled={saving}
+              aria-label="Close"
+              className="text-neutral-text-secondary hover:text-neutral-text-primary text-lg leading-none px-1 disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
             >
-              {modalTitle(createdSecret !== null, isEdit)}
-            </h2>
-            <p className="text-[12px] text-neutral-text-secondary mt-0.5">
-              {createdSecret !== null
-                ? 'Copy the signing secret now — it is shown once.'
-                : `Fires whenever a subscribed event happens in this ${scope.kind}.`}
-            </p>
+              <CloseIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={createdSecret !== null ? onSaved : onClose}
-            disabled={saving}
-            aria-label="Close"
-            className="text-neutral-text-secondary hover:text-neutral-text-primary text-lg leading-none px-1 disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded"
-          >
-            <CloseIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
 
-        {createdSecret !== null ? (
-          <CreatedSecretPanel secret={createdSecret} onDone={onSaved} />
-        ) : (
-          <>
-            <div className="grid md:grid-cols-[1.2fr_1fr] gap-5 p-5">
-              {/* Left: form */}
-              <div className="space-y-4">
-                <Field label="Endpoint URL" hint="HTTPS only.">
-                  <input
-                    type="url"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="https://hooks.slack.com/services/…"
-                    className="tppm-mono w-full h-8 px-2 text-[13px] border border-neutral-border rounded bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                  />
-                </Field>
-
-                <Field
-                  label="Format"
-                  hint="Slack sends a message with an attachment (also works with Discord and Mattermost); Generic sends the raw JSON envelope."
-                >
-                  <div className="flex flex-wrap gap-1.5">
-                    {WEBHOOK_FORMATS.map((f) => {
-                      const active = format === f.value;
-                      return (
-                        <button
-                          key={f.value}
-                          type="button"
-                          disabled={!f.available}
-                          aria-pressed={active}
-                          onClick={() => f.available && setFormat(f.value)}
-                          title={f.hint}
-                          className={[
-                            'h-7 px-3 rounded text-[12px] font-medium border',
-                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
-                            active
-                              ? 'bg-sage-500 text-navy-900 border-sage-600'
-                              : 'border-neutral-border text-neutral-text-secondary hover:text-neutral-text-primary',
-                            !f.available ? 'opacity-40 cursor-not-allowed' : '',
-                          ].join(' ')}
-                        >
-                          {f.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </Field>
-
-                <div>
-                  <div className="text-[13px] font-medium text-neutral-text-primary mb-1">
-                    {isEdit ? 'Signing secret (leave blank to keep current)' : 'Signing secret'}
-                  </div>
-                  {!isEdit && (
-                    <label className="flex items-center gap-2 text-[12px] text-neutral-text-primary mb-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={generateSecret}
-                        onChange={(e) => setGenerateSecret(e.target.checked)}
-                        className="accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                      />
-                      Generate a secret for me (recommended — 256 bits, shown once)
-                    </label>
-                  )}
-                  {!(generateSecret && !isEdit) && (
+          {createdSecret !== null ? (
+            <CreatedSecretPanel secret={createdSecret} onDone={onSaved} />
+          ) : (
+            <>
+              <div className="grid md:grid-cols-[1.2fr_1fr] gap-5 p-5">
+                {/* Left: form */}
+                <div className="space-y-4">
+                  <Field label="Endpoint URL" hint="HTTPS only.">
                     <input
-                      type="text"
-                      value={secret}
-                      onChange={(e) => setSecret(e.target.value)}
-                      placeholder={isEdit ? '••••••••  (unchanged)' : 'whsec_…'}
-                      aria-label="Signing secret"
+                      type="url"
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      placeholder="https://hooks.slack.com/services/…"
                       className="tppm-mono w-full h-8 px-2 text-[13px] border border-neutral-border rounded bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
                     />
-                  )}
-                  <span className="block text-[11px] text-neutral-text-secondary mt-1">
-                    HMAC-SHA256 of the timestamp and body. Minimum {MIN_SECRET_LENGTH} characters.
-                    Verify before trusting payloads.
-                  </span>
-                </div>
+                  </Field>
 
-                <div>
-                  <div className="text-[13px] font-medium text-neutral-text-primary mb-1">
-                    Events
+                  <Field
+                    label="Format"
+                    hint="Slack sends a message with an attachment (also works with Discord and Mattermost); Generic sends the raw JSON envelope."
+                  >
+                    <div className="flex flex-wrap gap-1.5">
+                      {WEBHOOK_FORMATS.map((f) => {
+                        const active = format === f.value;
+                        return (
+                          <button
+                            key={f.value}
+                            type="button"
+                            disabled={!f.available}
+                            aria-pressed={active}
+                            onClick={() => f.available && setFormat(f.value)}
+                            title={f.hint}
+                            className={[
+                              'h-7 px-3 rounded text-[12px] font-medium border',
+                              'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
+                              active
+                                ? 'bg-sage-500 text-navy-900 border-sage-600'
+                                : 'border-neutral-border text-neutral-text-secondary hover:text-neutral-text-primary',
+                              !f.available ? 'opacity-40 cursor-not-allowed' : '',
+                            ].join(' ')}
+                          >
+                            {f.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </Field>
+
+                  <div>
+                    <div className="text-[13px] font-medium text-neutral-text-primary mb-1">
+                      {isEdit ? 'Signing secret (leave blank to keep current)' : 'Signing secret'}
+                    </div>
+                    {!isEdit && (
+                      <label className="flex items-center gap-2 text-[12px] text-neutral-text-primary mb-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={generateSecret}
+                          onChange={(e) => setGenerateSecret(e.target.checked)}
+                          className="accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                        />
+                        Generate a secret for me (recommended — 256 bits, shown once)
+                      </label>
+                    )}
+                    {!(generateSecret && !isEdit) && (
+                      <input
+                        type="text"
+                        value={secret}
+                        onChange={(e) => setSecret(e.target.value)}
+                        placeholder={isEdit ? '••••••••  (unchanged)' : 'whsec_…'}
+                        aria-label="Signing secret"
+                        className="tppm-mono w-full h-8 px-2 text-[13px] border border-neutral-border rounded bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                      />
+                    )}
+                    <span className="block text-[11px] text-neutral-text-secondary mt-1">
+                      HMAC-SHA256 of the timestamp and body. Minimum {MIN_SECRET_LENGTH} characters.
+                      Verify before trusting payloads.
+                    </span>
                   </div>
-                  <div className="text-[12px] text-neutral-text-secondary mb-2">
-                    {events.size} selected
-                  </div>
-                  {/* Bounded scroller: the full event catalog is far taller than the dialog, which
+
+                  <div>
+                    <div className="text-[13px] font-medium text-neutral-text-primary mb-1">
+                      Events
+                    </div>
+                    <div className="text-[12px] text-neutral-text-secondary mb-2">
+                      {events.size} selected
+                    </div>
+                    {/* Bounded scroller: the full event catalog is far taller than the dialog, which
                       pushed the "{n} selected" counter and the footer off-screen on a
                       laptop. Nothing inside portals or opens an in-flow absolute
                       panel, so a nested scroller introduces no clipping (rule 253). */}
-                  <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
-                    {WEBHOOK_EVENT_CATALOG.map((group) => (
-                      <fieldset key={group.category}>
-                        <legend className="text-[11px] uppercase tracking-wide font-semibold text-neutral-text-secondary mb-1">
-                          {group.category}
-                        </legend>
-                        <div className="border border-neutral-border rounded overflow-hidden">
-                          {group.events.map((ev, i) => {
-                            const hintId = ev.hint ? `webhook-event-hint-${ev.id}` : undefined;
-                            return (
-                              <div
-                                key={ev.id}
+                    <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
+                      {WEBHOOK_EVENT_CATALOG.map((group) => (
+                        <fieldset key={group.category}>
+                          <legend className="text-[11px] uppercase tracking-wide font-semibold text-neutral-text-secondary mb-1">
+                            {group.category}
+                          </legend>
+                          <div className="border border-neutral-border rounded overflow-hidden">
+                            {group.events.map((ev, i) => {
+                              const hintId = ev.hint ? `webhook-event-hint-${ev.id}` : undefined;
+                              return (
+                                <div
+                                  key={ev.id}
+                                  className={[
+                                    'hover:bg-neutral-surface-sunken',
+                                    i ? 'border-t border-neutral-border/55' : '',
+                                  ].join(' ')}
+                                >
+                                  <label className="flex items-center gap-2 px-3 py-1.5 text-[13px] cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={events.has(ev.id)}
+                                      onChange={() => toggleEvent(ev.id)}
+                                      aria-describedby={hintId}
+                                      className="accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                                    />
+                                    <span className="tppm-mono text-[11px] text-neutral-text-secondary">
+                                      {ev.id}
+                                    </span>
+                                    <span className="text-neutral-text-primary">· {ev.label}</span>
+                                    {ev.isNew && (
+                                      <span className="ml-auto text-[11px] font-semibold text-navy-900 bg-sage-500 rounded px-1.5 py-0.5">
+                                        new
+                                      </span>
+                                    )}
+                                  </label>
+                                  {ev.hint && (
+                                    <p
+                                      id={hintId}
+                                      className="px-3 pb-1.5 text-[12px] text-neutral-text-secondary"
+                                    >
+                                      {ev.hint}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </fieldset>
+                      ))}
+
+                      {unknownEvents.length > 0 && (
+                        <fieldset>
+                          <legend className="text-[11px] uppercase tracking-wide font-semibold text-neutral-text-secondary mb-1">
+                            Other subscriptions
+                          </legend>
+                          <p className="text-[11px] text-neutral-text-secondary mb-1">
+                            Registered through the API and not listed above. They stay subscribed
+                            unless you clear them here.
+                          </p>
+                          <div className="border border-neutral-border rounded overflow-hidden">
+                            {unknownEvents.map((id, i) => (
+                              <label
+                                key={id}
                                 className={[
-                                  'hover:bg-neutral-surface-sunken',
+                                  'flex items-center gap-2 px-3 py-1.5 text-[13px] cursor-pointer hover:bg-neutral-surface-sunken',
                                   i ? 'border-t border-neutral-border/55' : '',
                                 ].join(' ')}
                               >
-                                <label className="flex items-center gap-2 px-3 py-1.5 text-[13px] cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={events.has(ev.id)}
-                                    onChange={() => toggleEvent(ev.id)}
-                                    aria-describedby={hintId}
-                                    className="accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                                  />
-                                  <span className="tppm-mono text-[11px] text-neutral-text-secondary">
-                                    {ev.id}
-                                  </span>
-                                  <span className="text-neutral-text-primary">· {ev.label}</span>
-                                  {ev.isNew && (
-                                    <span className="ml-auto text-[11px] font-semibold text-navy-900 bg-sage-500 rounded px-1.5 py-0.5">
-                                      new
-                                    </span>
-                                  )}
-                                </label>
-                                {ev.hint && (
-                                  <p
-                                    id={hintId}
-                                    className="px-3 pb-1.5 text-[12px] text-neutral-text-secondary"
-                                  >
-                                    {ev.hint}
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </fieldset>
-                    ))}
-
-                    {unknownEvents.length > 0 && (
-                      <fieldset>
-                        <legend className="text-[11px] uppercase tracking-wide font-semibold text-neutral-text-secondary mb-1">
-                          Other subscriptions
-                        </legend>
-                        <p className="text-[11px] text-neutral-text-secondary mb-1">
-                          Registered through the API and not listed above. They stay subscribed
-                          unless you clear them here.
-                        </p>
-                        <div className="border border-neutral-border rounded overflow-hidden">
-                          {unknownEvents.map((id, i) => (
-                            <label
-                              key={id}
-                              className={[
-                                'flex items-center gap-2 px-3 py-1.5 text-[13px] cursor-pointer hover:bg-neutral-surface-sunken',
-                                i ? 'border-t border-neutral-border/55' : '',
-                              ].join(' ')}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={events.has(id)}
-                                onChange={() => toggleEvent(id)}
-                                className="accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-                              />
-                              <span className="tppm-mono text-[11px] text-neutral-text-secondary">
-                                {id}
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      </fieldset>
-                    )}
+                                <input
+                                  type="checkbox"
+                                  checked={events.has(id)}
+                                  onChange={() => toggleEvent(id)}
+                                  className="accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                                />
+                                <span className="tppm-mono text-[11px] text-neutral-text-secondary">
+                                  {id}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      )}
+                    </div>
                   </div>
+                </div>
+
+                {/* Right: example render + deliveries */}
+                <div className="space-y-4">
+                  {format === 'slack' && <SlackExample />}
+                  {isEdit && webhook && (
+                    <>
+                      {webhook.disabled_at && (
+                        <DisabledNotice
+                          reason={webhook.disabled_reason}
+                          failures={webhook.consecutive_failures}
+                          resuming={update.isPending}
+                          onResume={() => {
+                            // The serializer treats a false→true is_active transition as
+                            // the reactivation path and clears the failure record in the
+                            // same write, so nothing else needs sending.
+                            update.mutate(
+                              { id: webhook.id, body: { is_active: true } },
+                              {
+                                onSuccess: onSaved,
+                                onError: (e) => setFormError(extractError(e)),
+                              },
+                            );
+                          }}
+                        />
+                      )}
+                      <RecentDeliveries scope={scope} webhookId={webhook.id} />
+                    </>
+                  )}
                 </div>
               </div>
 
-              {/* Right: example render + deliveries */}
-              <div className="space-y-4">
-                {format === 'slack' && <SlackExample />}
-                {isEdit && webhook && (
-                  <>
-                    {webhook.disabled_at && (
-                      <DisabledNotice
-                        reason={webhook.disabled_reason}
-                        failures={webhook.consecutive_failures}
-                        resuming={update.isPending}
-                        onResume={() => {
-                          // The serializer treats a false→true is_active transition as
-                          // the reactivation path and clears the failure record in the
-                          // same write, so nothing else needs sending.
-                          update.mutate(
-                            { id: webhook.id, body: { is_active: true } },
-                            {
-                              onSuccess: onSaved,
-                              onError: (e) => setFormError(extractError(e)),
-                            },
-                          );
-                        }}
-                      />
-                    )}
-                    <RecentDeliveries scope={scope} webhookId={webhook.id} />
-                  </>
-                )}
-              </div>
-            </div>
+              {formError && (
+                <div className="px-5 pb-2 text-[12px] text-semantic-critical" role="alert">
+                  {formError}
+                </div>
+              )}
 
-            {formError && (
-              <div className="px-5 pb-2 text-[12px] text-semantic-critical" role="alert">
-                {formError}
+              <div className="px-5 py-3 border-t border-neutral-border flex justify-end gap-2 sticky bottom-0 bg-neutral-surface">
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  disabled={saving}
+                  className="h-8 px-3 rounded border border-neutral-border bg-transparent text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                >
+                  Cancel
+                </button>
+                <Button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={saving || (isEdit && !dirty)}
+                >
+                  {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create webhook'}
+                </Button>
               </div>
-            )}
-
-            <div className="px-5 py-3 border-t border-neutral-border flex justify-end gap-2 sticky bottom-0 bg-neutral-surface">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={saving}
-                className="h-8 px-3 rounded border border-neutral-border bg-transparent text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-              >
-                Cancel
-              </button>
-              <Button
-                type="button"
-                onClick={handleSubmit}
-                disabled={saving}
-              >
-                {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create webhook'}
-              </Button>
-            </div>
-          </>
-        )}
+            </>
+          )}
+        </div>
       </div>
-    </div>
+      {guardOpen && <UnsavedChangesDialog onKeepEditing={keepEditing} onDiscard={discard} />}
+    </>
   );
 }
 
