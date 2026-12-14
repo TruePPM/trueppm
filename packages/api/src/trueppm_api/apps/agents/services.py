@@ -233,6 +233,9 @@ def lock_chain_references(
                 sql.Identifier(related.db_table), sql.Identifier(str(related.pk.column))
             )
             for value in ids:
+                # False positive: the rule flags any composed statement. This one is
+                # psycopg-quoted model metadata with the id bound.
+                # nosemgrep: sqlalchemy-execute-raw-query
                 cursor.execute(statement, [value])
 
 
