@@ -79,8 +79,11 @@ same guarantee, but they need GitLab Premium, and this group is on the Free plan
   3. `git merge-base --is-ancestor HEAD^1 HEAD^2`.
   4. `git diff --quiet HEAD^2 HEAD`.
   5. The MR named in the message has a `merge_request_event` pipeline with
-     `sha == HEAD^2` and `status == success`, read from
-     `GET /projects/:id/merge_requests/:iid/pipelines`.
+     `sha == HEAD^2`, `status == success` and `project_id == $CI_PROJECT_ID`,
+     read from `GET /projects/:id/merge_requests/:iid/pipelines`. The
+     `project_id` match excludes a pipeline that ran in a fork under the fork's
+     own CI configuration and runners; the failure message lists such rows as
+     `fork-project-<id>`, and an unset `CI_PROJECT_ID` fails closed.
 
   Any failure reds `main` with the remedy `glab ci run -b main`, which runs the
   full set, because a web- or API-triggered run does not set `MAIN_MERGE_PUSH`.
