@@ -254,6 +254,9 @@ workflow:
 # to its parent, which already ran them. The main pipeline for a diff thus has
 # the same shape as the MR pipeline for that diff, so every `needs:` edge it
 # relies on is already exercised on MRs.
+# An MR merge push (MAIN_MERGE_PUSH) now runs only the kept subset of that
+# shape (#5086, .skip-on-main-merge below); schedules, web runs and the release
+# commit still run all of it.
 #
 # Full coverage still comes from non-push pipelines: GitLab evaluates
 # `changes:` as true for schedules and manual runs, so the nightly SonarCloud
