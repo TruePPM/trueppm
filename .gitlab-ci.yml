@@ -197,7 +197,7 @@ workflow:
     # direct-push release commit (`chore(release): ...`), schedules and web/API
     # runs on main fall through to the next rule and keep the full set.
     # A job missing the skip still runs here: the failure mode is over-running.
-    # scripts/check-main-merge-skip.py (ci:static) holds the keep-list and fails
+    # scripts/check-main-merge-skip.py (lint:repo-static) holds the keep-list and fails
     # a skip whose MR arm does not cover its main arm. Do NOT narrow the
     # SONAR_SCHEDULED nightly's job set: it is now the only full suite on main
     # (docs/harness/reduced-main-pipeline.md).
