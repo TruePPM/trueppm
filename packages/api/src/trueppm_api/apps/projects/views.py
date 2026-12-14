@@ -7153,6 +7153,10 @@ class ScheduleFetchPagination(pagination.PageNumberPagination):
     remainder in parallel, collapsing the round-trip count. ``max_page_size`` caps the
     per-request cost so a caller cannot force an unbounded single-page fetch. The global
     default is unchanged; this override applies only to the two Schedule-fetch viewsets.
+
+    Why 500 and not 200: at 5,000 tasks a 500-row page costs about 1.4 times a 200-row
+    page for 2.5 times the rows, so the Schedule's whole-project keyset walk is about 40%
+    faster at 500. Measured by ``tests/benchmarks/bench_task_page_size.py`` (#5334).
     """
 
     page_size = 50
