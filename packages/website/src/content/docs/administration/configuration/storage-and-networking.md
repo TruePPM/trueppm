@@ -1,4 +1,5 @@
 ---
+documentedFor: "0.5"
 title: "Object storage, TLS and split-origin deploys"
 description: "S3-compatible object storage (SeaweedFS is the tested reference; MinIO, Ceph and others work too), the TLS redirect posture, and the settings for deploys that split the web and API origins."
 ---
@@ -196,6 +197,21 @@ turning it on never breaks the probes even if they are reached over plain HTTP.
 
 This setting has no effect outside `trueppm_api.settings.prod` — the `dev` settings
 module never enforces an HTTPS redirect.
+
+## HSTS preload and framing
+
+:::note[Ships in 0.5]
+`TRUEPPM_SECURE_HSTS_PRELOAD` and the explicit `X-Frame-Options: DENY` on API
+responses are not in the current release. It sends HSTS without `preload`, and
+API responses carry Django's default `SAMEORIGIN`.
+:::
+
+API responses will carry `X-Frame-Options: DENY`; they are never legitimately
+framed. HSTS is always sent by `prod` for one year with `includeSubDomains`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TRUEPPM_SECURE_HSTS_PRELOAD` | `false` | When `true`, adds `preload` to the `Strict-Transport-Security` header. Set it only if you have submitted the domain to the browser preload list: removal from that list takes months. It covers API responses; the SPA document's header comes from `web.securityHeaders.strictTransportSecurity` or your ingress. |
 
 ## Split-origin deploys
 

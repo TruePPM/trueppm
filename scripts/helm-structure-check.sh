@@ -2630,6 +2630,33 @@ if grep -q 'TRUEPPM_FRONTEND_BASE_URL is not set' <<<"$(frontend_base_url_notice
   fail "the FRONTEND_BASE_URL notice still fires once env.TRUEPPM_FRONTEND_BASE_URL is set (#4188)"
 fi
 
+# 13c. NOTES.txt must warn when the web Service is exposed with no Ingress and no
+#      HSTS (#3784), and stay silent on the default render.
+grep -q 'trueppm.hstsNotice' "$CHART/templates/NOTES.txt" \
+  || fail "NOTES.txt does not include the trueppm.hstsNotice helper (#3784)"
+cat > "$PROBE_DIR/chart/templates/zz-hsts-notice-probe.yaml" <<'HSTSPROBE'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hsts-notice-probe
+data:
+  notice: |
+{{ include "trueppm.hstsNotice" . | indent 4 }}
+HSTSPROBE
+hsts_notice() {
+  helm template trueppm "$PROBE_DIR/chart" --set image.tag=latest "$@" \
+    --show-only templates/zz-hsts-notice-probe.yaml 2>&1
+}
+if grep -q 'strictTransportSecurity' <<<"$(hsts_notice)"; then
+  fail "the HSTS notice fires on the default (ClusterIP) render (#3784)"
+fi
+grep -q 'strictTransportSecurity' <<<"$(hsts_notice --set service.web.type=LoadBalancer --set networkPolicy.ingressControllerConfirmed=true)" \
+  || fail "the HSTS notice does not fire for a LoadBalancer web Service with no Ingress and no HSTS (#3784)"
+if grep -q 'includeSubDomains binds' <<<"$(hsts_notice --set service.web.type=LoadBalancer --set networkPolicy.ingressControllerConfirmed=true \
+    --set web.securityHeaders.strictTransportSecurity=max-age=60)"; then
+  fail "the HSTS notice still fires once web.securityHeaders.strictTransportSecurity is set (#3784)"
+fi
+
 # 14. App-tier ingress policies: upgrade transition guard, distro peer, monitoring
 #     peer (#4000, #4001).
 #
@@ -2812,7 +2839,7 @@ done
 
 # 15i. ingressControllerConfirmed=true also satisfies the LoadBalancer/NodePort
 #      case.
-helm template trueppm "$CHART" --set image.tag=latest --set service.web.type=LoadBalancer \
+helm template trueppm "$CHART" --set image.tag=latest --set service.web.type=LoadBalancer --set networkPolicy.ingressControllerConfirmed=true \
   --set networkPolicy.ingressControllerConfirmed=true >/dev/null \
   || fail "service.web.type=LoadBalancer did not render with networkPolicy.ingressControllerConfirmed=true (#4003)"
 

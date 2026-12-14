@@ -172,6 +172,12 @@ USE_X_FORWARDED_HOST = False
 USE_X_FORWARDED_PORT = False
 SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+# Off unless the operator says so (#3784): `preload` asserts a submission to the
+# browser preload list that is hard to undo and that only they can have made.
+SECURE_HSTS_PRELOAD = env.bool("TRUEPPM_SECURE_HSTS_PRELOAD", default=False)
+# Declared rather than inherited from Django's default (#3784). API responses are
+# never legitimately framed, and the web tier already sends DENY for the SPA.
+X_FRAME_OPTIONS = "DENY"
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_CONTENT_TYPE_NOSNIFF = True

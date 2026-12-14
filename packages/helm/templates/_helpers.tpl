@@ -2084,3 +2084,24 @@ the pod with CreateContainerConfigError, not silently mint a password nobody hol
   value: {{ printf "kubectl get secret %s -n %s -o jsonpath='{.data.%s}' | base64 -d" $name .Release.Namespace $key | quote }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+NOTES.txt warning (#3784): the web Service is reachable from outside the cluster
+with no chart Ingress, and the web tier sends no HSTS. Whatever terminates TLS in
+front of it (a cloud load balancer, a tunnel) is then the only thing that can.
+A warning and not a default, because this nginx speaks plain HTTP and the chart
+cannot know that the edge is really HTTPS.
+*/}}
+{{- define "trueppm.hstsNotice" -}}
+{{- $headers := .Values.web.securityHeaders }}
+{{- if and .Values.web.enabled (not .Values.ingress.enabled) (ne (.Values.service.web.type | default "ClusterIP") "ClusterIP") (or (not $headers.enabled) (not $headers.strictTransportSecurity)) }}
+
+!! The web Service is {{ .Values.service.web.type }} with no Ingress, and it sends no
+!! Strict-Transport-Security header. If the web tier's URL is served over HTTPS
+!! (by a TLS load balancer or tunnel that does not add HSTS itself), set:
+!!
+!!   web.securityHeaders.strictTransportSecurity: "max-age=63072000; includeSubDomains"
+!!
+!! includeSubDomains binds every subdomain of the host you serve from.
+{{- end }}
+{{- end }}

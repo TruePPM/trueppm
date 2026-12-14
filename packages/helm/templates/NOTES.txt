@@ -12,6 +12,7 @@ TruePPM {{ .Chart.AppVersion }} — release {{ .Release.Name }} in namespace {{ 
 {{ include "trueppm.csrfOriginNotice" . }}
 {{ include "trueppm.frontendBaseUrlNotice" . }}
 {{ include "trueppm.deprecatedSecretNotice" . }}
+{{- include "trueppm.hstsNotice" . }}
 
 Watch the rollout:
 
