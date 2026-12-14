@@ -1,4 +1,4 @@
-default_install_hook_types: [pre-commit, pre-push]
+default_install_hook_types: [pre-commit, pre-push, prepare-commit-msg]
 
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
@@ -48,6 +48,18 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-commit]
+  # Claude-Session / Claude-Host commit trailers (#5352, ported from macrodream/blueprint#500): ties
+  # each commit to the Claude Code session that made it, so `post-mr-cost.py --sweep` can find the
+  # transcript that holds an MR's cost when the PostToolUse hook missed it. A no-op outside a Claude
+  # session or with the cost ledger off; never fails a commit. pre-commit passes the message file.
+  - repo: local
+    hooks:
+      - id: claude-session-trailers
+        name: Claude-Session and Claude-Host commit trailers
+        entry: sh scripts/git-hooks/prepare-commit-msg
+        language: system
+        stages: [prepare-commit-msg]
+        always_run: true
   # Pre-push gate — checks that require the full codebase state and are NOT
   # covered by the per-file commit hooks above: web eslint and tsc (no
   # commit-time hook because cross-file TS errors need a project-wide pass),

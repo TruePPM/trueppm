@@ -255,7 +255,10 @@ Rules:
   - **The comment posts automatically.** A PostToolUse hook (`.claude/hooks/post-mr-cost.sh`)
     posts record 1 after `glab mr create` unless `scripts/cost-ledger enabled` is not 0, the
     description carries `cost-ledger: off`, or a cost comment already exists, so do not post a
-    second one by hand. Later work on the open MR gets
+    second one by hand. A record the hook missed (another machine, a hook that never fired) is
+    posted by the next session's sweep on the machine that holds the transcript
+    (`scripts/cost-ledger sweep`; `docs/harness/cost-ledger.md` § *Records the hook missed*).
+    Later work on the open MR gets
     `python3 scripts/post-mr-cost.py --round --mr <N>` (`docs/harness/cost-ledger.md` § *The
     records post themselves*).
   - The description carries no `## Cost` table. With the ledger on, the readable table is the
