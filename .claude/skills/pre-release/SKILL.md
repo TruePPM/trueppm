@@ -97,7 +97,7 @@ glab issue list --repo trueppm/trueppm -c --label "$WORKING_RELEASE" --order upd
 
 Pre-release audits stake **irreversible public commitments**. The cost of a missed finding is a patch release at best, a security advisory at worst. That asymmetry is the input to model choice — not how easy the agent's checklist looks. Spend Opus where missing a finding is expensive and the reasoning is non-local; use Sonnet where the audit is pattern-matching with a clear checklist.
 
-When launching each agent (via the `Agent` tool with `subagent_type: <name>` and `model: opus|sonnet`), use the recommendations below. **Override defaults with judgement** — if an audit has previously surfaced false negatives in a particular area, escalate to Opus for that wave.
+Every wave agent is launched with the `Agent` tool as `subagent_type: "general-purpose"` (it writes a report file) with `model: "opus"` or `model: "sonnet"` passed literally on every call, taken from the table below. The names in the table are **report labels and the skill each agent reads**, not agent types: never pass one as `subagent_type`. Use the recommendations below. **Override defaults with judgement** — if an audit has previously surfaced false negatives in a particular area, escalate to Opus for that wave.
 
 ### Default policy
 
@@ -169,7 +169,7 @@ These six patterns keep a 20+ agent run cheap and stable without weakening any c
 
 4. **Background-parallel waves.** Launch each wave's agents as parallel background tasks in a single batch; the wave gate evaluates once they all complete. Kaizen and voc-audit (Steps 0.7 and 0.8) are wave-independent — launch them alongside Wave 1 rather than serially before it.
 
-5. **Delegated consolidation.** Steps 2–3 (consolidate + cross-reference) run as **one delegated Opus agent**, not inline in the orchestrator. It reads all reports from the run directory, dedups findings that multiple agents raised, recalibrates severity against the pre-1.0/post-1.0 bar (agents over-rate 🔴 — the 2026-06-09 run filed 6 blockers out of 15 agent-rated 🔴s), cross-references **both open and closed** issues, and emits one draft file per finding (frontmatter: title / labels / milestone / severity / action / refs; body: Problem / Root cause / Fix instructions / Test plan) ready for mechanical filing. The orchestrator spot-checks the drafts and executes the filing.
+5. **Delegated consolidation.** Steps 2–3 (consolidate + cross-reference) run as **one delegated Opus agent** (`subagent_type: "general-purpose"`, `model: "opus"`), not inline in the orchestrator. It reads all reports from the run directory, dedups findings that multiple agents raised, recalibrates severity against the pre-1.0/post-1.0 bar (agents over-rate 🔴 — the 2026-06-09 run filed 6 blockers out of 15 agent-rated 🔴s), cross-references **both open and closed** issues, and emits one draft file per finding (frontmatter: title / labels / milestone / severity / action / refs; body: Problem / Root cause / Fix instructions / Test plan) ready for mechanical filing. The orchestrator spot-checks the drafts and executes the filing.
 
 6. **No nested fan-out.** Only the orchestrator launches agents. Every wave-agent prompt (and the consolidator's) must include this line verbatim: **"Do not spawn subagents; do the audit directly with Read/Grep/Bash."** The audit agents inherit the `Agent` tool, and left unconstrained they delegate: on 2026-09-22 a targeted `/pre-release security` run (2 agents) spawned 14 more (16 total) within ~4 minutes, multiplying cost several-fold without adding a single check the fleet did not already own. The one sanctioned exception is `voc-audit` (Step 0.8b), whose per-surface persona panel is bounded by design. After launching any wave, run `ListAgents` a few minutes in; if the count exceeds what the wave should contain, stop the extras and re-prompt with the line above.
 
@@ -224,7 +224,7 @@ Cap the surface list at the **5 highest-impact surfaces** by changed-line count 
 
 ### Step 0.8b — Run voc-audit in parallel, one per surface
 
-In a single message, invoke `/voc-audit` once per surface, passing `--from-pre-release` and the MR reference (or surface description). voc-audit will internally parallelize the persona panel per surface; this step parallelizes across surfaces.
+In a single message, invoke `/voc-audit` once per surface, passing `--from-pre-release` and the MR reference (or surface description). voc-audit will internally parallelize the persona panel per surface; this step parallelizes across surfaces. Its persona spawns use `subagent_type: "Explore"` and `model: "sonnet"`, and the step is capped at **50 persona agents in total** across all surfaces: with 5 surfaces that is 10 per surface, so drop conditional specialists first.
 
 Each voc-audit run returns the structured matrix from its Step 5 (no interactive filing prompts, since `--from-pre-release` suppresses them).
 

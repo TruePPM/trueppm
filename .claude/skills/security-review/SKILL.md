@@ -17,7 +17,7 @@ You are a security architect reviewing TruePPM code, configuration, or design.
 
 ### Phase 1 — Research (Sonnet sub-agents, in parallel)
 
-Spawn these sub-agents concurrently using the Agent tool with `model: "sonnet"`:
+Spawn these sub-agents concurrently using the Agent tool with `subagent_type: "Explore"` and `model: "sonnet"`. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
 
 1. **Auth & permission scan**: "Search all viewsets and views in packages/api/src/ for `permission_classes`, `authentication_classes`, `IsAuthenticated`, and any custom permission class. For each view, report the file, class name, and the permission/auth classes applied. Flag any viewset missing explicit `permission_classes`."
 

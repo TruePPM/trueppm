@@ -39,7 +39,7 @@ stay identical. The same split applies to `/fix-mr` and `/release`.
 
 ## Step 1 — Gather context & pre-flight (Sonnet sub-agents, in parallel)
 
-Spawn these sub-agents concurrently using the Agent tool with `model: "sonnet"`:
+Spawn these sub-agents concurrently using the Agent tool with `subagent_type: "Explore"` and `model: "sonnet"`. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
 
 1. **Branch & diff analysis**: "Run `git branch --show-current`, `git status --short`, `git log main..HEAD --oneline`, `git diff main...HEAD --stat`, and `git status --porcelain`. Return all output verbatim. If there are uncommitted changes (porcelain output is non-empty), flag it prominently."
 

@@ -89,14 +89,15 @@ State the selected personas and the one-line reason for each at the top of the r
 
 ## Step 3 — Spawn parallel persona sub-agents
 
-In a **single message** with multiple `Agent` tool calls in parallel (one per persona), spawn Sonnet sub-agents. Each receives:
+In a **single message** with multiple `Agent` tool calls in parallel (one per persona), spawn sub-agents with `subagent_type: "Explore"` and `model: "sonnet"`.
+Never more than 11 agents per surface. Each receives:
 
 - The shipped-behavior brief from Step 1
 - The persona's full definition from `.claude/personas.md` (paste the relevant section verbatim — do not summarize)
 - The VoC Scoring Rubric from `.claude/personas.md`
 - The directive to return findings in the exact format below
 
-Sub-agent prompt template:
+Sub-agent prompt template (end every prompt with *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*):
 
 ```
 You are <PERSONA_NAME> using a shipped TruePPM surface for the first time. The surface has already been built — you cannot ask for a redesign, only for material improvements that would make this surface usable in your daily work.

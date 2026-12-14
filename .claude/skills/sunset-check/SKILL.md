@@ -114,7 +114,8 @@ Two additions specific to a removal decision:
 ## Step 2 — Spawn the panel with the question inverted
 
 Using the `Agent` tool, in a **single message** with parallel tool calls, spawn one
-sub-agent per relevant persona.
+sub-agent per relevant persona, each with `subagent_type: "Explore"` and `model: "sonnet"`. Never more
+than 11 agents in a panel.
 
 **Mandatory panelists**, regardless of the surface:
 
@@ -127,7 +128,7 @@ sub-agent per relevant persona.
 Otherwise include the personas whose daily work touches the surface, and omit the rest with
 a one-line note. Apply the AI-agent actor hard NOs as a cross-cutting constraint.
 
-Sub-agent prompt template:
+Sub-agent prompt template (end every prompt with *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*):
 
 ```
 You are simulating <PERSONA_NAME> reacting to the REMOVAL of an existing TruePPM surface.

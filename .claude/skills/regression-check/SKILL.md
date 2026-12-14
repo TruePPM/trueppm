@@ -49,14 +49,16 @@ If any tier-1 check fails, stop here and report. Do not delegate.
 
 For the changes that survive tier 1, spawn parallel Sonnet sub-agents — one per
 audit dimension, each scoped to the changed files only. Use the `Agent` tool with
-`model: "sonnet"` in a single message:
+`subagent_type: "Explore"` and `model: "sonnet"` in a single message. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
+Spawn at most 4 (dimensions 1 and 3–5); dimension 2 is not a spawn.
 
 1. **Stale mocks**: "For these changed exports `<list>`, find every test file that
    imports/mocks them. Verify the mock surface matches the current export shape. Report
    only mismatches."
 
-2. **Permission regressions**: delegate to the `rbac-check` skill / sub-agent rather
-   than re-implementing. Pass the changed viewsets/serializers as scope.
+2. **Permission regressions** (no sub-agent): check the changed viewsets and
+   serializers yourself, in the main context, against the checklist in
+   `.claude/skills/rbac-check/SKILL.md`.
 
 3. **Fixture drift**: "For these changed Django models `<list>`, grep test fixtures
    and factories for kwarg references. Report any kwarg that is not a current model
