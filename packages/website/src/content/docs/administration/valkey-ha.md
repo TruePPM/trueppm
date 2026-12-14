@@ -52,7 +52,8 @@ independent subsystems, each on its own logical database index:
 
 WebSocket presence uses database `/0`, alongside the Celery broker. In 0.4 each
 open project tab holds its own connection for it, so the connection count grows
-with the number of tabs. In 0.5 each API process will share one presence pool,
+with the number of tabs. In 0.5 each API process will share one pool for presence
+and WebSocket ticket checks,
 capped at 50 connections with a single endpoint. In Sentinel mode the pool will
 be shared but not capped.
 
