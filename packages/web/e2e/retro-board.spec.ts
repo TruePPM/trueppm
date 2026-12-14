@@ -312,7 +312,7 @@ test.describe('Team-health pulse privacy (#923 🔴)', () => {
     await page.goto(BASE_URL);
 
     const panel = page.getByRole('region', { name: /Retrospective/i });
-    await expect(panel.getByText(/keeps its health pulse private/i)).toBeVisible();
+    await expect(panel.getByText(/health pulse is team-private/i)).toBeVisible();
     // The 🔴: nothing else leaks — no poll, no count, no trend.
     await expect(panel.getByRole('radiogroup', { name: /Mood/i })).toHaveCount(0);
     await expect(panel.getByText(/responded this sprint/i)).toHaveCount(0);

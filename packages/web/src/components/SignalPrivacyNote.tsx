@@ -18,6 +18,7 @@ const SUBJECTS = {
   'backlog-forecast': 'The backlog forecast is',
   'throughput-forecast': 'The throughput forecast is',
   'flow-metrics': 'Flow metrics are',
+  'health-pulse': 'The team health pulse is',
 } as const;
 
 export type SignalPrivacySubject = keyof typeof SUBJECTS;

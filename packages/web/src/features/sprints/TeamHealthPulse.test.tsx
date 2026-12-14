@@ -53,8 +53,9 @@ describe('TeamHealthPulse — privacy gate (the #923 🔴)', () => {
     usePulseTrendMock.mockReturnValue({ data: { gated: true }, isLoading: false });
     renderWithProviders(<TeamHealthPulse sprintId="sp-1" canRespond={false} />);
 
-    expect(screen.getByText(/keeps its health pulse private/i)).toBeInTheDocument();
-    expect(screen.getByText(/shared with the team and their coach only/i)).toBeInTheDocument();
+    expect(screen.getByTestId('pulse-privacy-note')).toHaveTextContent(
+      'The team health pulse is team-private, hidden by this team\u2019s signal settings.',
+    );
     // The gated reader must see NOTHING else — no poll, no trend, no response count.
     expect(screen.queryByRole('radiogroup', { name: /Mood/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/responded this sprint/i)).not.toBeInTheDocument();
@@ -144,7 +145,7 @@ describe('TeamHealthPulse — read states', () => {
 
     expect(screen.queryByRole('heading', { name: /team health/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
-    expect(screen.queryByText(/keeps its health pulse private/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pulse-privacy-note')).not.toBeInTheDocument();
   });
 
   it('still renders the poll when the trend read resolved with no payload', () => {

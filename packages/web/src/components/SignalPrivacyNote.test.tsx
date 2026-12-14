@@ -37,12 +37,17 @@ describe('SignalPrivacyNote', () => {
  * reads one must either mount the shared component or be listed below with the
  * reason it says nothing. A new reader fails here until it does one or the other.
  *
+ * The health pulse has no `*_suppressed` field: its flag is `gated`, so the scan
+ * matches the `.gated === true` read.
+ *
  * What this cannot see: a surface that infers suppression from nulls without
- * reading a flag, and a second wording written beside the component in a file
+ * reading a flag, a pulse reader that tests `gated` any other way (truthiness,
+ * destructuring, `'gated' in`), and a second wording written beside the component in a file
  * that also mounts it. `capacity_suppressed` / `detail_suppressed` are a
  * different signal (per-person capacity) and are out of scope.
  */
-const FLAG = /\b(velocity_suppressed|velocitySuppressed|velocityGated|flow_metrics_suppressed)\b/;
+const FLAG =
+  /\b(velocity_suppressed|velocitySuppressed|velocityGated|flow_metrics_suppressed)\b|\.gated === true/;
 
 /** Readers that withhold something without stating a verdict. */
 const SILENT: Record<string, string> = {
@@ -87,6 +92,7 @@ describe('every reader of a team-signal suppression flag', () => {
         'features/shell/HealthCluster.tsx',
         'features/sprints/MilestoneBridgeForecast.tsx',
         'features/sprints/MultiTeamLens.tsx',
+        'features/sprints/TeamHealthPulse.tsx',
         'features/sprints/VelocityPanel.tsx',
       ]),
     );
