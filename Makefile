@@ -776,6 +776,7 @@ cost-ledger-check: ## Run the lint:cost-ledger check (in the lint:repo-static CI
 	@bash scripts/tests/prepare-commit-msg.test.sh
 	@bash scripts/tests/prepare-commit-msg.test.sh --mutate
 	@bash scripts/tests/setup-hooks.test.sh
+	@bash scripts/tests/cost-sweep-hook.test.sh
 
 dependency-gates-check: ## Run the lint:dependency-gates check (in the lint:repo-static CI job) locally (#3196)
 	@bash scripts/check-dependency-gates.sh --self-test

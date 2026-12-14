@@ -1079,6 +1079,8 @@ lint:repo-static:
     - bash scripts/ci/step.sh lint:cost-ledger bash scripts/tests/prepare-commit-msg.test.sh
     - bash scripts/ci/step.sh lint:cost-ledger bash scripts/tests/prepare-commit-msg.test.sh --mutate
     - bash scripts/ci/step.sh lint:cost-ledger bash scripts/tests/setup-hooks.test.sh
+    # The SessionStart/SessionEnd sweep launcher returns at once and its hard timeout kills a hung glab.
+    - bash scripts/ci/step.sh lint:cost-ledger bash scripts/tests/cost-sweep-hook.test.sh
     - bash scripts/ci/step.sh lint:package-licenses bash scripts/check-package-licenses.sh --self-test
     - bash scripts/ci/step.sh lint:package-licenses bash scripts/check-package-licenses.sh
     - bash scripts/ci/step.sh lint:ws-handler-conformance bash scripts/check-ws-handler-conformance.sh
