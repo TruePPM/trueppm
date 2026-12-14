@@ -10,7 +10,10 @@ import type { SystemHealthSecurity } from '@/hooks/useSystemHealth';
 import { docsUrl } from '@/lib/docsUrl';
 import { FieldRow, SettingsCard } from '../../SettingsShell';
 
-/** `ok` means nothing is provably wrong from one request, not that it is verified. */
+/**
+ * `good` is "not at risk": `ok` means nothing is provably wrong from one request,
+ * not that it is verified, and `non_public` is correct for a LAN client.
+ */
 function Verdict({ good, children }: { good: boolean; children: ReactNode }) {
   return (
     <span
@@ -42,8 +45,12 @@ export function RequestSecurityCard({ security }: { security: SystemHealthSecuri
         {address ? (
           <>
             <FieldRow label="Client address check">
-              <Verdict good={address.status === 'ok'}>
-                {address.status === 'ok' ? 'No problem detected' : 'Check proxy depth'}
+              <Verdict good={address.status === 'ok' || address.status === 'non_public'}>
+                {address.status === 'ok'
+                  ? 'No problem detected'
+                  : address.status === 'non_public'
+                    ? 'Internal address'
+                    : 'Check proxy depth'}
               </Verdict>
             </FieldRow>
             <FieldRow label="Your address, as limited">

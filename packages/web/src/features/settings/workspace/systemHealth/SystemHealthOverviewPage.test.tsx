@@ -280,6 +280,24 @@ describe('SystemHealthOverviewPage', () => {
     expect(card).toHaveTextContent(ADDRESS.detail);
   });
 
+  it('labels a non-public address neutrally, not as a fault (#4024)', () => {
+    useSystemHealth.mockReturnValue(
+      mockResult({
+        data: makeHealth({
+          security: {
+            rate_limiting_enabled: true,
+            client_address: { ...ADDRESS, status: 'non_public' },
+          },
+        }),
+      }),
+    );
+    renderPage();
+    const card = screen.getByTestId('request-security');
+    expect(card).toHaveTextContent('Internal address');
+    expect(card).not.toHaveTextContent('Check proxy depth');
+    expect(screen.getByText('Internal address')).not.toHaveClass('text-semantic-at-risk');
+  });
+
   it('says so when the payload carries no client address (#4024)', () => {
     useSystemHealth.mockReturnValue(mockResult({ data: makeHealth() }));
     renderPage();

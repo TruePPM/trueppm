@@ -115,8 +115,12 @@ to the editor, where admins tune windows, schedule, and on-demand runs; see
 The **Request security** card shows whether API rate limiting is on, and how the
 per-IP limits resolved the address of your own request: the address used, the
 immediate peer, the `X-Forwarded-For` chain, `TRUEPPM_NUM_PROXIES`, and the
-server's verdict. **Check proxy depth** means the setting does not match the path
-your request took; see [check the value](/administration/networking/#check-the-value).
+server's verdict. **Check proxy depth** means the server found a problem with how
+it resolved your address: fewer proxies than configured, a forwarded header it
+ignores, or a value that is not an IP address; see
+[check the value](/administration/networking/#check-the-value).
+**Internal address** is expected if you are inside the network; if you came in over
+the internet, it is a proxy's address and the setting needs checking.
 **No problem detected** only means one request cannot prove it wrong. In 0.4,
 read the rate-limiting posture and this block from the API.
 :::
