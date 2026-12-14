@@ -4425,17 +4425,32 @@ export function ScheduleView() {
     (taskIds: string[]) => {
       const ancestors = ancestorIdsOf(allTasks, taskIds);
       if (ancestors.length > 0) expand(ancestors);
-      setShowCriticalOnly(false);
-      setShowMilestonesOnly(false);
-      setReviewFilter(false);
+      const filtersWereActive = showCriticalOnly || showMilestonesOnly || reviewFilterActive;
+      if (filtersWereActive) {
+        setShowCriticalOnly(false);
+        setShowMilestonesOnly(false);
+        setReviewFilter(false);
+      }
       focus.focusRow(taskIds[0]);
       focus.selectIds(taskIds);
       scrollToTask(taskIds[0]);
       if (ariaLiveRef.current) {
-        ariaLiveRef.current.textContent = `${taskIds.length} ${taskIds.length === 1 ? 'row' : 'rows'} selected.`;
+        const selected = `${taskIds.length} ${taskIds.length === 1 ? 'row' : 'rows'} selected.`;
+        ariaLiveRef.current.textContent = filtersWereActive
+          ? `Render filters cleared. ${selected}`
+          : selected;
       }
     },
-    [allTasks, expand, setReviewFilter, focus, scrollToTask],
+    [
+      allTasks,
+      expand,
+      showCriticalOnly,
+      showMilestonesOnly,
+      reviewFilterActive,
+      setReviewFilter,
+      focus,
+      scrollToTask,
+    ],
   );
 
   /**

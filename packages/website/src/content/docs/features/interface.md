@@ -173,7 +173,7 @@ team typically finishes per sprint. Slots are fixed: a zero or empty segment rea
 calmly ("0 critical", "—", "No active sprint") rather than vanishing, so the bar
 never reflows. At-risk and critical counts above zero open a task popover; a
 forecast date is neutral (informational, not a risk colour); and team-private
-velocity shows a "kept to the team" wall rather than a number when the team's
+velocity shows a team-private wall rather than a number when the team's
 privacy policy withholds it.
 
 ### The health word, and where it came from
