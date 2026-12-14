@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { Button } from '@/components/Button';
@@ -7,6 +7,7 @@ import { isSyncConflict } from '@/api/conflict';
 import { toast } from '@/components/Toast/toast';
 import type { Task } from '@/types';
 import { SprintCommitmentChip } from './components/atoms';
+import { NotReadyDialog } from './NotReadyDialog';
 import { CheckIcon } from '@/components/Icons';
 
 /** Minimal planned-sprint reference the commit toggle needs. */
@@ -41,6 +42,7 @@ interface Props {
 export function SprintCommitButton({ story, projectId, plannedSprint, canManage }: Props) {
   const queryClient = useQueryClient();
   const updateTask = useUpdateTask();
+  const [confirming, setConfirming] = useState(false);
 
   if (!plannedSprint || !canManage) return <SprintCommitmentChip story={story} />;
   if (story.sprintId && story.sprintId !== plannedSprint.id) {
@@ -74,7 +76,10 @@ export function SprintCommitButton({ story, projectId, plannedSprint, canManage 
   };
   const toggle = (e: MouseEvent) => {
     e.stopPropagation(); // the row itself opens the story drawer
-    commit();
+    // Advisory only (#2699): ask before committing a story the team has not
+    // marked Ready. Removing never asks, and an unreported state is not "unready".
+    if (!inSprint && story.dor && story.dor !== 'ready') setConfirming(true);
+    else commit();
   };
   // Per-row pending indicator: a paused mutation is an offline write waiting in
   // the in-memory queue (guarded by PendingWritesGuard), distinct from in-flight.
@@ -84,11 +89,16 @@ export function SprintCommitButton({ story, projectId, plannedSprint, canManage 
       ? 'Saving…'
       : null;
 
-  return (
+  const button = (
     <Button
       variant={inSprint ? 'primary' : 'secondary'}
       size="sm"
       onClick={toggle}
+      // The row's Enter/Space handler would otherwise swallow the keypress and
+      // open the story instead of pressing this button.
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+      }}
       disabled={updateTask.isPending}
       aria-label={
         inSprint
@@ -107,5 +117,23 @@ export function SprintCommitButton({ story, projectId, plannedSprint, canManage 
         '+ Add'
       )}
     </Button>
+  );
+
+  return (
+    <>
+      {button}
+      {confirming && (
+        <NotReadyDialog
+          storyName={story.name}
+          sprintLabel={plannedSprint.qualified_id}
+          blockers={story.dorBlockers}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            commit();
+          }}
+        />
+      )}
+    </>
   );
 }

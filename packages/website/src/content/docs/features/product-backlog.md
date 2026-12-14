@@ -202,6 +202,12 @@ criteria met. This gate is **advisory**: it governs the Product Owner's *Mark re
 action, not whether the team and Product Owner can jointly pull a not-yet-ready story into
 a sprint when they choose to.
 
+:::note[Ships in 0.5]
+When you press **+ Add** on a story that is not marked Ready, TruePPM asks first and lists
+what is missing. **Add anyway** commits it; **Cancel** leaves it on the backlog. In 0.4 the
+story is added without asking.
+:::
+
 ## Prioritization scoring
 
 Each project chooses one prioritization model — **None**, **WSJF**, **RICE**, or

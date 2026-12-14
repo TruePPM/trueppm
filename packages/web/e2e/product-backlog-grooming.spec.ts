@@ -607,7 +607,13 @@ test.describe('Product backlog grooming (#494/#921/#922)', () => {
     // The per-row Sprint cell is now a commit toggle; clicking it commits the story.
     const addBtn = page.getByRole('button', { name: /Add Signal smoothing to SP-P1/i });
     await expect(addBtn).toBeVisible();
+    // S2 is still being refined, so the commit asks first (#2699). Canceling writes nothing.
+    await addBtn.press('Enter');
+    const check = page.getByRole('alertdialog', { name: /marked Ready/ });
+    await check.getByRole('button', { name: 'Cancel' }).click();
+    await expect(check).toBeHidden();
     await addBtn.click();
+    await check.getByRole('button', { name: 'Add anyway' }).press('Enter');
     await expect.poll(() => committedSprint).toBe('sp-plan');
   });
 
@@ -703,6 +709,7 @@ test.describe('Product backlog grooming (#494/#921/#922)', () => {
     const addBtn = page.getByRole('button', { name: /Add Signal smoothing to SP-P1/i });
     await expect(addBtn).toBeVisible();
     await addBtn.click();
+    await page.getByRole('button', { name: 'Add anyway' }).click();
     // The failure is announced with a Retry action, not swallowed by the rollback.
     await expect(page.getByText("Couldn't add the story.")).toBeVisible();
     expect(committedSprint).toBeUndefined();

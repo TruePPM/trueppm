@@ -127,4 +127,32 @@ describe('SprintCommitButton', () => {
     });
     expect(toastErrorMock).not.toHaveBeenCalled();
   });
+
+  it('asks before committing a story not marked Ready, then commits on confirm (#2699)', () => {
+    renderBtn({ story: makeStory({ dor: 'idea', dorBlockers: ['unestimated'] }) });
+    fireEvent.click(screen.getByRole('button', { name: /Add Pay with card to SP-3/i }));
+    expect(mutateMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('needs an estimate');
+    fireEvent.click(screen.getByRole('button', { name: 'Add anyway' }));
+    expect(mutateMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('commits nothing when the not-ready check is canceled (#2699)', () => {
+    renderBtn({ story: makeStory({ dor: 'refine' }) });
+    fireEvent.click(screen.getByRole('button', { name: /Add Pay with card to SP-3/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(mutateMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('does not ask for a Ready story, or when removing an unready one (#2699)', () => {
+    const { unmount } = renderBtn({ story: makeStory({ dor: 'ready' }) });
+    fireEvent.click(screen.getByRole('button', { name: /Add Pay with card to SP-3/i }));
+    unmount();
+    renderBtn({ story: makeStory({ dor: 'idea', sprintId: 'sp-1' }) });
+    fireEvent.click(screen.getByRole('button', { name: /Remove Pay with card from SP-3/i }));
+    expect(mutateMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
 });
