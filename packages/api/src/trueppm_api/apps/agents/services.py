@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import connection, transaction
 from django.utils import timezone
+from psycopg import sql
 
 from trueppm_api.apps.agents.canonical import canonical_fields, compute_record_hash
 from trueppm_api.apps.agents.models import (
@@ -226,9 +227,10 @@ def lock_chain_references(
                 continue
             field = AgentAction._meta.get_field(name)
             related = field.related_model._meta  # type: ignore[union-attr]
-            statement = (
-                f"SELECT 1 FROM {connection.ops.quote_name(related.db_table)} "  # nosec B608 - identifiers quoted from model metadata, value bound
-                f"WHERE {connection.ops.quote_name(str(related.pk.column))} = %s FOR KEY SHARE"
+            # Identifiers are composed by the driver, never by string formatting, so the
+            # statement carries no interpolated text; the id is a bound parameter.
+            statement = sql.SQL("SELECT 1 FROM {} WHERE {} = %s FOR KEY SHARE").format(
+                sql.Identifier(related.db_table), sql.Identifier(str(related.pk.column))
             )
             for value in ids:
                 cursor.execute(statement, [value])

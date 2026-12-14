@@ -34,6 +34,7 @@ from django.core.management import call_command
 from django.db import connection, transaction
 from django.http import HttpRequest, HttpResponse
 from django.test import AsyncClient
+from django.test.utils import CaptureQueriesContext
 from django.urls import get_resolver
 from rest_framework.request import Request
 from rest_framework.test import APIClient, APIRequestFactory
@@ -368,6 +369,34 @@ def test_rolled_back_token_write_leaves_neither_write_nor_row() -> None:
     task.refresh_from_db()
     assert task.name == "Before"
     assert not AgentAction.objects.exists()
+
+
+@pytest.mark.django_db
+def test_lock_chain_references_key_shares_each_referenced_row_with_a_bound_id() -> None:
+    """One ``FOR KEY SHARE`` per referenced row, identifiers quoted, the id bound.
+
+    The statement is composed with psycopg's ``sql.Identifier`` rather than string
+    formatting; this pins that the composed SQL still names the quoted table and key
+    column of each referenced model and passes the id as a parameter, not as text.
+    """
+    owner, project = _seed()
+    token, _ = _mint(owner)
+    with CaptureQueriesContext(connection) as ctx:
+        services.lock_chain_references(
+            projects=[project.pk, None, project.pk],
+            tokens=[token.pk],
+            principals=[owner.pk],
+        )
+    statements = [q["sql"] for q in ctx.captured_queries]
+    assert len(statements) == 3  # None and the duplicate project id are skipped
+    # The captured SQL is the driver's rendering, so the id's literal form varies by type
+    # (``'…'::uuid``, a bare int); assert the composed identifiers and the lock clause.
+    for model in (Project, ApiToken, User):
+        expected = f'SELECT 1 FROM "{model._meta.db_table}" WHERE "{model._meta.pk.column}" = '
+        assert any(s.startswith(expected) and s.endswith(" FOR KEY SHARE") for s in statements), (
+            model,
+            statements,
+        )
 
 
 # ---------------------------------------------------------------------------
