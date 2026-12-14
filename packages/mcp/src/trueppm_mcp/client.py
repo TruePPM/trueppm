@@ -13,6 +13,8 @@ The bearer token is set as a request header and is never logged.
 from __future__ import annotations
 
 import email.utils
+import logging
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -30,6 +32,20 @@ AUTH_VERIFY_PATH = "auth/me/"
 #: Per-request timeout (seconds). Read tools are simple GETs; a slow API should
 #: surface as a clear error rather than hang the AI client indefinitely.
 DEFAULT_TIMEOUT = 30.0
+
+#: Public build-identity endpoint (relative to ``/api/v1/``); its ``version`` key
+#: is compared with :data:`MIN_SERVER_VERSION`.
+EDITION_PATH = "edition/"
+
+#: Oldest TruePPM server every tool in this release works against. A server
+#: below it still serves most reads, so the client warns rather than refuses
+#: (#4615). Raise it when a tool starts depending on a newer endpoint or field.
+#: Only ``major.minor.patch`` is compared, so ``0.5.0a1`` satisfies ``0.5.0``.
+MIN_SERVER_VERSION = "0.5.0"
+
+_VERSION_RE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+
+logger = logging.getLogger(__name__)
 
 #: Cap on the number of rows a paginated read tool accumulates before it stops
 #: following ``next`` and reports the result as truncated. The API paginates at
@@ -192,6 +208,31 @@ def _http_date_delta(raw: str, date_header: str | None) -> float | None:
         return None
 
 
+def server_version_warning(reported: object) -> str | None:
+    """The caveat for a server that reported ``reported`` as its version, or ``None``.
+
+    ``None`` as input means the server's answer carried no ``version`` key, which
+    only a server older than that key sends. ``0.0.0`` is a source checkout that
+    could not read its own version, so nothing can be said about it.
+    """
+    if reported is None:
+        found = "did not report its version"
+    else:
+        match = _VERSION_RE.match(str(reported))
+        if match is None:
+            return None
+        release = tuple(int(part) for part in match.groups())
+        minimum = tuple(int(part) for part in MIN_SERVER_VERSION.split("."))
+        if release == (0, 0, 0) or release >= minimum:
+            return None
+        found = f"runs version {'.'.join(match.groups())}"
+    return (
+        f"The TruePPM server {found}; this trueppm-mcp expects {MIN_SERVER_VERSION} "
+        "or newer. A missing field or a 404 may mean the server is too old, not "
+        "that the data does not exist."
+    )
+
+
 def parse_retry_after(response: httpx.Response) -> float | None:
     """Seconds to wait from a ``Retry-After`` header, or ``None`` if unusable.
 
@@ -309,6 +350,31 @@ class TruePPMClient:
             timeout=timeout,
             transport=transport,
         )
+        #: Set by :meth:`check_server_version`; tool results carry it when present.
+        self.version_warning: str | None = None
+
+    async def check_server_version(self) -> str | None:
+        """Read ``GET /edition/`` and remember a caveat if the server is too old.
+
+        The endpoint is public, so the token is not sent. A failed or unreadable
+        request says nothing about the version and must not stop the server from
+        booting, so it is logged and leaves no caveat.
+        """
+        self.version_warning = None
+        try:
+            request = self._client.build_request("GET", EDITION_PATH)
+            del request.headers["Authorization"]
+            response = await self._client.send(request)
+            response.raise_for_status()
+            body = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.warning("Could not check the TruePPM server version: %s", exc)
+            return None
+        if isinstance(body, dict):
+            self.version_warning = server_version_warning(body.get("version"))
+        if self.version_warning:
+            logger.warning("%s", self.version_warning)
+        return self.version_warning
 
     async def verify_auth(self) -> dict[str, Any]:
         """Confirm the token authenticates by calling ``GET /auth/me/``.

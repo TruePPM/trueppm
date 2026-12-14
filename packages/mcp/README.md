@@ -106,6 +106,17 @@ the perturbed duration and returns the shifted P50/P80/P95, the delta against
 the current forecast, and whether the task is still on the critical path.
 Nothing is written; the same call can be made as many times as you like.
 
+## Server version skew
+
+`trueppm-mcp` and the TruePPM server are released separately. From 0.5, the MCP
+server will read `/api/v1/edition/` at startup and compare the server's version
+with the oldest one all its tools work against (`0.5.0`). Against an older server
+it will still start, and every tool result will carry a `server_version_warning`
+saying that a missing field or a 404 may mean the server is too old. Only
+`major.minor.patch` is compared, so prereleases of a version count as that
+version. Upgrade the server, or install the `trueppm-mcp` release that matches
+it, to clear the warning.
+
 ## Dependencies
 
 Pulled in automatically by `pip install trueppm-mcp` — nothing to install

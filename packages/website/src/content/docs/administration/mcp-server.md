@@ -291,6 +291,13 @@ than fabricated when the inputs are absent, so treat it as optional.
 stream on **`/sse`** and post messages to **`/messages/`**. Prefer Streamable
 HTTP for anything new; use SSE only for a client that cannot speak the newer one.
 
+## Server version skew
+
+In 0.5 `trueppm-mcp` will check the server's version at startup, from the public
+`/api/v1/edition/` endpoint. If the server is older than 0.5.0 it will still
+start, and every tool result will carry a `server_version_warning`. Upgrade the
+server, or install the `trueppm-mcp` release that matches it.
+
 ## Docker
 
 The package ships a `Dockerfile` (`packages/mcp/Dockerfile`). It is a two-stage,

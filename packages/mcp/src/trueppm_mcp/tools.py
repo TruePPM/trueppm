@@ -33,20 +33,25 @@ first page.
 
 Each module-level ``_<tool>`` function is the testable implementation (exercised
 against ``httpx.MockTransport``); :func:`register_tools` binds a thin
-``@server.tool()`` wrapper around each, closing over the shared client.
+wrapper around each, closing over the shared client. Every wrapper's result
+carries ``server_version_warning`` when the server is older than
+:data:`~trueppm_mcp.client.MIN_SERVER_VERSION`.
 """
 
 from __future__ import annotations
 
+import functools
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from http import HTTPStatus
-from typing import Any
+from typing import Any, TypeVar
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 
 from trueppm_mcp.client import ApiError, AuthError, TruePPMClient, TruePPMError
+
+_ToolFn = TypeVar("_ToolFn", bound=Callable[..., Awaitable[dict[str, Any]]])
 
 #: API path for the task collection, relative to the client's /api/v1/ base.
 _TASKS_PATH = "tasks/"
@@ -1097,14 +1102,28 @@ async def _whoami(client: TruePPMClient) -> dict[str, Any]:
 def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> None:
     """Register the read-only tool surface on ``server``, bound to ``client``.
 
-    Each ``@server.tool()`` wrapper closes over the shared
+    Each ``@tool()`` wrapper closes over the shared
     :class:`~trueppm_mcp.client.TruePPMClient` (the same instance the lifespan
     authenticates and closes) and delegates to the matching module-level
     implementation. The wrappers carry the LLM-facing descriptions; the
     implementations carry the request/compaction logic.
     """
 
-    @server.tool()
+    def tool() -> Callable[[_ToolFn], _ToolFn]:
+        def register(fn: _ToolFn) -> _ToolFn:
+            @functools.wraps(fn)
+            async def with_version_warning(*args: Any, **kwargs: Any) -> dict[str, Any]:
+                result = await fn(*args, **kwargs)
+                if client.version_warning:
+                    return {**result, "server_version_warning": client.version_warning}
+                return result
+
+            server.tool()(with_version_warning)
+            return fn
+
+        return register
+
+    @tool()
     async def list_projects() -> dict[str, Any]:
         """List the projects you belong to, plus workspace-visible ones, with ``caller_role``.
 
@@ -1117,7 +1136,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         return await _list_projects(client)
 
-    @server.tool()
+    @tool()
     async def get_project(project_id: str) -> dict[str, Any]:
         """Full metadata, overview and health band for one project, with ``caller_role``.
 
@@ -1138,7 +1157,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_project(client, project_id)
 
-    @server.tool()
+    @tool()
     async def list_tasks(
         project_id: str,
         status: str | None = None,
@@ -1172,7 +1191,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             task_type=type,
         )
 
-    @server.tool()
+    @tool()
     async def get_task(task_id: str) -> dict[str, Any]:
         """Full detail for one task (dates, assignee, acceptance criteria, sprint).
 
@@ -1187,7 +1206,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("task_id", task_id)
         return await _get_task(client, task_id)
 
-    @server.tool()
+    @tool()
     async def get_board_state(project_id: str) -> dict[str, Any]:
         """The board's columns and their task cards for one project.
 
@@ -1197,7 +1216,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_board_state(client, project_id)
 
-    @server.tool()
+    @tool()
     async def get_schedule_summary(project_id: str) -> dict[str, Any]:
         """CPM finish, Monte Carlo P50/P80/P95, and critical-task count.
 
@@ -1217,7 +1236,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_schedule_summary(client, project_id)
 
-    @server.tool()
+    @tool()
     async def list_risks(project_id: str) -> dict[str, Any]:
         """The project's risk register (impact, probability, status).
 
@@ -1230,7 +1249,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _list_risks(client, project_id)
 
-    @server.tool()
+    @tool()
     async def get_monte_carlo_forecast(project_id: str) -> dict[str, Any]:
         """The latest persisted Monte Carlo forecast (P50/P80/P95, cpm_finish, delta).
 
@@ -1256,7 +1275,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_monte_carlo_forecast(client, project_id)
 
-    @server.tool()
+    @tool()
     async def get_project_cost(project_id: str, explain: bool = False) -> dict[str, Any]:
         """A project's cost: budget, actual cost, earned value, variance, CPI/EAC/ETC/VAC/TCPI.
 
@@ -1304,7 +1323,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_project_cost(client, project_id, explain)
 
-    @server.tool()
+    @tool()
     async def whatif(
         project_id: str,
         task_id: str,
@@ -1352,7 +1371,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             n_simulations=n_simulations,
         )
 
-    @server.tool()
+    @tool()
     async def get_schedule_derivation(
         project_id: str, quantity: str, task_id: str | None = None
     ) -> dict[str, Any]:
@@ -1388,7 +1407,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             _require_uuid("task_id", task_id)
         return await _get_schedule_derivation(client, project_id, task_id, quantity)
 
-    @server.tool()
+    @tool()
     async def get_schedule_driving_chain(
         project_id: str, task_id: str, depth: int | None = None
     ) -> dict[str, Any]:
@@ -1420,7 +1439,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("task_id", task_id)
         return await _get_schedule_driving_chain(client, project_id, task_id, depth)
 
-    @server.tool()
+    @tool()
     async def get_project_history(project_id: str) -> dict[str, Any]:
         """Change history of the project's own fields — who changed what, and when.
 
@@ -1440,7 +1459,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_project_history(client, project_id)
 
-    @server.tool()
+    @tool()
     async def get_project_views(project_id: str) -> dict[str, Any]:
         """Which views your token's owner sees in a project, and why each hidden one is.
 
@@ -1459,7 +1478,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_project_views(client, project_id)
 
-    @server.tool()
+    @tool()
     async def get_workspace_capabilities() -> dict[str, Any]:
         """Which workspace areas are on or off: Agile, Resources, Time & cost, Agents.
 
@@ -1473,7 +1492,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         return await _get_workspace_capabilities(client)
 
-    @server.tool()
+    @tool()
     async def list_dependencies(project_id: str) -> dict[str, Any]:
         """The dependency edges touching a project (predecessor, successor, type, lag).
 
@@ -1492,7 +1511,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _list_dependencies(client, project_id)
 
-    @server.tool()
+    @tool()
     async def list_baselines(project_id: str) -> dict[str, Any]:
         """The project's schedule baselines (name, captured date, task count).
 
@@ -1505,7 +1524,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _list_baselines(client, project_id)
 
-    @server.tool()
+    @tool()
     async def get_baseline_variance(
         project_id: str, baseline_id: str, min_days: int = 1, page: int = 1
     ) -> dict[str, Any]:
@@ -1538,7 +1557,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("baseline_id", baseline_id)
         return await _get_baseline_variance(client, project_id, baseline_id, min_days, page)
 
-    @server.tool()
+    @tool()
     async def get_schedule_whatif(
         project_id: str, moves: list[dict[str, Any]], mode: str = "evaluate"
     ) -> dict[str, Any]:
@@ -1575,7 +1594,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             _require_uuid("task_id", str(move.get("task_id", "")) if isinstance(move, dict) else "")
         return await _get_schedule_whatif(client, project_id, moves, mode)
 
-    @server.tool()
+    @tool()
     async def get_sprint_commitment_status(sprint_id: str) -> dict[str, Any]:
         """Committed tasks at risk of missing the sprint end, and open scope changes. Experimental.
 
@@ -1595,7 +1614,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("sprint_id", sprint_id)
         return await _get_sprint_commitment_status(client, sprint_id)
 
-    @server.tool()
+    @tool()
     async def get_sprint_scope_changes(sprint_id: str) -> dict[str, Any]:
         """A sprint's mid-sprint scope-change audit: additions, slips and removals. Read-only.
 
@@ -1614,7 +1633,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("sprint_id", sprint_id)
         return await _get_sprint_scope_changes(client, sprint_id)
 
-    @server.tool()
+    @tool()
     async def get_changeset(project_id: str) -> dict[str, Any]:
         """The open baseline changeset: structural changes since the baseline, and why.
 
@@ -1629,7 +1648,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_changeset(client, project_id)
 
-    @server.tool()
+    @tool()
     async def list_baseline_decisions(project_id: str) -> dict[str, Any]:
         """The baseline decision trail: each new baseline taken, or baseline kept.
 
@@ -1642,7 +1661,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _list_baseline_decisions(client, project_id)
 
-    @server.tool()
+    @tool()
     async def list_phases(project_id: str) -> dict[str, Any]:
         """The project's phases — its root-level WBS tasks — with task counts.
 
@@ -1655,7 +1674,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _list_phases(client, project_id)
 
-    @server.tool()
+    @tool()
     async def list_calendars() -> dict[str, Any]:
         """The workspace's working-time calendars and their non-working exceptions.
 
@@ -1665,7 +1684,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         return await _list_calendars(client)
 
-    @server.tool()
+    @tool()
     async def get_release_forecast(project_id: str) -> dict[str, Any]:
         """P50/P80 delivery forecast for clearing a project's committed backlog.
 
@@ -1684,7 +1703,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_release_forecast(client, project_id)
 
-    @server.tool()
+    @tool()
     async def list_sprints(project_id: str) -> dict[str, Any]:
         """The project's sprints (health bands and aggregates only).
 
@@ -1697,7 +1716,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _list_sprints(client, project_id)
 
-    @server.tool()
+    @tool()
     async def get_sprint(sprint_id: str) -> dict[str, Any]:
         """One sprint with its project's health band (aggregates only).
 
@@ -1707,7 +1726,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("sprint_id", sprint_id)
         return await _get_sprint(client, sprint_id)
 
-    @server.tool()
+    @tool()
     async def get_sprint_velocity(project_id: str) -> dict[str, Any]:
         """The team's sprint velocity trend: last closed sprints plus the forecast range.
 
@@ -1731,7 +1750,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("project_id", project_id)
         return await _get_sprint_velocity(client, project_id)
 
-    @server.tool()
+    @tool()
     async def get_sprint_burndown(sprint_id: str) -> dict[str, Any]:
         """One sprint's burndown: the daily burn series and the pace verdict.
 
@@ -1747,7 +1766,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("sprint_id", sprint_id)
         return await _get_sprint_burndown(client, sprint_id)
 
-    @server.tool()
+    @tool()
     async def get_sprint_close_request(sprint_id: str) -> dict[str, Any]:
         """Why a sprint that was asked to close is still open.
 
@@ -1774,7 +1793,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("sprint_id", sprint_id)
         return await _get_sprint_close_request(client, sprint_id)
 
-    @server.tool()
+    @tool()
     async def list_my_work() -> dict[str, Any]:
         """Your assigned tasks across every project you belong to (``My Work``).
 
@@ -1783,7 +1802,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         return await _list_my_work(client)
 
-    @server.tool()
+    @tool()
     async def list_programs() -> dict[str, Any]:
         """List every program you can read, each with your role (``caller_role``).
 
@@ -1792,7 +1811,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         return await _list_programs(client)
 
-    @server.tool()
+    @tool()
     async def get_program_health(program_id: str) -> dict[str, Any]:
         """Rollup health for one program (single-program; cross-program is Enterprise).
 
@@ -1812,7 +1831,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("program_id", program_id)
         return await _get_program_health(client, program_id)
 
-    @server.tool()
+    @tool()
     async def list_program_backlog(program_id: str) -> dict[str, Any]:
         """A program's backlog — its intake pool of items, ranked by priority.
 
@@ -1830,7 +1849,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         _require_uuid("program_id", program_id)
         return await _list_program_backlog(client, program_id)
 
-    @server.tool()
+    @tool()
     async def resolve_reference(ref: str, kind: str = "project") -> dict[str, Any]:
         """Look up a human-readable key or citation and get the UUIDs to call other tools with.
 
@@ -1869,7 +1888,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             raise ToolError("kind must be 'project' or 'program'.")
         return await _resolve_reference(client, ref, kind)
 
-    @server.tool()
+    @tool()
     async def whoami() -> dict[str, Any]:
         """The identity behind your token — a quick connection check."""
         return await _whoami(client)
