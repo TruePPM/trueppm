@@ -17,8 +17,10 @@ supplies the number.
 
 **The line:** an AI-surfaced answer is a computation you can cite, never the model's opinion.
 It is one capability with four parts — an agent can **compute** an answer, **cite** its
-derivation, be **refused** when a change breaks the plan's rules, and **reproduce** any answer
-later — the same contract for a human and an agent.
+derivation, be **refused** when a change breaks the plan's rules, and **reproduce** what was read and
+refused from the record — the same contract for a human and an agent. What that record
+holds today, and what it does not, is stated in
+[Computed, not guessed](/overview/computed-not-guessed/#what-the-reproduce-chain-records-today).
 
 → [Computed, not guessed](/overview/computed-not-guessed/) · deep dive:
 [AI-native by design](/architecture/ai-native/)

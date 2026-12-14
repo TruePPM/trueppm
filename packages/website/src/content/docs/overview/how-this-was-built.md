@@ -37,7 +37,7 @@ fails any of these cannot merge, because GitLab is configured with
 | **Lint / format** | ruff (incl. `ruff format --check`) and eslint across every package. |
 | **Type check** | `mypy --strict` on all Python, `tsc --noEmit` on all TypeScript. No `any`. |
 | **Test suites** | pytest (API, scheduler, MCP), vitest, Playwright — all must pass. |
-| **Per-package coverage floors** | 95% on the scheduler package; 80% on the MCP and API packages. |
+| **Per-package coverage floors** | 95% on the scheduler package, 93% on MCP, 85% on the API. |
 | **Diff coverage** | New and changed lines in the MR must be covered — not just the package average. |
 | **New-file coverage presence** | A file added in the MR must appear in the coverage report at all, closing the "brand-new untested file" dodge. |
 | **Test-collection integrity** | Every test file on disk must actually be collected by the command CI runs. |
@@ -216,7 +216,7 @@ real but recorded as none.
 Any page like this that lists only strengths is marketing. These are the current gaps,
 stated because an evaluator will find them anyway and should find them here first:
 
-- **The E2E suite is mock-heavy.** 230 specs run against the built app with the API
+- **The E2E suite is mock-heavy.** The specs run against the built app, mostly with the API
   mocked at the browser; only a handful exercise a live Django, PostgreSQL, and Valkey
   stack. Mocked specs structurally cannot catch API contract drift — that load is
   carried by the schema-drift gate and the nightly contract fuzzing, which is a

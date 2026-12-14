@@ -1,6 +1,7 @@
 ---
 title: Team Ownership Is Not Surveillance
 description: The signals a team generates about its own flow belong to the team. TruePPM surfaces the review-queue and velocity a hybrid human/AI team needs to manage itself — team-owned, opt-in to roll upward, never a management dashboard.
+documentedFor: "0.6"
 ---
 
 The fastest way to ruin a metric is to point it at the people it measures. The moment a
@@ -27,9 +28,9 @@ automation surface is designed so that read access to sprint internals stays sco
 *automation never becomes surveillance*. The hybrid **review-gate signal** will extend the
 same principle to agent-era work.
 
-:::note[Version status]
+:::note[Ships in 0.6]
 The sprint-sovereignty stance (velocity is never a management gauge) is **shipped as of
-0.3**. The hybrid **review-gate queue signal** described below **ships in 0.5** — until
+0.3**. The hybrid **review-gate queue signal** described below **ships in 0.6** — until
 then, treat that part as a statement of intent, not of shipped behavior. See the
 [roadmap](/overview/roadmap/) for the authoritative Shipped / Underway / Planned status.
 :::
@@ -39,7 +40,7 @@ then, treat that part as a statement of intent, not of shipped behavior. See the
 | Signal | Who sees it by default | Rolls up to management? |
 | --- | --- | --- |
 | Individual review latency / who-reviewed-how-fast | The reviewing engineers and their Scrum Master or tech lead | **Never** |
-| Review-queue depth &amp; drain-time — team capacity *(ships in 0.5)* | The team | Only by the team's **explicit, audited opt-in** |
+| Review-queue depth &amp; drain-time — team capacity *(ships in 0.6)* | The team | Only by the team's **explicit, audited opt-in** |
 | Sprint velocity | The team | **Never** auto-exposed as a productivity gauge (sprint sovereignty) |
 | Milestone confidence / schedule forecast (P80) | The team | **Yes** — a confidence-weighted forecast is what management sees |
 

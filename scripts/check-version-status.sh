@@ -455,6 +455,13 @@ update_baseline() {
     echo "# the NEXT edit to each of them. A page leaves this file for good the moment it"
     echo "# declares documentedFor."
     echo "#"
+    echo "# Exception: these entries were reviewed against the v0.4.0 tag on 2026-12-14"
+    echo "# (#3759), as of that date; a later re-record is not a new review:"
+    echo "#   administration/{attachment-policy,beat-liveness}; features/{daily-standup,"
+    echo "#   estimation-poker,flow-analytics,plan-sprint,retrospective,sprint-burndown,"
+    echo "#   subtasks,settings/project-team}; overview/{data-model,how-this-was-built,"
+    echo "#   principles}."
+    echo "#"
     echo "# Regenerate, never hand-edit."
     while IFS= read -r rel; do
       [ -z "$rel" ] && continue
