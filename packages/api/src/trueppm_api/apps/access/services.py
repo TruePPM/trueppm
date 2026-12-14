@@ -574,6 +574,8 @@ def split_program(
     Raises:
         ValidationError: if a referenced project is not a live member of this
             program, or if a project appears in more than one split.
+        CrossProjectDependenciesWouldSplit: (409) a cross-project dependency's two
+            projects would land in different programs (#4492).
         Program.DoesNotExist: if the program is missing or already soft-deleted.
     """
     # Lock the parent row so a concurrent project-assign / delete cannot land
@@ -601,6 +603,12 @@ def split_program(
                 raise ValidationError(f"Project {pid} is assigned to more than one sub-program.")
             seen.add(pid)
         normalized.append((name, ids))
+
+    from trueppm_api.apps.projects.program_schedule import refuse_splitting_cross_project_edges
+
+    refuse_splitting_cross_project_edges(
+        program.pk, {pid: index for index, (_, ids) in enumerate(normalized) for pid in ids}
+    )
 
     sub_programs: list[Program] = []
     for name, ids in normalized:

@@ -89,6 +89,14 @@ Cycle detection at validate time builds the **program-scoped** graph (all
 member projects' deps + cross edges) and calls the existing `find_cycle()` —
 the engine helper is already project-agnostic.
 
+**Changing a project's program (#4492).** A move (`PATCH program`, including
+removing the project from its program) or a program split is refused with `409
+cross_project_dependencies` when it would put the two ends of a live dependency,
+accepted or pending, in different programs. Severing was rejected because it
+deletes a constraint the downstream team consented to. Deleting a whole program is
+not covered by this rule: it detaches every project and leaves the edges in place,
+where no scheduling pass reads them.
+
 ### D2 — Consent gate (C2): proposed → accepted lifecycle
 
 New fields on `Dependency`:

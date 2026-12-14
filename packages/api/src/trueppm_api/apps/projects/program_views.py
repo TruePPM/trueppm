@@ -3004,6 +3004,12 @@ class ProgramViewSet(
             400: OpenApiResponse(
                 description="Invalid payload, or a project does not belong to this program."
             ),
+            409: OpenApiResponse(
+                description=(
+                    "`cross_project_dependencies`: the split would separate the two ends "
+                    "of a cross-project dependency. Nothing is changed."
+                )
+            ),
         },
     )
     @action(detail=True, methods=["post"], url_path="split")

@@ -25,7 +25,7 @@ status) for member projects they cannot read — never a bare "blocked by
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from time import perf_counter
@@ -638,6 +638,104 @@ def _lane_working_day_durations(graph: ProgramScheduleGraph) -> dict[str, int]:
             working += 1
         durations[project_key] = max(1, working)
     return durations
+
+
+#: Most edges a refusal lists; ``count`` in the body is always the full total.
+_MAX_LISTED_EDGES = 50
+
+
+class CrossProjectDependenciesWouldSplit(APIException):
+    """A move or split would leave a dependency spanning two programs (#4492).
+
+    ``409``: the request is well-formed, the current dependencies are what stop
+    it. The body lists ids only, because the caller administers the projects
+    being moved and need not be a member of the project on the other end.
+    """
+
+    status_code = 409
+    default_code = "cross_project_dependencies"
+
+    def __init__(self, edges: list[dict[str, str]], count: int) -> None:
+        super().__init__()
+        # Assigned directly: passed to ``__init__`` DRF would stringify ``count``.
+        body: dict[str, Any] = {
+            "code": self.default_code,
+            "detail": (
+                f"{count} cross-project dependencies would end up spanning two programs "
+                "and would stop constraining the schedule. Remove them first, or keep "
+                "both projects in the same program."
+            ),
+            "count": count,
+            "dependencies": edges,
+        }
+        self.detail = body
+
+
+def refuse_splitting_cross_project_edges(
+    program_id: Any, destinations: Mapping[str, object]
+) -> None:
+    """Refuse a reassignment that would separate the two ends of a dependency.
+
+    Cross-project dependencies are same-program only (ADR-0120 D1). Moving the
+    ``Project.program`` FK leaves the edge in place, and both the program pass and
+    the per-project pass then ignore it, so the successor silently loses its
+    constraint. Pending edges count too: accepting one later would create a
+    cross-program edge.
+
+    Args:
+        program_id: The program the projects are leaving.
+        destinations: Project id to where it is going, for the projects that move.
+            Any other member of ``program_id`` stays. Two projects stay linked
+            only if their destinations are equal.
+
+    Raises:
+        CrossProjectDependenciesWouldSplit: at least one edge would be separated.
+    """
+    from django.db.models import F
+
+    from trueppm_api.apps.projects.models import Dependency
+
+    rows = (
+        Dependency.live.filter(
+            predecessor__project__program_id=program_id,
+            successor__project__program_id=program_id,
+            predecessor__project__is_deleted=False,
+            successor__project__is_deleted=False,
+            predecessor__is_deleted=False,
+            successor__is_deleted=False,
+        )
+        .exclude(predecessor__project_id=F("successor__project_id"))
+        .order_by("pk")
+        .values_list(
+            "pk",
+            "predecessor_id",
+            "successor_id",
+            "predecessor__project_id",
+            "successor__project_id",
+            "pending_acceptance",
+        )
+    )
+    broken: list[dict[str, str]] = []
+    count = 0
+    for pk, pred, succ, pred_project, succ_project, pending in rows:
+        if destinations.get(str(pred_project), program_id) == destinations.get(
+            str(succ_project), program_id
+        ):
+            continue
+        count += 1
+        if len(broken) < _MAX_LISTED_EDGES:
+            broken.append(
+                {
+                    "id": str(pk),
+                    "predecessor": str(pred),
+                    "successor": str(succ),
+                    "predecessor_project": str(pred_project),
+                    "successor_project": str(succ_project),
+                    "status": "pending" if pending else "accepted",
+                }
+            )
+    if count:
+        raise CrossProjectDependenciesWouldSplit(broken, count)
 
 
 def program_has_accepted_cross_edges(program_id: Any) -> bool:
