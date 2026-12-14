@@ -255,4 +255,36 @@ describe('SystemHealthOverviewPage', () => {
     renderPage();
     expect(screen.getByText('Disabled')).toBeInTheDocument();
   });
+
+  const ADDRESS = {
+    num_proxies: 1,
+    resolved: '10.42.1.7',
+    remote_addr: '10.42.1.7',
+    forwarded_for: [] as string[],
+    forwarded_for_entries: 0,
+    status: 'fewer_hops_than_configured' as const,
+    detail: 'Fewer proxies wrote the header than the setting claims.',
+  };
+
+  it('shows the resolved client address and the server explanation (#4024)', () => {
+    useSystemHealth.mockReturnValue(
+      mockResult({
+        data: makeHealth({ security: { rate_limiting_enabled: true, client_address: ADDRESS } }),
+      }),
+    );
+    renderPage();
+    const card = screen.getByTestId('request-security');
+    expect(card).toHaveTextContent('Check proxy depth');
+    expect(card).toHaveTextContent('10.42.1.7');
+    expect(card).toHaveTextContent('not sent');
+    expect(card).toHaveTextContent(ADDRESS.detail);
+  });
+
+  it('says so when the payload carries no client address (#4024)', () => {
+    useSystemHealth.mockReturnValue(mockResult({ data: makeHealth() }));
+    renderPage();
+    expect(screen.getByTestId('request-security')).toHaveTextContent(
+      'did not report a client address',
+    );
+  });
 });

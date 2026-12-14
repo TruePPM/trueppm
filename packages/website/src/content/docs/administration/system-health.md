@@ -109,6 +109,18 @@ the current per-table retention windows (read-only here) with a **Manage retenti
 to the editor, where admins tune windows, schedule, and on-demand runs; see
 [Retention](/administration/retention/) and ADR-0081.
 
+### Request security
+
+:::note[Ships in 0.5]
+The **Request security** card shows whether API rate limiting is on, and how the
+per-IP limits resolved the address of your own request: the address used, the
+immediate peer, the `X-Forwarded-For` chain, `TRUEPPM_NUM_PROXIES`, and the
+server's verdict. **Check proxy depth** means the setting does not match the path
+your request took; see [check the value](/administration/networking/#check-the-value).
+**No problem detected** only means one request cannot prove it wrong. In 0.4,
+read the rate-limiting posture and this block from the API.
+:::
+
 ## Dead-letter inspector
 
 Reached from the overview's **Open inspector** link. A split view over

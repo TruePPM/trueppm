@@ -86,7 +86,18 @@ const FIXTURE_HEALTH = {
     },
   },
   // #2316: read-only rate-limiting posture sibling on the same payload.
-  security: { rate_limiting_enabled: true },
+  security: {
+    rate_limiting_enabled: true,
+    client_address: {
+      num_proxies: 1,
+      resolved: '198.51.100.23',
+      remote_addr: '10.42.1.7',
+      forwarded_for: ['198.51.100.23'],
+      forwarded_for_entries: 1,
+      status: 'ok',
+      detail: 'Nothing wrong is provable from this request.',
+    },
+  },
 };
 
 const TELEMETRY_UNCONFIGURED = {
@@ -325,6 +336,16 @@ test.describe('Workspace Settings → System health', () => {
     await expect(page.getByRole('link', { name: /Configure in Observability/i })).toBeVisible();
     // The deep config no longer renders here — it moved to /settings/observability.
     await expect(page.getByRole('button', { name: 'Test export' })).toHaveCount(0);
+  });
+
+  // The unreachable-API state below is this card's error state too: it renders no posture.
+  test('overview shows how the request address was resolved (#4024)', async ({ page }) => {
+    await setup(page);
+    await page.goto('/settings/health');
+    const card = page.getByTestId('request-security');
+    await expect(card).toContainText('No problem detected');
+    await expect(card).toContainText('198.51.100.23');
+    await expect(card).toContainText('Nothing wrong is provable from this request.');
   });
 
   test('overview shows an error state with Retry when the health API 500s', async ({ page }) => {
