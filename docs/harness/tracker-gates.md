@@ -11,7 +11,7 @@ failed jobs.
 Each rule is now split by **cause**:
 
 - **MR-caused** drift is something the change itself does. It blocks the MR
-  pipeline, the main push, and `make pre-push` (`tracker-refs-check`). The gate
+  pipeline, a non-merge main push, and `make pre-push` (`tracker-refs-check`). The gate
   runs with `TRACKER_GATE_MODE=diff`, which is the default.
 - **Tracker-caused** drift is something an edit to the tracker does. It blocks
   nothing. `tracker:drift-report` runs nightly with `TRACKER_GATE_MODE=drift`,
@@ -49,7 +49,7 @@ be resolved fails closed.
 
 ## Per-gate classification
 
-| Gate (job) | Rule | MR-caused: blocks MR, main push, pre-push | Tracker-caused: nightly report only |
+| Gate (job) | Rule | MR-caused: blocks MR, non-merge main push, pre-push | Tracker-caused: nightly report only |
 |---|---|---|---|
 | `check-scheduler-readme-limitations.sh` (`lint:scheduler-readme-limitations`) | (a) "not committed" vs `release::committed` | The diff **adds** a committed issue to the paragraph | An issue already in the paragraph was relabeled |
 | | (b) every open scheduler+correctness defect is listed | The diff **removes** an entry for a still-open defect it does not close | A newly filed defect is not listed yet |
@@ -116,9 +116,15 @@ needed and no write token is set.
 
 ### Main push pipelines
 
-A main push runs the gates in diff mode against `CI_COMMIT_BEFORE_SHA`. It
-catches a direct push to main (the release commit) that adds a stale
-reference. It does not catch drift. Nothing is `allow_failure`: a failed
+A non-merge main push (the release commit, or any direct push) runs the gates
+in diff mode against `CI_COMMIT_BEFORE_SHA`. It catches a direct push that adds
+a stale reference. It does not catch drift. An MR merge push runs none of them:
+since #5086 (ADR-1600, `docs/harness/reduced-main-pipeline.md`)
+`lint:todo-grep`, `lint:claude-md-stale-issues`,
+`lint:scheduler-readme-limitations` and `docs:known-issues-freshness` are
+skipped on merge pushes, because the MR pipeline already ran them on the same
+tree. A reference made stale between the last MR pipeline and the merge is seen
+only by the nightly drift report. Nothing is `allow_failure`: a failed
 `allow_failure` job is invisible in the pipeline status, which is the silence
 these gates exist to remove.
 
