@@ -20,7 +20,8 @@ The zero-downtime rotation lists `SECRET_KEY_FALLBACKS`, `TRUEPPM_JWT_SIGNING_KE
 single-valued and rotating it invalidates everything it protected.
 `TRUEPPM_DB_TRANSACTION_POOLING`, `DATABASE_DIRECT_URL` and `TRUEPPM_CELERY_HEAVY_QUEUE`
 also ship in 0.5; in 0.4 there is no connection-pooler path and every task shares one
-queue. Every other setting on this page is in 0.4.
+queue. `TRUEPPM_SEED_BUNDLED_TEMPLATES` also ships in 0.5; in 0.4 the bundled
+starter templates are always written. Every other setting on this page is in 0.4.
 :::
 
 | Variable | Default | Description |

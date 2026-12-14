@@ -1309,7 +1309,7 @@ shape" posture as trueppm.csrfOriginNotice above.
 !! mention-notification emails also degrade to plain prose instead of a
 !! clickable link. Set:
 !!
-!!   env.TRUEPPM_FRONTEND_BASE_URL: "https://{{ if .Values.ingress.hosts }}{{ (first .Values.ingress.hosts).host }}{{ else }}trueppm.example.com{{ end }}"
+!!   env.TRUEPPM_FRONTEND_BASE_URL: "https://{{ if and .Values.route.enabled .Values.route.host }}{{ .Values.route.host }}{{ else if .Values.ingress.hosts }}{{ (first .Values.ingress.hosts).host }}{{ else }}trueppm.example.com{{ end }}"
 {{- end }}
 {{- end -}}
 

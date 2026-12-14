@@ -407,7 +407,6 @@ ingress:
   #    hosts:
   #      - trueppm.example.com
 
-# https://docs.trueppm.com/administration/helm-values/#bundled-datastores
 # Native OpenShift Routes (#3732). Leave off unless you need Route spec that the
 # Ingress-to-Route conversion cannot express: weighted alternateBackends, or a
 # re-encrypt destinationCACertificate. Mutually exclusive with ingress.enabled.
@@ -435,6 +434,7 @@ route:
     - path: /
       service: web
 
+# https://docs.trueppm.com/administration/helm-values/#bundled-datastores
 postgresql:
   # Three database paths (see /administration/deployment/):
   #   bundled  — this single-node subchart; dev and demo only.

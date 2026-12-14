@@ -2679,6 +2679,24 @@ for case in \
   grep -qF -- "${case#*|}" <<<"$(route_render --set "${case%%|*}" || true)" \
     || fail "route.enabled with ${case%%|*} did not refuse with '${case#*|}' (#3732)"
 done
+grep -qF -- 'web.realIpFrom' <<<"$(route_render --set 'web.adminAccess.allowCIDRs={10.42.0.0/16}' || true)" \
+  || fail "route.enabled with web.adminAccess.allowCIDRs and no web.realIpFrom did not refuse (#3732)"
+route_probe_host="$(route_render \
+  | yq 'select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "api") | .readinessProbe.httpGet.httpHeaders[] | select(.name == "Host") | .value' \
+  | grep -v '^---$' | grep -v '^$')"
+[ "$route_probe_host" = a.example.com ] \
+  || fail "route.enabled: the api probe Host header is '$route_probe_host', want route.host (#3732)"
+grep -qF -- 'not OpenShift' <<<"$(helm template trueppm "$CHART" --set route.enabled=true --set route.host=a.example.com \
+    --set networkPolicy.ingressControllerConfirmed=true 2>&1 || true)" \
+  || fail "route.enabled rendered on a cluster without route.openshift.io/v1 (#3732)"
+grep -qF -- 'does not go to the web tier alone' <<<"$(route_render --set demo.enabled=true \
+    --set-json 'route.paths=[{"path":"/","service":"web","alternateBackends":[{"name":"other","weight":10}]}]' || true)" \
+  || fail "demo.enabled with an all-web route path carrying alternateBackends did not refuse (#3732)"
+route_frontend_notice="$(helm template trueppm "$PROBE_DIR/chart" --api-versions route.openshift.io/v1 \
+  --set networkPolicy.ingressControllerConfirmed=true --set route.enabled=true --set route.host=a.example.com \
+  --show-only templates/zz-frontend-base-url-notice-probe.yaml 2>&1)"
+grep -qF -- 'https://a.example.com' <<<"$route_frontend_notice" \
+  || fail "the FRONTEND_BASE_URL notice under route.enabled does not suggest route.host (#3732)"
 
 # 14. App-tier ingress policies: upgrade transition guard, distro peer, monitoring
 #     peer (#4000, #4001).
@@ -2863,7 +2881,7 @@ done
 # 15i. ingressControllerConfirmed=true also satisfies the LoadBalancer/NodePort
 #      case.
 helm template trueppm "$CHART" --set image.tag=latest --set service.web.type=LoadBalancer --set networkPolicy.ingressControllerConfirmed=true \
-  --set networkPolicy.ingressControllerConfirmed=true >/dev/null \
+  >/dev/null \
   || fail "service.web.type=LoadBalancer did not render with networkPolicy.ingressControllerConfirmed=true (#4003)"
 
 # 15j. An ipBlock peer (the shape a cloud load balancer or a set of node
