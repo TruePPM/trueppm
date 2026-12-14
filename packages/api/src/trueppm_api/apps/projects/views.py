@@ -15341,7 +15341,8 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
     # nothing. Declared per view because `pk` means something else on other routes.
     project_url_kwarg = "pk"
     # Fields withheld from an agent without the area (#5118). The declaration drives the
-    # strip (``apply_agent_strips``). Resources: the team-utilization figure. Baselines:
+    # strip (``apply_agent_strips``). Resources: the team-utilization figure and the
+    # unowned seeded count (it is read off assignments). Baselines:
     # the SPI ratio, the schedule band derived from it, and the next milestone's
     # baseline date.
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
@@ -15350,6 +15351,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 "team_utilization_pct",
                 "team_utilization_reason",
                 "definitions.team_utilization_pct",
+                "seed_unowned_task_count",
             ),
             "baselines": (
                 "spi",
