@@ -204,6 +204,10 @@ scheduler suite now runs first in the nightly.
   tracker-reading gates, advisory databases (`security:osv`, license data) and
   date-dependent tests.
 - **The full suite on a tagged commit,** unless `/release` runs one (edge 3).
+- **A closing keyword added after the last MR pipeline.** A `Closes #N` written
+  into the MR description after its last pipeline ran is seen by no gate on the
+  merge push (the tracker gates are skipped there). Only the nightly drift
+  report sees it, and that report blocks nothing.
 
 A green merge-push pipeline means the five provenance checks passed and the
 kept jobs passed, nothing more. The nightly catches the first two items within
@@ -253,6 +257,9 @@ confirm each of these:
 - The first merge-push pipelines run only the kept set, at about 5 to 15 job-min,
   and `main:merge-provenance` passes, reading the MR pipelines API anonymously
   or with the token.
+- The first real `main:merge-provenance` run is not blocked by git's "dubious
+  ownership" refusal (the job sets `safe.directory`; a failure there reads as
+  every git check failing at once).
 - The next `SONAR_SCHEDULED` nightly still runs `api:test` and `web:e2e`, and
   `web:flaky-ledger` appends.
 - `pages` still deploys.
