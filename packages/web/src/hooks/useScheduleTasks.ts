@@ -252,7 +252,8 @@ export interface ApiTask {
   assignments?: Array<{
     resource_id: string;
     resource_name: string;
-    units: number;
+    /** A decimal string on the wire; {@link mapTask} reads it as a number. */
+    units: string;
   }>;
   // Colored task labels (ADR-0400, #1089) — read-only nested pills.
   labels?: Array<{
@@ -489,7 +490,7 @@ export function mapTask(t: ApiTask): Task {
       (a): TaskAssignee => ({
         resourceId: a.resource_id,
         name: a.resource_name,
-        units: a.units,
+        units: Number(a.units),
       }),
     ),
     labels: (t.labels ?? []).map(
@@ -869,12 +870,6 @@ export function scheduleRowToApiTask(row: TaskScheduleRow): ApiTask {
     delivery_mode: row.delivery_mode as DeliveryMode,
     executor_kind: row.executor_kind as ApiTask['executor_kind'],
     agent_state: row.agent_state as ApiTask['agent_state'],
-    // The wire carries `units` as a decimal string; the web Task reads a number.
-    assignments: row.assignments.map((a) => ({
-      resource_id: a.resource_id,
-      resource_name: a.resource_name,
-      units: Number(a.units),
-    })),
     schedule_variance_days: null,
     baseline_start: null,
     baseline_finish: null,

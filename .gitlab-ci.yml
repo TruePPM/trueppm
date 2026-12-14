@@ -1052,6 +1052,8 @@ lint:repo-static:
     - bash scripts/ci/step.sh lint:loading-skeleton-role python3 scripts/check-loading-skeleton-role.py
     - bash scripts/ci/step.sh lint:dark-text-white python3 scripts/check-dark-text-white.py --self-test
     - bash scripts/ci/step.sh lint:dark-text-white python3 scripts/check-dark-text-white.py
+    - bash scripts/ci/step.sh lint:dependency-gates bash scripts/check-dependency-gates.sh --self-test
+    - bash scripts/ci/step.sh lint:dependency-gates bash scripts/check-dependency-gates.sh
     - bash scripts/ci/step.sh lint:web-types-drift python3 scripts/check-web-types-drift.py --self-test
     - bash scripts/ci/step.sh lint:web-types-drift python3 scripts/check-web-types-drift.py
     - bash scripts/ci/step.sh lint:cost-ledger python3 scripts/cost-ledger --self-test

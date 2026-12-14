@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """check-web-types-drift.py — hand-maintained web API types agree with the schema.
 
-Why this exists (#2633). ``packages/web/src/api/types.ts`` is written by hand, not
-generated, and nothing compared it to ``docs/api/openapi.json``. ``tsc --strict``
+Why this exists (#2633). ``packages/web/src/api/types.ts`` and
+``packages/web/src/types/index.ts`` are written by hand, not generated; nothing
+compared ``types.ts`` to ``docs/api/openapi.json``. ``tsc --strict``
 passing over it proved only that the interfaces agreed with their own consumers
 and with fixtures written from the same assumption. Six user-id fields
 (``Program.lead`` / ``created_by`` / ``closed_by``, ``Risk.owner`` /
@@ -10,8 +11,8 @@ and with fixtures written from the same assumption. Six user-id fields
 ``AutoField`` PKs, and every consumer built on them compared a number to a string
 — ``risk.owner === currentUserId`` could never be true.
 
-What it checks. For every ``export interface`` in types.ts that maps to an OpenAPI
-component schema, each field the two sides SHARE must resolve to the same
+What it checks. For every ``export interface`` in ``src/api/types.ts`` or
+``src/types/index.ts`` that maps to an OpenAPI component schema, each field the two sides SHARE must resolve to the same
 primitive kind set — ``number`` / ``string`` / ``boolean`` / ``array`` /
 ``object`` — with ``null`` ignored. Inline object literals (``lead_detail: { id:
 number; ... }``) are compared field-by-field against the ``$ref`` they mirror.
@@ -29,7 +30,7 @@ What it deliberately does NOT check — read this before citing a green run:
 * **Unmapped interfaces.** An interface whose name matches no component and has no
   entry in ``ALIASES`` is reported as unmapped and must be listed in ``UNMAPPED``
   with a reason, so coverage cannot shrink silently — but its fields are unchecked.
-* **Anything outside types.ts.** Feature-local interfaces (``useCurrentUser.ts``'s
+* **Anything outside those two files.** Feature-local interfaces (``useCurrentUser.ts``'s
   ``CurrentUser``, hook-local response types) are not read.
 
 Ratchets. ``WAIVERS`` records known drift the gate found but this change did not
@@ -53,8 +54,16 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TYPES_TS = Path(
-    os.environ.get("TYPES_TS_OVERRIDE", REPO_ROOT / "packages/web/src/api/types.ts")
+# Files checked (#4484); add more incrementally. TYPES_TS_OVERRIDE replaces the
+# list (``os.pathsep``-separated). Interface names must be unique across them.
+DEFAULT_TYPES_FILES = (
+    REPO_ROOT / "packages/web/src/api/types.ts",
+    REPO_ROOT / "packages/web/src/types/index.ts",
+)
+TYPES_FILES: tuple[Path, ...] = (
+    tuple(Path(p) for p in os.environ["TYPES_TS_OVERRIDE"].split(os.pathsep))
+    if "TYPES_TS_OVERRIDE" in os.environ
+    else DEFAULT_TYPES_FILES
 )
 OPENAPI = Path(os.environ.get("OPENAPI_OVERRIDE", REPO_ROOT / "docs/api/openapi.json"))
 
@@ -71,6 +80,14 @@ ALIASES: dict[str, str] = {
     "AgentRow": "Agent",
     "AgentRecentAction": "AgentActionSummary",
     "WorkspaceInviteBulkRow": "WorkspaceInviteCreateRequest",
+    "AddedTimeFacts": "ProjectOverview",
+    "ApiSprint": "Sprint",
+    "CollabUserMini": "_MentionAuthorMini",
+    "DecisionsPolicy": "DecisionsPolicyRead",
+    "McConfidencePoint": "MonteCarloConfidencePoint",
+    "MilestoneRollup": "MilestoneRollupPayload",
+    "ShellStatTask": "ProjectStatusSummaryTask",
+    "TaskLabel": "TaskLabelChip",
 }
 
 # Interfaces with no response schema to compare against, each with the reason.
@@ -87,7 +104,29 @@ UNMAPPED: dict[str, str] = {
     "WorkspaceGroup": "client view model mapped from the groups payload, not a wire shape",
     "WorkspaceGroupMember": "client view model nested in WorkspaceGroup, not a wire shape",
     "WorkspaceGroupProject": "client view model nested in WorkspaceGroup, not a wire shape",
+    "TaskAssignment": "client view model mapped from TaskResource; the same-named component is a different request shape",
+    "DragCascadeSummary": "client-only result of the in-browser drag preview",
+    "DragPreviewResult": "client-only result of the in-browser drag preview",
+    "ForecastDiagnostic": "client view model (camelCase), not a wire shape",
+    "McBucket": "client view model (camelCase), not a wire shape",
+    "McDeltaVsCpm": "client view model (camelCase), not a wire shape",
+    "McSensitivity": "client view model (camelCase), not a wire shape",
+    "MonteCarloResult": "client view model (camelCase), not a wire shape",
+    "RelationCard": "client view model (camelCase), not a wire shape",
+    "ResourceDetail": "client view model (camelCase), not a wire shape",
+    "ShellStats": "client view model (camelCase), not a wire shape",
+    "TaskAssignee": "client view model (camelCase), not a wire shape",
+    "WorstMilestone": "client view model (camelCase), not a wire shape",
+    "ResourceWithSkillFit": "skill-fit extension of ResourceDetail, a client view model",
+    "CustomFieldPersonValue": "nested payload with no named component schema",
+    "DecisionSprintContext": "nested payload with no named component schema",
+    "PokerRevealedVote": "nested payload with no named component schema",
+    "SprintTargetMilestone": "nested payload with no named component schema",
 }
+
+# UNMAPPED entries that share their name with a component of a DIFFERENT shape.
+# Every other UNMAPPED entry whose name maps to a component is stale.
+NAME_COLLISIONS: frozenset[str] = frozenset({"TaskAssignment"})
 
 # Known drift left for a follow-up. "Interface.path.to.field" -> reason (with issue).
 # A waiver that stops matching fails the gate — delete it; never add one to get a
@@ -308,7 +347,7 @@ def _compare(
         return  # a bare null on either side says nothing about kind
     if ts.kinds != api.kinds:
         out[path] = (
-            f"types.ts {'|'.join(sorted(ts.kinds))} vs schema {'|'.join(sorted(api.kinds))}"
+            f"TS {'|'.join(sorted(ts.kinds))} vs schema {'|'.join(sorted(api.kinds))}"
         )
         return
     if ts.members is not None and api.ref:
@@ -349,7 +388,8 @@ def find_drift(
     mapped = 0
     for iface, members in interfaces.items():
         schema = ALIASES.get(iface, iface)
-        if schema not in components:
+        collides = iface in NAME_COLLISIONS and iface in UNMAPPED
+        if collides or schema not in components:
             unmapped.append(iface)
             continue
         mapped += 1
@@ -357,13 +397,33 @@ def find_drift(
     return mismatches, unmapped, mapped
 
 
-def run(types_path: Path, openapi_path: Path) -> list[str]:
-    """All failures for the given inputs, empty when clean."""
-    mismatches, unmapped, _ = find_drift(
-        types_path.read_text(), json.loads(openapi_path.read_text())
-    )
-    interfaces, _aliases = parse_types_ts(types_path.read_text())
+def run(types_paths: tuple[Path, ...], openapi_path: Path) -> list[str]:
+    """All failures for the given inputs, empty when clean.
+
+    Each file is parsed alone (type aliases are file-local); the ratchets are
+    judged against the union, so an entry is stale only if no file has it.
+    """
+    openapi = json.loads(openapi_path.read_text())
+    mismatches: dict[str, str] = {}
+    unmapped: list[str] = []
+    interfaces: set[str] = set()
     errors: list[str] = []
+    for types_path in types_paths:
+        src = types_path.read_text()
+        found, missing, _ = find_drift(src, openapi)
+        shown = (
+            types_path.relative_to(REPO_ROOT)
+            if types_path.is_relative_to(REPO_ROOT)
+            else types_path
+        )
+        mismatches.update({k: f"{why} (in {shown})" for k, why in found.items()})
+        unmapped += missing
+        names = set(parse_types_ts(src)[0])
+        for iface in sorted(interfaces & names):
+            errors.append(
+                f"DUPLICATE interface {iface} is exported by two checked files"
+            )
+        interfaces |= names
     for path, why in sorted(mismatches.items()):
         if path not in WAIVERS:
             errors.append(f"DRIFT     {path}: {why}")
@@ -378,7 +438,7 @@ def run(types_path: Path, openapi_path: Path) -> list[str]:
         )
     for iface in sorted(set(ALIASES) - set(interfaces)):
         errors.append(
-            f"STALE     ALIASES entry {iface} names no interface in types.ts — delete it"
+            f"STALE     ALIASES entry {iface} names no interface in the checked files — delete it"
         )
     for iface in sorted(set(UNMAPPED) - set(unmapped)):
         state = "now maps" if iface in interfaces else "no longer exists"
@@ -447,7 +507,7 @@ def self_test() -> int:
             tp, ap = Path(d, "types.ts"), Path(d, "openapi.json")
             tp.write_text(_FIXTURE_TS % {"owner": owner, "lead_id": lead_id} + extra_ts)
             ap.write_text(json.dumps(_FIXTURE_API))
-            got = run(tp, ap)
+            got = run((tp,), ap)
         # Normalize each failure to its first two tokens ("DRIFT Thing.owner").
         seen = sorted(" ".join(e.split()[:2]).rstrip(":") for e in got)
         if seen != sorted(expect):
@@ -496,6 +556,19 @@ def self_test() -> int:
     finally:
         WAIVERS, UNMAPPED, ALIASES = saved
 
+    # A second file is checked too (#4484), and the ratchets span both.
+    with tempfile.TemporaryDirectory() as d:
+        first, second = Path(d, "types.ts"), Path(d, "index.ts")
+        ap = Path(d, "openapi.json")
+        first.write_text(_FIXTURE_TS % {"owner": _OWNER_TYPE, "lead_id": "number"})
+        second.write_text("export interface Summary { id: string }\n")
+        ap.write_text(json.dumps(_FIXTURE_API))
+        WAIVERS, UNMAPPED, ALIASES = {}, {}, {}
+        got = run((first, second), ap)
+        WAIVERS, UNMAPPED, ALIASES = saved
+    if [e.split()[:2] for e in got] != [["DRIFT", "Summary.id:"]]:
+        failures.append(f"second file: expected Summary.id drift, got {got}")
+
     # The possessive-quantifier header regex in parse_types_ts (#4070) must match
     # exactly the headers the original backtracking pattern did.
     header_src = (
@@ -525,7 +598,7 @@ def self_test() -> int:
         print("check-web-types-drift self-test FAILED:", *failures, sep="\n  ")
         return 1
     print(
-        "check-web-types-drift self-test: 11 cases OK (detects top-level + nested drift, ratchets, interface headers)"
+        "check-web-types-drift self-test: 12 cases OK (detects top-level + nested drift, ratchets, interface headers)"
     )
     return 0
 
@@ -533,22 +606,23 @@ def self_test() -> int:
 def main() -> int:
     if "--self-test" in sys.argv[1:]:
         return self_test()
-    errors = run(TYPES_TS, OPENAPI)
-    _, _, mapped = find_drift(TYPES_TS.read_text(), json.loads(OPENAPI.read_text()))
+    errors = run(TYPES_FILES, OPENAPI)
+    spec = json.loads(OPENAPI.read_text())
+    mapped = sum(find_drift(p.read_text(), spec)[2] for p in TYPES_FILES)
     if errors:
         print(
-            f"types.ts drift vs {OPENAPI.relative_to(REPO_ROOT) if OPENAPI.is_relative_to(REPO_ROOT) else OPENAPI}:"
+            f"web API type drift vs {OPENAPI.relative_to(REPO_ROOT) if OPENAPI.is_relative_to(REPO_ROOT) else OPENAPI}:"
         )
         for e in errors:
             print(f"  {e}")
         print(
-            "\nFix the interface in packages/web/src/api/types.ts (and the consumers tsc then names)."
+            "\nFix the interface in packages/web/src/api/types.ts or src/types/index.ts (and the consumers tsc then names)."
             "\nIf the SCHEMA is the wrong artifact, fix the serializer and regenerate it."
             "\nSee scripts/check-web-types-drift.py's docstring for what this gate does not check."
         )
         return 1
     print(
-        f"types.ts drift: {mapped} interfaces compared against the schema on shared fields, "
+        f"web API type drift: {mapped} interfaces compared against the schema on shared fields, "
         f"{len(WAIVERS)} waived field(s), {len(UNMAPPED)} unmapped interface(s) — OK"
     )
     return 0

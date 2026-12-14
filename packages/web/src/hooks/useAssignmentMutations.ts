@@ -7,7 +7,8 @@ interface ApiTaskResource {
   id: string;
   resource: string;
   resource_name: string;
-  units: number;
+  /** DRF serializes the decimal column as a string ("1.00"). */
+  units: string;
 }
 
 /**
@@ -38,7 +39,7 @@ function mapAssignment(a: ApiTaskResource): TaskAssignment {
     id: a.id,
     resourceId: a.resource,
     resourceName: a.resource_name,
-    units: a.units,
+    units: Number(a.units),
   };
 }
 

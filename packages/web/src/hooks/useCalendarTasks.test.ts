@@ -159,6 +159,25 @@ describe('useCalendarTasks', () => {
     expect(result.current.tasks).toEqual([]);
   });
 
+  it('reads the decimal-string assignment units as a number (#4484)', async () => {
+    getMock.mockResolvedValueOnce({
+      data: {
+        count: 1,
+        previous: null,
+        next: null,
+        results: [
+          {
+            ...apiTask('t1', 'Owned'),
+            assignments: [{ resource_id: 'r1', resource_name: 'Ada', units: '0.50' }],
+          },
+        ],
+      },
+    });
+    const { result } = renderHook(() => useCalendarTasks(), { wrapper: makeWrapper(qc) });
+    await waitFor(() => expect(result.current.tasks).toHaveLength(1));
+    expect(result.current.tasks[0].assignees[0].units).toBe(0.5);
+  });
+
   it('renders the task span (scheduled_start), not the remaining-work early_start (#2713)', async () => {
     getMock.mockResolvedValueOnce({
       data: {

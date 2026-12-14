@@ -36,7 +36,8 @@ interface ApiTask {
   assignments?: Array<{
     resource_id: string;
     resource_name: string;
-    units: number;
+    /** A decimal string on the wire; {@link mapTask} reads it as a number. */
+    units: string;
   }>;
 }
 
@@ -52,7 +53,7 @@ function mapTask(t: ApiTask): Task {
   const assignees: TaskAssignee[] = (t.assignments ?? []).map((a) => ({
     resourceId: a.resource_id,
     name: a.resource_name,
-    units: a.units,
+    units: Number(a.units),
   }));
   return {
     id: t.id,

@@ -22,6 +22,9 @@ export interface SprintBacklogTask {
   assignments: SprintBacklogAssignee[];
 }
 
+/** The wire shape: `units` arrives as a decimal string. */
+type ApiSprintAssignee = Omit<SprintBacklogAssignee, 'units'> & { units: string };
+
 interface ApiSprintTask {
   id: string;
   short_id?: string;
@@ -32,7 +35,7 @@ interface ApiSprintTask {
   status: TaskStatus;
   story_points: number | null;
   is_critical: boolean | null;
-  assignments?: SprintBacklogAssignee[];
+  assignments?: ApiSprintAssignee[];
 }
 
 /**
@@ -63,7 +66,7 @@ export function useSprintBacklog(
         status: t.status,
         story_points: t.story_points,
         is_critical: t.is_critical ?? false,
-        assignments: t.assignments ?? [],
+        assignments: (t.assignments ?? []).map((a) => ({ ...a, units: Number(a.units) })),
       }));
       return rows;
     },

@@ -2,7 +2,7 @@
 # Run `make help` for a list of targets.
 
 .PHONY: help setup doctor lint typecheck test build clean up down logs admin up-prod memory-check \
-        migrations-check node-version-check e2e-drift-check e2e-fixture-clock-check migrations-numbering migrations-constraint-safety bulk-create-server-version-check app-layering-check pairings-check upload-generic-package-check api-engine-boundary-check settings-contract-check on-commit-durability-check schema-check openapi-check schema-breaking-check request-body-guards-check web-lint web-typecheck web-rule-numbers-check web-row-vocabulary-check pre-push pre-push-checks semgrep-freshness-check e2e-schema-guard-check web-types-drift-check cost-ledger-check api-scheduler-lock-check correctness-ledger-check \
+        migrations-check node-version-check e2e-drift-check e2e-fixture-clock-check migrations-numbering migrations-constraint-safety bulk-create-server-version-check app-layering-check pairings-check upload-generic-package-check api-engine-boundary-check settings-contract-check on-commit-durability-check schema-check openapi-check schema-breaking-check request-body-guards-check web-lint web-typecheck web-rule-numbers-check web-row-vocabulary-check pre-push pre-push-checks semgrep-freshness-check e2e-schema-guard-check web-types-drift-check dependency-gates-check cost-ledger-check api-scheduler-lock-check correctness-ledger-check \
         pre-push-behind-warn pre-push-collision-check pre-push-wasm pre-push-mobile role-route-matrix-check mobile-lint mobile-typecheck \
         mobile-version-check \
         coverage-diff coverage-diff-scheduler coverage-diff-api coverage-diff-web sonar \
@@ -770,9 +770,13 @@ cost-ledger-check: ## Run the lint:cost-ledger check (in the lint:repo-static CI
 	@python3 scripts/mr-cost-means.py --self-test
 	@python3 scripts/lib/ledger_lines.py --self-test
 
+dependency-gates-check: ## Run the lint:dependency-gates check (in the lint:repo-static CI job) locally (#3196)
+	@bash scripts/check-dependency-gates.sh --self-test
+	@bash scripts/check-dependency-gates.sh
+
 web-types-drift-check: ## Run the lint:web-types-drift check (in the lint:repo-static CI job) locally (#2633)
-	@# packages/web/src/api/types.ts is hand-maintained. This fails when a field an
-	@# interface shares with its mapped schema in docs/api/openapi.json disagrees on
+	@# packages/web/src/api/types.ts and src/types/index.ts are hand-maintained. This fails
+	@# when a field an interface in either shares with its mapped schema in docs/api/openapi.json disagrees on
 	@# primitive kind — six user-id FKs sat typed `string` against integer PKs with
 	@# nothing noticing. Kind only; see the script's docstring for what it skips. ~50ms.
 	@python3 scripts/check-web-types-drift.py --self-test
@@ -1017,6 +1021,7 @@ pre-push-checks: pre-push-mobile
 pre-push-checks: role-route-matrix-check
 pre-push-checks: e2e-schema-guard-check
 pre-push-checks: web-types-drift-check
+pre-push-checks: dependency-gates-check
 pre-push-checks: semgrep-freshness-check
 pre-push-checks: cost-ledger-check
 pre-push-checks: negated-closing-keywords-check
