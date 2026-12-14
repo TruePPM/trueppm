@@ -126,7 +126,9 @@ Starting in 0.5, moving a project to another program, or removing it from its pr
 be refused while it has a dependency (accepted or pending) with another project
 there. Splitting a program will be refused when it would put the two ends of such a
 dependency in different programs. The API answers `409` with code
-`cross_project_dependencies` and lists the dependencies. Remove them first, or keep
+`cross_project_dependencies` and lists the dependencies. A dependency whose project
+or task is in Trash counts too, because restoring it brings the dependency back.
+Remove the dependencies first (restoring anything in Trash to reach them), or keep
 both projects together.
 
 ## Creating a project under a program

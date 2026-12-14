@@ -1849,6 +1849,17 @@ def _product_backlog_page(params: Any) -> tuple[int, int]:
             ),
         ],
     ),
+    partial_update=extend_schema(
+        responses={
+            200: ProjectSerializer,
+            409: OpenApiResponse(
+                description=(
+                    "`cross_project_dependencies`: changing `program` would separate the "
+                    "two ends of a cross-project dependency (#4492). Nothing is changed."
+                )
+            ),
+        },
+    ),
     destroy=extend_schema(
         parameters=[
             OpenApiParameter(

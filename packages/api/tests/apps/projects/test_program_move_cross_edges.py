@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Dependency, Program, Project, Task
+from trueppm_api.apps.projects.tasks import cascade_project_soft_delete
 
 
 @pytest.fixture
@@ -142,3 +143,57 @@ def test_split_that_keeps_the_ends_together_is_allowed(
     r = _split(client, world["program"], [[world["a"], world["b"]], [world["c"]]])
 
     assert r.status_code == 200, r.data
+
+
+def _trash_project(client: APIClient, project: Project, capture: Any) -> None:
+    """Soft-delete through the API and run the cascade the delete enqueues."""
+    with capture(execute=True):
+        r = client.delete(f"/api/v1/projects/{project.pk}/")
+    assert r.status_code == 204, r.data
+    cascade_project_soft_delete.apply(args=[str(project.pk)], throw=True)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("end", ["a", "b"])
+def test_move_and_split_are_refused_while_the_other_end_is_in_trash(
+    client: APIClient,
+    world: dict[str, Any],
+    django_capture_on_commit_callbacks: Any,
+    end: str,
+) -> None:
+    edge = _edge(world)
+    _trash_project(client, world[end], django_capture_on_commit_callbacks)
+    edge.refresh_from_db()
+    assert edge.is_deleted
+    staying = world["b" if end == "a" else "a"]
+
+    moved = _move(client, staying, world["other"])
+    split = _split(client, world["program"], [[staying]])
+
+    for r in (moved, split):
+        assert r.status_code == 409, r.data
+        assert r.data["count"] == 1
+        assert r.data["dependencies"][0]["id"] == str(edge.pk)
+        assert "1 cross-project dependency would" in r.data["detail"]
+        assert "Trash" in r.data["detail"]
+
+
+@pytest.mark.django_db
+def test_move_and_split_are_refused_while_an_endpoint_task_is_in_trash(
+    client: APIClient, world: dict[str, Any]
+) -> None:
+    edge = _edge(world)
+    r = client.delete(f"/api/v1/tasks/{world['a1'].pk}/")
+    assert r.status_code == 204, r.data
+    edge.refresh_from_db()
+    assert edge.is_deleted
+
+    assert _move(client, world["a"], world["other"]).status_code == 409
+    assert _move(client, world["b"], world["other"]).status_code == 409
+    assert _split(client, world["program"], [[world["b"]]]).status_code == 409
+
+    # The restore those refusals protect: it brings the edge back.
+    r = client.post(f"/api/v1/tasks/{world['a1'].pk}/restore/")
+    assert r.status_code == 200, r.data
+    edge.refresh_from_db()
+    assert not edge.is_deleted

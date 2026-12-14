@@ -655,16 +655,20 @@ class CrossProjectDependenciesWouldSplit(APIException):
     status_code = 409
     default_code = "cross_project_dependencies"
 
-    def __init__(self, edges: list[dict[str, str]], count: int) -> None:
+    def __init__(self, edges: list[dict[str, str]], count: int, in_trash: bool = False) -> None:
         super().__init__()
+        noun = "dependency" if count == 1 else "dependencies"
+        detail = (
+            f"{count} cross-project {noun} would end up spanning two programs "
+            "and would stop constraining the schedule. Remove them first, or keep "
+            "both projects in the same program."
+        )
+        if in_trash:
+            detail += " Some involve items in Trash; restore those to remove the dependencies."
         # Assigned directly: passed to ``__init__`` DRF would stringify ``count``.
         body: dict[str, Any] = {
             "code": self.default_code,
-            "detail": (
-                f"{count} cross-project dependencies would end up spanning two programs "
-                "and would stop constraining the schedule. Remove them first, or keep "
-                "both projects in the same program."
-            ),
+            "detail": detail,
             "count": count,
             "dependencies": edges,
         }
@@ -680,7 +684,8 @@ def refuse_splitting_cross_project_edges(
     ``Project.program`` FK leaves the edge in place, and both the program pass and
     the per-project pass then ignore it, so the successor silently loses its
     constraint. Pending edges count too: accepting one later would create a
-    cross-program edge.
+    cross-program edge. So do edges with an end in Trash (project or task): the
+    delete cascade tombstoned them, and restoring that end revives them.
 
     Args:
         program_id: The program the projects are leaving.
@@ -691,21 +696,26 @@ def refuse_splitting_cross_project_edges(
     Raises:
         CrossProjectDependenciesWouldSplit: at least one edge would be separated.
     """
-    from django.db.models import F
+    from django.db.models import F, Q
 
     from trueppm_api.apps.projects.models import Dependency
 
+    end_in_trash = (
+        Q(predecessor__is_deleted=True)
+        | Q(successor__is_deleted=True)
+        | Q(predecessor__project__is_deleted=True)
+        | Q(successor__project__is_deleted=True)
+    )
     rows = (
-        Dependency.live.filter(
+        Dependency.objects.filter(
+            # A tombstone with both ends live was removed by a user: not counted.
+            Q(is_deleted=False) | end_in_trash,
             predecessor__project__program_id=program_id,
             successor__project__program_id=program_id,
-            predecessor__project__is_deleted=False,
-            successor__project__is_deleted=False,
-            predecessor__is_deleted=False,
-            successor__is_deleted=False,
         )
         .exclude(predecessor__project_id=F("successor__project_id"))
-        .order_by("pk")
+        # Live rows first, so they name the edge when a key also has tombstones.
+        .order_by("is_deleted", "pk")
         .values_list(
             "pk",
             "predecessor_id",
@@ -713,16 +723,26 @@ def refuse_splitting_cross_project_edges(
             "predecessor__project_id",
             "successor__project_id",
             "pending_acceptance",
+            "dep_type",
+            "predecessor__is_deleted",
+            "successor__is_deleted",
+            "predecessor__project__is_deleted",
+            "successor__project__is_deleted",
         )
     )
     broken: list[dict[str, str]] = []
-    count = 0
-    for pk, pred, succ, pred_project, succ_project, pending in rows:
+    seen: set[tuple[Any, Any, str]] = set()
+    in_trash = False
+    for pk, pred, succ, pred_project, succ_project, pending, dep_type, *trashed in rows:
+        # A restore revives at most one row per edge key.
+        if (pred, succ, dep_type) in seen:
+            continue
         if destinations.get(str(pred_project), program_id) == destinations.get(
             str(succ_project), program_id
         ):
             continue
-        count += 1
+        seen.add((pred, succ, dep_type))
+        in_trash = in_trash or any(trashed)
         if len(broken) < _MAX_LISTED_EDGES:
             broken.append(
                 {
@@ -734,8 +754,8 @@ def refuse_splitting_cross_project_edges(
                     "status": "pending" if pending else "accepted",
                 }
             )
-    if count:
-        raise CrossProjectDependenciesWouldSplit(broken, count)
+    if seen:
+        raise CrossProjectDependenciesWouldSplit(broken, len(seen), in_trash)
 
 
 def program_has_accepted_cross_edges(program_id: Any) -> bool:

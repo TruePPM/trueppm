@@ -175,7 +175,7 @@ describe('useAssignProjectToProgram refusals (#4492)', () => {
   it("surfaces the server's detail sentence", async () => {
     patchMock.mockRejectedValue(
       Object.assign(new Error('Request failed with status code 409'), {
-        response: { data: { detail: '1 cross-project dependencies would end up spanning' } },
+        response: { data: { detail: '1 cross-project dependency would end up spanning' } },
       }),
     );
     const { result } = renderHook(() => useAssignProjectToProgram(), {
@@ -183,7 +183,7 @@ describe('useAssignProjectToProgram refusals (#4492)', () => {
     });
 
     await expect(result.current.mutateAsync({ projectId: 'p1', programId: null })).rejects.toThrow(
-      '1 cross-project dependencies',
+      '1 cross-project dependency',
     );
   });
 });
