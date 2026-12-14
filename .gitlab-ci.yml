@@ -3837,8 +3837,9 @@ api:mutation:
 api:fuzz:
   # Nightly OpenAPI contract-fuzzing of the live HTTP API with Schemathesis
   # (#2121) — the API-surface sibling of scheduler:fuzz-deep. Schedule-only, so
-  # it runs on the existing nightly pipeline (the workflow rules admit only the
-  # Renovate and SonarCloud schedules, and this piggybacks on them the same way
+  # it runs on the existing nightly pipeline (the workflow rules admit only
+  # schedules flagged SONAR_SCHEDULED, the nightly, SSO_NIGHTLY or
+  # REGISTRY_NIGHTLY, and this piggybacks on them the same way
   # scheduler:fuzz-deep does) and never blocks an MR. A red run reds that
   # scheduled pipeline — reproduce the failing case as a deterministic pytest,
   # then fix.
@@ -4072,8 +4073,8 @@ perf:load:
   #
   # Schedule-only and non-gating. Like api:fuzz (which does gate its nightly), it
   # piggybacks on the existing
-  # nightly schedules (the workflow rules admit only the Renovate and SonarCloud
-  # schedules) and never blocks an MR. A dedicated PERF_SCHEDULED schedule was the
+  # nightly schedules (the workflow rules admit only schedules flagged
+  # SONAR_SCHEDULED, SSO_NIGHTLY or REGISTRY_NIGHTLY) and never blocks an MR. A dedicated PERF_SCHEDULED schedule was the
   # original design, but pipeline-schedule variables are disabled for this
   # project/group (#2280), so there is no way to gate on a per-schedule flag —
   # piggybacking on the nightly is the working equivalent of api:fuzz's cadence.
