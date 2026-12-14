@@ -17,6 +17,7 @@
  * carries an sr-only text summary so the data is reachable without seeing the SVG
  * (web-rule 176).
  */
+import { SignalPrivacyNote } from '@/components/SignalPrivacyNote';
 import { LockIcon } from '@/components/Icons';
 import { type ReactNode, Suspense, lazy, useCallback, useState } from 'react';
 
@@ -172,10 +173,7 @@ function ThroughputForecastCard({
   if (data.velocity_suppressed) {
     return (
       <ForecastFrame>
-        <p className="text-xs text-neutral-text-secondary" data-testid="throughput-forecast-suppressed">
-          <LockIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />The throughput forecast is team-private (visible to the
-          team).
-        </p>
+        <SignalPrivacyNote subject="throughput-forecast" testId="throughput-forecast-suppressed" />
       </ForecastFrame>
     );
   }
@@ -347,10 +345,7 @@ function SuppressedWall() {
       <p className="text-xs font-semibold uppercase tracking-wide text-neutral-text-secondary">
         <LockIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />Flow analytics
       </p>
-      <p className="max-w-prose text-sm text-neutral-text-secondary">
-        This team keeps its flow metrics private. Cycle time, throughput, and the cumulative flow
-        diagram are shared with the team and their coach only — by the team&apos;s choice.
-      </p>
+      <SignalPrivacyNote subject="flow-metrics" size="sm" icon={false} testId="flow-metrics-suppressed-note" />
     </div>
   );
 }

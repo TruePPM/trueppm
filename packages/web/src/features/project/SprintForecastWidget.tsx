@@ -13,7 +13,7 @@
  * lower bounds. The inline caveat renders only then; every ready state still carries
  * a {@link ForecastHorizonHelp} explaining the mechanism.
  */
-import { LockIcon } from '@/components/Icons';
+import { SignalPrivacyNote } from '@/components/SignalPrivacyNote';
 import { ForecastHorizonHelp, HorizonCaveat } from '@/features/sprints/ForecastHorizonHelp';
 import { formatShortDate } from '@/features/sprints/sprintMath';
 import { useSprintForecast } from '@/hooks/useSprints';
@@ -44,10 +44,7 @@ function Body({ data }: { data: NonNullable<ReturnType<typeof useSprintForecast>
   const itl = useIterationLabel();
   if (data.velocity_suppressed) {
     return (
-      <p className="text-sm text-neutral-text-secondary" data-testid="forecast-suppressed">
-        <LockIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />The backlog forecast is team-private (visible to the
-        team).
-      </p>
+      <SignalPrivacyNote subject="backlog-forecast" size="sm" testId="forecast-suppressed" />
     );
   }
 

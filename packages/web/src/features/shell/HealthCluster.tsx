@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { SignalPrivacyNote } from '@/components/SignalPrivacyNote';
 import { createPortal } from 'react-dom';
 import { useNavigate, useMatch, useLocation } from 'react-router';
 import { useProjectId } from '@/hooks/useProjectId';
@@ -467,7 +468,7 @@ function VelocityGatedRow({ iterationLower }: { iterationLower: string }): React
         <LockGlyph />
         Velocity
       </span>
-      <span>Kept to the team</span>
+      <SignalPrivacyNote subject="velocity" variant="chip" icon={false} testId="health-velocity-gated" />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import type { ProjectVelocity } from '@/hooks/useSprints';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { VelocityHelp } from './VelocityHelp';
-import { VelocityTeamPrivateNote } from './VelocityTeamPrivateNote';
+import { SignalPrivacyNote } from '@/components/SignalPrivacyNote';
 
 interface Props {
   velocity: ProjectVelocity;
@@ -123,7 +123,7 @@ export function VelocityPanel({ velocity, currentSprint }: Props) {
       </div>
 
       {suppressed ? (
-        <VelocityTeamPrivateNote />
+        <SignalPrivacyNote subject="velocity" testId="velocity-suppressed" />
       ) : (
         <VelocityBody
           itl={itl}

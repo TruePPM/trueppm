@@ -93,7 +93,7 @@ describe('MilestoneBridgeForecast (#730)', () => {
     it('replaces the velocity band with an explicit policy notice, not a blank', () => {
       setup([snapshot()], { suppressed: true });
       expect(screen.getByTestId('milestone-bridge-velocity-suppressed')).toHaveTextContent(
-        /Hidden by this team.s signal settings/,
+        /hidden by this team.s signal settings/,
       );
     });
 

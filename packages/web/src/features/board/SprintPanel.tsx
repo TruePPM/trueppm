@@ -9,7 +9,7 @@ import {
   sprintDayOf,
 } from '@/features/sprints/sprintMath';
 import { VelocitySparkline } from '@/features/sprints/VelocitySparkline';
-import { VelocityTeamPrivateNote } from '@/features/sprints/VelocityTeamPrivateNote';
+import { SignalPrivacyNote } from '@/components/SignalPrivacyNote';
 import { VelocityForecastLine } from '@/features/sprints/VelocityForecastLine';
 import { SprintForecastChips } from '@/features/sprints/SprintForecastChips';
 import { PromoteMilestoneDialog } from '@/features/sprints/PromoteMilestoneDialog';
@@ -507,7 +507,7 @@ function VelocityCard({ projectId, velocity, isLoading, targetMilestoneId }: Vel
         Velocity
       </h3>
       {suppressed ? (
-        <VelocityTeamPrivateNote />
+        <SignalPrivacyNote subject="velocity" testId="velocity-suppressed" />
       ) : (
         <>
           <VelocitySparkline velocity={velocity} isLoading={isLoading} />

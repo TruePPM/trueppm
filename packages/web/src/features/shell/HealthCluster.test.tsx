@@ -417,7 +417,7 @@ describe('HealthCluster', () => {
     velocity.current = { ...VELOCITY, velocity_suppressed: true };
     render();
     const dialog = await openPopover(user);
-    expect(within(dialog).getByText(/kept to the team/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^team-private$/i)).toBeInTheDocument();
     // The number is never rendered.
     expect(within(dialog).queryByText(/24/)).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: /velocity 24/i })).not.toBeInTheDocument();

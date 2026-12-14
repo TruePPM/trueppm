@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { LockIcon } from '@/components/Icons';
+import { SignalPrivacyNote } from '@/components/SignalPrivacyNote';
 import type { MyActiveSprintEntry } from '@/hooks/useMyActiveSprints';
 
 interface Props {
@@ -115,10 +115,7 @@ function TeamCard({ entry }: { entry: MyActiveSprintEntry }) {
               pts
             </span>
           ) : suppressed ? (
-            <span className="text-neutral-text-secondary" data-testid="lens-velocity-suppressed">
-              <LockIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
-              Team-private
-            </span>
+            <SignalPrivacyNote subject="velocity" variant="chip" testId="lens-velocity-suppressed" />
           ) : (
             <span className="text-neutral-text-disabled italic">no velocity yet</span>
           )}

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { SprintPanel } from './SprintPanel';
 import { makeSprint } from '@/features/sprints/sprintTestFixtures';
-import { VELOCITY_TEAM_PRIVATE_MESSAGE } from '@/features/sprints/VelocityTeamPrivateNote';
+import { signalPrivacySentence } from '@/components/SignalPrivacyNote';
 import { ROLE_MEMBER, ROLE_SCHEDULER, ROLE_VIEWER } from '@/lib/roles';
 import type { ApiSprint } from '@/types';
 
@@ -662,7 +662,7 @@ describe('SprintPanel velocity + forecast (#607)', () => {
     // panel's own spec asserts the same constant, so the two surfaces are
     // pinned to one wording rather than to two that happen to match today.
     expect(screen.getByTestId('velocity-suppressed')).toHaveTextContent(
-      VELOCITY_TEAM_PRIVATE_MESSAGE,
+      signalPrivacySentence('velocity'),
     );
     // Neither the chart nor the forecast line render in the gated state.
     expect(screen.queryByTestId('velocity-sparkline')).toBeNull();
