@@ -1309,7 +1309,7 @@ shape" posture as trueppm.csrfOriginNotice above.
 !! mention-notification emails also degrade to plain prose instead of a
 !! clickable link. Set:
 !!
-!!   env.TRUEPPM_FRONTEND_BASE_URL: "https://{{ if .Values.ingress.hosts }}{{ (first .Values.ingress.hosts).host }}{{ else }}trueppm.example.com{{ end }}"
+!!   env.TRUEPPM_FRONTEND_BASE_URL: "https://{{ if and .Values.route.enabled .Values.route.host }}{{ .Values.route.host }}{{ else if .Values.ingress.hosts }}{{ (first .Values.ingress.hosts).host }}{{ else }}trueppm.example.com{{ end }}"
 {{- end }}
 {{- end -}}
 
@@ -1350,6 +1350,8 @@ fall back to `Host: <podIP>:8000`, and a pod IP is never in ALLOWED_HOSTS.
 {{- .Values.probes.api.hostHeader -}}
 {{- else if and .Values.ingress.enabled .Values.ingress.hosts -}}
 {{- (first .Values.ingress.hosts).host | default "" -}}
+{{- else if and .Values.route.enabled .Values.route.host -}}
+{{- .Values.route.host -}}
 {{- else -}}
 {{- printf "%s-api" (include "trueppm.fullname" .) -}}
 {{- end -}}
@@ -1781,8 +1783,8 @@ With web.realIpFrom SET, the named CIDRs become the trusted proxies:
 {{- end }}
 {{- end }}
 {{- end }}
-{{- if and .Values.web.adminAccess.enabled .Values.web.adminAccess.allowCIDRs .Values.ingress.enabled (not $cidrs) }}
-{{- fail "web.adminAccess.allowCIDRs is set with ingress.enabled=true but web.realIpFrom is empty. Behind an Ingress, nginx sees the ingress controller's pod IP, not the client's, so the allowlist either matches nobody or — if you add the pod CIDR — everybody. Set web.realIpFrom to the ingress controller's pod CIDR so nginx recovers the real client address from X-Forwarded-For, or leave allowCIDRs empty and use kubectl port-forward (#2592). See https://docs.trueppm.com/administration/security/#reaching-django-admin" }}
+{{- if and .Values.web.adminAccess.enabled .Values.web.adminAccess.allowCIDRs (or .Values.ingress.enabled .Values.route.enabled) (not $cidrs) }}
+{{- fail "web.adminAccess.allowCIDRs is set with ingress.enabled or route.enabled but web.realIpFrom is empty. Behind an Ingress or Route, nginx sees the ingress controller's pod IP, not the client's, so the allowlist either matches nobody or — if you add the pod CIDR — everybody. Set web.realIpFrom to the ingress controller's pod CIDR so nginx recovers the real client address from X-Forwarded-For, or leave allowCIDRs empty and use kubectl port-forward (#2592). See https://docs.trueppm.com/administration/security/#reaching-django-admin" }}
 {{- end }}
 {{- if $cidrs }}
 # Trusted proxies (web.realIpFrom, #2592). $remote_addr becomes the first
@@ -2084,3 +2086,24 @@ the pod with CreateContainerConfigError, not silently mint a password nobody hol
   value: {{ printf "kubectl get secret %s -n %s -o jsonpath='{.data.%s}' | base64 -d" $name .Release.Namespace $key | quote }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+NOTES.txt warning (#3784): the web Service is reachable from outside the cluster
+with no chart Ingress, and the web tier sends no HSTS. Whatever terminates TLS in
+front of it (a cloud load balancer, a tunnel) is then the only thing that can.
+A warning and not a default, because this nginx speaks plain HTTP and the chart
+cannot know that the edge is really HTTPS.
+*/}}
+{{- define "trueppm.hstsNotice" -}}
+{{- $headers := .Values.web.securityHeaders }}
+{{- if and .Values.web.enabled (not .Values.ingress.enabled) (not .Values.route.enabled) (ne (.Values.service.web.type | default "ClusterIP") "ClusterIP") (or (not $headers.enabled) (not $headers.strictTransportSecurity)) }}
+
+!! The web Service is {{ .Values.service.web.type }} with no Ingress, and it sends no
+!! Strict-Transport-Security header. If the web tier's URL is served over HTTPS
+!! (by a TLS load balancer or tunnel that does not add HSTS itself), set:
+!!
+!!   web.securityHeaders.strictTransportSecurity: "max-age=63072000; includeSubDomains"
+!!
+!! includeSubDomains binds every subdomain of the host you serve from.
+{{- end }}
+{{- end }}

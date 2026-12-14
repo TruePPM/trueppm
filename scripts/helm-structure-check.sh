@@ -2630,6 +2630,74 @@ if grep -q 'TRUEPPM_FRONTEND_BASE_URL is not set' <<<"$(frontend_base_url_notice
   fail "the FRONTEND_BASE_URL notice still fires once env.TRUEPPM_FRONTEND_BASE_URL is set (#4188)"
 fi
 
+# 13c. NOTES.txt must warn when the web Service is exposed with no Ingress and no
+#      HSTS (#3784), and stay silent on the default render.
+grep -q 'trueppm.hstsNotice' "$CHART/templates/NOTES.txt" \
+  || fail "NOTES.txt does not include the trueppm.hstsNotice helper (#3784)"
+cat > "$PROBE_DIR/chart/templates/zz-hsts-notice-probe.yaml" <<'HSTSPROBE'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hsts-notice-probe
+data:
+  notice: |
+{{ include "trueppm.hstsNotice" . | indent 4 }}
+HSTSPROBE
+hsts_notice() {
+  helm template trueppm "$PROBE_DIR/chart" --set image.tag=latest "$@" \
+    --show-only templates/zz-hsts-notice-probe.yaml 2>&1
+}
+if grep -q 'strictTransportSecurity' <<<"$(hsts_notice)"; then
+  fail "the HSTS notice fires on the default (ClusterIP) render (#3784)"
+fi
+grep -q 'strictTransportSecurity' <<<"$(hsts_notice --set service.web.type=LoadBalancer --set networkPolicy.ingressControllerConfirmed=true)" \
+  || fail "the HSTS notice does not fire for a LoadBalancer web Service with no Ingress and no HSTS (#3784)"
+if grep -q 'includeSubDomains binds' <<<"$(hsts_notice --set service.web.type=LoadBalancer --set networkPolicy.ingressControllerConfirmed=true \
+    --set web.securityHeaders.strictTransportSecurity=max-age=60)"; then
+  fail "the HSTS notice still fires once web.securityHeaders.strictTransportSecurity is set (#3784)"
+fi
+
+# 13d. Native OpenShift Routes (#3732): off by default, refused beside an Ingress,
+#      on a non-OpenShift cluster, with the default NetworkPolicy peer, or when demo
+#      mode would be bypassed; otherwise one Route per path.
+route_render() {
+  helm template trueppm "$CHART" --api-versions route.openshift.io/v1 \
+    --set route.enabled=true --set route.host=a.example.com \
+    --set networkPolicy.ingressControllerConfirmed=true "$@" 2>&1
+}
+if grep -q '^kind: Route' <<<"$(helm template trueppm "$CHART" --api-versions route.openshift.io/v1)"; then
+  fail "a Route renders with route.enabled unset (#3732)"
+fi
+[ "$(grep -c '^kind: Route' <<<"$(route_render)")" = 3 ] \
+  || fail "route.enabled does not render one Route per default path (#3732)"
+for case in \
+  "ingress.enabled=true|would compete" \
+  "route.host=|route.host is empty" \
+  "route.tls.destinationCACertificate=x|applies only to route.tls.termination=reencrypt" \
+  "demo.enabled=true|does not go to the web tier alone" \
+  "networkPolicy.ingressControllerConfirmed=false|ingressControllerSelector is still the chart default"; do
+  grep -qF -- "${case#*|}" <<<"$(route_render --set "${case%%|*}" || true)" \
+    || fail "route.enabled with ${case%%|*} did not refuse with '${case#*|}' (#3732)"
+done
+grep -qF -- 'web.realIpFrom' <<<"$(route_render --set 'web.adminAccess.allowCIDRs={10.42.0.0/16}' || true)" \
+  || fail "route.enabled with web.adminAccess.allowCIDRs and no web.realIpFrom did not refuse (#3732)"
+route_probe_host="$(route_render \
+  | yq 'select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "api") | .readinessProbe.httpGet.httpHeaders[] | select(.name == "Host") | .value' \
+  | grep -v '^---$' | grep -v '^$')"
+[ "$route_probe_host" = a.example.com ] \
+  || fail "route.enabled: the api probe Host header is '$route_probe_host', want route.host (#3732)"
+grep -qF -- 'not OpenShift' <<<"$(helm template trueppm "$CHART" --set route.enabled=true --set route.host=a.example.com \
+    --set networkPolicy.ingressControllerConfirmed=true 2>&1 || true)" \
+  || fail "route.enabled rendered on a cluster without route.openshift.io/v1 (#3732)"
+grep -qF -- 'does not go to the web tier alone' <<<"$(route_render --set demo.enabled=true \
+    --set-json 'route.paths=[{"path":"/","service":"web","alternateBackends":[{"name":"other","weight":10}]}]' || true)" \
+  || fail "demo.enabled with an all-web route path carrying alternateBackends did not refuse (#3732)"
+route_frontend_notice="$(helm template trueppm "$PROBE_DIR/chart" --api-versions route.openshift.io/v1 \
+  --set networkPolicy.ingressControllerConfirmed=true --set route.enabled=true --set route.host=a.example.com \
+  --show-only templates/zz-frontend-base-url-notice-probe.yaml 2>&1)"
+grep -qF -- 'https://a.example.com' <<<"$route_frontend_notice" \
+  || fail "the FRONTEND_BASE_URL notice under route.enabled does not suggest route.host (#3732)"
+
 # 14. App-tier ingress policies: upgrade transition guard, distro peer, monitoring
 #     peer (#4000, #4001).
 #
@@ -2812,8 +2880,8 @@ done
 
 # 15i. ingressControllerConfirmed=true also satisfies the LoadBalancer/NodePort
 #      case.
-helm template trueppm "$CHART" --set image.tag=latest --set service.web.type=LoadBalancer \
-  --set networkPolicy.ingressControllerConfirmed=true >/dev/null \
+helm template trueppm "$CHART" --set image.tag=latest --set service.web.type=LoadBalancer --set networkPolicy.ingressControllerConfirmed=true \
+  >/dev/null \
   || fail "service.web.type=LoadBalancer did not render with networkPolicy.ingressControllerConfirmed=true (#4003)"
 
 # 15j. An ipBlock peer (the shape a cloud load balancer or a set of node

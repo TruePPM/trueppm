@@ -311,18 +311,6 @@ external managed PostgreSQL/Valkey (`postgresql.enabled: false`,
 database must allow the `ltree`, `pg_trgm`, and `btree_gist` extensions — see
 [Managed PostgreSQL](/administration/durability/#rung-3--managed-postgresql-and-managed-valkey).
 
-### No native `Route` object
-
-The chart renders `Ingress` only. Because the ingress-to-route controller copies
-Ingress annotations onto each Route it generates (see
-[above](#ingress-converts-to-route-with-no-chart-changes)), per-Route router
-annotations such as timeouts work through `ingress.annotations`. What the
-conversion cannot express is Route *spec* that has no Ingress equivalent —
-weighted `alternateBackends` for blue/green traffic splitting, or a
-re-encrypt destination CA managed alongside the Route. If you need those, create
-the `Route` objects yourself outside the chart; an optional native Route template
-is tracked in [#3732](https://gitlab.com/trueppm/trueppm/-/issues/3732).
-
 ### No CI coverage against a real OpenShift SCC
 
 `helm:install` and `helm:netpol` (the chart's install and NetworkPolicy
@@ -333,13 +321,68 @@ under an SCC-enforcing cluster, so a future change to `podSecurityContext`,
 silently reintroduce an OpenShift regression with every existing gate still
 green.
 
+## Native Route objects
+
+:::note[Ships in 0.5]
+`route.enabled` is not in the current release. It renders `Ingress` only; if you
+need Route spec that has no Ingress equivalent, create the `Route` objects
+yourself outside the chart.
+:::
+
+Most installs should keep using `ingress.enabled` and the conversion above. Set
+`route.enabled` only when you need Route spec that an Ingress cannot express:
+weighted `alternateBackends` for blue/green traffic splitting, or a re-encrypt
+`destinationCACertificate`. It is off by default and cannot be combined with
+`ingress.enabled`.
+
+```yaml
+route:
+  enabled: true
+  host: trueppm.apps.example-cluster.example.com
+  paths:
+    - path: /api
+      service: api
+    - path: /ws
+      service: api
+    - path: /
+      service: web
+      weight: 90
+      alternateBackends:
+        - name: trueppm-green-web   # an existing Service you manage
+          weight: 10
+networkPolicy:
+  ingressControllerSelector:
+    namespaceSelector:
+      matchLabels:
+        network.openshift.io/policy-group: ingress
+    podSelector: {}
+```
+
+The chart renders one `Route` per path. Things to know:
+
+- `route.host` must be listed in `ALLOWED_HOSTS`.
+- The chart refuses to render while `networkPolicy.ingressControllerSelector` is
+  still the `ingress-nginx` default, which would block the router.
+- An edge or re-encrypt Route serves the router's default certificate. The chart
+  has no field for a certificate and private key; if you need your own, use the
+  Ingress path with `ingress.tls`, or a certificate operator that writes to
+  Routes.
+- The OpenShift router sends no HSTS header by default. To have it send one, set
+  `route.annotations."haproxy.router.openshift.io/hsts_header": "max-age=63072000;includeSubDomains"`.
+  `includeSubDomains` binds every subdomain of the host you serve from.
+- `route.tls.termination: reencrypt` makes the router open TLS to the backend.
+  The API and web pods speak plain HTTP, so something in front of them (a service
+  mesh or a TLS sidecar) must serve TLS. Set
+  `route.tls.destinationCACertificate` to the CA that signed its certificate.
+- `passthrough` is not offered: it cannot route by path.
+- `alternateBackends` names Services that the chart does not create.
+- With `web.adminAccess.allowCIDRs`, set `web.realIpFrom` to the router's CIDR, as
+  you would for an Ingress.
+
 ## Proposed follow-up
 
 The gaps above are tracked as chart issues:
 
-- [#3732](https://gitlab.com/trueppm/trueppm/-/issues/3732) — **an optional native
-  `Route` template** (`route.enabled`, gated off by default) for operators who need
-  Route spec the Ingress conversion cannot express, such as weighted backends.
 - [#3733](https://gitlab.com/trueppm/trueppm/-/issues/3733) — **an
   OpenShift/CRC-equivalent CI drill** alongside `helm:install` / `helm:netpol` so
   a `restricted-v2` regression fails a pipeline instead of waiting for an

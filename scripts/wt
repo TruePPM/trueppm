@@ -1023,6 +1023,8 @@ EOF
 
   ok "e2e ports: preview :$preview_port, dev :$dev_port (exported in .envrc)"
   ok "created worktree at $target_path on branch $branch"
+  # The symlinks make every install command write to the main checkout (#2981).
+  warn ".venv and node_modules are SHARED: no 'uv sync'/'uv run'/'npm ci' here; run API tools with PYTHONPATH=src (see docs/getting-started/parallel-worktrees.md)"
   say ""
   dim "  cd $target_path"
   if command -v direnv >/dev/null 2>&1; then

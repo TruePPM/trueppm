@@ -176,6 +176,14 @@ def test_prod_boots_and_sets_security_headers() -> None:
     assert prod.SECURE_SSL_REDIRECT is False
     assert "^api/v1/health/$" in prod.SECURE_REDIRECT_EXEMPT
     assert "^api/v1/edition/$" in prod.SECURE_REDIRECT_EXEMPT
+    assert prod.X_FRAME_OPTIONS == "DENY"
+    assert prod.SECURE_HSTS_PRELOAD is False
+
+
+def test_prod_hsts_preload_is_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRUEPPM_SECURE_HSTS_PRELOAD", "true")
+    prod = _load_prod(backend=_S3, allow_local=False)
+    assert prod.SECURE_HSTS_PRELOAD is True
 
 
 def test_prod_trusts_the_proxy_for_the_scheme_but_not_the_host() -> None:

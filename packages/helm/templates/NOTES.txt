@@ -12,6 +12,7 @@ TruePPM {{ .Chart.AppVersion }} — release {{ .Release.Name }} in namespace {{ 
 {{ include "trueppm.csrfOriginNotice" . }}
 {{ include "trueppm.frontendBaseUrlNotice" . }}
 {{ include "trueppm.deprecatedSecretNotice" . }}
+{{- include "trueppm.hstsNotice" . }}
 
 Watch the rollout:
 
@@ -35,6 +36,10 @@ Reach the app at:
 {{- range .Values.ingress.hosts }}
   http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
 {{- end }}
+{{- else if .Values.route.enabled }}
+
+Reach the app at:
+  https://{{ .Values.route.host }}
 {{- else }}
 
 No Ingress is rendered (ingress.enabled=false). Port-forward to try it:

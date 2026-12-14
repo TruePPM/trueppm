@@ -201,7 +201,7 @@ one header.
 | `web.securityHeaders.permissionsPolicy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | `Permissions-Policy`. Denies browser features TruePPM never uses to the page and to anything it loads. Clipboard and fullscreen are not listed, so they keep the browser default. Set `""` to omit the header. Ships in 0.5. |
 | `web.securityHeaders.referrerPolicy` | `strict-origin-when-cross-origin` | `Referrer-Policy`. Without it, a user navigating from a TruePPM page to any other site hands that site the **full URL** they came from, and the browser default varies by vendor and version. The default keeps the full referrer for same-origin requests and sends only the bare origin cross-origin; tighten to `no-referrer` to disclose nothing at all. Set `""` to omit the header only when an upstream proxy already sets it. |
 | `web.securityHeaders.contentSecurityPolicy` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss:; font-src 'self'; frame-ancestors 'none'` | `Content-Security-Policy`. `connect-src` includes `ws:`/`wss:` for the real-time collaboration socket. Widen it if you host fonts or images off-origin or add an analytics endpoint. Serving the SPA and API from different origins is **not supported** — see [Split-origin deploys](/administration/configuration/storage-and-networking/#split-origin-deploys). |
-| `web.securityHeaders.strictTransportSecurity` | `""` (off) | `Strict-Transport-Security`. Off by default, unlike the Compose TLS template: in the chart's default topology TLS terminates at the Ingress and this nginx speaks plain HTTP, and most ingress controllers emit HSTS themselves. Turn it on — `"max-age=63072000; includeSubDomains"` — only when the web tier *is* your TLS edge, and note that `includeSubDomains` binds every sibling subdomain of the apex you serve from. |
+| `web.securityHeaders.strictTransportSecurity` | `""` (off) | `Strict-Transport-Security`. Off by default, unlike the Compose TLS template: in the chart's default topology TLS terminates at the Ingress and this nginx speaks plain HTTP, and most ingress controllers emit HSTS themselves. Turn it on — `"max-age=63072000; includeSubDomains"` — only when the web tier *is* your TLS edge, and note that `includeSubDomains` binds every sibling subdomain of the apex you serve from. From 0.5, `helm install` will warn when `service.web.type` is not `ClusterIP`, no Ingress is rendered, and this is empty. |
 
 All of them render with nginx's `always` flag, so they are present on error
 responses too, not just `200`s.
@@ -237,6 +237,24 @@ Long-running tasks (MS Project, Jira and CSV import; project, program and worksp
 | `heavyWorker.keda.minReplicaCount` / `maxReplicaCount` / `cooldownPeriod` | `1` / `4` / `300` | Scaling bounds and scale-in delay in seconds. |
 
 The CPU HPA (`autoscaling.worker.enabled`) targets only the default worker. If you run your own `celery worker` outside this chart, pass `--queues=celery,heavy` (or `heavy` on a dedicated one); a worker started with no `--queues` consumes only the default queue and heavy tasks would wait forever. To keep a single queue everywhere, set `TRUEPPM_CELERY_HEAVY_QUEUE=celery` on the API and workers. `celery` is the only supported value: the chart's worker commands hardcode `celery,heavy`, so any other queue name would route tasks to a queue no stock worker consumes.
+
+## Bundled starter templates
+
+:::note[Ships in 0.5]
+The current release always writes the three starter templates.
+:::
+
+The first migrate will write three starter project templates into the Template
+gallery: Scrum product team, Stage-gate delivery, and Regulated release. To
+install without them, set this before the first `helm install`:
+
+```yaml
+env:
+  TRUEPPM_SEED_BUNDLED_TEMPLATES: "false"
+```
+
+The setting only stops the rows being written. An install that already has them
+keeps them, whatever the value, and TruePPM has no control to delete a template.
 
 ## Ingress
 
@@ -338,6 +356,10 @@ the API Service, and never with `demo.enabled`.
 **On other ingress controllers** the annotation is a no-op. Traefik uses a
 `buffering` middleware with `maxRequestBodyBytes`; HAProxy uses
 `haproxy.org/client-body-buffer-size`. Set the equivalent for your controller.
+
+From 0.5, OpenShift operators will be able to set `route.enabled` to render native
+`Route` objects instead of an Ingress; see
+[Native Route objects](/administration/openshift/#native-route-objects).
 
 ## Bundled datastores
 
