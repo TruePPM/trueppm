@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import type { Task } from '@/types';
@@ -447,11 +447,48 @@ describe('Board2Page', () => {
       expect(
         screen.getByRole('menuitemcheckbox', { name: 'Me' }).getAttribute('aria-checked'),
       ).toBe('true');
+      expect(screen.getByRole('button', { name: 'Filter cards' }).textContent).toBe('Filter · 1');
       expect(screen.getByText('Mine')).toBeTruthy();
       expect(screen.getByText('Also mine')).toBeTruthy();
       expect(screen.queryByText('Anas')).toBeNull();
       toggle('Me');
       expect(screen.getByText('Anas')).toBeTruthy();
+    });
+
+    it('counts "Me" once and shows a one-row selection as mixed', () => {
+      h.myIds = ['me', 'me2'];
+      seed([
+        t({ id: 'Mine', assignees: [{ resourceId: 'me', name: 'Kay', units: 100 }] }),
+        t({ id: 'Also mine', assignees: [{ resourceId: 'me2', name: 'Kay (2)', units: 100 }] }),
+      ]);
+      renderWithRouter(<Board2Page />, { initialEntries: ['/?fa=me2'] });
+      const trigger = screen.getByRole('button', { name: 'Filter cards' });
+      openMenu();
+      const me = screen.getByRole('menuitemcheckbox', { name: 'Me' });
+      expect(me.getAttribute('aria-checked')).toBe('mixed');
+      expect(me.textContent).toBe('−Me');
+      expect(trigger.textContent).toBe('Filter · 1');
+      toggle('Me');
+      expect(me.getAttribute('aria-checked')).toBe('true');
+      expect(trigger.textContent).toBe('Filter · 1');
+      expect(screen.getByText('Mine')).toBeTruthy();
+      expect(screen.getByText('Also mine')).toBeTruthy();
+    });
+
+    it('names the facet filter on the exported PDF', async () => {
+      let printed = '';
+      h.exportPdf.mockImplementationOnce((...args: unknown[]) => {
+        printed = (args[0] as HTMLElement).textContent ?? '';
+        return Promise.resolve();
+      });
+      renderWithRouter(<Board2Page />, { initialEntries: ['/?fa=r&fp=low'] });
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Export PDF' }));
+      // RTL's waitFor runs inside act, so the unmount after the export is covered.
+      await waitFor(() =>
+        expect(document.querySelector('[data-print-text="masthead"]')).toBeNull(),
+      );
+      expect(printed).toContain('Filtered — Assignee: Ana Ruiz · Priority: Low');
     });
 
     it('keeps the default sprint scope when stored facets seed the same bare URL', () => {

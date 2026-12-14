@@ -1767,6 +1767,10 @@ export function BoardView() {
   const { heights: phaseHeights, setHeight: setPhaseHeight } = useBoardPhaseHeights();
 
   const [searchParams, setSearchParams] = useSearchParams();
+  // Must stay above the sprint scope: both seed the URL on mount, functional
+  // `setSearchParams` calls do not queue, so the last writer wins. `?sprint=` has to be
+  // last; the facets still apply from state.
+  const { facetFilters, onFacetsChange } = useBoardFacets(projectId, searchParams, setSearchParams);
 
   // Board sprint view (#429, #1141). The selected sprint scopes the phase
   // columns to a single sprint; `null` = Project view (all committed tasks).
@@ -1963,7 +1967,6 @@ export function BoardView() {
   // matches nothing) leaves the board undimmed so it never greys out wholesale.
   const effectiveHighlightIds = searchDimSet(searchQuery, searchMatchIds, highlightedTaskIds);
 
-  const { facetFilters, onFacetsChange } = useBoardFacets(projectId, searchParams, setSearchParams);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const onClearAllFacets = useCallback(() => onFacetsChange(EMPTY_FACETS), [onFacetsChange]);

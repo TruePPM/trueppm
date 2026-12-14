@@ -170,7 +170,7 @@ function MenuCheck({
   onChange,
   children,
 }: {
-  checked: boolean;
+  checked: boolean | 'mixed';
   onChange: () => void;
   children: ReactNode;
 }) {
@@ -183,7 +183,7 @@ function MenuCheck({
       className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 md:h-9 ${FOCUS_RING}`}
     >
       <span aria-hidden="true" className="w-4">
-        {checked ? '✓' : ''}
+        {checked === 'mixed' ? '−' : checked ? '✓' : ''}
       </span>
       {children}
     </button>
@@ -418,6 +418,41 @@ export function Board2Page() {
   // the active filter and lane grouping with no second derivation.
   const { data: projectDetail } = useProject(projectIdOrNull);
   const { user: currentUser } = useCurrentUser();
+  // The PDF carries only the filtered cards, so its footer has to say what narrowed them.
+  const facetSummary = useMemo(() => {
+    const assigneeName = (id: string) => {
+      if (id === UNASSIGNED) return 'Unassigned';
+      const option = assigneeOptions.find((o) => o.resourceId === id);
+      if (option) return option.name;
+      return (myResourceIds.has(id) && currentUser?.display_name) || 'Unknown';
+    };
+    const group = (label: string, values: string[]) =>
+      values.length > 0 ? [`${label}: ${[...new Set(values)].join(', ')}`] : [];
+    return [
+      ...(filter.criticalOnly ? ['Critical only'] : []),
+      ...(filter.blockedOnly ? ['Blocked only'] : []),
+      ...group('Assignee', facetFilters.assignees.map(assigneeName)),
+      ...group(
+        'Priority',
+        facetFilters.priority.map((b) => PRIORITY_BAND_LABEL[b]),
+      ),
+      ...group(
+        'Due',
+        facetFilters.due.map((w) => DUE_WINDOW_LABEL[w]),
+      ),
+      ...group(
+        'Label',
+        facetFilters.labels.map((id) => labelOptions.find((l) => l.id === id)?.name ?? 'Unknown'),
+      ),
+    ];
+  }, [
+    filter,
+    facetFilters,
+    assigneeOptions,
+    labelOptions,
+    myResourceIds,
+    currentUser?.display_name,
+  ]);
   const printData = useMemo(
     () =>
       exportRequested
@@ -435,10 +470,11 @@ export function Board2Page() {
               showCost: false,
               searchQuery: '',
               savedViewName: null,
+              facetSummary,
             },
           })
         : null,
-    [exportRequested, projectDetail?.name, columns, lanes, currentUser?.display_name],
+    [exportRequested, projectDetail?.name, columns, lanes, currentUser?.display_name, facetSummary],
   );
   useEffect(() => {
     if (!exportRequested) return;
@@ -562,8 +598,13 @@ export function Board2Page() {
     return n;
   };
 
+  // A user can sit on two roster rows, shown as one "Me" option, so it counts once.
+  const myPicked = facetFilters.assignees.filter((id) => myResourceIds.has(id)).length;
   const activeFilters =
-    Number(filter.criticalOnly) + Number(filter.blockedOnly) + activeFacetCount(facetFilters);
+    Number(filter.criticalOnly) +
+    Number(filter.blockedOnly) +
+    activeFacetCount(facetFilters) -
+    Math.max(0, myPicked - 1);
   const assigneeCheck = (id: string, name: ReactNode, key = id) => (
     <MenuCheck
       key={key}
@@ -573,9 +614,10 @@ export function Board2Page() {
       {name}
     </MenuCheck>
   );
-  // A user can sit on two roster rows, so "Me" selects all of them at once.
-  const meChecked =
-    myResourceIds.size > 0 && [...myResourceIds].every((id) => facetFilters.assignees.includes(id));
+  // "Me" selects every row at once. A v1 or shared link can carry only some of them,
+  // which reads as mixed; pressing it then selects the rest.
+  const meChecked = myResourceIds.size > 0 && myPicked >= myResourceIds.size;
+  const meState = meChecked ? true : myPicked > 0 ? 'mixed' : false;
   const toggleMe = () => {
     const others = facetFilters.assignees.filter((id) => !myResourceIds.has(id));
     onFacetsChange({
@@ -621,7 +663,7 @@ export function Board2Page() {
         </MenuCheck>
         <MenuGroup label="Assignee">
           {myResourceIds.size > 0 && (
-            <MenuCheck checked={meChecked} onChange={toggleMe}>
+            <MenuCheck checked={meState} onChange={toggleMe}>
               Me
             </MenuCheck>
           )}
