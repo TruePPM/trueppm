@@ -294,7 +294,7 @@ workflow:
       when: never
 
 main:merge-provenance:
-  # The guard that makes the reduced main pipeline honest (#5086, ADR-1574). It
+  # The guard that makes the reduced main pipeline honest (#5086, ADR-1600). It
   # runs ONLY on an MR merge push (MAIN_MERGE_PUSH) and asserts that the merged
   # tree is the one a green MR pipeline tested: HEAD has 2 parents, HEAD^1 is
   # CI_COMMIT_BEFORE_SHA, HEAD^1 is an ancestor of HEAD^2, HEAD's tree equals

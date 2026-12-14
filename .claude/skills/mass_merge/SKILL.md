@@ -427,7 +427,8 @@ of the next MR may overlap the current merge's main-pipeline wait (see below).
 > `only_allow_merge_if_pipeline_succeeds: true`), MR(N+1) cannot merge until it
 > contains main(N), so its own pipeline already tested the tree that will land,
 > and main(N)'s merge-push pipeline runs only the kept set (deploy drills,
-> `pages`, registry feeders, tracker gates; see
+> `pages`, registry feeders, tracker gates, and `main:merge-provenance`, which
+> reds main(N) if the merge bypassed a green MR pipeline; see
 > `docs/harness/reduced-main-pipeline.md`), not the suites. So merge N+1 as soon
 > as MR(N+1) is green **and main(N) has not failed**: a main(N) still running is
 > fine, a red one is still the hard stop below, because what it can red on now
