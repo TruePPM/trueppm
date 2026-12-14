@@ -12,7 +12,8 @@
  * cards are made non-focusable + aria-hidden by BoardCard, so faceting never
  * strands focus on a hidden card.
  */
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject, useLayoutEffect, useState } from 'react';
+import { popoverShift } from './popoverShift';
 import {
   UNASSIGNED,
   ALL_PRIORITY_BANDS,
@@ -48,7 +49,15 @@ interface BoardFilterChipsProps {
   onClearAll: () => void;
 }
 
-function Chip({ label, onRemove, removeAria }: { label: string; onRemove: () => void; removeAria: string }) {
+function Chip({
+  label,
+  onRemove,
+  removeAria,
+}: {
+  label: string;
+  onRemove: () => void;
+  removeAria: string;
+}) {
   return (
     <span className="inline-flex items-center gap-1 rounded-chip bg-brand-primary/10 text-brand-primary px-2 py-0.5">
       {label}
@@ -236,6 +245,29 @@ export function BoardFilterControl({
     };
   }, [open, onOpenChange, triggerRef]);
 
+  // The panel hangs off the trigger's left edge, but the trigger sits near the
+  // right of the toolbar, so measure and slide it back on screen (#5358). A
+  // layout effect, so the off-screen position is never painted.
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const trigger = triggerRef.current;
+      const panel = popoverRef.current;
+      if (!trigger || !panel) return;
+      setShift(
+        popoverShift(
+          trigger.getBoundingClientRect().left,
+          panel.offsetWidth,
+          document.documentElement.clientWidth,
+        ),
+      );
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open, triggerRef]);
+
   // Focus the first control when the popover opens.
   const firstControlRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -283,7 +315,8 @@ export function BoardFilterControl({
           role="dialog"
           aria-label="Board filters"
           data-testid="board-filter-panel"
-          className="absolute top-full left-0 mt-1 z-30 w-[300px] max-w-[calc(100vw-2rem)]
+          style={{ left: shift }}
+          className="absolute top-full mt-1 z-30 w-[300px] max-w-[calc(100vw-2rem)]
             rounded-card border border-neutral-border bg-neutral-surface shadow-pop
             p-3 flex flex-col gap-3 max-h-[70vh] overflow-y-auto"
         >
@@ -336,7 +369,9 @@ export function BoardFilterControl({
               />
             ))}
             {assigneeOptions.length === 0 && (
-              <p className="text-xs text-neutral-text-disabled px-1.5 py-1">No assignees on this board yet.</p>
+              <p className="text-xs text-neutral-text-disabled px-1.5 py-1">
+                No assignees on this board yet.
+              </p>
             )}
           </fieldset>
 

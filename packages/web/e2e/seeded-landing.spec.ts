@@ -159,6 +159,11 @@ async function gotoAndWaitForSchedule(page: Page) {
   await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 }
 
+/** The suggestions strip waits its turn behind the how-to bar (#5358). */
+async function dismissHowToBar(page: Page) {
+  await page.getByRole('button', { name: /Hide the how-to bar/ }).click();
+}
+
 test.describe('Seeded landing (#2731, ADR-0799)', () => {
   test('golden path: banner shows the template name, counts, tick marks, and Next strip', async ({
     page,
@@ -186,6 +191,7 @@ test.describe('Seeded landing (#2731, ADR-0799)', () => {
     // only visibility guards that a reader can see it.
     await expect(page.getByTestId('seeded-untouched-glyph').first()).toBeVisible();
 
+    await dismissHowToBar(page);
     // Next strip: one unowned leaf, one unconfirmed gate.
     const strip = page.getByTestId('next-strip');
     await expect(strip).toBeVisible();
@@ -259,6 +265,7 @@ test.describe('Seeded landing (#2731, ADR-0799)', () => {
     await setup(page, { applicationStatus: 'pending' });
     await gotoAndWaitForSchedule(page);
 
+    await dismissHowToBar(page);
     // Nothing to summarize yet — the banner is not a progress bar. The Next
     // strip is independent of the application's status (it reads the plan's
     // current shape, not the apply job), so it still renders from the fixture's
@@ -424,6 +431,7 @@ test.describe('Seeded landing (#2731, ADR-0799)', () => {
     });
     await gotoAndWaitForSchedule(page);
 
+    await dismissHowToBar(page);
     // The banner still shows (the application itself succeeded) — only the
     // strip, which is scoped to untouched-seeded rows, is empty.
     await expect(page.getByTestId('seed-banner')).toBeVisible();

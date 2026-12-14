@@ -7,9 +7,11 @@ const STORAGE_KEY = 'trueppm.schedule.legend.collapsed.v1';
 describe('ScheduleLegend', () => {
   beforeEach(() => {
     localStorage.clear();
+    // Closed by default (#5358); these cases exercise a user who opened it.
+    localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
   });
 
-  it('renders expanded by default with all ten entries', () => {
+  it('renders all ten entries once opened', () => {
     render(<ScheduleLegend taskListWidth={240} canLink />);
     expect(screen.getByTestId('schedule-legend-body')).toBeInTheDocument();
     // Row 1 — bar variants

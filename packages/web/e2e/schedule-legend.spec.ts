@@ -1,18 +1,15 @@
 /**
  * Schedule legend overlay (#474, ADR-0064; toolbar toggle + default-closed
- * behavior added #3614).
+ * behavior added #3614; closed by default #5358).
  *
  * Covers user-visible acceptance criteria:
- * - Legend open by default on the user's first-ever visit (lg+ viewports).
- * - Closed by default on every visit AFTER the first — a 280×300px panel
- *   with no dismiss control was occluding most of a ~320px Gantt pane at
- *   1280, permanently, before this (#3614).
+ * - Closed by default, including the first-ever visit — the floating panel
+ *   hid the Gantt bars (#5358, #3614).
  * - A toolbar "Legend" button (aria-pressed) and the legend panel's own
  *   close control both show/hide the SAME panel and never disagree.
  * - An explicit open/closed choice persists across reload (localStorage key
  *   `trueppm.schedule.legend.collapsed.v1`).
- * - Read-only demo (`demo_read_only` on `/edition/`): closed on the first-ever
- *   visit, so an evaluator meets the schedule rather than the panel (#4067).
+ * - Read-only demo (`demo_read_only` on `/edition/`): closed too (#4067).
  * - Entries grouped Bars / Lines / Gestures, every swatch keeping a text label.
  * - Suppressed below the `lg` (1024px) breakpoint.
  */
@@ -67,16 +64,14 @@ test.describe('Schedule legend overlay (#474, #3614)', () => {
     });
   });
 
-  test('renders the legend body by default on a first visit at desktop width', async ({
-    page,
-  }) => {
+  test('is closed on the first visit; opening it shows the body', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(BASE_URL);
+    const toggle = page.getByRole('button', { name: 'Legend', exact: true });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('schedule-legend')).toHaveCount(0);
+    await toggle.click();
     await expect(page.getByTestId('schedule-legend-body')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Legend', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
     // Sample of entries across the three rows (bar / marker / line). Scoped to
     // the legend body — "Critical path" and "Today" also appear as labels on
     // toolbar buttons elsewhere on the page.
@@ -92,67 +87,42 @@ test.describe('Schedule legend overlay (#474, #3614)', () => {
     await expect(body.getByText('Sprint window')).toBeVisible();
   });
 
-  test('the toolbar Legend button hides and reshows the whole panel', async ({ page }) => {
+  test('the toolbar Legend button shows and hides the whole panel', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(BASE_URL);
     const toggle = page.getByRole('button', { name: 'Legend', exact: true });
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('schedule-legend')).toBeVisible();
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     // Unmounted entirely, not just its body — nothing occludes the canvas.
     await expect(page.getByTestId('schedule-legend')).toHaveCount(0);
+  });
 
+  test('an explicit choice to open persists across reload, and the panel close persists too', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(BASE_URL);
+    const toggle = page.getByRole('button', { name: 'Legend', exact: true });
     await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('schedule-legend')).toBeVisible();
-  });
-
-  test('the legend panel’s own close control hides it and updates the toolbar button', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(BASE_URL);
-    await page.getByTestId('schedule-legend-close').click();
-    await expect(page.getByTestId('schedule-legend')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Legend', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-  });
-
-  test('an explicit choice to close persists across reload', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(BASE_URL);
-    await page.getByTestId('schedule-legend-close').click();
-    await expect(page.getByTestId('schedule-legend')).toHaveCount(0);
     await page.reload();
-    await expect(page.getByTestId('schedule-legend')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Legend', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-  });
-
-  test('defaults to CLOSED on the next page load once it has been seen, with no explicit choice (#3614)', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(BASE_URL);
-    // First visit: open, untouched.
     await expect(page.getByTestId('schedule-legend')).toBeVisible();
 
-    // A second page load (not a toggle) — the legend has now been seen once,
-    // so the default flips to closed without the user ever clicking anything.
+    await page.getByTestId('schedule-legend-close').click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await page.reload();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('schedule-legend')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Legend', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
   });
 
   test('legend is hidden on tablet viewport (< 1024px)', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
+    });
     await page.setViewportSize({ width: 900, height: 800 });
     await page.goto(BASE_URL);
     await expect(page.getByTestId('schedule-legend')).toBeHidden();

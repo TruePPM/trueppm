@@ -178,6 +178,10 @@ test.describe('Schedule — the dependency band is not the task-content band (#3
     await useFullToolbar(page);
     await page.clock.setFixedTime(CLOCK);
     await setupAuth(page);
+    // The legend is closed by default (#5358).
+    await page.addInitScript(() => {
+      localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
+    });
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: [

@@ -154,8 +154,7 @@ export function UnscheduledGutter({
 
   // The initializer above reads `isDemoReadOnly` once. `/edition/` can resolve
   // after first mount, so re-assert the demo default when the flag flips true
-  // (#4089) — a layout effect so the tray never paints open first, matching
-  // `useLegendDefaultClosedInDemo`. A toggle the visitor made since mount wins.
+  // (#4089) — a layout effect so the tray never paints open first. A toggle the visitor made since mount wins.
   const userToggledRef = useRef(false);
   useLayoutEffect(() => {
     if (isDemoReadOnly && !userToggledRef.current) setCollapsed(true);

@@ -1,8 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import {
-  useMarkScheduleLegendSeen,
-  useScheduleLegendCollapsed,
-} from '@/hooks/useScheduleLegendCollapsed';
+import { useScheduleLegendCollapsed } from '@/hooks/useScheduleLegendCollapsed';
 import { CloseIcon, RadioDotIcon } from '@/components/Icons';
 import { gutterBackground } from './deliveryModePresentation';
 
@@ -42,7 +39,7 @@ interface ScheduleLegendProps {
 
 /**
  * Floating legend overlay for the Schedule (Gantt) view (#474, ADR-0064;
- * toolbar-toggled default-closed behavior added #3614).
+ * toolbar toggle added #3614, closed by default #5358).
  *
  * Mounted as a sibling of the canvas scroll container with `position: absolute`,
  * inside the timeline wrapper. Suppressed below the `lg` breakpoint (1024px) —
@@ -54,8 +51,8 @@ interface ScheduleLegendProps {
  * close control can never disagree. Unmounts entirely when closed (returns
  * `null`) rather than collapsing to a header chip: a 280×300px panel with no
  * dismiss control was occluding most of a ~320px Gantt pane at 1280
- * permanently (#3614), and a chip-only remainder still would have. Open on
- * the user's first-ever visit, closed on every visit after (see the hook).
+ * permanently (#3614), and a chip-only remainder still would have. Closed
+ * until the user opens it (#5358, see the hook).
  *
  * The PDF-export question (VoC: Sarah blocks if it appears on client PDFs) is
  * resolved structurally: the legend is a DOM sibling of the canvas, not inside
@@ -70,9 +67,6 @@ export function ScheduleLegend({
   baselineSlipShown = false,
 }: ScheduleLegendProps) {
   const { collapsed, setCollapsed } = useScheduleLegendCollapsed();
-  // This IS the "seen" signal (#3614) — see the hook's own doc comment for
-  // why the toolbar toggle must not also drive it.
-  useMarkScheduleLegendSeen(!collapsed);
 
   if (collapsed) return null;
 
