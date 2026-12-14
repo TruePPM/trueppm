@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useMatches, type UIMatch } from 'react-router';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { useFeatureFlag } from '@/lib/featureFlags';
 import type { RouteHandle } from '@/router/routeHandle';
 
 /**
@@ -10,10 +12,10 @@ import type { RouteHandle } from '@/router/routeHandle';
  * index-redirect routes, layout/shell routes — fall through to the nearest
  * ancestor that declared a title.
  */
-export function resolveRouteTitle(matches: UIMatch[]): string {
+export function resolveRouteTitle(matches: UIMatch[], shellV2 = false): string {
   for (let i = matches.length - 1; i >= 0; i -= 1) {
     const handle = matches[i].handle as RouteHandle | undefined;
-    if (handle?.title) return handle.title;
+    if (handle?.title) return (shellV2 && handle.shellV2Title) || handle.title;
   }
   return '';
 }
@@ -33,7 +35,7 @@ export function resolveRouteTitle(matches: UIMatch[]): string {
  */
 export function RouteTitle() {
   const matches = useMatches();
-  const title = resolveRouteTitle(matches);
+  const title = resolveRouteTitle(matches, useFeatureFlag(SHELL_V2_FLAG));
   usePageTitle(title);
   return <RouteAnnouncer title={title} />;
 }
@@ -84,12 +86,7 @@ function RouteAnnouncer({ title }: { title: string }) {
   }, [pathname, title]);
 
   return (
-    <div
-      aria-live="polite"
-      role="status"
-      className="sr-only"
-      data-testid="route-announcer"
-    >
+    <div aria-live="polite" role="status" className="sr-only" data-testid="route-announcer">
       {message}
     </div>
   );

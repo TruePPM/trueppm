@@ -9,6 +9,8 @@ import {
 } from '@/features/shell/methodologyTabs';
 import { applyRoleContextLensOrder } from '@/features/shell/lensOrder';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { useFeatureFlag } from '@/lib/featureFlags';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import type { Methodology } from '@/types';
 
@@ -59,6 +61,7 @@ export function useGroupedProjectViews(projectId: string | null | undefined): Gr
   const { user } = useCurrentUser();
   const project = useProject(projectId);
   const iteration = useIterationLabel(projectId);
+  const shellV2 = useFeatureFlag(SHELL_V2_FLAG);
 
   // Default to HYBRID (all tabs visible) until the project loads — read the
   // server-resolved preset (ADR-0107, rule 196), never the raw per-project override.
@@ -101,8 +104,13 @@ export function useGroupedProjectViews(projectId: string | null | undefined): Gr
   );
 
   // Per-view label: Sprints adopts the configured iteration label (ADR-0111/0116).
-  const labelFor = (view: string) =>
-    view === 'sprints' ? iteration.plural : (VIEW_TAB_META[view]?.label ?? view);
+  const labelFor = (view: string) => {
+    if (view === 'sprints') return iteration.plural;
+    // Shell v2's tab calls this page "Overview"; the breadcrumb must agree (#5357).
+    // The current shell keeps "Dashboard" (ADR-0942 §7).
+    if (view === 'overview' && shellV2) return 'Overview';
+    return VIEW_TAB_META[view]?.label ?? view;
+  };
 
   // For the server-resolved path (ADR-1478): the resolver owns personal and methodology
   // visibility, while role gates and surface visibility stay client gates.

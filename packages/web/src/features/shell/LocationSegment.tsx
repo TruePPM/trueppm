@@ -366,15 +366,18 @@ export function LocationSegment({
             placeholder={placeholder}
           />
         )}
+        {/* Points down, never right: a right chevron is the breadcrumb separator
+            (`LocationSwitcher`), and beside one it read as an empty crumb (#5357). */}
         <svg
           width="10"
           height="10"
           viewBox="0 0 16 16"
-          className={`shrink-0 text-neutral-text-disabled transition-transform ${open ? 'rotate-90' : ''}`}
+          data-testid="location-switch-caret"
+          className={`shrink-0 text-neutral-text-disabled transition-transform ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         >
           <path
-            d="M6 4l4 4-4 4"
+            d="M4 6l4 4 4-4"
             stroke="currentColor"
             strokeWidth="2"
             strokeLinecap="round"

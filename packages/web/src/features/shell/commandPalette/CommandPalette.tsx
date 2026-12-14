@@ -167,10 +167,33 @@ function withinResultCaps(
   return true;
 }
 
-function applyResultCaps(items: CommandItem[], query: string): CommandItem[] {
+/**
+ * Apply the caps and keep one row per task (#5363). The project-scoped tier and the
+ * global omni-search tier both match a task of the current project; the
+ * project-scoped row wins (it carries WBS and status). Only a project row that
+ * actually survived its cap suppresses the omni row — a task truncated out of the
+ * project tier must still be reachable through the global one.
+ */
+function applyResultCaps(
+  items: CommandItem[],
+  query: string,
+): { items: CommandItem[]; truncatedGroups: Set<CommandItem['group']> } {
   const hasQuery = query.trim().length > 0;
   const counts = new Map<CommandItem['group'], number>();
-  return items.filter((item) => withinResultCaps(item, hasQuery, counts));
+  const shown = new Set<string>();
+  const truncatedGroups = new Set<CommandItem['group']>();
+  const kept = items.filter((item) => {
+    // `omni:task:<uuid>` duplicates the project tier's `task:<uuid>`. Project
+    // groups precede the omni groups, so `shown` is complete by the time it is read.
+    if (item.id.startsWith('omni:task:') && shown.has(item.id.slice('omni:'.length))) {
+      return false;
+    }
+    const within = withinResultCaps(item, hasQuery, counts);
+    if (within) shown.add(item.id);
+    else if (RESULT_CAPS[item.group] !== undefined) truncatedGroups.add(item.group);
+    return within;
+  });
+  return { items: kept, truncatedGroups };
 }
 
 /** Per-group truncation state, threaded from {@link CommandPalette} to the results
@@ -399,20 +422,12 @@ export function CommandPalette() {
   // No-match state: offer the views other projects have (#4504) instead of a dead end.
   const fallback = directMatches.length === 0 && crossProjectViews.length > 0;
   const filtered = fallback ? crossProjectViews : directMatches;
-  const items = useMemo(() => applyResultCaps(filtered, query), [filtered, query]);
-
-  // Which capped sections overflowed — drives the explicit "showing first N" hints
-  // so the truncation is never silent (#1940). Computed generically from
-  // {@link RESULT_CAPS} so a new capped group (epic/story, ADR-0508 D4) gets its
-  // cue for free.
-  const truncatedGroups = useMemo(() => {
-    const overflowed = new Set<CommandItem['group']>();
-    for (const [group, cap] of Object.entries(RESULT_CAPS)) {
-      const g = group as CommandItem['group'];
-      if (filtered.filter((i) => i.group === g).length > cap) overflowed.add(g);
-    }
-    return overflowed;
-  }, [filtered]);
+  // `truncatedGroups` drives the explicit "showing first N" hints so the truncation
+  // is never silent (#1940).
+  const { items, truncatedGroups } = useMemo(
+    () => applyResultCaps(filtered, query),
+    [filtered, query],
+  );
   // Total active-sprint task matches (before the cap) — drives the "Showing 25 of
   // {M}" cue, which names the total because a sprint is a bounded, countable set
   // (ADR-0508); project-wide tasks stay "first N" (no alarming unbounded total).
@@ -568,7 +583,10 @@ export function CommandPalette() {
             {/* Offline: the palette still searches what TanStack Query has cached; server-side
             people/omni search needs the network, so say what the results cover (#1592). */}
             {!online && (
-              <p role="note" className="border-b border-neutral-border px-4 py-1.5 text-xs text-neutral-text-secondary">
+              <p
+                role="note"
+                className="border-b border-neutral-border px-4 py-1.5 text-xs text-neutral-text-secondary"
+              >
                 Offline — searching projects and tasks already loaded on this device.
               </p>
             )}

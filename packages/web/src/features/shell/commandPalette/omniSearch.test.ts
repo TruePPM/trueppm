@@ -58,6 +58,10 @@ describe('omniSearchGroup', () => {
     expect(omniSearchGroup(taskResult({ type: 'milestone' }))).toBe('milestone');
   });
 
+  it('labels only a real story a Story (#5363)', () => {
+    expect(omniSearchGroup(taskResult({ type: 'bug' as never }))).toBe('omniTask');
+  });
+
   it('does not reuse the project-scoped `task` group for global results', () => {
     // `task` is the "Tasks" (this project) tier — one header cannot carry two scopes.
     expect(omniSearchGroup(taskResult({ type: 'task' }))).not.toBe('task');

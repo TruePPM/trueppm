@@ -194,6 +194,27 @@ test.describe('Top-bar location switcher (#1643)', () => {
     ).toBeVisible();
   });
 
+  test('no empty crumb, and shell v2 names the page as its tab does (#5357)', async ({ page }) => {
+    await setupBothProjects(page, TWO_PROJECTS);
+    await page.goto(`/projects/${PROJECT_A}/overview`);
+    const location = page.getByRole('navigation', { name: 'Location' });
+    // The switcher caret points down: a right chevron beside the separator read as
+    // an empty crumb.
+    await expect(location.getByTestId('location-switch-caret').locator('path')).toHaveAttribute(
+      'd',
+      'M4 6l4 4 4-4',
+    );
+    await expect(page).toHaveTitle(/^Dashboard/);
+
+    await page.goto(`/projects/${PROJECT_A}/overview?ff=shell_v2`);
+    await expect(location.getByText('Overview', { exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(location.getByText('Dashboard')).toHaveCount(0);
+    await expect(page).toHaveTitle(/^Overview/);
+  });
+
   test('edge — a member of a single project sees no project picker', async ({ page }) => {
     await setupBothProjects(page, [projectFixture(PROJECT_A, 'Apollo Rebuild')]);
     await page.goto(`/projects/${PROJECT_A}/overview`);
@@ -303,20 +324,26 @@ test.describe('Program breadcrumb — direct link to the current program (#2669)
   /** Every endpoint `/programs/${PROGRAM_ID}/overview` reads, mocked to a benign
    *  empty 200 (#1190 lesson) so landing there never trips the root error boundary. */
   async function setupProgramRoutes(page: Page, programList: (typeof FIXTURE_PROGRAM)[]) {
-    await page.route(
-      '**/api/v1/programs/',
-      (route) =>
-        route.fulfill(json({ results: programList, count: programList.length, next: null, previous: null })),
+    await page.route('**/api/v1/programs/', (route) =>
+      route.fulfill(
+        json({ results: programList, count: programList.length, next: null, previous: null }),
+      ),
     );
-    await page.route(`**/api/v1/programs/${PROGRAM_ID}/`, (route) => route.fulfill(json(FIXTURE_PROGRAM)));
+    await page.route(`**/api/v1/programs/${PROGRAM_ID}/`, (route) =>
+      route.fulfill(json(FIXTURE_PROGRAM)),
+    );
     await page.route(`**/api/v1/programs/${PROGRAM_ID}/rollup/`, (route) =>
       route.fulfill(json(FIXTURE_ROLLUP)),
     );
-    await page.route(`**/api/v1/programs/${PROGRAM_ID}/projects/`, (route) => route.fulfill(json([])));
+    await page.route(`**/api/v1/programs/${PROGRAM_ID}/projects/`, (route) =>
+      route.fulfill(json([])),
+    );
     await page.route(`**/api/v1/programs/${PROGRAM_ID}/backlog-items/**`, (route) =>
       route.fulfill(json([])),
     );
-    await page.route(`**/api/v1/programs/${PROGRAM_ID}/members/**`, (route) => route.fulfill(json([])));
+    await page.route(`**/api/v1/programs/${PROGRAM_ID}/members/**`, (route) =>
+      route.fulfill(json([])),
+    );
     await page.route('**/api/v1/ws/ticket/', (route) => route.fulfill(json({ ticket: 'e2e' })));
   }
 
@@ -417,7 +444,9 @@ test.describe('Location switcher fits the md range with long names (#3615)', () 
           json({ results: [PROGRAM, OTHER_PROGRAM], count: 2, next: null, previous: null }),
         ),
       );
-      await page.route(`**/api/v1/programs/${PROGRAM_ID}/`, (route) => route.fulfill(json(PROGRAM)));
+      await page.route(`**/api/v1/programs/${PROGRAM_ID}/`, (route) =>
+        route.fulfill(json(PROGRAM)),
+      );
       await page.goto(`/projects/${PROJECT_ID}/overview`);
 
       const header = page.locator('header').first();

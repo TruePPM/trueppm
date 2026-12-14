@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 
 // The hook is a thin composition over the pure methodology/lens helpers plus four
@@ -7,7 +7,10 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: vi.fn(() => ({ role: 200, isLoading: false })), // SCHEDULER
 }));
 vi.mock('@/hooks/useCurrentUser', () => ({
-  useCurrentUser: vi.fn(() => ({ user: { hidden_views: [], role_context: 'unified' }, isLoading: false })),
+  useCurrentUser: vi.fn(() => ({
+    user: { hidden_views: [], role_context: 'unified' },
+    isLoading: false,
+  })),
 }));
 vi.mock('@/hooks/useProject', () => ({
   useProject: vi.fn(() => ({
@@ -17,13 +20,18 @@ vi.mock('@/hooks/useProject', () => ({
   })),
 }));
 vi.mock('@/hooks/useIterationLabel', () => ({
-  useIterationLabel: vi.fn(() => ({ singular: 'Sprint', plural: 'Sprints', lowerSingular: 'sprint' })),
+  useIterationLabel: vi.fn(() => ({
+    singular: 'Sprint',
+    plural: 'Sprints',
+    lowerSingular: 'sprint',
+  })),
 }));
 
 import { useGroupedProjectViews } from './useGroupedProjectViews';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProject } from '@/hooks/useProject';
+import { setFeatureFlag } from '@/lib/featureFlags';
 
 const mockUseRole = useCurrentUserRole as ReturnType<typeof vi.fn>;
 const mockUseCurrentUser = useCurrentUser as ReturnType<typeof vi.fn>;
@@ -166,6 +174,14 @@ describe('useGroupedProjectViews', () => {
     expect(result.current.labelFor('sprints')).toBe('Sprints');
     expect(result.current.labelFor('activity')).toBe('Activity');
     expect(result.current.labelFor('assets')).toBe('Assets');
+  });
+
+  it('names the overview page as the active shell does (#5357)', () => {
+    const { result } = renderHook(() => useGroupedProjectViews('p1'));
+    expect(result.current.labelFor('overview')).toBe('Dashboard');
+    act(() => setFeatureFlag('shell_v2', true));
+    expect(result.current.labelFor('overview')).toBe('Overview');
+    act(() => setFeatureFlag('shell_v2', false));
   });
 
   it('gives Schedule exactly one home — the placement opt-in is retired (#3137)', () => {
