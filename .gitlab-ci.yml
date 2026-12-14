@@ -832,7 +832,8 @@ scripts:test:
         - "scripts/tests/{wt-prune,wt-sweep}.test.sh"
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
-        - scripts/tests/git-env-isolation.test.sh
+        # git-env-isolation.test.sh discovers self-tests anywhere under scripts/ (#5198).
+        - "scripts/{*,*/*}.{sh,py}"
         - scripts/tests/wt-testdb.test.sh
         - scripts/tests/osv-severity-gate.test.sh
         - scripts/tests/backup-s3.test.sh
@@ -887,7 +888,8 @@ scripts:test:
         - "scripts/tests/{wt-prune,wt-sweep}.test.sh"
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
-        - scripts/tests/git-env-isolation.test.sh
+        # git-env-isolation.test.sh discovers self-tests anywhere under scripts/ (#5198).
+        - "scripts/{*,*/*}.{sh,py}"
         - scripts/tests/wt-testdb.test.sh
         - scripts/tests/osv-severity-gate.test.sh
         - scripts/tests/backup-s3.test.sh
