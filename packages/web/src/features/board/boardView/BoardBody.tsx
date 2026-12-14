@@ -230,7 +230,6 @@ export function BoardBody(props: BoardBodyProps) {
           isOver={isBacklogOver}
           density={backlogDensity}
           phaseColorFor={phaseColorFor}
-          focusedCardId={focusedCardId}
           onCardFocus={onCardFocus}
           onCardClick={onCardClick}
           readOnly={readOnly}
@@ -279,7 +278,6 @@ export function BoardBody(props: BoardBodyProps) {
           isBacklogOver={isBacklogOver}
           backlogDensity={backlogDensity}
           phaseColorFor={phaseColorFor}
-          focusedCardId={focusedCardId}
           onCardFocus={onCardFocus}
           onCardClick={onCardClick}
           onSchedule={projectId && !readOnly ? onSchedule : undefined}
@@ -341,6 +339,7 @@ type BoardDesktopGridProps = Omit<
   | 'showReadiness'
   | 'scopeActions'
   | 'facetMatchIds'
+  | 'focusedCardId'
 > & { showBacklogRail: boolean };
 
 /**
@@ -357,7 +356,6 @@ function BoardDesktopGrid({
   isBacklogOver,
   backlogDensity,
   phaseColorFor,
-  focusedCardId,
   onCardFocus,
   onCardClick,
   onSchedule,
@@ -401,7 +399,6 @@ function BoardDesktopGrid({
           isOver={isBacklogOver}
           density={backlogDensity}
           phaseColorFor={phaseColorFor}
-          focusedCardId={focusedCardId}
           onCardFocus={onCardFocus}
           onCardClick={onCardClick}
           onSchedule={projectId && !readOnly ? onSchedule : undefined}

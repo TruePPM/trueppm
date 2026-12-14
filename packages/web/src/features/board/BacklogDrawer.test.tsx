@@ -43,7 +43,6 @@ const BASE_PROPS = {
   isDragActive: false,
   isOver: false,
   phaseColorFor: () => '#3E8C6D',
-  focusedCardId: null,
   onCardFocus: vi.fn(),
   onCardClick: vi.fn(),
 };

@@ -333,7 +333,8 @@ export function TaskDetailDrawer({
   // try again" discarded both, then advised the one action a 4xx has already
   // ruled out.
   const saveRefusal = useMemo(
-    () => describeWriteRefusal(saveError, `Couldn't save the ${rowKindNoun(task, allTasks ?? [])}.`),
+    () =>
+      describeWriteRefusal(saveError, `Couldn't save the ${rowKindNoun(task, allTasks ?? [])}.`),
     [saveError, task, allTasks],
   );
   const hasSaveError = saveRefusal !== null;
@@ -1370,7 +1371,11 @@ function DrawerContent({
               // definition the grid's TaskRow/OutlineRow CP badge uses, rather
               // than a second inline wording of the same token.
               <Tooltip content={ABBREVIATIONS.CRITICAL}>
-                <span className="text-xs font-semibold text-semantic-on-critical bg-semantic-critical px-1.5 py-0.5 rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1">
+                <span
+                  role="img"
+                  aria-label="On the critical path"
+                  className="text-xs font-semibold text-semantic-on-critical bg-semantic-critical px-1.5 py-0.5 rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                >
                   CP
                 </span>
               </Tooltip>
@@ -1390,6 +1395,7 @@ function DrawerContent({
             <span
               className="inline-flex items-center gap-1 text-xs font-medium text-neutral-text-secondary bg-neutral-surface-sunken px-1.5 py-0.5 rounded-chip"
               title={viewOnlyLabels(canEdit).title}
+              role="img"
               aria-label={viewOnlyLabels(canEdit).ariaLabel}
             >
               <svg
@@ -1492,7 +1498,11 @@ function DrawerContent({
 
         {/* Tabs — arrow-key handling lives on each focusable tab button rather
             than the tablist (the tablist itself is not a tab stop). */}
-        <div role="tablist" aria-label={`${rowKindLabel(task, allTasks ?? [])} detail sections`} className="flex gap-1 -mb-px">
+        <div
+          role="tablist"
+          aria-label={`${rowKindLabel(task, allTasks ?? [])} detail sections`}
+          className="flex gap-1 -mb-px"
+        >
           {tabs.map((tab) => {
             const selected = tab.id === activeTab;
             const showCount = tab.id === 'subtasks' && subtaskStats.total > 0;

@@ -72,7 +72,6 @@ export interface BacklogDrawerProps {
   isDragActive: boolean;
   isOver: boolean;
   phaseColorFor: (parentId: string | null) => string;
-  focusedCardId: string | null;
   onCardFocus: (taskId: string, status: TaskStatus, phaseId: string) => void;
   onCardClick: (task: Task, anchor: HTMLElement) => void;
   /** Below MEMBER (a Viewer) or on a closed sprint (#2680): disables the
@@ -86,7 +85,6 @@ export function BacklogDrawer({
   isDragActive,
   isOver,
   phaseColorFor,
-  focusedCardId,
   onCardFocus,
   onCardClick,
   readOnly = false,
@@ -212,7 +210,6 @@ export function BacklogDrawer({
                   density={density}
                   phaseColor={phaseColor}
                   ageDays={ageInDays(task.statusEnteredAt)}
-                  isFocused={focusedCardId === task.id}
                   onFocus={() => onCardFocus(task.id, task.status, task.parentId ?? 'root')}
                   onClick={(anchor) => onCardClick(task, anchor)}
                   readOnly={readOnly}

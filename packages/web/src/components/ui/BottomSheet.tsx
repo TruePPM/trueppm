@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, useMemo } from 'react';
 
 import { getFocusable } from '@/hooks/useFocusTrap';
 
@@ -56,6 +56,25 @@ export function BottomSheet({
   mobileOnly = true,
 }: BottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  // Read during render: a caller's autoFocus'd field takes focus during commit,
+  // so any effect would already see focus inside the sheet.
+  const opener = useMemo(
+    () => (isOpen ? (document.activeElement as HTMLElement | null) : null),
+    [isOpen],
+  );
+
+  // Default close-side focus restore (WCAG 2.4.3, #2209). Acts only once the sheet
+  // has left the DOM and nothing else took focus, so a caller that restores focus
+  // itself still wins.
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!isOpen || !sheet) return undefined;
+    return () => {
+      const active = document.activeElement;
+      if (sheet.isConnected || (active && active !== document.body)) return;
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [isOpen, opener]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -73,8 +92,8 @@ export function BottomSheet({
   // trap below only engages on the first Tab; without this the reading cursor
   // stays on the outside trigger despite the modal semantics. Skip when a
   // descendant already holds focus (a caller's autoFocus'd field), so per-sheet
-  // focus targets are preserved. Close-side restoration is owned by each caller
-  // (e.g. BottomNav restores focus to the More trigger).
+  // focus targets are preserved. Close-side restoration defaults to the opener
+  // (above); a caller may still send focus somewhere else.
   useEffect(() => {
     if (!isOpen) return undefined;
     const sheet = sheetRef.current;
@@ -112,11 +131,12 @@ export function BottomSheet({
   // `large` fills to a fixed 85vh (a tall sheet for scrollable lists); `auto`
   // grows to content up to the same 85vh cap. Previously both branches emitted
   // the identical `max-h-[85vh]`, so `size="large"` was a silent no-op.
-  const heightClass = size === 'full'
-    ? 'inset-0 rounded-none'
-    : size === 'large'
-      ? 'inset-x-0 bottom-0 h-[85vh] rounded-t-card'
-      : 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-card';
+  const heightClass =
+    size === 'full'
+      ? 'inset-0 rounded-none'
+      : size === 'large'
+        ? 'inset-x-0 bottom-0 h-[85vh] rounded-t-card'
+        : 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-card';
 
   return (
     <>

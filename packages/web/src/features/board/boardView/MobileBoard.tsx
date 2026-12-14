@@ -217,7 +217,9 @@ export function MobileBoard({
                   className="flex items-center justify-center py-10 text-center text-sm text-neutral-text-disabled"
                   role="status"
                 >
-                  Nothing here yet — drag a card in.
+                  {readOnly
+                    ? 'Nothing here yet.'
+                    : 'Nothing here yet — tap Add task, or move a card here from its ··· menu.'}
                 </div>
               ) : (
                 win.visible.map((task) => (

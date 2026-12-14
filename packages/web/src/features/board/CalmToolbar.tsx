@@ -84,7 +84,7 @@ export function ToolbarChip({
   const popoverRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  // Click outside closes the popover. Pointerdown on the button is excluded so
+  // Click outside or Escape closes the popover. Pointerdown on the button is excluded so
   // the toggle flow (open → click button again) works without a double-fire.
   useEffect(() => {
     if (!isOpen) return;
@@ -94,8 +94,18 @@ export function ToolbarChip({
       if (buttonRef.current?.contains(target)) return;
       onToggle();
     }
+    function onKey(e: globalThis.KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onToggle();
+      buttonRef.current?.focus();
+    }
     document.addEventListener('pointerdown', onPointer);
-    return () => document.removeEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [isOpen, onToggle]);
 
   return (
@@ -850,7 +860,10 @@ export function CalmToolbar(props: CalmToolbarProps) {
             </label>
             {props.onShare && (
               <MoreItem onClick={props.onShare} ariaLabel="Share this board with a public link">
-                <ExternalLinkIcon aria-hidden="true" className="mr-1 inline-block h-3 w-3 align-[-0.125em]" />
+                <ExternalLinkIcon
+                  aria-hidden="true"
+                  className="mr-1 inline-block h-3 w-3 align-[-0.125em]"
+                />
                 Share this board…
               </MoreItem>
             )}
@@ -873,7 +886,10 @@ export function CalmToolbar(props: CalmToolbarProps) {
                 {/* The icon is constant and the label carries the state — the busy
                     hourglass was a second, redundant channel that `ariaBusy` already
                     covers, and no house SVG means "waiting". */}
-                <DownloadIcon aria-hidden="true" className="mr-1 inline-block h-3 w-3 align-[-0.125em]" />
+                <DownloadIcon
+                  aria-hidden="true"
+                  className="mr-1 inline-block h-3 w-3 align-[-0.125em]"
+                />
                 {props.exportingPdf ? 'Generating PDF…' : 'Export PDF'}
               </MoreItem>
             )}

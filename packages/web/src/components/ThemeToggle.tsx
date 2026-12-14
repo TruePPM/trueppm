@@ -95,7 +95,10 @@ export function ThemeToggle({
     <div
       role="group"
       aria-label="Color scheme"
-      className={['flex items-center border border-neutral-border rounded-control', className ?? ''].join(' ')}
+      className={[
+        'flex items-center border border-neutral-border rounded-control',
+        className ?? '',
+      ].join(' ')}
     >
       {THEME_OPTIONS.map(({ value, label, icon }, i) => (
         <button
@@ -108,7 +111,7 @@ export function ThemeToggle({
             // 44px touch target on the mobile bottom sheet (rule 5); compact on desktop.
             isMobile ? 'min-h-[44px] min-w-[44px]' : 'h-7 w-7',
             'flex items-center justify-center text-xs',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:ring-offset-chrome-surface',
+            'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:ring-offset-chrome-surface',
             i === 0 ? 'rounded-l-control' : '',
             i === THEME_OPTIONS.length - 1 ? 'rounded-r-control' : 'border-r border-neutral-border',
             theme === value

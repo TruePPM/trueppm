@@ -33,7 +33,7 @@ export function AuthShell({
     <div className="min-h-screen flex flex-col items-center justify-center bg-neutral-surface px-6 py-12">
       <div className="w-full max-w-sm flex flex-col gap-8">
         {/* Brand mark */}
-        <div className="flex items-center gap-2.5 self-center" aria-label="TruePPM">
+        <div className="flex items-center gap-2.5 self-center" role="img" aria-label="TruePPM">
           <LogoMark size={32} className="flex-shrink-0" />
           <span className="font-display text-xl font-bold tracking-[-0.02em] leading-none">
             <span className="text-navy-700 dark:text-reversed">True</span>

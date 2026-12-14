@@ -359,9 +359,7 @@ describe('CalmToolbar', () => {
   it('surfaces a primary "Board columns & WIP limits" button on the toolbar (not in the ⋯ menu)', () => {
     renderToolbar();
     // Visible without opening the ⋯ More overflow — the whole point of #1960.
-    expect(
-      screen.getByRole('button', { name: 'Board columns & WIP limits' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Board columns & WIP limits' })).toBeInTheDocument();
   });
 
   it('Columns button invokes onOpenColumns', async () => {
@@ -514,5 +512,17 @@ describe('CalmToolbar', () => {
       'tabindex',
       '-1',
     );
+  });
+});
+
+describe('CalmToolbar chip popovers (#2209)', () => {
+  it('closes on Escape and returns focus to the chip', () => {
+    renderToolbar();
+    const chip = screen.getByRole('button', { name: /^Sort/ });
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(chip).toHaveAttribute('aria-expanded', 'false');
+    expect(chip).toHaveFocus();
   });
 });
