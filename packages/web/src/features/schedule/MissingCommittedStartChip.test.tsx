@@ -43,6 +43,18 @@ describe('MissingCommittedStartChip', () => {
     expect(chip).not.toHaveAttribute('title');
   });
 
+  it('names the icon-only chip in a tooltip on keyboard focus (#5355)', async () => {
+    const user = userEvent.setup();
+    render(<MissingCommittedStartChip task={TASK} projectId="p-1" canEdit compact />);
+    await user.tab();
+    const chip = screen.getByTestId('missing-dates-chip');
+    expect(chip).toHaveFocus();
+    expect(await screen.findByRole('tooltip', { hidden: true })).toHaveTextContent(
+      'No committed start',
+    );
+    expect(chip).not.toHaveAttribute('aria-describedby');
+  });
+
   it('opens a warning dialog with both remediations for an editor', async () => {
     const user = userEvent.setup();
     renderChip(true);

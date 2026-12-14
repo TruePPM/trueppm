@@ -14,6 +14,8 @@ interface Props {
   onAccept: (percent: number) => Promise<void>;
   /** Dismiss the prompt (Keep — % left unchanged). Need not be stable. */
   onDismiss: () => void;
+  /** Narrow name cell (#5355): drop the visible "Recalc %?", keep "→ N%". */
+  compact?: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ interface Props {
  * re-render (a task refetch re-renders every row) tore the timer down and re-armed
  * it from zero, and on a busy schedule the prompt never went away on its own.
  */
-export function RecalcPercentChip({ prompt, onAccept, onDismiss }: Props) {
+export function RecalcPercentChip({ prompt, onAccept, onDismiss, compact = false }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');
   const { suggestedPercent, oldDuration, newDuration } = prompt;
 
@@ -130,7 +132,8 @@ export function RecalcPercentChip({ prompt, onAccept, onDismiss }: Props) {
           <span>Couldn&apos;t update — retry</span>
         ) : (
           <span>
-            Recalc %? <span className="tabular-nums">→ {suggestedPercent}%</span>
+            <span className={compact ? 'sr-only' : undefined}>Recalc %? </span>
+            <span className="tabular-nums">→ {suggestedPercent}%</span>
           </span>
         )}
       </button>

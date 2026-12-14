@@ -128,7 +128,7 @@ const FIXTURE_TASKS = [
   // COMPLETE without a committed start — finished, so never flagged (#5355).
   task({
     id: 't-done',
-    wbs_path: '6',
+    wbs_path: '7',
     name: 'Finished Without Commit',
     status: 'COMPLETE',
     percent_complete: 100,
@@ -270,7 +270,7 @@ async function setupRoutes(page: import('@playwright/test').Page) {
   );
 }
 
-async function gotoSchedule(page: import('@playwright/test').Page) {
+async function gotoSchedule(page: import('@playwright/test').Page, query = '') {
   await setupRoutes(page);
   // Gate on the project DETAIL read, not only on the treegrid, which renders
   // off the list-seeded cache first. A 404 there makes `ProjectShell` swap the
@@ -284,7 +284,7 @@ async function gotoSchedule(page: import('@playwright/test').Page) {
       new URL(r.url()).pathname === `/api/v1/projects/${FIXTURE_PROJECT_ID}/`,
     { timeout: 10_000 },
   );
-  await page.goto(`/projects/${FIXTURE_PROJECT_ID}/schedule`);
+  await page.goto(`/projects/${FIXTURE_PROJECT_ID}/schedule${query}`);
   expect(
     (await detail).status(),
     'project detail read must be mocked — a 404 swaps the Schedule for ProjectNotFound',
@@ -365,6 +365,19 @@ test.describe('Unscheduled gutter — data integrity chip (#317)', () => {
     await expect(row.getByTestId('missing-dates-chip')).toBeInViewport({ ratio: 0.9 });
     const box = await row.getByTestId('row-task-name').boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(90);
+  });
+
+  test('shell v2 keeps the flagged row name readable (#5355)', async ({ page }) => {
+    await gotoSchedule(page, '?ff=shell_v2');
+    const name = page
+      .getByRole('row')
+      .filter({ hasText: 'In Progress No Dates' })
+      .getByTestId('row-task-name');
+    // In the viewport as well as wide: a clipped name keeps its full layout box.
+    await expect(name).toBeInViewport({ ratio: 0.9 });
+    await expect
+      .poll(async () => (await name.boundingBox())?.width ?? 0)
+      .toBeGreaterThanOrEqual(90);
   });
 
   test('a completed task is not flagged, on the row or in the drawer (#5355, #5356)', async ({

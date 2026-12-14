@@ -910,7 +910,7 @@ describe('TaskListRow', () => {
       expect(screen.queryByTestId('missing-dates-chip')).not.toBeInTheDocument();
     });
 
-    it('keeps a name floor and collapses the warning text on a narrow cell (#5355)', () => {
+    it('sets no name floor and collapses the warning text on a narrow cell (#5355)', () => {
       const name = 'Positioning and pricing review';
       renderWithRouter(
         <TaskListRow
@@ -921,7 +921,8 @@ describe('TaskListRow', () => {
           {...defaultTreeProps}
         />,
       );
-      expect(screen.getByTestId('row-task-name')).toHaveStyle({ minWidth: '96px' });
+      // A floor would push the controls after the name out of the clipped cell.
+      expect(screen.getByTestId('row-task-name').style.minWidth).toBe('');
       // The warning never sits in the group that clips to make room for the name.
       expect(screen.getByTestId('row-badges')).not.toContainElement(
         screen.queryByTestId('missing-dates-chip'),

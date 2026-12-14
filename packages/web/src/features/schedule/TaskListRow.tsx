@@ -3769,10 +3769,8 @@ function TaskNameEditInput(props: TaskNameContentProps) {
   );
 }
 
-/** Name width the row's badges cannot take (#5355). */
-const NAME_FLOOR_PX = 96;
-/** Below this name-cell width the missing-start warning collapses to its icon. */
-const WARNING_TEXT_MIN_PX = 360;
+/** Below this name-cell width the warning and the recalc prompt drop their words. */
+const NARROW_NAME_CELL_PX = 360;
 /** Room for a delivery-mode chip ellipsized to its initial. */
 const MODE_CHIP_FLOOR_PX = 28;
 
@@ -3784,16 +3782,11 @@ function TaskNameLabel(props: TaskNameContentProps) {
   const { task, isCriticalStyle, isSummaryStyle, resourcePool, authoringCandidates } = props;
   return (
     <>
+      {/* No min-width (#5355): a floor pushes the controls after it out of the
+          clipped cell. Everything that may yield shrinks far faster instead, so
+          the name gets all the room the fixed-width controls leave. */}
       <span
         className={`min-w-0 shrink truncate ${isCriticalStyle} ${isSummaryStyle}`}
-        // The floor the badges cannot take (#5355): they yield first, the name
-        // keeps about 14 characters (or all of a shorter name).
-        style={{
-          minWidth: Math.max(
-            0,
-            Math.min(NAME_FLOOR_PX, task.name.length * 6, props.taskNameWidth - 22),
-          ),
-        }}
         data-testid="row-task-name"
         title={
           (task.isCritical
@@ -3873,6 +3866,7 @@ function TaskNameRecalcPrompt(props: TaskNameContentProps) {
       {recalcPrompt?.taskId === task.id && (
         <RecalcPercentChip
           prompt={recalcPrompt}
+          compact={props.taskNameWidth < NARROW_NAME_CELL_PX}
           onAccept={async (percent) => {
             await updateTask.mutateAsync({
               id: task.id,
@@ -3952,7 +3946,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
           task={task}
           projectId={projectId}
           canEdit={canEdit}
-          compact={props.taskNameWidth < WARNING_TEXT_MIN_PX}
+          compact={props.taskNameWidth < NARROW_NAME_CELL_PX}
         />
       )}
       {/* The one per-row warning v2 keeps (#5106): blocked. Text, not a color
@@ -4015,13 +4009,13 @@ function TaskNameTrailing(props: TaskNameContentProps) {
             e.stopPropagation();
             onAddPhaseFirstChild?.(task.id);
           }}
-          // `shrink min-w-0`, not `shrink-0` (#3057). The name label is the only
+          // `shrink-[999] min-w-0`, not `shrink-0` (#3057, #5355). The name label is the only
           // other shrinkable item in this fixed-width cell, so a `shrink-0` hint
           // 181px wide took the whole cell and squeezed the name to zero — a row
           // that says "I am a phase" and will not say *which* phase. Yielding
           // degrades this to the glyph plus clipped text; `title`/`aria-label`
           // still carry the full string, so nothing is lost to AT.
-          className="inline-flex shrink min-w-0 items-center gap-1 rounded-chip border border-dashed border-neutral-border
+          className="inline-flex shrink-[999] min-w-0 items-center gap-1 rounded-chip border border-dashed border-neutral-border
             px-1.5 py-0.5 text-xs text-neutral-text-secondary hover:border-brand-primary hover:text-brand-primary
             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           title={ROW_VOCABULARY.create.phaseHasNoRows}
@@ -4130,28 +4124,36 @@ function TaskNameContent(props: TaskNameContentProps) {
   const { buildMode, editingColumnName, isEditing, taskNameWidth } = props;
   if (buildMode && editingColumnName) return <TaskNameBuildEditCell {...props} />;
   if (isEditing) return <TaskNameEditInput {...props} />;
+  // A pending "Recalc %?" prompt needs most of a default-width cell, so the
+  // row's badges and warnings step aside until it is answered or times out
+  // (#5355). Otherwise its dismiss button is clipped.
+  const prompting = props.recalcPrompt?.taskId === props.task.id;
   return (
     <div
       className="flex shrink-0 min-w-0 items-center gap-1 overflow-hidden"
       style={{ width: taskNameWidth }}
     >
       <TaskNameLabel {...props} />
-      {/* Everything that describes the row yields to its name (#5355): this group
-          shrinks far faster than the name and clips what does not fit. `clip`
-          on x only, so a child's focus ring is not cut off vertically. */}
-      <div
-        className="flex min-w-0 shrink-[999] items-center gap-1 overflow-x-clip empty:hidden"
-        // A mode chip never clips to nothing: its initial stays beside the gutter
-        // color, which must not be the only visible cue (WCAG 1.4.1).
-        style={isModeVisible(props.rowMode) ? { minWidth: MODE_CHIP_FLOOR_PX } : undefined}
-        data-testid="row-badges"
-      >
-        <TaskNameBadges {...props} />
-        {!props.task.isSummary && !props.task.isMilestone && (
-          <AssigneeChips assignees={props.task.assignees} />
-        )}
-      </div>
-      <TaskNameRowControls {...props} />
+      {!prompting && (
+        <>
+          {/* Everything that describes the row yields to its name (#5355): this group
+              shrinks far faster than the name and clips what does not fit. `clip`
+              on x only, so a child's focus ring is not cut off vertically. */}
+          <div
+            className="flex min-w-0 shrink-[999] items-center gap-1 overflow-x-clip empty:hidden"
+            // A mode chip never clips to nothing: its initial stays beside the gutter
+            // color, which must not be the only visible cue (WCAG 1.4.1).
+            style={isModeVisible(props.rowMode) ? { minWidth: MODE_CHIP_FLOOR_PX } : undefined}
+            data-testid="row-badges"
+          >
+            <TaskNameBadges {...props} />
+            {!props.task.isSummary && !props.task.isMilestone && (
+              <AssigneeChips assignees={props.task.assignees} />
+            )}
+          </div>
+          <TaskNameRowControls {...props} />
+        </>
+      )}
       {/* A prompt awaiting an answer never yields. */}
       <TaskNameRecalcPrompt {...props} />
       <TaskNameTrailing {...props} />
