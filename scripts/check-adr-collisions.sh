@@ -17,7 +17,9 @@
 #      case that actually recurs — two *separate* open branches that each add
 #      the same NNNN off a stale main. Neither branch's tree contains the other's
 #      file, so both pass layer 1 and the collision only appears once both merge
-#      (the post-merge `main` job fails, after the damage is done). Layer 2 makes
+#      (the nightly `main` schedule, or the next non-merge main push, fails
+#      after the damage is done; MR merge pushes skip this job since #5086).
+#      Layer 2 makes
 #      it visible *before* merge by comparing the number(s) this MR adds against
 #      (a) the ADR numbers already on the target branch — token-free, catches
 #      "someone merged your number while your MR was open, rebase" — and (b) the
