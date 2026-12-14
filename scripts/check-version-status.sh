@@ -1404,7 +1404,7 @@ This ships in 0.2.0-beta.2.
   pin_case "target-missing-patch" expect-fail "v0.2.0-beta.1" \
     ':::note[Ships in 0.9-beta.2]' || return 1
   pin_case "target-prerelease-without-dot" expect-fail "v0.2.0-beta.1" \
-    ':::note[Ships in 0.2.0-beta2]' || return 1
+    ':::note[Ships in 0.9.0-beta2]' || return 1
 
   pin_case "no-tags-skips" expect-pass "" \
     'The latest release is v0.4.0-beta.1.' || return 1
