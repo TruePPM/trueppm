@@ -191,6 +191,17 @@ digest line names only the program's schedule-health band and the project
 driving it.
 :::
 
+:::note[Ships in 0.5]
+The P80 and reason lines in the program-health digest ship in 0.5.
+:::
+
+A program line will also state the program's **P80 finish** (the latest project
+P80, as on the program overview), with a count of projects that have no forecast
+or an out-of-date one. If you are a member of the contributing project, a further
+line will say why it is named: how many days its P80 is past its commitment date,
+and how many of its tasks are at risk. Both come from that project's row on the
+program overview.
+
 Each program line in the program-health digest also carries a **cost line**.
 What it says depends on the program's settings and on your role:
 

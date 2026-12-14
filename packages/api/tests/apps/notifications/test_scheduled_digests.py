@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import (
@@ -46,6 +47,7 @@ from trueppm_api.apps.notifications.models import (
     UserNotificationSettings,
 )
 from trueppm_api.apps.projects.models import Calendar, Program, Project, Task, TaskStatus
+from trueppm_api.apps.scheduling.models import MonteCarloRun
 
 User = get_user_model()
 
@@ -676,3 +678,28 @@ def test_overallocation_digest_counts_a_bare_assignee_and_says_it_is_an_estimate
 
     assert "Bea Bare" in body
     assert "includes estimated full-time load" in body
+
+
+@pytest.mark.django_db
+def test_digest_states_the_p80_and_why_the_contributor_is_named(
+    janet: Any, program: Program, late_project: Project
+):
+    """#2706: a P80 line for the program, and a reason only for a project member."""
+    ProgramMembership.objects.create(program=program, user=janet, role=Role.MEMBER)
+    Task.objects.filter(project=late_project).update(total_float=0)
+    MonteCarloRun.objects.create(
+        project=late_project,
+        p50=datetime.date(2026, 3, 1),
+        p80=datetime.date(2026, 3, 9),
+        p95=datetime.date(2026, 3, 20),
+        n_simulations=100,
+    )
+
+    _, outsider_body = build_program_health_digest(janet, timezone.localtime())
+    assert "P80 finish: 2026-03-09" in outsider_body
+    assert "Lander: " not in outsider_body
+
+    ProjectMembership.objects.create(project=late_project, user=janet, role=Role.MEMBER)
+    _, member_body = build_program_health_digest(janet, timezone.localtime())
+    assert "Lander: " in member_body
+    assert "3 tasks at risk" in member_body

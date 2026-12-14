@@ -32,11 +32,13 @@ from django.db import IntegrityError
 from django.utils import timezone
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
-from trueppm_api.apps.projects.lifecycle import exclude_draft_projects
+from trueppm_api.apps.projects.lifecycle import exclude_draft_projects, visible_projects
 from trueppm_api.apps.projects.models import Program, Project
 from trueppm_api.apps.projects.program_rollup import (
     compute_program_rollup,
+    p80_completion_entry,
     program_cost_health,
+    program_project_rows,
     top_contributing_project,
 )
 from trueppm_api.apps.projects.utilization import compute_utilization
@@ -116,6 +118,56 @@ def _cost_text(cost: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 # Slot resolution
 # ---------------------------------------------------------------------------
+
+
+def _p80_text(program: Program, rollup: dict[str, Any]) -> str:
+    """The program overview's lead P80 as one line, or ``""`` when there is none.
+
+    The same figure, over the same project set, that the overview serves to every
+    program member: the KPI entry when the KPI is enabled, otherwise the same helper
+    the overview calls (#2706). It is the latest project P80, not a joint simulation.
+    """
+    entry = rollup["kpis"].get("p80_completion")
+    if entry is None or not entry.get("available"):
+        ids = visible_projects(
+            Project.objects.filter(program=program, is_deleted=False)
+        ).values_list("id", flat=True)
+        entry = p80_completion_entry(list(ids))
+    if not entry.get("value"):
+        return ""
+    caveats = []
+    if entry["projects_without_forecast"]:
+        caveats.append(f"{entry['projects_without_forecast']} without a forecast")
+    if entry["projects_with_stale_forecast"]:
+        caveats.append(f"{entry['projects_with_stale_forecast']} with an out-of-date forecast")
+    suffix = f" (projects: {', '.join(caveats)})" if caveats else ""
+    return f"P80 finish: {entry['value']}{suffix}"
+
+
+def _reason_text(user: Any, program: Program, contributor: dict[str, Any]) -> str:
+    """Why the contributing project is named, from its row on the program overview.
+
+    Both figures are per-project, and program roles do not grant those (ADR-1324 §4),
+    so a recipient who is not a member of that project gets no reason line, exactly
+    as the overview shows them no figures on its row (#2706).
+    """
+    project_id = contributor["id"]
+    if not ProjectMembership.objects.filter(
+        user=user, project_id=project_id, is_deleted=False, project__is_deleted=False
+    ).exists():
+        return ""
+    rows = program_project_rows(program, accessible_project_ids={project_id}, slip_ordered=False)
+    row = next((r for r in rows if r["id"] == str(project_id)), None)
+    if row is None:
+        return ""
+    reasons = []
+    slip = row["p80_delta_vs_commitment_days"]
+    if slip is not None and slip > 0:
+        reasons.append(f"P80 is {slip}d past its commitment date")
+    if row["at_risk_count"]:
+        noun = "task" if row["at_risk_count"] == 1 else "tasks"
+        reasons.append(f"{row['at_risk_count']} {noun} at risk")
+    return f"{contributor['name']}: {'; '.join(reasons)}" if reasons else ""
 
 
 def resolve_user_timezone(name: str) -> zoneinfo.ZoneInfo:
@@ -206,12 +258,12 @@ def build_program_health_digest(user: Any, local_now: datetime.datetime) -> tupl
         label = _HEALTH_LABELS.get(str(health), str(health))
         contributor = top_contributing_project(program) if health in AT_RISK_BANDS else None
         driver = f" — driven by {contributor['name']}" if contributor else ""
-        lines.append(
-            _line(
-                f"{program.name}: {label}{driver} · Cost: {_cost_text(cost)}",
-                _program_url(program.id),
-            )
-        )
+        text = f"{program.name}: {label}{driver} · Cost: {_cost_text(cost)}"
+        details = [_p80_text(program, rollup)]
+        if contributor:
+            details.append(_reason_text(user, program, contributor))
+        text += "".join(f"\n  {detail}" for detail in details if detail)
+        lines.append(_line(text, _program_url(program.id)))
 
     week_of = local_now.date().isoformat()
     if not lines:
