@@ -52,9 +52,9 @@ commit a "first"
 HOST="$(python3 "$D/scripts/cost-ledger" host-id)"
 check "a commit carries Claude-Session once" '[[ "$(count Claude-Session)" == 1 ]]'
 check "a commit carries Claude-Host once" '[[ "$(count Claude-Host)" == 1 ]]'
-check "the session trailer names the session" 'git -C "$D" log -1 --format=%B | grep -qx "Claude-Session: $SID"'
-check "the host trailer is the opaque host id, 8 hex" 'git -C "$D" log -1 --format=%B | grep -qx "Claude-Host: $HOST" && [[ "$HOST" =~ ^[0-9a-f]{8}$ ]]'
-check "the host trailer is not the hostname" '! git -C "$D" log -1 --format=%B | grep -qiF "$(hostname -s 2>/dev/null || echo no-such-host-xyz)"'
+check "the session trailer names the session" 'grep -qx "Claude-Session: $SID" <<<"$(git -C "$D" log -1 --format=%B)"'
+check "the host trailer is the opaque host id, 8 hex" 'grep -qx "Claude-Host: $HOST" <<<"$(git -C "$D" log -1 --format=%B)" && [[ "$HOST" =~ ^[0-9a-f]{8}$ ]]'
+check "the host trailer is not the hostname" '! grep -qiF "$(hostname -s 2>/dev/null || echo no-such-host-xyz)" <<<"$(git -C "$D" log -1 --format=%B)"'
 
 git -C "$D" commit -q --amend --no-edit
 check "an amend does not duplicate Claude-Session" '[[ "$(count Claude-Session)" == 1 ]]'
@@ -65,7 +65,7 @@ msg="$(git -C "$D" log -1 --format=%B)"
 echo b >> "$D/b"; git -C "$D" add b
 CLAUDE_CODE_SESSION_ID="5eed0000-0000-4000-8000-0000000005a1" git -C "$D" commit -q -F - <<<"$msg"
 check "a replayed message keeps its one Claude-Session (rebase, cherry-pick)" '[[ "$(count Claude-Session)" == 1 ]]'
-check "a replayed message keeps its first session" 'git -C "$D" log -1 --format=%B | grep -qx "Claude-Session: $SID"'
+check "a replayed message keeps its first session" 'grep -qx "Claude-Session: $SID" <<<"$(git -C "$D" log -1 --format=%B)"'
 git -C "$D" checkout -q -b side HEAD~1
 git -C "$D" cherry-pick main >/dev/null
 check "a cherry-pick does not duplicate Claude-Session" '[[ "$(count Claude-Session)" == 1 ]]'
@@ -83,7 +83,7 @@ commit d "to squash"
 git -C "$D" checkout -q main
 git -C "$D" merge -q --squash sq >/dev/null 2>&1
 git -C "$D" commit -q --no-edit
-check "a squash commit message gets no trailer of its own" '[[ "$(git -C "$D" log -1 --format=%B | grep -c "^Claude-Session: " || true)" -le 1 ]] && ! git -C "$D" log -1 --format=%B | tail -3 | grep -q "^Claude-Host: $HOST\$" '
+check "a squash commit message gets no trailer of its own" '[[ "$(git -C "$D" log -1 --format=%B | grep -c "^Claude-Session: " || true)" -le 1 ]] && ! grep -q "^Claude-Host: $HOST\$" <<<"$(git -C "$D" log -1 --format=%B | tail -3)" '
 
 unset CLAUDE_CODE_SESSION_ID
 commit e "no session"

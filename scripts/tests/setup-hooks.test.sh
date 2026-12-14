@@ -71,5 +71,5 @@ check "wt_ensure_hooks without pre-commit warns and never runs setup-hooks.sh (n
 out="$(PATH="$TMP/bin:$PATH" wt_ensure_hooks 2>&1)"
 check "wt_ensure_hooks installs the missing hook through setup-hooks.sh" 'grep -q "installed missing git hooks: prepare-commit-msg" <<<"$out" && [[ -f "$TMP/setup.log" && -z "$(missing)" ]]'
 REPO_ROOT="$REPO_ROOT_SAVED"
-check "scripts/wt new calls wt_ensure_hooks" 'sed -n "/^cmd_new() {/,/^}/p" "$REPO_ROOT/scripts/wt" | grep -q "^  wt_ensure_hooks$"'
+check "scripts/wt new calls wt_ensure_hooks" 'grep -q "^  wt_ensure_hooks$" <<<"$(sed -n "/^cmd_new() {/,/^}/p" "$REPO_ROOT/scripts/wt")"'
 exit "$fail"
