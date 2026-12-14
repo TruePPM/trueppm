@@ -696,39 +696,20 @@ def refuse_splitting_cross_project_edges(
     Raises:
         CrossProjectDependenciesWouldSplit: at least one edge would be separated.
     """
-    from django.db.models import F, Q
+    from trueppm_api.apps.projects.models import linked_or_restorable_cross_edges
 
-    from trueppm_api.apps.projects.models import Dependency
-
-    end_in_trash = (
-        Q(predecessor__is_deleted=True)
-        | Q(successor__is_deleted=True)
-        | Q(predecessor__project__is_deleted=True)
-        | Q(successor__project__is_deleted=True)
-    )
-    rows = (
-        Dependency.objects.filter(
-            # A tombstone with both ends live was removed by a user: not counted.
-            Q(is_deleted=False) | end_in_trash,
-            predecessor__project__program_id=program_id,
-            successor__project__program_id=program_id,
-        )
-        .exclude(predecessor__project_id=F("successor__project_id"))
-        # Live rows first, so they name the edge when a key also has tombstones.
-        .order_by("is_deleted", "pk")
-        .values_list(
-            "pk",
-            "predecessor_id",
-            "successor_id",
-            "predecessor__project_id",
-            "successor__project_id",
-            "pending_acceptance",
-            "dep_type",
-            "predecessor__is_deleted",
-            "successor__is_deleted",
-            "predecessor__project__is_deleted",
-            "successor__project__is_deleted",
-        )
+    rows = linked_or_restorable_cross_edges(program_id).values_list(
+        "pk",
+        "predecessor_id",
+        "successor_id",
+        "predecessor__project_id",
+        "successor__project_id",
+        "pending_acceptance",
+        "dep_type",
+        "predecessor__is_deleted",
+        "successor__is_deleted",
+        "predecessor__project__is_deleted",
+        "successor__project__is_deleted",
     )
     broken: list[dict[str, str]] = []
     seen: set[tuple[Any, Any, str]] = set()

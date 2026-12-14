@@ -2684,6 +2684,31 @@ def revive_dependency_tombstones(candidates: QuerySet[Dependency], seq: int) -> 
                 raise
 
 
+def linked_or_restorable_cross_edges(program_id: Any) -> QuerySet[Dependency]:
+    """Cross-project edges in ``program_id`` that exist now or a restore would revive.
+
+    Reads ``Dependency.objects`` on purpose: a delete cascade tombstones the edges of
+    a trashed project or task, and restoring it revives them (#4492). Not a scheduler
+    input. A tombstone with both ends live was removed by a user and is left out.
+    Live rows come first, so they name the edge when a key also has tombstones.
+    """
+    end_in_trash = (
+        Q(predecessor__is_deleted=True)
+        | Q(successor__is_deleted=True)
+        | Q(predecessor__project__is_deleted=True)
+        | Q(successor__project__is_deleted=True)
+    )
+    return (
+        Dependency.objects.filter(
+            Q(is_deleted=False) | end_in_trash,
+            predecessor__project__program_id=program_id,
+            successor__project__program_id=program_id,
+        )
+        .exclude(predecessor__project_id=F("successor__project_id"))
+        .order_by("is_deleted", "pk")
+    )
+
+
 def cascade_project_children_restore(project: Project | uuid.UUID | str) -> None:
     """Un-tombstone every child of a soft-deleted project (#1113, ADR-0202).
 
