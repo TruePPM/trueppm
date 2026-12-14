@@ -18,11 +18,9 @@ class IntegrationsConfig(AppConfig):
         required when Enterprise lights up Jira / ServiceNow / Slack App.
 
         ``NOTIFICATION_CHANNELS`` is populated below with the OSS ``in_app`` /
-        ``email`` channels, but **nothing consumes the registry yet** — channel
-        validation still runs off the ``ProjectNotificationChannel`` TextChoices,
-        so a channel registered here is not thereby accepted. Wiring it is #3252.
-        Contrast ``OUTGOING_CHANNEL_PROVIDERS``, populated here by #638 with the
-        OSS ``generic`` and ``slack`` renderers, which *is* consumed — see
+        ``email`` channels and is consumed by project notification matrix
+        validation (``apps/notifications/channels.py``), so a registered channel
+        is accepted there. ``OUTGOING_CHANNEL_PROVIDERS`` is consumed by
         ``apps/webhooks/serializers.py`` and ``apps/webhooks/dispatch.py``.
         """
         from .external_sources import EXTERNAL_TASK_SOURCES, OSS_EXTERNAL_TASK_SOURCES

@@ -41,6 +41,7 @@ from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
 from trueppm_api.core.request_body import object_body
 
 from .categories import CATEGORIES, CATEGORY_MENTIONS, event_types_for_category
+from .channels import valid_matrix_channels
 from .models import (
     DEFAULT_PREFERENCES,
     PROJECT_NOTIFICATION_DEFAULT_MATRIX,
@@ -50,7 +51,6 @@ from .models import (
     Notification,
     NotificationChannel,
     NotificationPreference,
-    ProjectNotificationChannel,
     ProjectNotificationEventType,
     ProjectNotificationPreference,
     WorkspaceEmailSettings,
@@ -530,7 +530,6 @@ class NotificationPreferenceViewSet(
 
 
 _VALID_EVENT_TYPES = {choice.value for choice in ProjectNotificationEventType}
-_VALID_CHANNELS = {choice.value for choice in ProjectNotificationChannel}
 
 
 def _merge_matrix(
@@ -554,13 +553,15 @@ def _merge_matrix(
     merged: dict[str, dict[str, bool]] = {
         evt: dict(chans) for evt, chans in PROJECT_NOTIFICATION_DEFAULT_MATRIX.items()
     }
+    # A stored channel that is no longer registered is omitted, not an error.
+    valid_channels = valid_matrix_channels()
     for source in (stored, incoming):
         for evt, chans in source.items():
             if evt not in _VALID_EVENT_TYPES or not isinstance(chans, dict):
                 continue
             row = merged.setdefault(evt, {})
             for ch, enabled in chans.items():
-                if ch in _VALID_CHANNELS and isinstance(enabled, bool):
+                if ch in valid_channels and isinstance(enabled, bool):
                     row[ch] = enabled
     return merged
 
@@ -634,7 +635,7 @@ class ProjectNotificationPreferenceView(IdempotencyMixin, APIView):
         # `channel_delivery` is the same fact one axis over (#3378): two of the four
         # columns have no delivery path at all. The web client was hard-coding
         # exactly that list, with a comment saying it should not survive — which is
-        # the drift this endpoint exists to prevent (TODO(#3252)).
+        # the drift this endpoint exists to prevent.
         payload = ProjectNotificationPreferenceDocumentSerializer(pref).data
         payload["matrix"] = merged
         return Response(payload, status=status.HTTP_200_OK)

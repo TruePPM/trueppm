@@ -110,10 +110,10 @@ than one being a cut-down version of the other. A toggle click debounces
 300ms before saving, with a "Saved." indicator that fades after a few
 seconds — there is no separate Save button.
 
-The matrix derives its rows and columns from whatever the server returns, so
-when an Enterprise extension point registers an additional channel
-against the `NOTIFICATION_CHANNELS` extension point, it appears as a new
-column automatically — this page needs no change to support it.
+The matrix derives its rows and columns from the preference rows the server
+returns. Those rows are seeded for **In-app** and **Email** only, so registering a
+channel against the `NOTIFICATION_CHANNELS` extension point does not by itself add
+a column here.
 
 ### What's on the matrix
 
