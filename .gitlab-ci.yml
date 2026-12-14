@@ -293,6 +293,37 @@ workflow:
     - if: '$MAIN_MERGE_PUSH == "true"'
       when: never
 
+main:merge-provenance:
+  # The guard that makes the reduced main pipeline honest (#5086, ADR-1574). It
+  # runs ONLY on an MR merge push (MAIN_MERGE_PUSH) and asserts that the merged
+  # tree is the one a green MR pipeline tested: HEAD has 2 parents, HEAD^1 is
+  # CI_COMMIT_BEFORE_SHA, HEAD^1 is an ancestor of HEAD^2, HEAD's tree equals
+  # HEAD^2's, and the MR named in the message has a successful
+  # merge_request_event pipeline on HEAD^2. A spoofed "See merge request"
+  # message, a branch-probe head pipeline, a skip-CI rebase or a merge method
+  # quietly reverted to `merge` therefore reds main loudly instead of
+  # under-validating silently. Remedy on failure: `glab ci run -b main` (the full
+  # set). Never allow_failure: scripts/check-main-merge-skip.py enforces that.
+  # API: fails closed, bounded retries; MERGE_PROVENANCE_TOKEN or
+  # ISSUES_API_TOKEN as PRIVATE-TOKEN, else anonymous (the project is public).
+  # Never CI_JOB_TOKEN (unverified for this endpoint; #3043). Main-only, so an
+  # MR cannot run it: the --self-test also runs in lint:repo-static.
+  # GIT_DEPTH 0: the ancestry check must not hit a shallow boundary.
+  stage: lint
+  image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  needs: []
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$MAIN_MERGE_PUSH == "true"'
+  interruptible: false
+  timeout: 10m
+  before_script:
+    - apk add --no-cache git python3
+  script:
+    - python3 scripts/check-merge-provenance.py --self-test
+    - python3 scripts/check-merge-provenance.py
+
 .rules-api: &rules-api
   rules:
     - !reference [.skip-on-main-merge, rules]
@@ -1177,6 +1208,9 @@ lint:repo-static:
     # arm is wider than its MR arm, and no kept job needs a skipped one.
     - bash scripts/ci/step.sh lint:main-merge-skip python3 scripts/check-main-merge-skip.py --self-test
     - bash scripts/ci/step.sh lint:main-merge-skip python3 scripts/check-main-merge-skip.py
+    # main:merge-provenance runs only on main merge pushes; prove its assertions
+    # and its fail-closed API handling on every MR too (#5086).
+    - bash scripts/ci/step.sh lint:merge-provenance python3 scripts/check-merge-provenance.py --self-test
     # scheduler:fuzz-deep's timeout-to-failure mapping, exercised with a stand-in command (#5258).
     - bash scripts/ci/step.sh lint:fuzz-deep-run sh scripts/fuzz-deep-run.sh --self-test
     # scheduler:conformance-report's artifact resolver, against a fake API (#5331).
