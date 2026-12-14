@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,7 +66,9 @@ const assignmentsLoaded = () => screen.findByText('No current assignments.');
 
 // The router applies location changes in a React transition, so the page can render the
 // new selection before the URL catches up. Wait for any URL the page itself writes.
-const expectUrl = (search: string) => vi.waitFor(() => expect(url()).toBe(search));
+// Testing Library's waitFor, not vi.waitFor: only the former suspends the act environment,
+// so a query that resolves during the wait is not reported as an act() warning.
+const expectUrl = (search: string) => waitFor(() => expect(url()).toBe(search));
 
 beforeEach(() => {
   getMock.mockReset();
@@ -152,7 +154,7 @@ describe('ResourcesPage selection (#2188)', () => {
     people = [wire('res-1', 'Alice')];
     await user.type(screen.getByRole('searchbox', { name: 'Search resources' }), 'Ali');
 
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(screen.queryByRole('button', { name: /Bob/ })).not.toBeInTheDocument(),
     );
     expect(await screen.findByDisplayValue('Bob')).toBeInTheDocument();
@@ -170,7 +172,7 @@ describe('ResourcesPage selection (#2188)', () => {
     people = [wire('res-1', 'Alice')];
     await user.type(screen.getByRole('searchbox', { name: 'Search resources' }), 'Ali');
 
-    await vi.waitFor(() => expect(getMock).toHaveBeenCalledWith('/resources/res-2/'));
+    await waitFor(() => expect(getMock).toHaveBeenCalledWith('/resources/res-2/'));
     expect(await screen.findByText('Select a resource to view details.')).toBeInTheDocument();
     expect(screen.queryByDisplayValue('Alice')).not.toBeInTheDocument();
     expect(url()).toBe('?person=res-2');
