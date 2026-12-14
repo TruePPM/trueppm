@@ -115,7 +115,7 @@ Before running the script:
 8. `source packages/api/.venv/bin/activate && make pre-push` until fully green, push, and open the MR with `glab mr create` (per the `/mr` skill's format) titled `[HOLD — merge at tag] docs: flip 0.X references to present tense + mark roadmap shipped`. **Stop. Do not merge it yourself** — per the repo's git workflow discipline, hand the MR URL to the user.
 9. Only proceed to Step 2 once this MR is merged. Re-pull `main` first.
 
-If `NEW_VERSION` does **not** promote anything — its `### 0.X` section is already under `## Shipped`, true for every `beta.N > 1`, every `rc`, and the eventual stable finalize — skip this entire step. There is nothing to promote and nothing new for `remove-ships-in-callouts.sh` to unlock.
+If `NEW_VERSION` does **not** promote anything — its `### 0.X` section is already under `## Shipped`, true for every `beta.N > 1`, every `rc`, and the eventual stable finalize — skip this entire step, unless the cut reaches a held target (a callout naming `0.X.Y-beta.N` or similar at or below `NEW_VERSION`). The release script then removes that callout, but only the callout: before cutting, grep for the target (`grep -rnF 'in <target>' packages/website/ README.md`), hand-fix the matching prose, sidebar badges, `documentedFor` keys and anything the script's dry run FLAGs, and re-run `bash scripts/check-version-status.sh` until it passes.
 
 ## Step 1b — Documentation audit
 

@@ -249,4 +249,6 @@ tier-2 patterns should migrate to deterministic scripts in `scripts/`. Tracked w
 
 When these scripts exist, they replace the corresponding tier-2 sub-agent and become
 pre-commit hooks. The skill's tier-2 falls back to "for any deterministic-script
-target that does not yet exist, spawn a Sonnet sub-agent."
+target that does not yet exist, spawn one sub-agent
+(`subagent_type: "Explore"`, `model: "sonnet"`) with the line "Do not spawn subagents;
+do the audit directly with Read/Grep/Bash." in its prompt."

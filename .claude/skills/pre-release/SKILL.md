@@ -181,7 +181,7 @@ These seven patterns keep a 20+ agent run cheap and stable without weakening any
 
 ## Step 0.7 — Harness pre-flight (kaizen) — full audits only
 
-Before running the codebase audit, invoke `/kaizen --silent` once. Kaizen audits the **development harness itself** (agent gates, CI duration, MR cycle-time, override frequency) and produces a small ranked list of speed wins against the next minor milestone.
+Before running the codebase audit, run `/kaizen --silent` once, in one spawned agent (`subagent_type: "general-purpose"`, `model: "sonnet"`, prompt: run `/kaizen --silent`, plus "Do not spawn subagents; do the audit directly with Read/Grep/Bash."). Kaizen audits the **development harness itself** (agent gates, CI duration, MR cycle-time, override frequency) and produces a small ranked list of speed wins against the next minor milestone.
 
 Why this lives here: release time is a natural reflection point on how the cycle felt. Kaizen findings target the **next** minor — never the current `$WORKING_RELEASE` — so this step does not extend the current release gate. It is a one-pass capture, not an iterative loop.
 
