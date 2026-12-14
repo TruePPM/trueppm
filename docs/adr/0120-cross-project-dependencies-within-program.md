@@ -98,6 +98,9 @@ both ends live is not counted, yet a later trash-and-restore of either end makes
 revival candidate, so a restore (of a task subtree or a project) never revives an edge
 whose two projects are in different programs, or of which only one is standalone;
 that edge stays tombstoned. Two standalone ends stay together.
+One residual is accepted and tracked in #5350: if both projects' programs are deleted,
+both ends are standalone, so a restore can revive a dependency a user had removed
+between them.
 Severing was rejected because it deletes a constraint the downstream team consented
 to. Deleting a whole program is not covered by this rule: it detaches every project
 and leaves the edges in place, where no scheduling pass reads them. The rule then

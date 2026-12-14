@@ -132,7 +132,9 @@ Remove the dependencies first (restoring anything in Trash to reach them), or ke
 both projects together. Adding a standalone project to a program will be refused the same
 way while it has a dependency with a project outside that program. Restoring a task
 or project from Trash will not bring back a dependency whose two projects are no
-longer in the same program; it stays deleted.
+longer in the same program; it stays deleted. One case will remain (tracked in #5350):
+if both programs are deleted, a restore will be able to bring back a dependency you had
+removed between the two projects, because both are then standalone.
 
 ## Creating a project under a program
 

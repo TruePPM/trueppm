@@ -327,3 +327,55 @@ def test_program_restore_reattaches_linked_projects_together(
     for key in ("a", "b", "c"):
         world[key].refresh_from_db()
         assert world[key].program_id == world["program"].pk, key
+
+
+@pytest.mark.django_db
+def test_project_restore_keeps_an_edge_between_two_standalone_projects(
+    client: APIClient, world: dict[str, Any], django_capture_on_commit_callbacks: Any
+) -> None:
+    """A program delete leaves both ends standalone; that still counts as together."""
+    edge = _edge(world)
+    assert client.delete(f"/api/v1/programs/{world['program'].pk}/").status_code == 204
+
+    _trash_project(client, world["a"], django_capture_on_commit_callbacks)
+    edge.refresh_from_db()
+    assert edge.is_deleted
+    with django_capture_on_commit_callbacks(execute=True):
+        r = client.post(f"/api/v1/projects/{world['a'].pk}/restore/")
+    assert r.status_code == 200, r.data
+
+    edge.refresh_from_db()
+    assert not edge.is_deleted
+    r = client.post(f"/api/v1/programs/{world['program'].pk}/restore/")
+    assert r.status_code == 200, r.content
+    for key in ("a", "b"):
+        world[key].refresh_from_db()
+        assert world[key].program_id == world["program"].pk, key
+
+
+@pytest.mark.django_db
+def test_program_restore_leaves_a_whole_chain_detached_when_its_far_end_moved(
+    client: APIClient, world: dict[str, Any]
+) -> None:
+    """A - B - C with C re-homed: dropping B must then drop A too."""
+    first = _edge(world)
+    c1 = Task.objects.create(project=world["c"], name="C1", duration=1)
+    second = Dependency.objects.create(
+        predecessor=world["b1"],
+        successor=c1,
+        dep_type="FS",
+        lag=0,
+        accepted_at=timezone.now(),
+    )
+    assert client.delete(f"/api/v1/programs/{world['program'].pk}/").status_code == 204
+    Project.objects.filter(pk=world["c"].pk).update(program=world["other"])
+
+    r = client.post(f"/api/v1/programs/{world['program'].pk}/restore/")
+
+    assert r.status_code == 200, r.content
+    for key, expected in (("a", None), ("b", None), ("c", world["other"].pk)):
+        world[key].refresh_from_db()
+        assert world[key].program_id == expected, key
+    for edge in (first, second):
+        edge.refresh_from_db()
+        assert not edge.is_deleted
