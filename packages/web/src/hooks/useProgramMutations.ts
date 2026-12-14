@@ -258,8 +258,9 @@ export interface AssignProjectToProgramInput {
  *
  * Cross-permission: requires ADMIN+ on the project AND on the target program
  * (and on the source program when moving away from one). Validation is enforced
- * server-side; the resulting 400 carries an actionable message that this hook
- * surfaces unchanged via its mutation error.
+ * server-side. A refusal with a ``detail`` sentence (such as the 409 for a
+ * cross-project dependency, #4492) is re-thrown with it as the message, so the
+ * move, add and remove surfaces can show why.
  */
 export function useAssignProjectToProgram(): UseMutationResult<
   unknown,
@@ -269,10 +270,16 @@ export function useAssignProjectToProgram(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId, programId }: AssignProjectToProgramInput) => {
-      const res = await apiClient.patch<unknown>(`/projects/${projectId}/`, {
-        program: programId,
-      });
-      return res.data;
+      try {
+        const res = await apiClient.patch<unknown>(`/projects/${projectId}/`, {
+          program: programId,
+        });
+        return res.data;
+      } catch (err) {
+        const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data
+          ?.detail;
+        throw typeof detail === 'string' && detail.trim() !== '' ? new Error(detail) : err;
+      }
     },
     onSuccess: (_data, variables) => {
       // Project list shows the new program badge; sidebar uses the same query.

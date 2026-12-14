@@ -3020,8 +3020,10 @@ class ProgramViewSet(
         (methodology copied from the parent, inheritable settings left to inherit
         the workspace defaults); the entry's projects are moved under it. Only the
         ``Project.program`` FK moves, so tasks, dependencies, baselines, and history
-        are preserved. The original program is closed afterwards and keeps any
-        projects that were not redistributed. The whole operation is atomic.
+        are preserved. A split that would separate the two ends of a cross-project
+        dependency is refused with ``409`` (#4492). The original program is closed
+        afterwards and keeps any projects that were not redistributed. The whole
+        operation is atomic.
 
         Owner only (``IsProgramOwner``); a closed program cannot be split
         (``IsProgramNotClosed``), which also makes a retried request safe — once

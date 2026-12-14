@@ -7,8 +7,7 @@ documentedFor: "0.5"
 :::note[Ships in 0.5]
 Program Trash and program restore (the last paragraph of "Deleting a program" / the **Delete program** action) ship in 0.5. In the current release a deleted program cannot be recovered.
 
-In 0.5, moving or splitting a project away from another project it has a
-dependency with is refused. The current release allows it, and the dependency
+Moving or splitting a project away from a project it has a dependency with will be refused in 0.5. The current release allows it, and the dependency
 stops affecting the schedule.
 
 The **Lowest health** and **Next milestone** lines on an overview with no KPIs enabled also ship in 0.5. In the current release that overview shows only the program health and the configure link.
@@ -123,7 +122,7 @@ the right one before you commit.
 
 ### Projects with cross-project dependencies
 
-In 0.5, moving a project to another program, or removing it from its program, will
+Starting in 0.5, moving a project to another program, or removing it from its program, will
 be refused while it has a dependency (accepted or pending) with another project
 there. Splitting a program will be refused when it would put the two ends of such a
 dependency in different programs. The API answers `409` with code
