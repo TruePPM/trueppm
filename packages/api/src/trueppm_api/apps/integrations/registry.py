@@ -9,8 +9,9 @@ and no ``TextChoices`` value list to keep in sync between repos — see ADR-0049
 
 ``TASK_LINK_PROVIDERS`` is populated in 0.2 alongside #587; ``matches()`` and
 ``fetch_metadata()`` bodies for the OSS providers land with #637.
-``OUTGOING_CHANNEL_PROVIDERS`` and ``NOTIFICATION_CHANNELS`` are scaffolded
-here so #638 / #639 can register against them without restructuring.
+``OUTGOING_CHANNEL_PROVIDERS`` is scaffolded here so #638 can register against
+it without restructuring. ``NOTIFICATION_CHANNELS`` keys are read by
+``notifications.channels.valid_matrix_channels``.
 """
 
 from __future__ import annotations
@@ -320,11 +321,10 @@ class OutgoingChannelProvider(abc.ABC):
 class NotificationChannel(abc.ABC):
     """Base class for ``NOTIFICATION_CHANNELS`` entries (ADR-0049 §1).
 
-    Used by ``UserNotificationPreference`` rows to validate the ``channel``
-    field. The existing ``apps/notifications/`` migration ships ``in_app``
-    and ``email`` as DB-level ``TextChoices`` (ADR-0075 vintage); this
-    registry adds the extension-point shape #639 needs to register richer
-    channels (``slack_dm``, ``teams_dm``, ``sms``) without an OSS migration.
+    A registered key is accepted in a project notification matrix alongside the
+    OSS columns: see ``notifications.channels.valid_matrix_channels`` (#3252).
+    Richer channels (``slack_dm``, ``teams_dm``, ``sms``) register here without
+    an OSS migration.
     """
 
     key: ClassVar[str]

@@ -703,3 +703,56 @@ def test_digest_states_the_p80_and_why_the_contributor_is_named(
     _, member_body = build_program_health_digest(janet, timezone.localtime())
     assert "Lander: " in member_body
     assert "3 tasks at risk" in member_body
+
+
+# ---------------------------------------------------------------------------
+# P80 line: slip reason, caveats, disabled-KPI fallback (#2706)
+# ---------------------------------------------------------------------------
+
+
+def _p80_entry(**overrides: Any) -> dict[str, Any]:
+    return {
+        "available": True,
+        "value": "2026-03-09",
+        "projects_without_forecast": 0,
+        "projects_with_stale_forecast": 0,
+        **overrides,
+    }
+
+
+@pytest.mark.django_db
+def test_reason_names_the_p80_slip_past_commitment(
+    janet: Any, program: Program, late_project: Project, monkeypatch: pytest.MonkeyPatch
+):
+    ProjectMembership.objects.create(project=late_project, user=janet, role=Role.MEMBER)
+    row = {"id": str(late_project.id), "p80_delta_vs_commitment_days": 4, "at_risk_count": 0}
+    monkeypatch.setattr(digests, "program_project_rows", lambda *a, **k: [row])
+
+    text = digests._reason_text(janet, program, {"id": late_project.id, "name": "Lander"})
+
+    assert text == "Lander: P80 is 4d past its commitment date"
+
+
+@pytest.mark.django_db
+def test_p80_line_carries_the_forecast_caveats(program: Program):
+    entry = _p80_entry(projects_without_forecast=2, projects_with_stale_forecast=1)
+
+    text = digests._p80_text(program, {"kpis": {"p80_completion": entry}})
+
+    assert text == (
+        "P80 finish: 2026-03-09 (projects: 2 without a forecast, 1 with an out-of-date forecast)"
+    )
+
+
+@pytest.mark.django_db
+def test_p80_line_is_computed_when_the_kpi_is_disabled(program: Program, late_project: Project):
+    MonteCarloRun.objects.create(
+        project=late_project,
+        p50=datetime.date(2026, 3, 1),
+        p80=datetime.date(2026, 3, 9),
+        p95=datetime.date(2026, 3, 20),
+        n_simulations=100,
+    )
+    text = digests._p80_text(program, {"kpis": {}})
+
+    assert text.startswith("P80 finish: 2026-03-09")

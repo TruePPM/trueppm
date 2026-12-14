@@ -8,7 +8,6 @@ import {
   isChannelUndeliverable,
   PROJECT_NOTIFICATION_EVENTS,
   PROJECT_NOTIFICATION_CHANNELS,
-  PROJECT_NOTIFICATION_UNDELIVERABLE_CHANNELS,
   type ProjectNotificationChannel,
   type ProjectNotificationEventType,
   type ProjectNotificationMatrix,
@@ -114,31 +113,18 @@ function mountFor(qc: QueryClient, projectId: string | null | undefined) {
   });
 }
 
-describe('isChannelUndeliverable — server first, hardcoded list only as fallback (#3378)', () => {
-  it('takes the answer from the server map when one was sent', () => {
+describe('isChannelUndeliverable — the server map is the only source (#3378)', () => {
+  it('takes the answer from the server map', () => {
     const fromServer = { in_app: true, email: true, slack: true, mobile_push: false };
 
-    // A server that has shipped Slack delivery must be able to un-mark the column
-    // without a web release — the drift this map exists to end.
     expect(isChannelUndeliverable(fromServer, 'slack')).toBe(false);
     expect(isChannelUndeliverable(fromServer, 'mobile_push')).toBe(true);
     expect(isChannelUndeliverable(fromServer, 'email')).toBe(false);
   });
 
-  it('falls back per key, not per map, when the server is silent about a channel', () => {
-    // Deliberately asymmetric with `eventDelivery`'s "no claim made" contract. There,
-    // silence costs a missing badge; here it restores the #3249 defect outright — a
-    // dead control rendered as a working one. A partial body is exactly when the safe
-    // default matters, so the fallback answers per channel.
-    expect(isChannelUndeliverable({ in_app: true }, 'slack')).toBe(true);
-    expect(isChannelUndeliverable({ in_app: true }, 'email')).toBe(false);
-  });
-
-  it('falls back to the hardcoded list when no map was sent at all', () => {
-    for (const channel of PROJECT_NOTIFICATION_UNDELIVERABLE_CHANNELS) {
-      expect(isChannelUndeliverable({}, channel)).toBe(true);
-    }
-    expect(isChannelUndeliverable({}, 'email')).toBe(false);
+  it('makes no claim about a channel the server is silent about', () => {
+    expect(isChannelUndeliverable({ in_app: true }, 'slack')).toBe(false);
+    expect(isChannelUndeliverable({}, 'mobile_push')).toBe(false);
   });
 });
 
@@ -168,8 +154,7 @@ describe('useProjectNotificationPreferences — loading', () => {
   });
 
   it('maps a response with no channel_delivery to an empty record (#3378)', async () => {
-    // An older server sends nothing; the hook must not invent a map. The fallback
-    // decision belongs to isChannelUndeliverable, not to fromApi.
+    // An older server sends nothing; the hook must not invent a map.
     getMock.mockResolvedValue({ data: payload({ channel_delivery: undefined }) });
     const { result } = mount(newQc());
     await waitFor(() => expect(result.current.preferences).toBeDefined());

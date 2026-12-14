@@ -157,8 +157,7 @@ export function ProjectNotificationsPage() {
                 per-column twin of the per-row `eventDelivery` badges below. The
                 two axes are independent: `comment_mention` IS dispatched and its
                 Slack cell still delivers nothing, so a row badge cannot cover
-                this. The hardcoded list this used to read stays only as the
-                answer for a server too old to send the map. */}
+                this. */}
             {PROJECT_NOTIFICATION_CHANNELS.map((c) => (
               <span key={c.channel} className="text-center">
                 {c.label}

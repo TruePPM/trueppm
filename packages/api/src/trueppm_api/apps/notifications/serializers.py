@@ -598,14 +598,17 @@ _PROJECT_NOTIFICATION_MATRIX_SCHEMA: dict[str, Any] = {
         "Per-event, per-channel routing grid. Keys are event types; each value is "
         "an object of channel to boolean. A PATCH may send a partial grid — the "
         "supplied cells are merged onto the stored ones, so a single toggle need "
-        "not repost the whole matrix. Any key outside these two enumerations, or "
-        "any non-boolean leaf, is rejected with a 400."
+        "not repost the whole matrix. A channel key registered by an installed "
+        "extension is accepted beside the listed ones. An unknown event type or "
+        "channel, or any non-boolean leaf, is rejected with a 400."
     ),
     "properties": {
         event_type: {
             "type": "object",
             "properties": {channel: {"type": "boolean"} for channel in _SCHEMA_CHANNELS},
-            "additionalProperties": False,
+            # Open so a registered extension channel's cell, which the view echoes,
+            # validates; the schema still enumerates only the OSS columns.
+            "additionalProperties": {"type": "boolean"},
         }
         for event_type in sorted(_VALID_EVENT_TYPES)
     },

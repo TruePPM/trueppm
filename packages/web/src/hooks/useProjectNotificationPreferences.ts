@@ -47,46 +47,16 @@ export const PROJECT_NOTIFICATION_CHANNELS: { channel: ProjectNotificationChanne
 ];
 
 /**
- * Fallback-only list of channels TruePPM has no delivery path for (#3249).
- *
- * The server now owns this classification and reports it as `channel_delivery`
- * (#3378), for the same reason it owns `eventDelivery`: whether a channel
- * delivers is server state that moves when an ADR-0049 NOTIFICATION_CHANNELS
- * registration lands, so a client-side copy drifts the moment one does. Read
- * {@link ProjectNotificationPreferences.channelDelivery} instead.
- *
- * This constant survives ONLY as the answer for a server that predates
- * `channel_delivery` — dropping it there would silently un-mark two columns that
- * are still dead on that server, which is the #3249 defect returning. Delete it
- * once the oldest supported server sends the key.
- */
-export const PROJECT_NOTIFICATION_UNDELIVERABLE_CHANNELS: ProjectNotificationChannel[] = [
-  'slack',
-  'mobile_push',
-];
-
-/**
  * Should the UI mark `channel` as having no delivery path?
  *
- * The server's answer wins wherever it gave one, so a channel it reports as
- * delivering un-marks itself with no web release — the drift this map exists to
- * end. Where it said nothing about *that channel*, the hardcoded list answers.
- *
- * Per key, not per map, and the asymmetry with `eventDelivery`'s "no claim made"
- * contract is deliberate: there, silence costs a missing badge; here it restores
- * the #3249 defect outright — a dead control rendered as a working one. A
- * well-formed response cannot reach the fallback (the schema marks all four
- * channels `required`), so the only callers are an older server and a partial
- * body, and both are exactly when the safe default matters.
+ * Only the server's `channel_delivery` map says so (#3378). A channel it says
+ * nothing about carries no claim and is left unmarked.
  */
 export function isChannelUndeliverable(
   channelDelivery: ProjectNotificationPreferences['channelDelivery'],
   channel: ProjectNotificationChannel,
 ): boolean {
-  if (channel in channelDelivery) {
-    return channelDelivery[channel] === false;
-  }
-  return PROJECT_NOTIFICATION_UNDELIVERABLE_CHANNELS.includes(channel);
+  return channelDelivery[channel] === false;
 }
 
 export type ProjectNotificationMatrix = Record<
@@ -114,10 +84,8 @@ export interface ProjectNotificationPreferences {
    * control. Orthogonal to {@link eventDelivery}: a cell is live only when its
    * event is dispatched AND its channel delivers.
    *
-   * An older server that does not send it yields an empty record. Unlike
-   * `eventDelivery`, a channel this map is silent about is not "no claim made"
-   * but "ask the fallback" — see {@link isChannelUndeliverable}, which is the
-   * only place that decision is made.
+   * An older server that does not send it yields an empty record, which the UI
+   * treats as "no claim made" — see {@link isChannelUndeliverable}.
    */
   channelDelivery: Partial<Record<ProjectNotificationChannel, boolean>>;
   /** Per-user-per-project kill-switch (#589). When true, no notifications

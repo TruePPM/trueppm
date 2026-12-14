@@ -80279,7 +80279,7 @@
                 "properties": {
                     "matrix": {
                         "type": "object",
-                        "description": "Per-event, per-channel routing grid. Keys are event types; each value is an object of channel to boolean. A PATCH may send a partial grid — the supplied cells are merged onto the stored ones, so a single toggle need not repost the whole matrix. Any key outside these two enumerations, or any non-boolean leaf, is rejected with a 400.",
+                        "description": "Per-event, per-channel routing grid. Keys are event types; each value is an object of channel to boolean. A PATCH may send a partial grid — the supplied cells are merged onto the stored ones, so a single toggle need not repost the whole matrix. A channel key registered by an installed extension is accepted beside the listed ones. An unknown event type or channel, or any non-boolean leaf, is rejected with a 400.",
                         "properties": {
                             "budget_alert": {
                                 "type": "object",
@@ -80297,7 +80297,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "comment_mention": {
                                 "type": "object",
@@ -80315,7 +80317,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "milestone_reached": {
                                 "type": "object",
@@ -80333,7 +80337,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "risk_created": {
                                 "type": "object",
@@ -80351,7 +80357,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "sprint_end": {
                                 "type": "object",
@@ -80369,7 +80377,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "sprint_start": {
                                 "type": "object",
@@ -80387,7 +80397,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "status_change": {
                                 "type": "object",
@@ -80405,7 +80417,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "task_assigned": {
                                 "type": "object",
@@ -80423,7 +80437,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "task_overdue": {
                                 "type": "object",
@@ -80441,7 +80457,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             }
                         },
                         "additionalProperties": false
@@ -88297,7 +88315,7 @@
                 "properties": {
                     "matrix": {
                         "type": "object",
-                        "description": "Per-event, per-channel routing grid. Keys are event types; each value is an object of channel to boolean. A PATCH may send a partial grid — the supplied cells are merged onto the stored ones, so a single toggle need not repost the whole matrix. Any key outside these two enumerations, or any non-boolean leaf, is rejected with a 400.",
+                        "description": "Per-event, per-channel routing grid. Keys are event types; each value is an object of channel to boolean. A PATCH may send a partial grid — the supplied cells are merged onto the stored ones, so a single toggle need not repost the whole matrix. A channel key registered by an installed extension is accepted beside the listed ones. An unknown event type or channel, or any non-boolean leaf, is rejected with a 400.",
                         "properties": {
                             "budget_alert": {
                                 "type": "object",
@@ -88315,7 +88333,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "comment_mention": {
                                 "type": "object",
@@ -88333,7 +88353,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "milestone_reached": {
                                 "type": "object",
@@ -88351,7 +88373,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "risk_created": {
                                 "type": "object",
@@ -88369,7 +88393,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "sprint_end": {
                                 "type": "object",
@@ -88387,7 +88413,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "sprint_start": {
                                 "type": "object",
@@ -88405,7 +88433,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "status_change": {
                                 "type": "object",
@@ -88423,7 +88453,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "task_assigned": {
                                 "type": "object",
@@ -88441,7 +88473,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             },
                             "task_overdue": {
                                 "type": "object",
@@ -88459,7 +88493,9 @@
                                         "type": "boolean"
                                     }
                                 },
-                                "additionalProperties": false
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
                             }
                         },
                         "additionalProperties": false
