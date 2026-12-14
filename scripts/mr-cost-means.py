@@ -44,7 +44,7 @@ def _cost_table():
     return _CT[0]
 
 
-def mr_cost(iid, api, author_id=None):
+def mr_cost(iid, api, author_id=None, info=None):
     """(usd or None, tokens or None, reason or None) for one MR from its windowed records.
 
     A reason means the MR is excluded from the cost means (never read as 0): no records, only legacy
@@ -74,6 +74,17 @@ def mr_cost(iid, api, author_id=None):
     if any(r["rec"] is None for r in own):
         return None, None, "a record did not parse"
     recs = [r["rec"] for r in own]
+    if info is not None:
+        # For the hook-miss line: this MR has a record, and the sweep (not the hook) posted one of them.
+        info["has_record"] = True
+        info["swept"] = any(r.get("posted_by") for r in recs)
+    # A sweep pointer record (`pointer` set, `start` None) points at the real record; it carries no cost of
+    # its own, so it must not read as a legacy record. Drop it before the legacy check.
+    # It keeps its record number, so the numbering checks below still run over every record.
+    allrecs = recs
+    recs = [r for r in recs if not r.get("pointer")]
+    if not recs:
+        return None, None, "only a sweep pointer record"
     legacy = [r for r in recs if not r["start"]]
     if legacy:
         return (
@@ -84,9 +95,9 @@ def mr_cost(iid, api, author_id=None):
             else "legacy record (no window start)",
         )
     # Over-count shapes: the same record twice, or the same window twice, would add one stretch twice.
-    if len({r["k"] for r in recs}) != len(recs):
+    if len({r["k"] for r in allrecs}) != len(allrecs):
         return None, None, "duplicate record"
-    if sorted(r["k"] for r in recs) != list(range(1, len(recs) + 1)):
+    if sorted(r["k"] for r in allrecs) != list(range(1, len(allrecs) + 1)):
         return None, None, "record numbers not 1..n"
     if len({(r["start"], r["end"]) for r in recs}) != len(recs):
         return None, None, "duplicate window"
@@ -139,11 +150,16 @@ def summarize(mrs, api):
     cands = live[:MAX_MRS]
     dropped = len(live) - len(cands)
     costs, excluded = [], {}
+    with_rec = swept = 0
     for m in cands:
         a = m.get("author")
+        info = {}
         usd, _t, why = mr_cost(
-            m["iid"], api, a.get("id") if isinstance(a, dict) else None
+            m["iid"], api, a.get("id") if isinstance(a, dict) else None, info
         )
+        if info.get("has_record"):
+            with_rec += 1
+            swept += 1 if info.get("swept") else 0
         if why:
             excluded[why] = excluded.get(why, 0) + 1
         else:
@@ -179,6 +195,10 @@ def summarize(mrs, api):
         )
     else:
         out.append("fewer than 5 MRs with windowed cost records: not enough data yet")
+    out.append(
+        "%d of %d MRs with a record got it from the sweep (hook missed)"
+        % (swept, with_rec)
+    )
     return out
 
 
@@ -333,6 +353,7 @@ def self_test():
     # Mixed, unparsed and over-count shapes are excluded, never partially summed.
     D = "2026-11-04T13:00:00Z"
     E = "2026-11-04T10:30:00Z"
+    ptr = "\n".join(ct.pointer_lines(41, 2, A, B, A, B, "0a1b2c3d"))
     shapes = {
         301: (
             [(rec(1, None, A, "9.00", 9), 7), (rec(2, A, B, "1.00", 1), 7)],
@@ -374,6 +395,9 @@ def self_test():
             ],
             None,
         ),
+        # a sweep pointer record carries no figures: it is not a legacy record
+        310: ([(ptr, 7)], "only a sweep pointer record"),
+        311: ([(ptr, 7), (rec(2, B, C, "2.00", 2), 7)], None),
     }
     sapi = fake_api({k: v[0] for k, v in shapes.items()})
     for iid, (_n, want) in shapes.items():
@@ -382,6 +406,29 @@ def self_test():
             "shape %d: %s" % (iid, want),
             got[2] == want and (want is None) == (got[0] is not None),
         )
+    check(
+        "pointer plus windowed record 2: record 2 is summed",
+        mr_cost(311, sapi)[0] == decimal.Decimal("2.00"),
+    )
+    hinfo = {}
+    mr_cost(311, sapi, None, hinfo)
+    check(
+        "pointer record counts as a sweep post",
+        hinfo == {"has_record": True, "swept": True},
+    )
+    hinfo = {}
+    mr_cost(101, api, None, hinfo)
+    check(
+        "hook record is not a sweep post", hinfo == {"has_record": True, "swept": False}
+    )
+    hrep = summarize(
+        [{"iid": 311, "description": "x"}, {"iid": 101, "description": "x"}],
+        lambda m, p: sapi(m, p) if "merge_requests/311" in p else api(m, p),
+    )
+    check(
+        "hook-miss line counts sweep-posted MRs",
+        hrep[-1] == "1 of 2 MRs with a record got it from the sweep (hook missed)",
+    )
     check(
         "partially overlapping windows are summed (different sessions)",
         mr_cost(304, sapi)[0] == decimal.Decimal("3.00"),

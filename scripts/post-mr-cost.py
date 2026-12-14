@@ -6417,6 +6417,28 @@ def golden_sweep(check):
             ),
             repr(ll),
         )
+        # A sibling project sharing a name prefix (`g/p-web` vs `g/p`): its !41 is not this project's !41.
+        sib = "5eed0500-0000-4000-8000-00000000000a"
+        write(
+            here_slug + "-wt-sib",
+            sib,
+            [
+                use(D + "09:00:00Z", "j1", 1000),
+                bash(D + "09:10:00Z", "j2", "t31", "glab mr create --yes"),
+                result(
+                    D + "09:11:00Z",
+                    "t31",
+                    "https://example.test/g/p-web/-/merge_requests/41\n",
+                ),
+            ],
+        )
+        check(
+            "#5352 sweep: a create printing g/p-web !41 is no creator match for g/p !41 (same-prefix sibling)",
+            creating_match(
+                os.path.join(projects, here_slug + "-wt-sib", sib + ".jsonl"), "g/p", 41
+            )
+            is None,
+        )
         # A backgrounded create, then an Agent result that names !12: not a create. The task-output tool's
         # result for THAT task is (trueppm/trueppm#5352).
         bgc = [
@@ -6575,6 +6597,44 @@ def golden_sweep(check):
             ),
             repr(dl),
         )
+        # --dry-run when every MR already has a record: it says so, and posts and writes nothing.
+        with open(gstate, encoding="utf-8") as f:
+            st = json.load(f)
+        full_mrs = st["mrs"]
+        st["mrs"] = {k: v for k, v in full_mrs.items() if k in ("41", "42", "43", "47")}
+        with open(gstate, "w", encoding="utf-8") as f:
+            json.dump(st, f)
+
+        def tree_state():
+            out = {}
+            for root, _d, files in os.walk(os.environ["CLAUDE_CONFIG_DIR"]):
+                for fn in files:
+                    fp = os.path.join(root, fn)
+                    with open(fp, "rb") as fh:
+                        out[fp] = fh.read()
+            return out
+
+        before = tree_state()
+        notes_before = {i: len(notes(i)) for i in (41, 42, 43, 47)}
+        open(gstate + ".log", "w").close()
+        el, ecode = process_sweep(repo, opts, dry_run=True)
+        with open(gstate + ".log", encoding="utf-8") as f:
+            elog = f.read()
+        check(
+            "#5352 sweep: --dry-run with every MR already recorded prints the every-MR-has-one line, "
+            "makes no POST and writes no state",
+            ecode == 0
+            and len(el) == 1
+            and el[0].startswith("sweep: every MR of g/p")
+            and "has one" in el[0]
+            and "POST " not in elog
+            and {i: len(notes(i)) for i in (41, 42, 43, 47)} == notes_before
+            and tree_state() == before,
+            repr((el, elog[-300:])),
+        )
+        st["mrs"] = full_mrs
+        with open(gstate, "w", encoding="utf-8") as f:
+            json.dump(st, f)
         # The detached launcher: rate-limited by a stamp, never waits on the child.
         calls = []
         a = sweep_background(
