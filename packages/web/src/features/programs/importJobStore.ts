@@ -14,6 +14,12 @@ export interface ProgramImportHandle {
 interface State {
   job: ProgramImportHandle | null;
   setJob: (job: ProgramImportHandle | null) => void;
+  /**
+   * The job queued from the page currently on screen, so its success redirects.
+   * Never persisted: a job found again after navigation or reload offers a link.
+   */
+  startedJobId: string | null;
+  setStartedJobId: (jobId: string | null) => void;
 }
 
 export const useImportJobStore = create<State>()(
@@ -21,7 +27,9 @@ export const useImportJobStore = create<State>()(
     (set) => ({
       job: null,
       setJob: (job) => set({ job }),
+      startedJobId: null,
+      setStartedJobId: (startedJobId) => set({ startedJobId }),
     }),
-    { name: 'trueppm.program-import' },
+    { name: 'trueppm.program-import', partialize: ({ job }) => ({ job }) },
   ),
 );

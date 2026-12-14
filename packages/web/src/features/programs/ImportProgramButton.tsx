@@ -37,8 +37,12 @@ const GENERIC_FAILURE = 'Import failed — please check the file and try again.'
  *   half-built program with no explanation (ADR-0726 §6).
  *
  * The job handle is persisted (#3803), so returning to this page finds the import
- * again. Only the instance that started it redirects on success; a resumed one
+ * again. An import started on this visit redirects on success; a resumed one
  * offers a link instead, so nobody is moved off the page they just opened.
+ *
+ * The empty Programs page mounts both variants over one shared job, so only the
+ * `header` one (mounted in every page state) polls and reports it; `hero` is just
+ * disabled while it builds. Upload refusals stay with the button that was used.
  */
 export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -52,9 +56,14 @@ export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonP
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const job = useImportJobStore((s) => s.job);
   const setJob = useImportJobStore((s) => s.setJob);
-  const startedHere = useRef<string | null>(null);
+  const startedJobId = useImportJobStore((s) => s.startedJobId);
+  const setStartedJobId = useImportJobStore((s) => s.setStartedJobId);
+  const reportsJob = variant === 'header';
 
-  const jobQuery = useProgramImportStatus(job?.programId, job?.jobId);
+  const jobQuery = useProgramImportStatus(
+    reportsJob ? job?.programId : undefined,
+    reportsJob ? job?.jobId : undefined,
+  );
   const jobStatus = jobQuery.data?.status;
   const jobError = jobQuery.data?.error_detail;
 
@@ -62,25 +71,36 @@ export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonP
   // The job or its program is gone, or belongs to another account.
   const gone = httpStatus === 403 || httpStatus === 404;
 
+  // Leaving the page turns a job started here into a resumed one.
   useEffect(() => {
-    if (!job) return;
+    if (!reportsJob) return;
+    return () => setStartedJobId(null);
+  }, [reportsJob, setStartedJobId]);
+
+  // A retry, from either button, retires the previous failure.
+  useEffect(() => {
+    if (job?.jobId) setErrors([]);
+  }, [job?.jobId]);
+
+  useEffect(() => {
+    if (!reportsJob || !job) return;
     if (gone) {
       setJob(null);
-    } else if (jobStatus === 'success' && startedHere.current === job.jobId) {
+    } else if (jobStatus === 'success' && startedJobId === job.jobId) {
       setJob(null);
       void navigate(`/programs/${job.programId}/overview`);
     } else if (jobStatus === 'failed') {
       setJob(null);
       setErrors([jobError || GENERIC_FAILURE]);
     }
-  }, [job, gone, jobStatus, jobError, navigate, setJob]);
+  }, [reportsJob, job, gone, jobStatus, jobError, startedJobId, navigate, setJob]);
 
   const submit = (input: ImportProgramSeedInput) => {
     setErrors([]);
     cooldown.clear();
     importSeed.mutate(input, {
       onSuccess: (queued) => {
-        startedHere.current = queued.import_request_id;
+        setStartedJobId(queued.import_request_id);
         setJob({ programId: queued.program_id, jobId: queued.import_request_id });
       },
       onError: (error) => {
@@ -111,10 +131,14 @@ export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonP
     submit({ file: pendingFile, replace: true, expectedProgramId });
   };
 
-  const finished = job !== null && jobStatus === 'success';
+  const finished = reportsJob && job !== null && jobStatus === 'success';
   const building = job !== null && !finished;
   const busy = importSeed.isPending || building || cooldown.active;
-  const label = importSeed.isPending ? 'Importing…' : building ? 'Building…' : 'Import from JSON';
+  const label = importSeed.isPending
+    ? 'Importing…'
+    : reportsJob && building
+      ? 'Building…'
+      : 'Import from JSON';
   const className =
     variant === 'header'
       ? `h-9 rounded-control border border-neutral-border px-4 text-sm font-medium text-neutral-text-primary
@@ -149,7 +173,7 @@ export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonP
         aria-label="Program seed JSON file"
         data-testid="program-seed-file-input"
       />
-      {building && (
+      {reportsJob && building && (
         <p role="status" className="mt-3 text-xs text-neutral-text-secondary">
           Building the imported program…
         </p>

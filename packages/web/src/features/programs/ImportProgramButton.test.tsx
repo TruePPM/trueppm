@@ -29,7 +29,7 @@ function throttled(retryAfter: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   jobResult.data = undefined;
-  useImportJobStore.setState({ job: null });
+  useImportJobStore.setState({ job: null, startedJobId: null });
 });
 
 function renderButton() {
@@ -65,6 +65,34 @@ describe('ImportProgramButton resumed job (#3803)', () => {
     renderButton();
     expect(screen.getByRole('alert')).toHaveTextContent('Calendar missing');
     expect(useImportJobStore.getState().job).toBeNull();
+  });
+});
+
+describe('ImportProgramButton with header and hero both mounted (#3803)', () => {
+  function renderBoth() {
+    return render(
+      <MemoryRouter>
+        <ImportProgramButton variant="header" />
+        <ImportProgramButton variant="hero" />
+      </MemoryRouter>,
+    );
+  }
+
+  it('reports a failed job once', () => {
+    useImportJobStore.setState({ job: { programId: 'p1', jobId: 'j1' } });
+    jobResult.data = { status: 'failed', error_detail: 'Calendar missing' };
+    renderBoth();
+    expect(screen.getAllByText('Calendar missing')).toHaveLength(1);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('shows one building status and disables both triggers', () => {
+    useImportJobStore.setState({ job: { programId: 'p1', jobId: 'j1' } });
+    jobResult.data = { status: 'running', error_detail: '' };
+    renderBoth();
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Building…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Import from JSON' })).toBeDisabled();
   });
 });
 
