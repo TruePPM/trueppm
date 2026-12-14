@@ -269,8 +269,8 @@ def test_find_cycle_10k_rejection_performance(
 
     This is the refused ``POST /dependencies/`` shape: the network was acyclic and
     the new edge closes a two-task loop near its middle. The cycle is read from the
-    pairs that can lie on a cycle, not from the whole network (#3785), so this sits
-    under the same <10 ms target as the success path. The tripwire is 1 s, as there.
+    pairs that can lie on a cycle, not from the whole network (#3785), so this is
+    recorded against the same <10 ms target as the success path. The tripwire is 1 s, as there.
     """
     n = 10_000
     edges = [(f"t{i - 1}", f"t{i}") for i in range(1, n)]
@@ -287,6 +287,37 @@ def test_find_cycle_10k_rejection_performance(
     assert rejected.cycle == [f"t{k}", f"t{k + 1}", f"t{k}"]
     assert elapsed < 1.0, (
         f"find_cycle() rejecting one edge in a {n:,}-task graph took {elapsed:.3f}s "
+        "— budget is 1.0s. Super-linear regression; profile."
+    )
+
+
+def test_find_cycle_10k_long_loop_rejection_performance(
+    record_property: Callable[[str, object], None],
+) -> None:
+    """find_cycle() rejecting one proposed edge that closes a loop through all 10,000 tasks.
+
+    The worst shape for the cycle-core read (#3785): every task lies on a cycle, so
+    nothing is trimmed and the rejection is not faster than building the whole
+    network. It is recorded against the same <10 ms target so the gap stays visible;
+    the tripwire is 1 s, as above.
+    """
+    n = 10_000
+    edges = [(f"t{i - 1}", f"t{i}") for i in range(1, n)]
+    edges += [(f"t{i - 2}", f"t{i}") for i in range(2, n)]
+    edges.append((f"t{n - 1}", "t0"))
+
+    find_cycle(edges)  # warm-up
+    t0 = time.perf_counter()
+    rejected = find_cycle(edges)
+    elapsed = time.perf_counter() - t0
+
+    _emit_target_evidence(record_property, "cycle_rejection_long_loop_10000_tasks", elapsed, 0.010)
+    assert rejected.cycle is not None
+    assert rejected.cycle[0] == rejected.cycle[-1] == "t0"
+    # The shortest way round takes the two-step edges, so about half the tasks.
+    assert len(rejected.cycle) == n // 2 + 2
+    assert elapsed < 1.0, (
+        f"find_cycle() rejecting a long loop in a {n:,}-task graph took {elapsed:.3f}s "
         "— budget is 1.0s. Super-linear regression; profile."
     )
 
