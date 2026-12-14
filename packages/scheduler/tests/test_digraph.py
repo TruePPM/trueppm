@@ -26,9 +26,9 @@ from trueppm_scheduler import (
     schedule,
 )
 from trueppm_scheduler.engine import (
+    _cycle_core_pairs,
     _DiGraph,
     _GraphHasCycle,
-    _pairs_are_acyclic,
     _strongly_connected_components,
     _topological_order,
 )
@@ -102,7 +102,7 @@ def test_order_is_the_lexicographically_smallest_topological_order(
 @settings(deadline=None)
 def test_a_reported_cycle_is_a_real_cycle_of_the_input(edges: list[tuple[str, str]]) -> None:
     found = find_cycle(edges)
-    assert _pairs_are_acyclic(edges) is not _is_cyclic(edges)
+    assert bool(_cycle_core_pairs(edges)) is _is_cyclic(edges)
     assert bool(found) is _is_cyclic(edges)
     if found.cycle is not None:
         assert found.cycle[0] == found.cycle[-1]
@@ -111,6 +111,28 @@ def test_a_reported_cycle_is_a_real_cycle_of_the_input(edges: list[tuple[str, st
         # Starts at the smallest id that lies on any cycle, whatever the edge order.
         assert found.cycle[0] == min(n for n in _IDS if n in _reachable(edges, n))
         assert find_cycle(edges[::-1]).cycle == found.cycle
+
+
+@pytest.mark.fuzz
+@given(edges=_edges)
+@settings(deadline=None)
+def test_the_cycle_core_keeps_every_cycle_and_drops_what_no_cycle_touches(
+    edges: list[tuple[str, str]],
+) -> None:
+    """The rejection path reads its cycle from these pairs alone (#3785).
+
+    Every pair on a cycle is kept, so every non-trivial component survives whole;
+    every pair kept runs from a node a cycle reaches to one that reaches a cycle,
+    so an acyclic prefix or downstream tail is never carried into the cycle pass.
+    """
+    core = _cycle_core_pairs(edges)
+    reach = {n: _reachable(edges, n) for n in _IDS}
+    on_cycle = {n for n in _IDS if n in reach[n]}
+    assert core == [pair for pair in edges if pair in core]  # input order, repeats kept
+    assert all(pair in core for pair in edges if pair[0] in reach[pair[1]] | {pair[1]})
+    for u, v in core:
+        assert u in on_cycle or any(u in reach[c] for c in on_cycle)
+        assert v in on_cycle or reach[v] & on_cycle
 
 
 @pytest.mark.fuzz
