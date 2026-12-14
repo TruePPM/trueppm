@@ -770,6 +770,13 @@ $extra"
 
   local fm_violations=0
   local declared callout_vers v
+  # A held target (#3229) must be the full grammar. "0.5-beta.2" reads as a
+  # plain 0.5 and is swept at the first tag; "0.5.0-beta2" reads as 0.5.0.
+  # Neither is visible as a mistake later, so it fails here, on the raw title.
+  local title_re=':::(note|caution|tip|danger)\[[^]]*'
+  local target_re='(ship(s|ping)?|com(e|es|ing)|land(s|ing)?|chang(e|es|ing)) in [0-9]+\.[0-9]+([A-Za-z0-9.-]*[A-Za-z0-9-])?'
+  local full_re='^[0-9]+\.[0-9]+(\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)?$'
+  local bad
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     # Read the key only from the front-matter block (line 1 to the closing ---).
@@ -781,6 +788,15 @@ $extra"
     callout_vers="$(mask_pending_targets "$f" "$highest" "$newest_release" \
       | grep -oEi "$callout_re" 2>/dev/null \
       | grep -oE "$version_num_re" | sort -u || true)"
+
+    while IFS= read -r bad; do
+      [ -z "$bad" ] && continue
+      if ! grep -qE "$full_re" <<<"${bad##* }"; then
+        echo "VIOLATION: $f: callout title names a malformed target \"${bad##* }\"" >&2
+        echo "    Write 0.X, or the full tag as 0.X.Y or 0.X.Y-(alpha|beta|rc).N." >&2
+        fm_violations=$((fm_violations + 1))
+      fi
+    done < <(grep -oE "$title_re" "$f" 2>/dev/null | grep -oEi "$target_re" || true)
 
     # Pre-release pairing: an unshipped declaration needs a matching banner.
     if [ -n "$declared" ] && [ "$(version_gt "$declared" "$highest")" = "1" ]; then
@@ -1383,6 +1399,12 @@ This ships in 0.2.0-beta.2.
   pin_case "held-target-not-yet-tagged" expect-pass "v0.2.0-beta.1" "$held_body" || return 1
   pin_case "held-target-now-tagged" expect-fail "v0.2.0-beta.2" "$held_body" || return 1
   pin_case "held-target-passed-by-rc" expect-fail "v0.2.0-rc.1" "$held_body" || return 1
+
+  # A mistyped target is rejected, not silently read as a shorter version.
+  pin_case "target-missing-patch" expect-fail "v0.2.0-beta.1" \
+    ':::note[Ships in 0.9-beta.2]' || return 1
+  pin_case "target-prerelease-without-dot" expect-fail "v0.2.0-beta.1" \
+    ':::note[Ships in 0.2.0-beta2]' || return 1
 
   pin_case "no-tags-skips" expect-pass "" \
     'The latest release is v0.4.0-beta.1.' || return 1

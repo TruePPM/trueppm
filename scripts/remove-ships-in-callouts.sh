@@ -29,6 +29,12 @@
 #     kept. A callout naming only 0.X behaves as before. The same grammar is
 #     read by check-early-promotion.sh and check-version-status.sh.
 #
+#   RE-RECORDED (--apply only): a swept page that has a line in
+#   packages/website/docs-declaration-baseline.txt gets its new hash written
+#   there, so the declaration-coverage ratchet stays green on the release
+#   commit. Only swept pages, and only where the recorded hash matched the
+#   page before the sweep; an unrecorded edit is still the gate's to report.
+#
 #   FLAGGED, never auto-removed (dry-run and --apply alike):
 #     - A literal "Coming in 0.X" occurrence that is NOT a fenced-block
 #       opening line — a heading ("## Coming in 0.4 (preview)") or inline
@@ -93,6 +99,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROADMAP_DEFAULT="packages/website/src/content/docs/overview/roadmap.md"
 DOCS_ROOT_DEFAULT="packages/website/src/content/docs"
+BASELINE_DEFAULT="packages/website/docs-declaration-baseline.txt"
 # One of the two MODE values run_scan takes (the other is "apply").
 MODE_DRY_RUN="dry-run"
 
@@ -124,9 +131,10 @@ USAGE
 # portable bash; release.sh already shells to python3 for this class of
 # text rewrite — see its CHANGELOG rotation). ────────────────────────────
 run_scan() {
-  local version="$1" mode="$2" docs_root="$3" readme="${4:-}" release="${5:-}"
+  local version="$1" mode="$2" docs_root="$3" readme="${4:-}" release="${5:-}" baseline="${6:-}"
   VERSION="$version" MODE="$mode" DOCS_ROOT="$docs_root" README_PATH="$readme" \
-    RELEASE="$release" python3 - <<'PY'
+    RELEASE="$release" BASELINE_PATH="$baseline" python3 - <<'PY'
+import hashlib
 import os
 import re
 import sys
@@ -280,7 +288,32 @@ def remove_blocks(lines, blocks):
     return keep
 
 
+def file_sha(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def rebaseline(swept):
+    """Re-record swept pages in the declaration baseline.
+
+    swept: {docs-relative path: (hash before the sweep, hash after)}.
+    """
+    baseline = os.environ.get("BASELINE_PATH", "")
+    if not swept or not baseline or not os.path.isfile(baseline):
+        return
+    with open(baseline, encoding="utf-8") as fh:
+        lines = fh.read().split("\n")
+    for i, line in enumerate(lines):
+        parts = line.split()
+        if len(parts) == 2 and parts[0] in swept and parts[1] == swept[parts[0]][0]:
+            lines[i] = f"{parts[0]} {swept[parts[0]][1]}"
+            print(f"Re-recorded {parts[0]} in the declaration baseline.")
+    with open(baseline, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+
+
 def main():
+    swept = {}
     files = find_docs(docs_root)
     total_blocks = 0
     total_ambiguous = 0
@@ -316,8 +349,10 @@ def main():
 
         if mode == "apply" and blocks:
             new_lines = remove_blocks(lines, blocks)
+            before = file_sha(path)
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(new_lines))
+            swept[rel.replace(os.sep, "/")] = (before, file_sha(path))
 
     # ── README.md — always flagged, never touched (#2818) ────────────────
     # README.md is no longer unchecked: since #3996 it is in
@@ -351,6 +386,8 @@ def main():
                 )
             files_with_ambiguous += 1
             total_ambiguous += len(hits)
+
+    rebaseline(swept)
 
     print("")
     verb = "Removed" if mode == "apply" else "Would remove"
@@ -702,6 +739,43 @@ The installable PWA follows in 0.5, so this line must not be reported.
   }
   scan_case_target
 
+  # 12. A held callout on a baselined page: the sweep that removes it must
+  # re-record the page, or docs:version-accuracy fails on the release commit.
+  # Runs the real gate. The first pass, with no baseline handed to the sweep,
+  # is the negative control.
+  scan_case_baseline() {
+    local d="$tmp/baseline-docs" base="$tmp/baseline.txt" sidebar="$tmp/sidebar.mjs"
+    local gate="$REPO_ROOT/scripts/check-version-status.sh"
+    mkdir -p "$d/features" "$d/overview"
+    cp "$shipped_roadmap" "$d/overview/roadmap.md"
+    printf '%s\n' 'sidebar: [{ slug: "features/page" }]' >"$sidebar"
+
+    ratchet() {
+      ROADMAP_OVERRIDE="$d/overview/roadmap.md" DOCS_ROOT_OVERRIDE="$d" \
+        BASELINE_OVERRIDE="$base" SIDEBAR_OVERRIDE="$sidebar" \
+        EXTRA_SCAN_OVERRIDE="" FWD_WAIVERS_OVERRIDE="" bash "$gate" "$@"
+    }
+
+    local use want got label
+    for use in "" "$base"; do
+      printf '%s\n' '# Page' '' ':::note[Ships in 0.4.0-beta.2]' 'Later.' ':::' '' 'Body.' \
+        >"$d/features/page.md"
+      ratchet --update-baseline >/dev/null
+      run_scan "0.4" "apply" "$d" "" "0.4.0-beta.2" "$use" >/dev/null
+      want="fail" label="without"
+      [ -n "$use" ] && want="pass" label="with"
+      got="fail"
+      ratchet >/dev/null 2>&1 && got="pass"
+      if [ "$got" = "$want" ]; then
+        echo "SELF-TEST OK: baseline — ratchet result '$want' after a sweep $label re-record."
+      else
+        echo "SELF-TEST FAILED: baseline — expected ratchet to $want, got $got." >&2
+        failures=$((failures + 1))
+      fi
+    done
+  }
+  scan_case_baseline
+
   return $failures
 }
 
@@ -771,7 +845,8 @@ main() {
   fi
 
   echo "Scanning $docs_root for 'Ships in $version' / 'Coming in $version' callouts (mode: $mode)..."
-  run_scan "$version" "$mode" "$docs_root" "$REPO_ROOT/README.md" "$release"
+  run_scan "$version" "$mode" "$docs_root" "$REPO_ROOT/README.md" "$release" \
+    "$BASELINE_DEFAULT"
 }
 
 main "$@"

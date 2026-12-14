@@ -1026,7 +1026,8 @@ fi
 # already-consumed fragments — a dangling diff on top of every release (#1386).
 # Also stage the docs tree: remove-ships-in-callouts.sh above may have deleted
 # stale "Ships in 0.X" callouts in --apply mode, and those edits belong in the
-# same release commit, not left dangling unstaged (#2694).
+# same release commit, not left dangling unstaged (#2694). The sweep also
+# re-records the swept pages in the declaration baseline.
 git add \
   .gitlab-ci.yml \
   packages/scheduler/pyproject.toml \
@@ -1048,6 +1049,7 @@ git add \
   packages/api/src/trueppm_api/settings/base.py \
   docs/api/openapi.json \
   packages/website/src/content/docs \
+  packages/website/docs-declaration-baseline.txt \
   CHANGELOG.md \
   changelog.d
 
