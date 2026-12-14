@@ -4417,6 +4417,28 @@ export function ScheduleView() {
   );
 
   /**
+   * A Next-strip chip selects the rows it counts (#3086). Same ordering rules as
+   * `handleScheduleMany` (expand, clear render filters, focus then select), but
+   * it opens no editor, so read-only viewers can use it too.
+   */
+  const handleSelectFlagged = useCallback(
+    (taskIds: string[]) => {
+      const ancestors = ancestorIdsOf(allTasks, taskIds);
+      if (ancestors.length > 0) expand(ancestors);
+      setShowCriticalOnly(false);
+      setShowMilestonesOnly(false);
+      setReviewFilter(false);
+      focus.focusRow(taskIds[0]);
+      focus.selectIds(taskIds);
+      scrollToTask(taskIds[0]);
+      if (ariaLiveRef.current) {
+        ariaLiveRef.current.textContent = `${taskIds.length} ${taskIds.length === 1 ? 'row' : 'rows'} selected.`;
+      }
+    },
+    [allTasks, expand, setReviewFilter, focus, scrollToTask],
+  );
+
+  /**
    * Walk the outline to the next row the Unscheduled tray is counting (#3131).
    *
    * The tray's count used to be a caption — it named N rows and offered no way
@@ -5520,7 +5542,7 @@ export function ScheduleView() {
           demo bar, so the strip is not rendered here. On a real install it
           stays: its suggestions are about a plan someone is actually going to
           finish, which is not what a five-minute evaluation is. */}
-      {!isDemoReadOnly && <NextStrip tasks={allTasks} links={allLinks} />}
+      {!isDemoReadOnly && <NextStrip tasks={allTasks} links={allLinks} onSelectRows={handleSelectFlagged} />}
 
       {/* #4050 A1 — in the demo the docked bar is NOT mounted; `DemoForecastChip`
           in the demo bar mounts this same component inside its popover instead.

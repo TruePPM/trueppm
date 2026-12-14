@@ -864,3 +864,36 @@ test.describe('Project overview — baseline drift summary', () => {
     );
   });
 });
+
+test.describe('Project overview — seeded rows still unconfirmed (#3086)', () => {
+  async function open(page: import('@playwright/test').Page, unowned: number, gates: number) {
+    await setupRoutes(page);
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/overview/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...FIXTURE_OVERVIEW,
+          seed_unowned_task_count: unowned,
+          seed_unconfirmed_milestone_count: gates,
+        }),
+      }),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/overview`);
+    await expect(
+      page.getByRole('region', { name: /holding steady|also needs attention/i }),
+    ).toBeVisible({ timeout: 10_000 });
+  }
+
+  test('says so without opening the Schedule', async ({ page }) => {
+    await open(page, 3, 1);
+    const note = page.getByTestId('seed-unconfirmed-note');
+    await expect(note).toContainText('3 tasks have no owner and 1 milestone is unconfirmed');
+    await expect(note.getByRole('link', { name: 'Review in Schedule' })).toBeVisible();
+  });
+
+  test('stays silent when nothing is left to confirm', async ({ page }) => {
+    await open(page, 0, 0);
+    await expect(page.getByTestId('seed-unconfirmed-note')).toHaveCount(0);
+  });
+});

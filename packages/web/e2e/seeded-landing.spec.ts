@@ -194,6 +194,10 @@ test.describe('Seeded landing (#2731, ADR-0799)', () => {
       "hasn't been confirmed",
     );
 
+    // #3086: a chip selects the rows it counts.
+    await page.getByTestId('next-strip-chip-unowned').click();
+    await expect(page.getByText('1 row selected.')).toBeAttached();
+
     // The URL is stripped after the one-shot consume — a refresh must not reopen it.
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/schedule$`));
   });

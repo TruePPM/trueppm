@@ -15425,6 +15425,17 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         ).count()
         with_duration: int = counts["with_duration"] or 0
 
+        # Seeded rows nobody has touched (#3086): the Schedule's Next strip signals,
+        # served here so they are visible without opening it. Same "untouched"
+        # predicate, same two populations.
+        seeded_leaves = cpm_leaves.filter(
+            pk__in=Task.objects.untouched_seeded(project, within=None).values("pk")
+        )
+        seed_unconfirmed_milestones: int = seeded_leaves.filter(is_milestone=True).count()
+        seed_unowned_tasks: int = seeded_leaves.filter(
+            is_milestone=False, assignments__isnull=True
+        ).count()
+
         # ── Schedule health: SPI proxy ─────────────────────────────────────
         spi, health = _project_spi_and_health(project, today)
 
@@ -15623,6 +15634,8 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
             "critical_task_count": critical_count,
             "total_tasks": total,
             "complete_tasks": complete,
+            "seed_unowned_task_count": seed_unowned_tasks,
+            "seed_unconfirmed_milestone_count": seed_unconfirmed_milestones,
             "tasks_with_duration_count": with_duration,
             "next_milestone": next_milestone,
             "team_utilization_pct": team_utilization["pct"],

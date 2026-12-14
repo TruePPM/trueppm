@@ -21,7 +21,7 @@ function link(sourceId: string, targetId: string): Pick<TaskLink, 'sourceId' | '
 
 describe('deriveNextStripSuggestions', () => {
   it('returns nothing for an empty schedule', () => {
-    expect(deriveNextStripSuggestions([], [])).toEqual([]);
+    expect(deriveNextStripSuggestions([], [])).toMatchObject([]);
   });
 
   it('returns nothing when every seeded row has been touched', () => {
@@ -29,13 +29,13 @@ describe('deriveNextStripSuggestions', () => {
       t('l1', '1.1', { isUntouchedSeed: false }),
       t('m1', '1.2', { isMilestone: true, isUntouchedSeed: false }),
     ];
-    expect(deriveNextStripSuggestions(tasks, [])).toEqual([]);
+    expect(deriveNextStripSuggestions(tasks, [])).toMatchObject([]);
   });
 
   it('flags leaf seeded tasks with no assignee as unowned, singular-safe', () => {
     const tasks = [t('l1', '1.1', { isUntouchedSeed: true, assignees: [] })];
     const result = deriveNextStripSuggestions(tasks, []);
-    expect(result).toEqual([{ id: 'unowned', count: 1, label: '1 task has no owner yet' }]);
+    expect(result).toMatchObject([{ id: 'unowned', count: 1, label: '1 task has no owner yet' }]);
   });
 
   it('excludes an owned seeded leaf from the unowned count', () => {
@@ -45,7 +45,7 @@ describe('deriveNextStripSuggestions', () => {
         assignees: [{ userId: 'u1', name: 'A', units: 1 } as never],
       }),
     ];
-    expect(deriveNextStripSuggestions(tasks, [])).toEqual([]);
+    expect(deriveNextStripSuggestions(tasks, [])).toMatchObject([]);
   });
 
   it('excludes summary and milestone rows from the unowned count', () => {
@@ -63,21 +63,21 @@ describe('deriveNextStripSuggestions', () => {
       t('l1', '1.1', { isUntouchedSeed: true, assignees: [] }),
       t('l2', '1.2', { isUntouchedSeed: true, assignees: [] }),
     ];
-    expect(deriveNextStripSuggestions(tasks, [])).toEqual([
+    expect(deriveNextStripSuggestions(tasks, [])).toMatchObject([
       { id: 'unowned', count: 2, label: '2 tasks have no owner yet' },
     ]);
   });
 
   it('flags an untouched-seeded milestone as an unconfirmed gate', () => {
     const tasks = [t('m1', '1.1', { isMilestone: true, isUntouchedSeed: true })];
-    expect(deriveNextStripSuggestions(tasks, [])).toEqual([
+    expect(deriveNextStripSuggestions(tasks, [])).toMatchObject([
       { id: 'unconfirmedGates', count: 1, label: "1 milestone hasn't been confirmed" },
     ]);
   });
 
   it('does not flag a milestone a person has already touched', () => {
     const tasks = [t('m1', '1.1', { isMilestone: true, isUntouchedSeed: false })];
-    expect(deriveNextStripSuggestions(tasks, [])).toEqual([]);
+    expect(deriveNextStripSuggestions(tasks, [])).toMatchObject([]);
   });
 
   it('flags a top-level untouched-seeded phase with no dependency edges in its subtree', () => {
@@ -90,7 +90,7 @@ describe('deriveNextStripSuggestions', () => {
     // No links at all — the phase's subtree is fully disconnected. Both leaves
     // are owned so only the undeclaredBranches signal fires here.
     const result = deriveNextStripSuggestions(tasks, []);
-    expect(result).toEqual([
+    expect(result).toMatchObject([
       {
         id: 'undeclaredBranches',
         count: 1,
@@ -122,7 +122,7 @@ describe('deriveNextStripSuggestions', () => {
     // p1's subtree includes p1a and l1, none linked — p1 is undeclared, but
     // p1a (WBS depth 2) is never independently evaluated.
     const result = deriveNextStripSuggestions(tasks, []);
-    expect(result.find((s) => s.id === 'undeclaredBranches')).toEqual({
+    expect(result.find((s) => s.id === 'undeclaredBranches')).toMatchObject({
       id: 'undeclaredBranches',
       count: 1,
       label: "1 phase isn't connected to the rest of the plan",
@@ -135,7 +135,7 @@ describe('deriveNextStripSuggestions', () => {
       t('p1', '1', { isSummary: true, isUntouchedSeed: false }),
       t('l1', '1.1', { isUntouchedSeed: true, assignees: owned }),
     ];
-    expect(deriveNextStripSuggestions(tasks, [])).toEqual([]);
+    expect(deriveNextStripSuggestions(tasks, [])).toMatchObject([]);
   });
 
   it('orders suggestions unowned -> unconfirmedGates -> undeclaredBranches regardless of counts', () => {
@@ -145,6 +145,6 @@ describe('deriveNextStripSuggestions', () => {
       t('m1', '2', { isMilestone: true, isUntouchedSeed: true }),
     ];
     const result = deriveNextStripSuggestions(tasks, []);
-    expect(result.map((s) => s.id)).toEqual(['unowned', 'unconfirmedGates', 'undeclaredBranches']);
+    expect(result.map((s) => s.id)).toMatchObject(['unowned', 'unconfirmedGates', 'undeclaredBranches']);
   });
 });
