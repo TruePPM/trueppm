@@ -4486,20 +4486,22 @@ api:test:
   # diff-coverage gate and the package soft floor. Mirrors the web:e2e shard →
   # web:e2e:report stitch pattern.
   #
-  # Shard count re-checked for #5097 (MR pipeline 3099804965, shards 193 / 651 /
-  # 445 / 562s). The split is NOT what made those uneven: run against the
-  # committed .test_durations (16,685 entries, 2,556 serial-seconds, refreshed
-  # 2026-11-20), pytest-split's default duration_based_chunks gives 643 / 641 /
-  # 640 / 633 serial-seconds per group (~160s each across 4 xdist workers), and
-  # least_duration gives no better. Placement did it. Shard 1 ran alone on
-  # nuc-runner-2, and its pytest phase took 139s, matching the estimate. Shards 2,
-  # 3 and 4 co-tenanted on gitlab-runner-3-new (12 xdist workers plus 3 postgres
-  # services, and web:test 5/6 on the same host) and took 571 / 362 / 482s. So
-  # neither a fresh baseline nor a different algorithm moves the max. Three shards
-  # would be ~213s of pytest each on a quiet host, but at the observed 3.6x
-  # co-tenancy factor that is ~830s with collection, which is above today's 652s
-  # max. So this stays at 4. The lever for this job's tail is host placement and
-  # the runner fleet (#1040), not the split.
+  # The split IS a lever, and --splitting-algorithm least_duration is the
+  # choice (#5360). The default, duration_based_chunks, cuts the collection
+  # order into four contiguous runs, and pytest-django orders that collection
+  # by test type (non-transactional DB, then transactional, then no-DB), so each
+  # shard was one KIND of test. The baseline is recorded serially without
+  # coverage, and its error against this job is not the same for every kind, so
+  # the error landed on one shard: shard 2 ran a median 2.2x shard 1 on the same
+  # runner while the baseline predicted them equal. Scored against three nightly
+  # baselines (serial-seconds, slowest group), chunks built from one night and
+  # read against the other two reached 709-1055 and least_duration 664-708.
+  # least_duration deals tests out by size, so every shard gets every kind.
+  # Those figures are computed, not sharded CI wall time; the #5097 reading that
+  # co-tenancy alone explained the spread held for its 2026-11-22 sample only.
+  # Runner co-tenancy still moves the absolute times (#1040). The groups are no
+  # longer contiguous, so an order-dependent test can surface when the baseline
+  # changes. Shard count stays 4.
   parallel: 4
   # Explicit ceiling so a wedged shard cannot hold a runner slot for the project
   # default of 60 minutes (#3390). Because api:coverage `needs` all four shards,
@@ -4593,6 +4595,7 @@ api:test:
     # there is no next run to pollute.
     - python -m pytest tests/ --tb=short -q -n 4
         --splits "$CI_NODE_TOTAL" --group "$CI_NODE_INDEX"
+        --splitting-algorithm least_duration
         --durations=25 --reuse-db
         --cov=trueppm_api --cov-report=
   artifacts:
@@ -4786,7 +4789,8 @@ api:test-durations:
   # 520s and the slowest-minus-fastest spread a median of 390s. REVERT
   # CRITERION: revert the baseline commit, and the guard with it, if after
   # merge the median slowest api:test shard over 5+ main pipelines is worse
-  # than 520s.
+  # than 520s. (Superseded by #5360: the suite has grown past that figure,
+  # and the split now uses least_duration; see the api:test comment.)
   #
   # Read --durations=25 on the slow shard's own log first (added to api:test in
   # !2309); it names the tail directly instead of requiring the split to be
