@@ -500,7 +500,7 @@ describe('TaskScheduleStrip', () => {
       );
     });
 
-    it('shows neither callout on a COMPLETE task without a committed start (#5356)', () => {
+    it('explains the missing bar on a COMPLETE task without offering a fix (#5356)', () => {
       render(
         <TaskScheduleStrip
           task={makeTask({ status: 'COMPLETE', plannedStart: null })}
@@ -508,7 +508,9 @@ describe('TaskScheduleStrip', () => {
         />,
       );
       expect(screen.queryByText('No committed start')).not.toBeInTheDocument();
-      expect(screen.queryByText('Not on the timeline')).not.toBeInTheDocument();
+      expect(screen.getByText('Not on the timeline')).toBeInTheDocument();
+      expect(screen.getByText('Finished without a committed start.')).toBeInTheDocument();
+      expect(screen.queryByText(/whenever a predecessor moves/)).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: /Set committed start|Move to To Do/i }),
       ).not.toBeInTheDocument();

@@ -79,11 +79,15 @@ date.
 A task that has reached **In progress** or **Review** without a committed start
 carries an amber **no committed start** chip on its Schedule row, and the same
 advisory inside the [task detail
-drawer](/features/schedule/editing/#task-detail-drawer). On a narrow Task column
-the chip will show as a warning icon alone, so the task name stays readable.
+drawer](/features/schedule/editing/#task-detail-drawer). From 0.5 the row chip
+will show as a warning icon with a **No committed start** tooltip, so the task
+name stays readable; it will spell out its text only once you widen the Task
+column.
 
 A **Complete** task will not be flagged from 0.5: it has finished, so there is no
-fix left to make. In 0.4 the chip also appears on completed tasks.
+fix left to make. Its drawer will still say it is not on the timeline because it
+finished without a committed start. In 0.4 the chip also appears on completed
+tasks.
 
 The flag is not about the task being late. It is about the dates being
 **unfalsifiable**. Work is underway, so somebody made a real-world decision to

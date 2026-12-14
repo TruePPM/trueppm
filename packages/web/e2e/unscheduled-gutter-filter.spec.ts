@@ -137,7 +137,7 @@ const FIXTURE_TASKS = [
   }),
 ];
 
-async function setupRoutes(page: import('@playwright/test').Page) {
+async function setupRoutes(page: import('@playwright/test').Page, tasks = FIXTURE_TASKS) {
   await page.addInitScript(() => {
     localStorage.removeItem('trueppm.gantt.unscheduledGutter.collapsed');
     localStorage.setItem(
@@ -238,17 +238,17 @@ async function setupRoutes(page: import('@playwright/test').Page) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(FIXTURE_TASKS.find((t) => t.id === id) ?? FIXTURE_TASKS[0]),
+        body: JSON.stringify(tasks.find((t) => t.id === id) ?? tasks[0]),
       });
     }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        count: FIXTURE_TASKS.length,
+        count: tasks.length,
         next: null,
         previous: null,
-        results: FIXTURE_TASKS,
+        results: tasks,
       }),
     });
   });
@@ -270,8 +270,12 @@ async function setupRoutes(page: import('@playwright/test').Page) {
   );
 }
 
-async function gotoSchedule(page: import('@playwright/test').Page, query = '') {
-  await setupRoutes(page);
+async function gotoSchedule(
+  page: import('@playwright/test').Page,
+  query = '',
+  tasks = FIXTURE_TASKS,
+) {
+  await setupRoutes(page, tasks);
   // Gate on the project DETAIL read, not only on the treegrid, which renders
   // off the list-seeded cache first. A 404 there makes `ProjectShell` swap the
   // route for `ProjectNotFound` about a second later, and this file used to
@@ -368,11 +372,31 @@ test.describe('Unscheduled gutter — data integrity chip (#317)', () => {
   });
 
   test('shell v2 keeps the flagged row name readable (#5355)', async ({ page }) => {
-    await gotoSchedule(page, '?ff=shell_v2');
+    // Depth 2 with a mode chip and two assignees, so something competes with the name.
+    const phase = { is_summary: true, status: 'IN_PROGRESS', planned_start: '2026-04-05' };
+    const dates = { early_start: '2026-04-05', early_finish: '2026-04-10' };
+    await gotoSchedule(page, '?ff=shell_v2', [
+      task({ ...phase, ...dates, id: 't-p1', wbs_path: '1', name: 'Phase' }),
+      task({
+        ...dates,
+        id: 't-broken',
+        wbs_path: '1.1',
+        parent_id: 't-p1',
+        name: 'In Progress No Dates',
+        status: 'IN_PROGRESS',
+        delivery_mode: 'scrum',
+        sprint: 'sprint-uuid-1',
+        assignments: [
+          { resource_id: 'r1', resource_name: 'Ada Lovelace', units: '1.00' },
+          { resource_id: 'r2', resource_name: 'Grace Hopper', units: '1.00' },
+        ],
+      }),
+    ]);
     const name = page
       .getByRole('row')
       .filter({ hasText: 'In Progress No Dates' })
       .getByTestId('row-task-name');
+    await expect(page.getByTestId('mode-chip').first()).toBeAttached();
     // In the viewport as well as wide: a clipped name keeps its full layout box.
     await expect(name).toBeInViewport({ ratio: 0.9 });
     await expect
@@ -392,6 +416,8 @@ test.describe('Unscheduled gutter — data integrity chip (#317)', () => {
     const drawer = page.getByRole('dialog').filter({ hasText: 'Finished Without Commit' });
     await expect(drawer.getByRole('group', { name: 'Schedule', exact: true })).toBeVisible();
     await expect(drawer.getByText('No committed start')).toHaveCount(0);
+    await expect(drawer.getByText('Finished without a committed start.')).toBeVisible();
+    await expect(drawer.getByRole('button', { name: /Set committed start/ })).toHaveCount(0);
     await expect(drawer.getByRole('button', { name: 'Move to To Do' })).toHaveCount(0);
   });
 

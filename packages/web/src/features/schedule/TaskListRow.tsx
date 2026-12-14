@@ -3965,8 +3965,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
 
 /**
  * The yielding badges of the name cell: delivery mode and external links.
- Split from
- * TaskNameContent (#2245); markup verbatim.
+ * Split from TaskNameContent (#2245).
  */
 function TaskNameBadges(props: TaskNameContentProps) {
   const { task, rowMode } = props;
@@ -4125,8 +4124,9 @@ function TaskNameContent(props: TaskNameContentProps) {
   if (buildMode && editingColumnName) return <TaskNameBuildEditCell {...props} />;
   if (isEditing) return <TaskNameEditInput {...props} />;
   // A pending "Recalc %?" prompt needs most of a default-width cell, so the
-  // row's badges and warnings step aside until it is answered or times out
-  // (#5355). Otherwise its dismiss button is clipped.
+  // row's badges and warnings, the missing-start chip and the Blocked pill
+  // included, step aside until it is answered or times out (#5355). Otherwise
+  // its dismiss button is clipped.
   const prompting = props.recalcPrompt?.taskId === props.task.id;
   return (
     <div

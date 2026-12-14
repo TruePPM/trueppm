@@ -5,8 +5,10 @@ Accepted
 
 **Amended (#5355, #5356):** `COMPLETE` is no longer part of the flag. A finished
 task has no remediation to offer, so neither the row chip nor the drawer advisory
-(nor the drawer's "Not on the timeline" note) renders for it. References to
-`COMPLETE` below describe the original decision.
+renders for it. The drawer's "Not on the timeline" note still does, because the
+timeline draws no bar for it: it says the task finished without a committed start
+and offers no action. References to `COMPLETE` below describe the original
+decision.
 
 ## Context
 A Schedule task-list row shows an amber chip when a task is `IN_PROGRESS` /

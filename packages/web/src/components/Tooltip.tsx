@@ -53,6 +53,11 @@ export interface TooltipProps {
    */
   describe?: boolean;
   /**
+   * Suppress the panel while the trigger's own popover is open: a tap both
+   * toggles the tooltip and clicks the trigger, and the two would stack.
+   */
+  disabled?: boolean;
+  /**
    * The trigger. A single element that can hold a ref and event handlers.
    * A non-focusable element (a `<span>` chip) is given `tabIndex={0}` so the
    * keyboard path works; a native `<button>` keeps its own tab stop.
@@ -100,7 +105,7 @@ const NATIVELY_FOCUSABLE = new Set(['button', 'a', 'input', 'select', 'textarea'
  *    pen press on the trigger closes it — otherwise a stale hover tooltip
  *    swallows the Escape meant for whatever the click opened.
  */
-export function Tooltip({ content, describe = true, children }: TooltipProps) {
+export function Tooltip({ content, describe = true, disabled = false, children }: TooltipProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -119,13 +124,18 @@ export function Tooltip({ content, describe = true, children }: TooltipProps) {
   }, [cancelClose]);
 
   const { triggerRef, popoverRef, popoverStyle } = useAnchoredPopover<HTMLElement, HTMLDivElement>({
-    open,
+    open: open && !disabled,
     width: MAX_WIDTH,
     // One or two lines of text at this width; the hook refines the flip decision
     // from the panel's real height once it has mounted.
     estimatedHeight: 44,
     onDismiss: closeNow,
   });
+
+  // Forget a tap-opened panel, so it does not reappear when re-enabled.
+  useEffect(() => {
+    if (disabled) closeNow();
+  }, [disabled, closeNow]);
 
   // Clear a pending close on unmount so a timer never fires into a dead tree.
   useEffect(() => cancelClose, [cancelClose]);
@@ -147,8 +157,7 @@ export function Tooltip({ content, describe = true, children }: TooltipProps) {
 
   const childProps = children.props as ChildProps;
   const childType = typeof children.type === 'string' ? children.type : '';
-  const needsTabStop =
-    !NATIVELY_FOCUSABLE.has(childType) && childProps.tabIndex === undefined;
+  const needsTabStop = !NATIVELY_FOCUSABLE.has(childType) && childProps.tabIndex === undefined;
 
   function handlePointerEnter(e: PointerEvent<HTMLElement>) {
     // A touch "hover" is synthesized on tap and would double-fire with the

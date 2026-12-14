@@ -150,7 +150,7 @@ export function MissingCommittedStartChip({
       {compact ? (
         // Icon only, so hover and keyboard focus name it (rule 287). `describe` is
         // off: the text restates the button's own accessible name.
-        <Tooltip content="No committed start" describe={false}>
+        <Tooltip content="No committed start" describe={false} disabled={open}>
           {trigger}
         </Tooltip>
       ) : (

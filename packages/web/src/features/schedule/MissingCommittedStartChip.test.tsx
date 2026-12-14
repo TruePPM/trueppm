@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -53,6 +53,16 @@ describe('MissingCommittedStartChip', () => {
       'No committed start',
     );
     expect(chip).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('does not stack the tooltip on the popover after a tap (#5355)', async () => {
+    render(<MissingCommittedStartChip task={TASK} projectId="p-1" canEdit compact />);
+    const chip = screen.getByTestId('missing-dates-chip');
+    // A touch tap on a browser that does not focus buttons (iOS Safari).
+    fireEvent.pointerDown(chip, { pointerType: 'touch' });
+    fireEvent.click(chip);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
   });
 
   it('opens a warning dialog with both remediations for an editor', async () => {

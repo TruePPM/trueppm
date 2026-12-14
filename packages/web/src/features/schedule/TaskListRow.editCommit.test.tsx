@@ -31,6 +31,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import type { Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
+import { setFeatureFlag } from '@/lib/featureFlags';
 import { ROLE_MEMBER, ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
 import { READ_ONLY_REFUSAL } from './trail/structuralActs';
 
@@ -403,6 +404,30 @@ describe('TaskListRow — Duration cell commit → Recalc prompt', () => {
 
   // #3809: the same gap as the name cell, on a sibling cell that shares the
   // same EditableCell primitive and reaches into the same `updateTask.mutate`.
+  // The prompt needs the room, so the row's warnings step aside until it is
+  // answered (#5355).
+  it.each([
+    ['missing-dates-chip', false],
+    ['row-blocked-t1', true],
+  ])('hides %s while the prompt is pending and restores it after', async (testId, shellV2) => {
+    setFeatureFlag('shell_v2', shellV2);
+    const user = userEvent.setup();
+    const { focus } = renderBuild({
+      task: { ...base, status: 'IN_PROGRESS', isBlocked: true },
+    });
+    expect(screen.getByTestId(testId)).toBeInTheDocument();
+    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'duration'); });
+    const input = screen.getByLabelText('Duration: 10 days. Press Enter to edit.');
+    await user.clear(input);
+    await user.type(input, '5{Enter}');
+    await screen.findByTestId('recalc-percent-chip');
+    expect(screen.queryByTestId(testId)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Keep current percent complete' }));
+    expect(screen.getByTestId(testId)).toBeInTheDocument();
+    cleanup();
+    setFeatureFlag('shell_v2', false);
+  });
+
   it('Read mode keeps the cell reachable but refuses the commit, with a reason', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild({ readOnly: true });
