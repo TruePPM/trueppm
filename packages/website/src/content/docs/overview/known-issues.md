@@ -53,8 +53,8 @@ two units meet on the same timeline, so a weekend or holiday can absorb a short 
 - **Workaround:** enter the lag as the number of calendar days you mean, and check the
   successor's date around weekends and holidays.
 - **Open** — whether lag should be able to count working days is tracked in
-  [#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535). The 0.5 web app will say
-  "calendar days" beside the lag field.
+  [#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535). The 0.5 web app will show
+  the unit as "d lag (calendar)" in its link editors and link lists.
 
 ### Monte Carlo what-if runs on the request thread
 
@@ -121,8 +121,8 @@ relationship for a human to read; it does not reach the engine.
 - **Impact:** P80 does not reflect known risks. The register cannot answer "what
   would mitigating this buy me?", so mitigation work completes without the forecast
   moving.
-- **Workaround:** widen the pessimistic value of the three-point estimate on the
-  affected task. This is a genuine workaround with genuine costs, and it is worth
+- **Workaround:** give the affected task all three estimates (optimistic, most
+  likely, pessimistic) and widen the pessimistic one. This is a genuine workaround with genuine costs, and it is worth
   knowing what they are: a 40%-likely 10-day event is not a wider spread but a
   second peak, and PERT-Beta cannot represent one — it spreads probability across a
   gap the real distribution does not have. The padding is also unattributable

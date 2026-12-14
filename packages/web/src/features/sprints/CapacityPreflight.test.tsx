@@ -31,6 +31,15 @@ describe('CapacityPreflight', () => {
     expect(screen.getByText(/hours committed/)).toBeInTheDocument();
   });
 
+  it('says the hours read resource assignments only (#3882)', () => {
+    render(<CapacityPreflight capacity={makeCapacity()} />);
+    expect(
+      screen.getByText(
+        'Hours read resource assignments only; work held only by an assignee is not shown.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('renders aggregate hours and the on-track label', () => {
     render(<CapacityPreflight capacity={makeCapacity()} />);
     expect(screen.getByText(/hours committed/)).toBeInTheDocument();

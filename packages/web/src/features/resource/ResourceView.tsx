@@ -360,16 +360,19 @@ function AssigneeLoadNotice({ data }: { data: UtilizationResponse }) {
       {unlinked > 0 && (
         <p>
           <strong className="text-neutral-text-primary">
-            Load is incomplete: {unlinked} open {unlinked === 1 ? 'task is' : 'tasks are'} not
-            counted.
+            Load is incomplete: {unlinked} open{' '}
+            {unlinked === 1 ? 'task in this window is' : 'tasks in this window are'} not counted.
           </strong>{' '}
-          The assignee has no linked resource.
+          {unlinked === 1
+            ? 'Its assignee has no linked resource.'
+            : 'Their assignees have no linked resource.'}
         </p>
       )}
       {estimated > 0 && (
         <p>
-          {estimated} open {estimated === 1 ? 'task counts' : 'tasks count'} as a full-time
-          estimate, because the assignee has no resource assignment on it.
+          {estimated === 1
+            ? '1 open task in this window counts as a full-time estimate, because its assignee has no resource assignment on it.'
+            : `${estimated} open tasks in this window count as a full-time estimate, because their assignees have no resource assignments on them.`}
         </p>
       )}
     </div>
@@ -564,6 +567,12 @@ export function ResourceView({
               remedy="Narrow the date window, or use the resource filter to search for someone by name."
             />
           </div>
+        )}
+
+        {viewMode === 'timeline' && filteredAllocationData && (
+          <p className="px-4 py-2 text-xs text-neutral-text-secondary">
+            Reads resource assignments only; work held only by an assignee is not shown.
+          </p>
         )}
 
         {viewMode === 'timeline' && filteredAllocationData && (

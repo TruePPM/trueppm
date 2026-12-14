@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { FloatHelp } from './FloatHelp';
+import { ForecastBasisHelp } from './ForecastBasisHelp';
 import { BaselineVarianceHelp } from './BaselineVarianceHelp';
 import { GuardrailBreachHelp } from './sections/GuardrailBreachHelp';
 import { UtilizationHelp } from '../resource/UtilizationHelp';
@@ -70,6 +71,17 @@ describe('interpolated copy keeps its word spacing', () => {
     await user.click(screen.getByRole('button'));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(sentence);
+  });
+});
+
+describe('ForecastBasisHelp risk-register sentence (#3882)', () => {
+  it('says how to reflect a risk so that it changes the forecast', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ForecastBasisHelp />);
+    await user.click(screen.getByRole('button'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'To reflect a risk, give the affected task all three estimates (optimistic, most likely, pessimistic) and widen the pessimistic one.',
+    );
   });
 });
 

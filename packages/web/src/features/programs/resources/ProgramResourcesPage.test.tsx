@@ -79,6 +79,17 @@ describe('ProgramResourcesPage (#1149)', () => {
     expect(screen.getByLabelText(/Over-allocated in W/)).toBeInTheDocument();
   });
 
+  it('says it reads resource assignments only (#3882)', () => {
+    mockResult = { data: contended(), status: 'success', error: null };
+    render(<ProgramResourcesPage />);
+
+    expect(
+      screen.getByText(
+        'Reads resource assignments only; work held only by an assignee is not shown.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('shows the schedule-not-run state on 409', () => {
     mockResult = { data: undefined, status: 'schedule-not-run', error: null };
     render(<ProgramResourcesPage />);

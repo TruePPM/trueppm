@@ -240,7 +240,7 @@ The quality gates that run on every merge request:
   and the design-system token checks.
 - **`typecheck`** — `mypy --strict` and `tsc --noEmit`.
 - **Per-package coverage floors** — pytest `--cov-fail-under=95` for the scheduler,
-  an 80% floor for the MCP and API packages; a web coverage floor enforced when the vitest shards are
+  a 93% floor for the MCP package and 85% for the API package; a web coverage floor enforced when the vitest shards are
   stitched.
 - **Diff-coverage** — new and changed lines in the MR must be covered
   (`api:diff-coverage`, `web:diff-coverage`), and a check fails the pipeline if a

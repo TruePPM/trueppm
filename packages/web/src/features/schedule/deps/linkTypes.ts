@@ -89,7 +89,7 @@ export const LAG_MAX_DAYS = 365;
 export const LAG_FIELD_LABEL = 'Lag days';
 export const LAG_FIELD_HINT = 'Lag in calendar days (negative = lead)';
 /** Unit suffix rendered beside the field. */
-export const LAG_UNIT_SUFFIX = 'd lag';
+export const LAG_UNIT_SUFFIX = 'd lag (calendar)';
 
 /**
  * Accessible name for a link-type control, optionally naming the link it acts

@@ -47,6 +47,9 @@ export function ProgramResourcesPage() {
           People staffed across more than one of this program&rsquo;s projects in overlapping
           windows. Over-allocation is anyone above their capacity on a given day.
         </p>
+        <p className="mt-1 text-xs text-neutral-text-secondary">
+          Reads resource assignments only; work held only by an assignee is not shown.
+        </p>
       </header>
 
       {status === 'loading' && (

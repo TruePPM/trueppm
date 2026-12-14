@@ -111,7 +111,7 @@ cd packages/web && npm test
 ```
 
 - **Scheduler:** pytest, coverage >= 95%
-- **API:** pytest with testcontainers PostgreSQL, coverage >= 80%
+- **API:** pytest with testcontainers PostgreSQL, coverage >= 85%
 - **Web:** vitest, coverage >= 90%
 
 The API suite bans real outbound network sockets: a test that reaches the live

@@ -344,6 +344,16 @@ describe('ResourceView timeline mode', () => {
     expect(within(complete).queryByTestId('overalloc-glyph')).toBeNull();
   });
 
+  it('says the timeline reads resource assignments only (#3882)', () => {
+    allocationSuccess(allocation([allocResource()]));
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    expect(
+      screen.getByText(
+        'Reads resource assignments only; work held only by an assignee is not shown.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('summarises a single resource with singular nouns', () => {
     allocationSuccess(allocation([allocResource()]));
     renderWithProviders(<ResourceView projectId="proj-1" />);
@@ -727,7 +737,7 @@ describe('ResourceView assignee-load disclosure (#3882)', () => {
     renderWithProviders(<ResourceView projectId="proj-1" />);
     switchToUtilization();
     expect(screen.getByRole('note')).toHaveTextContent(
-      'Load is incomplete: 2 open tasks are not counted.',
+      'Load is incomplete: 2 open tasks in this window are not counted. Their assignees have no linked resource.',
     );
   });
 
@@ -736,7 +746,24 @@ describe('ResourceView assignee-load disclosure (#3882)', () => {
     renderWithProviders(<ResourceView projectId="proj-1" />);
     switchToUtilization();
     expect(screen.getByRole('note')).toHaveTextContent(
-      '1 open task counts as a full-time estimate',
+      '1 open task in this window counts as a full-time estimate, because its assignee has no resource assignment on it.',
+    );
+  });
+
+  it('uses plural grammar for several estimated tasks and one unlinked task', () => {
+    utilizationSuccess({
+      ...utilization([utilResource()]),
+      estimated_task_count: 3,
+      unlinked_assignee_task_count: 1,
+    });
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    switchToUtilization();
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent(
+      '1 open task in this window is not counted. Its assignee has no linked resource.',
+    );
+    expect(note).toHaveTextContent(
+      '3 open tasks in this window count as a full-time estimate, because their assignees have no resource assignments on them.',
     );
   });
 

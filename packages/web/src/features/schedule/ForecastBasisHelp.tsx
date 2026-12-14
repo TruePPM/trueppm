@@ -65,8 +65,8 @@ export function ForecastBasisHelp() {
           </p>
           <p>
             <strong>Not included: the risk register.</strong> A risk&apos;s probability and impact
-            do not move these dates. To reflect a risk, widen the pessimistic estimate on the task
-            it affects.
+            do not move these dates. To reflect a risk, give the affected task all three estimates
+            (optimistic, most likely, pessimistic) and widen the pessimistic one.
           </p>
           <p className="text-xs text-neutral-text-secondary">
             If every task takes exactly its estimate, there is nothing to vary, so the simulation
