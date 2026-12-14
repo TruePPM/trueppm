@@ -24,16 +24,39 @@
  * The guard stays in `web:test` rather than an `allow_failure` bench lane so
  * that a real regression still blocks. The frame-budget test alone is not a
  * complexity check: a light quadratic can stay inside the ceiling at 1000
- * tasks. The scaling-ratio test adds a partial one. It divides the fastest pass
- * at 4000 tasks by the fastest at 1000: linear work gives about 4, quadratic
- * work tends towards 16, and the limit is 8. The fastest sample is used because
- * CPU contention only ever adds time; a ratio of medians failed on the
- * unmodified engine on a saturated machine. The minimum reduces that effect but
- * does not rule it out.
+ * tasks. The scaling-ratio test adds a partial one. It divides the fastest
+ * sample at 16000 tasks by the fastest at 1000, interleaved. The fastest sample
+ * is used because CPU contention only ever adds time.
  *
- * Detection floor: not every quadratic is caught. A quadratic term has to cost
- * about half the linear work at 1000 tasks before the ratio reaches 8, and a
- * cheap one (a native `indexOf` per task) sits at the limit, 7.7 to 8.5.
+ * Both sides of a sample time 16000 tasks (#5367): one large pass against the
+ * mean of 16 back-to-back small ones. A minimum only cancels contention if both
+ * sides have the same chance of running uninterrupted. A single ~1.7 ms small
+ * pass often got a whole time slice where a ~40 ms large pass did not, and on an
+ * oversubscribed machine (16 concurrent copies of this file on 18 cores, load
+ * 25 to 45) the unmodified engine read up to 93 at 15 samples and 51 at 60.
+ *
+ * Why 16000 and 45. The first form compared 4000 with 1000 against a limit of 8,
+ * leaving so little room that the unmodified engine read 8.01 in CI. A wider
+ * size gap moves linear and quadratic apart. Measured with `CI=1` and istanbul
+ * coverage, as `web:test` runs it (16x the tasks), on that 18-core machine with
+ * other work running:
+ *
+ *   unmodified engine, one copy            22.8 to 26.5 (not 16: allocation
+ *                                          and cache cost grow too)
+ *   the same, 16 concurrent copies         17.2 to 53.2; 2 of 96 runs over 45
+ *   + native `order.indexOf` per task      87.7 to 99.1
+ *   + `order.find` callback scan per task  137 to 185
+ *   + `order.slice()` copy per task        35.5 to 41.9, NOT caught
+ *
+ * So heavy oversubscription can still fail this test on unmodified code;
+ * batching makes that rarer, it does not remove it. A pure
+ * quadratic tends towards 256. An operation count was not used: counting from
+ * outside the engine sees only reads of the input arrays, not a scan of an array
+ * or map the engine builds itself.
+ *
+ * Detection floor: not every quadratic is caught, as the `slice` row shows. A
+ * quadratic term has to cost about a tenth of the linear work at 1000 tasks
+ * before the ratio reaches 45.
  */
 import process from 'node:process';
 import { describe, it, expect } from 'vitest';
@@ -47,9 +70,16 @@ const CI_NOISE_FACTOR = 1.5;
 const CEILING_MS = FRAME_BUDGET_MS * (process.env.CI ? CI_NOISE_FACTOR : 1);
 const WARMUP_RUNS = 10;
 const SAMPLE_RUNS = 60;
-const SCALING_SAMPLE_RUNS = 15;
-/** Ceiling for t(4000) / t(1000): between linear (4) and quadratic (16). */
-const MAX_SCALING_RATIO = 8;
+const SCALING_SAMPLE_RUNS = 60;
+const SCALING_SMALL_SIZE = 1000;
+const SCALING_LARGE_SIZE = 16_000;
+/** Small passes per sample, so both sides time the same number of tasks. */
+const SCALING_BATCH = SCALING_LARGE_SIZE / SCALING_SMALL_SIZE;
+/**
+ * Ceiling for t(large) / t(small). Linear reads 23-27 for one copy and rarely
+ * passes 45 when oversubscribed; injected `indexOf` and `find` read 87 and up.
+ */
+const MAX_SCALING_RATIO = 45;
 
 function buildFsChain(size: number): { tasks: CpmTask[]; edges: CpmEdge[] } {
   const tasks: CpmTask[] = [];
@@ -103,11 +133,11 @@ describe('cpmEngine perf guard (ADR-0015 amendment)', () => {
   );
 
   it(
-    'scales close to linearly from a 1000-task to a 4000-task FS chain',
-    { timeout: 120_000 },
+    'scales close to linearly from a 1000-task to a 16000-task FS chain',
+    { timeout: 300_000 },
     () => {
-      const small = buildFsChain(1000);
-      const large = buildFsChain(4000);
+      const small = buildFsChain(SCALING_SMALL_SIZE);
+      const large = buildFsChain(SCALING_LARGE_SIZE);
       for (let i = 0; i < WARMUP_RUNS; i++) {
         timePass(small);
         timePass(large);
@@ -116,7 +146,9 @@ describe('cpmEngine perf guard (ADR-0015 amendment)', () => {
       const smallTimings: number[] = [];
       const largeTimings: number[] = [];
       for (let i = 0; i < SCALING_SAMPLE_RUNS; i++) {
-        smallTimings.push(timePass(small));
+        let batchMs = 0;
+        for (let k = 0; k < SCALING_BATCH; k++) batchMs += timePass(small);
+        smallTimings.push(batchMs / SCALING_BATCH);
         largeTimings.push(timePass(large));
       }
       expect(Math.min(...largeTimings) / Math.min(...smallTimings)).toBeLessThan(MAX_SCALING_RATIO);
