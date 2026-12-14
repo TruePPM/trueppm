@@ -1431,3 +1431,65 @@ test.describe('Programs — Projects tab at phone width (#3474)', () => {
     expect(chipBox!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height);
   });
 });
+
+test.describe('Programs — a running import survives navigation and reload (#3803)', () => {
+  const JOB_URL = `**/api/v1/programs/${PROGRAM_ID}/import/jobs/j1/`;
+  const job = (status: string, error_detail = '') => ({
+    id: 'j1',
+    program: PROGRAM_ID,
+    status,
+    filename: 'seed.json',
+    replace: false,
+    replaced_program_id: null,
+    result_summary: {},
+    error_detail,
+    expires_at: null,
+    created_at: '2026-06-01T00:00:00Z',
+    started_at: '2026-06-01T00:00:01Z',
+    completed_at: null,
+  });
+
+  async function startImport(page: Page) {
+    await setup(page, { existingPrograms: [FIXTURE_PROGRAM] });
+    const state = { status: 'running', error: '' };
+    await page.route('**/api/v1/programs/import/', (r) =>
+      r.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ queued: true, program_id: PROGRAM_ID, import_request_id: 'j1' }),
+      }),
+    );
+    await page.route(JOB_URL, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(job(state.status, state.error)),
+      }),
+    );
+    await page.goto('/programs');
+    await page.getByTestId('program-seed-file-input').setInputFiles({
+      name: 'seed.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('{}'),
+    });
+    await expect(page.getByRole('button', { name: 'Building…' })).toBeVisible();
+    return state;
+  }
+
+  test('after a reload the job is found again and offers the finished program', async ({ page }) => {
+    const state = await startImport(page);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Building…' })).toBeVisible();
+    state.status = 'success';
+    await expect(page.getByRole('link', { name: 'Open program' })).toBeVisible();
+    await expect(page).toHaveURL(/\/programs$/);
+  });
+
+  test('a job that fails after a reload reports why', async ({ page }) => {
+    const state = await startImport(page);
+    state.status = 'failed';
+    state.error = 'Calendar missing';
+    await page.reload();
+    await expect(page.getByRole('alert').filter({ hasText: 'Calendar missing' })).toBeVisible();
+  });
+});

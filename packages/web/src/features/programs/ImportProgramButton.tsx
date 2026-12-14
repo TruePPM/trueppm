@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
+import axios from 'axios';
 import {
   seedImportErrors,
   seedReplaceConflict,
@@ -11,6 +12,7 @@ import {
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
 import { waitPhrase } from '@/lib/rateLimit';
 import { SeedReplaceConfirmDialog } from '@/components/import/SeedReplaceConfirmDialog';
+import { useImportJobStore } from './importJobStore';
 
 interface ImportProgramButtonProps {
   /** Visual variant — header (compact, secondary) or empty-state (large). */
@@ -33,6 +35,10 @@ const GENERIC_FAILURE = 'Import failed — please check the file and try again.'
  * - **`202`** — the program shell exists, its subtree is building. The job is
  *   polled to a terminal state so a background failure cannot land the user on a
  *   half-built program with no explanation (ADR-0726 §6).
+ *
+ * The job handle is persisted (#3803), so returning to this page finds the import
+ * again. Only the instance that started it redirects on success; a resumed one
+ * offers a link instead, so nobody is moved off the page they just opened.
  */
 export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -44,27 +50,37 @@ export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonP
   // Held across the 409 so the confirmation can re-submit the very same bytes —
   // the file input has already been cleared to allow re-picking after a fix.
   const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [job, setJob] = useState<{ programId: string; jobId: string } | null>(null);
+  const job = useImportJobStore((s) => s.job);
+  const setJob = useImportJobStore((s) => s.setJob);
+  const startedHere = useRef<string | null>(null);
 
   const jobQuery = useProgramImportStatus(job?.programId, job?.jobId);
   const jobStatus = jobQuery.data?.status;
   const jobError = jobQuery.data?.error_detail;
 
+  const httpStatus = axios.isAxiosError(jobQuery.error) ? jobQuery.error.response?.status : null;
+  // The job or its program is gone, or belongs to another account.
+  const gone = httpStatus === 403 || httpStatus === 404;
+
   useEffect(() => {
     if (!job) return;
-    if (jobStatus === 'success') {
+    if (gone) {
+      setJob(null);
+    } else if (jobStatus === 'success' && startedHere.current === job.jobId) {
+      setJob(null);
       void navigate(`/programs/${job.programId}/overview`);
     } else if (jobStatus === 'failed') {
       setJob(null);
       setErrors([jobError || GENERIC_FAILURE]);
     }
-  }, [job, jobStatus, jobError, navigate]);
+  }, [job, gone, jobStatus, jobError, navigate, setJob]);
 
   const submit = (input: ImportProgramSeedInput) => {
     setErrors([]);
     cooldown.clear();
     importSeed.mutate(input, {
       onSuccess: (queued) => {
+        startedHere.current = queued.import_request_id;
         setJob({ programId: queued.program_id, jobId: queued.import_request_id });
       },
       onError: (error) => {
@@ -95,7 +111,8 @@ export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonP
     submit({ file: pendingFile, replace: true, expectedProgramId });
   };
 
-  const building = job !== null;
+  const finished = job !== null && jobStatus === 'success';
+  const building = job !== null && !finished;
   const busy = importSeed.isPending || building || cooldown.active;
   const label = importSeed.isPending ? 'Importing…' : building ? 'Building…' : 'Import from JSON';
   const className =
@@ -135,6 +152,25 @@ export function ImportProgramButton({ variant = 'header' }: ImportProgramButtonP
       {building && (
         <p role="status" className="mt-3 text-xs text-neutral-text-secondary">
           Building the imported program…
+        </p>
+      )}
+      {finished && (
+        <p role="status" className="mt-3 text-xs text-neutral-text-secondary">
+          Your program import finished.{' '}
+          <Link
+            to={`/programs/${job.programId}/overview`}
+            onClick={() => setJob(null)}
+            className="font-semibold text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+          >
+            Open program
+          </Link>{' '}
+          <button
+            type="button"
+            onClick={() => setJob(null)}
+            className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+          >
+            Dismiss
+          </button>
         </p>
       )}
       {cooldown.active && (

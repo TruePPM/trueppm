@@ -1,6 +1,7 @@
 ---
 title: Sample projects & JSON import/export
 description: Load a whole program from a JSON seed file, and export any program back out.
+documentedFor: "0.5"
 ---
 
 :::note[Added in 0.3]
@@ -268,6 +269,12 @@ On the **Programs** page, choose **Import from JSON** and pick a seed file. The
 program is created and owned by you, and you land on it while the rest of the
 program builds in the background. If the file fails validation, the page lists
 each problem with its JSON path so you can fix the file and try again.
+
+:::note[Ships in 0.5]
+An import that is still building will be remembered if you leave the page or reload it.
+Back on **Programs**, the button reads **Building…**, then offers **Open program** when it
+finishes, or the reason if it failed. In 0.4 that progress is lost when you leave.
+:::
 
 If a live program you own already uses this seed's slug as its program code, the
 import stops and asks you to confirm the replacement before anything is touched.
