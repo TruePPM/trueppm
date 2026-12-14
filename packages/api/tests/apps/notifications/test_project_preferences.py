@@ -948,3 +948,24 @@ def test_stored_cell_for_an_unregistered_channel_does_not_break_requests(
     other = alice_client.patch(_url(project), {"matrix": {event: {"email": False}}}, format="json")
     assert other.status_code == 200
     assert other.json()["matrix"][event]["email"] is False
+
+
+def test_cleanup_keeps_registered_channel_and_strips_unregistered(
+    project: Project,
+    alice: object,
+    memberships: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The backfill honors the ADR-0049 registry, not only the OSS columns (#3252)."""
+    monkeypatch.setitem(NOTIFICATION_CHANNELS._registry, _FakeSlackDm.key, _FakeSlackDm)
+    event = ProjectNotificationEventType.COMMENT_MENTION.value
+    row = ProjectNotificationPreference.objects.create(
+        project=project,
+        user=alice,
+        matrix={event: {_FakeSlackDm.key: True, "pager": True}},
+    )
+
+    _clean_matrix(django_apps, None)
+
+    row.refresh_from_db()
+    assert row.matrix[event] == {_FakeSlackDm.key: True}

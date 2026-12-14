@@ -67,8 +67,10 @@ def _clean_matrix(apps: Any, schema_editor: Any) -> None:
 
     The serializer rejects unknown keys on write, but rows created before that
     validation shipped (#522 / #589) may carry garbage keys that leak into the
-    GET response and mislead the #674 dispatcher. Drops any event-type or channel
-    key not in the current enums, and any non-boolean leaf, leaving only valid cells.
+    GET response and mislead the #674 dispatcher. Drops any event-type key not in
+    ``_VALID_EVENT_TYPES``, any channel key not returned by
+    :func:`~trueppm_api.apps.notifications.channels.valid_matrix_channels` (the OSS
+    columns plus registered channels), and any non-boolean leaf.
     """
     Model = apps.get_model("notifications", "ProjectNotificationPreference")
     valid_channels = valid_matrix_channels()
