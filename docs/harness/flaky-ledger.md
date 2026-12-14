@@ -17,9 +17,13 @@ unchanged spec destabilized by a source change; that is the nightly run in #3547
 `packages/web/scripts/flaky-ledger.mjs` adds a persisted ledger and a job-level
 retry detector (the same job `failed` and then `success` for one sha, read from
 `GET /projects/:id/pipelines/:id/jobs?include_retried=true` over the last 20
-`main` pipelines). The `web:flaky-ledger` job (main pushes, `allow_failure`)
-downloads the previous run's `packages/web/flaky-ledger.jsonl`, appends, and
-re-publishes it as an artifact (90 days).
+`main` pipelines). The `web:flaky-ledger` job (the `SONAR_SCHEDULED` nightly on
+`main`, `allow_failure`) downloads the previous run's
+`packages/web/flaky-ledger.jsonl`, appends, and re-publishes it as an artifact
+(90 days). It ran on every main push until #5086: an MR merge push no longer runs
+`web:e2e` (see [reduced-main-pipeline.md](reduced-main-pipeline.md)), so the
+nightly is now the only `main` pipeline with a report to read, and the retry
+scan finds `web:e2e` only in the nightly and full-set pipelines among those 20.
 
 ### Contract for other writers (#3547)
 
