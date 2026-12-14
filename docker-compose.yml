@@ -16,7 +16,7 @@ name: trueppm-dev
 
 services:
   db:
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     environment:
       POSTGRES_DB: trueppm
       POSTGRES_USER: trueppm
@@ -75,7 +75,7 @@ services:
   # directory on a fresh named volume to uid 1000, the api image's `trueppm`
   # user. Set SECRET_KEY in the environment to override. `down -v` discards it.
   secrets-init:
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     user: "0"
     entrypoint: ["/bin/sh", "/demo-init-secrets.sh"]
     environment:
