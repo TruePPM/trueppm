@@ -519,6 +519,15 @@ def self_test() -> int:
             "web:x is skipped on main but its MR pipeline does not cover it",
         ),
         (
+            "skipped job that is manual on MR, automatic on main",
+            _FIXTURE_WORKFLOW
+            + "web:m:\n  rules:\n    - !reference [.skip-on-main-merge, rules]\n"
+            "    - if: '$CI_COMMIT_BRANCH == \"main\"'\n"
+            "    - if: '$CI_PIPELINE_SOURCE == \"merge_request_event\"'\n"
+            "      when: manual\n",
+            "manual on MR, automatic on main",
+        ),
+        (
             "kept job needs a skipped job",
             _FIXTURE_WORKFLOW.replace("needs: [website:build]", "needs: [api:test]")
             + _FIXTURE_SKIPPED,

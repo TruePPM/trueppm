@@ -320,6 +320,9 @@ main:merge-provenance:
   timeout: 10m
   before_script:
     - apk add --no-cache git python3
+    # The checkout is owned by the runner's uid, not root, so git refuses it as
+    # "dubious ownership" and every ancestry/tree check would fail (#5086).
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
   script:
     - python3 scripts/check-merge-provenance.py --self-test
     - python3 scripts/check-merge-provenance.py
