@@ -35,6 +35,7 @@ otel:collector-e2e:
     DOCKER_CLI_VERSION: "27.5.1"
     DOCKER_CLI_SHA256: "4f798b3ee1e0140eab5bf30b0edc4e84f4cdb53255a429dc3bbae9524845d640"
   rules:
+    - !reference [.skip-on-main-merge, rules]
     # Nightly, riding the SonarCloud schedule: catches drift no path filter sees.
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
