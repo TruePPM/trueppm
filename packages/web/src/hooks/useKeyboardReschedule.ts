@@ -17,7 +17,8 @@
  * - Rule 51: "← → Shift+arrow · Enter confirm · Esc cancel" instruction strip
  *   (rendered by PreviewOverlay when isKeyboardMode is true).
  * - Rule 52: Origin ghost bar shown at the task's pre-nudge position.
- * - Rule 53: aria-keyshortcuts on the Gantt root; assertive aria-live region
+ * - Rule 53: the keys are stated in ScheduleAriaOverlay's help text (no
+ *   `aria-keyshortcuts`: they differ per row and mode); assertive aria-live region
  *   announces each nudge to screen readers without re-rendering components.
  * - Rule 55: engine.on() always paired with unsubscribe in useEffect cleanup.
  */

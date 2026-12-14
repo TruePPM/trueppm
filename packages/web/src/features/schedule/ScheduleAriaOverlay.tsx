@@ -73,7 +73,11 @@ const DELIVERY_MODE_LABEL: Record<DeliveryMode, string> = {
 
 /**
  * Canonical aria-label format (rule 69):
- * "{name}, {durationDays} days, starts {start}, finishes {finish}{cp}{mode}"
+ * "{name}, {durationDays} days, starts {start}, finishes {finish}{cp}{mode}{sprint}{kind}{progress}"
+ *
+ * `{kind}` (", milestone" / ", summary") and `{progress}` (", 40% complete",
+ * omitted at 0 because the canvas draws no fill there) speak what the bar's
+ * shape and fill encode (#2210).
  *
  * The delivery-mode suffix (#2727) is the only place this bar's execution
  * mode reaches a screen reader — the visual encoding (gutter/chip/texture,
@@ -120,10 +124,13 @@ export function buildTaskAriaLabel(task: Task, band?: SprintBand, rowMode?: RowM
       sprint += ', finishes after the sprint window';
     }
   }
+  const kind = task.isMilestone ? ', milestone' : task.isSummary ? ', summary' : '';
+  const percent = Math.round(task.progress);
+  const tail = `${sprint}${kind}${percent > 0 ? `, ${percent}% complete` : ''}`;
   if (!task.start || !task.finish) {
-    return `${task.name}, ${task.duration} days, unscheduled${mode}${sprint}`;
+    return `${task.name}, ${task.duration} days, unscheduled${mode}${tail}`;
   }
-  return `${task.name}, ${task.duration} days, starts ${formatAriaDate(task.start)}, finishes ${formatAriaDate(task.finish)}${cp}${mode}${sprint}`;
+  return `${task.name}, ${task.duration} days, starts ${formatAriaDate(task.start)}, finishes ${formatAriaDate(task.finish)}${cp}${mode}${tail}`;
 }
 
 /**
@@ -498,6 +505,14 @@ export function ScheduleAriaOverlay({
   const firstRow = Math.max(0, Math.floor(minY / rowHeight));
   const lastRow = Math.min(tasks.length - 1, Math.ceil(maxY / rowHeight));
 
+  // The single roving tab stop: the focused row, or the first task before any
+  // focus (#779). Under virtualization that row may not be mounted (a long
+  // pointer scroll, or a filtered-out row), which would leave nothing tabbable,
+  // so fall back to the first rendered row (#2210).
+  const focusedIndex = focusedTaskId ? tasks.findIndex((t) => t.id === focusedTaskId) : 0;
+  const tabStopIndex =
+    focusedIndex >= firstRow && focusedIndex <= lastRow ? focusedIndex : firstRow;
+
   // After keyboard navigation re-renders the roving tab stop, move DOM focus
   // to it. Without this the next keydown still fires on the *previous* cell
   // (whose task index it carries), so navigation stalled after a single step.
@@ -616,6 +631,28 @@ export function ScheduleAriaOverlay({
       <span role="status" aria-live="polite" className="sr-only">
         {liveMessage}
       </span>
+      {/* Static keyboard help announced when the list is entered (#1031).
+          A sibling of the listbox: a listbox may own only options and groups
+          (#2210). The id reference works from here.
+          Wording must match the real key map (#1776): Left/Right are the nudge
+          keys inside a reschedule; Up/Down navigate rows. */}
+      <span id="schedule-grid-help" className="sr-only">
+        Use arrow up and down to move between tasks, and Home and End to jump to the first and last
+        task.{' '}
+        {anyRowAuthorable ? (
+          <>
+            Press Enter to add a task below the focused one, Shift+Enter to add one above, and
+            Command or Control plus Enter to add one underneath it. Press Alt+Enter to open the
+            focused task&apos;s details.
+          </>
+        ) : (
+          <>Press Enter to open the focused task&apos;s details.</>
+        )}{' '}
+        On a reschedulable task, press {anyRowAuthorable ? 'R' : 'Shift+Enter or R'} to reschedule
+        it with the keyboard: left and right arrow keys nudge the start date, Enter confirms, Escape
+        cancels. Press Space to select a task without rescheduling.
+        {emptyCadenceSentence ? ` ${emptyCadenceSentence}` : ''}
+      </span>
       <div
         ref={gridRef}
         role="listbox" // dropdown-scroll-ok: sr-only accessibility tree mirroring the Gantt canvas, not a floating menu/listbox
@@ -636,26 +673,6 @@ export function ScheduleAriaOverlay({
           overflow: 'hidden',
         }}
       >
-        {/* Static keyboard help announced when the list is entered (#1031).
-            Wording must match the real key map (#1776): Left/Right are the nudge
-            keys inside a reschedule; Up/Down navigate rows. */}
-        <span id="schedule-grid-help" className="sr-only">
-          Use arrow up and down to move between tasks, and Home and End to jump to the first and
-          last task.{' '}
-          {anyRowAuthorable ? (
-            <>
-              Press Enter to add a task below the focused one, Shift+Enter to add one above, and
-              Command or Control plus Enter to add one underneath it. Press Alt+Enter to open the
-              focused task&apos;s details.
-            </>
-          ) : (
-            <>Press Enter to open the focused task&apos;s details.</>
-          )}{' '}
-          On a reschedulable task, press {anyRowAuthorable ? 'R' : 'Shift+Enter or R'} to reschedule
-          it with the keyboard: left and right arrow keys nudge the start date, Enter confirms,
-          Escape cancels. Press Space to select a task without rescheduling.
-          {emptyCadenceSentence ? ` ${emptyCadenceSentence}` : ''}
-        </span>
         {/* Rows are laid out in content space; the container's scroll offset is
             applied as a transform on this wrapper by the scroll listener. */}
         <div
@@ -666,11 +683,7 @@ export function ScheduleAriaOverlay({
           {tasks.slice(firstRow, lastRow + 1).map((task, sliceIdx) => {
             const rowIndex = firstRow + sliceIdx;
             const rowTop = rowIndex * rowHeight + chartHeaderHeight;
-            // Roving tabindex: until the user has focused a row, the first task is the
-            // tab stop so the listbox is reachable by Tab on initial load. Without the
-            // `?? tasks[0]?.id` fallback every option was tabIndex=-1 and keyboard/AT
-            // users could not enter it at all (#779).
-            const isFocused = task.id === (focusedTaskId ?? tasks[0]?.id);
+            const isFocused = rowIndex === tabStopIndex;
 
             // Bar geometry for focus ring positioning (rule 68)
             let barLeft = 0;
@@ -738,13 +751,16 @@ export function ScheduleAriaOverlay({
                   }}
                   onFocus={() => setFocusedTaskId(task.id)}
                   onKeyDown={(e) => handleKeyDown(e, task.id)}
-                />
-                {/* Hidden dep description read by aria-describedby when the bar is focused. */}
-                {depDesc && (
-                  <span id={depDescId} className="sr-only">
-                    {depDesc}
-                  </span>
-                )}
+                >
+                  {/* Hidden dep description read by aria-describedby when the bar is
+                      focused. Inside the option so the listbox owns only options
+                      (#2210); the option's aria-label keeps it out of the name. */}
+                  {depDesc && (
+                    <span id={depDescId} className="sr-only">
+                      {depDesc}
+                    </span>
+                  )}
+                </div>
               </div>
             );
           })}
