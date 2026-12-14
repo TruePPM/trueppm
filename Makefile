@@ -646,6 +646,12 @@ ci-script-continuations-check: ## Run the lint:ci-script-continuations check (in
 	@PY=$$([ -x packages/api/.venv/bin/python ] && echo packages/api/.venv/bin/python || echo python3); \
 	  $$PY scripts/check-ci-script-continuations.py --self-test >/dev/null && $$PY scripts/check-ci-script-continuations.py
 
+main-merge-skip-check: ## Run the lint:main-merge-skip check (in the lint:repo-static CI job) locally (#5086)
+	@# Every job that runs on a main push carries .skip-on-main-merge or is on the
+	@# keep-list; a skip whose MR arm does not cover its main arm fails. Needs PyYAML.
+	@PY=$$([ -x packages/api/.venv/bin/python ] && echo packages/api/.venv/bin/python || echo python3); \
+	  $$PY scripts/check-main-merge-skip.py --self-test >/dev/null && $$PY scripts/check-main-merge-skip.py
+
 fuzz-deep-run-check: ## Self-test scheduler:fuzz-deep's timeout-to-failure mapping (in lint:repo-static) locally (#5258)
 	@# Needs GNU timeout (coreutils); prints SKIP without it, CI always runs it.
 	@sh scripts/fuzz-deep-run.sh --self-test
@@ -1026,7 +1032,7 @@ pre-push-checks: playwright-pins-check
 pre-push-checks: image-digest-parity-check
 pre-push-checks: nginx-location-parity-check
 pre-push-checks: nul-bytes-check
-pre-push-checks: ci-script-continuations-check fuzz-deep-run-check
+pre-push-checks: ci-script-continuations-check fuzz-deep-run-check main-merge-skip-check
 pre-push-checks: api-scheduler-lock-check
 pre-push-checks: ci-api-tag-check
 pre-push-checks: image-pip-check
