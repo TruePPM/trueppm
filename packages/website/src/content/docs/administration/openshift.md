@@ -367,6 +367,9 @@ The chart renders one `Route` per path. Things to know:
   has no field for a certificate and private key; if you need your own, use the
   Ingress path with `ingress.tls`, or a certificate operator that writes to
   Routes.
+- The OpenShift router sends no HSTS header by default. To have it send one, set
+  `route.annotations."haproxy.router.openshift.io/hsts_header": "max-age=63072000;includeSubDomains"`.
+  `includeSubDomains` binds every subdomain of the host you serve from.
 - `route.tls.termination: reencrypt` makes the router open TLS to the backend.
   The API and web pods speak plain HTTP, so something in front of them (a service
   mesh or a TLS sidecar) must serve TLS. Set

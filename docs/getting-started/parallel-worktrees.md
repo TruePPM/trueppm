@@ -443,8 +443,11 @@ One Docker stack, one dev database, multiple worktrees:
   a worktree write to the **main checkout's** `.venv` / `node_modules`, which
   every other worktree is using. A `uv sync` without `--extra dev` removes
   `pytest`, `ruff` and `mypy` for all of them, and the failure shows up in a
-  session that did not run the command. Run the tools directly
-  (`.venv/bin/python -m pytest ...`). To verify a dependency bump, either do it
+  session that did not run the command. Run the tools directly,
+  from `packages/api`, with `PYTHONPATH=src`
+  (`PYTHONPATH=src .venv/bin/python -m pytest ...`): the shared venv's editable
+  install imports the main checkout's `trueppm_api`, so without it the tests run
+  against main, not your branch. To verify a dependency bump, either do it
   in the main checkout or let CI do it, or give this one worktree its own
   install by removing the symlink first (`rm` on the link leaves the target
   alone; no trailing slash):
