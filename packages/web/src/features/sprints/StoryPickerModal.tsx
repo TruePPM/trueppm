@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { blockerSummary } from '@/lib/dorBlockers';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -48,21 +49,6 @@ interface Props {
    */
   readyOnlyDefault: boolean;
   onClose: () => void;
-}
-
-/** Machine-stable reason codes (product_backlog_services.dor_blockers) → the same
- *  plain-English phrasing StoryDetailDrawer's DorControl already uses, so a story
- *  reads identically whether a PO sees it on the backlog or a Scheduler sees it
- *  in the sprint picker. */
-const BLOCKER_COPY: Record<string, string> = {
-  unestimated: 'needs an estimate',
-  no_acceptance_criteria: 'add at least one acceptance criterion',
-  acceptance_criteria_unmet: 'all acceptance criteria must be met',
-};
-
-function blockerSummary(blockers: string[] | undefined): string {
-  if (!blockers || blockers.length === 0) return '';
-  return blockers.map((b) => BLOCKER_COPY[b] ?? b).join('; ');
 }
 
 interface PickerRow {

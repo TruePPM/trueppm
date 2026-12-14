@@ -21,6 +21,7 @@ import {
   type SystemHealthComponent,
 } from '@/hooks/useSystemHealth';
 import { formatAge, formatUpdatedAgo } from './formatAge';
+import { RequestSecurityCard } from './RequestSecurityCard';
 import { StatusPill, telemetryStatus } from './TelemetryCard';
 import { docsUrl } from '@/lib/docsUrl';
 import axios from 'axios';
@@ -653,6 +654,8 @@ export function SystemHealthOverviewPage() {
               </Link>
             </div>
           </SettingsCard>
+
+          <RequestSecurityCard security={health.security} />
 
           {/* Telemetry export — status only (#2250). The full guided OTLP config
               (setup snippets, config summary, test-export probe) now lives on its

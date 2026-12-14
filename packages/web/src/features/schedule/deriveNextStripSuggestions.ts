@@ -11,6 +11,8 @@ import type { Task, TaskLink } from '@/types';
 export interface NextStripSuggestion {
   id: 'unowned' | 'unconfirmedGates' | 'undeclaredBranches';
   count: number;
+  /** The rows the label counts, in schedule order. */
+  taskIds: string[];
   /** "3 tasks have no owner yet" — plural-safe, ready to render as-is. */
   label: string;
 }
@@ -41,24 +43,28 @@ export function deriveNextStripSuggestions(
   // resource assignment. `assignees` (TaskResource-backed) is the load-bearing
   // ownership signal in this codebase — never the bare per-task assignee field,
   // which capacity/utilization also ignore for the same reason.
-  const unowned = tasks.filter(
+  const unownedRows = tasks.filter(
     (t) => !t.isSummary && !t.isMilestone && t.isUntouchedSeed && t.assignees.length === 0,
-  ).length;
+  );
+  const unowned = unownedRows.length;
   if (unowned > 0) {
     suggestions.push({
       id: 'unowned',
       count: unowned,
+      taskIds: unownedRows.map((t) => t.id),
       label: unowned === 1 ? '1 task has no owner yet' : `${unowned} tasks have no owner yet`,
     });
   }
 
   // Unconfirmed gates: a milestone nobody has looked at since the template wrote
   // it — a zero-duration commitment date sitting exactly where the template put it.
-  const unconfirmedGates = tasks.filter((t) => t.isMilestone && t.isUntouchedSeed).length;
+  const gateRows = tasks.filter((t) => t.isMilestone && t.isUntouchedSeed);
+  const unconfirmedGates = gateRows.length;
   if (unconfirmedGates > 0) {
     suggestions.push({
       id: 'unconfirmedGates',
       count: unconfirmedGates,
+      taskIds: gateRows.map((t) => t.id),
       label:
         unconfirmedGates === 1
           ? "1 milestone hasn't been confirmed"
@@ -86,15 +92,17 @@ export function deriveNextStripSuggestions(
         .filter((t) => t.id === phase.id || t.wbs.startsWith(prefix))
         .map((t) => t.id);
       return subtreeIds.every((id) => !linkedTaskIds.has(id));
-    }).length;
-    if (undeclaredBranches > 0) {
+    });
+    const branchCount = undeclaredBranches.length;
+    if (branchCount > 0) {
       suggestions.push({
         id: 'undeclaredBranches',
-        count: undeclaredBranches,
+        count: branchCount,
+        taskIds: undeclaredBranches.map((t) => t.id),
         label:
-          undeclaredBranches === 1
+          branchCount === 1
             ? "1 phase isn't connected to the rest of the plan"
-            : `${undeclaredBranches} phases aren't connected to the rest of the plan`,
+            : `${branchCount} phases aren't connected to the rest of the plan`,
       });
     }
   }

@@ -356,7 +356,8 @@ next section.
 
 The address the throttles actually used can't be seen from outside, so check it
 directly. A workspace operator can call the System Health endpoint, and its
-`security.client_address` block shows how *their own request* was resolved:
+`security.client_address` block shows how *their own request* was resolved (the
+**Request security** card under Settings → System health shows the same block):
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \

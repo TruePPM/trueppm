@@ -373,7 +373,7 @@ test.describe('Wave 10 — Sprints metrics row', () => {
     const velocity = page.getByRole('region', { name: /Velocity/i });
     await expect(velocity).toBeVisible();
     await expect(velocity.getByTestId('velocity-suppressed')).toHaveText(
-      /Velocity is team-private \(visible to the team\)\./,
+      /Velocity is team-private, hidden by this team’s signal settings\./,
     );
     // The neutral branch is the lie this issue is about — it must not be on the
     // page at all, not merely out-ranked by the note beside it.

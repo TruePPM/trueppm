@@ -6,6 +6,7 @@ import {
   useUpsertPulse,
   type PulseTrendPoint,
 } from '@/hooks/useRetroBoard';
+import { SignalPrivacyNote } from '@/components/SignalPrivacyNote';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 
 interface Props {
@@ -62,7 +63,7 @@ export function TeamHealthPulse({ sprintId, canRespond }: Props) {
 }
 
 // ---------------------------------------------------------------------------
-// PulseGatedWall — the exact "kept private" copy (no numbers, no CTA)
+// PulseGatedWall — the shared privacy sentence only (no numbers, no CTA)
 // ---------------------------------------------------------------------------
 
 function PulseGatedWall() {
@@ -74,10 +75,12 @@ function PulseGatedWall() {
       <p className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary">
         <LockIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />Team health
       </p>
-      <p className="text-sm text-neutral-text-secondary max-w-prose">
-        This team keeps its health pulse private. Mood and energy signals are shared with
-        the team and their coach only — by the team&apos;s choice.
-      </p>
+      <SignalPrivacyNote
+        subject="health-pulse"
+        size="sm"
+        icon={false}
+        testId="pulse-privacy-note"
+      />
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { useProjectForecast, useProjectVelocity } from '@/hooks/useSprints';
+import { SignalPrivacyNote } from '@/components/SignalPrivacyNote';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { daysBetween, formatShortDate } from './sprintMath';
 import { varianceToneChipClass, type MilestoneVarianceTone } from '@/lib/milestoneVariance';
@@ -222,12 +223,7 @@ function VelocitySuppressedColumn() {
       <span className="text-xs font-medium uppercase tracking-wide text-neutral-text-secondary">
         Velocity estimate
       </span>
-      <span
-        data-testid="milestone-bridge-velocity-suppressed"
-        className="text-xs text-neutral-text-secondary"
-      >
-        Hidden by this team&rsquo;s signal settings
-      </span>
+      <SignalPrivacyNote subject="velocity" testId="milestone-bridge-velocity-suppressed" />
     </div>
   );
 }

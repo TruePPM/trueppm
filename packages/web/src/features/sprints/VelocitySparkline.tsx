@@ -59,7 +59,7 @@ export function VelocitySparkline({ velocity, isLoading = false }: Props) {
   // this externally today, so the guard here is defence in depth against the next
   // caller that forgets — and it returns NOTHING rather than the sentence,
   // because the card that owns this sparkline is the surface that states the
-  // reason (`VelocityTeamPrivateNote`), and two copies on one card is the drift
+  // reason (`SignalPrivacyNote`), and two copies on one card is the drift
   // #3472 removed.
   if (velocity?.velocity_suppressed === true) return null;
 

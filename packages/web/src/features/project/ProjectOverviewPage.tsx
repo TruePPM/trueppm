@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { SeedUnconfirmedNote } from './SeedUnconfirmedNote';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { ProjectOverview2 } from '@/features/project/ProjectOverview2';
@@ -62,6 +63,9 @@ interface OverviewData extends AddedTimeFacts {
   schedule_health: 'on_track' | 'at_risk' | 'critical' | 'unknown';
   spi: number | null;
   tasks_late_count: number;
+  /** Untouched seeded rows still unowned / unconfirmed (#3086). */
+  seed_unowned_task_count?: number;
+  seed_unconfirmed_milestone_count?: number;
   critical_task_count: number;
   total_tasks: number;
   complete_tasks: number;
@@ -1621,6 +1625,13 @@ function ProjectOverviewV1({ projectId }: { projectId: string | undefined }) {
       {/* Project history (import provenance, #799). Self-hides when the
          project has no recorded imports — common case for TruePPM-authored
          projects, so no empty placeholder. */}
+      {projectId && (
+        <SeedUnconfirmedNote
+          projectId={projectId}
+          unownedTasks={overview?.seed_unowned_task_count}
+          unconfirmedMilestones={overview?.seed_unconfirmed_milestone_count}
+        />
+      )}
       {projectId && <ImportProvenanceSection projectId={projectId} />}
     </div>
   );

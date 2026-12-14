@@ -184,6 +184,12 @@ Like the banner, none of this is required — it states so plainly — and it
 disappears entirely once there is nothing left worth flagging, rather than
 nagging about rows you have already looked at.
 
+:::note[Ships in 0.5]
+Each item on the strip is a button that selects the rows it counts in the outline. The
+project **Overview** also says how many template rows still have no owner or are
+unconfirmed, with a link back to the Schedule.
+:::
+
 ## Undo is one step — and it keeps what you have typed
 
 An application can be undone as a single step. It removes exactly the rows that

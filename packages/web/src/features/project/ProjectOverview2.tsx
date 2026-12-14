@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { SeedUnconfirmedNote } from './SeedUnconfirmedNote';
 import { apiClient } from '@/api/client';
 import { useQuery } from '@tanstack/react-query';
 import { QueryErrorState } from '@/components/QueryErrorState';
@@ -36,6 +37,9 @@ import type { MetricDefinitions, MonteCarloResult } from '@/types';
 
 /** The slice of `GET /projects/:id/overview/` this page reads. Every figure is the server's. */
 export interface Overview2Data {
+  /** Untouched seeded rows still unowned / unconfirmed (#3086). */
+  seed_unowned_task_count?: number;
+  seed_unconfirmed_milestone_count?: number;
   critical_task_count: number;
   total_tasks: number;
   complete_tasks: number;
@@ -657,6 +661,11 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
   return (
     <PageFrame width="contained" header={<PageTitle visuallyHidden>Overview</PageTitle>}>
       <div className="flex flex-col gap-6 py-4" data-testid="overview2">
+        <SeedUnconfirmedNote
+          projectId={projectId}
+          unownedTasks={o?.seed_unowned_task_count}
+          unconfirmedMilestones={o?.seed_unconfirmed_milestone_count}
+        />
         {forecast.isLoading || overview.isLoading ? (
           <div
             className={`${CARD} h-64 animate-pulse`}

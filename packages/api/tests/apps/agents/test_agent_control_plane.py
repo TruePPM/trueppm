@@ -1473,15 +1473,24 @@ def test_overview_team_utilization_follows_the_resources_area(world: dict[str, A
     agent = _bearer(world["raw"])
     at_read = agent.get(path).data
     assert "team_utilization_pct" in at_read and "team_utilization_reason" in at_read
+    assert "seed_unowned_task_count" in at_read
 
     agent = _agent_with(world, resources="none")
     stripped = agent.get(path)
     assert stripped.status_code == 200
-    for key in ("team_utilization_pct", "team_utilization_reason"):
+    for key in (
+        "team_utilization_pct",
+        "team_utilization_reason",
+        "seed_unowned_task_count",
+    ):
         assert key not in stripped.data
+    # Milestone confirmation is not read off assignments, so it stays visible.
+    assert "seed_unconfirmed_milestone_count" in stripped.data
     assert "team_utilization_pct" not in stripped.data["definitions"]
     assert stripped.data["total_tasks"] == 0
-    assert "team_utilization_pct" in _as(world["principal"]).get(path).data
+    seen_by_principal = _as(world["principal"]).get(path).data
+    assert "team_utilization_pct" in seen_by_principal
+    assert "seed_unowned_task_count" in seen_by_principal
 
 
 @pytest.mark.django_db

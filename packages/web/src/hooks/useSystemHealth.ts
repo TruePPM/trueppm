@@ -141,6 +141,24 @@ export interface TelemetryTestResult {
  */
 export interface SystemHealthSecurity {
   rate_limiting_enabled: boolean;
+  /** How the per-IP throttles resolved the calling request (#4020). */
+  client_address?: SystemHealthClientAddress;
+}
+
+export interface SystemHealthClientAddress {
+  num_proxies: number | null;
+  resolved: string | null;
+  remote_addr: string | null;
+  forwarded_for: string[];
+  forwarded_for_entries: number;
+  status:
+    | 'ok'
+    | 'fewer_hops_than_configured'
+    | 'forwarded_for_ignored'
+    | 'non_public'
+    | 'unparsable';
+  /** Server-authored explanation of `status`; rendered verbatim (web rule 446). */
+  detail: string;
 }
 
 export interface SystemHealthResponse {

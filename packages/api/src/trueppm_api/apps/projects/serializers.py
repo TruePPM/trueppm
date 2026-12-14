@@ -15447,6 +15447,13 @@ class ProjectOverviewSerializer(serializers.Serializer[dict[str, Any]]):
     tasks_with_duration_count = serializers.IntegerField(
         read_only=True, help_text=METRIC_DEFINITIONS["tasks_with_duration_count"]
     )
+    seed_unowned_task_count = serializers.IntegerField(
+        read_only=True,
+        help_text="Untouched template-seeded leaf tasks with no resource assignment.",
+    )
+    seed_unconfirmed_milestone_count = serializers.IntegerField(
+        read_only=True, help_text="Template-seeded milestones nobody has edited."
+    )
     next_milestone = ProjectOverviewNextMilestoneSerializer(read_only=True, allow_null=True)
     team_utilization_pct = serializers.FloatField(read_only=True, allow_null=True)
     team_utilization_reason = serializers.ChoiceField(

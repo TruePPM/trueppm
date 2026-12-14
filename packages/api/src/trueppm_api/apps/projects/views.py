@@ -15341,7 +15341,8 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
     # nothing. Declared per view because `pk` means something else on other routes.
     project_url_kwarg = "pk"
     # Fields withheld from an agent without the area (#5118). The declaration drives the
-    # strip (``apply_agent_strips``). Resources: the team-utilization figure. Baselines:
+    # strip (``apply_agent_strips``). Resources: the team-utilization figure and the
+    # unowned seeded count (it is read off assignments). Baselines:
     # the SPI ratio, the schedule band derived from it, and the next milestone's
     # baseline date.
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
@@ -15350,6 +15351,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 "team_utilization_pct",
                 "team_utilization_reason",
                 "definitions.team_utilization_pct",
+                "seed_unowned_task_count",
             ),
             "baselines": (
                 "spi",
@@ -15424,6 +15426,17 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
             early_finish__lt=today, status__in=active_statuses
         ).count()
         with_duration: int = counts["with_duration"] or 0
+
+        # Seeded rows nobody has touched (#3086): the Schedule's Next strip signals,
+        # served here so they are visible without opening it. Same "untouched"
+        # predicate, same two populations.
+        seeded_leaves = cpm_leaves.filter(
+            pk__in=Task.objects.untouched_seeded(project, within=None).values("pk")
+        )
+        seed_unconfirmed_milestones: int = seeded_leaves.filter(is_milestone=True).count()
+        seed_unowned_tasks: int = seeded_leaves.filter(
+            is_milestone=False, assignments__isnull=True
+        ).count()
 
         # ── Schedule health: SPI proxy ─────────────────────────────────────
         spi, health = _project_spi_and_health(project, today)
@@ -15623,6 +15636,8 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
             "critical_task_count": critical_count,
             "total_tasks": total,
             "complete_tasks": complete,
+            "seed_unowned_task_count": seed_unowned_tasks,
+            "seed_unconfirmed_milestone_count": seed_unconfirmed_milestones,
             "tasks_with_duration_count": with_duration,
             "next_milestone": next_milestone,
             "team_utilization_pct": team_utilization["pct"],

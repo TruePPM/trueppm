@@ -88666,6 +88666,16 @@
                         "readOnly": true,
                         "description": "Committed leaf tasks with a planned duration above zero days, counted against all committed leaf tasks. A forecast needs durations to sample."
                     },
+                    "seed_unowned_task_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "Untouched template-seeded leaf tasks with no resource assignment."
+                    },
+                    "seed_unconfirmed_milestone_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "Template-seeded milestones nobody has edited."
+                    },
                     "next_milestone": {
                         "allOf": [
                             {
@@ -88785,6 +88795,8 @@
                     "risk_premium_reason",
                     "risk_premium_state",
                     "schedule_health",
+                    "seed_unconfirmed_milestone_count",
+                    "seed_unowned_task_count",
                     "spi",
                     "start_date",
                     "tasks_late_count",

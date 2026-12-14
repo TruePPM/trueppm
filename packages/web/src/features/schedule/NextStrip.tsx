@@ -5,6 +5,8 @@ import type { Task, TaskLink } from '@/types';
 interface NextStripProps {
   tasks: readonly Task[];
   links: readonly Pick<TaskLink, 'sourceId' | 'targetId'>[];
+  /** Select the rows a chip counts in the outline (#3086). */
+  onSelectRows: (taskIds: string[]) => void;
 }
 
 /**
@@ -17,7 +19,7 @@ interface NextStripProps {
  * States plainly that none of it is required (issue #2731): no chip here gates or
  * blocks anything, they are pointers, not tasks of their own.
  */
-export function NextStrip({ tasks, links }: NextStripProps) {
+export function NextStrip({ tasks, links, onSelectRows }: NextStripProps) {
   const suggestions = useMemo(() => deriveNextStripSuggestions(tasks, links), [tasks, links]);
 
   if (suggestions.length === 0) return null;
@@ -38,13 +40,16 @@ export function NextStrip({ tasks, links }: NextStripProps) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-neutral-text-secondary">Worth a look, not required:</span>
         {suggestions.map((s) => (
-          <span
+          <button
             key={s.id}
+            type="button"
+            onClick={() => onSelectRows(s.taskIds)}
+            title="Select these rows"
             data-testid={`next-strip-chip-${s.id}`}
-            className="inline-flex items-center gap-1 rounded-chip border border-neutral-border px-1.5 py-0.5 text-xs font-medium text-neutral-text-primary"
+            className="inline-flex min-h-6 items-center gap-1 rounded-chip border border-neutral-border px-1.5 py-0.5 text-xs font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 [@media(pointer:coarse)]:min-h-11"
           >
             {s.label}
-          </span>
+          </button>
         ))}
       </div>
     </section>

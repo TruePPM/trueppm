@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import { renderWithProviders as render } from '@/test/utils';
 import { describe, it, expect } from 'vitest';
 import { VelocityPanel } from './VelocityPanel';
-import { VELOCITY_TEAM_PRIVATE_MESSAGE } from './VelocityTeamPrivateNote';
+import { signalPrivacySentence } from '@/components/SignalPrivacyNote';
 import type { ProjectVelocity, VelocitySprintEntry } from '@/hooks/useSprints';
 
 function makeSprint(overrides: Partial<VelocitySprintEntry>): VelocitySprintEntry {
@@ -326,7 +326,7 @@ describe('VelocityPanel privacy verdict (#3472)', () => {
   it('states the team-private sentence — never "No closed sprints yet" — when suppressed', () => {
     render(<VelocityPanel velocity={makeVelocity({ velocity_suppressed: true })} />);
     expect(screen.getByTestId('velocity-suppressed')).toHaveTextContent(
-      VELOCITY_TEAM_PRIVATE_MESSAGE,
+      signalPrivacySentence('velocity'),
     );
     expect(screen.queryByText(/No closed sprints yet/i)).not.toBeInTheDocument();
   });

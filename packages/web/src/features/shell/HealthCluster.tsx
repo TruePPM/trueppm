@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { SignalPrivacyNote, signalPrivacySentence } from '@/components/SignalPrivacyNote';
 import { createPortal } from 'react-dom';
 import { useNavigate, useMatch, useLocation } from 'react-router';
 import { useProjectId } from '@/hooks/useProjectId';
@@ -461,13 +462,13 @@ function VelocityGatedRow({ iterationLower }: { iterationLower: string }): React
   return (
     <div
       className={ROW + ' text-neutral-text-secondary'}
-      aria-label={`Team ${iterationLower} velocity is kept private to the team`}
+      aria-label={`Team ${iterationLower}: ${signalPrivacySentence('velocity')}`}
     >
       <span className="flex items-center gap-1.5">
         <LockGlyph />
         Velocity
       </span>
-      <span>Kept to the team</span>
+      <SignalPrivacyNote subject="velocity" variant="chip" icon={false} testId="health-velocity-gated" />
     </div>
   );
 }
