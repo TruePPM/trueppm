@@ -171,18 +171,19 @@ workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
-    # Scheduled pipelines are permitted only for the Renovate runner
-    # (RENOVATE == "true"), the nightly SonarCloud scan (SONAR_SCHEDULED ==
-    # "true"), the nightly Keycloak SSO smoke (SSO_NIGHTLY == "true", #2274),
+    # Scheduled pipelines are permitted only for the nightly SonarCloud scan
+    # (SONAR_SCHEDULED == "true"; the `renovate` job rides it, #5362), the nightly Keycloak SSO smoke (SSO_NIGHTLY == "true", #2274),
     # the nightly release-image existence and chart-resolution checks
     # (REGISTRY_NIGHTLY == "true", #2803, #3914). The nightly tracker-drift
     # report (#4925) rides the SONAR_SCHEDULED schedule and needs none of its
     # own. Block any other scheduled trigger so a stray schedule can't spin up
     # a full pipeline. Each permitted schedule runs on `main` and falls through
-    # to the branch rule below; the SSO schedule only matches sso:integration +
-    # ci:build-keycloak-image and the registry schedule only matches
-    # registry:release-images, so day-to-day MR/push pipelines are unaffected.
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $RENOVATE != "true" && $SONAR_SCHEDULED != "true" && $SSO_NIGHTLY != "true" && $REGISTRY_NIGHTLY != "true"'
+    # to the branch rule below, so it also picks up every job whose main rule has
+    # `changes:` (always true on a schedule). There is deliberately no RENOVATE
+    # arm: a schedule carrying only RENOVATE=true ran the whole main pipeline a
+    # few hours after the nightly had run it on the same commit (#5362), so it
+    # now creates no pipeline. Day-to-day MR/push pipelines are unaffected.
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED != "true" && $SSO_NIGHTLY != "true" && $REGISTRY_NIGHTLY != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
@@ -6257,50 +6258,33 @@ renovate:
   #      Do NOT restate RENOVATE_TOKEN in this job's `variables:` block — the CI/CD
   #      variable reaches the job on its own, and a `RENOVATE_TOKEN: "${RENOVATE_TOKEN}"`
   #      self-reference only reads as if it were the wiring when it is not (#3915).
-  #   2. Create a Pipeline Schedule (Settings -> CI/CD -> Pipeline schedules):
-  #      daily cron, with a variable RENOVATE = "true". renovate.json restricts
-  #      routine PR creation to Monday mornings, so a daily run is cheap; security
-  #      advisories (`vulnerabilityAlerts`) are scheduled "at any time" and ride
-  #      this same daily run, so the cron must stay daily (#4679).
+  #   2. Nothing to schedule: the job runs on the nightly SonarCloud schedule
+  #      (SONAR_SCHEDULED = "true", daily 01:30 America/New_York). renovate.json
+  #      restricts routine PR creation to Monday mornings in that same timezone,
+  #      so the daily run is cheap; security advisories (`vulnerabilityAlerts`)
+  #      are scheduled "at any time" and ride this same daily run, so the cron
+  #      must stay daily (#4679). A time-of-day change to the schedule must be
+  #      checked against renovate.json's `timezone` and `schedule`, or routine
+  #      MRs silently stop opening.
   #   2b. Add a masked CI/CD variable GITHUB_COM_TOKEN (a fine-grained GitHub token
   #      with no scopes: public read only). Without it Renovate's github.com lookups
   #      (changelogs, GHSA data) are rate limited anonymously and advisory lookups
   #      degrade (#4679). Like RENOVATE_TOKEN it reaches the job on its own.
   #
-  #      RENOVATE MUST BE A SCHEDULE-LEVEL VARIABLE, NEVER A PROJECT-LEVEL ONE.
-  #      This job's rule can only see `$CI_PIPELINE_SOURCE == "schedule"` — GitLab
-  #      exposes nothing that identifies *which* schedule fired, so the RENOVATE flag
-  #      is the only thing separating this schedule from the others. Set it project-
-  #      wide and the condition is true on every scheduled pipeline: Renovate then
-  #      runs inside the nightly SonarCloud schedule, where an unrelated failure of
-  #      it reds a pipeline nobody is watching for it. That is exactly what happened
-  #      in #3915 — a project-level RENOVATE left behind by the #3906 investigation
-  #      meant the only Renovate job that ever ran was fired by the Sonar schedule.
-  #      The same applies symmetrically to SONAR_SCHEDULED, SSO_NIGHTLY and
-  #      REGISTRY_NIGHTLY in the workflow rules above.
-  #   3. Point the schedule at `main` — the project's default branch. A
-  #      dedicated non-default branch (e.g. a `renovate-bot` branch, to dodge
-  #      every other job's `branch == main` gate and avoid a full main
-  #      pipeline) looks like a natural isolation strategy but DOES NOT WORK:
-  #      confirmed empirically (#3906) that scheduled pipelines produce 0 jobs
-  #      on any non-default branch on this platform/tier, regardless of branch
-  #      protection — push- and api-sourced pipelines on the same non-default
-  #      ref work fine, only schedule-sourced pipeline creation is affected.
-  #      Pointing the schedule at main runs the full main pipeline on every
-  #      trigger; that cost is unavoidable given this platform limitation.
-  #      Check the live ref before trusting this comment: #3906 corrected the text
-  #      here but never retargeted the schedule, so the runner stayed dead for
-  #      another day with the documentation claiming otherwise (#3915).
+  # Why it has no schedule of its own (#5362): scheduled pipelines produce 0 jobs
+  # on a non-default branch on this platform/tier (#3906), so a separate Renovate
+  # schedule had to target main, where it ran the whole main pipeline a second
+  # time each night. Schedule variables (SONAR_SCHEDULED, SSO_NIGHTLY,
+  # REGISTRY_NIGHTLY) must be set on the schedule, never project-wide (#3915).
   #
-  # Deliberately NOT allow_failure. Once the RENOVATE flag is schedule-scoped per
-  # step 2, this job is the entire point of the pipeline that runs it, so a failure
-  # should red that pipeline. Marking it allow_failure would restore the silence
-  # this job spent two issues escaping.
-  stage: security
+  # Deliberately NOT allow_failure: a failure reds the nightly pipeline, which is
+  # the only signal this job has (#3915). `.post` so that the failure does not
+  # skip any other job of the nightly through stage ordering.
+  stage: .post
   image: renovate/renovate:43@sha256:498de63b02c02b49c34dfe0119b59da8e5232e701c813960bcbee80760b148dd
   needs: []
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $RENOVATE == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
   variables:
     RENOVATE_PLATFORM: gitlab
     RENOVATE_ENDPOINT: "${CI_API_V4_URL}"

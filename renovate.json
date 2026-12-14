@@ -9,7 +9,7 @@
     "group:recommended"
   ],
   "prConcurrentLimit": 5,
-  "timezone": "America/Los_Angeles",
+  "timezone": "America/New_York",
   "schedule": [
     "before 10am on monday"
   ],
