@@ -438,9 +438,24 @@ One Docker stack, one dev database, multiple worktrees:
   should run `makemigrations`/`migrate` against the dev DB. If a teammate's
   branch has a migration you don't, `migrate` it and remember to `migrate
   --plan` before testing your own branch.
-- **`npm install` is forbidden in a worktree.** Use `npm ci` only — it's
-  idempotent and matches the lockfile. `npm install` would rewrite the
-  shared `node_modules` directory and break the main checkout.
+- **Never install dependencies through the symlinks.** `uv sync`, `uv add`,
+  `uv remove`, `uv run` (it syncs first), `npm ci` and `npm install` run inside
+  a worktree write to the **main checkout's** `.venv` / `node_modules`, which
+  every other worktree is using. A `uv sync` without `--extra dev` removes
+  `pytest`, `ruff` and `mypy` for all of them, and the failure shows up in a
+  session that did not run the command. Run the tools directly
+  (`.venv/bin/python -m pytest ...`). To verify a dependency bump, either do it
+  in the main checkout or let CI do it, or give this one worktree its own
+  install by removing the symlink first (`rm` on the link leaves the target
+  alone; no trailing slash):
+
+  ```bash
+  rm packages/api/.venv && (cd packages/api && uv sync --extra dev)
+  rm packages/web/node_modules && (cd packages/web && npm ci)
+  ```
+
+  If the shared venv has already been pruned, run `uv sync --extra dev` in
+  `packages/api` of the main checkout.
 - **The docker stack lives in the main checkout.** Run `make up` /
   `make down` there. Worktrees just point at the running containers via
   `COMPOSE_PROJECT_NAME=trueppm-dev`.
