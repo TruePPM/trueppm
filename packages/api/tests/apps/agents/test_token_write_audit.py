@@ -372,12 +372,12 @@ def test_rolled_back_token_write_leaves_neither_write_nor_row() -> None:
 
 
 @pytest.mark.django_db
-def test_lock_chain_references_key_shares_each_referenced_row_with_a_bound_id() -> None:
-    """One ``FOR KEY SHARE`` per referenced row, identifiers quoted, the id bound.
+def test_lock_chain_references_key_shares_each_referenced_row_with_quoted_identifiers() -> None:
+    """One ``FOR KEY SHARE`` per referenced row, with quoted table and key identifiers.
 
     The statement is composed with psycopg's ``sql.Identifier`` rather than string
     formatting; this pins that the composed SQL still names the quoted table and key
-    column of each referenced model and passes the id as a parameter, not as text.
+    column of each referenced model, and that ``None`` and duplicate ids are skipped.
     """
     owner, project = _seed()
     token, _ = _mint(owner)
