@@ -22,6 +22,13 @@
 #     blocks are self-delimited, so the boundary is unambiguous). A trailing
 #     qualifier in the bracket ("Ships in 0.4 (beta)") is allowed.
 #
+#   HELD, not removed (#3229):
+#     A callout whose bracket names a full target version, e.g.
+#     :::note[Ships in 0.5.0-beta.2], is kept until the release passed with
+#     --release is at or past that target. With no --release it is always
+#     kept. A callout naming only 0.X behaves as before. The same grammar is
+#     read by check-early-promotion.sh and check-version-status.sh.
+#
 #   FLAGGED, never auto-removed (dry-run and --apply alike):
 #     - A literal "Coming in 0.X" occurrence that is NOT a fenced-block
 #       opening line — a heading ("## Coming in 0.4 (preview)") or inline
@@ -72,6 +79,7 @@
 #   bash scripts/remove-ships-in-callouts.sh <0.X>              # dry-run (default)
 #   bash scripts/remove-ships-in-callouts.sh <0.X> --dry-run    # same, explicit
 #   bash scripts/remove-ships-in-callouts.sh <0.X> --apply      # mutate files
+#   ... <0.X> --apply --release <semver>   # also remove targets <= <semver>
 #   bash scripts/remove-ships-in-callouts.sh --self-test        # fixture-based tests
 #
 # Exit codes:
@@ -107,7 +115,7 @@ is_shipped() {
 usage() {
   cat >&2 <<'USAGE'
 Usage:
-  scripts/remove-ships-in-callouts.sh <0.X> [--dry-run|--apply]
+  scripts/remove-ships-in-callouts.sh <0.X> [--dry-run|--apply] [--release <semver>]
   scripts/remove-ships-in-callouts.sh --self-test
 USAGE
 }
@@ -116,8 +124,9 @@ USAGE
 # portable bash; release.sh already shells to python3 for this class of
 # text rewrite — see its CHANGELOG rotation). ────────────────────────────
 run_scan() {
-  local version="$1" mode="$2" docs_root="$3" readme="${4:-}"
-  VERSION="$version" MODE="$mode" DOCS_ROOT="$docs_root" README_PATH="$readme" python3 - <<'PY'
+  local version="$1" mode="$2" docs_root="$3" readme="${4:-}" release="${5:-}"
+  VERSION="$version" MODE="$mode" DOCS_ROOT="$docs_root" README_PATH="$readme" \
+    RELEASE="$release" python3 - <<'PY'
 import os
 import re
 import sys
@@ -137,6 +146,28 @@ OPEN_RE = re.compile(
 )
 COMING_BARE_RE = re.compile(r'Coming in ' + version_re + r'(?!\d)')
 TRY_IT_SUFFIX = os.path.join("getting-started", "try-it.md")
+# A full target version inside an opening line holds the block (#3229).
+TARGET_RE = re.compile(
+    r'(?:Ships in|Coming in) (\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)'
+)
+
+
+def release_key(v):
+    core, _, pre = v.lstrip("v").partition("-")
+    key = [int(x) for x in core.split(".")]
+    if not pre:
+        return (*key, 1, 0, 0)
+    kind, num = pre.split(".")
+    return (*key, 0, {"alpha": 0, "beta": 1, "rc": 2}[kind], int(num))
+
+
+release = os.environ.get("RELEASE", "")
+held_total = 0
+
+
+def is_held(label):
+    m = TARGET_RE.search(label)
+    return bool(m) and (not release or release_key(m[1]) > release_key(release))
 # Any mention of the version at all, for the always-flagged README (#2818).
 VERSION_MENTION_RE = re.compile(version_re + r'(?!\d)')
 
@@ -191,7 +222,12 @@ def scan_file(path, lines):
             for k in range(i, close_idx + 1):
                 claimed.add(k)
 
-            if is_try_it:
+            if not is_try_it and is_held(label):
+                print(f"\n{os.path.relpath(path, docs_root)}")
+                print(f"  HOLD    line {i + 1}  {label}  [target not yet released]")
+                global held_total
+                held_total += 1
+            elif is_try_it:
                 ambiguous.append(
                     (i + 1, label,
                      "excluded — try-it.md's flip to live prose is tracked "
@@ -326,6 +362,7 @@ def main():
         f"Flagged {total_ambiguous} occurrence(s) in {files_with_ambiguous} file(s) "
         "for manual review (not touched)."
     )
+    print(f"Held {held_total} callout block(s) for a later release.")
 
 
 main()
@@ -633,6 +670,38 @@ The installable PWA follows in 0.5, so this line must not be reported.
   }
   scan_case_readme
 
+  # 11. A full target version holds the block until the release reaches it
+  # (#3229); an untargeted block in the same file is removed as before.
+  scan_case_target() {
+    local case_docs="$tmp/docs-target"
+    mkdir -p "$case_docs"
+    local page="$case_docs/page.md"
+    local release want got
+    # release:blocks expected to be removed
+    for release in ":1" "0.4.0-beta.1:1" "0.4.0-beta.2:2" "0.4.0-rc.1:2" "0.4.0:2"; do
+      want="${release##*:}"
+      release="${release%:*}"
+      printf '%s\n' ':::note[Ships in 0.4]' 'Now.' ':::' '' \
+        ':::note[Ships in 0.4.0-beta.2]' 'Later.' ':::' >"$page"
+      got="$(run_scan "0.4" "$MODE_DRY_RUN" "$case_docs" "" "$release" \
+        | grep -c "$remove_marker" || true)"
+      if [ "$got" = "$want" ]; then
+        echo "SELF-TEST OK: target — release '${release:-none}' removes $want block(s)."
+      else
+        echo "SELF-TEST FAILED: target — release '${release:-none}' expected $want, got $got." >&2
+        failures=$((failures + 1))
+      fi
+    done
+    run_scan "0.4" "apply" "$case_docs" "" "0.4.0-beta.1" >/dev/null
+    if grep -qF 'Ships in 0.4.0-beta.2' "$page" && ! grep -qF 'Now.' "$page"; then
+      echo "SELF-TEST OK: target — apply keeps only the held block."
+    else
+      echo "SELF-TEST FAILED: target — apply did not keep exactly the held block." >&2
+      failures=$((failures + 1))
+    fi
+  }
+  scan_case_target
+
   return $failures
 }
 
@@ -649,22 +718,33 @@ main() {
     fi
   fi
 
-  local version="" mode="$MODE_DRY_RUN"
+  local version="" mode="$MODE_DRY_RUN" release=""
   if [ $# -eq 0 ]; then
     usage
     return 1
   fi
   version="$1"
   shift || true
-  case "${1:-}" in
-    ""|--dry-run) mode="$MODE_DRY_RUN" ;;
-    --apply) mode="apply" ;;
-    *)
-      echo "error: unrecognized argument '$1'" >&2
-      usage
-      return 1
-      ;;
-  esac
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) mode="$MODE_DRY_RUN" ;;
+      --apply) mode="apply" ;;
+      --release)
+        if ! [[ "${2:-}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+          echo "error: --release needs x.y.z or x.y.z-alpha|beta|rc.N" >&2
+          return 1
+        fi
+        release="$2"
+        shift
+        ;;
+      *)
+        echo "error: unrecognized argument '$1'" >&2
+        usage
+        return 1
+        ;;
+    esac
+    shift
+  done
 
   if ! [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
     echo "error: '$version' is not a major.minor version (expected e.g. '0.4')" >&2
@@ -691,7 +771,7 @@ main() {
   fi
 
   echo "Scanning $docs_root for 'Ships in $version' / 'Coming in $version' callouts (mode: $mode)..."
-  run_scan "$version" "$mode" "$docs_root" "$REPO_ROOT/README.md"
+  run_scan "$version" "$mode" "$docs_root" "$REPO_ROOT/README.md" "$release"
 }
 
 main "$@"

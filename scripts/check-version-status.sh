@@ -232,6 +232,50 @@ print(best)
 '
 }
 
+# Print a file with every not-yet-released full target hidden (#3229):
+# "Ships in 0.5.0-beta.2" on a shipped 0.5 is held by
+# remove-ships-in-callouts.sh until that tag exists, so it is not stale yet.
+# A target at or below the newest tag is left as is, and so fails. With no tags
+# the target cannot be judged and is treated as pending, as the pinned-latest
+# check is skipped. Targets on an unshipped 0.X are left for the pairing check.
+mask_pending_targets() { # mask_pending_targets <file> <highest X.Y> <newest tag>
+  if ! grep -qE '[0-9]+\.[0-9]+\.[0-9]+' "$1"; then
+    cat "$1"
+    return
+  fi
+  python3 - "$1" "$2" "$3" <<'PYEOF'
+import re, sys
+
+path, highest, newest = sys.argv[1:]
+
+
+def release_key(v):
+    core, _, pre = v.lstrip("v").partition("-")
+    key = [int(x) for x in core.split(".")]
+    if not pre:
+        return (*key, 1, 0, 0)
+    kind, num = pre.split(".")
+    return (*key, 0, {"alpha": 0, "beta": 1, "rc": 2}[kind], int(num))
+
+
+hi = [int(x) for x in highest.split(".")]
+
+
+def mask(m):
+    key = release_key(m[2])
+    pending = list(key[:2]) <= hi and (not newest or key > release_key(newest))
+    return m[1] + " in a later release" if pending else m[0]
+
+
+text = open(path, encoding="utf-8").read()
+sys.stdout.write(re.sub(
+    r"\b(ship(?:s|ping)?|com(?:e|es|ing)|land(?:s|ing)?|chang(?:e|es|ing))\s+in\s+"
+    r"(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)",
+    mask, text, flags=re.I,
+))
+PYEOF
+}
+
 # Emit one "<sentence>" line per forward-modal sentence in a file (#4727).
 #
 # The #4058 patterns above need the modal ("will") to sit directly beside the
@@ -654,6 +698,8 @@ $extra"
 
   local violations=0
   local f hits lineno line ver
+  local newest_release=""
+  [ -z "$tags" ] || newest_release="$(printf '%s\n' "$tags" | newest_tag)"
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     # grep -nE gives "lineno:content" for every line carrying an anchor.
@@ -732,7 +778,8 @@ $extra"
     # EVERY version named by a pre-release banner on the page, not just the
     # first: a page can legitimately carry banners for two versions, and taking
     # only the first made the pairing check depend on document order.
-    callout_vers="$(grep -oEi "$callout_re" "$f" 2>/dev/null \
+    callout_vers="$(mask_pending_targets "$f" "$highest" "$newest_release" \
+      | grep -oEi "$callout_re" 2>/dev/null \
       | grep -oE "$version_num_re" | sort -u || true)"
 
     # Pre-release pairing: an unshipped declaration needs a matching banner.
@@ -804,7 +851,8 @@ $extra"
     # grep. Collapse whitespace (including the embedded newline) before
     # matching so the regexes above stay simple single-line patterns.
     local collapsed
-    collapsed="$(tr '\n' ' ' < "$f" | tr -s '[:space:]' ' ')"
+    collapsed="$(mask_pending_targets "$f" "$highest" "$newest_release" \
+      | tr '\n' ' ' | tr -s '[:space:]' ' ')"
 
     stale_hits="$(printf '%s' "$collapsed" | grep -ozEi "$stale_status_re" 2>/dev/null | tr '\0' '\n' || true)"
     while IFS= read -r stale_hit; do
@@ -888,7 +936,8 @@ $extra"
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     local fwd_text
-    fwd_text="$(grep -v 'tense-ok' "$f" | tr -d '*' | tr '\n' ' ' | tr -s '[:space:]' ' ')"
+    fwd_text="$(mask_pending_targets "$f" "$highest" "$newest_release" \
+      | grep -v 'tense-ok' | tr -d '*' | tr '\n' ' ' | tr -s '[:space:]' ' ')"
     fwd_hits="$(printf '%s' "$fwd_text" | grep -ozEi -e "$fwd_verb_re" -e "$fwd_far_re" -e "$fwd_will_re" 2>/dev/null | tr '\0' '\n' || true)"
     while IFS= read -r fwd_hit; do
       [ -z "$fwd_hit" ] && continue
@@ -1325,6 +1374,15 @@ This page documents functionality added in **TruePPM 0.2**.
 
   pin_case "stale-behind-stable" expect-fail "$(printf 'v0.4.0-rc.2\nv0.4.0')" \
     'The latest release is `v0.4.0-rc.2`.' || return 1
+
+  # ── Held callout targets (#3229) ───────────────────────────────────────────
+  # The fixture roadmap decides what is shipped; pick a target on a shipped line.
+  local held_body=':::note[Ships in 0.2.0-beta.2]
+This ships in 0.2.0-beta.2.
+:::'
+  pin_case "held-target-not-yet-tagged" expect-pass "v0.2.0-beta.1" "$held_body" || return 1
+  pin_case "held-target-now-tagged" expect-fail "v0.2.0-beta.2" "$held_body" || return 1
+  pin_case "held-target-passed-by-rc" expect-fail "v0.2.0-rc.1" "$held_body" || return 1
 
   pin_case "no-tags-skips" expect-pass "" \
     'The latest release is v0.4.0-beta.1.' || return 1

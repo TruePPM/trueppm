@@ -122,8 +122,8 @@ is_shipped() {
 # callouts survive every release, so counting them would make this guard report
 # "callouts still exist" forever, including after a wholly correct removal.
 count_callouts() {
-  local version="$1" docs_root="$2"
-  VERSION="$version" DOCS_ROOT="$docs_root" python3 - <<'PY'
+  local version="$1" docs_root="$2" release="${3:-}"
+  VERSION="$version" DOCS_ROOT="$docs_root" RELEASE="$release" python3 - <<'PY'
 import os
 import re
 
@@ -136,6 +136,31 @@ OPEN_RE = re.compile(
 )
 TRY_IT_SUFFIX = os.path.join("getting-started", "try-it.md").replace("\\", "/")
 
+# A callout naming a full target later than this cut is held, not deleted (#3229).
+TARGET_RE = re.compile(
+    r'(?:Ships in|Coming in) (\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)'
+)
+
+
+def release_key(v):
+    core, _, pre = v.lstrip("v").partition("-")
+    key = [int(x) for x in core.split(".")]
+    if not pre:
+        return (*key, 1, 0, 0)
+    kind, num = pre.split(".")
+    return (*key, 0, {"alpha": 0, "beta": 1, "rc": 2}[kind], int(num))
+
+
+release = os.environ.get("RELEASE", "")
+
+
+def at_risk(line):
+    if not OPEN_RE.match(line):
+        return False
+    m = TARGET_RE.search(line)
+    return not m or not release or release_key(m[1]) <= release_key(release)
+
+
 total = 0
 files = set()
 for dirpath, _dirnames, filenames in os.walk(docs_root):
@@ -146,7 +171,7 @@ for dirpath, _dirnames, filenames in os.walk(docs_root):
         if path.replace("\\", "/").endswith(TRY_IT_SUFFIX):
             continue
         with open(path, encoding="utf-8") as fh:
-            hits = sum(1 for line in fh.read().split("\n") if OPEN_RE.match(line))
+            hits = sum(1 for line in fh.read().split("\n") if at_risk(line))
         if hits:
             total += hits
             files.add(path)
@@ -189,7 +214,7 @@ check_promotion() {
   fi
 
   local counts total files
-  counts="$(count_callouts "$mm" "$docs_root")"
+  counts="$(count_callouts "$mm" "$docs_root" "$new_version")"
   total="${counts%% *}"
   files="${counts##* }"
 
@@ -346,6 +371,14 @@ MD
     "0.4.0-alpha.1" "$shipped" "$empty_docs" 0
   case_check "allows an alpha on a DIFFERENT, unpromoted line" \
     "0.5.0-alpha.1" "$shipped" "$docs" 0
+  local held_docs="$tmp/docs-held"
+  mkdir -p "$held_docs"
+  printf '%s\n' ':::note[Ships in 0.4.0-beta.2]' 'Later.' ':::' >"$held_docs/x.md"
+  case_check "allows an alpha when every callout targets a later tag" \
+    "0.4.0-alpha.1" "$shipped" "$held_docs" 0
+  printf '%s\n' ':::note[Ships in 0.4.0-alpha.1]' 'Now.' ':::' >"$held_docs/x.md"
+  case_check "blocks an alpha that reaches a callout's target" \
+    "0.4.0-alpha.1" "$shipped" "$held_docs" 2
   case_check "leading 'v' on the tag is tolerated" \
     "v0.4.0-alpha.1" "$shipped" "$docs" 2
 
