@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import models
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers, status
@@ -4608,6 +4609,28 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
         return cleaned
 
 
+class _OwnerFirstAssignmentList(serializers.ListSerializer[Any]):
+    """Nested assignments in a defined order, the task's assignee first (#5366).
+
+    Clients name the first entry as the task's owner, so it must agree with
+    ``Task.assignee``; the rest follow by ``(resource name, resource pk)``. Sorted
+    in Python so the list endpoint's ``assignments__resource`` prefetch is reused.
+    """
+
+    def to_representation(self, data: Any) -> Any:
+        assignee_id = getattr(getattr(data, "instance", None), "assignee_id", None)
+        rows = data.all() if isinstance(data, models.Manager) else data
+        ordered = sorted(
+            rows,
+            key=lambda row: (
+                assignee_id is None or row.resource.user_id != assignee_id,
+                row.resource.name,
+                str(row.resource_id),
+            ),
+        )
+        return super().to_representation(ordered)
+
+
 class TaskAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
     """Lightweight read-only serializer for task-resource assignments.
 
@@ -4620,6 +4643,7 @@ class TaskAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
 
     class Meta:
         model = TaskResource
+        list_serializer_class = _OwnerFirstAssignmentList
         fields = ["resource_id", "resource_name", "units"]
         read_only_fields = fields
 
