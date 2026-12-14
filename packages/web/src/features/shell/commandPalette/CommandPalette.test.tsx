@@ -279,6 +279,44 @@ describe('CommandPalette', () => {
     expect(screen.getByText(/Showing first 8 — refine your search/)).toBeInTheDocument();
   });
 
+  const row = (id: string, label: string, group: CommandItem['group']): CommandItem => ({
+    id,
+    label,
+    group,
+    tag: 'Task',
+    keywords: 'widget',
+    run: vi.fn(),
+  });
+
+  it('lists a task matched by both tiers once, keeping the project row (#5363)', () => {
+    mockItems = [
+      row('task:t1', 'Open task: Widget', 'task'),
+      { ...row('omni:task:t1', 'Widget', 'story'), tag: 'Story' },
+      row('omni:task:t2', 'Widget elsewhere', 'omniTask'),
+    ];
+    open();
+    const { unmount } = render(<CommandPalette />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'widget' } });
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent('Open task: Widget');
+    expect(options[1]).toHaveTextContent('Widget elsewhere');
+    // Unmount before the shared afterEach closes the store, or it warns outside act.
+    unmount();
+  });
+
+  it('keeps the global row for a task truncated out of the project tier (#5363)', () => {
+    mockItems = [
+      ...Array.from({ length: 9 }, (_, i) => row(`task:t${i}`, `Open task: Widget ${i}`, 'task')),
+      row('omni:task:t8', 'Widget 8', 'omniTask'),
+    ];
+    open();
+    const { unmount } = render(<CommandPalette />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'widget' } });
+    expect(screen.getByRole('option', { name: /^Widget 8/ })).toBeInTheDocument();
+    unmount();
+  });
+
   it('renders a People group and caps it at 6 with an overflow hint (#1940)', () => {
     mockItems = Array.from({ length: 8 }, (_, i) => ({
       id: `person:r${i}`,

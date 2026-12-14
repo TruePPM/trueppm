@@ -735,7 +735,7 @@ export const routes: RouteObject[] = [
                     // Must match VIEW_TAB_META.overview.label — this feeds document.title
                     // AND the RouteAnnouncer live region, so a mismatch announces a
                     // different word than the link the user just activated (WCAG 3.2.4).
-                    handle: { title: 'Dashboard' } satisfies RouteHandle,
+                    handle: { title: 'Dashboard', shellV2Title: 'Overview' } satisfies RouteHandle,
                   },
                   {
                     // Unified Today split view (ADR-0180) — the `unified` lens lands here.

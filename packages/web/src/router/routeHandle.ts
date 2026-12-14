@@ -11,4 +11,7 @@ export interface RouteHandle {
   /** Human-readable page title, e.g. "Schedule". Combined with the app name
    *  by `usePageTitle` (e.g. "Schedule — TruePPM"). */
   title?: string;
+  /** Replaces `title` while the shell v2 flag is on, where the two shells name
+   *  the same page differently (#5357). */
+  shellV2Title?: string;
 }

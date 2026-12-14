@@ -17,18 +17,18 @@ const SEP = ' ▸ ';
 /** Which palette group a result lands in — keyed on `type`, so a task epic and a
  *  backlog epic share the "Epics" group. Plain tasks and milestones get their own
  *  groups rather than the project-scoped `task` group, whose "Tasks" header means
- *  "in this project" (ADR-0662 D3). An unrecognized type falls to Stories, matching
- *  the previous catch-all rather than dropping the row. */
+ *  "in this project" (ADR-0662 D3). Only a real story is labeled a Story (#5363);
+ *  any other type reads as a Task rather than dropping the row. */
 export function omniSearchGroup(result: OmniSearchResult): OmniSearchGroup {
   switch (result.type) {
     case 'epic':
       return 'epic';
     case 'milestone':
       return 'milestone';
-    case 'task':
-      return 'omniTask';
-    default:
+    case 'story':
       return 'story';
+    default:
+      return 'omniTask';
   }
 }
 

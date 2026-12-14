@@ -349,6 +349,65 @@ test.describe('command palette', () => {
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECTS[0].id}/schedule`));
   });
 
+  test('a task both tiers match is listed once (#5363)', async ({ page }) => {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: PROJECTS,
+      projectId: PROJECTS[0].id,
+      tasks: [
+        {
+          id: 'cmdk-task-dup',
+          name: 'Demo script',
+          status: 'COMPLETE',
+          wbs_path: '1',
+          percent_complete: 100,
+          duration: 1,
+          is_milestone: false,
+          is_summary: false,
+          parent_id: null,
+        },
+      ],
+    });
+    await page.route('**/api/v1/me/search/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: 1,
+          next: null,
+          previous: null,
+          results: [
+            {
+              id: 'cmdk-task-dup',
+              kind: 'task',
+              type: 'story',
+              title: 'Demo script',
+              program_id: null,
+              program_name: null,
+              project_id: PROJECTS[0].id,
+              project_name: PROJECTS[0].name,
+              parent_epic_id: null,
+              parent_epic_name: null,
+            },
+          ],
+        }),
+      }),
+    );
+    await page.goto(`/projects/${PROJECTS[0].id}/schedule`);
+    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: 'Command palette' });
+
+    const searched = page.waitForResponse('**/api/v1/me/search/**');
+    await paletteSearch(page).fill('demo script');
+    await searched;
+
+    await expect(dialog.getByRole('option', { name: /Open task: Demo script/ })).toBeVisible();
+    await expect(dialog.getByRole('option', { name: /Demo script/ })).toHaveCount(1);
+    await expect(dialog.getByText('Stories', { exact: true })).toHaveCount(0);
+  });
+
   // ---- ranking + no-match fallback (#4504) --------------------------------
 
   const DEMO_PROJECTS: ProjectFixture[] = [
@@ -426,10 +485,14 @@ test.describe('command palette — phone quick-find (#1592)', () => {
     });
   });
 
-  test('the top-bar search icon opens the palette by tap and jumps to a project', async ({ page }) => {
+  test('the top-bar search icon opens the palette by tap and jumps to a project', async ({
+    page,
+  }) => {
     await setup(page);
 
-    const trigger = page.locator('header').getByRole('button', { name: 'Search projects and tasks' });
+    const trigger = page
+      .locator('header')
+      .getByRole('button', { name: 'Search projects and tasks' });
     await expect(trigger).toBeVisible();
     const box = await trigger.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
@@ -443,12 +506,17 @@ test.describe('command palette — phone quick-find (#1592)', () => {
     await expect(page).toHaveURL(/\/projects\/cmdk-proj-borealis\/overview/);
   });
 
-  test('offline, the palette says it searches what is already on the device', async ({ page, context }) => {
+  test('offline, the palette says it searches what is already on the device', async ({
+    page,
+    context,
+  }) => {
     await setup(page);
     await context.setOffline(true);
     await page.locator('header').getByRole('button', { name: 'Search projects and tasks' }).click();
     await expect(
-      page.getByRole('dialog', { name: 'Command palette' }).getByText(/Offline — searching projects and tasks already loaded/),
+      page
+        .getByRole('dialog', { name: 'Command palette' })
+        .getByText(/Offline — searching projects and tasks already loaded/),
     ).toBeVisible();
   });
 });
