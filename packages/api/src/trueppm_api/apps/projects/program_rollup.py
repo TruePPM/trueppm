@@ -855,9 +855,9 @@ def top_contributing_project(program: Program, user: Any) -> dict[str, Any] | No
     project_ids = list(
         visible_projects(Project.objects.filter(program=program, is_deleted=False))
         .filter(
-            id__in=ProjectMembership.objects.filter(user=user, is_deleted=False).values(
-                "project_id"
-            )
+            id__in=ProjectMembership.objects.filter(
+                user=user, is_deleted=False, project__is_deleted=False
+            ).values("project_id")
         )
         .values_list("id", flat=True)
     )
