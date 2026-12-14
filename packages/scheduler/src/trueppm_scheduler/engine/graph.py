@@ -12,8 +12,8 @@ from typing import (
 
 from trueppm_scheduler._slots import pickle_as_field_dict
 from trueppm_scheduler.engine.digraph import (
+    _cycle_core_pairs,
     _DiGraph,
-    _pairs_are_acyclic,
     _strongly_connected_components,
 )
 from trueppm_scheduler.engine.errors import (
@@ -242,10 +242,11 @@ def find_cycle(
 
     if children_map:
         edge_list = _expand_edges_for_cycle_check(edge_list, children_map)
-    if _pairs_are_acyclic(edge_list):
+    core = _cycle_core_pairs(edge_list)
+    if not core:
         return CycleCheck(cycle=None)
     g = _DiGraph()
-    for u, v in edge_list:
+    for u, v in core:
         g.add_edge(u, v)
     return CycleCheck(cycle=_canonical_cycle(g))
 

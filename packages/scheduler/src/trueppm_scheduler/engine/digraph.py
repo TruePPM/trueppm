@@ -116,12 +116,25 @@ def _topological_order(g: _DiGraph, key: Callable[[str], Any] = str) -> list[str
     return order
 
 
-def _pairs_are_acyclic(edges: list[tuple[str, str]]) -> bool:
-    """Whether bare ``(predecessor, successor)`` pairs form an acyclic graph.
+def _cycle_core_pairs(edges: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The pairs that can lie on a cycle, in input order; empty iff the pairs are acyclic.
 
-    Order-free Kahn pass for the public cycle check's success path, which runs on
-    every accepted dependency create and so builds no :class:`_DiGraph` and no
-    heap (#3785). Repeated pairs are counted and consumed alike.
+    Serves both paths of the public cycle check (#3785). The success path, which
+    runs on every accepted dependency create, is one order-free Kahn pass with no
+    :class:`_DiGraph` and no heap; it returns as soon as every pair is consumed.
+    Repeated pairs are counted and consumed alike.
+
+    On the rejection path the cycle is reconstructed from what this returns
+    rather than from every pair. A pair is consumed only once its source is
+    ordered, so the pairs left after the forward pass are exactly those out of
+    nodes a cycle kept from becoming ready: the cycles and everything downstream
+    of them. A backward pass then drops, repeatedly, each pair into a node with no
+    pair left out of it, which removes that downstream tail. A pair on a cycle
+    survives both passes (its source is never ordered, and its target keeps the
+    next pair of the cycle), so every non-trivial strongly connected component is
+    kept whole and the canonical cycle read from the result is the one the full
+    graph gives. Typically that is the short loop a proposed edge closes rather
+    than the network.
     """
     successors: dict[str, list[str]] = {}
     waiting: dict[str, int] = {}
@@ -139,9 +152,30 @@ def _pairs_are_acyclic(edges: list[tuple[str, str]]) -> bool:
             waiting[v] -= 1
             if not waiting[v]:
                 ready.append(v)
-    # An edge is consumed only once its source is ordered, so any edge left over
-    # hangs off a node that a cycle kept from ever becoming ready.
-    return consumed == len(edges)
+    if consumed == len(edges):
+        return []
+
+    # Every successor of a node still waiting is still waiting too, so the pairs
+    # left are all the pairs out of the waiting nodes.
+    leaving = {u: len(succ) for u, succ in successors.items() if waiting.get(u)}
+    entering: dict[str, list[str]] = {}
+    for u in leaving:
+        for v in successors[u]:
+            if v in entering:
+                entering[v].append(u)
+            else:
+                entering[v] = [u]
+    dead = [v for v in entering if v not in leaving]
+    dropped: set[str] = set()
+    while dead:
+        node = dead.pop()
+        dropped.add(node)
+        for u in entering[node]:
+            leaving[u] -= 1
+            if not leaving[u]:
+                dead.append(u)
+    # A dropped source has only dropped targets, so testing the target suffices.
+    return [(u, v) for u, v in edges if waiting.get(u) and v not in dropped]
 
 
 def _strongly_connected_components(g: _DiGraph) -> list[set[str]]:

@@ -331,13 +331,13 @@ from trueppm_scheduler.engine.cpm import (
     schedule as schedule,
 )
 from trueppm_scheduler.engine.digraph import (
+    _cycle_core_pairs as _cycle_core_pairs,
+)
+from trueppm_scheduler.engine.digraph import (
     _DiGraph as _DiGraph,
 )
 from trueppm_scheduler.engine.digraph import (
     _GraphHasCycle as _GraphHasCycle,
-)
-from trueppm_scheduler.engine.digraph import (
-    _pairs_are_acyclic as _pairs_are_acyclic,
 )
 from trueppm_scheduler.engine.digraph import (
     _strongly_connected_components as _strongly_connected_components,
