@@ -3105,8 +3105,9 @@ def sweep_stamp(root, project):
 
 def sweep_background(cwd, runner=run, popen=None, now=None):
     """The SessionStart/SessionEnd entry: start `--sweep` DETACHED and return at once. Skips when this
-    project was swept in the last SWEEP_RATE_SECONDS (a stamp file in the config dir, claimed with O_EXCL
-    after a stale one is renamed away (one winner), so two sessions starting together launch one sweep). The child runs in
+    project was swept in the last SWEEP_RATE_SECONDS (a stamp file in the config dir). The claim is
+    serialized by a lock file (flock, non-blocking, held through the launch), so concurrent sessions launch
+    at most one sweep; a session that cannot take the lock returns recent. The child runs in
     its own session with stdin and stdout closed and a hard timeout (--hard-timeout). Returns a word for
     the self-test: started, recent, off, noproject or failed."""
     import time
@@ -3121,38 +3122,49 @@ def sweep_background(cwd, runner=run, popen=None, now=None):
         return "noproject"
     stamp = sweep_stamp(config_root(), project)
     now = time.time() if now is None else now
+    lock_fd = None
     try:
         os.makedirs(os.path.dirname(stamp), exist_ok=True)
-        try:
-            if now - os.path.getmtime(stamp) < SWEEP_RATE_SECONDS:
-                return "recent"
-            # Claim the stale stamp atomically: only one renamer wins; the loser sees
-            # FileNotFoundError and treats the sweep as already launched.
-            claimed = "%s.%d" % (stamp, os.getpid())
-            os.rename(stamp, claimed)
-            if now - os.path.getmtime(claimed) < SWEEP_RATE_SECONDS:
-                # We renamed a stamp another session had just created: put it back.
-                os.rename(claimed, stamp)
-                return "recent"
+        if fcntl is not None:
+            # Serialize the claim: the check-then-create below is not atomic, and a rename-based
+            # claim still lets a third session slip in. The lock is held through the Popen so a
+            # failed launch frees the stamp before anyone else reads it. The .lock file is never
+            # deleted: removing a lock file reopens the race.
+            lock_fd = os.open(stamp + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
             try:
-                os.remove(claimed)
-            except OSError:
-                pass
-        except FileNotFoundError:
-            if os.path.exists(stamp):
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
                 return "recent"
-        os.close(
-            os.open(
-                stamp,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
-                0o600,
+        try:
+            try:
+                if now - os.path.getmtime(stamp) < SWEEP_RATE_SECONDS:
+                    return "recent"
+            except FileNotFoundError:
+                pass
+            try:
+                os.remove(stamp)
+            except FileNotFoundError:
+                pass
+            os.close(
+                os.open(
+                    stamp,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                    0o600,
+                )
             )
-        )
-        os.utime(stamp, (now, now))
-    except FileExistsError:
-        return "recent"
+            os.utime(stamp, (now, now))
+        except FileExistsError:
+            return "recent"
+        return _sweep_launch(cwd, runner, popen, stamp)
     except OSError:
         return "failed"
+    finally:
+        if lock_fd is not None:
+            os.close(lock_fd)  # closing releases the flock
+
+
+def _sweep_launch(cwd, runner, popen, stamp):
+    """Start the detached child; the caller holds the stamp lock. A failed launch removes the stamp."""
     # The detached child's lines go to the hook's own log (log_firing), each stamped `sweep`.
     gitdir = git_common_dir(runner, cwd)
     log = os.path.join(gitdir, "mr-cost-hook.log") if gitdir else os.devnull
@@ -6670,48 +6682,83 @@ def golden_sweep(check):
             repr((a, b, c, calls[:1])),
         )
 
-        # Stale-stamp race: both sessions see the stale stamp; exactly one may launch.
-        import threading
-
+        # Stale-stamp races, single-threaded with injected interleavings (deterministic). The hook
+        # runs other sessions to completion at the moment the session under test reads the stamp.
         race_now = 1000000.0 + SWEEP_RATE_SECONDS + 2
         stamp_path = sweep_stamp(config_root(), repo_project(run, repo))
-        os.utime(stamp_path, (race_now - 10 * SWEEP_RATE_SECONDS,) * 2)
-        race_calls, race_res = [], []
-        barrier = threading.Barrier(2)
         real_getmtime = os.path.getmtime
 
-        def synced_getmtime(path):
-            m = real_getmtime(path)
-            if path == stamp_path:
-                try:
-                    barrier.wait(timeout=5)
-                except threading.BrokenBarrierError:
-                    pass
-            return m
-
-        def racer():
-            race_res.append(
-                sweep_background(
-                    repo,
-                    popen=lambda cmd, **kw: race_calls.append(cmd),
-                    now=race_now,
-                )
+        def run_session(sink):
+            return sweep_background(
+                repo, popen=lambda cmd, **kw: sink.append(cmd), now=race_now
             )
 
-        os.path.getmtime = synced_getmtime
-        try:
-            ths = [threading.Thread(target=racer) for _ in range(2)]
-            for t in ths:
-                t.start()
-            for t in ths:
-                t.join()
-        finally:
-            os.path.getmtime = real_getmtime
+        def interleave(nested):
+            """Make the stamp stale, then run B with `nested(path, phase)` firing on each stamp read."""
+            os.utime(stamp_path, (race_now - 10 * SWEEP_RATE_SECONDS,) * 2)
+            seen = []
+
+            def hooked(path):
+                m = real_getmtime(path)
+                if path == stamp_path or str(path).startswith(stamp_path + "."):
+                    seen.append(path)
+                    nested(path, len(seen))
+                return m
+
+            os.path.getmtime = hooked
+            try:
+                return run_session(b_calls)
+            finally:
+                os.path.getmtime = real_getmtime
+
+        # Two sessions: A runs to completion between B's read and B's claim.
+        b_calls, a_calls, a_res = [], [], []
+        b_res = interleave(
+            lambda path, n: a_res.append(run_session(a_calls)) if n == 1 else None
+        )
         check(
             "#5352 sweep: two sessions racing on a stale stamp launch exactly one sweep",
-            sorted(race_res) == ["recent", "started"] and len(race_calls) == 1,
-            repr((race_res, len(race_calls))),
+            len(a_calls) + len(b_calls) == 1
+            and sorted(a_res + [b_res]) == ["recent", "started"]
+            and os.path.exists(stamp_path),
+            repr((a_res, b_res, len(a_calls), len(b_calls))),
         )
+
+        # Three sessions: A then C run to completion while B sits between read and claim; C also
+        # runs again at B's recheck read if a rename-based claim has one.
+        b_calls, a_calls, c_calls, abc_res = [], [], [], []
+
+        def a_then_c(path, n):
+            if n == 1:
+                abc_res.append(run_session(a_calls))
+                abc_res.append(run_session(c_calls))
+            elif path != stamp_path:
+                abc_res.append(run_session(c_calls))
+
+        b_res = interleave(a_then_c)
+        check(
+            "#5352 sweep: three sessions racing on a stale stamp launch exactly one sweep",
+            len(a_calls) + len(b_calls) + len(c_calls) == 1
+            and (abc_res + [b_res]).count("started") == 1
+            and os.path.exists(stamp_path),
+            repr((abc_res, b_res, len(a_calls), len(b_calls), len(c_calls))),
+        )
+
+        # The lock is held by another session: recent, and nothing launches.
+        if fcntl is not None:
+            os.utime(stamp_path, (race_now - 10 * SWEEP_RATE_SECONDS,) * 2)
+            held_calls = []
+            held_fd = os.open(stamp_path + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+            try:
+                fcntl.flock(held_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held_res = run_session(held_calls)
+            finally:
+                os.close(held_fd)
+            check(
+                "#5352 sweep: a held stamp lock means recent and no launch",
+                held_res == "recent" and held_calls == [],
+                repr((held_res, held_calls)),
+            )
 
         def boom(cmd, **kw):
             raise OSError("no exec")
