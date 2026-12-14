@@ -40,9 +40,14 @@ export function ConversionNotice({ tasks, suppressed = false, onPendingChange }:
   useEffect(() => {
     const fresh = tasks.find((t) => t.autoContainer && !announced.has(t.id));
     if (!fresh) return;
-    announced.add(fresh.id);
     setShowing(fresh);
   }, [tasks]);
+
+  // Told only once actually drawn: a notice held back by another hint must
+  // survive leaving the Schedule and coming back (#5358).
+  useEffect(() => {
+    if (showing && !suppressed) announced.add(showing.id);
+  }, [showing, suppressed]);
 
   const pending = showing !== null;
   useLayoutEffect(() => {

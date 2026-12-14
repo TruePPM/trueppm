@@ -64,17 +64,31 @@ test.describe('Schedule and Board chrome (#5358)', () => {
     await expect(page.getByTestId('next-strip')).toBeVisible();
   });
 
-  test('the Board Filters popover stays inside a 1520px viewport', async ({ page }) => {
+  test('the Board Filters popover stays inside a 1512px viewport', async ({ page }) => {
     // The current (v1) shell is the one that carries this filter control.
     await pinShellV1(page);
-    await page.setViewportSize({ width: 1520, height: 900 });
+    const width = 1512;
+    await page.setViewportSize({ width, height: 900 });
     await page.goto(`/projects/${PROJECT_ID}/board`);
-    await page.getByTestId('board-filter-trigger').click();
+    const trigger = page.getByTestId('board-filter-trigger');
+    await expect(trigger).toBeVisible();
+    const before = (await trigger.boundingBox())!;
+    // Precondition: the trigger is on screen, but a 300px panel left-aligned to
+    // it would overflow. Without this the checks below pass with no shift at all.
+    expect(before.x + before.width).toBeLessThanOrEqual(width);
+    expect(before.x + 300).toBeGreaterThan(width);
+
+    await trigger.click();
     const panel = page.getByTestId('board-filter-panel');
     await expect(panel).toBeVisible();
+    // Focusing into an overflowing panel scrolls the clipped view sideways, which
+    // brings the panel "on screen" by dragging the board with it. So the trigger
+    // must not have moved, or the bounds check proves nothing.
+    await expect(panel.getByRole('checkbox').first()).toBeFocused();
+    expect((await trigger.boundingBox())!.x).toBe(before.x);
     const box = await panel.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(1520);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
   });
 });
