@@ -26,6 +26,7 @@
     "Pending"
   ],
   "rangeStrategy": "bump",
+  "rebaseWhen": "conflicted",
   "registryAliases": {
     "${DOCKERHUB_PREFIX}": "docker.io"
   },
