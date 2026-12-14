@@ -262,7 +262,7 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   its URL and per-project memory, so a filtered link or selection carries between the
   two boards. **Critical only** and **Blocked only** are not remembered. On this board
   cards that don't match are hidden rather than dimmed, the button shows the number of
-  active filters, and **Clear filters** widens the board again. There is no
+  active filters, and **Clear filters** widens the board again. The Backlog pane is not filtered. There is no
   <kbd>f</kbd> shortcut or active-filter chip bar.
 - **Four equal columns** that fit at 1440 and 1024 pixels wide with no sideways
   scroll. The column header stays in view and shows the name, the card count and

@@ -239,6 +239,16 @@ export function Board2Page() {
   const { formatInstantTime } = useUserDateFormat();
   const isDesktop = useMinWidth(768);
   const [searchParams, setSearchParams] = useSearchParams();
+  // Assignee, Priority, Due and Label are the v1 board's facets, state and URL
+  // params included (#5359); only the menu that sets them differs.
+  // Must stay above the sprint scope: both seed the URL on mount, functional
+  // `setSearchParams` calls do not queue, so the last writer wins. `?sprint=` has to be
+  // last; the facets still apply from state.
+  const { facetFilters, onFacetsChange } = useBoardFacets(
+    projectIdOrNull,
+    searchParams,
+    setSearchParams,
+  );
   // Sprint scope is the v1 hook, unchanged: `?sprint=`, the one-shot smart default,
   // and the closed-sprint write lock all come from it so the two boards never disagree.
   const {
@@ -302,14 +312,7 @@ export function Board2Page() {
   } | null>(null);
 
   const [filter, setFilter] = useState<Board2Filter>({ criticalOnly: false, blockedOnly: false });
-  // Assignee, Priority, Due and Label are the v1 board's facets, state and URL
-  // params included (#5359); only the menu that sets them differs.
-  const { facetFilters, onFacetsChange } = useBoardFacets(
-    projectIdOrNull,
-    searchParams,
-    setSearchParams,
-  );
-  const { resourceId: myResourceId } = useCurrentUserResourceId(projectIdOrNull ?? undefined);
+  const { resourceIds: myResourceIds } = useCurrentUserResourceId(projectIdOrNull ?? undefined);
   const clearFilters = () => {
     setFilter({ criticalOnly: false, blockedOnly: false });
     onFacetsChange(EMPTY_FACETS);
@@ -570,6 +573,16 @@ export function Board2Page() {
       {name}
     </MenuCheck>
   );
+  // A user can sit on two roster rows, so "Me" selects all of them at once.
+  const meChecked =
+    myResourceIds.size > 0 && [...myResourceIds].every((id) => facetFilters.assignees.includes(id));
+  const toggleMe = () => {
+    const others = facetFilters.assignees.filter((id) => !myResourceIds.has(id));
+    onFacetsChange({
+      ...facetFilters,
+      assignees: meChecked ? others : [...others, ...myResourceIds],
+    });
+  };
   const canCompose = !readOnly;
 
   const toolbar = (
@@ -607,10 +620,14 @@ export function Board2Page() {
           Blocked only
         </MenuCheck>
         <MenuGroup label="Assignee">
-          {myResourceId && assigneeCheck(myResourceId, 'Me', 'me')}
+          {myResourceIds.size > 0 && (
+            <MenuCheck checked={meChecked} onChange={toggleMe}>
+              Me
+            </MenuCheck>
+          )}
           {assigneeCheck(UNASSIGNED, 'Unassigned')}
           {assigneeOptions
-            .filter((o) => o.resourceId !== myResourceId)
+            .filter((o) => !myResourceIds.has(o.resourceId))
             .map((o) =>
               assigneeCheck(o.resourceId, <span className="truncate">{o.name}</span>, o.resourceId),
             )}
@@ -976,13 +993,15 @@ export function Board2Page() {
 
   const phoneActive = phoneStatus ?? columns[0]?.status ?? 'NOT_STARTED';
   const phoneHead = heads.find((h) => h.status === phoneActive);
-  const phoneLanes = lanes.filter((l) => phoneLane === 'all' || l.id === phoneLane);
+  // A filter can remove the picked lane; fall back to all rather than show a blank board.
+  const shownLane = lanes.some((l) => l.id === phoneLane) ? phoneLane : 'all';
+  const phoneLanes = lanes.filter((l) => shownLane === 'all' || l.id === shownLane);
   const phoneCards = phoneLanes.flatMap((l) => l.tasks.filter((t) => t.status === phoneActive));
   const phoneBoard = (
     <div className="flex flex-col gap-2">
       <select
         aria-label="Lane"
-        value={phoneLane}
+        value={shownLane}
         onChange={(e) => setPhoneLane(e.target.value)}
         className={`h-11 rounded-md border border-p1-hairline bg-p1-surface-1 px-2 text-sm text-p1-text-1 ${FOCUS_RING}`}
       >

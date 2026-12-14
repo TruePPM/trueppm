@@ -154,6 +154,17 @@ test.describe('shell v2 board', () => {
       await expect(c).toHaveAccessibleName(/Blocked: waiting on a predecessor/);
     });
 
+    test('the near-critical chip stays inside its card at 1024', async ({ page }) => {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await open(page, [PHASE, card(1, 'Draft report', 'NOT_STARTED', { total_float: 2 })]);
+      const c = page.locator('[data-board2-card="c1"]');
+      const chip = c.getByTitle('Near-critical · 2d float');
+      const cardBox = (await c.boundingBox())!;
+      const chipBox = (await chip.boundingBox())!;
+      expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+      await expect(c).toHaveAccessibleName(/Near-critical · 2d float/);
+    });
+
     test('moves a card with the keyboard and the write survives the refetch', async ({ page }) => {
       const store = await open(page);
       const c = page.locator('[data-board2-card="c1"]');

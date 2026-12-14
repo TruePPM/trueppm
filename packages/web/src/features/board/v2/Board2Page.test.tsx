@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   offline: vi.fn(),
   sprintId: null as string | null,
   sprintClosed: false,
+  realScope: false,
+  myIds: ['me'],
   setSprint: vi.fn(),
   search: { matchIds: new Set<string>(), matchCount: 0, isSearching: false },
 }));
@@ -80,14 +82,23 @@ vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { display_name: 'Kay' } }),
 }));
 vi.mock('@/hooks/useCurrentUserResourceId', () => ({
-  useCurrentUserResourceId: () => ({ resourceId: 'me', resourceIds: new Set(['me']) }),
+  useCurrentUserResourceId: () => ({ resourceId: h.myIds[0], resourceIds: new Set(h.myIds) }),
 }));
 vi.mock('../export/exportBoardPdf', () => ({
   exportBoardPdf: h.exportPdf,
   boardPdfFileName: () => 'proj.pdf',
 }));
-vi.mock('../boardView/useBoardSprintScope', () => ({
-  useBoardSprintScope: () => ({
+vi.mock('@/hooks/useSprints', async (importOriginal) => {
+  // One stable array, as the query cache returns it.
+  const sprints = [{ id: 's1', name: 'Sprint 1', state: 'ACTIVE' }];
+  return {
+    ...(await importOriginal<typeof import('@/hooks/useSprints')>()),
+    useSprints: () => ({ sprints, isLoading: false, error: null }),
+  };
+});
+vi.mock('../boardView/useBoardSprintScope', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../boardView/useBoardSprintScope')>();
+  const stub = () => ({
     sprints: [
       { id: 's1', name: 'Sprint 1', state: 'ACTIVE', start_date: null, end_date: null },
       { id: 's0', name: 'Sprint 0', state: 'COMPLETED', start_date: null, end_date: null },
@@ -98,8 +109,13 @@ vi.mock('../boardView/useBoardSprintScope', () => ({
     setSelectedSprintId: h.setSprint,
     sprintClosed: h.sprintClosed,
     sprintStateUnknown: false,
-  }),
-}));
+  });
+  return {
+    useBoardSprintScope: (...args: Parameters<typeof real.useBoardSprintScope>) =>
+      // A test sets `realScope` before rendering and never flips it mid-render.
+      h.realScope ? real.useBoardSprintScope(...args) : stub(),
+  };
+});
 vi.mock('@/hooks/useBoardCardSearch', () => ({ useBoardCardSearch: () => h.search }));
 vi.mock('../ClosedSprintBanner', () => ({
   ClosedSprintBanner: () => <div data-testid="closed-banner" />,
@@ -144,6 +160,8 @@ describe('Board2Page', () => {
     localStorage.clear();
     h.sprintId = null;
     h.sprintClosed = false;
+    h.realScope = false;
+    h.myIds = ['me'];
     h.search = { matchIds: new Set<string>(), matchCount: 0, isSearching: false };
     h.setSprint.mockClear();
     h.move.mockClear();
@@ -413,6 +431,62 @@ describe('Board2Page', () => {
       renderWithRouter(<Board2Page />);
       openMenu();
       expect(screen.queryByRole('menuitemcheckbox', { name: 'Kay' })).toBeNull();
+    });
+
+    it('"Me" selects every roster row the user sits on', () => {
+      h.myIds = ['me', 'me2'];
+      seed([
+        t({ id: 'Mine', assignees: [{ resourceId: 'me', name: 'Kay', units: 100 }] }),
+        t({ id: 'Anas', assignees: [{ resourceId: 'r', name: 'Ana Ruiz', units: 100 }] }),
+        t({ id: 'Also mine', assignees: [{ resourceId: 'me2', name: 'Kay (2)', units: 100 }] }),
+      ]);
+      renderWithRouter(<Board2Page />);
+      openMenu();
+      expect(screen.queryByRole('menuitemcheckbox', { name: /Kay/ })).toBeNull();
+      toggle('Me');
+      expect(
+        screen.getByRole('menuitemcheckbox', { name: 'Me' }).getAttribute('aria-checked'),
+      ).toBe('true');
+      expect(screen.getByText('Mine')).toBeTruthy();
+      expect(screen.getByText('Also mine')).toBeTruthy();
+      expect(screen.queryByText('Anas')).toBeNull();
+      toggle('Me');
+      expect(screen.getByText('Anas')).toBeTruthy();
+    });
+
+    it('keeps the default sprint scope when stored facets seed the same bare URL', () => {
+      h.realScope = true;
+      localStorage.setItem(
+        'trueppm.board.p1.facets',
+        JSON.stringify({ assignees: ['r'], priority: [], due: [], labels: [] }),
+      );
+      const ana = [{ resourceId: 'r', name: 'Ana Ruiz', units: 100 }];
+      seed([
+        t({ id: 'In sprint', sprintId: 's1', assignees: ana }),
+        t({ id: 'Other sprint', sprintId: 's2', assignees: ana }),
+        t({ id: 'Filtered out', sprintId: 's1' }),
+      ]);
+      renderWithRouter(<Board2Page />);
+      expect(screen.getByText('In sprint')).toBeTruthy();
+      expect(screen.queryByText('Other sprint')).toBeNull();
+      expect(screen.queryByText('Filtered out')).toBeNull();
+    });
+
+    it('phone: a picked lane the filter removes falls back to all lanes', () => {
+      h.desktop = false;
+      seed([
+        t({ id: 'In A' }),
+        t({ id: 'ph2', name: 'Build', parentId: null, isSummary: true, isPhase: true }),
+        t({ id: 'In B', parentId: 'ph2', isCritical: true }),
+      ]);
+      renderWithRouter(<Board2Page />);
+      const lane = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Lane' });
+      fireEvent.change(lane, { target: { value: 'ph' } });
+      expect(screen.queryByText('In B')).toBeNull();
+      openMenu();
+      toggle('Critical only');
+      expect(screen.getByText('In B')).toBeTruthy();
+      expect(lane.value).toBe('all');
     });
 
     it('honors a shared v1 filter link', () => {
