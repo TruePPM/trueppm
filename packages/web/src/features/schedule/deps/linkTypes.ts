@@ -87,7 +87,7 @@ export const LAG_MAX_DAYS = 365;
  * predecessor's constraint — and that is not guessable from the field.
  */
 export const LAG_FIELD_LABEL = 'Lag days';
-export const LAG_FIELD_HINT = 'Lag in days (negative = lead)';
+export const LAG_FIELD_HINT = 'Lag in calendar days (negative = lead)';
 /** Unit suffix rendered beside the field. */
 export const LAG_UNIT_SUFFIX = 'd lag';
 
@@ -253,7 +253,8 @@ export const LINK_TYPE_HELP: readonly {
 
 /** How lag reads, for the same popover. Negative is a lead, which is not guessable. */
 export const LAG_HELP =
-  'Lag shifts the link: 2 waits two days after the constraint, −2 overlaps by two days.';
+  'Lag shifts the link: 2 waits two calendar days after the constraint, −2 overlaps by two. ' +
+  'Weekends and holidays count toward lag, unlike task durations, which count working days.';
 
 /**
  * The chosen link, as one plain sentence.

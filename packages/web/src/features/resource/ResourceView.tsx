@@ -318,21 +318,60 @@ function UtilizationPanel({
   windowEnd: string;
   onOpenDrawer: ComponentProps<typeof ResourceGrid>['onOpenDrawer'];
 }) {
+  const notice = <AssigneeLoadNotice data={data} />;
   if (data.resources.length === 0) {
     return (
-      <div className="flex items-center justify-center flex-1 text-xs text-neutral-text-secondary">
-        No resources assigned in this window.
+      <div className="flex flex-col flex-1 min-h-0">
+        {notice}
+        <div className="flex items-center justify-center flex-1 text-xs text-neutral-text-secondary">
+          No resources assigned in this window.
+        </div>
       </div>
     );
   }
   return (
-    <div className="flex-1 min-h-0">
-      <ResourceGrid
-        resources={data.resources}
-        windowStart={windowStart}
-        windowEnd={windowEnd}
-        onOpenDrawer={onOpenDrawer}
-      />
+    <div className="flex flex-col flex-1 min-h-0">
+      {notice}
+      <div className="flex-1 min-h-0">
+        <ResourceGrid
+          resources={data.resources}
+          windowStart={windowStart}
+          windowEnd={windowEnd}
+          onOpenDrawer={onOpenDrawer}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Says what the load figures below leave out or estimate (#3882). Without it, work
+ * held by an assignee with no linked resource reads as a confident zero.
+ */
+function AssigneeLoadNotice({ data }: { data: UtilizationResponse }) {
+  const estimated = data.estimated_task_count ?? 0;
+  const unlinked = data.unlinked_assignee_task_count ?? 0;
+  if (estimated === 0 && unlinked === 0) return null;
+  return (
+    <div
+      role="note"
+      className="px-4 py-2 border-b border-neutral-border text-xs text-neutral-text-secondary"
+    >
+      {unlinked > 0 && (
+        <p>
+          <strong className="text-neutral-text-primary">
+            Load is incomplete: {unlinked} open {unlinked === 1 ? 'task is' : 'tasks are'} not
+            counted.
+          </strong>{' '}
+          The assignee has no linked resource.
+        </p>
+      )}
+      {estimated > 0 && (
+        <p>
+          {estimated} open {estimated === 1 ? 'task counts' : 'tasks count'} as a full-time
+          estimate, because the assignee has no resource assignment on it.
+        </p>
+      )}
     </div>
   );
 }

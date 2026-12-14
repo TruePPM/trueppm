@@ -247,9 +247,7 @@ describe('ResourceView permission gate (rule 94)', () => {
     });
     renderWithProviders(<ResourceView projectId="proj-1" />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      /Couldn’t check your role on this project/,
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn’t check your role on this project/);
     expect(screen.getByText(/not a permission decision/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refetch).toHaveBeenCalledTimes(1);
@@ -720,5 +718,32 @@ describe('ResourceView truncation notice (#3576 / ADR-1118)', () => {
     });
 
     expect(screen.getByText(/Showing 2 of 62 resources/)).toBeInTheDocument();
+  });
+});
+
+describe('ResourceView assignee-load disclosure (#3882)', () => {
+  it('says load is incomplete when an assignee has no linked resource', () => {
+    utilizationSuccess({ ...utilization([]), unlinked_assignee_task_count: 2 });
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    switchToUtilization();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Load is incomplete: 2 open tasks are not counted.',
+    );
+  });
+
+  it('says when tasks count as a full-time estimate', () => {
+    utilizationSuccess({ ...utilization([utilResource()]), estimated_task_count: 1 });
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    switchToUtilization();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      '1 open task counts as a full-time estimate',
+    );
+  });
+
+  it('shows no note when every count comes from assignments', () => {
+    utilizationSuccess(utilization([utilResource()]));
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    switchToUtilization();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 });

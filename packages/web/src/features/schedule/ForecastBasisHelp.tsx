@@ -63,6 +63,11 @@ export function ForecastBasisHelp() {
             schedule uncertainty adds on top of the plan. A P80 later than the CPM finish is not a
             disagreement between the two: it is the schedule risk the CPM pass cannot express.
           </p>
+          <p>
+            <strong>Not included: the risk register.</strong> A risk&apos;s probability and impact
+            do not move these dates. To reflect a risk, widen the pessimistic estimate on the task
+            it affects.
+          </p>
           <p className="text-xs text-neutral-text-secondary">
             If every task takes exactly its estimate, there is nothing to vary, so the simulation
             returns the CPM date and added time is zero. That is a result only when estimates exist

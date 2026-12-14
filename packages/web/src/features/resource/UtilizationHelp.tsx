@@ -22,8 +22,15 @@ export function UtilizationHelp() {
               <strong className="text-neutral-text-primary">
                 Load comes from resource assignments
               </strong>{' '}
-              (the units on a task). A person named only as a task&apos;s owner, with no resource
-              assignment, adds nothing here.
+              (the units on a task).
+            </li>
+            <li>
+              <strong className="text-neutral-text-primary">
+                An assignee without an assignment is an estimate
+              </strong>
+              . An open task whose assignee holds no resource assignment on it counts as full time
+              on the resource linked to that person. Backlog items, epics and recurring tasks are
+              left out. If no resource is linked to them, the task adds nothing.
             </li>
             <li>
               <strong className="text-neutral-text-primary">
