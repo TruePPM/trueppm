@@ -5388,7 +5388,7 @@ def _collapse_trashed_subtrees(tasks: list[Task]) -> list[tuple[Task, int]]:
     return roots
 
 
-def ordered_assignments_prefetch() -> db_models.Prefetch:
+def ordered_assignments_prefetch() -> db_models.Prefetch[Any, Any, Any]:
     """The nested ``assignments`` prefetch, in ``TASK_ASSIGNMENT_ORDER``.
 
     The client reads ``assignments[0]`` as the task's Owner, and
@@ -6059,8 +6059,8 @@ def annotate_tasks_queryset(
     subject_state = (
         get_user_model()
         .objects.filter(pk=OuterRef("_overalloc_subject"))
-        .annotate(_state=state)
-        .values("_state")[:1]
+        .annotate(_overalloc_state=state)
+        .values("_overalloc_state")[:1]
     )
     qs = qs.annotate(
         assignee_overalloc_state=Coalesce(
