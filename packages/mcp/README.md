@@ -112,7 +112,8 @@ Nothing is written; the same call can be made as many times as you like.
 server will read `/api/v1/edition/` at startup and compare the server's version
 with the oldest one all its tools work against (`0.5.0`). Against an older server
 it will still start, and every tool result will carry a `server_version_warning`
-saying that a missing field or a 404 may mean the server is too old. Only
+saying that a missing field or a 404 may mean the server is too old; the error of
+a failed call carries the same text. Only
 `major.minor.patch` is compared, so prereleases of a version count as that
 version. Upgrade the server, or install the `trueppm-mcp` release that matches
 it, to clear the warning.

@@ -1252,7 +1252,14 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         def register(fn: _ToolFn) -> _ToolFn:
             @functools.wraps(fn)
             async def with_version_warning(*args: Any, **kwargs: Any) -> dict[str, Any]:
-                result = await fn(*args, **kwargs)
+                try:
+                    result = await fn(*args, **kwargs)
+                except (ToolError, TruePPMError) as exc:
+                    # An old server's missing endpoint shows up as a bare 404, so a
+                    # failed call needs the caveat as much as a result does (#4615).
+                    if not client.version_warning:
+                        raise
+                    raise ToolError(f"{exc} {client.version_warning}") from exc
                 if client.version_warning:
                     return {**result, "server_version_warning": client.version_warning}
                 return result

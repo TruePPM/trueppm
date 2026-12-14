@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
 
 from trueppm_mcp.client import MIN_SERVER_VERSION, TruePPMClient, server_version_warning
 from trueppm_mcp.config import Settings
@@ -62,6 +63,26 @@ async def test_unreadable_edition_does_not_fail_or_caveat(
     result = await _whoami(settings, edition)
 
     assert "server_version_warning" not in result
+
+
+async def test_older_server_404_carries_the_caveat(settings: Settings) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/edition/"):
+            return httpx.Response(200, json={"version": "0.4.0"})
+        return httpx.Response(404, json={"detail": "Not found."})
+
+    client = TruePPMClient(settings, transport=httpx.MockTransport(handler))
+    try:
+        await client.check_server_version()
+        with pytest.raises(ToolError) as excinfo:
+            await build_server(client).call_tool("whoami", {})
+    finally:
+        await client.aclose()
+
+    message = str(excinfo.value)
+    assert "404" in message
+    assert client.version_warning is not None
+    assert client.version_warning in message
 
 
 def test_missing_version_key_is_caveated() -> None:
