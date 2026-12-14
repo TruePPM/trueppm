@@ -210,7 +210,7 @@ The `perf:load` job is schedule-only (`rules: if $CI_PIPELINE_SOURCE ==
 "schedule"`) and non-gating (`allow_failure: true`). Like `api:fuzz` (which,
 unlike this job, fails its scheduled pipeline), it
 piggybacks on the existing nightly schedules that the workflow allowlist admits
-(Renovate / SonarCloud, #2092) — it runs on those scheduled pipelines and never
+(`SONAR_SCHEDULED`, `SSO_NIGHTLY` or `REGISTRY_NIGHTLY`, #2092) — it runs on those scheduled pipelines and never
 on MR/push pipelines.
 
 A dedicated weekly schedule with its own flag was the original intent, but

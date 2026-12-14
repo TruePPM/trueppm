@@ -171,18 +171,19 @@ workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
-    # Scheduled pipelines are permitted only for the Renovate runner
-    # (RENOVATE == "true"), the nightly SonarCloud scan (SONAR_SCHEDULED ==
-    # "true"), the nightly Keycloak SSO smoke (SSO_NIGHTLY == "true", #2274),
+    # Scheduled pipelines are permitted only for the nightly SonarCloud scan
+    # (SONAR_SCHEDULED == "true"; the `renovate` job rides it, #5362), the nightly Keycloak SSO smoke (SSO_NIGHTLY == "true", #2274),
     # the nightly release-image existence and chart-resolution checks
     # (REGISTRY_NIGHTLY == "true", #2803, #3914). The nightly tracker-drift
     # report (#4925) rides the SONAR_SCHEDULED schedule and needs none of its
     # own. Block any other scheduled trigger so a stray schedule can't spin up
     # a full pipeline. Each permitted schedule runs on `main` and falls through
-    # to the branch rule below; the SSO schedule only matches sso:integration +
-    # ci:build-keycloak-image and the registry schedule only matches
-    # registry:release-images, so day-to-day MR/push pipelines are unaffected.
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $RENOVATE != "true" && $SONAR_SCHEDULED != "true" && $SSO_NIGHTLY != "true" && $REGISTRY_NIGHTLY != "true"'
+    # to the branch rule below, so it also picks up every job whose main rule has
+    # `changes:` (always true on a schedule). There is deliberately no RENOVATE
+    # arm: a schedule carrying only RENOVATE=true ran the whole main pipeline a
+    # few hours after the nightly had run it on the same commit (#5362), so it
+    # now creates no pipeline. Day-to-day MR/push pipelines are unaffected.
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED != "true" && $SSO_NIGHTLY != "true" && $REGISTRY_NIGHTLY != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
@@ -3251,7 +3252,11 @@ web:build:
   # independently.
   extends: .web
   stage: analyze
-  needs: [web:lint]
+  # No edge to web:lint (#5361): nothing here reads anything it produces, and
+  # the ~3 min wait sat on every web MR's critical path. Lint still blocks the
+  # merge. The empty list is deliberate; without `needs:` the job would wait for
+  # the whole lint stage.
+  needs: []
   <<: *rules-web
   # `web:type-check` is a check in this job, not a job of its own (#5097). It ran
   # on the same image and rules right after web:lint and web:build waited on the
@@ -3832,8 +3837,9 @@ api:mutation:
 api:fuzz:
   # Nightly OpenAPI contract-fuzzing of the live HTTP API with Schemathesis
   # (#2121) — the API-surface sibling of scheduler:fuzz-deep. Schedule-only, so
-  # it runs on the existing nightly pipeline (the workflow rules admit only the
-  # Renovate and SonarCloud schedules, and this piggybacks on them the same way
+  # it runs on the existing nightly pipeline (the workflow rules admit only
+  # schedules flagged SONAR_SCHEDULED, the nightly, SSO_NIGHTLY or
+  # REGISTRY_NIGHTLY, and this piggybacks on them the same way
   # scheduler:fuzz-deep does) and never blocks an MR. A red run reds that
   # scheduled pipeline — reproduce the failing case as a deterministic pytest,
   # then fix.
@@ -4067,8 +4073,8 @@ perf:load:
   #
   # Schedule-only and non-gating. Like api:fuzz (which does gate its nightly), it
   # piggybacks on the existing
-  # nightly schedules (the workflow rules admit only the Renovate and SonarCloud
-  # schedules) and never blocks an MR. A dedicated PERF_SCHEDULED schedule was the
+  # nightly schedules (the workflow rules admit only schedules flagged
+  # SONAR_SCHEDULED, SSO_NIGHTLY or REGISTRY_NIGHTLY) and never blocks an MR. A dedicated PERF_SCHEDULED schedule was the
   # original design, but pipeline-schedule variables are disabled for this
   # project/group (#2280), so there is no way to gate on a per-schedule flag —
   # piggybacking on the nightly is the working equivalent of api:fuzz's cadence.
@@ -4486,20 +4492,22 @@ api:test:
   # diff-coverage gate and the package soft floor. Mirrors the web:e2e shard →
   # web:e2e:report stitch pattern.
   #
-  # Shard count re-checked for #5097 (MR pipeline 3099804965, shards 193 / 651 /
-  # 445 / 562s). The split is NOT what made those uneven: run against the
-  # committed .test_durations (16,685 entries, 2,556 serial-seconds, refreshed
-  # 2026-11-20), pytest-split's default duration_based_chunks gives 643 / 641 /
-  # 640 / 633 serial-seconds per group (~160s each across 4 xdist workers), and
-  # least_duration gives no better. Placement did it. Shard 1 ran alone on
-  # nuc-runner-2, and its pytest phase took 139s, matching the estimate. Shards 2,
-  # 3 and 4 co-tenanted on gitlab-runner-3-new (12 xdist workers plus 3 postgres
-  # services, and web:test 5/6 on the same host) and took 571 / 362 / 482s. So
-  # neither a fresh baseline nor a different algorithm moves the max. Three shards
-  # would be ~213s of pytest each on a quiet host, but at the observed 3.6x
-  # co-tenancy factor that is ~830s with collection, which is above today's 652s
-  # max. So this stays at 4. The lever for this job's tail is host placement and
-  # the runner fleet (#1040), not the split.
+  # The split IS a lever, and --splitting-algorithm least_duration is the
+  # choice (#5360). The default, duration_based_chunks, cuts the collection
+  # order into four contiguous runs, and pytest-django orders that collection
+  # by test type (non-transactional DB, then transactional, then no-DB), so each
+  # shard was one KIND of test. The baseline is recorded serially without
+  # coverage, and its error against this job is not the same for every kind, so
+  # the error landed on one shard: shard 2 ran a median 2.2x shard 1 on the same
+  # runner while the baseline predicted them equal. Scored against three nightly
+  # baselines (serial-seconds, slowest group), chunks built from one night and
+  # read against the other two reached 709-1055 and least_duration 664-708.
+  # least_duration deals tests out by size, so every shard gets every kind.
+  # Those figures are computed, not sharded CI wall time; the #5097 reading that
+  # co-tenancy alone explained the spread held for its 2026-11-22 sample only.
+  # Runner co-tenancy still moves the absolute times (#1040). The groups are no
+  # longer contiguous, so an order-dependent test can surface when the baseline
+  # changes. Shard count stays 4.
   parallel: 4
   # Explicit ceiling so a wedged shard cannot hold a runner slot for the project
   # default of 60 minutes (#3390). Because api:coverage `needs` all four shards,
@@ -4593,6 +4601,7 @@ api:test:
     # there is no next run to pollute.
     - python -m pytest tests/ --tb=short -q -n 4
         --splits "$CI_NODE_TOTAL" --group "$CI_NODE_INDEX"
+        --splitting-algorithm least_duration
         --durations=25 --reuse-db
         --cov=trueppm_api --cov-report=
   artifacts:
@@ -4786,7 +4795,8 @@ api:test-durations:
   # 520s and the slowest-minus-fastest spread a median of 390s. REVERT
   # CRITERION: revert the baseline commit, and the guard with it, if after
   # merge the median slowest api:test shard over 5+ main pipelines is worse
-  # than 520s.
+  # than 520s. (Superseded by #5360: the suite has grown past that figure,
+  # and the split now uses least_duration; see the api:test comment.)
   #
   # Read --durations=25 on the slow shard's own log first (added to api:test in
   # !2309); it names the tail directly instead of requiring the split to be
@@ -4841,8 +4851,8 @@ api:test-durations:
 web:static:
   # web:knip and web:test-integrity as checks in one job (#5097). Both run on
   # .web with rules-web, and neither has a dependant. Neither is folded into
-  # web:lint: web:build and web:test both `needs:` web:lint, so
-  # anything appended there would run in front of every other web job.
+  # web:lint, which stays the lint job: a knip finding should not read as a lint
+  # failure, and web:lint's timing and cache are tuned on their own.
   #
   # web:knip is the dead-surface regrowth gate (#3375). It is BLOCKING, not
   # allow_failure. The ratchet lives in knip's own per-rule severity (`rules` in
@@ -4914,19 +4924,19 @@ web:test:
   # reads dist/ — see web:build's own comment), and the web:type-check check inside web:build emits
   # no artifact at all. Because needs: defaults to artifacts: true, all six shards
   # were also downloading the dist/ artifact and never opening it. Dropping both
-  # edges lets the shards start when web:lint lands (~194s → ~100s once #3276
-  # lands) instead of waiting out web:build at ~285s. web:lint is kept as a cheap
-  # fail-fast gate so a full 6-shard run stays off obviously-broken code.
-  # Trade-off, identical to the one #1121 accepted for api:test: a run can proceed
-  # while the web:type-check check is failing, spending 6 × ~378s of runner compute on a
-  # branch with a type error. Both gates still block the merge.
+  # edges stopped the shards waiting out web:build at ~285s. The web:lint edge
+  # kept then as a fail-fast gate is gone too (#5361): no downstream job uses
+  # anything lint produces, so the shards start at pipeline creation.
+  # Trade-off: a run can proceed while web:lint or the web:type-check check is
+  # failing, spending 6 × ~378s of runner compute on a branch that cannot merge.
+  # Both still block the merge; a new push cancels the run (interruptible).
   #
   # Each shard writes partial istanbul coverage (coverage-final.json) to
   # coverage-<index>/; web:coverage stitches them (merge-coverage.mjs discovers the
   # coverage-<n>/ dirs dynamically — shard-count-agnostic) for the diff-coverage
   # gate. The `--` forwards the shard + output-dir flags to vitest while preserving
   # the dir filter and coverage config from test:coverage.
-  needs: [web:lint]
+  needs: []
   parallel: 6
   <<: *rules-web
   script:
@@ -5230,7 +5240,6 @@ web:e2e:
   # the existing registry mirror tag), present on a Playwright bump so the pull
   # waits for the fresh mirror instead of hitting throttled MCR.
   needs:
-    - web:lint
     - web:build
     - job: ci:mirror-playwright-base
       optional: true
@@ -6250,50 +6259,33 @@ renovate:
   #      Do NOT restate RENOVATE_TOKEN in this job's `variables:` block — the CI/CD
   #      variable reaches the job on its own, and a `RENOVATE_TOKEN: "${RENOVATE_TOKEN}"`
   #      self-reference only reads as if it were the wiring when it is not (#3915).
-  #   2. Create a Pipeline Schedule (Settings -> CI/CD -> Pipeline schedules):
-  #      daily cron, with a variable RENOVATE = "true". renovate.json restricts
-  #      routine PR creation to Monday mornings, so a daily run is cheap; security
-  #      advisories (`vulnerabilityAlerts`) are scheduled "at any time" and ride
-  #      this same daily run, so the cron must stay daily (#4679).
+  #   2. Nothing to schedule: the job runs on the nightly SonarCloud schedule
+  #      (SONAR_SCHEDULED = "true", daily 01:30 America/New_York). renovate.json
+  #      restricts routine PR creation to Monday mornings in that same timezone,
+  #      so the daily run is cheap; security advisories (`vulnerabilityAlerts`)
+  #      are scheduled "at any time" and ride this same daily run, so the cron
+  #      must stay daily (#4679). A time-of-day change to the schedule must be
+  #      checked against renovate.json's `timezone` and `schedule`, or routine
+  #      MRs silently stop opening.
   #   2b. Add a masked CI/CD variable GITHUB_COM_TOKEN (a fine-grained GitHub token
   #      with no scopes: public read only). Without it Renovate's github.com lookups
   #      (changelogs, GHSA data) are rate limited anonymously and advisory lookups
   #      degrade (#4679). Like RENOVATE_TOKEN it reaches the job on its own.
   #
-  #      RENOVATE MUST BE A SCHEDULE-LEVEL VARIABLE, NEVER A PROJECT-LEVEL ONE.
-  #      This job's rule can only see `$CI_PIPELINE_SOURCE == "schedule"` — GitLab
-  #      exposes nothing that identifies *which* schedule fired, so the RENOVATE flag
-  #      is the only thing separating this schedule from the others. Set it project-
-  #      wide and the condition is true on every scheduled pipeline: Renovate then
-  #      runs inside the nightly SonarCloud schedule, where an unrelated failure of
-  #      it reds a pipeline nobody is watching for it. That is exactly what happened
-  #      in #3915 — a project-level RENOVATE left behind by the #3906 investigation
-  #      meant the only Renovate job that ever ran was fired by the Sonar schedule.
-  #      The same applies symmetrically to SONAR_SCHEDULED, SSO_NIGHTLY and
-  #      REGISTRY_NIGHTLY in the workflow rules above.
-  #   3. Point the schedule at `main` — the project's default branch. A
-  #      dedicated non-default branch (e.g. a `renovate-bot` branch, to dodge
-  #      every other job's `branch == main` gate and avoid a full main
-  #      pipeline) looks like a natural isolation strategy but DOES NOT WORK:
-  #      confirmed empirically (#3906) that scheduled pipelines produce 0 jobs
-  #      on any non-default branch on this platform/tier, regardless of branch
-  #      protection — push- and api-sourced pipelines on the same non-default
-  #      ref work fine, only schedule-sourced pipeline creation is affected.
-  #      Pointing the schedule at main runs the full main pipeline on every
-  #      trigger; that cost is unavoidable given this platform limitation.
-  #      Check the live ref before trusting this comment: #3906 corrected the text
-  #      here but never retargeted the schedule, so the runner stayed dead for
-  #      another day with the documentation claiming otherwise (#3915).
+  # Why it has no schedule of its own (#5362): scheduled pipelines produce 0 jobs
+  # on a non-default branch on this platform/tier (#3906), so a separate Renovate
+  # schedule had to target main, where it ran the whole main pipeline a second
+  # time each night. Schedule variables (SONAR_SCHEDULED, SSO_NIGHTLY,
+  # REGISTRY_NIGHTLY) must be set on the schedule, never project-wide (#3915).
   #
-  # Deliberately NOT allow_failure. Once the RENOVATE flag is schedule-scoped per
-  # step 2, this job is the entire point of the pipeline that runs it, so a failure
-  # should red that pipeline. Marking it allow_failure would restore the silence
-  # this job spent two issues escaping.
-  stage: security
+  # Deliberately NOT allow_failure: a failure reds the nightly pipeline, which is
+  # the only signal this job has (#3915). `.post` so that the failure does not
+  # skip any other job of the nightly through stage ordering.
+  stage: .post
   image: renovate/renovate:43@sha256:498de63b02c02b49c34dfe0119b59da8e5232e701c813960bcbee80760b148dd
   needs: []
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $RENOVATE == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
   variables:
     RENOVATE_PLATFORM: gitlab
     RENOVATE_ENDPOINT: "${CI_API_V4_URL}"
