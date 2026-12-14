@@ -23,6 +23,7 @@ export function NotReadyDialog({ storyName, sprintLabel, blockers, onCancel, onC
   const reasons = blockerSummary(blockers);
   return createPortal(
     <div
+      role="presentation"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-overlay motion-safe:animate-scrim-fade"
       onClick={(e) => {
         e.stopPropagation();
