@@ -40,4 +40,23 @@ describe('useSprintBacklog', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.[0].assignments[0].units).toBe(0.5);
   });
+
+  it('shows a dash, not an id fragment, when a task has no short id', async () => {
+    getMock.mockResolvedValue({
+      data: {
+        results: [
+          { id: 'abcdef12-0000-0000-0000-000000000000', name: 'No id' },
+          { id: 'b', name: 'Numbered', short_id: '7' },
+        ],
+      },
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: qc }, children);
+
+    const { result } = renderHook(() => useSprintBacklog('p1', 's1'), { wrapper });
+
+    await waitFor(() => expect(result.current.data).toHaveLength(2));
+    expect(result.current.data?.map((t) => t.short_id)).toEqual(['—', 'T-7']);
+  });
 });
