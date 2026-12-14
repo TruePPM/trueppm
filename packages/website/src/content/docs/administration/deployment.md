@@ -200,6 +200,14 @@ else on this page applies unchanged.
 Prerequisites: Helm 3.14+, `kubectl` compatible with your cluster, and a
 running Kubernetes cluster 1.27+.
 
+:::note[Ships in 0.5]
+**Supported Helm versions.** 0.5 will be certified against Helm 3 (CI will pin
+3.22). CI will also render and lint the chart under Helm 4, and will install and
+upgrade it under Helm 4 on an advisory basis. The Helm project
+[ends Helm 3 security fixes on February 10, 2027](https://helm.sh/blog/helm-v3-end-of-life/),
+so plan your move to Helm 4 before then. 0.4 CI runs Helm 3 only.
+:::
+
 **Get the chart.** Since the 0.4 beta the chart is published to a public OCI
 registry, so no clone is needed:
 

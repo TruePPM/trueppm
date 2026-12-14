@@ -39,6 +39,14 @@ default:
     - find /tmp -mindepth 1 -maxdepth 1 ! -name builds -exec rm -rf {} + 2>/dev/null || true
 
 variables:
+  # Helm pins (#4002). HELM_VERSION is the Helm 3 release the chart is certified
+  # against and every Helm job uses; the alpine/helm image tags must match it.
+  # HELM4_VERSION is what helm:template and two drills also run. Bump each
+  # sha256 (linux-amd64 tarball, get.helm.sh) with its version.
+  HELM_VERSION: "3.22.2"
+  HELM_SHA256: "ceb5ab7ba9f8e973a79c23fe68b5932dbf4f943cb2de0679aaf54e68794a9ffd"
+  HELM4_VERSION: "4.3.3"
+  HELM4_SHA256: "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"
   # Runner-managed phase durability (#1310). These heal the clone / artifact /
   # cache phases that run *before* before_script — which neither retry() (it
   # wraps only `script:` commands) nor default.retry's failure classes cover.
@@ -1961,7 +1969,7 @@ nginx:headers:
   # over four files plus two `helm template` renders; seconds, no cluster.
   stage: lint
   image:
-    name: alpine/helm:3.14.0@sha256:a90798c9c2b671e3546b10db1ae0b845f9abccc9f9ff79b34744a1ba146b67ed
+    name: alpine/helm:3.22.2@sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca
     entrypoint: [""]
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -2110,7 +2118,7 @@ helm:template:
   # seconds, zero flake. The runtime half lives in helm:install below.
   extends: .fast-job
   image:
-    name: alpine/helm:3.14.0@sha256:a90798c9c2b671e3546b10db1ae0b845f9abccc9f9ff79b34744a1ba146b67ed
+    name: alpine/helm:3.22.2@sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca
     entrypoint: [""]
   stage: lint
   <<: *rules-helm
@@ -2720,15 +2728,27 @@ helm:template:
               --set 'envFrom[0].secretRef.name=trueppm-env' --set "$bad" 2>&1); then
           echo "ROLLOUT REGRESSION (#4354): --set $bad rendered — the closed schema should have refused it"; exit 1
         fi
-        # Helm 3.14.0 (pinned above) renders "Additional property X is not allowed" /
-        # "rollout.api.strategy must be one of the following: ...", not the "additional
-        # properties 'X' not allowed" / "value must be one of ..." wording of newer Helm —
-        # match the stem case-insensitively so the check survives either.
+        # HELM_VERSION (3.22.2) renders "additional properties 'X' not allowed" /
+        # "value must be one of ...", while older Helm 3 such as 3.14 renders
+        # "Additional property X is not allowed" / "... must be one of the
+        # following: ..." — match the stem case-insensitively so either survives.
         echo "$out" | grep >/dev/null -i 'additional propert\|must be one of' \
           || { echo "ROLLOUT TEST INVALID: --set $bad failed, but not from a schema validation error:"; echo "$out"; exit 1; }
       done
     # Verdict for the helm:lint checks at the top of this script.
     - bash scripts/ci/step.sh --finish
+
+helm:template:helm4:
+  # The same static steps under Helm 4 (#4002), on every MR helm:template runs on.
+  extends: helm:template
+  before_script:
+    - !reference ["helm:template", before_script]
+    - |
+      curl --proto '=https' --proto-redir '=https' -fsSL "https://get.helm.sh/helm-v${HELM4_VERSION}-linux-amd64.tar.gz" -o /tmp/helm4.tar.gz
+      echo "${HELM4_SHA256}  /tmp/helm4.tar.gz" | sha256sum -c -
+      mkdir -p /opt/helm4 && tar -xzf /tmp/helm4.tar.gz -C /opt/helm4 --strip-components=1 linux-amd64/helm
+      export PATH="/opt/helm4:$PATH"
+      helm version --short
 
 mcp:lint:
   extends: .fast-job
@@ -2774,6 +2794,30 @@ mcp:registry-validate:
 # without waiting for other packages' lint jobs.
 # ---------------------------------------------------------------------------
 
+api:audit-upgrade-drill:
+  # Writes an agent-action chain with a released version's code, upgrades that
+  # database to this commit and runs audit_verify (#4195), once from the newest
+  # release tag and once from the newest stable one. Every main push, with
+  # no `changes:` filter: tag:wait-for-main reads the tagged commit's main
+  # pipeline, so this is what blocks a release. On MRs only when the chain, a
+  # migration or the drill changes.
+  extends: .api
+  stage: test
+  variables:
+    # The released tags and their trees must be present.
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - packages/api/src/trueppm_api/apps/agents/**/*
+        - packages/api/src/trueppm_api/apps/*/migrations/*.py
+        - scripts/audit-upgrade-drill.sh
+  script:
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - git fetch origin --tags --quiet
+    - bash scripts/audit-upgrade-drill.sh
+
 api:static:
   # The API's always-on static gates in one job (#5097). Each was its own job,
   # paying a runner slot for 3-31s of work, and GitLab caps active jobs across
@@ -2818,6 +2862,8 @@ api:static:
     - bash scripts/ci/step.sh api:migration-numbering python3 scripts/check-migration-numbering.py "origin/$CI_DEFAULT_BRANCH"
     - bash scripts/ci/step.sh api:migration-constraint-safety python3 scripts/check-migration-constraint-safety.py --self-test
     - bash scripts/ci/step.sh api:migration-constraint-safety python3 scripts/check-migration-constraint-safety.py
+    - bash scripts/ci/step.sh api:migration-upgrade-notes python3 scripts/check-migration-upgrade-notes.py --self-test
+    - bash scripts/ci/step.sh api:migration-upgrade-notes python3 scripts/check-migration-upgrade-notes.py
     - bash scripts/ci/step.sh api:migration-imports python3 scripts/check-migration-imports.py --self-test
     - bash scripts/ci/step.sh api:migration-imports python3 scripts/check-migration-imports.py
     - bash scripts/ci/step.sh api:bulk-create-server-version python3 scripts/check-bulk-create-server-version.py --self-test
@@ -6016,8 +6062,6 @@ security:checkov:helm:
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates
     - |
-      HELM_VERSION=3.14.0
-      HELM_SHA256=f43e1c3387de24547506ab05d24e5309c0ce0b228c23bd8aa64e9ec4b8206651
       curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "https://get.helm.sh/helm-v${HELM_VERSION}-linux-amd64.tar.gz" -o /tmp/helm.tar.gz
       echo "${HELM_SHA256}  /tmp/helm.tar.gz" | sha256sum -c -
       tar -xzf /tmp/helm.tar.gz -C /usr/local/bin --strip-components=1 linux-amd64/helm
@@ -8264,7 +8308,7 @@ registry:chart-resolution:
   # Any step that must not run on an MR is gated on DRY_RUN inside the script.
   stage: publish
   image:
-    name: alpine/helm:3.14.0@sha256:a90798c9c2b671e3546b10db1ae0b845f9abccc9f9ff79b34744a1ba146b67ed
+    name: alpine/helm:3.22.2@sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca
     entrypoint: [""]
   before_script:
     - apk add --no-cache bash curl python3
