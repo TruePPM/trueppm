@@ -2,12 +2,18 @@
 
 An MR merge push to `main` no longer re-runs the suites the MR pipeline already
 ran on the same tree. It runs a kept set: deploy drills, `pages`, registry
-feeders and the tracker/history gates. The direct-push release commit,
-schedules, and web- or API-triggered runs on `main` still run the full set.
+feeders, the tracker/history gates and `main:merge-provenance`, which checks
+that the merged tree really is the one a green MR pipeline tested. The
+direct-push release commit, schedules, and web- or API-triggered runs on `main`
+still run the full set.
 
-## Preconditions: both settings must be on
+The decision, its preconditions, what it gives up, the R2 experiment and the
+abort threshold are recorded in
+[ADR-1600](../adr/1600-reduced-main-pipeline-under-semi-linear-history.md).
 
-This works only when the project has **both** settings below. The CI change must
+## Preconditions: the settings must be on
+
+This works only when the project has **all three** settings below. The CI change must
 not merge until they are on, and it is unsafe if either is turned off later.
 
 | Setting (Settings > Merge requests) | API field | Required value |
@@ -16,8 +22,13 @@ not merge until they are on, and it is unsafe if either is turned off later.
 | "Pipelines must succeed" | `only_allow_merge_if_pipeline_succeeds` | `true` |
 | "Skipped pipelines are considered successful" | `allow_merge_on_skipped_pipeline` | `false` |
 
-Verify: `glab api projects/trueppm%2Ftrueppm` and read the three fields. When
-#5086 was filed the API returned `merge`, `false` and `null`.
+Verify: `glab api projects/trueppm%2Ftrueppm` (Owner token) and read the three
+fields. When #5086 was filed, and again at 08:47 EST on 2026-12-14, the API
+returned `merge`, `false` and `null`: **none is live yet.** Under `merge`,
+`main:merge-provenance` reds `main` on every stale merge (about a third of
+them), so turning the settings on is also what keeps that job green. ADR-1600
+lists two further preconditions: the R2 experiment (not yet run) and one week
+on the new merge method with the full main suite still on.
 
 **Why that is enough.** With semi-linear history GitLab refuses the merge until
 the source branch contains the tip of `main`. With no conflicts, the merge
@@ -57,7 +68,52 @@ same guarantee, but they need GitLab Premium, and this group is on the Free plan
   - the workflow stops routing the five pipeline kinds as described above, or
     the release push's job set differs from the unskipped main set.
 
-  Run `--report` to print the kept and skipped sets.
+  Run `--report` to print the kept and skipped sets. Its `GUARDS` dict names
+  `main:merge-provenance`: the check fails if the guard is missing, does not run
+  on a merge push, runs on any other main pipeline, carries the skip, or is
+  `allow_failure`.
+- **`main:merge-provenance`** (`scripts/check-merge-provenance.py`). It runs only
+  when `MAIN_MERGE_PUSH=true`, with `GIT_DEPTH: 0`, and asserts five things:
+  1. `HEAD` has 2 parents.
+  2. `HEAD^1 == $CI_COMMIT_BEFORE_SHA`.
+  3. `git merge-base --is-ancestor HEAD^1 HEAD^2`.
+  4. `git diff --quiet HEAD^2 HEAD`.
+  5. The MR named in the message has a `merge_request_event` pipeline with
+     `sha == HEAD^2` and `status == success`, read from
+     `GET /projects/:id/merge_requests/:iid/pipelines`.
+
+  Any failure reds `main` with the remedy `glab ci run -b main`, which runs the
+  full set, because a web- or API-triggered run does not set `MAIN_MERGE_PUSH`.
+  That makes a spoofed message (a direct push carrying "See merge request"), a
+  branch probe that became the MR's head pipeline, a skip-CI rebase, and a merge
+  method reverted to `merge` visible, where before they would under-validate
+  silently. Squash merges fail check 5, because `HEAD^2` is then the squash
+  commit, which no MR pipeline ran on. That is the safe direction, and the
+  project does not squash (`squash_option: default_off`).
+
+  **API access fails closed.** 429, 5xx, network errors and timeouts are retried
+  up to 5 attempts, honoring `Retry-After` and capping each wait at 30 s. Any
+  other status, or a retry budget that runs out, fails the job. **Credential:**
+  `MERGE_PROVENANCE_TOKEN`, else `ISSUES_API_TOKEN`, sent as `PRIVATE-TOKEN`. With
+  neither, the read is anonymous, which works while the project and its
+  pipelines are public: an anonymous read of !3815's pipelines returned 200 on
+  2026-12-14. A 401 or 403 with a token retries once anonymously and logs a
+  WARN. It never sends `CI_JOB_TOKEN`. Nobody has verified that the job token
+  covers this endpoint, and #3043 showed that a `JOB-TOKEN` header on an
+  endpoint it does not cover turns an anonymous 200 into a 401. **If the project
+  or its pipelines stop being public,** the job fails with HTTP 401, 403 or 404
+  until the maintainer creates a project access token with the `read_api` scope
+  and stores it as the masked CI/CD variable `MERGE_PROVENANCE_TOKEN`.
+
+  Because the job runs only on `main`, no MR can run it. Its `--self-test` runs
+  in the job itself, in `lint:repo-static` (check `lint:merge-provenance`) and in
+  `make pre-push` (`merge-provenance-check`). The self-test builds a throwaway
+  git repo with `commit-tree`, stubs the API, and covers a passing merge, an
+  isolated failure for each of the five checks, paging, retry then success,
+  429 and network exhaustion, 404, a non-JSON body and the anonymous fallback.
+  Run against real `main` history on 2026-12-14, the !3815 and !3813 merges
+  passed all five checks, and the stale !3802 merge (`0a4b84476`) failed checks
+  3 and 4.
 
 **Failure mode: over-running.** A job that misses the skip still runs on `main`,
 and the check then names it. Nothing in this design can make a job run less
@@ -71,9 +127,15 @@ HEAD is an MR merge commit, with `changes:` evaluated as true:
 | Pipeline | Distinct jobs |
 |---|---|
 | `main` merge push, before #5086 | 99 |
-| `main` merge push, after | 34 |
+| `main` merge push, after | 39 (40 entries; `scheduler:test:compat` has two matrix legs) |
 
-**Kept on a merge push (34):**
+The dry run resolves `include:` files from `main`'s copy, so the 39 also counts
+`otel:collector-e2e` and the three scheduler jobs this branch skips in its own
+copies of `.gitlab/ci/otel-e2e.yml` and `.gitlab/ci/scheduler.yml`. That leaves
+35 once those copies are on `main`, matching the script's `--report`
+(`kept=35`): the 34 jobs below plus `main:merge-provenance`.
+
+**Kept on a merge push (34, plus the guard):**
 - deploy: `pages`, `website:build`.
 - drills: `ci:build-deploy-images` and every drill that needs it, plus
   `api:audit-upgrade-drill` and `web:integration`. Their main arm is wider than
@@ -88,6 +150,8 @@ HEAD is an MR merge commit, with `changes:` evaluated as true:
   is deliberately wider than their MR arm.
 
 The script's `KEEP` dict is the authoritative list, with a reason per job.
+`main:merge-provenance` is in `GUARDS` instead, because it is the only job that
+runs on a merge push and nowhere else.
 
 **Skipped on a merge push (55):** everything else with a main arm. That covers
 the API, web, mobile, wasm, MCP and helm package jobs (test shards, coverage,
@@ -136,11 +200,44 @@ scheduler suite now runs first in the nightly.
 - **Environment drift between the MR pipeline and the merge.** This covers
   tracker-reading gates, advisory databases (`security:osv`, license data) and
   date-dependent tests.
+- **The full suite on a tagged commit,** unless `/release` runs one (edge 3).
 
-The nightly catches both within a day. What gets **stronger**: a semantic merge
+A green merge-push pipeline means the five provenance checks passed and the
+kept jobs passed, nothing more. The nightly catches the first two items within
+a day, **if someone reads it.** It is red every day: 35 of the 43 failed `main`
+pipelines between 2026-11-22 and 2026-12-14 were schedules, mostly on
+`api:fuzz`, `api:test-durations`, `web:schedule-bench` and `sonar:scan`. A
+regression that only the nightly sees is hidden in that standing red. What gets **stronger**: a semantic merge
 conflict between two MRs that are each green, and the ratchet-gate composition
 case in `/mass_merge`, can no longer land. The second MR cannot merge until its
 tree contains the first.
+
+## Merge blockers this creates
+
+Under "Pipelines must succeed", every red MR job blocks the merge.
+
+- **`security:osv`** fails every MR on any new HIGH advisory, so one advisory
+  published overnight blocks all merges until it is bumped or ignored with a
+  reason and an issue. This is intended. **Owner: the maintainer,** who triages
+  it the same day.
+- **Flakes become merge stalls,** and every rebase re-run is another draw. The
+  two flakes the review named (R3) are fixed on `main`: the `toast-host.spec.ts`
+  hover-pause spec by #5095 (2026-11-22) and the scheduler validation-share
+  timing test by #4898 (2026-11-15). Neither has failed on `main` since. Other
+  shards that failed on `main` push pipelines after 2026-11-22 have not been
+  classified: `web:test 3/6`, `web:test 6/6`, `api:test 3/4`, and `web:e2e` on
+  `command-palette-log-time.spec.ts`.
+- **Renovate** pins `"rebaseWhen": "conflicted"` (`renovate.json`), so it does
+  not rebase every open dependency MR on each run just to keep it up to date.
+  `/mass_merge` rebases at merge time.
+
+## Abort threshold (R4)
+
+Measure the baseline MR pipelines per merged MR (2026-10-20 onward) before the
+merge method flips; it has not been measured. Revert to `merge` and take the
+fallback (full main suite with `auto_cancel: on_new_commit: interruptible`, the
+release commit pinned to `none`) if, in the first week, **MR pipelines per merged
+MR rises by more than 0.6, or the net saving is under 250 job-min per day.**
 
 ## What only the first post-merge pipelines can prove
 
@@ -150,7 +247,9 @@ message. They cannot push a release commit. The check script's evaluator covers
 that case, but it is a model of GitLab's rules, not GitLab. After merge,
 confirm each of these:
 
-- The first merge-push pipelines run only the kept set, at about 5 to 15 job-min.
+- The first merge-push pipelines run only the kept set, at about 5 to 15 job-min,
+  and `main:merge-provenance` passes, reading the MR pipelines API anonymously
+  or with the token.
 - The next `SONAR_SCHEDULED` nightly still runs `api:test` and `web:e2e`, and
   `web:flaky-ledger` appends.
 - `pages` still deploys.
@@ -158,6 +257,7 @@ confirm each of these:
 
 ## Rollback
 
-Revert the CI MR. The settings can stay on. Turning either setting off without
+Revert the CI MR. The settings can stay on. If the R4 threshold trips, also set
+the merge method back to `merge`. Turning either setting off without
 reverting reopens the untested-merged-tree gap. In the 2026-10-20..11-20
 sample, 33% of merges landed on a stale base.

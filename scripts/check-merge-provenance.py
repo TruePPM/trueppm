@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assert that an MR merge push on main landed the tree its MR pipeline tested.
 
-The reduced main pipeline (#5086, ADR-1574, docs/harness/reduced-main-pipeline.md)
+The reduced main pipeline (#5086, ADR-1600, docs/harness/reduced-main-pipeline.md)
 skips every job the MR pipeline already ran when a push to main carries GitLab's
 "See merge request trueppm/trueppm!N" message. That is only sound if the merge
 commit's tree is the exact tree a green MR pipeline tested. The commit message

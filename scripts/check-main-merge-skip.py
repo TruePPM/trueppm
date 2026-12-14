@@ -90,7 +90,7 @@ KEEP: dict[str, str] = {
 }
 
 # Jobs that must run on EVERY MR merge push and ONLY there: the guard that
-# checks the merge-push claim (#5086, ADR-1574). They never carry the skip,
+# checks the merge-push claim (#5086, ADR-1600). They never carry the skip,
 # must not be allow_failure, and are exempt from KEEP (they did not run on main
 # before the skip existed).
 GUARDS: dict[str, str] = {
