@@ -3106,7 +3106,7 @@ def sweep_stamp(root, project):
 def sweep_background(cwd, runner=run, popen=None, now=None):
     """The SessionStart/SessionEnd entry: start `--sweep` DETACHED and return at once. Skips when this
     project was swept in the last SWEEP_RATE_SECONDS (a stamp file in the config dir, claimed with O_EXCL
-    after a stale one is removed, so two sessions starting together launch one sweep). The child runs in
+    after a stale one is renamed away (one winner), so two sessions starting together launch one sweep). The child runs in
     its own session with stdin and stdout closed and a hard timeout (--hard-timeout). Returns a word for
     the self-test: started, recent, off, noproject or failed."""
     import time
@@ -3126,9 +3126,21 @@ def sweep_background(cwd, runner=run, popen=None, now=None):
         try:
             if now - os.path.getmtime(stamp) < SWEEP_RATE_SECONDS:
                 return "recent"
-            os.remove(stamp)
+            # Claim the stale stamp atomically: only one renamer wins; the loser sees
+            # FileNotFoundError and treats the sweep as already launched.
+            claimed = "%s.%d" % (stamp, os.getpid())
+            os.rename(stamp, claimed)
+            if now - os.path.getmtime(claimed) < SWEEP_RATE_SECONDS:
+                # We renamed a stamp another session had just created: put it back.
+                os.rename(claimed, stamp)
+                return "recent"
+            try:
+                os.remove(claimed)
+            except OSError:
+                pass
         except FileNotFoundError:
-            pass
+            if os.path.exists(stamp):
+                return "recent"
         os.close(
             os.open(
                 stamp,
@@ -6656,6 +6668,49 @@ def golden_sweep(check):
             and calls[0][1].get("stdin") == subprocess.DEVNULL
             and "--hard-timeout" in calls[0][0],
             repr((a, b, c, calls[:1])),
+        )
+
+        # Stale-stamp race: both sessions see the stale stamp; exactly one may launch.
+        import threading
+
+        race_now = 1000000.0 + SWEEP_RATE_SECONDS + 2
+        stamp_path = sweep_stamp(config_root(), repo_project(run, repo))
+        os.utime(stamp_path, (race_now - 10 * SWEEP_RATE_SECONDS,) * 2)
+        race_calls, race_res = [], []
+        barrier = threading.Barrier(2)
+        real_getmtime = os.path.getmtime
+
+        def synced_getmtime(path):
+            m = real_getmtime(path)
+            if path == stamp_path:
+                try:
+                    barrier.wait(timeout=5)
+                except threading.BrokenBarrierError:
+                    pass
+            return m
+
+        def racer():
+            race_res.append(
+                sweep_background(
+                    repo,
+                    popen=lambda cmd, **kw: race_calls.append(cmd),
+                    now=race_now,
+                )
+            )
+
+        os.path.getmtime = synced_getmtime
+        try:
+            ths = [threading.Thread(target=racer) for _ in range(2)]
+            for t in ths:
+                t.start()
+            for t in ths:
+                t.join()
+        finally:
+            os.path.getmtime = real_getmtime
+        check(
+            "#5352 sweep: two sessions racing on a stale stamp launch exactly one sweep",
+            sorted(race_res) == ["recent", "started"] and len(race_calls) == 1,
+            repr((race_res, len(race_calls))),
         )
 
         def boom(cmd, **kw):

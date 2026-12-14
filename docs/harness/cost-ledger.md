@@ -632,7 +632,9 @@ retried until this.
   so `make setup` (`scripts/setup-hooks.sh`) installs it with the others. `scripts/wt new` installs
   any missing hook type when `pre-commit` is on PATH (worktrees share the clone's hooks directory),
   and `scripts/doctor.sh` reports a clone that misses one (`git hooks not installed: ...`). A clone set
-  up before #5352 has `pre-commit` and `pre-push` but not `prepare-commit-msg`: run `make setup` once.
+  up before #5352 has `pre-commit` and `pre-push` but not `prepare-commit-msg`: run `make setup` once. A global `git config core.hooksPath` takes precedence over the clone's hooks
+  directory and `pre-commit` refuses to install under it, so `make setup` cannot help until it is
+  unset (`scripts/doctor.sh` says so).
 - **`python3 scripts/post-mr-cost.py --sweep [--since 14d] [--dry-run]`**, or
   `scripts/cost-ledger sweep [--since 30d]`: for the `origin` project of the checkout, it lists the
   token user's MRs (open, or merged or closed within `--since`) that have no `## Cost of this MR` note
@@ -668,7 +670,7 @@ retried until this.
   `mr-cost-hook.log` in `git rev-parse --git-common-dir`, stamped `sweep`. `scripts/cost-ledger off
   --local` turns it off with everything else.
 - **The gap report.** The scheduled CI job `cost-record-gaps` (`scripts/cost-record-gaps.py`, report
-  only, `allow_failure`) lists merged MRs older than 2 hours with no record and the `Claude-Host` ids
+  only, `allow_failure`) lists MRs (open, merged or closed) older than 2 hours with no record and the `Claude-Host` ids
   from their commits. CI holds no transcripts, so it never posts. It reads with `ISSUES_API_TOKEN`
   through the shared HTTP helper `scripts/lib/forge_http.py`. Its `--self-test` runs on every MR in
   `lint:repo-static`.

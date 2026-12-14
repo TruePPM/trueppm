@@ -897,7 +897,7 @@ cost-record-gaps:
   extends: .fast-job
   # MRs with no `## Cost of this MR` record (#5352, ported from macrodream/blueprint#500).
   # Report-only and never blocking: CI holds no transcripts and cannot post a record, so it names
-  # each merged MR older than 2 hours with no record and the `Claude-Host` ids from its commits'
+  # each MR (open, merged or closed) older than 2 hours with no record and the `Claude-Host` ids from its commits'
   # trailers, so the owner knows which machine has to run `scripts/cost-ledger sweep`. Live on
   # schedules only; its --self-test (and forge_http's) run in lint:repo-static on every MR. Reads
   # with ISSUES_API_TOKEN (read_api) through the shared HTTP helper, scripts/lib/forge_http.py.

@@ -263,7 +263,7 @@ gap and stop, rather than drawing conclusions from a handful of MRs.
 
 **Hook misses.** A `## Cost of this MR` record whose footer carries `- Posted by: sweep (host <id>).`
 was posted by `post-mr-cost.py --sweep`, not by the PostToolUse hook (#5352): count them to see how
-often the hook missed: `scripts/mr-cost-means.py` prints it as `N of M MRs with a record got it from the sweep (hook missed)`. The scheduled `cost-record-gaps` job lists merged MRs that still have none.
+often the hook missed: `scripts/mr-cost-means.py` prints it as `N of M MRs with a record got it from the sweep (hook missed)`. The scheduled `cost-record-gaps` job lists MRs (open, merged or closed) older than 2 hours that still have none.
 
 **Cost beside yield.** The same `## Gates` section carries the cost-ledger lines
 (`subagent-tokens:`, `orchestrator-tokens:`, `est-cost-usd:`, or the single marker

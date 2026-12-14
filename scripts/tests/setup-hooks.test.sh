@@ -51,6 +51,11 @@ git -C "$D" config --unset core.hooksPath
 rm "$H/prepare-commit-msg"
 out="$(bash "$D/scripts/doctor.sh" 2>&1 || true)"
 check "doctor names the missing hook and says to run make setup" 'grep -q "git hooks not installed: prepare-commit-msg — run: make setup" <<<"$out"'
+# A global core.hooksPath is named in the hint (pre-commit will not install under it).
+printf '[core]\n\thooksPath = %s\n' "$TMP/elsewhere" > "$TMP/gitconfig-global"
+out="$(GIT_CONFIG_GLOBAL="$TMP/gitconfig-global" bash "$D/scripts/doctor.sh" 2>&1 || true)"
+check "doctor mentions a global core.hooksPath when one is set" 'grep -q "global core.hooksPath" <<<"$out"'
+check "doctor omits the global hint when none is set" '! grep -q "global core.hooksPath" <<<"$(bash "$D/scripts/doctor.sh" 2>&1 || true)"'
 fake_hook prepare-commit-msg
 out="$(bash "$D/scripts/doctor.sh" 2>&1 || true)"
 check "doctor says installed when nothing is missing" 'grep -q "\[ok\] git hooks installed" <<<"$out"'

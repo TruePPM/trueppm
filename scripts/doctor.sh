@@ -73,6 +73,9 @@ if [[ -z "$MISSING_HOOKS" ]]; then
   ok "git hooks installed"
 else
   info "git hooks not installed: ${MISSING_HOOKS% } — run: make setup"
+  if [[ -n "$(git config --global core.hooksPath 2>/dev/null || true)" ]]; then
+    info "a global core.hooksPath is set; it takes precedence and pre-commit will not install under it (unset it: git config --global --unset core.hooksPath)"
+  fi
 fi
 
 if command -v uv &>/dev/null; then
