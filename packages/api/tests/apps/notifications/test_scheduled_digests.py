@@ -130,6 +130,7 @@ def test_no_digest_without_explicit_opt_in(janet: Any, program: Program, late_pr
 def test_digest_sends_when_opted_in(janet: Any, program: Program, late_project: Project):
     """An opted-in member on a critical program gets one inbox row naming it."""
     ProgramMembership.objects.create(program=program, user=janet, role=Role.ADMIN)
+    ProjectMembership.objects.create(project=late_project, user=janet, role=Role.MEMBER)
     _opt_in(janet, HEALTH_EVENT)
 
     assert send_due_digests(now=SUNDAY_1700_UTC) == 1
@@ -703,6 +704,40 @@ def test_digest_states_the_p80_and_why_the_contributor_is_named(
     _, member_body = build_program_health_digest(janet, timezone.localtime())
     assert "Lander: " in member_body
     assert "3 tasks at risk" in member_body
+
+
+def test_digest_driving_project_is_drawn_from_the_recipients_projects(
+    janet: Any, program: Program, late_project: Project, calendar: Calendar
+):
+    """#5353: none, some, then a revoked project membership."""
+    ProgramMembership.objects.create(program=program, user=janet, role=Role.MEMBER)
+    other = Project.objects.create(
+        name="Orbiter",
+        start_date=datetime.date(2026, 1, 1),
+        calendar=calendar,
+        program=program,
+    )
+    for name, status in (("done", TaskStatus.COMPLETE), ("open", TaskStatus.IN_PROGRESS)):
+        Task.objects.create(
+            project=other, name=name, early_finish=datetime.date(2026, 2, 1), status=status
+        )
+
+    _, body = build_program_health_digest(janet, timezone.localtime())
+    assert "Apollo" in body
+    assert "driven by" not in body
+
+    ProjectMembership.objects.create(project=other, user=janet, role=Role.VIEWER)
+    _, body = build_program_health_digest(janet, timezone.localtime())
+    assert "driven by Orbiter" in body
+    assert "Lander" not in body
+
+    worst = ProjectMembership.objects.create(project=late_project, user=janet, role=Role.VIEWER)
+    _, body = build_program_health_digest(janet, timezone.localtime())
+    assert "driven by Lander" in body
+
+    worst.soft_delete()
+    _, body = build_program_health_digest(janet, timezone.localtime())
+    assert "Lander" not in body
 
 
 # ---------------------------------------------------------------------------

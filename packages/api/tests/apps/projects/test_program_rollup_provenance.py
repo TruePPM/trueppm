@@ -284,12 +284,14 @@ def test_empty_program_health_is_unknown_with_a_reason(member: Any, program: Pro
 
 @pytest.mark.django_db
 def test_top_contributing_project_ranks_by_schedule_health(
-    program: Program, calendar: Calendar
+    member: Any, program: Program, calendar: Calendar
 ) -> None:
     _project(program, calendar, "Fine")
     late = _project(program, calendar, "Late")
     _late_on_spi(late)
-    worst = top_contributing_project(program)
+    for row in Project.objects.filter(program=program):
+        ProjectMembership.objects.create(project=row, user=member, role=Role.VIEWER)
+    worst = top_contributing_project(program, member)
     assert worst is not None
     assert (worst["name"], worst["health"]) == ("Late", "critical")
 

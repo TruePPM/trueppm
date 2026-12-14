@@ -25,7 +25,7 @@ from django.contrib.auth import get_user_model
 from django.test import override_settings
 from rest_framework.test import APIClient
 
-from trueppm_api.apps.access.models import ProgramMembership, Role
+from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.access.services import create_program
 from trueppm_api.apps.projects.models import (
     AggregationPolicy,
@@ -414,7 +414,7 @@ def test_critical_and_at_risk_totals_follow_the_cpm_rollup_set(
 
 @pytest.mark.django_db
 def test_top_contributing_project_tie_break_excludes_phase_rows(
-    program: Program, calendar: Calendar
+    member: object, program: Program, calendar: Calendar
 ) -> None:
     """The worst-project tie-break's critical_counts must not double-count a
     phase on top of the leaf whose `is_critical` it rolled up (#4276).
@@ -464,7 +464,9 @@ def test_top_contributing_project_tie_break_excludes_phase_rows(
         status=TaskStatus.IN_PROGRESS,
     )
 
-    worst = top_contributing_project(program)
+    for row in (a, b):
+        ProjectMembership.objects.create(project=row, user=member, role=Role.VIEWER)
+    worst = top_contributing_project(program, member)
     assert worst is not None
     assert worst["name"] == "BBB"
 

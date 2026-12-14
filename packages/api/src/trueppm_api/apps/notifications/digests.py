@@ -256,7 +256,7 @@ def build_program_health_digest(user: Any, local_now: datetime.datetime) -> tupl
         if health not in AT_RISK_BANDS and cost["band"] not in AT_RISK_BANDS:
             continue
         label = _HEALTH_LABELS.get(str(health), str(health))
-        contributor = top_contributing_project(program) if health in AT_RISK_BANDS else None
+        contributor = top_contributing_project(program, user) if health in AT_RISK_BANDS else None
         driver = f" — driven by {contributor['name']}" if contributor else ""
         text = f"{program.name}: {label}{driver} · Cost: {_cost_text(cost)}"
         details = [_p80_text(program, rollup)]
