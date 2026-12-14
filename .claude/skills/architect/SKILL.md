@@ -79,7 +79,7 @@ and has been corrected. See CLAUDE.md Two-Repo Rule and project memory for conte
 
 ### Phase 1 — Research (Sonnet sub-agents, in parallel)
 
-Spawn these sub-agents concurrently using the Agent tool with `model: "sonnet"`:
+Spawn these sub-agents concurrently using the Agent tool with `subagent_type: "Explore"` and `model: "sonnet"`. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
 
 1. **Existing architecture scan**: "Read all ADRs in docs/adr/. List each ADR number, title, status, and the packages it affects. Report any that relate to: `<feature description>`."
 

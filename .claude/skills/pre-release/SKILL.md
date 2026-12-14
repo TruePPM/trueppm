@@ -97,7 +97,7 @@ glab issue list --repo trueppm/trueppm -c --label "$WORKING_RELEASE" --order upd
 
 Pre-release audits stake **irreversible public commitments**. The cost of a missed finding is a patch release at best, a security advisory at worst. That asymmetry is the input to model choice — not how easy the agent's checklist looks. Spend Opus where missing a finding is expensive and the reasoning is non-local; use Sonnet where the audit is pattern-matching with a clear checklist.
 
-When launching each agent (via the `Agent` tool with `subagent_type: <name>` and `model: opus|sonnet`), use the recommendations below. **Override defaults with judgement** — if an audit has previously surfaced false negatives in a particular area, escalate to Opus for that wave.
+Every wave agent is launched with the `Agent` tool as `subagent_type: "general-purpose"` (it writes a report file) with `model: "opus"` or `model: "sonnet"` passed literally on every call, taken from the table below. The names in the table are **report labels and the skill each agent reads**, not agent types: never pass one as `subagent_type`. Use the recommendations below. **Override defaults with judgement** — if an audit has previously surfaced false negatives in a particular area, escalate to Opus for that wave.
 
 ### Default policy
 
@@ -153,13 +153,15 @@ From the 2026-06-09 run, expect each **wave agent** to run roughly **45–170k t
 
 **State the expected cost before launching.** Tell the user the audit type, the agent count, and the token estimate from the baseline above (a targeted audit is roughly the per-agent band times its agent count; `full` is ~2.6M) and give them the chance to narrow scope. The estimate assumes no nested agents (Step 0.65 pattern 6) — an estimate that ignores children is wrong by the multiplier.
 
-**Runaway guard:** an agent that exceeds ~250k tokens, or roughly 2× any of these baselines, is signalling a runaway — scope drift, a search loop, or repeated re-reads — not deeper rigor. Investigate it before trusting its findings; do not silently absorb the overrun into the run total.
+**Count descendants.** An agent's cost is its own tokens plus those of every agent it spawned, each read from that agent's task-notification `subagent_tokens`. That field reports a context size rather than cumulative usage, so treat the sum as a floor, comparable between runs and not a bill. A wave agent should have no descendants at all.
+
+**Runaway guard:** an agent that, counted with its descendants, exceeds ~250k tokens, or roughly 2× any of these baselines, is signalling a runaway — scope drift, a search loop, or repeated re-reads — not deeper rigor. Investigate it before trusting its findings; do not silently absorb the overrun into the run total.
 
 ---
 
 ## Step 0.65 — Orchestration cost patterns
 
-These six patterns keep a 20+ agent run cheap and stable without weakening any check. They tune *how* the fleet runs, not *what* it audits.
+These seven patterns keep a 20+ agent run cheap and stable without weakening any check. They tune *how* the fleet runs, not *what* it audits.
 
 1. **Detached worktree.** Run the audit against a detached read-only worktree at the true tip: `git fetch origin main && git worktree add <tmpdir> origin/main --detach`. Agents see `origin/main` rather than a stale or dirty local checkout, branch switches in the main checkout can't disturb them mid-run, and the user's working tree stays untouched. Remove the worktree (`git worktree remove <tmpdir>`) when the audit completes.
 
@@ -169,15 +171,17 @@ These six patterns keep a 20+ agent run cheap and stable without weakening any c
 
 4. **Background-parallel waves.** Launch each wave's agents as parallel background tasks in a single batch; the wave gate evaluates once they all complete. Kaizen and voc-audit (Steps 0.7 and 0.8) are wave-independent — launch them alongside Wave 1 rather than serially before it.
 
-5. **Delegated consolidation.** Steps 2–3 (consolidate + cross-reference) run as **one delegated Opus agent**, not inline in the orchestrator. It reads all reports from the run directory, dedups findings that multiple agents raised, recalibrates severity against the pre-1.0/post-1.0 bar (agents over-rate 🔴 — the 2026-06-09 run filed 6 blockers out of 15 agent-rated 🔴s), cross-references **both open and closed** issues, and emits one draft file per finding (frontmatter: title / labels / milestone / severity / action / refs; body: Problem / Root cause / Fix instructions / Test plan) ready for mechanical filing. The orchestrator spot-checks the drafts and executes the filing.
+5. **Delegated consolidation.** Steps 2–3 (consolidate + cross-reference) run as **one delegated Opus agent** (`subagent_type: "general-purpose"`, `model: "opus"`), not inline in the orchestrator. It reads all reports from the run directory, dedups findings that multiple agents raised, recalibrates severity against the pre-1.0/post-1.0 bar (agents over-rate 🔴 — the 2026-06-09 run filed 6 blockers out of 15 agent-rated 🔴s), cross-references **both open and closed** issues, and emits one draft file per finding (frontmatter: title / labels / milestone / severity / action / refs; body: Problem / Root cause / Fix instructions / Test plan) ready for mechanical filing. The orchestrator spot-checks the drafts and executes the filing.
 
-6. **No nested fan-out.** Only the orchestrator launches agents. Every wave-agent prompt (and the consolidator's) must include this line verbatim: **"Do not spawn subagents; do the audit directly with Read/Grep/Bash."** The audit agents inherit the `Agent` tool, and left unconstrained they delegate: on 2026-09-22 a targeted `/pre-release security` run (2 agents) spawned 14 more (16 total) within ~4 minutes, multiplying cost several-fold without adding a single check the fleet did not already own. The one sanctioned exception is `voc-audit` (Step 0.8b), whose per-surface persona panel is bounded by design. After launching any wave, run `ListAgents` a few minutes in; if the count exceeds what the wave should contain, stop the extras and re-prompt with the line above.
+6. **No nested fan-out.** Only the orchestrator launches agents. Every wave-agent prompt (and the consolidator's) must include this line verbatim: **"Do not spawn subagents; do the audit directly with Read/Grep/Bash."** The audit agents inherit the `Agent` tool, and left unconstrained they delegate: on 2026-09-22 a targeted `/pre-release security` run (2 agents) spawned 14 more (16 total) within ~4 minutes, multiplying cost several-fold without adding a single check the fleet did not already own. The one sanctioned exception is `voc-audit` (Step 0.8b), whose per-surface persona panel is bounded by design. Each wave-agent prompt also states its expected band: **"Expected cost: roughly 45–170k tokens. If you are far past that, stop widening and report what you have, naming what you did not cover."** The consolidator's prompt states ~350k instead. After launching any wave, run `ListAgents` a few minutes in; if the count exceeds what the wave should contain, stop the extras and re-prompt with the line above.
+
+7. **Cite every premise.** Any "known context" or check-list item written into an agent prompt that states a design rule cites its source (ADR section or `file:line`), read in this session. A premise that cannot be cited is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction. In the 2026-09-22 run a prompt asserted the opposite of ADR-0774 §6 and the agent filed a 🔴 against the invented rule (#4013).
 
 ---
 
 ## Step 0.7 — Harness pre-flight (kaizen) — full audits only
 
-Before running the codebase audit, invoke `/kaizen --silent` once. Kaizen audits the **development harness itself** (agent gates, CI duration, MR cycle-time, override frequency) and produces a small ranked list of speed wins against the next minor milestone.
+Before running the codebase audit, run `/kaizen --silent` once, in one spawned agent (`subagent_type: "general-purpose"`, `model: "sonnet"`, prompt: run `/kaizen --silent`, plus "Do not spawn subagents; do the audit directly with Read/Grep/Bash."). Kaizen audits the **development harness itself** (agent gates, CI duration, MR cycle-time, override frequency) and produces a small ranked list of speed wins against the next minor milestone.
 
 Why this lives here: release time is a natural reflection point on how the cycle felt. Kaizen findings target the **next** minor — never the current `$WORKING_RELEASE` — so this step does not extend the current release gate. It is a one-pass capture, not an iterative loop.
 
@@ -224,7 +228,7 @@ Cap the surface list at the **5 highest-impact surfaces** by changed-line count 
 
 ### Step 0.8b — Run voc-audit in parallel, one per surface
 
-In a single message, invoke `/voc-audit` once per surface, passing `--from-pre-release` and the MR reference (or surface description). voc-audit will internally parallelize the persona panel per surface; this step parallelizes across surfaces.
+In a single message, invoke `/voc-audit` once per surface, passing `--from-pre-release` and the MR reference (or surface description). voc-audit will internally parallelize the persona panel per surface; this step parallelizes across surfaces. Its persona spawns use `subagent_type: "Explore"` and `model: "sonnet"`, and the step is capped at **50 persona agents in total** across all surfaces: with 5 surfaces that is 10 per surface, so drop conditional specialists first.
 
 Each voc-audit run returns the structured matrix from its Step 5 (no interactive filing prompts, since `--from-pre-release` suppresses them).
 
@@ -397,6 +401,7 @@ Then produce a consolidated report using this format:
 ### Summary
 🔴 Blocking: N   🟡 Should-fix: N   🟢 Clean: N
 Tracking: N tracked · N matched closed · N untracked
+Agent cost: N agents launched, N descendants; ~N tokens total (sum of subagent_tokens, a floor), with one `<agent>: <tokens>` entry per agent
 
 ### 🔴 Blocking findings
 (issues that must be resolved before the $WORKING_RELEASE tag is cut — each annotated with its tracking tag)

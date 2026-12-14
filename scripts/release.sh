@@ -971,15 +971,10 @@ bash scripts/rotate-scheduler-changelog.sh "$NEW_PEP440" "$CURRENT_PEP440" "$TOD
 # such callouts across 44 pages made that a release-day chore easy to skip
 # (#2694), so it runs here instead of by hand.
 #
-# Scoped to MAJOR.MINOR (the roadmap's "### 0.X" grain), not the full semver
-# just bumped — a 0.4.0-beta.2 release and the eventual 0.4.0 stable release
-# share the same "0.4" callouts. That grain is deliberately coarse and it has a
-# known consequence: the sweep is all-or-nothing at whichever tag first finds
-# 0.X promoted, so a first beta strips callouts for 0.X features still in
-# flight. Making the callouts (and this sweep) prerelease-aware is tracked in
-# #3229 — it is an editorial migration across 131 blocks on 78 pages plus
-# lockstep changes to four docs gates, not a scoping tweak. The early-promotion
-# guard above (#2824) closes the destructive half of the problem meanwhile.
+# Scoped to MAJOR.MINOR (the roadmap's "### 0.X" grain): a plain "Ships in 0.4"
+# callout is removed at whichever tag first finds 0.4 promoted. A feature that
+# is not in that tag names its target in full ("Ships in 0.4.0-beta.2") and is
+# kept until --release reaches it (#3229).
 # scripts/remove-ships-in-callouts.sh's own
 # safety gate refuses (exit 2) unless "0.4" already appears under the
 # roadmap's "## Shipped" heading, which is a human docs edit this version
@@ -990,7 +985,7 @@ bash scripts/rotate-scheduler-changelog.sh "$NEW_PEP440" "$CURRENT_PEP440" "$TOD
 parse_version "$NEW_VERSION"
 ROADMAP_MM="${MAJOR}.${MINOR}"
 set +e
-bash scripts/remove-ships-in-callouts.sh "$ROADMAP_MM" --apply
+bash scripts/remove-ships-in-callouts.sh "$ROADMAP_MM" --apply --release "$NEW_VERSION"
 CALLOUT_STATUS=$?
 set -e
 case "$CALLOUT_STATUS" in
@@ -1031,7 +1026,8 @@ fi
 # already-consumed fragments — a dangling diff on top of every release (#1386).
 # Also stage the docs tree: remove-ships-in-callouts.sh above may have deleted
 # stale "Ships in 0.X" callouts in --apply mode, and those edits belong in the
-# same release commit, not left dangling unstaged (#2694).
+# same release commit, not left dangling unstaged (#2694). The sweep also
+# re-records the swept pages in the declaration baseline.
 git add \
   .gitlab-ci.yml \
   packages/scheduler/pyproject.toml \
@@ -1053,6 +1049,7 @@ git add \
   packages/api/src/trueppm_api/settings/base.py \
   docs/api/openapi.json \
   packages/website/src/content/docs \
+  packages/website/docs-declaration-baseline.txt \
   CHANGELOG.md \
   changelog.d
 

@@ -17,7 +17,7 @@ You are a security architect reviewing TruePPM code, configuration, or design.
 
 ### Phase 1 — Research (Sonnet sub-agents, in parallel)
 
-Spawn these sub-agents concurrently using the Agent tool with `model: "sonnet"`:
+Spawn these sub-agents concurrently using the Agent tool with `subagent_type: "Explore"` and `model: "sonnet"`. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
 
 1. **Auth & permission scan**: "Search all viewsets and views in packages/api/src/ for `permission_classes`, `authentication_classes`, `IsAuthenticated`, and any custom permission class. For each view, report the file, class name, and the permission/auth classes applied. Flag any viewset missing explicit `permission_classes`."
 
@@ -68,7 +68,7 @@ Using the research results, evaluate each finding against the checklist below. P
 - [ ] **Post-revocation data retention on push surfaces** — when a write removes a user's access to a resource (`Membership.delete`, group leave, role demotion, project archival), audit every endpoint that surfaces the resource's *historical* content to that user (notifications, activity feeds, mention digests, search results, recent-views lists). If access is revoked but historical project/task/group names are still served, that is an information-retention leak. The fix is either to filter at read time (re-check membership) or purge on the revocation event. Flag any new revocation flow that does neither.
 
 ### Data Protection
-- [ ] **Team-signal exposure passes the signal-privacy suppression gate (ADR-0104)** — any serializer field, endpoint, or broadcast payload that exposes team-signal data (velocity, throughput, burndown, capacity, forecast bands) must route through the project's signal-privacy suppression gate. Trace every new exposure path to the gate helper and flag any that reads the raw value directly and bypasses suppression — a new signal surface that skips the gate leaks data the project chose to suppress.
+- [ ] **Team-signal exposure passes the signal-privacy suppression gate (ADR-0104)** — any serializer field, endpoint, or broadcast payload that exposes a governed team signal must route through the project's signal-privacy suppression gate. The governed set is the keys of `SIGNAL_DEFAULTS` (`velocity`, `throughput_rollup`, `pulse`, `flow_metrics`, `capacity` when this was written), including values derived from them such as velocity-based forecast bands. Burn charts (sprint and project burndown/burnup, and the per-sprint `completed_*` counts) are **not** governed (ADR-0104, "Burn charts are not a governed signal"); do not file a missing gate on them. The burn-chart rule covers standalone burn surfaces (`SprintViewSet.burndown`, `ProjectBurnView`, sprint list and retrieve); burn fields inside `_velocity_block` (`projects/services.py`) are suppressed along with velocity, and that is correct. Trace every new exposure path to the gate helper and flag any that reads the raw value directly and bypasses suppression — a new signal surface that skips the gate leaks data the project chose to suppress.
 - [ ] PII handling: email, names in encrypted columns or with access logging
 - [ ] Secrets management: no secrets in code, environment variables or K8s secrets
 - [ ] Database: SSL connections, credentials rotated, backups encrypted

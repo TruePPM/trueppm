@@ -212,7 +212,8 @@ leading recommendation. The list was correct and arrived after it could change a
 ### Step 1 — Spawn 8 parallel Sonnet sub-agents
 
 Using the `Agent` tool, in a **single message** with **8 tool calls in parallel**, spawn
-one sub-agent per persona. Each sub-agent receives:
+one sub-agent per persona, each with `subagent_type: "Explore"` and `model: "sonnet"` (conditional
+specialists too). Never more than 11 agents in a panel. Each sub-agent receives:
 
 - The full persona definition (the relevant section from `.claude/personas.md`)
 - The shared rubric and severity tags (the "VoC Scoring Rubric" section)
@@ -221,7 +222,8 @@ one sub-agent per persona. Each sub-agent receives:
   unknowns — presented as given, not as background reading
 - A directive to return its verdict in the exact output format below
 
-Sub-agent prompt template (substitute `<PERSONA_NAME>` and `<FEATURE>`):
+Sub-agent prompt template (substitute `<PERSONA_NAME>` and `<FEATURE>`; end every prompt
+with *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*):
 
 ```
 You are simulating <PERSONA_NAME> reviewing a TruePPM feature. Use ONLY this persona's
