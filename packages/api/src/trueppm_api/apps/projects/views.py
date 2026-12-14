@@ -2590,7 +2590,7 @@ class ProjectViewSet(
                 # ``obj.project.estimation_mode`` per row (ADR-0743, #2596).
                 .select_related("project", "sprint", "blocked_by", "blocking_task")
                 .prefetch_related(
-                    "assignments__resource",
+                    ordered_assignments_prefetch(),
                     # select_related("met_by") collapses each criterion's
                     # met_by_name review-trail lookup so a satisfied DoR criterion
                     # costs no extra query (mirrors annotate_tasks_queryset, #922).
@@ -5388,6 +5388,26 @@ def _collapse_trashed_subtrees(tasks: list[Task]) -> list[tuple[Task, int]]:
     return roots
 
 
+def ordered_assignments_prefetch() -> db_models.Prefetch:
+    """The nested ``assignments`` prefetch, in ``TASK_ASSIGNMENT_ORDER``.
+
+    The client reads ``assignments[0]`` as the task's Owner, and
+    ``assignee_is_overallocated`` is computed for that first assignment's person, so
+    every read that serializes ``assignments`` next to that flag must list them in the
+    same order the annotation picks from. An unordered prefetch returns them in heap
+    order, which can put a different person first than the one the flag describes.
+
+    A ``Prefetch`` with a queryset may be registered only once per queryset (a second
+    registration raises ``ValueError``), so callers add it in exactly one place.
+    """
+    from trueppm_api.apps.resources.models import TASK_ASSIGNMENT_ORDER, TaskResource
+
+    return db_models.Prefetch(
+        "assignments",
+        queryset=TaskResource.objects.select_related("resource").order_by(*TASK_ASSIGNMENT_ORDER),
+    )
+
+
 def annotate_tasks_queryset(
     qs: QuerySet[Task],
     request: Request | None = None,
@@ -5417,7 +5437,7 @@ def annotate_tasks_queryset(
     # by the TaskSerializer blocker getters — select_related so a list response
     # serializes them without one query per row.
     qs = qs.select_related("project", "sprint", "blocked_by", "blocking_task").prefetch_related(
-        "assignments__resource",
+        ordered_assignments_prefetch(),
         # Nested label pills (ADR-0400) are serialized by TaskSerializer; prefetch
         # here — not just on the list viewset — so the bulk re-fetch path (#998) and
         # any bare-manager caller serialize labels O(1) instead of one query per row.
@@ -5917,7 +5937,22 @@ def annotate_tasks_queryset(
         OVERALLOC_WITH_ESTIMATE,
     )
 
-    _uid0, _pid0 = OuterRef("assignee_id"), OuterRef("project_id")
+    # WHOSE load (#5354). The flag sits beside the Owner the client shows, which is the
+    # task's first assignment in TASK_ASSIGNMENT_ORDER (the same order the nested
+    # ``assignments`` prefetch uses), not ``Task.assignee``: the two diverge after a
+    # reassignment through TaskResource, and the badge then named the new owner while
+    # measuring the old one's load. So the state below is computed inside a subquery
+    # over ONE user row, the "subject": the first assignment's ``Resource.user``, or
+    # ``Task.assignee`` when the task has no assignment at all (the bare-assignee
+    # population #3059 counts, which the client shows no Owner for). A first
+    # assignment whose resource links to no user gives no subject row, and the
+    # Coalesce at the end reads that as not over-allocated rather than falling back to
+    # ``Task.assignee``, which would re-attribute someone else's load to the resource
+    # shown. Inside that subquery the user is a plain column (``OuterRef("pk")``), so
+    # every index condition below keeps the shape it had when it read ``assignee_id``;
+    # referencing the subject as an annotation instead would inline its subqueries at
+    # every use. The project is the task row's, two levels up.
+    _uid0, _pid0 = OuterRef("pk"), OuterRef(OuterRef("project_id"))
     lifetime_over = GreaterThan(
         _load(_tracked(_uid0, _pid0), _bare(_uid0, _pid0)), _capacity(_uid0, _pid0)
     )
@@ -5993,18 +6028,44 @@ def annotate_tasks_queryset(
     # evaluate the operands of an AND in either order. estimate_on_peak implies
     # peak_over (it finds an over-capacity anchor), so it is tested first and the
     # plain peak test runs only when no estimate is involved.
-    qs = qs.annotate(
-        assignee_overalloc_state=Case(
-            When(
-                Q(lifetime_over),
-                then=Case(
-                    When(estimate_on_peak, then=db_models.Value(OVERALLOC_WITH_ESTIMATE)),
-                    When(peak_over, then=db_models.Value(OVERALLOC_TRACKED)),
-                    default=db_models.Value(OVERALLOC_NONE),
-                    output_field=IntegerField(),
-                ),
+    state = Case(
+        When(
+            Q(lifetime_over),
+            then=Case(
+                When(estimate_on_peak, then=db_models.Value(OVERALLOC_WITH_ESTIMATE)),
+                When(peak_over, then=db_models.Value(OVERALLOC_TRACKED)),
+                default=db_models.Value(OVERALLOC_NONE),
+                output_field=IntegerField(),
             ),
-            default=db_models.Value(OVERALLOC_NONE),
+        ),
+        default=db_models.Value(OVERALLOC_NONE),
+        output_field=IntegerField(),
+    )
+    from django.contrib.auth import get_user_model
+
+    from trueppm_api.apps.resources.models import TASK_ASSIGNMENT_ORDER
+
+    _first_assignment = _TR.objects.filter(task_id=OuterRef("pk")).order_by(*TASK_ASSIGNMENT_ORDER)
+    qs = qs.alias(
+        _overalloc_subject=Case(
+            When(
+                Exists(_first_assignment),
+                then=Subquery(_first_assignment.values("resource__user_id")[:1]),
+            ),
+            default=F("assignee_id"),
+            output_field=IntegerField(),
+        )
+    )
+    subject_state = (
+        get_user_model()
+        .objects.filter(pk=OuterRef("_overalloc_subject"))
+        .annotate(_state=state)
+        .values("_state")[:1]
+    )
+    qs = qs.annotate(
+        assignee_overalloc_state=Coalesce(
+            Subquery(subject_state, output_field=IntegerField()),
+            db_models.Value(OVERALLOC_NONE),
             output_field=IntegerField(),
         ),
     )
@@ -7736,12 +7797,11 @@ class TaskViewSet(
     # `task_proj_wbs_sort_idx` (project, wbs_sort_key(wbs_path), name) btree can now
     # actually serve (see that index's migration for the "why only now" reasoning).
     # Clients that want a different order still ask for it via `?ordering=`.
-    queryset = (
-        Task.objects.select_related("project", "sprint")
-        .prefetch_related("assignments__resource")
-        .filter(is_deleted=False)
-    )
-    # NB: the board/schedule label-pill prefetch (ADR-0400) lives in
+    queryset = Task.objects.select_related("project", "sprint").filter(is_deleted=False)
+    # NB: the ordered ``assignments`` prefetch lives in annotate_tasks_queryset for
+    # the reason below: it is a ``Prefetch`` with a queryset, and registering one here
+    # as well raises the same ValueError. The board/schedule label-pill prefetch
+    # (ADR-0400) lives in
     # annotate_tasks_queryset, not here — every read path (list/retrieve/bulk)
     # routes through it. Prefetching ``labels`` in *both* places double-registers
     # the lookup with a distinct queryset; get_object() then raises ValueError,
@@ -7944,7 +8004,7 @@ class TaskViewSet(
             .prefetch_related(None)
             .only(*_SCHEDULE_ROW_LOAD_FIELDS)
             .prefetch_related(
-                "assignments__resource",
+                ordered_assignments_prefetch(),
                 db_models.Prefetch("labels", queryset=Label.objects.filter(is_deleted=False)),
             )
         )

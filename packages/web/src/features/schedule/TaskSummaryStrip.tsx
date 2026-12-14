@@ -112,6 +112,8 @@ export function TaskSummaryStrip({ task }: { task: Task }) {
   // Schedule's Owner column and the drawer's Assignees section use, never the
   // single `Task.assignee` FK, which the Assignees section does not write (#5354).
   // Its freshness is the host's job: every host must hand the drawer the live row.
+  // The over-allocated badge beside it is the server's flag for this same person:
+  // the API orders `assignments` and computes the flag for its first row.
   const owner = task.assignees?.[0];
 
   return (
