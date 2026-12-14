@@ -130,12 +130,12 @@ separately:
 
 ## Status
 
-The read-tool surface is **37 read-only tools** (19 ship in 0.4; `get_project_cost`,
+The read-tool surface is **40 read-only tools** (19 ship in 0.4; `get_project_cost`,
 `get_schedule_driving_chain`, `get_project_history`, `get_project_views`, `get_workspace_capabilities`, `list_dependencies`,
-`list_baselines`, `list_phases`, `list_calendars`, `get_changeset`, `list_baseline_decisions`, `get_baseline_variance`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_velocity`, `get_sprint_burndown`, `get_sprint_scope_changes`, and `resolve_reference` land in 0.5) across projects and programs, tasks and My Work, schedule and
+`list_baselines`, `list_phases`, `list_calendars`, `get_changeset`, `list_baseline_decisions`, `get_baseline_variance`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_velocity`, `get_sprint_burndown`, `get_sprint_scope_changes`, `get_resource_allocation`, `get_resource_contention`, `get_resource_utilization`, and `resolve_reference` land in 0.5) across projects and programs, tasks and My Work, schedule and
 risk (including non-mutating what-if and schedule derivation), project cost, project history,
 your resolved project views and why each is hidden, which workspace areas are turned off,
-dependencies, baselines, phases, calendars, and
+dependencies, baselines, phases, calendars, resource allocation and over-allocation, and
 sprints, including the team's velocity trend (only when the team's velocity
 audience includes you) and a sprint's burndown, and a lookup that turns a cited
 key or reference such as `PLAT-T-10` into the UUIDs the other tools take — each mapping to one existing REST

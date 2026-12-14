@@ -43,13 +43,20 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Awaitable, Callable, Mapping
+from datetime import date
 from http import HTTPStatus
 from typing import Any, TypeVar
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 
-from trueppm_mcp.client import ApiError, AuthError, TruePPMClient, TruePPMError
+from trueppm_mcp.client import (
+    DEFAULT_MAX_ROWS,
+    ApiError,
+    AuthError,
+    TruePPMClient,
+    TruePPMError,
+)
 
 _ToolFn = TypeVar("_ToolFn", bound=Callable[..., Awaitable[dict[str, Any]]])
 
@@ -911,6 +918,138 @@ async def _get_schedule_whatif(
     return dict(payload) if isinstance(payload, Mapping) else {}
 
 
+def _window_params(
+    start: str | None, end: str | None, resource_ids: list[str] | None = None
+) -> dict[str, Any]:
+    """Validate and build the date-window and resource query params.
+
+    Raises:
+        ToolError: a date is not ``YYYY-MM-DD`` or a resource id is not a UUID.
+    """
+    params: dict[str, Any] = {}
+    for name, value in (("start", start), ("end", end)):
+        if value is None:
+            continue
+        try:
+            date.fromisoformat(value)
+        except (TypeError, ValueError):
+            raise ToolError(f"{name} must be a date written YYYY-MM-DD.") from None
+        params[name] = value
+    if resource_ids:
+        for resource_id in resource_ids:
+            _require_uuid("resource_ids", resource_id)
+        params["resource"] = resource_ids
+    return params
+
+
+def _allocation_result(payload: Any) -> dict[str, Any]:
+    """Bound an allocation or contention body without ever splitting a resource.
+
+    The server already cuts on a resource boundary and reports ``truncated`` /
+    ``resource_count`` (ADR-1118). Its cap is far above what fits in a model's
+    context, so this applies a second, smaller one the same way: a resource is
+    returned whole or omitted, because a partial set of spans reads as a lower
+    load, not as missing data. ``truncated`` is always present.
+    """
+    data = dict(payload) if isinstance(payload, Mapping) else {}
+    resources = data.get("resources")
+    kept: list[Any] = []
+    spans = 0
+    capped = False
+    for resource in resources if isinstance(resources, list) else []:
+        size = len(resource.get("tasks") or [])
+        if spans + size > DEFAULT_MAX_ROWS:
+            capped = True
+            continue
+        spans += size
+        kept.append(_compact_mapping(resource))
+    return {
+        **{k: data[k] for k in ("window_start", "window_end") if k in data},
+        "resources": kept,
+        "resource_count": data.get("resource_count", len(kept)),
+        "truncated": bool(data.get("truncated")) or capped,
+    }
+
+
+async def _get_resource_allocation(
+    client: TruePPMClient,
+    project_id: str,
+    start: str | None = None,
+    end: str | None = None,
+    resource_ids: list[str] | None = None,
+) -> dict[str, Any]:
+    payload = await client.get(
+        f"projects/{project_id}/resource-allocation/",
+        params=_window_params(start, end, resource_ids),
+    )
+    return _allocation_result(payload)
+
+
+async def _get_resource_contention(
+    client: TruePPMClient,
+    program_id: str,
+    start: str | None = None,
+    end: str | None = None,
+    resource_ids: list[str] | None = None,
+) -> dict[str, Any]:
+    payload = await client.get(
+        f"programs/{program_id}/resource-contention/",
+        params=_window_params(start, end, resource_ids),
+    )
+    return _allocation_result(payload)
+
+
+async def _get_resource_utilization(
+    client: TruePPMClient, project_id: str, start: str | None = None, end: str | None = None
+) -> dict[str, Any]:
+    """The server's load verdicts, keeping only the days it marked over-allocated."""
+    payload = await client.get(
+        f"projects/{project_id}/utilization/", params=_window_params(start, end)
+    )
+    data = dict(payload) if isinstance(payload, Mapping) else {}
+    resources: list[dict[str, Any]] = []
+    listed = 0
+    capped = False
+    for row in data.get("resources") or []:
+        days = {
+            day: {k: v[k] for k in ("load_pct", "tasks", "includes_estimate") if k in v}
+            for day, v in (row.get("days") or {}).items()
+            if v.get("overallocated")
+        }
+        out = {
+            k: row[k]
+            for k in (
+                "resource_id",
+                "resource_name",
+                "max_units",
+                "overallocated",
+                "includes_estimate",
+            )
+            if k in row
+        }
+        if days and listed + len(days) <= DEFAULT_MAX_ROWS:
+            listed += len(days)
+            out["overallocated_days"] = days
+        elif days:
+            capped = True
+        resources.append(out)
+    return {
+        **{
+            k: data[k]
+            for k in (
+                "window",
+                "unassigned_task_count",
+                "estimated_task_count",
+                "unlinked_assignee_task_count",
+                "as_of",
+            )
+            if k in data
+        },
+        "resources": resources,
+        "truncated": capped,
+    }
+
+
 async def _get_sprint_commitment_status(client: TruePPMClient, sprint_id: str) -> dict[str, Any]:
     """The sprint's at-risk committed tasks and open scope changes (ADR-1485 D3).
 
@@ -1593,6 +1732,83 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         for move in moves:
             _require_uuid("task_id", str(move.get("task_id", "")) if isinstance(move, dict) else "")
         return await _get_schedule_whatif(client, project_id, moves, mode)
+
+    @tool()
+    async def get_resource_allocation(
+        project_id: str,
+        start: str | None = None,
+        end: str | None = None,
+        resource_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Who is assigned to what, and when, on one project. Read-only.
+
+        Each resource carries ``max_units`` (capacity on this project) and its task
+        spans with ``units``. For the question "who is over-allocated?" use
+        ``get_resource_utilization``, which returns the server's own verdict rather
+        than leaving you to add up units. ``resource_count`` is the number of
+        resources that matched; ``truncated: true`` means some were left out whole,
+        so say the answer covers a capped set, and narrow with ``resource_ids`` or a
+        shorter window to get the rest. Needs the Resource Manager role or higher;
+        ``HTTP 409`` means the schedule has no computed dates yet.
+
+        Args:
+            project_id: The project's UUID.
+            start: Window start, ``YYYY-MM-DD``. Defaults to the earliest task.
+            end: Window end, ``YYYY-MM-DD``. Defaults to the latest finish.
+            resource_ids: Only these resources (UUIDs).
+        """
+        _require_uuid("project_id", project_id)
+        return await _get_resource_allocation(client, project_id, start, end, resource_ids)
+
+    @tool()
+    async def get_resource_contention(
+        program_id: str,
+        start: str | None = None,
+        end: str | None = None,
+        resource_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Resources' task spans across the projects of one program. Read-only.
+
+        Like ``get_resource_allocation``, with each span tagged by project. Only
+        projects you are a member of contribute, so the absence of contention is not
+        proof there is none. ``max_units`` is the person's own capacity, not a
+        per-project override. ``resource_count`` is the number that matched;
+        ``truncated: true`` means some were left out whole, so say the answer covers
+        a capped set, and narrow with ``resource_ids`` or a shorter window. One
+        program only; cross-program leveling is Enterprise. Needs the Resource
+        Manager role or higher on the program.
+
+        Args:
+            program_id: The program's UUID.
+            start: Window start, ``YYYY-MM-DD``.
+            end: Window end, ``YYYY-MM-DD``.
+            resource_ids: Only these resources (UUIDs).
+        """
+        _require_uuid("program_id", program_id)
+        return await _get_resource_contention(client, program_id, start, end, resource_ids)
+
+    @tool()
+    async def get_resource_utilization(
+        project_id: str, start: str | None = None, end: str | None = None
+    ) -> dict[str, Any]:
+        """Who is over-allocated on one project, as computed by the server. Read-only.
+
+        Each resource has ``overallocated`` (any day above 100% of capacity) and,
+        for those, ``overallocated_days`` with ``load_pct`` and the task ids. Days
+        at or under capacity are omitted. ``includes_estimate`` means part of the
+        load is estimated from a task's assignee with no explicit assignment.
+        ``truncated: true`` means some resources' days were left out (their
+        ``overallocated`` flag still holds); narrow the window. Without ``start`` and
+        ``end`` the server picks a window of up to 8 weeks either side of today, so
+        report ``window`` with your answer. Needs the Resource Manager role or higher.
+
+        Args:
+            project_id: The project's UUID.
+            start: Window start, ``YYYY-MM-DD``.
+            end: Window end, ``YYYY-MM-DD``.
+        """
+        _require_uuid("project_id", project_id)
+        return await _get_resource_utilization(client, project_id, start, end)
 
     @tool()
     async def get_sprint_commitment_status(sprint_id: str) -> dict[str, Any]:
