@@ -1895,14 +1895,15 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             )
 
         # After the role gates, so only an Admin of both sides learns edge ids.
-        if instance is not None and old_program is not None:
+        # Project-scoped, so a detached project (no old program) is covered too: a
+        # program delete leaves its projects' edges in place (#4492).
+        if instance is not None:
             from trueppm_api.apps.projects.program_schedule import (
-                refuse_splitting_cross_project_edges,
+                refuse_separating_project_edges,
             )
 
-            refuse_splitting_cross_project_edges(
-                old_program.pk,
-                {str(instance.pk): new_program.pk if new_program is not None else None},
+            refuse_separating_project_edges(
+                {str(instance.pk): new_program.pk if new_program is not None else None}
             )
 
         return value

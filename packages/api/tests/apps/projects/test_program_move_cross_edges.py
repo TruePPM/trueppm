@@ -197,3 +197,133 @@ def test_move_and_split_are_refused_while_an_endpoint_task_is_in_trash(
     assert r.status_code == 200, r.data
     edge.refresh_from_db()
     assert not edge.is_deleted
+
+
+def _user_deletes_edge_then_separates(
+    client: APIClient, world: dict[str, Any], target: str | None = "other"
+) -> Dependency:
+    """A user deletes A1 -> B1 with both ends live, then B leaves for ``target``.
+
+    The move is allowed: a tombstone with both ends live is not restorable, so it is
+    not counted. The restore paths below must agree and leave it tombstoned.
+    """
+    edge = _edge(world)
+    assert client.delete(f"/api/v1/dependencies/{edge.pk}/").status_code == 204
+    r = _move(client, world["b"], world[target] if target else None)
+    assert r.status_code == 200, r.data
+    return edge
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("target", ["other", None])
+def test_task_restore_does_not_revive_a_user_deleted_edge_across_programs(
+    client: APIClient, world: dict[str, Any], target: str | None
+) -> None:
+    """``None``: one end standalone, the NULL case a bare ``~Q(F())`` would revive."""
+    edge = _user_deletes_edge_then_separates(client, world, target)
+
+    assert client.delete(f"/api/v1/tasks/{world['a1'].pk}/").status_code == 204
+    r = client.post(f"/api/v1/tasks/{world['a1'].pk}/restore/")
+
+    assert r.status_code == 200, r.data
+    edge.refresh_from_db()
+    assert edge.is_deleted, "the restore revived an edge spanning two programs"
+
+
+@pytest.mark.django_db
+def test_project_restore_does_not_revive_a_user_deleted_edge_across_programs(
+    client: APIClient, world: dict[str, Any], django_capture_on_commit_callbacks: Any
+) -> None:
+    edge = _user_deletes_edge_then_separates(client, world)
+
+    _trash_project(client, world["a"], django_capture_on_commit_callbacks)
+    with django_capture_on_commit_callbacks(execute=True):
+        r = client.post(f"/api/v1/projects/{world['a'].pk}/restore/")
+
+    assert r.status_code == 200, r.data
+    edge.refresh_from_db()
+    assert edge.is_deleted, "the restore revived an edge spanning two programs"
+    world["a1"].refresh_from_db()
+    assert not world["a1"].is_deleted
+
+
+@pytest.mark.django_db
+def test_task_restore_still_revives_a_same_program_edge(
+    client: APIClient, world: dict[str, Any]
+) -> None:
+    """Control for the two above: the cascade tombstone of a same-program edge comes back."""
+    edge = _edge(world)
+    assert client.delete(f"/api/v1/tasks/{world['a1'].pk}/").status_code == 204
+    assert client.post(f"/api/v1/tasks/{world['a1'].pk}/restore/").status_code == 200
+    edge.refresh_from_db()
+    assert not edge.is_deleted
+
+
+def _detach(world: dict[str, Any], *keys: str) -> None:
+    """Leave projects standalone with their edges in place, as a program delete does."""
+    Project.objects.filter(pk__in=[world[k].pk for k in keys]).update(program=None)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("target", ["other", "program"])
+def test_assigning_a_detached_project_away_from_its_linked_peer_is_refused(
+    client: APIClient, world: dict[str, Any], target: str
+) -> None:
+    edge = _edge(world)
+    _detach(world, "a", "b")
+
+    r = _move(client, world["a"], world[target])
+
+    assert r.status_code == 409, r.data
+    assert r.data["code"] == "cross_project_dependencies"
+    assert r.data["dependencies"][0]["id"] == str(edge.pk)
+    world["a"].refresh_from_db()
+    assert world["a"].program_id is None
+
+
+@pytest.mark.django_db
+def test_assigning_a_detached_project_to_its_peers_program_is_allowed(
+    client: APIClient, world: dict[str, Any]
+) -> None:
+    _edge(world)
+    _detach(world, "a")
+
+    r = _move(client, world["a"], world["program"])
+
+    assert r.status_code == 200, r.data
+
+
+@pytest.mark.django_db
+def test_program_restore_leaves_detached_a_project_whose_edge_would_split(
+    client: APIClient, world: dict[str, Any]
+) -> None:
+    edge = _edge(world)
+    assert client.delete(f"/api/v1/programs/{world['program'].pk}/").status_code == 204
+    # B was re-homed while the program sat in Trash (a state the move check now
+    # refuses through the API, but one an older release could leave).
+    Project.objects.filter(pk=world["b"].pk).update(program=world["other"])
+
+    r = client.post(f"/api/v1/programs/{world['program'].pk}/restore/")
+
+    assert r.status_code == 200, r.content
+    for key, expected in (("a", None), ("b", world["other"].pk), ("c", world["program"].pk)):
+        world[key].refresh_from_db()
+        assert world[key].program_id == expected, key
+    edge.refresh_from_db()
+    assert not edge.is_deleted
+
+
+@pytest.mark.django_db
+def test_program_restore_reattaches_linked_projects_together(
+    client: APIClient, world: dict[str, Any]
+) -> None:
+    """Control: both ends coming back keeps the edge inside one program."""
+    _edge(world)
+    assert client.delete(f"/api/v1/programs/{world['program'].pk}/").status_code == 204
+
+    r = client.post(f"/api/v1/programs/{world['program'].pk}/restore/")
+
+    assert r.status_code == 200, r.content
+    for key in ("a", "b", "c"):
+        world[key].refresh_from_db()
+        assert world[key].program_id == world["program"].pk, key

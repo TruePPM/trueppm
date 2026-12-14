@@ -25,7 +25,7 @@ status) for member projects they cannot read — never a bare "blocked by
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from time import perf_counter
@@ -698,29 +698,87 @@ def refuse_splitting_cross_project_edges(
     """
     from trueppm_api.apps.projects.models import linked_or_restorable_cross_edges
 
-    rows = linked_or_restorable_cross_edges(program_id).values_list(
-        "pk",
-        "predecessor_id",
-        "successor_id",
-        "predecessor__project_id",
-        "successor__project_id",
-        "pending_acceptance",
-        "dep_type",
-        "predecessor__is_deleted",
-        "successor__is_deleted",
-        "predecessor__project__is_deleted",
-        "successor__project__is_deleted",
+    rows = linked_or_restorable_cross_edges(program_id).values_list(*_EDGE_ROW_FIELDS)
+    _raise_if_separated(
+        (
+            row,
+            destinations.get(str(row[3]), program_id) != destinations.get(str(row[4]), program_id),
+        )
+        for row in rows
     )
+
+
+def separated_edge_rows(destinations: Mapping[str, Any]) -> list[tuple[Any, ...]]:
+    """Live or restorable edges a reassignment would leave outside one program.
+
+    Project-scoped, unlike :func:`refuse_splitting_cross_project_edges`: it reads
+    every cross-project edge touching a project in ``destinations``, whatever
+    program either end is in now, so it also covers a project that is in no
+    program (a program delete detaches its projects and keeps their edges).
+
+    Args:
+        destinations: Project id (``str``) to the program id it is going to
+            (``None`` for standalone). A project not listed keeps its program.
+
+    Returns:
+        One tuple of :data:`_EDGE_ROW_FIELDS` per separated edge row, live rows
+        first.
+    """
+    from trueppm_api.apps.projects.models import linked_or_restorable_edges_touching
+
+    rows = linked_or_restorable_edges_touching(destinations).values_list(
+        *_EDGE_ROW_FIELDS, "predecessor__project__program_id", "successor__project__program_id"
+    )
+    out: list[tuple[Any, ...]] = []
+    for *row, pred_program, succ_program in rows:
+        pred_side = destinations.get(str(row[3]), pred_program)
+        succ_side = destinations.get(str(row[4]), succ_program)
+        # Two standalone ends stay together, as a program delete leaves them; the
+        # restore path (``revive_dependency_tombstones``) applies the same rule.
+        if pred_side != succ_side:
+            out.append(tuple(row))
+    return out
+
+
+def refuse_separating_project_edges(destinations: Mapping[str, Any]) -> None:
+    """Refuse a reassignment that would leave an edge spanning two programs (#4492).
+
+    Args:
+        destinations: as for :func:`separated_edge_rows`.
+
+    Raises:
+        CrossProjectDependenciesWouldSplit: at least one edge would be separated.
+    """
+    _raise_if_separated((row, True) for row in separated_edge_rows(destinations))
+
+
+_EDGE_ROW_FIELDS = (
+    "pk",
+    "predecessor_id",
+    "successor_id",
+    "predecessor__project_id",
+    "successor__project_id",
+    "pending_acceptance",
+    "dep_type",
+    "predecessor__is_deleted",
+    "successor__is_deleted",
+    "predecessor__project__is_deleted",
+    "successor__project__is_deleted",
+)
+
+
+def _raise_if_separated(rows: Iterable[tuple[tuple[Any, ...], bool]]) -> None:
+    """Raise when any ``(row, separated)`` pair is separated.
+
+    ``rows`` comes live rows first, so a live row names an edge key that also has
+    tombstones; a restore revives at most one row per key, so each key counts once.
+    """
     broken: list[dict[str, str]] = []
     seen: set[tuple[Any, Any, str]] = set()
     in_trash = False
-    for pk, pred, succ, pred_project, succ_project, pending, dep_type, *trashed in rows:
-        # A restore revives at most one row per edge key.
-        if (pred, succ, dep_type) in seen:
-            continue
-        if destinations.get(str(pred_project), program_id) == destinations.get(
-            str(succ_project), program_id
-        ):
+    for row, separated in rows:
+        pk, pred, succ, pred_project, succ_project, pending, dep_type, *trashed = row
+        if not separated or (pred, succ, dep_type) in seen:
             continue
         seen.add((pred, succ, dep_type))
         in_trash = in_trash or any(trashed)

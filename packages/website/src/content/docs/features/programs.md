@@ -129,7 +129,10 @@ dependency in different programs. The API answers `409` with code
 `cross_project_dependencies` and lists the dependencies. A dependency whose project
 or task is in Trash counts too, because restoring it brings the dependency back.
 Remove the dependencies first (restoring anything in Trash to reach them), or keep
-both projects together.
+both projects together. Adding a standalone project to a program will be refused the same
+way while it has a dependency with a project outside that program. Restoring a task
+or project from Trash will not bring back a dependency whose two projects are no
+longer in the same program; it stays deleted.
 
 ## Creating a project under a program
 
@@ -358,7 +361,8 @@ deleted program is not recoverable.
 From 0.5, projects that are already in project Trash are detached too, so restoring
 one brings it back standalone rather than under the deleted program. Restoring the
 program re-attaches only the projects that its delete detached and that are still
-standalone.
+standalone. A project with a dependency on a project that is not coming back with it
+stays standalone, so no dependency ends up spanning two programs.
 
 ## Roles and permissions
 
