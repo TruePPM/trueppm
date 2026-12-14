@@ -279,6 +279,7 @@ These rules are enforced at review time. Violations block merge.
 479. **A control that navigates away from a task surface (a section link, a toast action) goes through `requestLeave`, so an unsaved draft or unsent composer text prompts first.** → [rule](../../docs/design/invariants/479-leaving-a-task-surface-goes-through-the-leave-guard.md)
 485. **A surface that reveals a value the server will never return again is a one-time-reveal surface, and all of them reuse the shipped panel parts.** → [rule](../../docs/design/invariants/485-one-time-reveal-surfaces-share-one-implementation.md)
 487. **A control or dialog inside a `role="button"` row stops propagation of its Enter/Space keydown (portals included), or the row swallows the activation; never stop Escape or Tab.** → [rule](../../docs/design/invariants/487-a-control-or-dialog-inside-a-clickable-row-keeps-its-activation-keys.md)
+488. **One dismissible hint per band, and no overlay opens unasked over the work surface.** → [rule](../../docs/design/invariants/488-one-dismissible-hint-per-band.md)
 
 ## Canvas
 

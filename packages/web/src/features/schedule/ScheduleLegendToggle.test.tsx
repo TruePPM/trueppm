@@ -18,6 +18,8 @@ function Wired() {
 describe('ScheduleLegendToggle', () => {
   beforeEach(() => {
     localStorage.clear();
+    // Closed by default (#5358); these cases exercise a user who opened it.
+    localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
   });
 
   it('has the accessible name "Legend"', () => {
@@ -25,7 +27,7 @@ describe('ScheduleLegendToggle', () => {
     expect(screen.getByRole('button', { name: 'Legend' })).toBeInTheDocument();
   });
 
-  it('is aria-pressed=true on a first visit (legend open by default)', () => {
+  it('is aria-pressed=true when the legend is stored open', () => {
     render(<ScheduleLegendToggle />);
     expect(screen.getByRole('button', { name: 'Legend' })).toHaveAttribute(
       'aria-pressed',

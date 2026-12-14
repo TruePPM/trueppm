@@ -180,6 +180,10 @@ fixed checklist:
 - and phases that are not yet connected to the rest of the plan by any
   dependency.
 
+In 0.5 the strip will wait its turn: while the Schedule's how-to bar (or another
+dismissible hint) is showing, the strip will stay hidden, and it will appear once
+you dismiss that hint.
+
 Like the banner, none of this is required — it states so plainly — and it
 disappears entirely once there is nothing left worth flagging, rather than
 nagging about rows you have already looked at.

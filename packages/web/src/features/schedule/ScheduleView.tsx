@@ -88,10 +88,7 @@ import { ZoomControl } from './ZoomControl';
 import { QuarterModeControl } from './QuarterModeControl';
 import { ScheduleViewModeToggle } from './ScheduleViewModeToggle';
 import { ScheduleLegendToggle } from './ScheduleLegendToggle';
-import {
-  useLegendDefaultClosedInDemo,
-  useScheduleLegendCollapsed,
-} from '@/hooks/useScheduleLegendCollapsed';
+import { useScheduleLegendCollapsed } from '@/hooks/useScheduleLegendCollapsed';
 import { ScheduleDisplayMenu } from './ScheduleDisplayMenu';
 import { ScheduleSummaryChip } from './ScheduleSummaryChip';
 import { ScheduleAddMilestoneButton } from './ScheduleAddMilestoneButton';
@@ -245,6 +242,7 @@ import {
   type ScheduleDisplayOptionKey,
 } from '@/hooks/useScheduleDisplayOptions';
 import { ScheduleCoachBar } from './buildMode/ScheduleCoachBar';
+import { selectBottomHint } from './buildMode/bottomHint';
 import { ConversionNotice } from './buildMode/ConversionNotice';
 import { ReforecastPanel } from './reforecast/ReforecastPanel';
 import { reforecastPanelVisible } from './reforecast/reforecastVisibility';
@@ -2486,6 +2484,7 @@ export function ScheduleView() {
     visibleRowCount: visibleTasks.length,
   };
   const setScheduleActionToast = useScheduleStore((s) => s.setScheduleActionToast);
+  const [conversionPending, setConversionPending] = useState(false);
   // Classification popover (#2736). The controller is shared with the product
   // backlog, which grew the same entry point in #3035 — this surface owns only the
   // anchor and the keybinding, which are the two genuinely surface-specific parts.
@@ -3694,6 +3693,12 @@ export function ScheduleView() {
    * looking at the phase it explains. Cleared by the next act and by the close button.
    */
   const [groupOutcome, setGroupOutcome] = useState<GroupingOutcome | null>(null);
+  // One dismissible hint in the band under the plan at a time (#5358).
+  const bottomHint = selectBottomHint({
+    groupOutcome: hasEditRights && groupOutcome !== null,
+    conversion: hasEditRights && conversionPending,
+    coach: !isDemoReadOnly && shouldRenderCoachBar({ ...canvasTeaching, focusMode: 'NoSelection' }),
+  });
 
   const phaseInWaitingKey = projectId ? `trueppm.schedule.phaseInWaiting.${projectId}` : null;
   const [phaseInWaitingIds, setPhaseInWaitingIds] = useState<Set<string>>(() => {
@@ -5441,7 +5446,13 @@ export function ScheduleView() {
       {/* One line, once per row, when a task's identity changes under its author
           (#2951). The parked estimate is real (ADR-0844) but invisible without
           this. */}
-      {hasEditRights && <ConversionNotice tasks={allTasks} />}
+      {hasEditRights && (
+        <ConversionNotice
+          tasks={allTasks}
+          suppressed={bottomHint !== 'conversion'}
+          onPendingChange={setConversionPending}
+        />
+      )}
 
       {/* What Group / Ungroup just did (#2955). Sits directly under ConversionNotice
           because the two answer the same class of question — "my row changed identity,
@@ -5449,7 +5460,7 @@ export function ScheduleView() {
           places to look. Not a live region: `recordAct` already announced the same
           sentence through the outline's polite channel, and a second one here would
           speak the whole outcome twice. */}
-      {hasEditRights && (
+      {bottomHint === 'groupOutcome' && (
         <GroupOutcomeNotice outcome={groupOutcome} onDismiss={() => setGroupOutcome(null)} />
       )}
 
@@ -5484,7 +5495,7 @@ export function ScheduleView() {
           five strips that left the landing Gantt a third of the viewport. A
           normal install is unchanged: `shouldRenderCoachBar` still arbitrates,
           and this conjunct is false there. */}
-      {!isDemoReadOnly && shouldRenderCoachBar(canvasTeaching) && (
+      {!isDemoReadOnly && bottomHint === 'coach' && shouldRenderCoachBar(canvasTeaching) && (
         <ScheduleCoachBar
           // Dismiss still writes the stored option and Display ▸ Outline still
           // restores it (#2959). Standing down for the strip is a render
@@ -5557,7 +5568,9 @@ export function ScheduleView() {
           demo bar, so the strip is not rendered here. On a real install it
           stays: its suggestions are about a plan someone is actually going to
           finish, which is not what a five-minute evaluation is. */}
-      {!isDemoReadOnly && <NextStrip tasks={allTasks} links={allLinks} onSelectRows={handleSelectFlagged} />}
+      {!isDemoReadOnly && bottomHint === 'nextStrip' && (
+        <NextStrip tasks={allTasks} links={allLinks} onSelectRows={handleSelectFlagged} />
+      )}
 
       {/* #4050 A1 — in the demo the docked bar is NOT mounted; `DemoForecastChip`
           in the demo bar mounts this same component inside its popover instead.
@@ -6804,7 +6817,6 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
   // currently goes — both read the SAME external store, so they cannot drift.
   const { collapsed: legendCollapsed, toggle: toggleLegend } = useScheduleLegendCollapsed();
   const isDemoReadOnly = useDemoMode().isDemoReadOnly;
-  useLegendDefaultClosedInDemo(isDemoReadOnly);
   const ladder = isDemoReadOnly ? DEMO_TOOLBAR_LADDER : TOOLBAR_LADDER;
   // Everything that changes the bar's NATURAL width without changing its box,
   // so the loop re-measures on a pin toggle, a mode flip, rights resolving, or

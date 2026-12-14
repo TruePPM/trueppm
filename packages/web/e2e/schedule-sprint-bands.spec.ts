@@ -139,6 +139,10 @@ const SPRINTS = [
 test.describe('Sprint windows on the schedule canvas (#2738)', () => {
   test.beforeEach(async ({ page }) => {
     await setupAuth(page);
+    // The legend is closed by default (#5358).
+    await page.addInitScript(() => {
+      localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
+    });
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: PROJECTS,
@@ -327,6 +331,10 @@ test.describe('An empty sprint window is announced, without a new tab stop (#306
 
   test.beforeEach(async ({ page }) => {
     await setupAuth(page);
+    // The legend is closed by default (#5358).
+    await page.addInitScript(() => {
+      localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
+    });
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: PROJECTS,

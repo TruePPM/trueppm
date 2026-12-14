@@ -96,6 +96,10 @@ async function setup(
   opts: { extraTasks?: typeof SUMMARY_MILESTONE_TASKS; slipped?: boolean } = {},
 ) {
   await setupAuth(page);
+  // The legend is closed by default (#5358).
+  await page.addInitScript(() => {
+    localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
+  });
   await setupCatchAll(page);
   await setupApiMocks(page, {
     projects: [

@@ -66,6 +66,14 @@ describe('ConversionNotice', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Procurement');
   });
 
+  it('keeps a held-back notice until the band is free (#5358)', () => {
+    const tasks = [t({ id: 'a', name: 'Phase', autoContainer: true })];
+    const { rerender } = render(<ConversionNotice tasks={tasks} suppressed />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    rerender(<ConversionNotice tasks={tasks} />);
+    expect(screen.getByRole('status')).toHaveTextContent('became a phase');
+  });
+
   it('copes with a row that has no parked estimate', () => {
     render(<ConversionNotice tasks={[t({ id: 'a', name: 'Phase', autoContainer: true })]} />);
     expect(screen.getByRole('status')).toHaveTextContent('became a phase');

@@ -41,6 +41,8 @@ Build mode adds an entry to the toolbar's mode chip and a single **teaching band
 
 Pressing `?` opens the full cheatsheet from anywhere on the page, and the band's own **`?` All shortcuts** button does the same.
 
+In 0.5 the how-to bar will share its place with the other hints under the plan: a group or ungroup result, or a became-a-phase notice, will show first, and the how-to bar will return when you dismiss it.
+
 Neither appears on a plan with no rows: a blank project opens with a live row already holding the cursor, which is the only thing there is to teach at that point.
 
 The Schedule list rows also gain new keyboard behavior — see below.

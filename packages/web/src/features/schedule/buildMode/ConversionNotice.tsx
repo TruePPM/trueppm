@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { CloseIcon } from '@/components/Icons';
 import type { Task } from '@/types';
 
@@ -12,6 +12,10 @@ export function __resetConversionNotices(): void {
 
 interface Props {
   tasks: readonly Task[];
+  /** Another hint holds the band (#5358): draw nothing, but keep the pending notice. */
+  suppressed?: boolean;
+  /** Reports whether a notice is pending, so the band can be arbitrated. */
+  onPendingChange?: (pending: boolean) => void;
 }
 
 /**
@@ -30,7 +34,7 @@ interface Props {
  * container by *gaining a child* rather than by declaration. A phase somebody
  * created on purpose never needed explaining.
  */
-export function ConversionNotice({ tasks }: Props) {
+export function ConversionNotice({ tasks, suppressed = false, onPendingChange }: Props) {
   const [showing, setShowing] = useState<Task | null>(null);
 
   useEffect(() => {
@@ -40,7 +44,13 @@ export function ConversionNotice({ tasks }: Props) {
     setShowing(fresh);
   }, [tasks]);
 
-  if (!showing) return null;
+  const pending = showing !== null;
+  useLayoutEffect(() => {
+    onPendingChange?.(pending);
+    return () => onPendingChange?.(false);
+  }, [pending, onPendingChange]);
+
+  if (!showing || suppressed) return null;
 
   const estimate = showing.ownEstimate;
 
@@ -51,8 +61,8 @@ export function ConversionNotice({ tasks }: Props) {
         bg-neutral-surface-sunken text-xs text-neutral-text-secondary flex-shrink-0"
     >
       <span className="flex-1">
-        <b className="font-medium text-neutral-text-primary">{showing.name || 'Untitled'}</b>{' '}
-        became a phase. Its status
+        <b className="font-medium text-neutral-text-primary">{showing.name || 'Untitled'}</b> became
+        a phase. Its status
         {estimate != null && (
           <>
             {' '}
