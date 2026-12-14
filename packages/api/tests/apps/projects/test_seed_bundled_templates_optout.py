@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
-from pytest_django.fixtures import SettingsWrapper
 
 from trueppm_api.apps.projects.backfill_bundled_templates import (
     BUNDLED_TEMPLATE_NAMES,
@@ -14,9 +15,7 @@ from trueppm_api.apps.projects.models import ProjectTemplate
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(("enabled", "expected"), [(True, 3), (False, 0)])
-def test_seeding_follows_the_setting(
-    settings: SettingsWrapper, enabled: bool, expected: int
-) -> None:
+def test_seeding_follows_the_setting(settings: Any, enabled: bool, expected: int) -> None:
     ProjectTemplate.objects.filter(source_kind="community").delete()
     settings.TRUEPPM_SEED_BUNDLED_TEMPLATES = enabled
 
