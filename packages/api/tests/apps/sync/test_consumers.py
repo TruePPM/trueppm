@@ -918,21 +918,44 @@ async def test_receive_json_without_user_is_a_noop(project: Project) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asyncio
+async def test_two_consumers_share_one_presence_pool() -> None:
+    """Every socket in a process uses the same client and pool (#4605)."""
+    from trueppm_api.apps.sync.consumers import ProjectConsumer
+    from trueppm_api.core import valkey
+
+    valkey.reset_managers()
+    try:
+        first = await ProjectConsumer()._get_redis()
+        second = await ProjectConsumer()._get_redis()
+
+        assert first is second
+        assert first.connection_pool is second.connection_pool
+        assert first.connection_pool.max_connections == valkey.SHARED_ASYNC_MAX_CONNECTIONS
+    finally:
+        valkey.reset_managers()
+
+
+def test_shared_presence_client_is_rebuilt_for_a_new_event_loop() -> None:
+    """Asyncio connections are loop-bound, so a cached client never crosses loops."""
+    from trueppm_api.core import valkey
+
+    async def _get() -> object:
+        return valkey.shared_async_client(valkey.DB_CELERY)
+
+    valkey.reset_managers()
+    try:
+        assert asyncio.run(_get()) is not asyncio.run(_get())
+    finally:
+        valkey.reset_managers()
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.asyncio
-async def test_single_redis_client_reused_across_frames_and_closed_on_disconnect(
+async def test_disconnect_leaves_the_shared_presence_client_open(
     user: object, project: Project
 ) -> None:
-    """The consumer builds one Redis client for its lifetime and closes it (#1530).
-
-    Regression for the presence connection leak: ``_get_redis`` previously called
-    ``aioredis.from_url`` on every presence call (connect + every heartbeat frame)
-    and nothing ever closed the resulting connection pools. This drives a real
-    connect followed by three heartbeat frames and a disconnect, asserting
-    ``from_url`` is invoked exactly once and the client's ``aclose`` runs on
-    disconnect. ``_get_redis`` is deliberately NOT mocked so the caching + close
-    lifecycle is the code under test; only ``aioredis.from_url`` is stubbed.
-    """
+    """One socket disconnecting must not close the client the others are using."""
     await database_sync_to_async(ProjectMembership.objects.create)(
         project=project, user=user, role=Role.MEMBER
     )
@@ -945,10 +968,7 @@ async def test_single_redis_client_reused_across_frames_and_closed_on_disconnect
     consumer.channel_name = "test.channel"
     consumer.close = AsyncMock()
 
-    # aioredis.from_url is synchronous and returns the client; the client's async
-    # methods (hset/expire/hdel/aclose) are awaited, so the client is an AsyncMock.
-    mock_client = AsyncMock()
-    from_url_mock = MagicMock(return_value=mock_client)
+    shared = AsyncMock()
 
     with (
         patch(
@@ -961,33 +981,22 @@ async def test_single_redis_client_reused_across_frames_and_closed_on_disconnect
             new=AsyncMock(),
         ),
         patch("trueppm_api.apps.sync.broadcast.abroadcast_board_event", new=AsyncMock()),
-        patch("redis.asyncio.from_url", new=from_url_mock),
+        patch("trueppm_api.core.valkey.shared_async_client", return_value=shared),
     ):
         await consumer.websocket_connect({"type": "websocket.connect"})
         await consumer.receive_json({"type": "ping"})
-        await consumer.receive_json({"type": "ping"})
-        await consumer.receive_json({"type": "ping"})
-
-        # One client for connect + three heartbeat frames — no per-call leak.
-        from_url_mock.assert_called_once()
-        mock_client.aclose.assert_not_awaited()
-
         await consumer.disconnect(1000)
 
-    # The single client is closed exactly once on disconnect.
-    mock_client.aclose.assert_awaited_once()
+    shared.hdel.assert_awaited_once()
+    shared.aclose.assert_not_awaited()
 
 
 @pytest.mark.django_db
 @pytest.mark.asyncio
-async def test_disconnect_before_connect_does_not_close_missing_client(
+async def test_disconnect_before_connect_is_a_no_op(
     project: Project,
 ) -> None:
-    """disconnect() must not blow up when no Redis client was ever created.
-
-    A socket rejected during the handshake never reaches a presence call, so
-    ``self._redis`` is unset; the ``getattr(..., None)`` guard skips the close.
-    """
+    """disconnect() must not blow up for a socket rejected during the handshake."""
     from trueppm_api.apps.sync.consumers import ProjectConsumer
 
     consumer = ProjectConsumer()

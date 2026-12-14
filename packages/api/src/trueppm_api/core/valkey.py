@@ -28,6 +28,7 @@ endpoint exposes only database 0, and we use four).
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any, cast
 
 import redis
@@ -151,6 +152,44 @@ def async_client(db: int, *, decode_responses: bool = False, **kwargs: Any) -> a
     )
 
 
+# Cap on the shared async pool, per ASGI process. Presence commands are single
+# round trips, so a small pool serves any number of sockets; the cap is what keeps
+# a reconnect storm from opening one connection per socket against ``maxclients``.
+SHARED_ASYNC_MAX_CONNECTIONS = 50
+
+_shared_async: dict[int, tuple[asyncio.AbstractEventLoop, aioredis.Redis]] = {}
+
+
+def shared_async_client(db: int) -> aioredis.Redis:
+    """Return the process-wide asyncio client for ``db``, with decoded responses.
+
+    One client, and so one connection pool, per ASGI worker (#4605). Callers must
+    **not** close it. Must be called from a running event loop: asyncio connections
+    are bound to the loop that opened them, so a different loop gets a new client.
+
+    In single-endpoint mode a full pool makes the caller wait for a free
+    connection rather than open another. In Sentinel mode the pool is shared but
+    uncapped, because ``master_for`` offers no blocking pool and a hard cap would
+    raise instead of waiting.
+    """
+    loop = asyncio.get_running_loop()
+    cached = _shared_async.get(db)
+    if cached is not None and cached[0] is loop:
+        return cached[1]
+    if sentinel_mode():
+        shared = async_client(db, decode_responses=True)
+    else:
+        shared = aioredis.Redis(
+            connection_pool=aioredis.BlockingConnectionPool.from_url(
+                url_for(db),
+                decode_responses=True,
+                max_connections=SHARED_ASYNC_MAX_CONNECTIONS,
+            )
+        )
+    _shared_async[db] = (loop, shared)
+    return shared
+
+
 def pool(db: int, *, decode_responses: bool = False, **kwargs: Any) -> redis.ConnectionPool:
     """Return a connection pool for ``db``.
 
@@ -203,7 +242,7 @@ def _async_sentinel() -> AsyncSentinel:
 
 
 def reset_managers() -> None:
-    """Drop the cached Sentinel managers so a test can rebind the settings.
+    """Drop the cached Sentinel managers and shared clients so a test can rebind settings.
 
     Mirrors ``observability.otel.export_health``'s pool reset: the managers are
     process-global by design, so any test using ``override_settings`` to switch
@@ -212,3 +251,4 @@ def reset_managers() -> None:
     global _sync_manager, _async_manager
     _sync_manager = None
     _async_manager = None
+    _shared_async.clear()
