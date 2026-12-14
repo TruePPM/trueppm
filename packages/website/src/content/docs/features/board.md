@@ -256,6 +256,14 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   **Move to…** button, 44 pixels tall, that lists the other columns. Choosing one
   makes the same write as a drag. A move made while offline is queued and syncs when
   you reconnect. Viewers do not see the button.
+- **Filter** narrows the cards by **Critical only**, **Blocked only**, **Assignee**
+  (with a **Me** shortcut for your own cards, and **Unassigned**), **Priority**, **Due**
+  and **Label**. The four facets work as described under [Filters](#filters), and share
+  its URL and per-project memory, so a filtered link or selection carries between the
+  two boards. **Critical only** and **Blocked only** are not remembered. On this board
+  cards that don't match are hidden rather than dimmed, the button shows the number of
+  active filters, and **Clear filters** widens the board again. There is no
+  <kbd>f</kbd> shortcut or active-filter chip bar.
 - **Four equal columns** that fit at 1440 and 1024 pixels wide with no sideways
   scroll. The column header stays in view and shows the name, the card count and
   the WIP limit; hover or focus **WIP** for its definition. A column over its limit

@@ -79,6 +79,9 @@ vi.mock('@/hooks/useProject', () => ({ useProject: () => ({ data: { name: 'Proj'
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { display_name: 'Kay' } }),
 }));
+vi.mock('@/hooks/useCurrentUserResourceId', () => ({
+  useCurrentUserResourceId: () => ({ resourceId: 'me', resourceIds: new Set(['me']) }),
+}));
 vi.mock('../export/exportBoardPdf', () => ({
   exportBoardPdf: h.exportPdf,
   boardPdfFileName: () => 'proj.pdf',
@@ -138,6 +141,7 @@ describe('Board2Page', () => {
     h.online = true;
     h.role = 3;
     h.desktop = true;
+    localStorage.clear();
     h.sprintId = null;
     h.sprintClosed = false;
     h.search = { matchIds: new Set<string>(), matchCount: 0, isSearching: false };
@@ -308,11 +312,14 @@ describe('Board2Page', () => {
     expect(h.move).not.toHaveBeenCalled();
   });
 
-  it.each([100, 200])('hides "Import tasks" from role %i, which the importer would refuse', (role) => {
-    h.role = role;
-    renderWithRouter(<Board2Page />);
-    expect(screen.queryByRole('link', { name: 'Import tasks' })).toBeNull();
-  });
+  it.each([100, 200])(
+    'hides "Import tasks" from role %i, which the importer would refuse',
+    (role) => {
+      h.role = role;
+      renderWithRouter(<Board2Page />);
+      expect(screen.queryByRole('link', { name: 'Import tasks' })).toBeNull();
+    },
+  );
 
   it('opens the backlog pane with a quiet empty state and the actions that fill it', () => {
     h.role = 300;
@@ -361,6 +368,77 @@ describe('Board2Page', () => {
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Critical only/ }));
     expect(screen.queryByText('Pick vendor')).toBeNull();
     expect(screen.getByText('Write brief')).toBeTruthy();
+  });
+
+  describe('facet filters (#5359)', () => {
+    const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Filter cards' }));
+    const toggle = (name: string) =>
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
+
+    beforeEach(() => {
+      seed([
+        t({
+          id: 'Mine',
+          priorityRank: 1,
+          assignees: [{ resourceId: 'me', name: 'Kay', units: 100 }],
+        }),
+        t({
+          id: 'Anas',
+          priorityRank: 9,
+          labels: [{ id: 'l1', name: 'Legal', color: 'blue', position: 0 }],
+          assignees: [{ resourceId: 'r', name: 'Ana Ruiz', units: 100 }],
+        }),
+        t({ id: 'Nobody', plannedStart: '2020-01-01', finish: '2020-01-05' }),
+      ]);
+    });
+
+    const shown = () => ['Mine', 'Anas', 'Nobody'].filter((n) => screen.queryByText(n));
+
+    it.each([
+      ['Me', ['Mine']],
+      ['Ana Ruiz', ['Anas']],
+      ['Unassigned', ['Nobody']],
+      ['High', ['Mine']],
+      ['Overdue', ['Nobody']],
+      ['Legal', ['Anas']],
+    ])('filters by %s', (name, expected) => {
+      renderWithRouter(<Board2Page />);
+      openMenu();
+      toggle(name);
+      expect(shown()).toEqual(expected);
+      expect(screen.getByRole('button', { name: 'Filter cards' }).textContent).toBe('Filter · 1');
+    });
+
+    it('lists the current user once, as "Me"', () => {
+      renderWithRouter(<Board2Page />);
+      openMenu();
+      expect(screen.queryByRole('menuitemcheckbox', { name: 'Kay' })).toBeNull();
+    });
+
+    it('honors a shared v1 filter link', () => {
+      renderWithRouter(<Board2Page />, { initialEntries: ['/?fa=r'] });
+      expect(shown()).toEqual(['Anas']);
+    });
+
+    it('restores the filter the other board stored, and Clear filters drops it', () => {
+      localStorage.setItem(
+        'trueppm.board.p1.facets',
+        JSON.stringify({ assignees: ['gone'], priority: [], due: [], labels: [] }),
+      );
+      renderWithRouter(<Board2Page />);
+      expect(screen.getByText(/No cards match the filter/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(shown()).toEqual(['Mine', 'Anas', 'Nobody']);
+    });
+  });
+
+  it('keeps a long blocked reason inside the card and readable in full (#5364)', () => {
+    seed([t({ id: 'Webinar prep', isBlocked: true })]);
+    renderWithRouter(<Board2Page />);
+    const chip = screen.getByTitle('Blocked: waiting on a predecessor');
+    expect(chip.className).toContain('max-w-full');
+    expect(chip.className).not.toContain('shrink-0');
+    expect(screen.getByRole('button', { name: /waiting on a predecessor/ })).toBeTruthy();
   });
 
   it('withholds drag and Add card from a viewer', () => {

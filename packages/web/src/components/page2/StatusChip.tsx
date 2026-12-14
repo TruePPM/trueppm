@@ -46,20 +46,27 @@ export interface StatusChipProps {
   /** The status word. Required: a glyph or a color alone is never the message. */
   label: string;
   'data-testid'?: string;
+  /**
+   * Let the chip shrink to its container and ellipsize the word, for a free-text
+   * label in a narrow column (#5364). The full word stays in the DOM (so in the
+   * accessible name) and in `title`.
+   */
+  truncate?: boolean;
 }
 
 /** A Pass 2 status chip: tint, glyph, word (rule 440). Not interactive. */
-export function StatusChip({ tone, label, 'data-testid': testId }: StatusChipProps) {
+export function StatusChip({ tone, label, 'data-testid': testId, truncate }: StatusChipProps) {
   return (
     <span
       data-testid={testId}
       data-tone={tone}
-      className={`inline-flex h-[22px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs font-medium ${TONE_CLASS[tone]}`}
+      title={truncate ? label : undefined}
+      className={`inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs font-medium ${truncate ? 'min-w-0 max-w-full' : 'shrink-0'} ${TONE_CLASS[tone]}`}
     >
       <span aria-hidden="true" className="text-xs leading-none">
         {STATUS_GLYPH[tone]}
       </span>
-      {label}
+      {truncate ? <span className="truncate">{label}</span> : label}
     </span>
   );
 }

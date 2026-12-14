@@ -18,6 +18,7 @@
 3. **Brand is never a status.** `StatusTone` has no brand member, so `tsc` refuses a sage "On track" chip; the `ok` token exists so a sage button and a green status can never be mistaken for each other (the `--p1-*` token block's own contract).
 4. **A glyph on every chip** (rule 120): the word carries the meaning, the glyph carries it without color, the tint carries it at a glance. `▲ ◆ ✓` match the Pass 1 shell health chip, so a glyph never means two things across the shell. The Pass 2 design drew the over-allocation badge with ▲; the shipped chip already spends ▲ on *critical*, so over-allocation (amber) wears ◆ — the code wins.
 5. **No new color family.** Chips use the shipped `--p1-*` text and tint tokens. Each text-on-tint pair is pinned at >= 4.5:1 in light and dark by `src/styles/p1Tokens.test.ts`, with the tint composited over every ground a chip sits on (canvas, sheet, hovered row). Adding a ground means adding it to that test; Pass 2 found the dark critical chip at 4.45:1 on a hovered row and moved `--p1-critical` (dark) from L 0.76 to 0.78 rather than drop the ground.
+6. **A free-text chip label truncates** (`truncate`): the chip shrinks to its container, and the full word stays in the accessible name and `title` (#5364, the blocked reason on a board card).
 
 **Why.** Pass 1 left the status vocabulary to each surface, and red drifted onto every kind of bad news until it stopped meaning "this moves the finish date". A chip whose tone set is a type cannot drift that way.
 
