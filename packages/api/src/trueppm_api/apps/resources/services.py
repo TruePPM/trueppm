@@ -231,7 +231,10 @@ def resolve_task_assignee(
     if not stale and not (current is None and added_user_id is not None):
         return current
     members = ProjectMembership.objects.filter(
-        project_id=task.project_id, is_deleted=False, user__is_active=True
+        project_id=task.project_id,
+        project__is_deleted=False,
+        is_deleted=False,
+        user__is_active=True,
     ).values("user_id")
     candidates = list(
         TaskResource.objects.active()
