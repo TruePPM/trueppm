@@ -367,8 +367,7 @@ describe('ProjectNotificationsPage', () => {
     expect(screen.getAllByTitle(/does not deliver on this channel yet/i)).toHaveLength(2);
   });
 
-  // #3378 — the markers now come off the server's channel_delivery map. The
-  // hardcoded list survives only for a server too old to send one.
+  // #3378 — the markers come off the server's channel_delivery map.
   it('takes the column markers from the server, not from a hardcoded list', () => {
     // A server that has shipped Slack delivery: the column must un-mark itself
     // without a web release. Under the old constant this rendered a "not delivered
@@ -391,10 +390,7 @@ describe('ProjectNotificationsPage', () => {
     expect(marked[0].parentElement).toHaveTextContent(/mobile push/i);
   });
 
-  it('falls back to the hardcoded list when an older server sends no channel map', () => {
-    // Absence here is NOT "no claim made" (the eventDelivery contract): the two
-    // columns are still dead on that server, so dropping the markers would be the
-    // #3249 defect returning against an older API.
+  it('marks no column when the server sends no channel map', () => {
     useProjectNotificationPreferences.mockReturnValue({
       preferences: { ...SEED, channelDelivery: {} },
       isLoading: false,
@@ -403,7 +399,7 @@ describe('ProjectNotificationsPage', () => {
     });
     renderPage();
 
-    expect(screen.getAllByTitle(/does not deliver on this channel yet/i)).toHaveLength(2);
+    expect(screen.queryByTitle(/does not deliver on this channel yet/i)).not.toBeInTheDocument();
   });
 
   it('does not tell the user to configure Slack notification delivery in Integrations', () => {

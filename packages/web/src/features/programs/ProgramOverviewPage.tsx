@@ -143,6 +143,9 @@ export interface ProgramRollupRow {
   name: string;
   accessible: boolean;
   schedule_health: HealthBand | null;
+  /** SPI proxy the band came from, and what it was measured against (#4311). */
+  spi?: number | null;
+  spi_basis?: 'baseline' | 'no_baseline' | null;
   p50: string | null;
   p80: string | null;
   forecast_as_of: string | null;

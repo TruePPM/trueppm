@@ -179,6 +179,8 @@ def test_rows_for_projects_the_caller_cannot_read_carry_only_the_name(
             "name": "Secret",
             "accessible": False,
             "schedule_health": None,
+            "spi": None,
+            "spi_basis": None,
             "p50": None,
             "p80": None,
             "forecast_as_of": None,

@@ -827,6 +827,8 @@ _BASELINE_ROLLUP_KPIS: tuple[str, ...] = (
 #: side of a read the agent cannot tell apart.
 _BASELINE_ROLLUP_ROW_FIELDS: tuple[str, ...] = (
     "schedule_health",
+    "spi",
+    "spi_basis",
     "commitment_date",
     "p80_delta_vs_commitment_days",
     "p80_delta_vs_commitment_reason",
@@ -3555,9 +3557,11 @@ class ProgramViewSet(
         role = effective_program_role(request, program.pk)
         excluded = mcp_excluded_project_ids(request)
         schedule_bands: dict[Any, str] = {}
+        spi_detail: dict[Any, tuple[float | None, str | None]] = {}
         payload = compute_program_rollup(
             program,
             schedule_bands_out=schedule_bands,
+            spi_out=spi_detail,
             # ADR-0678 T1 (#2482): this is a program-scoped read that aggregates
             # CHILD PROJECT data, so the mixin's row filter (which sees only the
             # Program row) does not reach it. Opted-out projects are dropped here.
@@ -3595,6 +3599,7 @@ class ProgramViewSet(
             accessible_project_ids=accessible,
             exclude_project_ids=excluded,
             schedule_bands=schedule_bands,
+            spi_detail=spi_detail,
             # Row order follows baseline slip; an agent without Baselines read gets a
             # stable name order so the ranking cannot be read off the rows (#5201).
             slip_ordered=not agent_lacks_read(request, "baselines"),

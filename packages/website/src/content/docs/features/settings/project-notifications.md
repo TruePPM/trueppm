@@ -1,6 +1,7 @@
 ---
 title: Project notifications
 description: Per-project notification routing — pick which events reach you on which channel, set quiet hours, or pause everything for one project.
+documentedFor: "0.5"
 ---
 
 The **Project Settings → Notifications** page controls how a single project's events reach *you*. Every project member owns their own copy of this page: the toggles you set apply only to your account on this project, and there is no admin surface for editing another member's routing. Open it at **Project → Settings → Notifications**.
@@ -42,6 +43,15 @@ routed by this matrix right now.
 ## Channels
 
 Each event can be routed to four channels:
+
+:::note[Ships in 0.5]
+Extension-registered channel keys are not in the current release, where a `PATCH`
+naming any channel outside these four is rejected with a 400.
+:::
+
+From 0.5, a `PATCH` will also accept any channel key that an installed extension
+registers in `NOTIFICATION_CHANNELS`. Such a key will not be a column on this page
+and will not appear in `channel_delivery`.
 
 | Channel | Notes |
 |---------|-------|
@@ -193,4 +203,4 @@ Nothing is delivered on the Slack channel yet. TruePPM has no Slack notification
 No. This page is per-project. Joining another project starts you on that project's default matrix. Your *workspace-level* mention preferences (**Me → Settings → Notifications**) are the only cross-project notification settings.
 
 **What is the API behind this page?**
-`GET` and `PATCH` `/api/v1/projects/{project_id}/notification-preferences/`. Any project member may read and update their own preferences. A `PATCH` accepts a partial matrix — toggling one cell does not require reposting the whole grid.
+`GET` and `PATCH` `/api/v1/projects/{project_id}/notification-preferences/`. Any project member may read and update their own preferences. A `PATCH` accepts a partial matrix — toggling one cell does not require reposting the whole grid. From 0.5 it will also accept a channel key that an installed extension registers in `NOTIFICATION_CHANNELS`; such a key is not a column and is not listed in `channel_delivery`.

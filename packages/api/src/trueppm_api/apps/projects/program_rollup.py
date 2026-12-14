@@ -133,6 +133,7 @@ def compute_program_rollup(
     exclude_project_ids: Collection[Any] | None = None,
     cost_viewer: Any = None,
     schedule_bands_out: dict[Any, str] | None = None,
+    spi_out: dict[Any, tuple[float | None, str | None]] | None = None,
 ) -> dict[str, Any]:
     """Compute the rolled-up KPI block for a program's overview (ADR-0088).
 
@@ -161,7 +162,8 @@ def compute_program_rollup(
     ``schedule_bands_out``, when given, is filled with the per-project SPI bands this
     call already computed, so a caller that also renders per-project rows
     (:func:`program_project_rows`) does not pay for a second SPI query. The digest
-    passes nothing and behaves as before.
+    passes nothing and behaves as before. ``spi_out`` is its companion for the raw
+    ratio and basis each band came from (#4311).
 
     Pure read: deterministic for a given DB state (and Monte Carlo cache), no
     writes, safe to call on every GET.
@@ -200,7 +202,7 @@ def compute_program_rollup(
     # schedule_health per project is always needed: it is both a KPI and the
     # source of the headline program health dot (ADR-0088). Also drives the weekly
     # program-health digest.
-    schedule_health_by_project = _schedule_health_by_project(project_ids, today)
+    schedule_health_by_project = _schedule_health_by_project(project_ids, today, spi_out=spi_out)
     if schedule_bands_out is not None:
         schedule_bands_out.update(schedule_health_by_project)
     program_health = _reduce_health(
@@ -530,6 +532,7 @@ def program_project_rows(
     accessible_project_ids: Collection[Any],
     exclude_project_ids: Collection[Any] | None = None,
     schedule_bands: dict[Any, str] | None = None,
+    spi_detail: dict[Any, tuple[float | None, str | None]] | None = None,
     slip_ordered: bool = True,
 ) -> list[dict[str, Any]]:
     """One row per contributing project for the program overview (#4799).
@@ -573,12 +576,19 @@ def program_project_rows(
     readable_set = set(readable_ids)
 
     forecasts = latest_forecast_by_project(readable_ids)
-    # Reuse the rollup's own bands when the caller has them (same project set).
-    bands = (
-        schedule_bands
-        if schedule_bands is not None and readable_set <= schedule_bands.keys()
-        else _schedule_health_by_project(readable_ids, timezone.localdate())
-    )
+    # Reuse the rollup's own bands and ratios when the caller has both (same project set).
+    if (
+        schedule_bands is not None
+        and spi_detail is not None
+        and readable_set <= schedule_bands.keys()
+        and readable_set <= spi_detail.keys()
+    ):
+        bands, spi_by_project = schedule_bands, spi_detail
+    else:
+        spi_by_project = {}
+        bands = _schedule_health_by_project(
+            readable_ids, timezone.localdate(), spi_out=spi_by_project
+        )
     # Same grouped read the program's project list uses, so the row's count and that
     # list's at-risk sort agree. Absent from the dict means no qualifying task: zero.
     at_risk_counts = drift_counts_by_project(readable_ids, timezone.localdate())
@@ -597,6 +607,8 @@ def program_project_rows(
             "name": project.name,
             "accessible": False,
             "schedule_health": None,
+            "spi": None,
+            "spi_basis": None,
             "p50": None,
             "p80": None,
             "forecast_as_of": None,
@@ -622,6 +634,8 @@ def program_project_rows(
                 {
                     "accessible": True,
                     "schedule_health": bands.get(project.id, "unknown"),
+                    "spi": spi_by_project.get(project.id, (None, None))[0],
+                    "spi_basis": spi_by_project.get(project.id, (None, None))[1],
                     "p50": forecast["p50"].isoformat() if forecast and forecast["p50"] else None,
                     "p80": p80.isoformat() if p80 else None,
                     "forecast_as_of": forecast["last_run_at"] if forecast else None,
@@ -1174,7 +1188,10 @@ def drift_counts_by_project(
 
 
 def spi_counts_by_project(
-    project_ids: Collection[Any], today: datetime.date
+    project_ids: Collection[Any],
+    today: datetime.date,
+    *,
+    basis_out: dict[Any, str] | None = None,
 ) -> dict[Any, tuple[int, int]]:
     """project_id → ``(planned, planned_complete)`` for the SPI proxy.
 
@@ -1222,6 +1239,8 @@ def spi_counts_by_project(
     but a missing stamp is not evidence of lateness.
 
     Projects with no planned-by-today work are absent from the result.
+    ``basis_out``, when given, is filled with which path produced each counted
+    project: ``"baseline"`` or ``"no_baseline"`` (#4311).
     """
     if not project_ids:
         return {}
@@ -1289,6 +1308,8 @@ def spi_counts_by_project(
             }
             for pid, planned in planned_by_project.items():
                 out[pid] = (planned, completed_by_project.get(pid, 0))
+                if basis_out is not None:
+                    basis_out[pid] = SPI_BASIS_BASELINE
 
     no_baseline = [pid for pid in project_ids if pid not in active_baseline]
     if no_baseline:
@@ -1303,6 +1324,8 @@ def spi_counts_by_project(
         ):
             out[fr["project_id"]] = (fr["planned"], fr["complete"])
 
+    if basis_out is not None:
+        basis_out.update({pid: SPI_BASIS_NO_BASELINE for pid in no_baseline if pid in out})
     return out
 
 
@@ -1359,6 +1382,11 @@ def risk_counts_by_project(project_ids: Collection[Any]) -> dict[Any, tuple[int,
     return {r["project_id"]: (r["at_risk"], r["critical"]) for r in rows}
 
 
+#: Which of :func:`spi_counts_by_project`'s two paths produced a project's SPI.
+SPI_BASIS_BASELINE = "baseline"
+SPI_BASIS_NO_BASELINE = "no_baseline"
+
+
 def spi_health_band(spi: float) -> str:
     """Map an SPI proxy onto the three health bands (shared with the overview card)."""
     if spi >= 0.95:
@@ -1368,18 +1396,28 @@ def spi_health_band(spi: float) -> str:
     return "critical"
 
 
-def _schedule_health_by_project(project_ids: list[Any], today: datetime.date) -> dict[Any, str]:
+def _schedule_health_by_project(
+    project_ids: list[Any],
+    today: datetime.date,
+    *,
+    spi_out: dict[Any, tuple[float | None, str | None]] | None = None,
+) -> dict[Any, str]:
     """project_id → SPI-proxy health band, matching ProjectOverviewView semantics.
 
     Counts come from :func:`spi_counts_by_project`, the same function the project
     overview uses. A project with no due-by-today work is ``unknown`` and is
     excluded from the program reduce.
     """
-    counts = spi_counts_by_project(project_ids, today)
+    basis: dict[Any, str] = {}
+    counts = spi_counts_by_project(project_ids, today, basis_out=basis)
     out: dict[Any, str] = {}
     for pid in project_ids:
         planned, complete = counts.get(pid, (0, 0))
-        out[pid] = "unknown" if planned <= 0 else spi_health_band(complete / planned)
+        # Rounded as the overview card does, so the two never print different ratios.
+        spi = round(complete / planned, 3) if planned > 0 else None
+        out[pid] = "unknown" if spi is None else spi_health_band(spi)
+        if spi_out is not None:
+            spi_out[pid] = (spi, None if spi is None else basis[pid])
     return out
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, time
+from typing import Any, ClassVar
 
 import pytest
 from django.apps import apps as django_apps
@@ -12,6 +13,10 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.integrations.registry import NOTIFICATION_CHANNELS
+from trueppm_api.apps.integrations.registry import (
+    NotificationChannel as NotificationChannelProvider,
+)
 from trueppm_api.apps.notifications.backfill import _clean_matrix
 from trueppm_api.apps.notifications.models import (
     PROJECT_NOTIFICATION_DEFAULT_MATRIX,
@@ -886,3 +891,81 @@ def test_matrix_is_published_as_the_event_by_channel_grid(committed_schema: dict
     assert set(
         matrix["properties"][ProjectNotificationEventType.COMMENT_MENTION]["properties"]
     ) == {channel.value for channel in ProjectNotificationChannel}
+
+
+# ---------------------------------------------------------------------------
+# Extension-registered channels (#3252)
+# ---------------------------------------------------------------------------
+
+
+class _FakeSlackDm(NotificationChannelProvider):
+    key: ClassVar[str] = "fake_slack_dm"
+    label: ClassVar[str] = "Fake Slack DM"
+
+    def send(self, user: Any, event: Any) -> Any:
+        return None
+
+
+def test_registered_channel_cell_is_echoed_and_matches_the_schema(
+    alice_client: APIClient,
+    project: Project,
+    memberships: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    committed_schema: dict,
+) -> None:
+    monkeypatch.setitem(NOTIFICATION_CHANNELS._registry, _FakeSlackDm.key, _FakeSlackDm)
+    event = ProjectNotificationEventType.COMMENT_MENTION.value
+
+    patched = alice_client.patch(
+        _url(project), {"matrix": {event: {_FakeSlackDm.key: True}}}, format="json"
+    )
+    assert_response_matches_schema(committed_schema, patched, PREF_PATH, "patch")
+
+    response = alice_client.get(_url(project))
+    assert response.json()["matrix"][event][_FakeSlackDm.key] is True
+    assert _FakeSlackDm.key not in response.json()["channel_delivery"]
+    assert_response_matches_schema(committed_schema, response, PREF_PATH)
+
+
+def test_stored_cell_for_an_unregistered_channel_does_not_break_requests(
+    alice_client: APIClient,
+    project: Project,
+    memberships: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    event = ProjectNotificationEventType.COMMENT_MENTION.value
+    with monkeypatch.context() as patch:
+        patch.setitem(NOTIFICATION_CHANNELS._registry, _FakeSlackDm.key, _FakeSlackDm)
+        stored = alice_client.patch(
+            _url(project), {"matrix": {event: {_FakeSlackDm.key: True}}}, format="json"
+        )
+        assert stored.status_code == 200
+
+    response = alice_client.get(_url(project))
+    assert response.status_code == 200
+    assert _FakeSlackDm.key not in response.json()["matrix"][event]
+
+    other = alice_client.patch(_url(project), {"matrix": {event: {"email": False}}}, format="json")
+    assert other.status_code == 200
+    assert other.json()["matrix"][event]["email"] is False
+
+
+def test_cleanup_keeps_registered_channel_and_strips_unregistered(
+    project: Project,
+    alice: object,
+    memberships: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The backfill honors the ADR-0049 registry, not only the OSS columns (#3252)."""
+    monkeypatch.setitem(NOTIFICATION_CHANNELS._registry, _FakeSlackDm.key, _FakeSlackDm)
+    event = ProjectNotificationEventType.COMMENT_MENTION.value
+    row = ProjectNotificationPreference.objects.create(
+        project=project,
+        user=alice,
+        matrix={event: {_FakeSlackDm.key: True, "pager": True}},
+    )
+
+    _clean_matrix(django_apps, None)
+
+    row.refresh_from_db()
+    assert row.matrix[event] == {_FakeSlackDm.key: True}

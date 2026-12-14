@@ -9,11 +9,9 @@ Three entities power the unified @mention surface that #311 ships first and
   user Notification rows at write time).
 - Notification — per-recipient inbox row. Single feed surface so a future
   #476 note-mention lands in the same UI as today's comment-mention.
-- NotificationPreference — per-user `(event_type, channel)` toggle. ADR-0049's
-  NOTIFICATION_CHANNELS registry is *registered but not yet consumed*: channel
-  validation runs off the ProjectNotificationChannel TextChoices (see
-  serializers._VALID_CHANNELS), so an Enterprise-registered slack_dm/teams_dm/sms
-  would currently be rejected. Wiring the registry is #3252.
+- NotificationPreference — per-user `(event_type, channel)` toggle. Project
+  matrix writes accept any channel ADR-0049's NOTIFICATION_CHANNELS registry
+  holds, plus the OSS matrix columns (see channels.valid_matrix_channels).
 - ProjectNotificationPreference — per-(project, user) routing matrix plus
   daily quiet-hours window. Backs the Project > Notifications settings page
   (#522); orthogonal to NotificationPreference, which is the *global* mention
@@ -230,9 +228,10 @@ class NotificationEventType(models.TextChoices):
 class NotificationChannel(models.TextChoices):
     """Delivery channels (OSS keys only).
 
-    ADR-0049's NOTIFICATION_CHANNELS registry is *intended* to open this axis to
-    Enterprise channels (slack_dm / teams_dm / sms), but nothing reads it yet, so
-    registering one does not make it accepted. Wiring it is #3252.
+    This enum seeds the account-wide preference rows. ADR-0049's
+    NOTIFICATION_CHANNELS registry is consumed by project matrix validation
+    (channels.valid_matrix_channels); a registered Enterprise channel does not add
+    account-wide rows by itself.
     """
 
     IN_APP = "in_app", "In-app"
@@ -454,10 +453,8 @@ class NotificationPreference(models.Model):
     """Per-user channel preference, per event type.
 
     Defaults backfill on first GET (see services.get_or_create_defaults). The
-    channel column is a plain CharField, so the *schema* imposes no channel list —
-    but serializer validation does (_VALID_CHANNELS, built from the
-    ProjectNotificationChannel TextChoices), so an ADR-0049 Enterprise channel
-    (slack_dm, teams_dm, sms) does not yet round-trip. Wiring is #3252.
+    channel column is a plain CharField, so the schema imposes no channel list, and
+    the API never writes it (PATCH changes only ``enabled``).
     """
 
     user = models.ForeignKey(
@@ -740,9 +737,9 @@ class ProjectNotificationChannel(models.TextChoices):
     configure, which is what the pre-#3378 wording here claimed. They remain as
     columns so a member can record routing intent that applies once delivery ships.
 
-    This axis is *not* the ADR-0049 ``NOTIFICATION_CHANNELS`` registry — that is the
-    account-wide ``NotificationPreference.channel`` vocabulary, registered but not
-    yet consumed here (see the module docstring); whether the two converge is #3252.
+    These are the OSS columns. Writes also accept any key the ADR-0049
+    ``NOTIFICATION_CHANNELS`` registry holds (channels.valid_matrix_channels), but
+    an Enterprise key is never a column here or in ``channel_delivery``.
 
     A toggle in the matrix is therefore user intent, and the API says which columns
     that intent can reach today via ``channel_delivery`` (#3378).
@@ -756,15 +753,11 @@ class ProjectNotificationChannel(models.TextChoices):
 
 #: Matrix columns TruePPM has a delivery path for (#3378).
 #:
-#: A literal, deliberately. The obvious move — deriving it from ADR-0049's
-#: ``NOTIFICATION_CHANNELS`` registrations — is wrong twice over. The registry is
-#: the vocabulary of the *account-wide* ``NotificationPreference.channel`` surface,
-#: not of this matrix, and it is registered but not yet consumed (see the module
-#: docstring); whether the two axes converge is #3252's open question, so pinning
-#: this to it would encode a decision nobody has made. And the registry is
-#: populated at ``AppConfig.ready()``, so a value read from it would make the
-#: published OpenAPI schema depend on which apps happened to be loaded when it was
-#: generated — including Enterprise's, which would change the *OSS* schema.
+#: A literal, deliberately, and not derived from ADR-0049's
+#: ``NOTIFICATION_CHANNELS`` registrations: the registry is populated at
+#: ``AppConfig.ready()``, so a value read from it would make the published
+#: ``channel_delivery`` map depend on which apps are installed, including
+#: Enterprise's, and report a deployment's configuration to any project Viewer.
 #:
 #: What keeps the literal honest is
 #: ``tests/apps/notifications/test_project_notification_channel_coverage.py``: the
@@ -778,7 +771,7 @@ PROJECT_NOTIFICATION_DELIVERABLE_CHANNELS: frozenset[str] = frozenset(
     }
 )
 
-#: Columns the matrix renders that **nothing delivers on** (TODO(#3252)).
+#: Columns the matrix renders that **nothing delivers on**.
 #:
 #: Not "the integration is not configured" — there is nothing to configure. No code
 #: in ``apps/notifications`` sends to either, and no setting anywhere turns them on.
@@ -815,7 +808,7 @@ PROJECT_NOTIFICATION_DEFAULT_MATRIX: dict[str, dict[str, bool]] = {
     # Slack and mobile push stay OFF even here: the event IS dispatched, but those
     # two columns are in PROJECT_NOTIFICATION_UNDELIVERABLE_CHANNELS, so ON would be
     # the same false claim one axis over. Flip them ON in the same change that ships
-    # their delivery (TODO(#3252)).
+    # their delivery.
     #
     # This changes what a NEW row is seeded with, and nothing else. The JSONField
     # default is materialized in full at row creation and every read path prefers the

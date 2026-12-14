@@ -102,6 +102,11 @@ schedule performance band. In 0.4 the response carries `aggregation_policy`,
   rollup of the project health bands. `unknown` comes with a
   `program_health_reason`: `no_projects` or `no_planned_work`; otherwise the
   reason is `null`.
+- Each row in `projects` carries `spi`, the ratio its `schedule_health` band came
+  from, and `spi_basis`: `baseline` when it is measured against the active baseline,
+  or `no_baseline` when the project has no usable baseline and it is measured against
+  the current schedule. Both are `null` when no work is planned by today or you are
+  not a member of the project.
 - Each `kpis` entry is `{"available": false, "reason": ...}` when it cannot be
   shown to you (the cost KPIs below program and project manager), and otherwise
   carries `value`. A value of `null`, or `unknown` for a band, comes with a

@@ -258,29 +258,6 @@ test.describe('Project Settings → Notifications (#522)', () => {
     // like the row badges: the visible label is the same wording on both, and the
     // banner repeats it.
     //
-    // A count of 2 is what the hardcoded fallback produces too, so this test cannot
-    // show WHERE the answer came from — it pins the #3249 outcome only. The test
-    // below carries the #3378 claim, on a count the fallback cannot reach.
-    await expect(section.getByTitle(/does not deliver on this channel yet/i)).toHaveCount(2);
-  });
-
-  test('keeps the column markers against a server that sends no map (#3378)', async ({
-    page,
-  }) => {
-    const captures: Captures = { patches: [] };
-    await setup(page, captures);
-    // An older API. The fallback's whole purpose is this deployment, and it is
-    // covered at vitest but never through the real hook → query-cache → render path.
-    const olderServer: Record<string, unknown> = { ...FIXTURE_PREFERENCES };
-    delete olderServer.channel_delivery;
-    captures.current = olderServer;
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
-
-    const section = page.locator('[data-settings-section="notifications"]');
-    await expect(
-      section.getByRole('heading', { name: 'Notifications', exact: true }),
-    ).toBeVisible();
-    // Un-marking two columns that are still dead on that server is #3249 returning.
     await expect(section.getByTitle(/does not deliver on this channel yet/i)).toHaveCount(2);
   });
 
@@ -291,8 +268,7 @@ test.describe('Project Settings → Notifications (#522)', () => {
     await setup(page, captures);
     // A hypothetical server that has shipped Slack delivery. The count is what makes
     // this test discriminating: with today's shape the page shows two markers either
-    // way, so a client still reading its hardcoded ['slack','mobile_push'] list — or
-    // one falling back to it because the map went missing — passes a count of 2 while
+    // way, so a client reading its own list of dead channels passes a count of 2 while
     // being exactly the drift this change exists to end. One marker can only come
     // from the server.
     captures.current = {
@@ -309,8 +285,7 @@ test.describe('Project Settings → Notifications (#522)', () => {
 
     // The marker must survive a write. The app writes the PATCH response straight
     // into the query cache, so a server that dropped the map from its echo would
-    // silently fall the client back to its hardcoded list — re-marking a column that
-    // works — the moment a member touched anything. That is why the echo injects the
+    // silently drop every column marker the moment a member touched anything. That is why the echo injects the
     // map by hand rather than assembling it from the bound write serializer.
     const mentionEmail = section.getByRole('switch', {
       name: /mention \(@\) in a comment via email/i,

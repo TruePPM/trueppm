@@ -14,6 +14,7 @@ from rest_framework import serializers
 from trueppm_api.apps.projects.schema_migrations import migrate_payload
 
 from .categories import category_for
+from .channels import valid_matrix_channels
 from .delivery_limits import EMAIL_MAX_BATCH_SIZE
 from .models import (
     PROJECT_NOTIFICATION_DELIVERY_REPORTED_CHANNELS,
@@ -566,7 +567,10 @@ class NotificationPreferenceSerializer(serializers.ModelSerializer[NotificationP
 
 
 _VALID_EVENT_TYPES = {choice.value for choice in ProjectNotificationEventType}
-_VALID_CHANNELS = {choice.value for choice in ProjectNotificationChannel}
+#: The channel keys the published schema enumerates: the OSS columns only, so the
+#: schema does not vary with which apps are installed. Write validation accepts
+#: more than this; see :func:`valid_matrix_channels`.
+_SCHEMA_CHANNELS = sorted(str(value) for value in ProjectNotificationChannel.values)
 
 
 #: The published shape of the notification matrix (#3364).
@@ -594,14 +598,17 @@ _PROJECT_NOTIFICATION_MATRIX_SCHEMA: dict[str, Any] = {
         "Per-event, per-channel routing grid. Keys are event types; each value is "
         "an object of channel to boolean. A PATCH may send a partial grid — the "
         "supplied cells are merged onto the stored ones, so a single toggle need "
-        "not repost the whole matrix. Any key outside these two enumerations, or "
-        "any non-boolean leaf, is rejected with a 400."
+        "not repost the whole matrix. A channel key registered by an installed "
+        "extension is accepted beside the listed ones. An unknown event type or "
+        "channel, or any non-boolean leaf, is rejected with a 400."
     ),
     "properties": {
         event_type: {
             "type": "object",
-            "properties": {channel: {"type": "boolean"} for channel in sorted(_VALID_CHANNELS)},
-            "additionalProperties": False,
+            "properties": {channel: {"type": "boolean"} for channel in _SCHEMA_CHANNELS},
+            # Open so a registered extension channel's cell, which the view echoes,
+            # validates; the schema still enumerates only the OSS columns.
+            "additionalProperties": {"type": "boolean"},
         }
         for event_type in sorted(_VALID_EVENT_TYPES)
     },
@@ -623,6 +630,7 @@ class _ProjectNotificationMatrixField(serializers.JSONField):
         if not isinstance(value, dict):
             raise serializers.ValidationError("matrix must be a JSON object")
         validated: dict[str, dict[str, bool]] = {}
+        valid_channels = valid_matrix_channels()
         for event_type, channels in value.items():
             if event_type not in _VALID_EVENT_TYPES:
                 raise serializers.ValidationError(f"Unknown event_type: {event_type!r}")
@@ -632,7 +640,7 @@ class _ProjectNotificationMatrixField(serializers.JSONField):
                 )
             row: dict[str, bool] = {}
             for channel, enabled in channels.items():
-                if channel not in _VALID_CHANNELS:
+                if channel not in valid_channels:
                     raise serializers.ValidationError(f"Unknown channel: {channel!r}")
                 if not isinstance(enabled, bool):
                     raise serializers.ValidationError(
@@ -821,7 +829,7 @@ _PROJECT_NOTIFICATION_EVENT_DELIVERY_SCHEMA: dict[str, Any] = {
 #:
 #: The booleans are again NOT pinned to today's answer. Which channels deliver is
 #: runtime state that moves when an ADR-0049 ``NOTIFICATION_CHANNELS`` registration
-#: lands (TODO(#3252)); baking ``slack: false`` into the schema would turn the
+#: lands; baking ``slack: false`` into the schema would turn the
 #: contract into a lie on the day one does.
 _PROJECT_NOTIFICATION_CHANNEL_DELIVERY_SCHEMA: dict[str, Any] = {
     "type": "object",

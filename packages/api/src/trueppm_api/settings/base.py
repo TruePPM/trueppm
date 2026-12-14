@@ -2757,6 +2757,8 @@ SPECTACULAR_SETTINGS = {
     # stable `FrequencyEnum` component (a regression). Pin the retention enum back
     # to `FrequencyEnum` and the recurrence enum to `RecurrenceFrequencyEnum`.
     "ENUM_NAME_OVERRIDES": {
+        # #4311: what a rollup row's SPI is measured against.
+        "SpiBasisEnum": ["baseline", "no_baseline"],
         # #5250: a second serializer reads the scope-change `kind`; pinned so the
         # existing OpenScopeChangeKindEnum keeps its name instead of a choices hash.
         "OpenScopeChangeKindEnum": ["injection", "slip"],

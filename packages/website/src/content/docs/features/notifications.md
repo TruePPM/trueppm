@@ -110,10 +110,10 @@ than one being a cut-down version of the other. A toggle click debounces
 300ms before saving, with a "Saved." indicator that fades after a few
 seconds — there is no separate Save button.
 
-The matrix derives its rows and columns from whatever the server returns, so
-when an Enterprise extension point registers an additional channel
-against the `NOTIFICATION_CHANNELS` extension point, it appears as a new
-column automatically — this page needs no change to support it.
+The matrix derives its rows and columns from the preference rows the server
+returns. Those rows are seeded for **In-app** and **Email** only, so registering a
+channel against the `NOTIFICATION_CHANNELS` extension point does not by itself add
+a column here.
 
 ### What's on the matrix
 
@@ -190,6 +190,17 @@ The program-health digest's cost line ships in 0.5. In the current release a
 digest line names only the program's schedule-health band and the project
 driving it.
 :::
+
+:::note[Ships in 0.5]
+The P80 and reason lines in the program-health digest ship in 0.5.
+:::
+
+A program line will also state the program's **P80 finish** (the latest project
+P80, as on the program overview), with a count of projects that have no forecast
+or an out-of-date one. If you are a member of the contributing project, a further
+line will say why it is named: how many days its P80 is past its commitment date,
+and how many of its tasks are at risk. Both come from that project's row on the
+program overview.
 
 Each program line in the program-health digest also carries a **cost line**.
 What it says depends on the program's settings and on your role:
