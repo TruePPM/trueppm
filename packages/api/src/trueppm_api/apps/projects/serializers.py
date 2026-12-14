@@ -3948,6 +3948,24 @@ class ProgramRollupProjectRowSerializer(serializers.Serializer[dict[str, Any]]):
         allow_null=True,
         help_text=METRIC_DEFINITIONS["rollup.schedule_health"],
     )
+    spi = serializers.FloatField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "The SPI proxy ratio schedule_health was banded from. Null when no work is "
+            "planned by today, or the caller is not a member of the project."
+        ),
+    )
+    spi_basis = serializers.ChoiceField(
+        choices=["baseline", "no_baseline"],
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "What spi measures against: the active baseline (planned-value style, may "
+            "exceed 1.0), or, with no usable baseline, tasks the current schedule has "
+            "finishing by today. Null when spi is null."
+        ),
+    )
     p50 = serializers.DateField(read_only=True, allow_null=True)
     p80 = serializers.DateField(read_only=True, allow_null=True)
     forecast_as_of = serializers.DateTimeField(read_only=True, allow_null=True)

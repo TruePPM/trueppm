@@ -563,3 +563,10 @@ read as this figure.
 
 Cost: a constant number of queries however many projects are in scope (one task
 query with prefetches, one roster query, one resource query); a test pins it.
+
+## Amendment (#4311): the rollup's per-project rows name their SPI basis
+
+Each program rollup project row carries `spi` and `spi_basis` (`baseline` or
+`no_baseline`), both from `spi_counts_by_project`, the owner of the counts. The name
+`health_band_source` is not reused: on the project endpoints it means `reported` or
+`derived` for the float-based project health band, a different figure.

@@ -84903,6 +84903,26 @@
                             }
                         ]
                     },
+                    "spi": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The SPI proxy ratio schedule_health was banded from. Null when no work is planned by today, or the caller is not a member of the project."
+                    },
+                    "spi_basis": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "What spi measures against: the active baseline (planned-value style, may exceed 1.0), or, with no usable baseline, tasks the current schedule has finishing by today. Null when spi is null.\n\n* `baseline` - baseline\n* `no_baseline` - no_baseline",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SpiBasisEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
                     "p50": {
                         "type": "string",
                         "format": "date",
@@ -84979,7 +84999,9 @@
                     "p80",
                     "p80_delta_vs_commitment_days",
                     "p80_delta_vs_commitment_reason",
-                    "schedule_health"
+                    "schedule_health",
+                    "spi",
+                    "spi_basis"
                 ]
             },
             "ProgramRollupSummary": {
@@ -97412,6 +97434,15 @@
                 ],
                 "type": "string",
                 "description": "* `hand` - Hand-authored\n* `template` - Project template\n* `seed_import` - Native seed import\n* `csv_import` - CSV/Excel import\n* `msproject_import` - MS Project import\n* `jira_import` - Jira import\n* `paste` - Pasted rows",
+                "x-trueppm-enum": "open"
+            },
+            "SpiBasisEnum": {
+                "enum": [
+                    "baseline",
+                    "no_baseline"
+                ],
+                "type": "string",
+                "description": "* `baseline` - baseline\n* `no_baseline` - no_baseline",
                 "x-trueppm-enum": "open"
             },
             "SponsorshipTransferBodyRequest": {

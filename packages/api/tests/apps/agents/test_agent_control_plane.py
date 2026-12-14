@@ -1673,6 +1673,8 @@ def test_program_rollup_baseline_figures_follow_the_baselines_area(world: dict[s
     assert stripped["projects"], "the project rows themselves stay"
     for key in (
         "schedule_health",
+        "spi",
+        "spi_basis",
         "commitment_date",
         "p80_delta_vs_commitment_days",
         "p80_delta_vs_commitment_reason",
