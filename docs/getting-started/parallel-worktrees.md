@@ -456,6 +456,11 @@ One Docker stack, one dev database, multiple worktrees:
 
   If the shared venv has already been pruned, run `uv sync --extra dev` in
   `packages/api` of the main checkout.
+- **Memory-hungry gates queue.** `web-lint` and `web-typecheck` run one at a
+  time across all worktrees, so concurrent pre-push runs do not OOM each other;
+  a waiting run says so. `make pre-push PREPUSH_JOBS=2` lowers the fan-out
+  further. The full output of the last run is in
+  `$(git rev-parse --git-dir)/pre-push-output.log`.
 - **The docker stack lives in the main checkout.** Run `make up` /
   `make down` there. Worktrees just point at the running containers via
   `COMPOSE_PROJECT_NAME=trueppm-dev`.

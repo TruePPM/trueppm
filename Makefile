@@ -232,7 +232,7 @@ scheduler-typecheck: ## Run the scheduler:type-check CI check (scheduler:lint jo
 	cd packages/scheduler && $(call mypy_for,packages/scheduler)
 
 web-lint: ## Run the web:lint CI job locally (eslint on packages/web/src + e2e)
-	cd packages/web && npm run lint
+	cd packages/web && python3 ../../scripts/heavy-lock.py npm run lint
 
 web-typecheck: ## Run both web type-check passes locally (src + e2e projects)
 	# `npm run typecheck`, not a bare `tsc --noEmit`: CI checks `src` via
@@ -242,7 +242,7 @@ web-typecheck: ## Run both web type-check passes locally (src + e2e projects)
 	# `tsc --noEmit` here type-checked only `src/`, so a type error in a
 	# Playwright spec passed pre-push and failed CI — from a target whose own
 	# help text claimed it ran the CI job.
-	cd packages/web && npm run typecheck
+	cd packages/web && python3 ../../scripts/heavy-lock.py npm run typecheck
 
 mobile-lint: ## Run the mobile:lint CI check (mobile:static job) locally (eslint on packages/mobile/src)
 	cd packages/mobile && npm run lint
@@ -1032,11 +1032,19 @@ pre-push-checks: cost-ledger-check
 pre-push-checks: negated-closing-keywords-check
 pre-push-checks: e2e-drift-check
 
+# Lower this (`make pre-push PREPUSH_JOBS=2`) on a machine short of memory.
+PREPUSH_JOBS ?= 4
+
 pre-push: node-version-check pre-push-collision-check pre-push-behind-warn ## Run pre-push CI gates in parallel (lint+typecheck, migrations, schema). Diff-coverage runs in CI only — run `make coverage-diff` to check locally.
 	@# Re-invoke ourselves with -j to fan out the independent lint/typecheck/
 	@# migration/schema jobs across cores. Output may interleave on failure;
 	@# each subtarget prefixes its own output so attribution is still readable.
-	@$(MAKE) -j 4 pre-push-checks
+	@# The whole output also goes to a per-worktree log, so a failing step's
+	@# diagnostic survives an interleaved or truncated terminal (#3959).
+	@# Memory-hungry steps additionally queue across worktrees (scripts/heavy-lock.py).
+	@log="$$(git rev-parse --git-dir)/pre-push-output.log"; \
+	bash -c 'set -o pipefail; "$$1" -j "$$2" pre-push-checks 2>&1 | tee "$$3"' _ "$(MAKE)" "$(PREPUSH_JOBS)" "$$log" \
+	  || { echo "✗ Pre-push checks failed. Full output: $$log"; exit 1; }
 	@echo ""
 	@echo "✅ Pre-push checks passed. Safe to git push."
 	@# Best-effort sweep of merged worktrees after a successful gate run. Allowed
