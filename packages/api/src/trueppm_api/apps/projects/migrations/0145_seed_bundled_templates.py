@@ -18,28 +18,9 @@ from django.db import migrations
 
 
 def seed(apps: Any, schema_editor: Any) -> None:
-    ProjectTemplate = apps.get_model("projects", "ProjectTemplate")
-    from trueppm_api.apps.projects.backfill_bundled_templates import BUNDLED_TEMPLATES
+    from trueppm_api.apps.projects.backfill_bundled_templates import seed_bundled_templates
 
-    for name, description, build in BUNDLED_TEMPLATES:
-        structure = build()
-        ProjectTemplate.objects.get_or_create(
-            name=name,
-            defaults={
-                "description": description,
-                # COMMUNITY is what the gallery labels "Bundled" and sorts last.
-                "source_kind": "community",
-                "structure": structure,
-                "carries": structure.get("carries", []),
-                "is_published": True,
-                # No owner and no source project: nobody in this workspace
-                # published them, and claiming otherwise would put a name on the
-                # provenance line that means nothing to the reader.
-                "owner": None,
-                "published_by": None,
-                "program": None,
-            },
-        )
+    seed_bundled_templates(apps.get_model("projects", "ProjectTemplate"))
 
 
 def unseed(apps: Any, schema_editor: Any) -> None:

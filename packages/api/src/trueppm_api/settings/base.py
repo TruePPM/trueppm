@@ -341,6 +341,10 @@ ALLOW_UNENCRYPTED_DB = env.bool("TRUEPPM_ALLOW_UNENCRYPTED_DB", default=False)
 # and host validation is the only bound on the absolute URLs the API builds.
 ALLOW_WILDCARD_ALLOWED_HOSTS = env.bool("TRUEPPM_ALLOW_WILDCARD_HOSTS", default=False)
 
+# Seed the three starter project templates on first migrate (#3085). An operator
+# who must show the install carries no bundled content sets this to false first.
+TRUEPPM_SEED_BUNDLED_TEMPLATES = env.bool("TRUEPPM_SEED_BUNDLED_TEMPLATES", default=True)
+
 # Whether /admin/ answers at all (#3557). Default OFF everywhere except the dev
 # settings module, which flips it back on for a developer workstation.
 #

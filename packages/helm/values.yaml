@@ -1364,6 +1364,10 @@ env:
   # /static/ 404 on every Helm install. Change it only if you also change the
   # mountPath.
   STATIC_ROOT: /app/staticfiles
+  # "false" skips the three starter project templates the first migrate would
+  # otherwise write (#3085). Set it before the first install: it removes nothing.
+  # https://docs.trueppm.com/administration/helm-values/#bundled-starter-templates
+  TRUEPPM_SEED_BUNDLED_TEMPLATES: "true"
   # Public origin the web app is served from, e.g. "https://trueppm.example.com".
   # Used to build absolute task deep-links in notification emails (ADR-0143, #1158)
   # AND the page the OIDC callback sends the browser to once sign-in completes.

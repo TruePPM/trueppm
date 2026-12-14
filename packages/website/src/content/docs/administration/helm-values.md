@@ -238,6 +238,24 @@ Long-running tasks (MS Project, Jira and CSV import; project, program and worksp
 
 The CPU HPA (`autoscaling.worker.enabled`) targets only the default worker. If you run your own `celery worker` outside this chart, pass `--queues=celery,heavy` (or `heavy` on a dedicated one); a worker started with no `--queues` consumes only the default queue and heavy tasks would wait forever. To keep a single queue everywhere, set `TRUEPPM_CELERY_HEAVY_QUEUE=celery` on the API and workers. `celery` is the only supported value: the chart's worker commands hardcode `celery,heavy`, so any other queue name would route tasks to a queue no stock worker consumes.
 
+## Bundled starter templates
+
+:::note[Ships in 0.5]
+The current release always writes the three starter templates.
+:::
+
+The first migrate will write three starter project templates into the Template
+gallery: Scrum product team, Stage-gate delivery, and Regulated release. To
+install without them, set this before the first `helm install`:
+
+```yaml
+env:
+  TRUEPPM_SEED_BUNDLED_TEMPLATES: "false"
+```
+
+The setting only stops the rows being written. An install that already has them
+keeps them, whatever the value, and TruePPM has no control to delete a template.
+
 ## Ingress
 
 Off by default — the ingress class, hostnames, and certificate source are

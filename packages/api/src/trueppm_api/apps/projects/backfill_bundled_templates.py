@@ -35,6 +35,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.conf import settings
+
 #: Names are the identity: the seeding migration is idempotent on them, so
 #: renaming one here creates a second row rather than editing the first.
 SCRUM_TEAM = "Scrum product team"
@@ -223,3 +225,33 @@ BUNDLED_TEMPLATES: tuple[tuple[str, str, Any], ...] = (
         regulated_release,
     ),
 )
+
+
+def seed_bundled_templates(template_model: Any) -> None:
+    """Write the starters into ``template_model``, unless the operator opted out.
+
+    Called by migration ``projects.0145``. The opt-out (#3085) only stops the
+    rows being written: it never removes starters an install already has, so it
+    takes effect when set before the first migrate.
+    """
+    if not settings.TRUEPPM_SEED_BUNDLED_TEMPLATES:
+        return
+    for name, description, build in BUNDLED_TEMPLATES:
+        structure = build()
+        template_model.objects.get_or_create(
+            name=name,
+            defaults={
+                "description": description,
+                # COMMUNITY is what the gallery labels "Bundled" and sorts last.
+                "source_kind": "community",
+                "structure": structure,
+                "carries": structure.get("carries", []),
+                "is_published": True,
+                # No owner and no source project: nobody in this workspace
+                # published them, and claiming otherwise would put a name on the
+                # provenance line that means nothing to the reader.
+                "owner": None,
+                "published_by": None,
+                "program": None,
+            },
+        )
