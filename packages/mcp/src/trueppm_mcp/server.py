@@ -146,6 +146,7 @@ def make_lifespan(
     @asynccontextmanager
     async def lifespan(_server: FastMCP[TruePPMClient]) -> AsyncIterator[TruePPMClient]:
         await client.verify_auth()
+        await client.check_server_version()
         try:
             yield client
         finally:

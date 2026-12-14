@@ -10,6 +10,7 @@ import {
   useUnarchiveProject,
 } from './useProjectMutations';
 import {
+  useAssignProjectToProgram,
   useCloseProgram,
   useReopenProgram,
   useSplitProgram,
@@ -18,9 +19,10 @@ import {
 
 const postMock = vi.hoisted(() => vi.fn());
 const deleteMock = vi.hoisted(() => vi.fn());
+const patchMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api/client', () => ({
-  apiClient: { post: postMock, delete: deleteMock, patch: vi.fn(), get: vi.fn() },
+  apiClient: { post: postMock, delete: deleteMock, patch: patchMock, get: vi.fn() },
 }));
 
 function makeWrapper(qc: QueryClient) {
@@ -166,5 +168,22 @@ describe('Program lifecycle hooks (#530)', () => {
     result.current.mutate({ programId: 'prog-1', splits: [{ name: 'A', project_ids: ['p9'] }] });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error?.message).toBe('Project p9 is not a project of this program.');
+  });
+});
+
+describe('useAssignProjectToProgram refusals (#4492)', () => {
+  it("surfaces the server's detail sentence", async () => {
+    patchMock.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 409'), {
+        response: { data: { detail: '1 cross-project dependency would end up spanning' } },
+      }),
+    );
+    const { result } = renderHook(() => useAssignProjectToProgram(), {
+      wrapper: makeWrapper(makeClient()),
+    });
+
+    await expect(result.current.mutateAsync({ projectId: 'p1', programId: null })).rejects.toThrow(
+      '1 cross-project dependency',
+    );
   });
 });

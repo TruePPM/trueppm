@@ -24,6 +24,8 @@ from trueppm_api.apps.sync import ws_auth
 User = get_user_model()
 
 _URL = "/api/v1/ws/ticket/"
+# The ticket store is the process-wide shared client (#4605).
+_SHARED = "trueppm_api.core.valkey.shared_async_client"
 
 
 @pytest.fixture
@@ -101,8 +103,8 @@ class _FakeAsyncRedis:
     def pipeline(self, transaction: bool = True) -> _FakePipeline:
         return _FakePipeline(self)
 
-    async def aclose(self) -> None:
-        pass
+    # No ``aclose``: the ticket store is the process-wide shared client (#4605), which
+    # a consume must never close. Calling it would raise here.
 
 
 # ---------------------------------------------------------------------------
@@ -183,7 +185,7 @@ async def test_issue_then_consume_is_single_use() -> None:
     ttls: dict[str, float] = {}
     with (
         patch("redis.from_url", return_value=_FakeSyncRedis(store, ttls)),
-        patch("redis.asyncio.from_url", return_value=_FakeAsyncRedis(store, ttls)),
+        patch(_SHARED, return_value=_FakeAsyncRedis(store, ttls)),
     ):
         before = time.time()
         ticket = ws_auth.issue_ticket("user-42")
@@ -202,8 +204,23 @@ async def test_issue_then_consume_is_single_use() -> None:
 
 
 @pytest.mark.asyncio
+async def test_consume_uses_the_shared_pool_not_a_client_per_handshake() -> None:
+    """#4605: one pool per ASGI process, not a fresh Valkey client per WebSocket."""
+    from trueppm_api.core import valkey
+
+    store = {"ws:ticket:tk": "user-42"}
+    with (
+        patch.object(valkey, "shared_async_client", return_value=_FakeAsyncRedis(store)) as shared,
+        patch.object(valkey, "async_client") as per_call,
+    ):
+        assert await ws_auth.consume_ticket("tk") is not None
+    shared.assert_called_once_with(valkey.DB_CELERY)
+    per_call.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_consume_unknown_ticket_returns_none() -> None:
-    with patch("redis.asyncio.from_url", return_value=_FakeAsyncRedis({})):
+    with patch(_SHARED, return_value=_FakeAsyncRedis({})):
         assert await ws_auth.consume_ticket("does-not-exist") is None
 
 
@@ -211,7 +228,7 @@ async def test_consume_unknown_ticket_returns_none() -> None:
 async def test_a_ticket_with_no_ttl_has_no_trustworthy_issue_time() -> None:
     """Only a bug writes a ticket without a TTL; its age is unknowable — fail closed."""
     store = {"ws:ticket:tk": "user-42"}
-    with patch("redis.asyncio.from_url", return_value=_FakeAsyncRedis(store)):
+    with patch(_SHARED, return_value=_FakeAsyncRedis(store)):
         claim = await ws_auth.consume_ticket("tk")
     assert claim is not None
     assert claim.issued_at == float("-inf")
@@ -237,7 +254,7 @@ async def test_an_aged_ticket_is_judged_by_its_true_issue_time(user: object) -> 
     await database_sync_to_async(_set_cutoff)()
     store = {"ws:ticket:aged": str(user.pk)}
     ttls = {"ws:ticket:aged": time.time() + 10}  # 30 s TTL, 20 s elapsed
-    with patch("redis.asyncio.from_url", return_value=_FakeAsyncRedis(store, ttls)):
+    with patch(_SHARED, return_value=_FakeAsyncRedis(store, ttls)):
         claim = await ws_auth.consume_ticket("aged")
         assert claim is not None
         assert abs((time.time() - claim.issued_at) - 20) < 1
@@ -248,7 +265,7 @@ async def test_an_aged_ticket_is_judged_by_its_true_issue_time(user: object) -> 
     # Control: the same ticket fresh (full TTL left) connects.
     store = {"ws:ticket:fresh": str(user.pk)}
     ttls = {"ws:ticket:fresh": time.time() + 30}
-    with patch("redis.asyncio.from_url", return_value=_FakeAsyncRedis(store, ttls)):
+    with patch(_SHARED, return_value=_FakeAsyncRedis(store, ttls)):
         result = await ws_auth.authenticate_scope(_scope("ticket=fresh"))
     assert result.user is not None
 
@@ -283,7 +300,7 @@ async def test_a_new_pod_accepts_an_old_pods_ticket(user: object) -> None:
     ttls: dict[str, float] = {}
     # What the previous release's issue_ticket wrote, byte for byte.
     _FakeSyncRedis(store, ttls).set("ws:ticket:old", str(user.pk), ex=30)
-    with patch("redis.asyncio.from_url", return_value=_FakeAsyncRedis(store, ttls)):
+    with patch(_SHARED, return_value=_FakeAsyncRedis(store, ttls)):
         result = await ws_auth.authenticate_scope(_scope("ticket=old"))
     assert result.user is not None
     assert result.user.pk == user.pk

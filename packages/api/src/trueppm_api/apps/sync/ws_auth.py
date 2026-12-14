@@ -104,14 +104,13 @@ async def consume_ticket(ticket: str) -> TicketClaim | None:
     from trueppm_api.core import valkey
 
     key = _ticket_key(ticket)
-    client = valkey.async_client(valkey.DB_CELERY, decode_responses=True)
-    try:
-        async with client.pipeline(transaction=True) as pipe:
-            pipe.pttl(key)
-            pipe.getdel(key)
-            remaining_ms, user_id = await pipe.execute()
-    finally:
-        await client.aclose()
+    # The process-wide pool (#4605): a client per handshake opened a connection per
+    # WebSocket. Shared, so it is never closed here.
+    client = valkey.shared_async_client(valkey.DB_CELERY)
+    async with client.pipeline(transaction=True) as pipe:
+        pipe.pttl(key)
+        pipe.getdel(key)
+        remaining_ms, user_id = await pipe.execute()
     if user_id is None:
         return None
     if not isinstance(remaining_ms, int) or remaining_ms < 0:

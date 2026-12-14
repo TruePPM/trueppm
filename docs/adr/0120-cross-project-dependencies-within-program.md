@@ -89,6 +89,26 @@ Cycle detection at validate time builds the **program-scoped** graph (all
 member projects' deps + cross edges) and calls the existing `find_cycle()` —
 the engine helper is already project-agnostic.
 
+**Changing a project's program (#4492).** A move (`PATCH program`, including
+removing the project from its program) or a program split is refused with `409
+cross_project_dependencies` when it would put the two ends of a live dependency,
+accepted or pending, in different programs. An edge tombstoned with an end in Trash
+counts too, because restoring that end revives it. A tombstone a user removed with
+both ends live is not counted, yet a later trash-and-restore of either end makes it a
+revival candidate, so a restore (of a task subtree or a project) never revives an edge
+whose two projects are in different programs, or of which only one is standalone;
+that edge stays tombstoned. Two standalone ends stay together.
+One residual is accepted and tracked in #5350: if both projects' programs are deleted,
+both ends are standalone, so a restore can revive a dependency a user had removed
+between them.
+Severing was rejected because it deletes a constraint the downstream team consented
+to. Deleting a whole program is not covered by this rule: it detaches every project
+and leaves the edges in place, where no scheduling pass reads them. The rule then
+binds the detached projects: assigning one to a program is refused while it holds an
+edge whose other end is elsewhere, and restoring the program re-attaches a detached
+project only together with the other end of each of its edges, leaving it standalone
+otherwise.
+
 ### D2 — Consent gate (C2): proposed → accepted lifecycle
 
 New fields on `Dependency`:

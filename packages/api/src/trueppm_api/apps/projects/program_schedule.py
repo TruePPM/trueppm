@@ -25,7 +25,7 @@ status) for member projects they cannot read — never a bare "blocked by
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from time import perf_counter
@@ -638,6 +638,163 @@ def _lane_working_day_durations(graph: ProgramScheduleGraph) -> dict[str, int]:
             working += 1
         durations[project_key] = max(1, working)
     return durations
+
+
+#: Most edges a refusal lists; ``count`` in the body is always the full total.
+_MAX_LISTED_EDGES = 50
+
+
+class CrossProjectDependenciesWouldSplit(APIException):
+    """A move or split would leave a dependency spanning two programs (#4492).
+
+    ``409``: the request is well-formed, the current dependencies are what stop
+    it. The body lists ids only, because the caller administers the projects
+    being moved and need not be a member of the project on the other end.
+    """
+
+    status_code = 409
+    default_code = "cross_project_dependencies"
+
+    def __init__(self, edges: list[dict[str, str]], count: int, in_trash: bool = False) -> None:
+        super().__init__()
+        noun = "dependency" if count == 1 else "dependencies"
+        detail = (
+            f"{count} cross-project {noun} would end up spanning two programs "
+            "and would stop constraining the schedule. Remove them first, or keep "
+            "both projects in the same program."
+        )
+        if in_trash:
+            detail += " Some involve items in Trash; restore those to remove the dependencies."
+        # Assigned directly: passed to ``__init__`` DRF would stringify ``count``.
+        body: dict[str, Any] = {
+            "code": self.default_code,
+            "detail": detail,
+            "count": count,
+            "dependencies": edges,
+        }
+        self.detail = body
+
+
+def refuse_splitting_cross_project_edges(
+    program_id: Any, destinations: Mapping[str, object]
+) -> None:
+    """Refuse a reassignment that would separate the two ends of a dependency.
+
+    Cross-project dependencies are same-program only (ADR-0120 D1). Moving the
+    ``Project.program`` FK leaves the edge in place, and both the program pass and
+    the per-project pass then ignore it, so the successor silently loses its
+    constraint. Pending edges count too: accepting one later would create a
+    cross-program edge. So do edges with an end in Trash (project or task): the
+    delete cascade tombstoned them, and restoring that end revives them.
+
+    Args:
+        program_id: The program the projects are leaving.
+        destinations: Project id to where it is going, for the projects that move.
+            Any other member of ``program_id`` stays. Two projects stay linked
+            only if their destinations are equal.
+
+    Raises:
+        CrossProjectDependenciesWouldSplit: at least one edge would be separated.
+    """
+    from trueppm_api.apps.projects.models import linked_or_restorable_cross_edges
+
+    rows = linked_or_restorable_cross_edges(program_id).values_list(*_EDGE_ROW_FIELDS)
+    _raise_if_separated(
+        (
+            row,
+            destinations.get(str(row[3]), program_id) != destinations.get(str(row[4]), program_id),
+        )
+        for row in rows
+    )
+
+
+def separated_edge_rows(destinations: Mapping[str, Any]) -> list[tuple[Any, ...]]:
+    """Live or restorable edges a reassignment would leave outside one program.
+
+    Project-scoped, unlike :func:`refuse_splitting_cross_project_edges`: it reads
+    every cross-project edge touching a project in ``destinations``, whatever
+    program either end is in now, so it also covers a project that is in no
+    program (a program delete detaches its projects and keeps their edges).
+
+    Args:
+        destinations: Project id (``str``) to the program id it is going to
+            (``None`` for standalone). A project not listed keeps its program.
+
+    Returns:
+        One tuple of :data:`_EDGE_ROW_FIELDS` per separated edge row, live rows
+        first.
+    """
+    from trueppm_api.apps.projects.models import linked_or_restorable_edges_touching
+
+    rows = linked_or_restorable_edges_touching(destinations).values_list(
+        *_EDGE_ROW_FIELDS, "predecessor__project__program_id", "successor__project__program_id"
+    )
+    out: list[tuple[Any, ...]] = []
+    for *row, pred_program, succ_program in rows:
+        pred_side = destinations.get(str(row[3]), pred_program)
+        succ_side = destinations.get(str(row[4]), succ_program)
+        # Two standalone ends stay together, as a program delete leaves them; the
+        # restore path (``revive_dependency_tombstones``) applies the same rule.
+        if pred_side != succ_side:
+            out.append(tuple(row))
+    return out
+
+
+def refuse_separating_project_edges(destinations: Mapping[str, Any]) -> None:
+    """Refuse a reassignment that would leave an edge spanning two programs (#4492).
+
+    Args:
+        destinations: as for :func:`separated_edge_rows`.
+
+    Raises:
+        CrossProjectDependenciesWouldSplit: at least one edge would be separated.
+    """
+    _raise_if_separated((row, True) for row in separated_edge_rows(destinations))
+
+
+_EDGE_ROW_FIELDS = (
+    "pk",
+    "predecessor_id",
+    "successor_id",
+    "predecessor__project_id",
+    "successor__project_id",
+    "pending_acceptance",
+    "dep_type",
+    "predecessor__is_deleted",
+    "successor__is_deleted",
+    "predecessor__project__is_deleted",
+    "successor__project__is_deleted",
+)
+
+
+def _raise_if_separated(rows: Iterable[tuple[tuple[Any, ...], bool]]) -> None:
+    """Raise when any ``(row, separated)`` pair is separated.
+
+    ``rows`` comes live rows first, so a live row names an edge key that also has
+    tombstones; a restore revives at most one row per key, so each key counts once.
+    """
+    broken: list[dict[str, str]] = []
+    seen: set[tuple[Any, Any, str]] = set()
+    in_trash = False
+    for row, separated in rows:
+        pk, pred, succ, pred_project, succ_project, pending, dep_type, *trashed = row
+        if not separated or (pred, succ, dep_type) in seen:
+            continue
+        seen.add((pred, succ, dep_type))
+        in_trash = in_trash or any(trashed)
+        if len(broken) < _MAX_LISTED_EDGES:
+            broken.append(
+                {
+                    "id": str(pk),
+                    "predecessor": str(pred),
+                    "successor": str(succ),
+                    "predecessor_project": str(pred_project),
+                    "successor_project": str(succ_project),
+                    "status": "pending" if pending else "accepted",
+                }
+            )
+    if seen:
+        raise CrossProjectDependenciesWouldSplit(broken, len(seen), in_trash)
 
 
 def program_has_accepted_cross_edges(program_id: Any) -> bool:

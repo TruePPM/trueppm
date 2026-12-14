@@ -42,6 +42,8 @@ Semantics:
    for each `project_id` in that split. Project rows, tasks, dependencies, baselines,
    memberships, and history are untouched (only the `program` FK moves), satisfying the
    card's "all project links, dependencies, and baselines are preserved" promise.
+   A split that would put the two ends of a cross-project dependency in different
+   programs is refused instead (#4492, ADR-0120 D1).
 3. **The original program is closed** (`is_closed=True`, `closed_at`, `closed_by=actor`)
    after redistribution, matching the card copy "Original program is archived after
    split." Projects *not* listed in any split remain attached to the now-closed parent

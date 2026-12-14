@@ -8752,6 +8752,9 @@ def restore_program(program: Any, *, actor: Any) -> list[str]:
       re-attached — a trashed one then comes back under this program when it is
       restored from project Trash, instead of standalone. Restoring the program
       never revives a trashed project: that stays the project Owner's call.
+    * **Never split a dependency.** A project whose cross-project edge reaches a
+      project that is not coming back with it stays detached
+      (:func:`_reattachable_without_splitting_edges`).
     * **A program that lost its key gets a fresh one.** A seed re-import hands the
       replaced program's key to its rebuilt successor (ADR-1237), so the shell can
       come back keyless; deriving a new key mirrors ``ProjectViewSet.restore``.
@@ -8794,11 +8797,15 @@ def restore_program(program: Any, *, actor: Any) -> list[str]:
     reattached_live: list[str] = []
     # pk order matches ``recalc_lock_order``: each enqueue below holds its project's
     # pending-row lock to commit.
-    for project in (
+    candidates = list(
         Project.objects.select_for_update()
         .filter(pk__in=detached, program__isnull=True)
         .order_by("pk")
-    ):
+    )
+    keep = _reattachable_without_splitting_edges(locked.pk, {str(p.pk) for p in candidates})
+    for project in candidates:
+        if str(project.pk) not in keep:
+            continue
         project.program = locked
         project.save(update_fields=["program"])
         if not project.is_deleted:
@@ -8808,6 +8815,28 @@ def restore_program(program: Any, *, actor: Any) -> list[str]:
             enqueue_recalculate(str(project.pk), reason=ScheduleRequestReason.TASK_CHANGE)
     program.refresh_from_db()
     return reattached_live
+
+
+def _reattachable_without_splitting_edges(program_id: Any, project_ids: set[str]) -> set[str]:
+    """The subset of ``project_ids`` that can rejoin ``program_id`` together (#4492).
+
+    A detached project still holds its cross-project edges. Re-attaching it while
+    an edge's other end stays out (moved to another program since, or never in
+    this one) would leave that edge spanning two programs. Such a project stays
+    detached, which is the state the delete left it in, and the restore goes on:
+    one project its Admin can move back by hand beats refusing the whole program.
+    Dropping one can separate another from it, so this runs to a fixed point.
+    """
+    from trueppm_api.apps.projects.program_schedule import separated_edge_rows
+
+    keep = set(project_ids)
+    while keep:
+        rows = separated_edge_rows(dict.fromkeys(keep, program_id))
+        drop = {str(p) for row in rows for p in (row[3], row[4])} & keep
+        if not drop:
+            break
+        keep -= drop
+    return keep
 
 
 def store_seed_payload(payload_bytes: bytes) -> str:

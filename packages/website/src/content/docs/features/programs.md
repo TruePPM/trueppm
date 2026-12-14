@@ -7,6 +7,9 @@ documentedFor: "0.5"
 :::note[Ships in 0.5]
 Program Trash and program restore (the last paragraph of "Deleting a program" / the **Delete program** action) ship in 0.5. In the current release a deleted program cannot be recovered.
 
+Moving or splitting a project away from a project it has a dependency with will be refused in 0.5. The current release allows it, and the dependency
+stops affecting the schedule.
+
 The **Lowest health** and **Next milestone** lines on an overview with no KPIs enabled also ship in 0.5. In the current release that overview shows only the program health and the configure link.
 :::
 
@@ -116,6 +119,22 @@ The picker has a search box and a methodology filter (All / Waterfall / Agile /
 Hybrid), and every row shows the project's methodology — so at organizational
 scale, or when two projects share a similar name, you can confirm you're adding
 the right one before you commit.
+
+### Projects with cross-project dependencies
+
+Starting in 0.5, moving a project to another program, or removing it from its program, will
+be refused while it has a dependency (accepted or pending) with another project
+there. Splitting a program will be refused when it would put the two ends of such a
+dependency in different programs. The API answers `409` with code
+`cross_project_dependencies` and lists the dependencies. A dependency whose project
+or task is in Trash counts too, because restoring it brings the dependency back.
+Remove the dependencies first (restoring anything in Trash to reach them), or keep
+both projects together. Adding a standalone project to a program will be refused the same
+way while it has a dependency with a project outside that program. Restoring a task
+or project from Trash will not bring back a dependency whose two projects are no
+longer in the same program; it stays deleted. One case will remain (tracked in #5350):
+if both programs are deleted, a restore will be able to bring back a dependency you had
+removed between the two projects, because both are then standalone.
 
 ## Creating a project under a program
 
@@ -344,7 +363,8 @@ deleted program is not recoverable.
 From 0.5, projects that are already in project Trash are detached too, so restoring
 one brings it back standalone rather than under the deleted program. Restoring the
 program re-attaches only the projects that its delete detached and that are still
-standalone.
+standalone. A project with a dependency on a project that is not coming back with it
+stays standalone, so no dependency ends up spanning two programs.
 
 ## Roles and permissions
 

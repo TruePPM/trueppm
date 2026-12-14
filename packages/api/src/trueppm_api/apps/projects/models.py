@@ -2641,6 +2641,15 @@ def revive_dependency_tombstones(candidates: QuerySet[Dependency], seq: int) -> 
     and abort the whole restore. A live row is authoritative; otherwise the most
     recently deleted tombstone wins, because it is the last state the user saw.
 
+    An edge whose two projects are no longer in the same program stays tombstoned:
+    cross-project dependencies are same-program only (ADR-0120 D1). A move refuses
+    to separate an edge a restore would revive, but a tombstone a user deleted with
+    both ends live is not counted there, so it can span two programs by the time a
+    later trash-and-restore of one end makes it a candidate (#4492). The NULL case
+    is spelled out: two standalone ends stay together (a program delete detaches
+    both and keeps the edge for the program's restore), one standalone end does not.
+    A bare ``~Q(program=F(...))`` would keep that second case, NULL comparing unknown.
+
     Bypasses ``save()``, so the caller supplies the sync cursor ``seq``.
     """
     live_twin = Dependency.objects.filter(
@@ -2649,8 +2658,16 @@ def revive_dependency_tombstones(candidates: QuerySet[Dependency], seq: int) -> 
         successor=OuterRef("successor"),
         dep_type=OuterRef("dep_type"),
     )
+    same_program = (
+        Q(predecessor__project_id=F("successor__project_id"))
+        | Q(predecessor__project__program_id=F("successor__project__program_id"))
+        | Q(
+            predecessor__project__program_id__isnull=True,
+            successor__project__program_id__isnull=True,
+        )
+    )
     winners = (
-        candidates.filter(is_deleted=True)
+        candidates.filter(same_program, is_deleted=True)
         .exclude(Exists(live_twin))
         .order_by(
             "predecessor_id",
@@ -2682,6 +2699,54 @@ def revive_dependency_tombstones(candidates: QuerySet[Dependency], seq: int) -> 
         except IntegrityError:
             if attempt == 2:
                 raise
+
+
+def linked_or_restorable_cross_edges(program_id: Any) -> QuerySet[Dependency]:
+    """Cross-project edges in ``program_id`` that exist now or a restore would revive.
+
+    Reads ``Dependency.objects`` on purpose: a delete cascade tombstones the edges of
+    a trashed project or task, and restoring it revives them (#4492). Not a scheduler
+    input. A tombstone with both ends live was removed by a user and is left out.
+    Live rows come first, so they name the edge when a key also has tombstones.
+    """
+    return (
+        Dependency.objects.filter(
+            _LIVE_OR_RESTORABLE_EDGE,
+            predecessor__project__program_id=program_id,
+            successor__project__program_id=program_id,
+        )
+        .exclude(predecessor__project_id=F("successor__project_id"))
+        .order_by("is_deleted", "pk")
+    )
+
+
+def linked_or_restorable_edges_touching(project_ids: Iterable[Any]) -> QuerySet[Dependency]:
+    """Cross-project edges with an end in ``project_ids``, live or restorable, any program.
+
+    The project-scoped twin of :func:`linked_or_restorable_cross_edges`, for a
+    reassignment whose project is in no program yet (a program delete detaches its
+    projects and leaves their edges in place) or whose edge already reaches outside
+    the program (#4492).
+    """
+    ids = list(project_ids)
+    return (
+        Dependency.objects.filter(
+            Q(predecessor__project_id__in=ids) | Q(successor__project_id__in=ids),
+            _LIVE_OR_RESTORABLE_EDGE,
+        )
+        .exclude(predecessor__project_id=F("successor__project_id"))
+        .order_by("is_deleted", "pk")
+    )
+
+
+# Live, or tombstoned by a delete cascade that a restore of the trashed end undoes.
+_LIVE_OR_RESTORABLE_EDGE = (
+    Q(is_deleted=False)
+    | Q(predecessor__is_deleted=True)
+    | Q(successor__is_deleted=True)
+    | Q(predecessor__project__is_deleted=True)
+    | Q(successor__project__is_deleted=True)
+)
 
 
 def cascade_project_children_restore(project: Project | uuid.UUID | str) -> None:

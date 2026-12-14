@@ -202,11 +202,6 @@ class ProjectConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
                      nothing persisted. Do not add the frame handler without them.
     """
 
-    #: One async Redis client per socket, created lazily on the first presence
-    #: call and closed in ``disconnect`` (#1530). ``None`` until first use / after
-    #: close, so ``disconnect`` before ``connect`` is a safe no-op.
-    _redis: Any = None
-
     #: True once this socket was counted into the active-connections gauge (after
     #: accept). Guards the disconnect decrement so an early-rejected connect — which
     #: returns before the increment — never underflows the gauge (#1900).
@@ -318,15 +313,6 @@ class ProjectConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
 
         if hasattr(self, "_user"):
             await self._presence_leave()
-
-        # Close the single Redis client opened for this socket's presence calls.
-        # Each open client owns a connection pool; leaving it open on disconnect
-        # leaks connections against Valkey/fd limits (#1530). Guarded because
-        # disconnect can fire before connect ever created a client (early close).
-        client = getattr(self, "_redis", None)
-        if client is not None:
-            await client.aclose()
-            self._redis = None
 
     async def receive(
         self, text_data: str | None = None, bytes_data: bytes | None = None, **kwargs: Any
@@ -622,26 +608,15 @@ class ProjectConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]
             )
 
     async def _get_redis(self) -> Any:
-        """Return this consumer's async Redis client, creating it once and caching it.
+        """Return the presence client, shared by every socket in this process.
 
-        One client (and its connection pool) is created lazily on the socket's
-        first presence call — which happens during ``websocket_connect`` — and
-        reused for every subsequent presence call (join, leave, and each
-        heartbeat frame) for the socket's lifetime, then closed in
-        ``disconnect``. The presence path previously built a fresh
-        ``aioredis.from_url`` client on *every* call: because ``receive_json``
-        heartbeats fire on every inbound frame and nothing ever closed them, the
-        Channels worker steadily leaked a connection pool per message until
-        Valkey/fd limits were hit (#1530). Caching the client here bounds it to
-        one pool per socket, matching the explicit close pattern in ``ws_auth``.
+        A client per socket cost at least one Valkey connection per open tab, on
+        the database the Celery broker uses (#4605); a client per call leaked
+        them (#1530). Never close it here: other sockets are using it.
         """
-        client = getattr(self, "_redis", None)
-        if client is None:
-            from trueppm_api.core import valkey
+        from trueppm_api.core import valkey
 
-            client = valkey.async_client(valkey.DB_CELERY, decode_responses=True)
-            self._redis = client
-        return client
+        return valkey.shared_async_client(valkey.DB_CELERY)
 
     # ------------------------------------------------------------------
     # Private helpers (run in thread pool via sync_to_async internally)

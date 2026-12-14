@@ -88,6 +88,7 @@ SELF_RENDERED_CODES = frozenset(
     {
         "allocation_check_unavailable",
         "conflict",
+        "cross_project_dependencies",
         "guardrail_blocked",
         "idempotency_key_conflict",
         "invalid_body",

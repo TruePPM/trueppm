@@ -48,6 +48,21 @@ independent subsystems, each on its own logical database index:
 | **Django cache backend** | `/2` | Read-path caching, rate limiting, transient state | Backs cached reads, DRF throttle counters, and short-lived OIDC/OAuth login state (the PKCE verifier and nonce for an in-flight SSO login). |
 | **Notification throttles** | `/3` | Mention fan-out limits | Counters bounding notification volume per user. |
 
+### Client connections and `maxclients`
+
+WebSocket presence uses database `/0`, alongside the Celery broker. In 0.4 each
+open project tab holds its own connection for it, so the connection count grows
+with the number of tabs. In 0.5 each API process will share one pool for presence
+and WebSocket ticket checks,
+capped at 50 connections with a single endpoint. In Sentinel mode the pool will
+be shared but not capped.
+
+Presence is one consumer among several: the Channels layer, cache, throttles, and
+Celery open their own connections. Valkey rejects new clients above
+`maxclients` (default 10,000), and the chart does not set it. Watch
+`connected_clients` in `INFO clients`, and raise `maxclients` on your server if it
+approaches the limit.
+
 Because all four point at the same Valkey instance, its availability is a
 **shared fate**: a broker outage is also a Channels outage is also a cache outage.
 Sizing and hardening Valkey is therefore a production concern on par with the
