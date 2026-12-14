@@ -25,15 +25,28 @@
  * that a real regression still blocks. The frame-budget test alone is not a
  * complexity check: a light quadratic can stay inside the ceiling at 1000
  * tasks. The scaling-ratio test adds a partial one. It divides the fastest pass
- * at 4000 tasks by the fastest at 1000: linear work gives about 4, quadratic
- * work tends towards 16, and the limit is 8. The fastest sample is used because
- * CPU contention only ever adds time; a ratio of medians failed on the
- * unmodified engine on a saturated machine. The minimum reduces that effect but
- * does not rule it out.
+ * at 16000 tasks by the fastest at 1000, interleaved. The fastest sample is used
+ * because CPU contention only ever adds time.
+ *
+ * Why 16000 and 45 (#5367). The first form compared 4000 with 1000 against a
+ * limit of 8, leaving so little room that the unmodified engine read 8.01 in CI.
+ * A wider size gap moves linear and quadratic apart, so the limit can sit far
+ * from both. Measured with `CI=1` and istanbul coverage, as `web:test` runs it
+ * (16x the tasks):
+ *
+ *   unmodified engine, 12 runs             20.4 to 27.6, median 22 (not 16:
+ *                                          allocation and cache cost grow too)
+ *   the same, throttled cores, 4 runs      23.5 to 27.7
+ *   + native `indexOf` per task (cheap)    86.8 to 89.9
+ *   + `find` callback scan per task        119 to 124
+ *
+ * 45 is about twice the typical linear reading and about half the cheapest
+ * injected quadratic. A pure quadratic tends towards 256. An operation count was not used:
+ * counting from outside the engine sees only reads of the input arrays, not a
+ * scan of an array or map the engine builds itself.
  *
  * Detection floor: not every quadratic is caught. A quadratic term has to cost
- * about half the linear work at 1000 tasks before the ratio reaches 8, and a
- * cheap one (a native `indexOf` per task) sits at the limit, 7.7 to 8.5.
+ * about a ninth of the linear work at 1000 tasks before the ratio reaches 45.
  */
 import process from 'node:process';
 import { describe, it, expect } from 'vitest';
@@ -48,8 +61,10 @@ const CEILING_MS = FRAME_BUDGET_MS * (process.env.CI ? CI_NOISE_FACTOR : 1);
 const WARMUP_RUNS = 10;
 const SAMPLE_RUNS = 60;
 const SCALING_SAMPLE_RUNS = 15;
-/** Ceiling for t(4000) / t(1000): between linear (4) and quadratic (16). */
-const MAX_SCALING_RATIO = 8;
+const SCALING_SMALL_SIZE = 1000;
+const SCALING_LARGE_SIZE = 16_000;
+/** Ceiling for t(large) / t(small); linear reads 20-28, quadratic 87 and up. */
+const MAX_SCALING_RATIO = 45;
 
 function buildFsChain(size: number): { tasks: CpmTask[]; edges: CpmEdge[] } {
   const tasks: CpmTask[] = [];
@@ -103,11 +118,11 @@ describe('cpmEngine perf guard (ADR-0015 amendment)', () => {
   );
 
   it(
-    'scales close to linearly from a 1000-task to a 4000-task FS chain',
+    'scales close to linearly from a 1000-task to a 16000-task FS chain',
     { timeout: 120_000 },
     () => {
-      const small = buildFsChain(1000);
-      const large = buildFsChain(4000);
+      const small = buildFsChain(SCALING_SMALL_SIZE);
+      const large = buildFsChain(SCALING_LARGE_SIZE);
       for (let i = 0; i < WARMUP_RUNS; i++) {
         timePass(small);
         timePass(large);
