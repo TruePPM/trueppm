@@ -65,7 +65,9 @@ Renovate postgres-16 merges) came from jobs this decision keeps.
    3. `git merge-base --is-ancestor HEAD^1 HEAD^2`.
    4. `git diff --quiet HEAD^2 HEAD`.
    5. The MR named in the message has a `merge_request_event` pipeline with
-      `sha == HEAD^2` and `status == success`.
+      `sha == HEAD^2`, `status == success` and `project_id == $CI_PROJECT_ID` (a
+      green pipeline that ran in a fork, under the fork's CI configuration and
+      runners, does not count; an unset `CI_PROJECT_ID` fails closed).
 
    Any failure reds `main` loudly with the remedy `glab ci run -b main`, which runs the
    full set because a web- or API-triggered pipeline does not set `MAIN_MERGE_PUSH`.

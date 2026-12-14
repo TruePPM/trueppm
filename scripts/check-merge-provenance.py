@@ -18,8 +18,11 @@ push, checks the claim instead of trusting it:
   4. `git diff --quiet HEAD^2 HEAD` (the merged tree is byte-identical to the
      MR head).
   5. The MR named in the message has a `merge_request_event` pipeline with
-     `sha == HEAD^2` and `status == success` (the head was really tested by the
-     MR suite; not a variable-gated branch probe, not a skip-CI rebase).
+     `sha == HEAD^2`, `status == success` and `project_id == CI_PROJECT_ID`
+     (the head was really tested by this project's MR suite; not a
+     variable-gated branch probe, not a skip-CI rebase, and not a pipeline that
+     ran in a fork under the fork's own CI configuration and runners).
+     CI_PROJECT_ID unset fails closed.
 
 Any failure exits 1 with the remedy: `glab ci run -b main` runs the full job
 set on main (a web/API-triggered run does not set MAIN_MERGE_PUSH).
@@ -42,7 +45,7 @@ MR pipeline ran on, so check 5 fails loudly (the safe direction). No MR in the
 
 Usage: check-merge-provenance.py [--self-test] [--repo DIR]
 Env:   CI_COMMIT_SHA (default HEAD), CI_COMMIT_BEFORE_SHA, CI_COMMIT_MESSAGE,
-       CI_API_V4_URL, CI_PROJECT_ID (or CI_PROJECT_PATH), CI_PROJECT_PATH
+       CI_API_V4_URL, CI_PROJECT_ID (required for check 5), CI_PROJECT_PATH
 """
 
 from __future__ import annotations
@@ -207,25 +210,39 @@ def fetch_mr_pipelines(
     return rows
 
 
-def check_pipeline(rows: list[dict[str, Any]], p2: str, iid: str) -> list[str]:
-    """Check 5."""
+def check_pipeline(
+    rows: list[dict[str, Any]], p2: str, iid: str, project_id: str
+) -> list[str]:
+    """Check 5.
+
+    The project_id match matters because an MR from a fork can run its MR
+    pipeline in the fork, under the fork's own CI configuration and runners; a
+    green row there says nothing about this project's suite.
+    """
     for r in rows:
         if (
             r.get("sha") == p2
             and r.get("source") == "merge_request_event"
             and r.get("status") == "success"
+            and str(r.get("project_id")) == project_id
         ):
             print(f"ok   [5] !{iid} pipeline {r.get('id')} tested HEAD^2 and succeeded")
             return []
     seen = [
         f"{r.get('id')}:{r.get('source')}:{r.get('status')}"
+        + (
+            ""
+            if str(r.get("project_id")) == project_id
+            else f":fork-project-{r.get('project_id')}"
+        )
         for r in rows
         if r.get("sha") == p2
     ]
     return [
-        f"[5] !{iid} has no successful merge_request_event pipeline on HEAD^2 "
-        f"({p2[:12]}); pipelines on that sha: {seen or 'none'} (a branch probe, a "
-        "skip-CI rebase or a failed run cannot vouch for the merge)"
+        f"[5] !{iid} has no successful merge_request_event pipeline in project "
+        f"{project_id} on HEAD^2 ({p2[:12]}); pipelines on that sha: "
+        f"{seen or 'none'} (a branch probe, a skip-CI rebase, a failed run or a "
+        "pipeline run in a fork cannot vouch for the merge)"
     ]
 
 
@@ -259,9 +276,12 @@ def run(
             f"[5] the commit message names no 'See merge request {path}!N'",
         ]
     api = env.get("CI_API_V4_URL", "")
-    project = env.get("CI_PROJECT_ID") or path
+    project = env.get("CI_PROJECT_ID", "")
     if not api:
         return [*failures, "[5] CI_API_V4_URL is not set"]
+    if not project:
+        # Fails closed: without it a fork's pipeline cannot be told apart.
+        return [*failures, "[5] CI_PROJECT_ID is not set"]
     token = env.get("MERGE_PROVENANCE_TOKEN") or env.get("ISSUES_API_TOKEN") or ""
     try:
         rows = fetch_mr_pipelines(api, project, iid, token, http_get, sleep)
@@ -270,7 +290,7 @@ def run(
             *failures,
             f"[5] could not read !{iid}'s pipelines (fails closed): {exc}",
         ]
-    return [*failures, *check_pipeline(rows, p2, iid)]
+    return [*failures, *check_pipeline(rows, p2, iid, project)]
 
 
 # --------------------------------------------------------------------------- self-test
@@ -324,6 +344,7 @@ def self_test() -> int:
         "sha": r["B"],
         "source": "merge_request_event",
         "status": "success",
+        "project_id": 7,
     }
 
     def api(*responses: tuple[int, dict[str, str], Any]) -> tuple[HttpGet, list[Any]]:
@@ -387,6 +408,18 @@ def self_test() -> int:
             env(r["good"], r["A"]),
             ((200, {}, [{**ok_row, "source": "push"}]),),
             "[5]",
+        ),
+        (
+            "[5] green pipeline that ran in a fork",
+            env(r["good"], r["A"]),
+            ((200, {}, [{**ok_row, "project_id": 999}]),),
+            "fork-project-999",
+        ),
+        (
+            "[5] CI_PROJECT_ID unset fails closed",
+            {k: v for k, v in env(r["good"], r["A"]).items() if k != "CI_PROJECT_ID"},
+            (good,),
+            "CI_PROJECT_ID is not set",
         ),
         (
             "[5] no MR reference in the message",
