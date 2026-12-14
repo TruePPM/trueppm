@@ -26,10 +26,16 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 }
 
 describe('isMissingCommittedStart (#317 / ADR-0603)', () => {
-  it('fires for IN_PROGRESS / REVIEW / COMPLETE with no committed plannedStart', () => {
-    for (const status of ['IN_PROGRESS', 'REVIEW', 'COMPLETE'] as const) {
+  it('fires for IN_PROGRESS / REVIEW with no committed plannedStart', () => {
+    for (const status of ['IN_PROGRESS', 'REVIEW'] as const) {
       expect(isMissingCommittedStart(makeTask({ status, plannedStart: null }))).toBe(true);
     }
+  });
+
+  it('never fires on a COMPLETE task (#5355, #5356)', () => {
+    expect(isMissingCommittedStart(makeTask({ status: 'COMPLETE', plannedStart: null }))).toBe(
+      false,
+    );
   });
 
   it('does not fire before the task is in progress', () => {
@@ -48,13 +54,17 @@ describe('isMissingCommittedStart (#317 / ADR-0603)', () => {
     // A committed-less in-progress task still has a computed start — the flag
     // must key off plannedStart, not start, or it would never fire.
     expect(
-      isMissingCommittedStart(makeTask({ status: 'IN_PROGRESS', start: '2026-01-13', plannedStart: null })),
+      isMissingCommittedStart(
+        makeTask({ status: 'IN_PROGRESS', start: '2026-01-13', plannedStart: null }),
+      ),
     ).toBe(true);
   });
 
   it('excludes summary tasks (dates roll up from children, not a committed start)', () => {
     expect(
-      isMissingCommittedStart(makeTask({ status: 'IN_PROGRESS', isSummary: true, plannedStart: null })),
+      isMissingCommittedStart(
+        makeTask({ status: 'IN_PROGRESS', isSummary: true, plannedStart: null }),
+      ),
     ).toBe(false);
   });
 });
@@ -76,9 +86,9 @@ describe('isStartComputed (#3063)', () => {
   });
 
   it('does not fire when CPM has produced no start to qualify', () => {
-    expect(isStartComputed(makeTask({ status: 'NOT_STARTED', start: '', plannedStart: null }))).toBe(
-      false,
-    );
+    expect(
+      isStartComputed(makeTask({ status: 'NOT_STARTED', start: '', plannedStart: null })),
+    ).toBe(false);
   });
 
   it('excludes summary tasks, matching the gutter and the renderer', () => {

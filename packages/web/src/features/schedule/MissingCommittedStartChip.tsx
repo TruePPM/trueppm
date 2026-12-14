@@ -32,10 +32,13 @@ export function MissingCommittedStartChip({
   task,
   projectId,
   canEdit,
+  compact = false,
 }: {
   task: Task;
   projectId: string;
   canEdit: boolean;
+  /** Icon only: narrow name cell (#5355). The accessible name is unchanged. */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const headingId = useId();
@@ -106,7 +109,9 @@ export function MissingCommittedStartChip({
     closeAndRestoreFocus();
   }
 
-  const startLabel = task.start ? `Set committed start (${fmtUtcShort(task.start)})` : 'Set committed start';
+  const startLabel = task.start
+    ? `Set committed start (${fmtUtcShort(task.start)})`
+    : 'Set committed start';
 
   return (
     <>
@@ -136,7 +141,7 @@ export function MissingCommittedStartChip({
         }`}
       >
         <WarningIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />
-        <span>no committed start</span>
+        <span className={compact ? 'sr-only' : undefined}>no committed start</span>
       </button>
 
       {open &&
@@ -156,7 +161,10 @@ export function MissingCommittedStartChip({
             // tone is carried by the border, icon and heading instead.
             className="z-50 flex flex-col gap-2 rounded-lg border border-semantic-at-risk bg-neutral-surface p-3 shadow-pop focus-visible:outline-none motion-safe:animate-empty-state-in"
           >
-            <h2 id={headingId} className="flex items-center gap-1.5 text-sm font-semibold text-semantic-at-risk">
+            <h2
+              id={headingId}
+              className="flex items-center gap-1.5 text-sm font-semibold text-semantic-at-risk"
+            >
               <WarningIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
               No committed start
             </h2>

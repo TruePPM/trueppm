@@ -500,6 +500,20 @@ describe('TaskScheduleStrip', () => {
       );
     });
 
+    it('shows neither callout on a COMPLETE task without a committed start (#5356)', () => {
+      render(
+        <TaskScheduleStrip
+          task={makeTask({ status: 'COMPLETE', plannedStart: null })}
+          {...editableProps}
+        />,
+      );
+      expect(screen.queryByText('No committed start')).not.toBeInTheDocument();
+      expect(screen.queryByText('Not on the timeline')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /Set committed start|Move to To Do/i }),
+      ).not.toBeInTheDocument();
+    });
+
     it('does not render the advisory when the task is not flagged', () => {
       // NOT_STARTED (no flag) and IN_PROGRESS-but-committed both suppress it.
       const { rerender } = render(

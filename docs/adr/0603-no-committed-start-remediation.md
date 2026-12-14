@@ -3,6 +3,11 @@
 ## Status
 Accepted
 
+**Amended (#5355, #5356):** `COMPLETE` is no longer part of the flag. A finished
+task has no remediation to offer, so neither the row chip nor the drawer advisory
+(nor the drawer's "Not on the timeline" note) renders for it. References to
+`COMPLETE` below describe the original decision.
+
 ## Context
 A Schedule task-list row shows an amber chip when a task is `IN_PROGRESS` /
 `REVIEW` / `COMPLETE` but has no PM-committed `planned_start`. CPM auto-fills

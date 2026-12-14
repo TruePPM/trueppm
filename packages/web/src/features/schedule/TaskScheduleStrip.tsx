@@ -1031,7 +1031,9 @@ function EditableStrip({
         <NoCommittedStartAdvisory task={task} projectId={projectId} onAnnounce={setLive} />
       ) : (
         isStartComputed(task) &&
-        !task.sprintId && (
+        !task.sprintId &&
+        // A finished task has nothing left to schedule (#5356).
+        task.status !== 'COMPLETE' && (
           <UncommittedStartNote task={task} projectId={projectId} onAnnounce={setLive} />
         )
       )}

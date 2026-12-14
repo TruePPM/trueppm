@@ -105,6 +105,13 @@ describe('OverviewSection — rolled-up status (#3531)', () => {
 });
 
 describe('OverviewSection — status select', () => {
+  it('says progress was set to 100% on a COMPLETE task (#5356)', () => {
+    mockTasks.splice(0, 1, { ...baseTask, status: 'COMPLETE', progress: 100 });
+    renderWithProviders(<OverviewSection taskId="t1" projectId="p1" canEdit />);
+    expect(screen.getByText('Set to 100% on Complete')).toBeInTheDocument();
+    expect(screen.queryByText(/Zeroed/)).not.toBeInTheDocument();
+  });
+
   it('renders an editable status select for leaf tasks', () => {
     renderWithProviders(<OverviewSection taskId="t1" projectId="p1" canEdit />);
     expect(screen.getByRole('combobox', { name: /Task status/i })).toBeInTheDocument();
@@ -849,7 +856,9 @@ describe('OverviewSection — read-only when canEdit is false', () => {
   it('the server can_edit field overrides the client role rule', () => {
     // userRole=ROLE_VIEWER (Viewer) would be read-only by the client rule, but the server
     // says canEdit — e.g. a PO editing a story — so the control renders.
-    renderWithProviders(<OverviewSection taskId="t1" projectId="p1" userRole={ROLE_VIEWER} canEdit />);
+    renderWithProviders(
+      <OverviewSection taskId="t1" projectId="p1" userRole={ROLE_VIEWER} canEdit />,
+    );
     expect(screen.getByRole('combobox', { name: /Task status/i })).toBeInTheDocument();
   });
 });

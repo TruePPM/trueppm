@@ -76,10 +76,14 @@ date.
 
 ### Why a task in progress with no committed start is flagged
 
-A task that has reached **In progress**, **Review**, or **Complete** without a
-committed start carries an amber **no committed start** chip on its Schedule
-row, and the same advisory inside the [task detail
-drawer](/features/schedule/editing/#task-detail-drawer).
+A task that has reached **In progress** or **Review** without a committed start
+carries an amber **no committed start** chip on its Schedule row, and the same
+advisory inside the [task detail
+drawer](/features/schedule/editing/#task-detail-drawer). On a narrow Task column
+the chip will show as a warning icon alone, so the task name stays readable.
+
+A **Complete** task will not be flagged from 0.5: it has finished, so there is no
+fix left to make. In 0.4 the chip also appears on completed tasks.
 
 The flag is not about the task being late. It is about the dates being
 **unfalsifiable**. Work is underway, so somebody made a real-world decision to

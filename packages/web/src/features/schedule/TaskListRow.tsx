@@ -89,6 +89,7 @@ import {
   PHASE_BAND_NAME_CLASS,
   PHASE_BAND_ROW_CLASS,
 } from './RowContainmentChrome';
+import { isModeVisible } from './deliveryModePresentation';
 import { MissingCommittedStartChip } from './MissingCommittedStartChip';
 import { isMissingCommittedStart } from './missingCommittedStart';
 import { LINK_STATUS_TEXT_CLASS } from '@/lib/linkStatus';
@@ -2722,8 +2723,8 @@ function TaskListRowInner({
   const nudgeLane = nudgeReserve;
 
   // Data-integrity warning (issue #317): a task that has reached IN_PROGRESS /
-  // REVIEW / COMPLETE without a PM-committed `planned_start` is a data error,
-  // not "needs scheduling". Shared predicate so the row chip and the drawer
+  // REVIEW without a PM-committed `planned_start` is a data error, not "needs
+  // scheduling". COMPLETE is never flagged (#5355). Shared predicate so the row chip and the drawer
   // advisory (#2314) flag the identical condition (ADR-0603).
   const hasMissingDatesWarning = isMissingCommittedStart(task);
 
@@ -3768,6 +3769,13 @@ function TaskNameEditInput(props: TaskNameContentProps) {
   );
 }
 
+/** Name width the row's badges cannot take (#5355). */
+const NAME_FLOOR_PX = 96;
+/** Below this name-cell width the missing-start warning collapses to its icon. */
+const WARNING_TEXT_MIN_PX = 360;
+/** Room for a delivery-mode chip ellipsized to its initial. */
+const MODE_CHIP_FLOOR_PX = 28;
+
 /**
  * Read-only task name label span plus the note-freshness glyph. Split from
  * TaskNameContent (#2245); markup and aria/title strings verbatim.
@@ -3778,6 +3786,15 @@ function TaskNameLabel(props: TaskNameContentProps) {
     <>
       <span
         className={`min-w-0 shrink truncate ${isCriticalStyle} ${isSummaryStyle}`}
+        // The floor the badges cannot take (#5355): they yield first, the name
+        // keeps about 14 characters (or all of a shorter name).
+        style={{
+          minWidth: Math.max(
+            0,
+            Math.min(NAME_FLOOR_PX, task.name.length * 6, props.taskNameWidth - 22),
+          ),
+        }}
+        data-testid="row-task-name"
         title={
           (task.isCritical
             ? 'This task is on the critical path — a delay here delays the project end date'
@@ -3848,39 +3865,45 @@ function ExternalLinkChip({ task }: { task: Task }) {
   );
 }
 
+/** The inline "Recalc %?" prompt for this row, when one is pending. */
+function TaskNameRecalcPrompt(props: TaskNameContentProps) {
+  const { task, recalcPrompt, updateTask, projectId, setRecalcPrompt } = props;
+  return (
+    <>
+      {recalcPrompt?.taskId === task.id && (
+        <RecalcPercentChip
+          prompt={recalcPrompt}
+          onAccept={async (percent) => {
+            await updateTask.mutateAsync({
+              id: task.id,
+              projectId,
+              percent_complete: percent,
+            });
+          }}
+          onDismiss={() => setRecalcPrompt(null)}
+        />
+      )}
+    </>
+  );
+}
+
 /**
- * Trailing status badges of the name cell: "N planned", missing-dates,
- * the inline recalc-% prompt, and the external-link chip. Split from
- * TaskNameContent (#2245); markup verbatim.
+ * The row's badges that never clip: the containment count (#3025), the
+ * "N planned" / "N more" controls, and the two warnings (missing start, blocked).
+ * Kept out of the yielding badge group (#5355): a clipped button cannot be
+ * clicked, a clipped count misreads and a clipped warning is no warning, so these
+ * take width from the name down to its floor instead.
  */
-function TaskNameBadges(props: TaskNameContentProps) {
-  const {
-    task,
-    rowMode,
-    plannedBadge,
-    itl,
-    requestRevealGutterSprint,
-    hasMissingDatesWarning,
-    recalcPrompt,
-    updateTask,
-    projectId,
-    canEdit,
-    setRecalcPrompt,
-    childCount,
-    isExpanded,
-  } = props;
+function TaskNameRowControls(props: TaskNameContentProps) {
+  const { task, plannedBadge, itl, requestRevealGutterSprint, childCount, isExpanded } = props;
+  const { hasMissingDatesWarning, projectId, canEdit } = props;
   const shellV2Row = useFeatureFlag(SCHEDULE_SHELL_V2_FLAG);
   const capHidden = useScheduleV2OpeningStore((s) => s.hiddenByParent.get(task.id) ?? 0);
   const revealAllChildren = useScheduleV2OpeningStore((s) => s.revealAll);
   return (
     <>
-      {/* Delivery-mode chip (#2737) — first badge, because it classifies the
-          row while the badges after it describe its state. Passive text; the
-          gutter carries the same fact non-textually. */}
-      <ModeChip mode={rowMode} />
-      {/* `4 inside` / `4 hidden` (#3025) — second, for the same reason the mode
-          chip is first: both classify the row, and everything after them
-          describes its state. */}
+      {/* `4 inside` / `4 hidden` (#3025) classifies the row, so it leads the
+          controls. */}
       <RowContainmentCount childCount={childCount} isExpanded={isExpanded} />
       {/* "N planned" badge (#1798): a phase row whose subtree holds sprint-
           assigned backlog. Muted + dashed neutral (never a semantic/critical
@@ -3925,7 +3948,12 @@ function TaskNameBadges(props: TaskNameContentProps) {
       {/* Shell v2 (#5106): the per-row amber chip rolls up into the grid footer's one
           count; a row only wears a pill for being blocked. */}
       {hasMissingDatesWarning && !shellV2Row && (
-        <MissingCommittedStartChip task={task} projectId={projectId} canEdit={canEdit} />
+        <MissingCommittedStartChip
+          task={task}
+          projectId={projectId}
+          canEdit={canEdit}
+          compact={props.taskNameWidth < WARNING_TEXT_MIN_PX}
+        />
       )}
       {/* The one per-row warning v2 keeps (#5106): blocked. Text, not a color
           alone, and read out: v2's opening grid has no Status column to carry it. */}
@@ -3937,19 +3965,23 @@ function TaskNameBadges(props: TaskNameContentProps) {
           Blocked
         </span>
       )}
-      {recalcPrompt?.taskId === task.id && (
-        <RecalcPercentChip
-          prompt={recalcPrompt}
-          onAccept={async (percent) => {
-            await updateTask.mutateAsync({
-              id: task.id,
-              projectId,
-              percent_complete: percent,
-            });
-          }}
-          onDismiss={() => setRecalcPrompt(null)}
-        />
-      )}
+    </>
+  );
+}
+
+/**
+ * The yielding badges of the name cell: delivery mode and external links.
+ Split from
+ * TaskNameContent (#2245); markup verbatim.
+ */
+function TaskNameBadges(props: TaskNameContentProps) {
+  const { task, rowMode } = props;
+  return (
+    <>
+      {/* Delivery-mode chip (#2737) — first badge, because it classifies the
+          row while the badges after it describe its state. Passive text; the
+          gutter carries the same fact non-textually. */}
+      <ModeChip mode={rowMode} />
       <ExternalLinkChip task={task} />
     </>
   );
@@ -3970,7 +4002,6 @@ function TaskNameTrailing(props: TaskNameContentProps) {
   const { task, phaseInWaiting, onAddPhaseFirstChild } = props;
   return (
     <>
-      {!task.isSummary && !task.isMilestone && <AssigneeChips assignees={task.assignees} />}
       <OpenTaskButton task={task} />
       {/* Phase-in-waiting ghost affordance (issue #1754): a "+ Phase" row
           has no structural child yet, so `isPhaseTask` is still false.
@@ -4105,7 +4136,24 @@ function TaskNameContent(props: TaskNameContentProps) {
       style={{ width: taskNameWidth }}
     >
       <TaskNameLabel {...props} />
-      <TaskNameBadges {...props} />
+      {/* Everything that describes the row yields to its name (#5355): this group
+          shrinks far faster than the name and clips what does not fit. `clip`
+          on x only, so a child's focus ring is not cut off vertically. */}
+      <div
+        className="flex min-w-0 shrink-[999] items-center gap-1 overflow-x-clip empty:hidden"
+        // A mode chip never clips to nothing: its initial stays beside the gutter
+        // color, which must not be the only visible cue (WCAG 1.4.1).
+        style={isModeVisible(props.rowMode) ? { minWidth: MODE_CHIP_FLOOR_PX } : undefined}
+        data-testid="row-badges"
+      >
+        <TaskNameBadges {...props} />
+        {!props.task.isSummary && !props.task.isMilestone && (
+          <AssigneeChips assignees={props.task.assignees} />
+        )}
+      </div>
+      <TaskNameRowControls {...props} />
+      {/* A prompt awaiting an answer never yields. */}
+      <TaskNameRecalcPrompt {...props} />
       <TaskNameTrailing {...props} />
     </div>
   );

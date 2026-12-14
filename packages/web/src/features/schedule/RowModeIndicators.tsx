@@ -61,7 +61,8 @@ export function ModeChip({ mode }: { mode: RowMode | undefined }) {
       data-mode={mode.kind}
       title={description}
       aria-label={description}
-      className="inline-flex shrink-0 items-center rounded-chip border px-1 py-px
+      // Shrinks with an ellipsis rather than pushing the task name out (#5355).
+      className="inline-block min-w-0 truncate rounded-chip border px-1 py-px
                  font-mono text-xs leading-4 tracking-wide text-neutral-text-secondary"
       style={{ borderColor: colors[0] }}
     >
