@@ -89,6 +89,14 @@ KEEP: dict[str, str] = {
     "scheduler:lint": "the #5319 compat legs need it non-optionally",
 }
 
+# Jobs that must run on EVERY MR merge push and ONLY there: the guard that
+# checks the merge-push claim (#5086, ADR-1574). They never carry the skip,
+# must not be allow_failure, and are exempt from KEEP (they did not run on main
+# before the skip existed).
+GUARDS: dict[str, str] = {
+    "main:merge-provenance": "asserts the merged tree is the one a green MR pipeline tested",
+}
+
 # Skipped jobs whose main arm is broader than their MR arm, accepted because the
 # nightly SONAR_SCHEDULED run on main (changes: evaluates true) covers the gap
 # within a day. Keep this short: every entry is validation main used to do.
@@ -381,16 +389,30 @@ def check(root: Path, report: bool = False) -> list[str]:
     on_main = {n for n, j in js.items() if runs(j, full)}
     kept = {n for n, j in js.items() if runs(j, envs["merge_push"])}
     skipped = on_main - kept
-    if kept - on_main:
+    if kept - on_main - set(GUARDS):
         errors.append(
-            f"jobs run ONLY because of MAIN_MERGE_PUSH: {sorted(kept - on_main)}"
+            f"jobs run ONLY because of MAIN_MERGE_PUSH: {sorted(kept - on_main - set(GUARDS))}"
         )
+    for n in sorted(GUARDS):
+        if n not in js:
+            errors.append(f"{n} is missing: every MR merge push must run it")
+            continue
+        if n not in kept:
+            errors.append(
+                f"{n} does not run on an MR merge push: every one must run it"
+            )
+        if n in on_main:
+            errors.append(f"{n} must run only on an MR merge push (MAIN_MERGE_PUSH)")
+        if js[n].get("allow_failure"):
+            errors.append(
+                f"{n} must not be allow_failure: a soft guard under-validates silently"
+            )
 
     for n in sorted(set(KEEP) - set(js)):
         errors.append(f"KEEP lists {n}, which is not a job (stale entry)")
     for n in sorted(set(KEEP) & skipped):
         errors.append(f"{n} is on KEEP but carries the skip")
-    for n in sorted(kept - set(KEEP)):
+    for n in sorted(kept - set(KEEP) - set(GUARDS)):
         errors.append(
             f"{n} runs on a main merge push but is not on KEEP: add the skip "
             f"(!reference [{SKIP_ANCHOR}, rules]) or list it with a reason"
@@ -462,6 +484,9 @@ pages:
 website:build:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
+main:merge-provenance:
+  rules:
+    - if: '$MAIN_MERGE_PUSH == "true"'
 """
 _FIXTURE_SKIPPED = """
 api:test:
@@ -523,6 +548,39 @@ def self_test() -> int:
             _FIXTURE_WORKFLOW.replace("See merge request trueppm\\/trueppm!\\d+", ".")
             + _FIXTURE_SKIPPED,
             "release_push sets MAIN_MERGE_PUSH",
+        ),
+        (
+            "provenance guard missing",
+            _FIXTURE_WORKFLOW.replace("main:merge-provenance:", "main:other:")
+            + _FIXTURE_SKIPPED,
+            "main:merge-provenance is missing",
+        ),
+        (
+            "provenance guard soft-failing",
+            _FIXTURE_WORKFLOW.replace(
+                "main:merge-provenance:\n",
+                "main:merge-provenance:\n  allow_failure: true\n",
+            )
+            + _FIXTURE_SKIPPED,
+            "must not be allow_failure",
+        ),
+        (
+            "provenance guard also on the release push",
+            _FIXTURE_WORKFLOW.replace(
+                "main:merge-provenance:\n  rules:\n    - if: '$MAIN_MERGE_PUSH == \"true\"'\n",
+                "main:merge-provenance:\n  rules:\n    - if: '$CI_COMMIT_BRANCH == \"main\"'\n",
+            )
+            + _FIXTURE_SKIPPED,
+            "must run only on an MR merge push",
+        ),
+        (
+            "provenance guard skipped on the merge push",
+            _FIXTURE_WORKFLOW.replace(
+                "main:merge-provenance:\n  rules:\n",
+                "main:merge-provenance:\n  rules:\n    - !reference [.skip-on-main-merge, rules]\n",
+            )
+            + _FIXTURE_SKIPPED,
+            "does not run on an MR merge push",
         ),
         (
             "stale KEEP entry",

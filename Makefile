@@ -652,6 +652,11 @@ main-merge-skip-check: ## Run the lint:main-merge-skip check (in the lint:repo-s
 	@PY=$$([ -x packages/api/.venv/bin/python ] && echo packages/api/.venv/bin/python || echo python3); \
 	  $$PY scripts/check-main-merge-skip.py --self-test >/dev/null && $$PY scripts/check-main-merge-skip.py
 
+merge-provenance-check: ## Self-test main:merge-provenance (lint:merge-provenance in lint:repo-static) locally (#5086)
+	@# The job itself runs only on main merge pushes; this proves its five assertions
+	@# and its fail-closed API handling against a throwaway git repo and a stubbed API.
+	@python3 scripts/check-merge-provenance.py --self-test >/dev/null 2>&1 || python3 scripts/check-merge-provenance.py --self-test
+
 fuzz-deep-run-check: ## Self-test scheduler:fuzz-deep's timeout-to-failure mapping (in lint:repo-static) locally (#5258)
 	@# Needs GNU timeout (coreutils); prints SKIP without it, CI always runs it.
 	@sh scripts/fuzz-deep-run.sh --self-test
@@ -1033,6 +1038,7 @@ pre-push-checks: image-digest-parity-check
 pre-push-checks: nginx-location-parity-check
 pre-push-checks: nul-bytes-check
 pre-push-checks: ci-script-continuations-check fuzz-deep-run-check main-merge-skip-check
+pre-push-checks: merge-provenance-check
 pre-push-checks: api-scheduler-lock-check
 pre-push-checks: ci-api-tag-check
 pre-push-checks: image-pip-check
