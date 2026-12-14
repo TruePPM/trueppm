@@ -4657,7 +4657,7 @@ api:s3-drill:
     # SERVICE's own environment — no identities file, no bootstrap call. Buckets
     # are created by the test itself through the S3 API. SeaweedFS needs
     # path-style addressing, set below.
-    - name: chrislusf/seaweedfs@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+    - name: chrislusf/seaweedfs@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
       alias: seaweedfs
       command: ["server", "-s3", "-dir=/data"]
       variables:
