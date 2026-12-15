@@ -189,8 +189,9 @@ same way, so the same caveat applies to the throughput forecast.
 
 ### Some capacity figures do not count an assignee-only task
 
-There are two ways to record who is working on a task, and only one of them creates
-capacity load. Setting a task's **assignee** names the person responsible. Either an
+There are two ways to record who is working on a task, and only a resource assignment
+states units: from 0.5 an assignee alone will be estimated at full time (ADR-1552), and
+through 0.4 it adds no load. Setting a task's **assignee** names the person responsible. Either an
 assignee or a resource assignment grants a Member the "edit and delete their own tasks"
 permission. Adding a **resource assignment** — a person
 plus the fraction of their time the task takes — states how much load the task carries.
@@ -215,7 +216,13 @@ product says so.
   part of the over-capacity day. The assignment warning flags any such task on the
   assignee, wherever it falls. From 0.5 the heatmap, daily utilization, the Team summary,
   the Overview utilization card, the over-allocation email and People load will count it
-  the same way, marked as an estimate ([#4936](https://gitlab.com/trueppm/trueppm/-/issues/4936)). <!-- known-issues-ack:closed -->
+  the same way ([#4936](https://gitlab.com/trueppm/trueppm/-/issues/4936)). <!-- known-issues-ack:closed -->
+  The API will flag each estimated day or week (`includes_estimate`), and the
+  over-allocation email will say when an estimate is part of the load. In the web app,
+  People load will mark each estimated week with **≈**; the Resources **Utilization**
+  view will count the estimated and uncounted tasks; the Overview utilization card and
+  the utilization help on the heatmap will say that an assignee alone counts as full
+  time. The heatmap and the daily utilization cells will not be marked individually.
 - **Decided for 0.5** — [#3605](https://gitlab.com/trueppm/trueppm/-/issues/3605). <!-- known-issues-ack:closed -->
   Both fields stay, and an assignee-only task will count as a marked full-time estimate
   (ADR-1552). A task whose assignee has no linked resource will still add no load;
@@ -223,9 +230,7 @@ product says so.
   `unlinked_assignee_task_count`.
 - **What will still be missing in 0.5** — [#5290](https://gitlab.com/trueppm/trueppm/-/issues/5290).
   The allocation timeline, program resource contention, the booking-conflict check and
-  sprint capacity will still read resource assignments only. The Resources
-  **Utilization** view will say how many tasks are estimated or not counted; the heatmap
-  cells will not be marked individually.
+  sprint capacity will still read resource assignments only.
 
 ## Baselines
 

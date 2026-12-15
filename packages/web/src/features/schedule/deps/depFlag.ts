@@ -1,4 +1,4 @@
-import { LINK_TYPES, LINK_TYPE_PROSE_NAME } from './linkTypes';
+import { LINK_TYPES, LINK_TYPE_PROSE_NAME, formatLagCalendarDays } from './linkTypes';
 import type { LinkType } from '@/types';
 
 /**
@@ -82,10 +82,14 @@ function distinctTypes(edges: readonly DepEdgeSummary[]): LinkType[] {
   return out;
 }
 
-/** Signed calendar-day lag suffix (`+2d` / `-1d`), or '' when there is none. */
+/**
+ * Signed lag suffix in calendar days (` +2 calendar days`), or '' when there is none.
+ * The detail is the Links cell's tooltip and accessible name, so it spells the
+ * unit out; the compact chip itself never carries a lag.
+ */
 function lagSuffix(lag: number): string {
   if (!lag) return '';
-  return lag > 0 ? ` +${lag}d` : ` ${lag}d`;
+  return ` ${formatLagCalendarDays(lag)}`;
 }
 
 /**
@@ -117,7 +121,7 @@ export function depFlag(
 }
 
 /**
- * The tooltip sentence — `2 predecessors: Finish-to-Start, Start-to-Start +2d`.
+ * The tooltip sentence — `2 predecessors: Finish-to-Start, Start-to-Start +2 calendar days`.
  *
  * Identical (type, lag) pairs collapse to `2 × Finish-to-Start` so a four-link
  * FS chain does not read as the same phrase four times; a differing lag keeps

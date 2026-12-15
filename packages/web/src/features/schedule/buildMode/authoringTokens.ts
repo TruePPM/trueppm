@@ -107,7 +107,7 @@ export interface DurationToken extends AuthoringToken {
 
 export interface PredecessorToken extends AuthoringToken {
   kind: 'predecessor';
-  /** Working days of lag. Negative is lead (`>2.3-1d`). */
+  /** Calendar days of lag. Negative is lead (`>2.3-1d`). */
   lag: number;
   depType: DependencyType;
 }

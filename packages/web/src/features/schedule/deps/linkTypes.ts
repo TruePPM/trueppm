@@ -92,6 +92,17 @@ export const LAG_FIELD_HINT = 'Lag in calendar days (negative = lead)';
 export const LAG_UNIT_SUFFIX = 'd lag (calendar)';
 
 /**
+ * A signed lag spelled out in calendar days (`+2 calendar days`, `-1 calendar day`),
+ * for read-only text: tooltips and screen-reader descriptions. Lag counts weekends
+ * and holidays, unlike a duration, so a bare `+2d` beside a duration is misread.
+ */
+export function formatLagCalendarDays(lag: number): string {
+  const sign = lag > 0 ? '+' : lag < 0 ? '-' : '';
+  const n = Math.abs(lag);
+  return `${sign}${n} calendar ${n === 1 ? 'day' : 'days'}`;
+}
+
+/**
  * Accessible name for a link-type control, optionally naming the link it acts
  * on.
  *

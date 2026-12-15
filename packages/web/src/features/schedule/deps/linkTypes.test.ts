@@ -3,7 +3,9 @@ import {
   LINK_TYPES,
   LINK_TYPE_DIRECTIONAL_LABEL,
   LINK_TYPE_HELP,
+  LAG_HELP,
   describeLink,
+  formatLagCalendarDays,
   linkTypeOptionsFor,
 } from './linkTypes';
 
@@ -59,9 +61,9 @@ describe('describeLink', () => {
   it('names the gap rather than vanishing before a row is picked', () => {
     // A summary that disappears exactly while the user is deciding is one
     // nobody reads — and direction and type are both set before the pick.
-    expect(
-      describeLink({ ...base, pickedName: null, direction: 'successor', type: 'FS' }),
-    ).toBe('“Foundation” must finish before the task you pick starts.');
+    expect(describeLink({ ...base, pickedName: null, direction: 'successor', type: 'FS' })).toBe(
+      '“Foundation” must finish before the task you pick starts.',
+    );
   });
 
   it('reads a positive lag as a wait and a negative one as an overlap', () => {
@@ -77,5 +79,19 @@ describe('describeLink', () => {
     expect(describeLink({ ...base, direction: 'successor', type: 'FS', lag: 1 })).toContain(
       'plus 1 day.',
     );
+  });
+});
+
+describe('lag is stated in calendar days (#3882)', () => {
+  it('LAG_HELP says weekends and holidays count toward lag', () => {
+    expect(LAG_HELP).toContain(
+      'Weekends and holidays count toward lag, unlike task durations, which count working days.',
+    );
+  });
+
+  it('formatLagCalendarDays signs the value and spells the unit out', () => {
+    expect(formatLagCalendarDays(2)).toBe('+2 calendar days');
+    expect(formatLagCalendarDays(-1)).toBe('-1 calendar day');
+    expect(formatLagCalendarDays(1)).toBe('+1 calendar day');
   });
 });

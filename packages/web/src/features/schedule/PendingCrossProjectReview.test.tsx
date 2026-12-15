@@ -119,6 +119,16 @@ describe('PendingCrossProjectReview (ADR-0120 D2, #1480)', () => {
     expect(screen.getByText(/in Platform/)).toBeInTheDocument();
   });
 
+  it('states a lag in calendar days (#3882)', async () => {
+    mockList([{ ...pendingDep, lag: 2 }]);
+    render(<PendingCrossProjectReview projectId="proj-b" currentRole={ROLE_SCHEDULER} />, {
+      wrapper,
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+    await screen.findByRole('dialog', { name: /Review cross-project links/ });
+    expect(screen.getByText(/\+2d lag \(calendar\)/)).toBeInTheDocument();
+  });
+
   it('golden path: Accept POSTs the accept action and toasts', async () => {
     mockList([pendingDep]);
     render(<PendingCrossProjectReview projectId="proj-b" currentRole={ROLE_SCHEDULER} />, {

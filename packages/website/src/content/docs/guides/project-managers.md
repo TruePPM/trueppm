@@ -54,7 +54,7 @@ Capture a baseline to freeze the planned dates at a point in time. **Capture bas
 
 ### Working calendars
 
-Define working calendars with weekend rules and holiday exceptions. All duration calculations and lag values use working days. If your team observes a shutdown in August, add it once to the calendar — every task that spans it adjusts automatically.
+Define working calendars with weekend rules and holiday exceptions. Durations count working days. Lag counts calendar days, weekends and holidays included, and a link whose lag lands on a non-working day moves forward to the next working day. If your team observes a shutdown in August, add it once to the calendar — every task that spans it adjusts automatically.
 
 ## Building a schedule
 

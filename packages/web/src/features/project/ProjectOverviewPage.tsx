@@ -480,6 +480,8 @@ interface KpiCardProps {
   variant?: 'on-track' | 'at-risk' | 'critical' | 'neutral';
   /** Explanatory hover/AT text (e.g. the raw SPI behind a schedule band). */
   title?: string;
+  /** A full sentence on what the figure estimates or leaves out; never truncated. */
+  note?: string;
   /**
    * A focus card (the top-3 risk-ranked metrics). Larger padding and a bigger
    * value clamp than the demoted secondary-strip cards.
@@ -502,6 +504,7 @@ function KpiCard({
   sub,
   variant = 'neutral',
   title,
+  note,
   prominent = false,
   to,
   toLabel,
@@ -547,6 +550,7 @@ function KpiCard({
           first-run branch hid this whole dashboard on a zero-task project —
           deleting that branch is what exposed it, and the axe check caught it. */}
       {sub && <span className="text-xs text-neutral-text-secondary tppm-mono truncate">{sub}</span>}
+      {note && <span className="text-xs text-neutral-text-secondary">{note}</span>}
     </>
   );
 
@@ -560,7 +564,7 @@ function KpiCard({
       <Link
         to={to}
         title={title}
-        aria-label={`${label}: ${value}${sub ? `, ${sub}` : ''}. View ${toLabel ?? 'details'}.`}
+        aria-label={`${label}: ${value}${sub ? `, ${sub}` : ''}.${note ? ` ${note}` : ''} View ${toLabel ?? 'details'}.`}
         className={`${baseClass} min-h-[44px] transition-[transform,border-color] motion-safe:hover:-translate-y-px hover:border-brand-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1`}
       >
         {body}
@@ -1147,6 +1151,14 @@ function utilizationReasonLabel(reason: OverviewData['team_utilization_reason'])
   return UTILIZATION_REASON_LABEL[reason] ?? 'Not available yet';
 }
 
+/**
+ * What the utilization figure estimates and leaves out (#3882, ADR-1552). The
+ * server counts an open task whose assignee holds no resource assignment as full
+ * time, and cannot place load for an assignee with no linked resource.
+ */
+export const UTILIZATION_ESTIMATE_NOTE =
+  'An assignee without a resource assignment counts as full time; a task whose assignee has no linked resource is not counted.';
+
 function buildUtilizationMetric(
   overview: OverviewData | undefined,
   base: string | undefined,
@@ -1190,6 +1202,7 @@ function buildUtilizationMetric(
     label: 'Team utilization',
     value: util != null ? `${Math.round(util)}%` : '—',
     sub: util != null ? 'of capacity this week' : undefined,
+    note: util != null ? UTILIZATION_ESTIMATE_NOTE : undefined,
     variant: utilVariant,
     // The Team/Resources view is role-gated to SCHEDULER+ (rule 94), so only
     // link it when the viewer can actually see it — a Member/Viewer gets a
@@ -1315,6 +1328,7 @@ function OverviewKpiSection({
               sub={m.sub}
               variant={m.variant}
               title={m.title}
+              note={m.note}
               to={m.to}
               toLabel={m.toLabel}
               muted={m.muted}
@@ -1341,6 +1355,7 @@ function OverviewKpiSection({
                 sub={m.sub}
                 variant={m.variant}
                 title={m.title}
+                note={m.note}
                 to={m.to}
                 toLabel={m.toLabel}
                 muted={m.muted}

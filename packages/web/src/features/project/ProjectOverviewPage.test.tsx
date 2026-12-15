@@ -1312,6 +1312,23 @@ describe('ProjectOverviewPage — team utilization (#2428)', () => {
     expect(await screen.findByText('92%')).toBeInTheDocument();
     expect(screen.getByText('of capacity this week')).toBeInTheDocument();
   });
+
+  it('says the figure estimates an assignee-only task and leaves out unlinked ones (#3882)', async () => {
+    withUtilization({ team_utilization_pct: 92.4, team_utilization_reason: null });
+    renderPage();
+    const note = await screen.findByText(
+      'An assignee without a resource assignment counts as full time; a task whose assignee has no linked resource is not counted.',
+    );
+    // The note is part of the card's accessible name, not only visible text.
+    expect(note.closest('a')).toHaveAccessibleName(/counts as full time/);
+  });
+
+  it('carries no estimate note on a blank card (#3882)', async () => {
+    withUtilization({ team_utilization_pct: null, team_utilization_reason: 'no_roster' });
+    renderPage();
+    await screen.findByText('Needs people on the project roster');
+    expect(screen.queryByText(/counts as full time/)).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------

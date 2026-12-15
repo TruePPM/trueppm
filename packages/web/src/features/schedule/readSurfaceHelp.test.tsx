@@ -74,6 +74,18 @@ describe('interpolated copy keeps its word spacing', () => {
   });
 });
 
+describe('UtilizationHelp assignee-estimate bullet (#3882)', () => {
+  it('says an assignee without an assignment is a full-time estimate', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<UtilizationHelp />);
+    await user.click(screen.getByRole('button'));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('An assignee without an assignment is an estimate');
+    expect(dialog).toHaveTextContent('counts as full time on the resource linked to that person');
+    expect(dialog).toHaveTextContent('If no resource is linked to them, the task adds nothing.');
+  });
+});
+
 describe('ForecastBasisHelp risk-register sentence (#3882)', () => {
   it('says how to reflect a risk so that it changes the forecast', async () => {
     const user = userEvent.setup();
