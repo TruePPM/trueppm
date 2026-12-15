@@ -341,6 +341,8 @@ class TaskSkillRequirement(VersionedModel):
         return self.task.project_id
 
 
+#: The assignee's assignment is listed first (#5366); this orders the rest.
+#:
 #: The order a task's assignments are read in wherever "the first assignment" means
 #: something. The web client treats ``assignments[0]`` as the task's Owner (the At a
 #: glance strip, the Schedule's Owner column), and ``assignee_is_overallocated`` is

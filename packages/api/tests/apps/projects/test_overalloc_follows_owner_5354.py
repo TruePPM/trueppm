@@ -196,6 +196,18 @@ class TestAssignmentOrder:
         _overload(project, amy)
         assert _rows(client, project)["pair"]["assignee_is_overallocated"] is True
 
+    def test_the_assignee_is_the_owner_the_flag_describes(
+        self, client: APIClient, project: Project
+    ) -> None:
+        task, zed, amy = self._two_owner_task(project)
+        Task.objects.filter(pk=task.pk).update(assignee_id=zed.user_id)
+        _overload(project, amy)
+        row = _rows(client, project)["pair"]
+        assert row["assignments"][0]["resource_id"] == str(zed.pk)
+        assert row["assignee_is_overallocated"] is False
+        _overload(project, zed)
+        assert _rows(client, project)["pair"]["assignee_is_overallocated"] is True
+
     def test_same_name_resources_tie_break_on_id(self, client: APIClient, project: Project) -> None:
         _, first = _person("Sam Hill")
         second_user = User.objects.create_user(username="sam_hill_2", password="pw")

@@ -37,7 +37,13 @@ from trueppm_api.apps.access.permissions import (
     assert_project_not_archived,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
-from trueppm_api.apps.projects.models import Project, Task, TaskActivityEventType
+from trueppm_api.apps.projects.agent_scope import LEVEL_WRITE, grant_of
+from trueppm_api.apps.projects.models import (
+    Project,
+    Task,
+    TaskActivityEventType,
+    is_agent_token,
+)
 from trueppm_api.apps.projects.utilization import (
     Allocation,
     peak_concurrent_units,
@@ -72,6 +78,7 @@ from trueppm_api.apps.resources.services import (
     ResourceLinkRefused,
     ensure_project_resource,
     record_assignment_event,
+    resolve_task_assignee,
     set_resource_rate,
     set_resource_user,
     task_is_summary,
@@ -140,6 +147,69 @@ def _skill_reference_describer(user: Any) -> Callable[[models.Model], dict[str, 
         return {"type": obj._meta.model_name or "", "id": str(obj.pk), "name": str(obj)}
 
     return describe
+
+
+def _sync_task_assignee(
+    task_id: Any,
+    request: Request,
+    *,
+    removed_user_id: Any = None,
+    added_user_id: Any = None,
+) -> None:
+    """Keep ``Task.assignee`` in step with an assignment change (#5366).
+
+    The assignee moves only when the change made it stale (that user's last
+    assignment on the task went away) or when the task had none and an
+    assignment was added. An assignee set on the task itself, with no assignment
+    behind it, is otherwise left alone (ADR-0774, ADR-1552).
+
+    A real change is written through ``Task.save()`` so sync clients see it, and
+    emits the same task and assignee events a ``PATCH`` of the field would.
+
+    ``Task.assignee`` is Schedule-area data, so an agent token without Schedule
+    write leaves it alone; the assignment write itself is unaffected. No agent
+    token authenticates on these routes today, so this is defense in depth.
+    """
+    from trueppm_api.apps.projects.views import (
+        _dispatch_webhooks,
+        _emit_assignee_change_events,
+        _snapshot_task_before_update,
+        _task_webhook_payload,
+    )
+    from trueppm_api.apps.sync.broadcast import broadcast_task_updated
+
+    token = request.auth
+    if is_agent_token(token) and grant_of(token)["schedule"] != LEVEL_WRITE:
+        return
+
+    with transaction.atomic():
+        task = Task.objects.select_for_update().filter(pk=task_id, is_deleted=False).first()
+        if task is None:
+            return
+        next_assignee_id = resolve_task_assignee(
+            task, removed_user_id=removed_user_id, added_user_id=added_user_id
+        )
+        if next_assignee_id == task.assignee_id:
+            return
+        before = _snapshot_task_before_update(task)
+        task.assignee_id = next_assignee_id
+        task.save()
+
+        project_id = str(task.project_id)
+        actor_id = str(request.user.pk)
+        version = task.server_version
+        payload = _task_webhook_payload(task)
+        transaction.on_commit(
+            lambda: broadcast_task_updated(
+                project_id,
+                task_id=str(task_id),
+                changed_fields=["assignee"],
+                version=version,
+                actor_id=actor_id,
+            )
+        )
+        transaction.on_commit(lambda: _dispatch_webhooks(project_id, "task.updated", payload))
+        _emit_assignee_change_events(payload, before, actor_id, project_id)
 
 
 @extend_schema_view(
@@ -533,11 +603,14 @@ class ProjectResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Project
         # Wrapped in atomic() so a mid-sequence failure cannot leave orphaned
         # TaskResource rows without a corresponding ProjectResource (🔴-8).
         with transaction.atomic():
+            unassigned_user_id = instance.resource.user_id
             TaskResource.objects.filter(
                 resource_id=resource_id,
                 task__project_id=project_id,
             ).delete()
             instance.delete()
+            for task_id in sorted(set(affected_task_ids)):
+                _sync_task_assignee(task_id, request, removed_user_id=unassigned_user_id)
 
         # The roster shrank regardless of whether the removed resource had any
         # live assignments — a zero-assignment removal is the most common case
@@ -1777,6 +1850,7 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             actor=self.request.user,
             units_to=obj.units,
         )
+        _sync_task_assignee(obj.task_id, self.request, added_user_id=obj.resource.user_id)
 
         _enqueue_recalculate(project_id)
 
@@ -1825,6 +1899,12 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
                 actor=self.request.user,
                 units_to=obj.units,
             )
+            _sync_task_assignee(
+                obj.task_id,
+                self.request,
+                removed_user_id=old_resource.user_id,
+                added_user_id=obj.resource.user_id,
+            )
         elif old_units != obj.units:
             record_assignment_event(
                 task_id=obj.task_id,
@@ -1864,7 +1944,9 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             actor=self.request.user,
             units_to=instance.units,
         )
+        removed_user_id = instance.resource.user_id
         instance.delete()
+        _sync_task_assignee(instance.task_id, self.request, removed_user_id=removed_user_id)
 
         _enqueue_recalculate(project_id)
 

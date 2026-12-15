@@ -223,7 +223,7 @@ class TestEveryExcludedSurface:
     # -- portfolio health ---------------------------------------------------
 
     def test_top_contributing_project_never_names_a_draft(
-        self, program: Program, committed: Project, draft: Project
+        self, user: Any, program: Program, committed: Project, draft: Project
     ) -> None:
         """The weekly program-health email deep-links one project by name.
 
@@ -234,10 +234,10 @@ class TestEveryExcludedSurface:
 
         _overdue_task(draft, "Late")
 
-        assert top_contributing_project(program) is None
+        assert top_contributing_project(program, user) is None
 
         _commit(draft)
-        named = top_contributing_project(program)
+        named = top_contributing_project(program, user)
         assert named is not None
         assert named["name"] == "Half-built"
 

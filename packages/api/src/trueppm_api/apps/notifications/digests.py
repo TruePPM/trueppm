@@ -147,9 +147,9 @@ def _p80_text(program: Program, rollup: dict[str, Any]) -> str:
 def _reason_text(user: Any, program: Program, contributor: dict[str, Any]) -> str:
     """Why the contributing project is named, from its row on the program overview.
 
-    Both figures are per-project, and program roles do not grant those (ADR-1324 §4),
-    so a recipient who is not a member of that project gets no reason line, exactly
-    as the overview shows them no figures on its row (#2706).
+    Both figures are per-project, and program roles do not grant those (ADR-1324 §4).
+    The contributor is already chosen from the recipient's own projects; the
+    membership check here keeps the figures behind it regardless (#2706).
     """
     project_id = contributor["id"]
     if not ProjectMembership.objects.filter(
@@ -256,7 +256,7 @@ def build_program_health_digest(user: Any, local_now: datetime.datetime) -> tupl
         if health not in AT_RISK_BANDS and cost["band"] not in AT_RISK_BANDS:
             continue
         label = _HEALTH_LABELS.get(str(health), str(health))
-        contributor = top_contributing_project(program) if health in AT_RISK_BANDS else None
+        contributor = top_contributing_project(program, user) if health in AT_RISK_BANDS else None
         driver = f" — driven by {contributor['name']}" if contributor else ""
         text = f"{program.name}: {label}{driver} · Cost: {_cost_text(cost)}"
         details = [_p80_text(program, rollup)]

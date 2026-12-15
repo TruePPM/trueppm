@@ -5,6 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from trueppm_api.apps.access.models import ProjectMembership
 from trueppm_api.apps.projects.models import Project, TaskActivityEvent, TaskActivityEventType
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
@@ -207,6 +208,47 @@ def build_assignment_event(
     else:
         detail["units"] = str(units_to) if units_to is not None else None
     return TaskActivityEvent(task_id=task_id, actor=actor, event_type=event_type, detail=detail)
+
+
+def resolve_task_assignee(
+    task: Task, *, removed_user_id: Any = None, added_user_id: Any = None
+) -> Any:
+    """The user id ``task.assignee`` should hold after an assignment change (#5366).
+
+    Returns the current id unless the change made it stale or filled an empty one.
+    The replacement is the added person when eligible, else the first remaining
+    assignment by ``(resource name, resource pk)``; ``None`` when nobody qualifies.
+    Eligible means an active account with a live membership on the project, the
+    same rule a ``PATCH`` of the field applies (#5003), on an active resource.
+    On a summary task a stale assignee is only cleared, never filled or moved: a
+    ``PATCH`` refuses to assign a phase (``assignee_on_phase``), so this must too.
+    """
+    current = task.assignee_id
+    rows = TaskResource.objects.filter(task=task)
+    stale = (
+        current is not None
+        and current == removed_user_id
+        and not rows.filter(resource__user_id=current).exists()
+    )
+    if not stale and not (current is None and added_user_id is not None):
+        return current
+    if task_is_summary(task):
+        return None if stale else current
+    members = ProjectMembership.objects.filter(
+        project_id=task.project_id,
+        project__is_deleted=False,
+        is_deleted=False,
+        user__is_active=True,
+    ).values("user_id")
+    candidates = list(
+        TaskResource.objects.active()
+        .filter(task=task, resource__user_id__in=members)
+        .order_by("resource__name", "resource_id")
+        .values_list("resource__user_id", flat=True)
+    )
+    if added_user_id in candidates:
+        return added_user_id
+    return candidates[0] if candidates else None
 
 
 class _OwnerWritePlan(NamedTuple):

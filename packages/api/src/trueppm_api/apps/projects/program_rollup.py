@@ -828,7 +828,7 @@ def program_cost_health(program: Program, *, cost_viewer: Any = None) -> dict[st
     return {"band": band, "reason": REASON_NO_PROJECTS if band == "unknown" else None}
 
 
-def top_contributing_project(program: Program) -> dict[str, Any] | None:
+def top_contributing_project(program: Program, user: Any) -> dict[str, Any] | None:
     """Return the project dragging ``program``'s health down, or ``None``.
 
     "Top contributing" = worst :func:`_schedule_health_by_project` band, tie-broken
@@ -837,21 +837,29 @@ def top_contributing_project(program: Program) -> dict[str, Any] | None:
     per-project bands the Program Overview renders — a digest that named a different
     project than the screen it deep-links to would be worse than no digest at all.
 
-    Returns ``{"id", "name", "health"}`` for the worst project, or ``None`` when the
-    program has no projects or every project's band is ``unknown`` (no data to
-    attribute the program's state to).
+    Only projects ``user`` is a live member of are ranked, the same set the
+    overview's ``critical_project`` uses (#5353, ADR-1324 §4).
+
+    Returns ``{"id", "name", "health"}`` for the worst such project, or ``None``
+    when there is none or every one's band is ``unknown`` (no data to attribute
+    the program's state to).
     """
     today = timezone.localdate()
     # Drafts are excluded (#2962/#3128) for the same reason as compute_program_rollup
     # above, and one more: this function names ONE project in the weekly program-health
     # email. Attributing a program's health to a plan nobody has committed to would
     # deep-link a PMO into a half-built schedule and call it the cause.
+    from trueppm_api.apps.access.models import ProjectMembership
     from trueppm_api.apps.projects.lifecycle import visible_projects
 
     project_ids = list(
-        visible_projects(Project.objects.filter(program=program, is_deleted=False)).values_list(
-            "id", flat=True
+        visible_projects(Project.objects.filter(program=program, is_deleted=False))
+        .filter(
+            id__in=ProjectMembership.objects.filter(
+                user=user, is_deleted=False, project__is_deleted=False
+            ).values("project_id")
         )
+        .values_list("id", flat=True)
     )
     if not project_ids:
         return None

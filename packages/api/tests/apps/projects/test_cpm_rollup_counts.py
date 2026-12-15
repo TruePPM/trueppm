@@ -192,6 +192,8 @@ def test_top_contributing_project_tie_break(
         project=critical_project("MMM"), name="Only", wbs_path="1", duration=1, is_critical=True
     )
 
-    worst = top_contributing_project(program)
+    for row in Project.objects.filter(program=program):
+        ProjectMembership.objects.create(project=row, user=user, role=Role.VIEWER)
+    worst = top_contributing_project(program, user)
     assert worst is not None
     assert worst["name"] == expected
