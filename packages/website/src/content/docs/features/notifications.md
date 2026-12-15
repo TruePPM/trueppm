@@ -201,7 +201,7 @@ them, the line will name the program and its band alone.
 
 A program line will also state the program's **P80 finish** (the latest project
 P80, as on the program overview), with a count of projects that have no forecast
-or an out-of-date one. If you are a member of the contributing project, a further
+or an out-of-date one. When a line names a contributing project, a further
 line will say why it is named: how many days its P80 is past its commitment date,
 and how many of its tasks are at risk. Both come from that project's row on the
 program overview.

@@ -263,6 +263,15 @@ The sync runs on assignment writes only and no field is derived from the other (
 with ADR-1552's rejected alternatives); it also removes the leftover full-time estimate a
 deleted assignment used to leave on the person.
 
+`Task.assignee` is Schedule-area data while `/task-resources/` falls in the Resources
+area, so the sync fails closed: for an agent token without Schedule write it is
+skipped, and the assignment write itself still succeeds. Today no agent token
+authenticates on these routes, so this is defense in depth for a later agent write path.
+
+Linking a resource to a different user (`link-user`) does **not** run the sync. It
+changes who a resource is, not which tasks are assigned to it, so `Task.assignee`
+stays as it was until an assignment changes.
+
 ### What this ADR does not decide
 
 - **The seeded-landing "give N tasks an owner" action.** The surface does not exist

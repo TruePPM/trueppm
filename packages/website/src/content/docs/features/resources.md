@@ -313,10 +313,12 @@ means not complete, not in the backlog, not an epic and not a recurring task.
   you set. A retained assignment on a deactivated resource of theirs also stops the
   estimate, so a person who has left is not counted again through it.
 - **The assignee follows reassignment.** From 0.5, removing or re-pointing the assignee's
-  resource assignment will hand the task to the newly assigned person, or the next one by
-  resource name, or leave it unassigned; adding an assignment to an unassigned task will set
-  the assignee. Only project members with a linked user account qualify. On a summary or
-  phase task a stale assignee will only be cleared, never replaced.
+  assignment through the task's Assignees or the assignment endpoints will hand the task to
+  the newly assigned person, or the next one by resource name, or leave it unassigned; adding
+  an assignment to an unassigned task the same way will set the assignee. Only project members
+  with a linked user account qualify. On a summary or phase task a stale assignee will only be
+  cleared, never replaced. Inline `@owner` authoring will leave the assignee alone, and so will
+  linking a resource to a different user account.
 - **An assignee with no linked resource adds no load anywhere.** There is no capacity to
   measure it against. `GET /projects/{id}/utilization/` counts these tasks in
   `unlinked_assignee_task_count`; link a resource to the person, or assign a resource

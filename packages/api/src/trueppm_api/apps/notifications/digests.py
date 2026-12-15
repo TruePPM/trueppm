@@ -147,9 +147,9 @@ def _p80_text(program: Program, rollup: dict[str, Any]) -> str:
 def _reason_text(user: Any, program: Program, contributor: dict[str, Any]) -> str:
     """Why the contributing project is named, from its row on the program overview.
 
-    Both figures are per-project, and program roles do not grant those (ADR-1324 §4),
-    so a recipient who is not a member of that project gets no reason line, exactly
-    as the overview shows them no figures on its row (#2706).
+    Both figures are per-project, and program roles do not grant those (ADR-1324 §4).
+    The contributor is already chosen from the recipient's own projects; the
+    membership check here keeps the figures behind it regardless (#2706).
     """
     project_id = contributor["id"]
     if not ProjectMembership.objects.filter(

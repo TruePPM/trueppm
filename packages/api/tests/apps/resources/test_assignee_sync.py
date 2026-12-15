@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -12,7 +13,14 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Project, Task
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
+    Calendar,
+    Project,
+    Task,
+)
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
 User = get_user_model()
@@ -285,3 +293,49 @@ def test_actor_is_not_notified_of_their_own_assignment(
     assert effects.assignee_broadcasts() == 1
     assert effects.assignee_webhooks() == ["task.assigned"]
     assert effects.assignee_notices() == []
+
+
+def _agent_token(user: Any, *, resources: str, schedule: str) -> tuple[str, ApiToken]:
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    token = ApiToken.objects.create(
+        owner=user,
+        name="agent",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        created_by=user,
+        scopes=[SCOPE_MCP_READ],
+        agent_scope={"resources": resources, "schedule": schedule},
+    )
+    return raw, token
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("schedule", "syncs"), [("none", False), ("read", False), ("write", True)])
+def test_agent_needs_schedule_write_to_move_the_assignee(
+    client: APIClient, project: Project, task: Task, schedule: str, syncs: bool
+) -> None:
+    ana, res = _person(project, "ana")
+    row = _assign(client, task, res)
+    admin = User.objects.get(username="admin")
+    _, token = _agent_token(admin, resources="write", schedule=schedule)
+    # force_authenticate skips the authenticator, which refuses agent tokens here.
+    agent = APIClient()
+    agent.force_authenticate(user=admin, token=token)
+
+    assert agent.delete(f"{URL}{row}/").status_code == 204
+    assert not TaskResource.objects.filter(pk=row).exists()
+    assert _assignee(task) == (None if syncs else ana.pk)
+
+
+@pytest.mark.django_db
+def test_agent_token_does_not_authenticate_on_assignment_writes(
+    client: APIClient, project: Project, task: Task
+) -> None:
+    _, res = _person(project, "ana")
+    row = _assign(client, task, res)
+    raw, _ = _agent_token(User.objects.get(username="admin"), resources="write", schedule="write")
+    agent = APIClient()
+    agent.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+
+    assert agent.delete(f"{URL}{row}/").status_code == 401
+    assert TaskResource.objects.filter(pk=row).exists()
