@@ -51,6 +51,7 @@ import { rowModeSpeech, type RowMode } from './deliveryModePresentation';
 import { isPinnedByActuals } from './pinnedByActuals';
 import type { BuildModeApi } from './buildMode/BuildModeContext';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
+import { formatLagCalendarDays } from './deps/linkTypes';
 
 const OVERSCAN_ROWS = 5;
 
@@ -162,7 +163,7 @@ export function emptySprintCadenceSentence(windows: readonly EmptySprintWindow[]
  *
  * Returns a Map<taskId, string> where each entry describes the task's
  * predecessor and/or successor links in plain English, e.g.:
- *   "Depends on: Design (FS, +2d); Planning (SS). Leads to: Build (FS)."
+ *   "Depends on: Design (FS, +2 calendar days); Planning (SS). Leads to: Build (FS)."
  *
  * Tasks with no links are omitted from the map. Exported for unit testing.
  *
@@ -223,7 +224,7 @@ export function buildDepDescription(
         ? `${peer.name} (in collapsed phase ${phase})`
         : peer.name
       : 'Unknown task';
-    const lag = link.lag !== 0 ? `, ${link.lag > 0 ? '+' : ''}${link.lag}d` : '';
+    const lag = link.lag !== 0 ? `, ${formatLagCalendarDays(link.lag)}` : '';
     return `${name} (${link.type}${lag})`;
   };
 

@@ -784,8 +784,8 @@ reflects the register — a high-severity risk sitting on a task with weeks of
 total float moves the finish date not at all, and completing mitigation work on
 the critical path does not pull the forecast in either.
 
-**Mitigation:** widen the pessimistic value of the three-point estimate on the
-task(s) a risk affects. This is a genuine workaround with genuine costs: the
+**Mitigation:** give the task(s) a risk affects all three estimates (optimistic,
+most likely, pessimistic) and widen the pessimistic one. This is a genuine workaround with genuine costs: the
 padding is unattributed (nothing records which risk it was for, so it is never
 removed when the risk closes) and uncorrelated (one risk touching five tasks
 becomes five independent spreads instead of one shared draw, which understates
@@ -835,7 +835,7 @@ shared risk factors, and independent sampling therefore underestimates tail risk
 in projects with strong correlated uncertainty.
 
 **Mitigation:** If you know that several critical-path tasks share a common risk
-driver, widen their pessimistic estimates to reflect the scenario where that
+driver, give each all three estimates and widen the pessimistic ones to reflect the scenario where that
 driver fires across all of them. This is a manual proxy for correlation, not a
 true joint distribution, but it moves the tail in the right direction.
 

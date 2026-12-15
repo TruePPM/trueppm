@@ -247,9 +247,7 @@ describe('ResourceView permission gate (rule 94)', () => {
     });
     renderWithProviders(<ResourceView projectId="proj-1" />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      /Couldn’t check your role on this project/,
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn’t check your role on this project/);
     expect(screen.getByText(/not a permission decision/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refetch).toHaveBeenCalledTimes(1);
@@ -344,6 +342,16 @@ describe('ResourceView timeline mode', () => {
     expect(within(over).getByTestId('overalloc-glyph')).toHaveTextContent('▲');
     const complete = within(over.parentElement!).getByText('Complete', { selector: 'span' });
     expect(within(complete).queryByTestId('overalloc-glyph')).toBeNull();
+  });
+
+  it('says the timeline reads resource assignments only (#3882)', () => {
+    allocationSuccess(allocation([allocResource()]));
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    expect(
+      screen.getByText(
+        'Reads resource assignments only; work held only by an assignee is not shown.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('summarises a single resource with singular nouns', () => {
@@ -720,5 +728,49 @@ describe('ResourceView truncation notice (#3576 / ADR-1118)', () => {
     });
 
     expect(screen.getByText(/Showing 2 of 62 resources/)).toBeInTheDocument();
+  });
+});
+
+describe('ResourceView assignee-load disclosure (#3882)', () => {
+  it('says load is incomplete when an assignee has no linked resource', () => {
+    utilizationSuccess({ ...utilization([]), unlinked_assignee_task_count: 2 });
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    switchToUtilization();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Load is incomplete: 2 open tasks in this window are not counted. Their assignees have no linked resource.',
+    );
+  });
+
+  it('says when tasks count as a full-time estimate', () => {
+    utilizationSuccess({ ...utilization([utilResource()]), estimated_task_count: 1 });
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    switchToUtilization();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      '1 open task in this window counts as a full-time estimate, because its assignee has no resource assignment on it.',
+    );
+  });
+
+  it('uses plural grammar for several estimated tasks and one unlinked task', () => {
+    utilizationSuccess({
+      ...utilization([utilResource()]),
+      estimated_task_count: 3,
+      unlinked_assignee_task_count: 1,
+    });
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    switchToUtilization();
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent(
+      '1 open task in this window is not counted. Its assignee has no linked resource.',
+    );
+    expect(note).toHaveTextContent(
+      '3 open tasks in this window count as a full-time estimate, because their assignees have no resource assignments on them.',
+    );
+  });
+
+  it('shows no note when every count comes from assignments', () => {
+    utilizationSuccess(utilization([utilResource()]));
+    renderWithProviders(<ResourceView projectId="proj-1" />);
+    switchToUtilization();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 });

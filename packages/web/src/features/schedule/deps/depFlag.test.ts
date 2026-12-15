@@ -67,12 +67,16 @@ describe('depFlag — the tooltip carries the detail the label cannot', () => {
   });
 
   it('states lag, signed, and does NOT collapse two links that differ only in lag', () => {
-    expect(depFlag([fs(2)], 'predecessor')?.detail).toBe('1 predecessor: Finish-to-Start +2d');
-    expect(depFlag([fs(-1)], 'predecessor')?.detail).toBe('1 predecessor: Finish-to-Start -1d');
+    expect(depFlag([fs(2)], 'predecessor')?.detail).toBe(
+      '1 predecessor: Finish-to-Start +2 calendar days',
+    );
+    expect(depFlag([fs(-1)], 'predecessor')?.detail).toBe(
+      '1 predecessor: Finish-to-Start -1 calendar day',
+    );
     // FS+0 and FS+5 are two different links; collapsing them to "2 × FS" would
     // state something false.
     expect(depFlag([fs(0), fs(5)], 'predecessor')?.detail).toBe(
-      '2 predecessors: Finish-to-Start, Finish-to-Start +5d',
+      '2 predecessors: Finish-to-Start, Finish-to-Start +5 calendar days',
     );
   });
 
@@ -103,8 +107,8 @@ describe('depFlag — a hub row does not produce a multi-kilobyte sentence', () 
     const edges: DepEdgeSummary[] = [fs(1), fs(2), fs(3), fs(4), fs(5), fs(6)];
     const detail = depFlag(edges, 'predecessor')?.detail ?? '';
     expect(detail).toBe(
-      '6 predecessors: Finish-to-Start +1d, Finish-to-Start +2d, Finish-to-Start +3d, ' +
-        'Finish-to-Start +4d, and 2 more',
+      '6 predecessors: Finish-to-Start +1 calendar day, Finish-to-Start +2 calendar days, ' +
+        'Finish-to-Start +3 calendar days, Finish-to-Start +4 calendar days, and 2 more',
     );
     expect(detail.length).toBeLessThan(200);
   });
@@ -123,13 +127,14 @@ describe('depFlag — a type the client does not recognize', () => {
 });
 
 describe('describeLinksCell — one announcement per cell', () => {
-  const flag = (edges: DepEdgeSummary[], dir: 'predecessor' | 'successor') =>
-    depFlag(edges, dir);
+  const flag = (edges: DepEdgeSummary[], dir: 'predecessor' | 'successor') => depFlag(edges, dir);
 
   it('names the row and both directions', () => {
     expect(
       describeLinksCell(flag([fs(), fs()], 'predecessor'), flag([ss()], 'successor'), 'Pour slab'),
-    ).toBe('Links for Pour slab — 2 predecessors: 2 × Finish-to-Start; 1 successor: Start-to-Start');
+    ).toBe(
+      'Links for Pour slab — 2 predecessors: 2 × Finish-to-Start; 1 successor: Start-to-Start',
+    );
   });
 
   it('omits a direction that has no edges rather than saying "0"', () => {

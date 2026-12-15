@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { PeopleLoadResponse } from '@/api/types';
-import { LoadHeatMap } from './LoadHeatMap';
+import { LOAD_ESTIMATE_NOTE, LoadHeatMap } from './LoadHeatMap';
 
 const DEF = 'Load = booked ÷ capacity, time off removed: server sentence.';
 
@@ -52,6 +52,25 @@ function payload(over: Partial<PeopleLoadResponse> = {}): PeopleLoadResponse {
 }
 
 const props = { isLoading: false, isError: false, onRetry: vi.fn(), label: 'Load grid' };
+
+describe('LoadHeatMap estimate disclosure (#3882)', () => {
+  it('marks an estimated week with ≈ and says what the grid estimates and leaves out', () => {
+    const data = payload();
+    data.people[0].cells[1] = { ...data.people[0].cells[1], includes_estimate: true };
+    render(<LoadHeatMap {...props} data={data} />);
+    const grid = screen.getByRole('grid', { name: 'Load grid' });
+    const est = within(grid).getByRole('gridcell', {
+      name: /Alice Lee, .*: 45% load, includes a full-time estimate$/,
+    });
+    expect(est).toHaveTextContent('≈45%');
+    const plain = within(grid).getByRole('gridcell', { name: /Alice Lee, .*: 120% load/ });
+    expect(plain).not.toHaveTextContent('≈');
+    expect(screen.getByText(LOAD_ESTIMATE_NOTE)).toBeInTheDocument();
+    expect(LOAD_ESTIMATE_NOTE).toContain(
+      'A task whose assignee has no linked resource adds no load.',
+    );
+  });
+});
 
 describe('LoadHeatMap', () => {
   it('renders the server values, ▲ on over-allocated cells, and the server definition', () => {

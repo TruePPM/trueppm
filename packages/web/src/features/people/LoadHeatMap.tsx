@@ -73,15 +73,27 @@ function cellText(pct: number | null): string {
   return pct == null ? '–' : `${pct}%`;
 }
 
+/**
+ * Says what every figure in the grid estimates and leaves out (#3882, ADR-1552).
+ * The server counts an open task whose assignee holds no resource assignment as
+ * full time, and cannot place load for an assignee with no linked resource, so
+ * without this the grid reads as complete bookings.
+ */
+export const LOAD_ESTIMATE_NOTE =
+  '≈ marks a week whose load includes a full-time estimate for a task that has an assignee but no resource assignment. A task whose assignee has no linked resource adds no load.';
+
 function cellName(
   person: PeopleLoadPerson,
   week: string,
   pct: number | null,
   band: LoadBand,
+  estimated: boolean,
 ): string {
   const when = `week of ${fmtUtcShort(week)}`;
   if (pct == null) return `${person.name}, ${when}: no working time`;
-  return `${person.name}, ${when}: ${pct}% load${isOverBand(band) ? ', over-allocated' : ''}`;
+  const over = isOverBand(band) ? ', over-allocated' : '';
+  const est = estimated ? ', includes a full-time estimate' : '';
+  return `${person.name}, ${when}: ${pct}% load${over}${est}`;
 }
 
 /**
@@ -212,7 +224,13 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                       else cellRefs.current.delete(key);
                     }}
                     role="gridcell"
-                    aria-label={cellName(p, cell.week_start, cell.load_pct, band)}
+                    aria-label={cellName(
+                      p,
+                      cell.week_start,
+                      cell.load_pct,
+                      band,
+                      cell.includes_estimate === true,
+                    )}
                     tabIndex={isActive ? 0 : -1}
                     onFocus={() => setActive([r, c])}
                     onKeyDown={(e) => onKeyDown(e, r, c)}
@@ -221,6 +239,9 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                     style={{ background: heatFill(heat), color: heatInk(heat) }}
                   >
                     {isOverBand(band) && <span aria-hidden="true">▲&nbsp;</span>}
+                    {cell.includes_estimate === true && cell.load_pct != null && (
+                      <span aria-hidden="true">≈</span>
+                    )}
                     {cellText(cell.load_pct)}
                   </div>
                 );
@@ -234,6 +255,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
         {data.definitions.load_pct}{' '}
         <span className="text-p1-text-3">· as of {formatRelative(new Date(data.as_of))}</span>
       </p>
+      <p className="text-xs text-p1-text-2">{LOAD_ESTIMATE_NOTE}</p>
       {withheld && <p className="text-xs text-p1-text-2">{withheld}</p>}
     </div>
   );

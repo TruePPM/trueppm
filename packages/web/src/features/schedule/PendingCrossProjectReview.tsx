@@ -7,6 +7,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import type { LinkType } from '@/types';
+import { LAG_UNIT_SUFFIX } from './deps/linkTypes';
 import {
   usePendingIncomingDeps,
   useResolvePendingDependency,
@@ -336,7 +337,7 @@ function ExternalCardRow({
           <span className="text-neutral-text-secondary">
             {' · '}
             {DEP_TYPE_LABEL[depType]}
-            {lag !== 0 && ` (${lag > 0 ? '+' : ''}${lag}d)`}
+            {lag !== 0 && ` · ${lag > 0 ? '+' : ''}${lag}${LAG_UNIT_SUFFIX}`}
           </span>
         </p>
         {card.is_critical && (

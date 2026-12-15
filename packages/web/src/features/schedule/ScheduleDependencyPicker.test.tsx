@@ -522,7 +522,9 @@ describe('ScheduleDependencyPicker — project-scope filtering', () => {
   });
 
   it('hides tasks already linked in this mode', () => {
-    renderPicker({ excludedIds: { predecessor: new Set(['t-local-1']), successor: new Set<string>() } });
+    renderPicker({
+      excludedIds: { predecessor: new Set(['t-local-1']), successor: new Set<string>() },
+    });
     expect(screen.queryByRole('option', { name: /Design review/ })).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: /Build feature/ })).toBeInTheDocument();
   });
@@ -1333,6 +1335,11 @@ describe('ScheduleDependencyPicker — the link terms (#3023 step 3)', () => {
     fireEvent.change(typeSelect(), { target: { value: 'SS' } });
     commitFirstRow();
     expect(mutateSpy.mock.calls[0][0]).toMatchObject({ dep_type: 'SS' });
+  });
+
+  it('says the lag unit is calendar days beside the field (#3882)', () => {
+    renderPicker();
+    expect(screen.getByText('d lag (calendar)')).toBeInTheDocument();
   });
 
   it('sends a positive lag', () => {

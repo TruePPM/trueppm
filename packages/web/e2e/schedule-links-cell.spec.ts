@@ -167,7 +167,7 @@ test.describe('Links cell — the row states its dependency shape (#3023)', () =
     await goto(page);
     await expect(linksCell(page, 'slab')).toHaveAttribute(
       'aria-label',
-      'Links for Pour slab — 2 predecessors: Finish-to-Start, Start-to-Start +2d; 1 successor: Finish-to-Start',
+      'Links for Pour slab — 2 predecessors: Finish-to-Start, Start-to-Start +2 calendar days; 1 successor: Finish-to-Start',
     );
     await expect(linksCell(page, 'survey')).toHaveAttribute(
       'aria-label',
@@ -246,7 +246,7 @@ test.describe('Links cell — text, not a field, for a viewer (web rule 302)', (
     await expect(linksCell(page, 'slab').getByTestId('dep-flag-predecessor')).toHaveText('←FS·SS');
     await expect(linksCell(page, 'slab')).toHaveAttribute(
       'aria-label',
-      'Links for Pour slab — 2 predecessors: Finish-to-Start, Start-to-Start +2d; 1 successor: Finish-to-Start',
+      'Links for Pour slab — 2 predecessors: Finish-to-Start, Start-to-Start +2 calendar days; 1 successor: Finish-to-Start',
     );
 
     // Absent, not disabled: no button anywhere in the column, so there is no

@@ -106,7 +106,9 @@ const FS_LINK: TaskLink = {
   isCritical: false,
 };
 
-function link(overrides: Partial<TaskLink> & Pick<TaskLink, 'id' | 'sourceId' | 'targetId'>): TaskLink {
+function link(
+  overrides: Partial<TaskLink> & Pick<TaskLink, 'id' | 'sourceId' | 'targetId'>,
+): TaskLink {
   return { type: 'FS', lag: 0, isCritical: false, ...overrides };
 }
 
@@ -176,8 +178,8 @@ describe('DEP_TYPES labels — #249', () => {
     renderTab('task-b', [], [TASK_A, TASK_B]);
     // AddDepRow "Add predecessor" select should contain plain-English labels
     const selects = screen.getAllByRole('combobox');
-    const predTypeSelect = selects.find((s) =>
-      s.querySelector('option[value="FS"]')?.textContent === 'Finish → Start',
+    const predTypeSelect = selects.find(
+      (s) => s.querySelector('option[value="FS"]')?.textContent === 'Finish → Start',
     );
     expect(predTypeSelect).toBeDefined();
   });
@@ -226,7 +228,9 @@ describe('DepRow per-row error on cycle 400 — #249', () => {
   it('shows cycle error alert when onError fires with cycle payload', () => {
     renderTab('task-b', [FS_LINK], [TASK_A, TASK_B]);
 
-    const depTypeSelect = screen.getByRole('combobox', { name: 'Dependency type for 1.1 — Task A' });
+    const depTypeSelect = screen.getByRole('combobox', {
+      name: 'Dependency type for 1.1 — Task A',
+    });
     fireEvent.change(depTypeSelect, { target: { value: 'SS' } });
 
     expect(capturedUpdateOpts).not.toBeNull();
@@ -257,7 +261,9 @@ describe('DepRow per-row error on cycle 400 — #249', () => {
   it('clears row error when dep type is changed again', () => {
     renderTab('task-b', [FS_LINK], [TASK_A, TASK_B]);
 
-    const depTypeSelect = screen.getByRole('combobox', { name: 'Dependency type for 1.1 — Task A' });
+    const depTypeSelect = screen.getByRole('combobox', {
+      name: 'Dependency type for 1.1 — Task A',
+    });
     fireEvent.change(depTypeSelect, { target: { value: 'SS' } });
     act(() => {
       capturedUpdateOpts?.onError?.({
@@ -285,7 +291,9 @@ describe('DepRow per-row error on cycle 400 — #249', () => {
   it('shows generic error message when 400 is not a cycle error', () => {
     renderTab('task-b', [FS_LINK], [TASK_A, TASK_B]);
 
-    const depTypeSelect = screen.getByRole('combobox', { name: 'Dependency type for 1.1 — Task A' });
+    const depTypeSelect = screen.getByRole('combobox', {
+      name: 'Dependency type for 1.1 — Task A',
+    });
     fireEvent.change(depTypeSelect, { target: { value: 'SS' } });
 
     act(() => {
@@ -299,7 +307,9 @@ describe('DepRow per-row error on cycle 400 — #249', () => {
   it('shows the server field error when a type change is refused with a 4xx (#4829)', () => {
     renderTab('task-b', [FS_LINK], [TASK_A, TASK_B]);
 
-    const depTypeSelect = screen.getByRole('combobox', { name: 'Dependency type for 1.1 — Task A' });
+    const depTypeSelect = screen.getByRole('combobox', {
+      name: 'Dependency type for 1.1 — Task A',
+    });
     fireEvent.change(depTypeSelect, { target: { value: 'SS' } });
 
     act(() => {
@@ -320,7 +330,9 @@ describe('DepRow per-row error on cycle 400 — #249', () => {
   it('keeps the generic copy when a type change fails with a 5xx (#4829)', () => {
     renderTab('task-b', [FS_LINK], [TASK_A, TASK_B]);
 
-    const depTypeSelect = screen.getByRole('combobox', { name: 'Dependency type for 1.1 — Task A' });
+    const depTypeSelect = screen.getByRole('combobox', {
+      name: 'Dependency type for 1.1 — Task A',
+    });
     fireEvent.change(depTypeSelect, { target: { value: 'SS' } });
 
     act(() => {
@@ -369,9 +381,7 @@ describe('cross-project search link', () => {
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Program', selected: true })).toBeInTheDocument();
-    expect(
-      screen.getByPlaceholderText('Search tasks in this program…'),
-    ).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search tasks in this program…')).toBeInTheDocument();
   });
 
   it('closes the picker and returns to the inline dropdowns', () => {
@@ -392,9 +402,7 @@ describe('cross-project search link', () => {
     });
     fireEvent.click(succLink);
 
-    expect(
-      screen.getByRole('dialog', { name: 'Add dependency to “Task B”' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add dependency to “Task B”' })).toBeInTheDocument();
   });
 });
 
@@ -430,9 +438,7 @@ describe('dependency rows', () => {
       [TASK_B, TASK_NO_WBS],
     );
     expect(within(predSection()).getByTitle('Task D')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Remove dependency on Task D' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove dependency on Task D' })).toBeInTheDocument();
   });
 
   it('skips a predecessor link whose source task is not in the task list', () => {
@@ -472,6 +478,16 @@ describe('dependency rows', () => {
 // ---------------------------------------------------------------------------
 
 describe('DepRow lag field', () => {
+  it('says the lag unit is calendar days in the editable row (#3882)', () => {
+    renderTab('task-b', [FS_LINK], [TASK_A, TASK_B]);
+    expect(within(predSection()).getAllByText('d lag (calendar)').length).toBeGreaterThan(0);
+  });
+
+  it('says the lag unit is calendar days on the read-only chip (#3882)', () => {
+    renderTab('task-b', [{ ...FS_LINK, lag: 2 }], [TASK_A, TASK_B], null, false);
+    expect(within(predSection()).getByText(/2d lag \(calendar\)/)).toBeInTheDocument();
+  });
+
   it('patches the lag when a new value is committed on blur', () => {
     renderTab('task-b', [FS_LINK], [TASK_A, TASK_B]);
     const lag = screen.getByRole('spinbutton', { name: 'Lag days for 1.1 — Task A' });
@@ -580,9 +596,14 @@ describe('adding a predecessor', () => {
       target: { value: taskId },
     });
     if (linkType) {
-      fireEvent.change(within(predSection()).getByRole('combobox', { name: 'Dependency type for new predecessor' }), {
-        target: { value: linkType },
-      });
+      fireEvent.change(
+        within(predSection()).getByRole('combobox', {
+          name: 'Dependency type for new predecessor',
+        }),
+        {
+          target: { value: linkType },
+        },
+      );
     }
     fireEvent.click(screen.getByRole('button', { name: 'Add predecessor' }));
   }
@@ -593,7 +614,8 @@ describe('adding a predecessor', () => {
     expect(capturedCreatePayload).toEqual({
       predecessor: 'task-a',
       successor: 'task-b',
-      dep_type: 'FS', lag: 0,
+      dep_type: 'FS',
+      lag: 0,
     });
   });
 
@@ -610,11 +632,13 @@ describe('adding a predecessor', () => {
       capturedCreateOpts?.onSuccess?.();
     });
 
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add predecessor' }).value).toBe(
+      '',
+    );
     expect(
-      screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add predecessor' }).value,
-    ).toBe('');
-    expect(
-      within(predSection()).getByRole<HTMLSelectElement>('combobox', { name: 'Dependency type for new predecessor' }).value,
+      within(predSection()).getByRole<HTMLSelectElement>('combobox', {
+        name: 'Dependency type for new predecessor',
+      }).value,
     ).toBe('FS');
   });
 
@@ -627,9 +651,9 @@ describe('adding a predecessor', () => {
 
     expect(screen.getByRole('alert').textContent).toMatch(/Task A/);
     // #356 AC — the picked predecessor survives the error.
-    expect(
-      screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add predecessor' }).value,
-    ).toBe('task-a');
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add predecessor' }).value).toBe(
+      'task-a',
+    );
   });
 
   it('surfaces the server field error when an add is refused with a 400', () => {
@@ -698,9 +722,12 @@ describe('adding a successor', () => {
       target: { value: taskId },
     });
     if (linkType) {
-      fireEvent.change(within(succSection()).getByRole('combobox', { name: 'Dependency type for new successor' }), {
-        target: { value: linkType },
-      });
+      fireEvent.change(
+        within(succSection()).getByRole('combobox', { name: 'Dependency type for new successor' }),
+        {
+          target: { value: linkType },
+        },
+      );
     }
     fireEvent.click(screen.getByRole('button', { name: 'Add successor' }));
   }
@@ -711,7 +738,8 @@ describe('adding a successor', () => {
     expect(capturedCreatePayload).toEqual({
       predecessor: 'task-b',
       successor: 'task-a',
-      dep_type: 'SF', lag: 0,
+      dep_type: 'SF',
+      lag: 0,
     });
   });
 
@@ -721,11 +749,13 @@ describe('adding a successor', () => {
     act(() => {
       capturedCreateOpts?.onSuccess?.();
     });
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add successor' }).value).toBe(
+      '',
+    );
     expect(
-      screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add successor' }).value,
-    ).toBe('');
-    expect(
-      within(succSection()).getByRole<HTMLSelectElement>('combobox', { name: 'Dependency type for new successor' }).value,
+      within(succSection()).getByRole<HTMLSelectElement>('combobox', {
+        name: 'Dependency type for new successor',
+      }).value,
     ).toBe('FS');
   });
 
@@ -786,9 +816,9 @@ describe('task switch', () => {
     );
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add predecessor' }).value,
-    ).toBe('');
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add predecessor' }).value).toBe(
+      '',
+    );
   });
 });
 

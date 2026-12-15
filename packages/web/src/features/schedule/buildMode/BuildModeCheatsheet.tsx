@@ -103,7 +103,10 @@ const SECTIONS: ShortcutSection[] = [
     entries: [
       { keys: ['Space'], label: 'Mark complete / un-complete focused row' },
       { keys: [MOD, 'D'], label: 'Duplicate row and its subtree' },
-      { keys: ['⌫'], label: 'Delete row (no selection: focused row; with a selection: every selected row)' },
+      {
+        keys: ['⌫'],
+        label: 'Delete row (no selection: focused row; with a selection: every selected row)',
+      },
       { keys: [ALT, 'A'], label: 'Toggle Author / Read mode' },
       {
         keys: [MOD, SHIFT, 'M'],
@@ -123,7 +126,10 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ['/'], label: 'Command menu — every token and action, by name' },
       { keys: [DURATION_EXAMPLE], label: 'Duration — 5 days. #2w for weeks, bare number for days' },
       { keys: ['@ana'], label: 'Owner — @ana:50 allocates 50%' },
-      { keys: ['>2.3'], label: 'Predecessor by WBS or name — >2.3+2d lag, >2.3-1d lead' },
+      {
+        keys: ['>2.3'],
+        label: 'Predecessor by WBS or name — >2.3+2d lag, >2.3-1d lead (calendar days)',
+      },
       { keys: ['!'], label: 'Milestone — same as #0' },
       { keys: ['~sprint'], label: 'Delivery mode on this row — also ~gated, ~kanban' },
       { keys: ['[Design]'], label: 'Move under a phase by name' },
@@ -254,9 +260,7 @@ export function BuildModeCheatsheet({ open, onClose }: BuildModeCheatsheetProps)
                           </span>
                         ))}
                       </span>
-                      <span className="text-[13px] text-neutral-text-primary">
-                        {entry.label}
-                      </span>
+                      <span className="text-[13px] text-neutral-text-primary">{entry.label}</span>
                     </li>
                   ))}
                 </ul>

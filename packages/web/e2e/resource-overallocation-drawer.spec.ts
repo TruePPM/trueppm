@@ -148,10 +148,18 @@ async function setup(page: Page) {
     }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/attention/`, (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/my-tasks/`, (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tasks: [] }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ tasks: [] }),
+    }),
   );
   await page.route('**/api/v1/projects/*/presence/', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
@@ -187,7 +195,11 @@ async function setup(page: Page) {
     r.fulfill({ status: 200, contentType: 'application/json', body: pj([]) }),
   );
   await page.route('**/api/v1/projects/*/board-config/', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ columns: [] }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ columns: [] }),
+    }),
   );
   await page.route('**/api/v1/monte-carlo/**', (r) =>
     r.fulfill({
@@ -197,7 +209,11 @@ async function setup(page: Page) {
     }),
   );
   await page.route('**/api/v1/projects/*/resources/heatmap/**', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ weeks: [], resources: [] }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ weeks: [], resources: [] }),
+    }),
   );
   await page.route('**/api/v1/projects/*/resources/summary/**', (r) =>
     r.fulfill({
@@ -217,7 +233,11 @@ async function setup(page: Page) {
 
   // --- RBAC ---
   await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MEMBER_SCHEDULER) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(MEMBER_SCHEDULER),
+    }),
   );
 
   // --- Utilization grid (the mode under test) ---
@@ -301,7 +321,11 @@ test.describe('Contributing tasks — name resolution', () => {
     page,
   }) => {
     await page.route('**/api/v1/tasks/**', (r) =>
-      r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'boom' }) }),
+      r.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: 'boom' }),
+      }),
     );
 
     await page
@@ -313,5 +337,33 @@ test.describe('Contributing tasks — name resolution', () => {
     await expect(drawer.getByText(TASK_B_ID)).toBeVisible();
     await expect(drawer.getByText(/couldn.t load task names/i)).toBeVisible();
     await expect(drawer.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
+});
+
+test.describe('Utilization assignee-load note (#3882)', () => {
+  async function gotoWithUnlinked(page: import('@playwright/test').Page, count: number) {
+    await setup(page);
+    // Registered after setup(), so it wins over the default utilization mock.
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/utilization/**`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...FIXTURE_UTILIZATION, unlinked_assignee_task_count: count }),
+      }),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/resources/allocation`);
+    await expect(page.getByText('Nina Alvarez')).toBeVisible({ timeout: 10_000 });
+  }
+
+  test('says load is incomplete when tasks have no linked resource', async ({ page }) => {
+    await gotoWithUnlinked(page, 2);
+    await expect(
+      page.getByText('Load is incomplete: 2 open tasks in this window are not counted.'),
+    ).toBeVisible();
+  });
+
+  test('shows no note when nothing is left out', async ({ page }) => {
+    await gotoWithUnlinked(page, 0);
+    await expect(page.getByText(/Load is incomplete/)).toHaveCount(0);
   });
 });

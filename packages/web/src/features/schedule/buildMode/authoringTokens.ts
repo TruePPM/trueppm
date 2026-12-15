@@ -107,7 +107,7 @@ export interface DurationToken extends AuthoringToken {
 
 export interface PredecessorToken extends AuthoringToken {
   kind: 'predecessor';
-  /** Working days of lag. Negative is lead (`>2.3-1d`). */
+  /** Calendar days of lag. Negative is lead (`>2.3-1d`). */
   lag: number;
   depType: DependencyType;
 }
@@ -313,7 +313,7 @@ export interface ResolvedPredecessor {
   taskId: string;
   /** The matched task's display name — used for the confirmation chip. */
   name: string;
-  /** Working days of lag; negative is lead. */
+  /** Calendar days of lag; negative is lead. */
   lag: number;
   depType: DependencyType;
 }

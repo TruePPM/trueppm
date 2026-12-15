@@ -55,13 +55,13 @@ describe('buildDepDescription (#1371 schedule dep edge a11y)', () => {
   it('annotates positive lag', () => {
     const links = [makeLink('l1', 'A', 'B', 'FS', 2)];
     const result = buildDepDescription(tasks, links);
-    expect(result.get('B')).toBe('Depends on: Design (FS, +2d).');
+    expect(result.get('B')).toBe('Depends on: Design (FS, +2 calendar days).');
   });
 
   it('annotates negative lag (lead)', () => {
     const links = [makeLink('l1', 'A', 'B', 'FS', -3)];
     const result = buildDepDescription(tasks, links);
-    expect(result.get('B')).toBe('Depends on: Design (FS, -3d).');
+    expect(result.get('B')).toBe('Depends on: Design (FS, -3 calendar days).');
   });
 
   it('announces SS link type', () => {
@@ -76,7 +76,7 @@ describe('buildDepDescription (#1371 schedule dep edge a11y)', () => {
     const desc = result.get('C');
     expect(desc).toContain('Depends on:');
     expect(desc).toContain('Design (FS)');
-    expect(desc).toContain('Build (FS, +1d)');
+    expect(desc).toContain('Build (FS, +1 calendar day)');
   });
 
   it('announces successors on the source task', () => {
@@ -138,12 +138,7 @@ describe('buildDepDescription with rows hidden by a collapsed phase (#4507)', ()
   });
 
   it('does not claim a collapsed phase for a filter-hidden child of an EXPANDED phase', () => {
-    const result = buildDepDescription(
-      visible,
-      [makeLink('l1', 'H', 'T')],
-      all,
-      new Set(['P']),
-    );
+    const result = buildDepDescription(visible, [makeLink('l1', 'H', 'T')], all, new Set(['P']));
     expect(result.get('T')).toBe('Depends on: Gather data (FS).');
   });
 

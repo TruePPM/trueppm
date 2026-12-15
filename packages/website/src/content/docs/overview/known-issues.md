@@ -41,6 +41,21 @@ Planned record; where this page and the roadmap disagree, the roadmap wins.
 
 These are the edges of the scheduling engine.
 
+### Lag counts calendar days, but duration counts working days
+
+A task's duration is counted in working days. The lag on a dependency is counted in
+calendar days, and the resulting date then moves forward to the next working day. The
+two units meet on the same timeline, so a weekend or holiday can absorb a short lag.
+
+- **Impact:** a two-day lag after a Friday finish can have no visible effect. A plan
+  built on Microsoft Project's working-time lag will not reproduce exactly. See
+  [Scheduling conventions](/features/scheduler-conventions/).
+- **Workaround:** enter the lag as the number of calendar days you mean, and check the
+  successor's date around weekends and holidays.
+- **Open** — whether lag should be able to count working days is tracked in
+  [#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535). The 0.5 web app will show
+  the unit as "d lag (calendar)" in its link editors and link lists.
+
 ### Monte Carlo what-if runs on the request thread
 
 Through 0.4 every Monte Carlo simulation executes inline in the HTTP request cycle,
@@ -106,8 +121,8 @@ relationship for a human to read; it does not reach the engine.
 - **Impact:** P80 does not reflect known risks. The register cannot answer "what
   would mitigating this buy me?", so mitigation work completes without the forecast
   moving.
-- **Workaround:** widen the pessimistic value of the three-point estimate on the
-  affected task. This is a genuine workaround with genuine costs, and it is worth
+- **Workaround:** give the affected task all three estimates (optimistic, most
+  likely, pessimistic) and widen the pessimistic one. This is a genuine workaround with genuine costs, and it is worth
   knowing what they are: a 40%-likely 10-day event is not a wider spread but a
   second peak, and PERT-Beta cannot represent one — it spreads probability across a
   gap the real distribution does not have. The padding is also unattributable
@@ -172,18 +187,18 @@ same way, so the same caveat applies to the throughput forecast.
 
 ## Resource management and capacity
 
-### A task with only an assignee contributes no load to any capacity view
+### Some capacity figures do not count an assignee-only task
 
-There are two ways to record who is working on a task, and only one of them creates
-capacity load. Setting a task's **assignee** names the person responsible. Either an
+There are two ways to record who is working on a task, and only a resource assignment
+states units: from 0.5 an assignee alone will be estimated at full time (ADR-1552), and
+through 0.4 it adds no load. Setting a task's **assignee** names the person responsible. Either an
 assignee or a resource assignment grants a Member the "edit and delete their own tasks"
 permission. Adding a **resource assignment** — a person
-plus the fraction of their time the task takes — is the only one that creates load: it is what the heatmap, the utilization
-card, overallocation warnings and resource contention all sum.
+plus the fraction of their time the task takes — states how much load the task carries.
 
-A task that has an assignee but no resource assignment is therefore real, visible, and
-owned, while counting as **zero load** for the person it is assigned to. Nothing in the
-product currently says so.
+Through 0.4, a task that has an assignee but no resource assignment is real, visible,
+and owned, while counting as **zero load** in every capacity view, and nothing in the
+product says so.
 
 - **Impact:** a resource manager reading the heatmap can see someone as available while
   they carry assigned work. The numbers are internally consistent — they sum exactly
@@ -201,12 +216,21 @@ product currently says so.
   part of the over-capacity day. The assignment warning flags any such task on the
   assignee, wherever it falls. From 0.5 the heatmap, daily utilization, the Team summary,
   the Overview utilization card, the over-allocation email and People load will count it
-  the same way, marked as an estimate ([#4936](https://gitlab.com/trueppm/trueppm/-/issues/4936)). <!-- known-issues-ack:closed -->
+  the same way ([#4936](https://gitlab.com/trueppm/trueppm/-/issues/4936)). <!-- known-issues-ack:closed -->
+  The API will flag each estimated day or week (`includes_estimate`), and the
+  over-allocation email will say when an estimate is part of the load. In the web app,
+  People load will mark each estimated week with **≈**; the Resources **Utilization**
+  view will count the estimated and uncounted tasks; the Overview utilization card and
+  the utilization help on the heatmap will say that an assignee alone counts as full
+  time. The heatmap and the daily utilization cells will not be marked individually.
 - **Decided for 0.5** — [#3605](https://gitlab.com/trueppm/trueppm/-/issues/3605). <!-- known-issues-ack:closed -->
   Both fields stay, and an assignee-only task will count as a marked full-time estimate
   (ADR-1552). A task whose assignee has no linked resource will still add no load;
   `GET /projects/{id}/utilization/` will count those tasks in
   `unlinked_assignee_task_count`.
+- **What will still be missing in 0.5** — [#5290](https://gitlab.com/trueppm/trueppm/-/issues/5290).
+  The allocation timeline, program resource contention, the booking-conflict check and
+  sprint capacity will still read resource assignments only.
 
 ## Baselines
 

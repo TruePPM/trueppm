@@ -225,6 +225,10 @@ export function CapacityPreflight({ capacity, points }: Props) {
         )}
       </ul>
 
+      <p className="text-xs text-neutral-text-secondary">
+        Hours read resource assignments only; work held only by an assignee is not shown.
+      </p>
+
       {pointsChip && (
         <p
           className={`text-xs rounded px-2.5 py-1.5 ${pointsFooterClass(pointsChip.over, pointsAllZero)}`}

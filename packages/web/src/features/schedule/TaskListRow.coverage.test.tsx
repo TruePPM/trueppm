@@ -294,7 +294,11 @@ describe('TaskListRow — handleDuplicate (Ctrl+D)', () => {
   it('lets the active-sprint Undo outrank Copy assignees (#2919)', () => {
     renderRouted(
       <TaskListRow
-        task={{ ...base, sprintId: 's1', assignees: [{ resourceId: 'r1', name: 'Alice', units: 1 }] }}
+        task={{
+          ...base,
+          sprintId: 's1',
+          assignees: [{ resourceId: 'r1', name: 'Alice', units: 1 }],
+        }}
         level={1}
         widths={widths}
         visible={visible}
@@ -560,7 +564,7 @@ describe('TaskListRow — inline chips', () => {
     const cell = screen.getByTestId('links-cell');
     expect(cell).toHaveAttribute(
       'aria-label',
-      'Links for Design Phase — 2 predecessors: Finish-to-Start, Start-to-Start +2d',
+      'Links for Design Phase — 2 predecessors: Finish-to-Start, Start-to-Start +2 calendar days',
     );
   });
 
@@ -637,7 +641,7 @@ describe('TaskListRow — inline chips', () => {
     const titled = chip.closest('[title]');
     expect(titled).toHaveAttribute(
       'title',
-      '2 predecessors: Finish-to-Start, Start-to-Start +2d — on the critical path',
+      '2 predecessors: Finish-to-Start, Start-to-Start +2 calendar days — on the critical path',
     );
   });
 

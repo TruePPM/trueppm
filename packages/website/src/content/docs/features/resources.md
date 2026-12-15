@@ -316,6 +316,8 @@ means not complete, not in the backlog, not an epic and not a recurring task.
   measure it against. `GET /projects/{id}/utilization/` counts these tasks in
   `unlinked_assignee_task_count`; link a resource to the person, or assign a resource
   with units, to make the work count.
+- **The Resources Utilization view will say so.** Above the grid, a note will give the
+  number of open tasks counted as an estimate and the number not counted at all.
 
 ## Load across your projects (People)
 
