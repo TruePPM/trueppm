@@ -18,6 +18,10 @@ change between releases. Pin an exact version (e.g.
 
 _Nothing yet._
 
+## [0.5.0a2] - 2026-12-15
+
+_No library-facing changes in this release._
+
 ## [0.5.0a1] - 2026-12-11
 
 ### Added
@@ -1385,7 +1389,8 @@ _No library-facing changes in this release._
 - Cycle detection that names the offending task IDs (`CyclicDependencyError`).
 - CLI: `trueppm-scheduler schedule` / `trueppm-scheduler monte-carlo`.
 
-[Unreleased]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.5.0a1...main
+[Unreleased]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.5.0a2...main
+[0.5.0a2]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.5.0a1...scheduler-v0.5.0a2
 [0.5.0a1]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0...scheduler-v0.5.0a1
 [0.4.0]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0rc2...scheduler-v0.4.0
 [0.4.0rc2]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0rc1...scheduler-v0.4.0rc2
