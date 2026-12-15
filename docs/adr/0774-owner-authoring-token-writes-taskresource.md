@@ -242,6 +242,27 @@ that one predicate. An `@owner` token or inline `owners` write therefore *does* 
 named person edit and delete rights on the task, so the "authorization change" worry above
 no longer applies to the `TaskResource` axis. Deactivated resources grant nothing.
 
+**Amended 2026-12-14 (#5366).** Reassigning through the assignment endpoints
+(`/task-resources/`, and a forced roster removal) left `Task.assignee` naming the previous
+person. The server now moves it, and only when the change made it stale or filled an empty
+one:
+
+- the assignee's last assignment on the task is removed or re-pointed: the newly assigned
+  person on a re-point, else the first remaining assignment by
+  `(resource name, resource pk)`, else nobody;
+- an assignment is added to a task with no assignee: that person.
+
+Only an active project member with a login on an active resource qualifies (the `PATCH`
+rule, #5003). On a summary or phase task a stale assignee is only cleared, never filled or
+moved, so this path cannot do what a `PATCH` refuses (`assignee_on_phase`). An assignee
+with no assignment behind it is left alone. Inline `owners` writes (the `@owner` token)
+deliberately leave `Task.assignee` alone (§1). Nested `assignments` on a task list the
+assignee's rows first, then by the same order.
+
+The sync runs on assignment writes only and no field is derived from the other (consistent
+with ADR-1552's rejected alternatives); it also removes the leftover full-time estimate a
+deleted assignment used to leave on the person.
+
 ### What this ADR does not decide
 
 - **The seeded-landing "give N tasks an owner" action.** The surface does not exist
@@ -249,7 +270,8 @@ no longer applies to the `TaskResource` axis. Deactivated resources grant nothin
   it here.
 - **#2485** — whether the shipped importer's global-library, match-or-create resolution
   is the spec's bug or the implementation's. 0.5.
-- **The fate of `Task.assignee`** (#2747, #1356). Untouched.
+- **The fate of `Task.assignee`** (#2747, #1356). Inline owner authoring still never
+  writes it; see the 2026-12-14 amendment above for how assignment changes move it.
 - **A cap on `owners` length.** Reads as abuse/performance rather than authorization;
   it belongs with the batch endpoint's cap (#2723, ADR-0772).
 

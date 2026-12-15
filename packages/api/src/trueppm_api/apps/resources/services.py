@@ -220,6 +220,8 @@ def resolve_task_assignee(
     assignment by ``(resource name, resource pk)``; ``None`` when nobody qualifies.
     Eligible means an active account with a live membership on the project, the
     same rule a ``PATCH`` of the field applies (#5003), on an active resource.
+    On a summary task a stale assignee is only cleared, never filled or moved: a
+    ``PATCH`` refuses to assign a phase (``assignee_on_phase``), so this must too.
     """
     current = task.assignee_id
     rows = TaskResource.objects.filter(task=task)
@@ -230,6 +232,8 @@ def resolve_task_assignee(
     )
     if not stale and not (current is None and added_user_id is not None):
         return current
+    if task_is_summary(task):
+        return None if stale else current
     members = ProjectMembership.objects.filter(
         project_id=task.project_id,
         project__is_deleted=False,

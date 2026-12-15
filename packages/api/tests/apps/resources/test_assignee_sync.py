@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
 from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -153,3 +155,133 @@ def test_nested_assignments_list_the_assignee_first(
     assert _assignee(task) == zed.pk
     res = client.get(f"/api/v1/tasks/{task.pk}/")
     assert [a["resource_name"] for a in res.data["assignments"]] == ["zed", "amy", "bo"]
+
+
+@pytest.mark.django_db
+def test_summary_task_assignee_is_cleared_never_moved(
+    client: APIClient, project: Project, task: Task
+) -> None:
+    ana, ana_res = _person(project, "ana")
+    _, bo_res = _person(project, "bo")
+    first = _assign(client, task, ana_res)
+    _assign(client, task, bo_res)
+    assert _assignee(task) == ana.pk
+    # The rows predate the task becoming a parent.
+    Task.objects.filter(pk=task.pk).update(wbs_path="1")
+    Task.objects.create(project=project, name="Child", duration=1, wbs_path="1.1")
+    assert client.delete(f"{URL}{first}/").status_code == 204
+    assert _assignee(task) is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("ineligible", ["deactivated_account", "removed_membership"])
+def test_ineligible_person_never_inherits_the_task(
+    client: APIClient, project: Project, task: Task, ineligible: str
+) -> None:
+    _, ana_res = _person(project, "ana")
+    bo, bo_res = _person(project, "bo")
+    first = _assign(client, task, ana_res)
+    _assign(client, task, bo_res)
+    if ineligible == "deactivated_account":
+        User.objects.filter(pk=bo.pk).update(is_active=False)
+    else:
+        ProjectMembership.objects.filter(project=project, user=bo).update(is_deleted=True)
+    assert client.delete(f"{URL}{first}/").status_code == 204
+    assert _assignee(task) is None
+
+
+class _Effects:
+    """The side effects an assignee move shares with a ``PATCH`` of the field."""
+
+    def __init__(self, broadcast: MagicMock, webhooks: MagicMock, notify: MagicMock) -> None:
+        self.broadcast, self.webhooks, self.notify = broadcast, webhooks, notify
+
+    def assignee_broadcasts(self) -> int:
+        return sum(
+            call.kwargs.get("changed_fields") == ["assignee"]
+            for call in self.broadcast.call_args_list
+        )
+
+    def assignee_webhooks(self) -> list[str]:
+        names = ("task.assigned", "task.assignee_changed")
+        return [c.args[1] for c in self.webhooks.call_args_list if c.args[1] in names]
+
+    def assignee_notices(self) -> list[list[str]]:
+        return [c.args[1] for c in self.notify.call_args_list if c.args[0] == "task.assigned"]
+
+
+def _capture_effects(capture: Callable[..., Any], write: Callable[[], Any]) -> _Effects:
+    with (
+        patch("trueppm_api.apps.sync.broadcast.broadcast_task_updated") as broadcast,
+        patch("trueppm_api.apps.projects.views._dispatch_webhooks") as webhooks,
+        patch("trueppm_api.apps.projects.views._notify_event") as notify,
+    ):
+        with capture(execute=True):
+            res = write()
+        assert res.status_code in (200, 201, 204), res.data
+    return _Effects(broadcast, webhooks, notify)
+
+
+@pytest.mark.django_db
+def test_assignee_move_emits_each_event_once(
+    client: APIClient,
+    project: Project,
+    task: Task,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
+    _, ana_res = _person(project, "ana")
+    bo, bo_res = _person(project, "bo")
+    first = _assign(client, task, ana_res)
+    _assign(client, task, bo_res)
+
+    effects = _capture_effects(
+        django_capture_on_commit_callbacks, lambda: client.delete(f"{URL}{first}/")
+    )
+
+    assert effects.assignee_broadcasts() == 1
+    assert effects.assignee_webhooks() == ["task.assignee_changed"]
+    assert effects.assignee_notices() == [[str(bo.pk)]]
+
+
+@pytest.mark.django_db
+def test_units_only_patch_emits_no_assignee_events(
+    client: APIClient,
+    project: Project,
+    task: Task,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
+    _, ana_res = _person(project, "ana")
+    row = _assign(client, task, ana_res)
+
+    effects = _capture_effects(
+        django_capture_on_commit_callbacks,
+        lambda: client.patch(f"{URL}{row}/", {"units": "0.50"}),
+    )
+
+    assert effects.assignee_broadcasts() == 0
+    assert effects.assignee_webhooks() == []
+    assert effects.assignee_notices() == []
+
+
+@pytest.mark.django_db
+def test_actor_is_not_notified_of_their_own_assignment(
+    client: APIClient,
+    project: Project,
+    task: Task,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
+    admin = User.objects.get(username="admin")
+    resource = Resource.objects.create(name="admin", user=admin)
+    ProjectResource.objects.create(project=project, resource=resource)
+
+    effects = _capture_effects(
+        django_capture_on_commit_callbacks,
+        lambda: client.post(
+            URL, {"task": str(task.pk), "resource": str(resource.pk), "units": "1.00"}
+        ),
+    )
+
+    assert _assignee(task) == admin.pk
+    assert effects.assignee_broadcasts() == 1
+    assert effects.assignee_webhooks() == ["task.assigned"]
+    assert effects.assignee_notices() == []
