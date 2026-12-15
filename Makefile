@@ -759,7 +759,7 @@ e2e-catchall-check: ## Run the lint:e2e-catchall check (in the lint:repo-static 
 	@bash scripts/check-e2e-catchall.sh --self-test
 	@bash scripts/check-e2e-catchall.sh
 
-.PHONY: negated-closing-keywords-check loading-skeleton-role-check otel-collector-e2e
+.PHONY: negated-closing-keywords-check loading-skeleton-role-check otel-collector-e2e release-github-check
 negated-closing-keywords-check: ## Run the lint:negated-closing-keywords check (in the lint:repo-static CI job) locally (#4926; commit messages only, no MR description before the MR exists)
 	@bash scripts/check-negated-closing-keywords.sh --self-test
 	@bash scripts/check-negated-closing-keywords.sh --commits
@@ -892,6 +892,13 @@ served-assets-check: ## Self-test the served-asset checker the web image publish
 	@# prove the checker still rejects a chunk served as the SPA index.html fallback.
 	@sh scripts/check-served-assets.sh --self-test
 
+release-github-check: ## Self-test the scripts release:github runs on a v* tag (#5371)
+	@# The job itself needs a tag, the GitHub mirror and GHCR; this is the repo-only half.
+	@bash scripts/classify-release-tag.sh --self-test
+	@bash scripts/check-image-platforms.sh --self-test
+	@sh scripts/github-release-notes.sh --self-test
+	@bash scripts/wait-github-tag.sh --self-test
+
 compose-image-pins-check: ## Fail if a third-party image in a shipped compose file has no version tag (#3228)
 	@# `certbot/certbot` shipped untagged in docker-compose.prod.yml — the only
 	@# unpinned image in the production stack, and the one component that owns TLS
@@ -983,6 +990,7 @@ pre-push-checks: nginx-headers-check
 pre-push-checks: nginx-syntax-check
 pre-push-checks: compose-image-pins-check
 pre-push-checks: sigpipe-readers-check
+pre-push-checks: release-github-check
 pre-push-checks: served-assets-check
 pre-push-checks: compose-project-names-check
 pre-push-checks: compose-nginx-shutdown-check
