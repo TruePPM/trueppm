@@ -4,7 +4,8 @@
 
 **`text-neutral-text-disabled` on `bg-neutral-surface-sunken` is prohibited** — this
 combination yields 1.97:1 contrast, failing WCAG 1.4.3 on all text sizes. MINIMAL severity
-labels must use `text-neutral-text-secondary` (#6B6965, 3.12:1 on #EBEBEB) at minimum.
+labels must use `text-neutral-text-secondary` (#64625D, 4.85:1 on sunken #EAE5D9; the
+WCAG 1.4.3 floor is 4.5:1) at minimum.
 This prohibition applies everywhere in the app, not only to risk register.
 The disabled token has almost no contrast headroom, so the prohibition extends to **any
 surface darker than `bg-neutral-surface` (#FFFFFF)** — including `-raised`, `-sunken`, and

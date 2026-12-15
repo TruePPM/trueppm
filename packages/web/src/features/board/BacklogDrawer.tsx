@@ -163,6 +163,7 @@ export function BacklogDrawer({
             </span>
             <span
               className="text-xs text-semantic-at-risk"
+              role="img"
               aria-label={`${stalled} stalled ${stalled === 1 ? 'idea' : 'ideas'}`}
             >
               {stalledLabel}

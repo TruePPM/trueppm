@@ -895,14 +895,14 @@ export function BacklogBand({
             Inbox · backlog
           </div>
           <div className="mt-1 flex items-baseline gap-2">
-            <span
-              id="backlog-rail-heading"
-              className="text-lg font-semibold text-neutral-text-primary"
-              aria-label={`${ideaCount(tasks.length)} in backlog`}
-            >
+            <span aria-hidden="true" className="text-lg font-semibold text-neutral-text-primary">
               {tasks.length}
             </span>
-            <span className="text-xs text-neutral-text-secondary">
+            {/* Names the rail via aria-labelledby; aria-label is prohibited on a roleless span. */}
+            <span id="backlog-rail-heading" className="sr-only">
+              {`${ideaCount(tasks.length)} in backlog`}
+            </span>
+            <span aria-hidden="true" className="text-xs text-neutral-text-secondary">
               {tasks.length === 1 ? 'idea' : 'ideas'}
             </span>
           </div>

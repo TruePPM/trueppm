@@ -80,16 +80,18 @@ describe('BacklogBand (rail)', () => {
 
   it('shows count and singular "idea" copy for one card', () => {
     renderBand({ tasks: [makeTask({ name: 'A' })] });
-    // The rail header marks the count as the heading; readiness chips share
-    // the word "idea" so disambiguate via the heading aria-label.
-    expect(screen.getByLabelText(/^1 idea in backlog$/i)).toBeInTheDocument();
+    // The sr-only count names the rail; readiness chips share the word "idea",
+    // so disambiguate via the landmark's accessible name.
+    const rail = screen.getByRole('complementary', { name: '1 idea in backlog' });
+    expect(rail).toBeInTheDocument();
+    expect(screen.getByText('1 idea in backlog')).not.toHaveAttribute('aria-label');
   });
 
   it('shows plural "ideas" copy for multiple cards', () => {
     renderBand({
       tasks: [makeTask({ id: '1', name: 'A' }), makeTask({ id: '2', name: 'B' })],
     });
-    expect(screen.getByLabelText(/^2 ideas in backlog$/i)).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: '2 ideas in backlog' })).toBeInTheDocument();
   });
 
   // #2207: PriorityDot is aria-hidden (color-only), so the rank is folded into
