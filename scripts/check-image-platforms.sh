@@ -55,6 +55,19 @@ if [ "${1:-}" = "--self-test" ]; then
   done
   msg="$(check_json "$t/noarm" noarm 2>&1 || true)"
   case "$msg" in *linux/arm64*) ;; *) echo "SELF-TEST FAILED: noarm message: $msg" >&2; exit 1 ;; esac
+  # Fail-closed registry paths, driven through a curl shim on PATH.
+  mkdir "$t/bin"
+  printf '#!/bin/sh\nexit 22\n' > "$t/bin/curl"
+  printf '#!/bin/sh\necho "{}"\n' > "$t/bin/curl-empty"
+  chmod +x "$t/bin/curl" "$t/bin/curl-empty"
+  rc=0; out="$(PATH="$t/bin:$PATH" bash "$0" ghcr.io/o/n 1 2>&1)" || rc=$?
+  [ "$rc" -ne 0 ] || { echo "SELF-TEST FAILED: curl -f failure (exit 22) must fail: $out" >&2; exit 1; }
+  case "$out" in *OK:*) echo "SELF-TEST FAILED: curl failure printed a pass: $out" >&2; exit 1 ;; *) ;; esac
+  mkdir "$t/bin2"; cp "$t/bin/curl-empty" "$t/bin2/curl"
+  rc=0; out="$(PATH="$t/bin2:$PATH" bash "$0" ghcr.io/o/n 1 2>&1)" || rc=$?
+  [ "$rc" -ne 0 ] || { echo "SELF-TEST FAILED: empty token must fail: $out" >&2; exit 1; }
+  case "$out" in *"no anonymous pull token"*) ;; *) echo "SELF-TEST FAILED: empty token message: $out" >&2; exit 1 ;; esac
+  case "$out" in *OK:*) echo "SELF-TEST FAILED: empty token printed a pass: $out" >&2; exit 1 ;; *) ;; esac
   echo "check-image-platforms.sh self-test passed"
   exit 0
 fi

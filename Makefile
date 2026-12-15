@@ -897,6 +897,7 @@ release-github-check: ## Self-test the scripts release:github runs on a v* tag (
 	@bash scripts/classify-release-tag.sh --self-test
 	@bash scripts/check-image-platforms.sh --self-test
 	@sh scripts/github-release-notes.sh --self-test
+	@bash scripts/wait-github-tag.sh --self-test
 
 compose-image-pins-check: ## Fail if a third-party image in a shipped compose file has no version tag (#3228)
 	@# `certbot/certbot` shipped untagged in docker-compose.prod.yml — the only
