@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -41,6 +41,28 @@ describe('MissingCommittedStartChip', () => {
     // No `title` (#2454, rule 287) — the click-opened dialog already gives the
     // full explanation, so a hover tooltip would just be a slower duplicate.
     expect(chip).not.toHaveAttribute('title');
+  });
+
+  it('names the icon-only chip in a tooltip on keyboard focus (#5355)', async () => {
+    const user = userEvent.setup();
+    render(<MissingCommittedStartChip task={TASK} projectId="p-1" canEdit compact />);
+    await user.tab();
+    const chip = screen.getByTestId('missing-dates-chip');
+    expect(chip).toHaveFocus();
+    expect(await screen.findByRole('tooltip', { hidden: true })).toHaveTextContent(
+      'No committed start',
+    );
+    expect(chip).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('does not stack the tooltip on the popover after a tap (#5355)', async () => {
+    render(<MissingCommittedStartChip task={TASK} projectId="p-1" canEdit compact />);
+    const chip = screen.getByTestId('missing-dates-chip');
+    // A touch tap on a browser that does not focus buttons (iOS Safari).
+    fireEvent.pointerDown(chip, { pointerType: 'touch' });
+    fireEvent.click(chip);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
   });
 
   it('opens a warning dialog with both remediations for an editor', async () => {

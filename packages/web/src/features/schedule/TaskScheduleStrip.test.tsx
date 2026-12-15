@@ -500,6 +500,22 @@ describe('TaskScheduleStrip', () => {
       );
     });
 
+    it('explains the missing bar on a COMPLETE task without offering a fix (#5356)', () => {
+      render(
+        <TaskScheduleStrip
+          task={makeTask({ status: 'COMPLETE', plannedStart: null })}
+          {...editableProps}
+        />,
+      );
+      expect(screen.queryByText('No committed start')).not.toBeInTheDocument();
+      expect(screen.getByText('Not on the timeline')).toBeInTheDocument();
+      expect(screen.getByText('Finished without a committed start.')).toBeInTheDocument();
+      expect(screen.queryByText(/whenever a predecessor moves/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /Set committed start|Move to To Do/i }),
+      ).not.toBeInTheDocument();
+    });
+
     it('does not render the advisory when the task is not flagged', () => {
       // NOT_STARTED (no flag) and IN_PROGRESS-but-committed both suppress it.
       const { rerender } = render(

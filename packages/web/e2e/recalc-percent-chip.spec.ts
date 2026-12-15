@@ -93,9 +93,7 @@ test.describe('Recalc %? inline prompt — confirm policy', () => {
 
     await page.getByRole('button', { name: /Recalculate percent complete to 20%/i }).click();
 
-    await expect
-      .poll(() => patches.some((p) => p.percent_complete === 20))
-      .toBeTruthy();
+    await expect.poll(() => patches.some((p) => p.percent_complete === 20)).toBeTruthy();
   });
 
   test('dismissing the chip leaves percent complete unchanged (keep)', async ({ page }) => {
@@ -182,3 +180,85 @@ test.describe('Recalc %? inline prompt — mobile suppressed', () => {
     await expect(page.getByTestId('recalc-percent-chip')).toHaveCount(0);
   });
 });
+
+// A nested phase with sprint backlog and a flagged level-3 leaf: the rows where
+// badges, controls and the prompt compete hardest for the Task column (#5355).
+const CROWDED_TASKS = [
+  { ...TASK, id: 'c-ph', wbs_path: '1', name: 'Data Migration', is_summary: true },
+  {
+    ...TASK,
+    id: 'c-sub',
+    wbs_path: '1.1',
+    name: 'Cutover Prep',
+    is_summary: true,
+    parent_id: 'c-ph',
+  },
+  {
+    ...TASK,
+    id: 'c-leaf',
+    wbs_path: '1.1.1',
+    name: 'Positioning and pricing review',
+    parent_id: 'c-sub',
+    // No committed start, so the row carries the warning chip.
+    planned_start: null,
+  },
+  {
+    ...TASK,
+    id: 'c-backlog',
+    wbs_path: '1.2',
+    name: 'Backfill emails',
+    parent_id: 'c-ph',
+    status: 'BACKLOG',
+    planned_start: null,
+    early_start: null,
+    early_finish: null,
+    percent_complete: 0,
+    duration: 3,
+    sprint: 'sprint-1',
+  },
+];
+
+test.describe('Schedule row names and controls at the default width (#5355)', () => {
+  test('the prompt, Open button and planned badge stay on screen beside the name', async ({
+    page,
+  }) => {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: [PROJECT_CONFIRM],
+      projectId: PROJECT_ID,
+      tasks: CROWDED_TASKS,
+    });
+    await page.route('**/api/v1/tasks/c-leaf/', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(CROWDED_TASKS[2]),
+      }),
+    );
+    await page.goto(BASE_URL);
+
+    const phase = page.getByRole('row').filter({ hasText: 'Data Migration' });
+    const leaf = page.getByRole('row').filter({ hasText: 'Positioning and pricing review' });
+    await expect(leaf.getByTestId('missing-dates-chip')).toBeInViewport({ ratio: 0.9 });
+    await expect(phase.getByTestId('planned-badge')).toBeInViewport({ ratio: 0.9 });
+    await expectNameWidth(leaf, 40);
+    await expectNameWidth(phase, 30);
+
+    await leaf.locator('[aria-label*="Duration: 5 days"]').first().click();
+    const input = page.locator('[data-editing="true"] input');
+    await input.fill('10');
+    await input.press('Enter');
+
+    const dismiss = leaf.getByRole('button', { name: 'Keep current percent complete' });
+    await expect(dismiss).toBeInViewport({ ratio: 0.9 });
+    await expect(leaf.getByTestId('row-open-task')).toBeInViewport({ ratio: 0.9 });
+  });
+});
+
+async function expectNameWidth(row: import('@playwright/test').Locator, min: number) {
+  // In the viewport as well as wide: a clipped name keeps its full layout box.
+  const name = row.getByTestId('row-task-name');
+  await expect(name).toBeInViewport({ ratio: 0.9 });
+  await expect.poll(async () => (await name.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(min);
+}

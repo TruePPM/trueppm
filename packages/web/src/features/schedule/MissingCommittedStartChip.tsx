@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { Button } from '@/components/Button';
+import { Tooltip } from '@/components/Tooltip';
 import { WarningIcon } from '@/components/Icons';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import type { Task } from '@/types';
@@ -32,10 +33,13 @@ export function MissingCommittedStartChip({
   task,
   projectId,
   canEdit,
+  compact = false,
 }: {
   task: Task;
   projectId: string;
   canEdit: boolean;
+  /** Icon only: narrow name cell (#5355). The accessible name is unchanged. */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const headingId = useId();
@@ -106,38 +110,52 @@ export function MissingCommittedStartChip({
     closeAndRestoreFocus();
   }
 
-  const startLabel = task.start ? `Set committed start (${fmtUtcShort(task.start)})` : 'Set committed start';
+  const startLabel = task.start
+    ? `Set committed start (${fmtUtcShort(task.start)})`
+    : 'Set committed start';
+
+  const trigger = (
+    <button
+      ref={triggerRef}
+      type="button"
+      // Keep the #2312 accessible name, testid, and visible text; the element
+      // is now a button (aria-haspopup announces the dialog it opens). No
+      // `title` (#2454, rule 287): the click-opened popover already gives the
+      // full explanation plus the two remediations, so a hover tooltip
+      // restating the same sentence would just be a slower duplicate of what
+      // one click already offers.
+      aria-label="No committed start date — dates shown are auto-calculated, not committed."
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-controls={open ? popoverId : undefined}
+      data-testid="missing-dates-chip"
+      onClick={(e) => {
+        // The row selects on click and opens the drawer on double-click;
+        // opening this popover must do neither.
+        e.stopPropagation();
+        setOpen((v) => !v);
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+      className={`inline-flex shrink-0 items-center gap-0.5 rounded-chip border px-1 py-px text-xs font-medium text-semantic-at-risk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-at-risk focus-visible:ring-offset-1 ${
+        open ? 'border-semantic-at-risk bg-semantic-at-risk-bg' : 'border-semantic-at-risk/40'
+      }`}
+    >
+      <WarningIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />
+      <span className={compact ? 'sr-only' : undefined}>no committed start</span>
+    </button>
+  );
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        // Keep the #2312 accessible name, testid, and visible text; the element
-        // is now a button (aria-haspopup announces the dialog it opens). No
-        // `title` (#2454, rule 287): the click-opened popover already gives the
-        // full explanation plus the two remediations, so a hover tooltip
-        // restating the same sentence would just be a slower duplicate of what
-        // one click already offers.
-        aria-label="No committed start date — dates shown are auto-calculated, not committed."
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? popoverId : undefined}
-        data-testid="missing-dates-chip"
-        onClick={(e) => {
-          // The row selects on click and opens the drawer on double-click;
-          // opening this popover must do neither.
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className={`inline-flex shrink-0 items-center gap-0.5 rounded-chip border px-1 py-px text-xs font-medium text-semantic-at-risk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-at-risk focus-visible:ring-offset-1 ${
-          open ? 'border-semantic-at-risk bg-semantic-at-risk-bg' : 'border-semantic-at-risk/40'
-        }`}
-      >
-        <WarningIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />
-        <span>no committed start</span>
-      </button>
+      {compact ? (
+        // Icon only, so hover and keyboard focus name it (rule 287). `describe` is
+        // off: the text restates the button's own accessible name.
+        <Tooltip content="No committed start" describe={false} disabled={open}>
+          {trigger}
+        </Tooltip>
+      ) : (
+        trigger
+      )}
 
       {open &&
         popoverStyle &&
@@ -156,7 +174,10 @@ export function MissingCommittedStartChip({
             // tone is carried by the border, icon and heading instead.
             className="z-50 flex flex-col gap-2 rounded-lg border border-semantic-at-risk bg-neutral-surface p-3 shadow-pop focus-visible:outline-none motion-safe:animate-empty-state-in"
           >
-            <h2 id={headingId} className="flex items-center gap-1.5 text-sm font-semibold text-semantic-at-risk">
+            <h2
+              id={headingId}
+              className="flex items-center gap-1.5 text-sm font-semibold text-semantic-at-risk"
+            >
               <WarningIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
               No committed start
             </h2>

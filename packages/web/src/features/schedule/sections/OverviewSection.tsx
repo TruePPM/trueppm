@@ -13,10 +13,7 @@ import { isPhaseTask } from '@/lib/isPhaseTask';
 import { BacklogDemoteConfirmDialog } from '../BacklogDemoteConfirmDialog';
 import { useProgressAutoStatusConfirm } from '../useProgressAutoStatusConfirm';
 import { ScopeChangedChip } from '@/features/sprints/ScopeChangedChip';
-import {
-  milestoneVarianceAnnotation,
-  varianceToneTextClass,
-} from '@/lib/milestoneVariance';
+import { milestoneVarianceAnnotation, varianceToneTextClass } from '@/lib/milestoneVariance';
 
 const STATUS_OPTIONS: Array<{ value: TaskStatus; label: string }> = [
   { value: 'BACKLOG', label: 'Backlog' },
@@ -313,9 +310,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
             </div>
           )}
           {task.status === 'COMPLETE' && !task.isSummary && !milestoneRollupActive && (
-            <p className="mt-1 text-xs text-neutral-text-secondary">
-              Zeroed automatically on Complete
-            </p>
+            <p className="mt-1 text-xs text-neutral-text-secondary">Set to 100% on Complete</p>
           )}
           {progressError && (
             <p role="alert" className="mt-1.5 text-xs text-semantic-critical">
@@ -397,15 +392,13 @@ function MilestoneRollupReadOnly({
       {variance != null && variance !== 0 && (
         <p
           className={['text-xs tppm-mono', varianceToneTextClass(tone)].join(' ')}
-          aria-label={
-            (() => {
-              const slipPhrase =
-                variance < 0
-                  ? `${itl.singular} plan ${Math.abs(variance)} days ahead`
-                  : `${itl.singular} plan ${variance} days slip`;
-              return ariaAnnotation ? `${slipPhrase}, ${ariaAnnotation}` : slipPhrase;
-            })()
-          }
+          aria-label={(() => {
+            const slipPhrase =
+              variance < 0
+                ? `${itl.singular} plan ${Math.abs(variance)} days ahead`
+                : `${itl.singular} plan ${variance} days slip`;
+            return ariaAnnotation ? `${slipPhrase}, ${ariaAnnotation}` : slipPhrase;
+          })()}
         >
           {(() => {
             const base =

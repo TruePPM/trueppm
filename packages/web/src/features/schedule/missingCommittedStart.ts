@@ -29,7 +29,9 @@ export function isStartComputed(task: Task): boolean {
 
 /**
  * The "no committed start" data-integrity flag (#317, ADR-0603): a task that has
- * reached IN_PROGRESS / REVIEW / COMPLETE without a PM-committed `plannedStart`.
+ * reached IN_PROGRESS / REVIEW without a PM-committed `plannedStart`. A COMPLETE
+ * task is never flagged (#5355, #5356): it has finished, so neither committing a
+ * start nor moving it back to To Do is an actionable fix.
  *
  * Narrower than {@link isStartComputed} on purpose, and the narrowness is the
  * point: this is the *defect* predicate — work reported as underway against
@@ -50,6 +52,6 @@ export function isMissingCommittedStart(task: Task): boolean {
   return (
     !task.plannedStart &&
     !task.isSummary &&
-    (task.status === 'IN_PROGRESS' || task.status === 'REVIEW' || task.status === 'COMPLETE')
+    (task.status === 'IN_PROGRESS' || task.status === 'REVIEW')
   );
 }

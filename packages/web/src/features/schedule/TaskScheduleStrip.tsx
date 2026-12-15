@@ -858,6 +858,9 @@ function UncommittedStartNote({
   // `startCommitClause` treats as "say nothing" rather than "nothing will happen".
   const { data: project } = useProject(projectId);
   const statusBefore = task.status;
+  // A finished task still has no bar, so it keeps the explanation (invariant 341b),
+  // but nothing is left to schedule, so it offers no commit (#5356).
+  const isFinished = task.status === 'COMPLETE';
   const { commitStart, error, isPending } = useCommitStartOrTodo(task, projectId, {
     onCommitted: (iso, statusAfter) =>
       onAnnounce(startCommitAnnouncement(fmtUtcShort(iso), statusBefore, statusAfter)),
@@ -876,25 +879,28 @@ function UncommittedStartNote({
     >
       <p className="font-semibold text-neutral-text-primary">Not on the timeline</p>
       <p className="mt-0.5 leading-relaxed text-neutral-text-secondary">
-        Start and Finish are auto-calculated by the scheduler (CPM), so they shift whenever a
-        predecessor moves. Commit a start to place this task on the timeline.
+        {isFinished
+          ? 'Finished without a committed start.'
+          : 'Start and Finish are auto-calculated by the scheduler (CPM), so they shift whenever a predecessor moves. Commit a start to place this task on the timeline.'}
       </p>
       {error && (
         <p role="alert" className="mt-1 font-medium text-semantic-critical">
           {error}
         </p>
       )}
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={commitStart}
-          disabled={isPending}
-          aria-label={commitLabel}
-        >
-          {commitLabel}
-        </Button>
-      </div>
+      {!isFinished && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={commitStart}
+            disabled={isPending}
+            aria-label={commitLabel}
+          >
+            {commitLabel}
+          </Button>
+        </div>
+      )}
       <div className="mt-2 border-t border-neutral-border pt-1.5">
         <HowDatesWorkLink />
       </div>

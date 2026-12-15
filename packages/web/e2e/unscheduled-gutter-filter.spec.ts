@@ -26,16 +26,31 @@ const FIXTURE_API_PROJECTS = [
 
 function task(over: Record<string, unknown>): Record<string, unknown> {
   return {
-    id: '', wbs_path: '', name: '',
-    early_start: null, early_finish: null,
-    planned_start: null, duration: 5, percent_complete: 0,
-    is_critical: false, is_milestone: false, is_summary: false,
-    parent_id: null, status: 'NOT_STARTED',
-    actual_start: null, actual_finish: null, schedule_variance_days: null,
-    baseline_start: null, baseline_finish: null,
-    optimistic_duration: null, most_likely_duration: null, pessimistic_duration: null,
-    estimate_status: null, total_float: null,
-    assignee_is_overallocated: false, assignments: [],
+    id: '',
+    wbs_path: '',
+    name: '',
+    early_start: null,
+    early_finish: null,
+    planned_start: null,
+    duration: 5,
+    percent_complete: 0,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: false,
+    parent_id: null,
+    status: 'NOT_STARTED',
+    actual_start: null,
+    actual_finish: null,
+    schedule_variance_days: null,
+    baseline_start: null,
+    baseline_finish: null,
+    optimistic_duration: null,
+    most_likely_duration: null,
+    pessimistic_duration: null,
+    estimate_status: null,
+    total_float: null,
+    assignee_is_overallocated: false,
+    assignments: [],
     sprint: null,
     ...over,
   };
@@ -46,46 +61,83 @@ const FIXTURE_TASKS = [
   // `planned_start` is set so the missing-dates data-integrity chip does NOT
   // render on this row (the chip rule fires on IN_PROGRESS without a
   // PM-committed planned_start; see TaskListRow.hasMissingDatesWarning).
-  task({ id: 't-scheduled', wbs_path: '1', name: 'Scheduled Item',
+  task({
+    id: 't-scheduled',
+    wbs_path: '1',
+    name: 'Scheduled Item',
     planned_start: '2026-04-07',
-    early_start: '2026-04-07', early_finish: '2026-04-21', duration: 14,
-    status: 'IN_PROGRESS', percent_complete: 30 }),
+    early_start: '2026-04-07',
+    early_finish: '2026-04-21',
+    duration: 14,
+    status: 'IN_PROGRESS',
+    percent_complete: 30,
+  }),
   // BACKLOG without planned_start — APPEARS in the gutter (#332). The
   // original #317 implementation excluded BACKLOG; #332 reclassifies
   // backlog ideas as work that needs scheduling.
-  task({ id: 't-backlog', wbs_path: '2', name: 'Backlog Idea',
-    status: 'BACKLOG' }),
+  task({ id: 't-backlog', wbs_path: '2', name: 'Backlog Idea', status: 'BACKLOG' }),
   // BACKLOG with a PM-committed planned_start — excluded (committed). The
   // early_start/early_finish below are a deliberately hostile fixture: production
   // no longer sends CPM dates on a BACKLOG row (ADR-1152, #3578), but the gate must
   // key on planned_start regardless of what dates are present.
-  task({ id: 't-backlog-committed', wbs_path: '2.1', name: 'Backlog Committed',
-    status: 'BACKLOG', planned_start: '2026-04-15',
-    early_start: '2026-04-15', early_finish: '2026-04-22' }),
+  task({
+    id: 't-backlog-committed',
+    wbs_path: '2.1',
+    name: 'Backlog Committed',
+    status: 'BACKLOG',
+    planned_start: '2026-04-15',
+    early_start: '2026-04-15',
+    early_finish: '2026-04-22',
+  }),
   // NOT_STARTED, no sprint, no dates — SHOULD appear in the gutter.
-  task({ id: 't-todo', wbs_path: '3', name: 'Ready For Schedule',
-    status: 'NOT_STARTED' }),
+  task({ id: 't-todo', wbs_path: '3', name: 'Ready For Schedule', status: 'NOT_STARTED' }),
   // NOT_STARTED with a CPM-computed early_start but no planned_start — must
   // STILL appear in the gutter. CPM auto-fills early_start for every task it
   // processes, so a freshly-promoted BACKLOG → To Do card will hit this case.
   // Tracked on !203 review (#317 follow-up).
-  task({ id: 't-cpm-only', wbs_path: '6', name: 'Promoted From Backlog',
+  task({
+    id: 't-cpm-only',
+    wbs_path: '6',
+    name: 'Promoted From Backlog',
     status: 'NOT_STARTED',
-    early_start: '2026-04-01', early_finish: '2026-04-08',
-    planned_start: null }),
+    early_start: '2026-04-01',
+    early_finish: '2026-04-08',
+    planned_start: null,
+  }),
   // NOT_STARTED + sprint — sprint is the scheduling commitment; NOT in gutter.
-  task({ id: 't-sprint', wbs_path: '4', name: 'Committed To Sprint',
-    status: 'NOT_STARTED', sprint: 'sprint-uuid-1' }),
+  task({
+    id: 't-sprint',
+    wbs_path: '4',
+    name: 'Committed To Sprint',
+    status: 'NOT_STARTED',
+    sprint: 'sprint-uuid-1',
+  }),
   // IN_PROGRESS with CPM-computed dates but NO committed planned_start — renders
   // the "no committed start" data-integrity chip (#2312/#2313), NOT in gutter.
   // early_start populates task.start so the chip popover's "Set committed start"
   // action has a date to commit (#2313).
-  task({ id: 't-broken', wbs_path: '5', name: 'In Progress No Dates',
-    status: 'IN_PROGRESS', percent_complete: 25,
-    early_start: '2026-04-05', early_finish: '2026-04-10' }),
+  task({
+    id: 't-broken',
+    wbs_path: '5',
+    name: 'In Progress No Dates',
+    status: 'IN_PROGRESS',
+    percent_complete: 25,
+    early_start: '2026-04-05',
+    early_finish: '2026-04-10',
+  }),
+  // COMPLETE without a committed start — finished, so never flagged (#5355).
+  task({
+    id: 't-done',
+    wbs_path: '7',
+    name: 'Finished Without Commit',
+    status: 'COMPLETE',
+    percent_complete: 100,
+    early_start: '2026-04-05',
+    early_finish: '2026-04-10',
+  }),
 ];
 
-async function setupRoutes(page: import('@playwright/test').Page) {
+async function setupRoutes(page: import('@playwright/test').Page, tasks = FIXTURE_TASKS) {
   await page.addInitScript(() => {
     localStorage.removeItem('trueppm.gantt.unscheduledGutter.collapsed');
     localStorage.setItem(
@@ -106,7 +158,8 @@ async function setupRoutes(page: import('@playwright/test').Page) {
   await setupCatchAll(page);
   await page.route('**/api/v1/projects/', (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({ count: 1, next: null, previous: null, results: FIXTURE_API_PROJECTS }),
     }),
   );
@@ -131,50 +184,78 @@ async function setupRoutes(page: import('@playwright/test').Page) {
   );
   await page.route('**/api/v1/projects/*/status-summary/', (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({
-        task_count: FIXTURE_TASKS.length, health_band: 'on_track', monte_carlo_p80: null,
-        at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-        last_saved: null, recalculated_at: null,
+        task_count: FIXTURE_TASKS.length,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/overview/`, (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({
-        schedule_health: 'unknown', spi: null, tasks_late_count: 0, critical_task_count: 0,
-        total_tasks: FIXTURE_TASKS.length, complete_tasks: 0, next_milestone: null,
-        team_utilization_pct: null, owner_name: null, start_date: '2026-04-01',
+        schedule_health: 'unknown',
+        spi: null,
+        tasks_late_count: 0,
+        critical_task_count: 0,
+        total_tasks: FIXTURE_TASKS.length,
+        complete_tasks: 0,
+        next_milestone: null,
+        team_utilization_pct: null,
+        owner_name: null,
+        start_date: '2026-04-01',
       }),
     }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/attention/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/my-tasks/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tasks: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ tasks: [] }),
+    }),
   );
   await page.route('**/api/v1/tasks/**', (route) => {
     // A write answers with the one task, never with the list envelope.
     if (route.request().method() === 'PATCH') {
       const id = new URL(route.request().url()).pathname.split('/').filter(Boolean).at(-1);
       return route.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify(FIXTURE_TASKS.find((t) => t.id === id) ?? FIXTURE_TASKS[0]),
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(tasks.find((t) => t.id === id) ?? tasks[0]),
       });
     }
     return route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({
-        count: FIXTURE_TASKS.length, next: null, previous: null, results: FIXTURE_TASKS,
+        count: tasks.length,
+        next: null,
+        previous: null,
+        results: tasks,
       }),
     });
-  },
-  );
+  });
   await page.route('**/api/v1/dependencies/**', (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
     }),
   );
@@ -182,14 +263,19 @@ async function setupRoutes(page: import('@playwright/test').Page) {
   // (Owner) so the "no committed start" chip popover shows its fix actions (#2313).
   await page.route('**/api/v1/projects/*/members/**', (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify([{ id: 'm-self', role: 400, role_label: 'Owner' }]),
     }),
   );
 }
 
-async function gotoSchedule(page: import('@playwright/test').Page) {
-  await setupRoutes(page);
+async function gotoSchedule(
+  page: import('@playwright/test').Page,
+  query = '',
+  tasks = FIXTURE_TASKS,
+) {
+  await setupRoutes(page, tasks);
   // Gate on the project DETAIL read, not only on the treegrid, which renders
   // off the list-seeded cache first. A 404 there makes `ProjectShell` swap the
   // route for `ProjectNotFound` about a second later, and this file used to
@@ -202,7 +288,7 @@ async function gotoSchedule(page: import('@playwright/test').Page) {
       new URL(r.url()).pathname === `/api/v1/projects/${FIXTURE_PROJECT_ID}/`,
     { timeout: 10_000 },
   );
-  await page.goto(`/projects/${FIXTURE_PROJECT_ID}/schedule`);
+  await page.goto(`/projects/${FIXTURE_PROJECT_ID}/schedule${query}`);
   expect(
     (await detail).status(),
     'project detail read must be mocked — a 404 swaps the Schedule for ProjectNotFound',
@@ -217,7 +303,9 @@ test.describe('Unscheduled gutter — filter rules (#317)', () => {
     await expect(gutter.getByText('Backlog Idea')).toBeVisible();
   });
 
-  test('BACKLOG with a PM-committed planned_start is excluded from the gutter', async ({ page }) => {
+  test('BACKLOG with a PM-committed planned_start is excluded from the gutter', async ({
+    page,
+  }) => {
     await gotoSchedule(page);
     const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
     await expect(gutter.getByText('Backlog Committed')).toHaveCount(0);
@@ -229,7 +317,9 @@ test.describe('Unscheduled gutter — filter rules (#317)', () => {
     await expect(gutter.getByText('Ready For Schedule')).toBeVisible();
   });
 
-  test('NOT_STARTED with CPM-only start (no planned_start) still appears in the gutter', async ({ page }) => {
+  test('NOT_STARTED with CPM-only start (no planned_start) still appears in the gutter', async ({
+    page,
+  }) => {
     // Regression guard for !203 review: previously the filter checked
     // `!t.start`, which excluded any task CPM had touched. Now it checks
     // `!t.plannedStart` — a card promoted from BACKLOG with no PM-committed
@@ -255,7 +345,9 @@ test.describe('Unscheduled gutter — filter rules (#317)', () => {
 });
 
 test.describe('Unscheduled gutter — data integrity chip (#317)', () => {
-  test('IN_PROGRESS task with no dates renders the missing-dates chip in the task list', async ({ page }) => {
+  test('IN_PROGRESS task with no dates renders the missing-dates chip in the task list', async ({
+    page,
+  }) => {
     await gotoSchedule(page);
     // Chip lives on the task list row, not in the unscheduled gutter region.
     const chip = page
@@ -268,6 +360,65 @@ test.describe('Unscheduled gutter — data integrity chip (#317)', () => {
     await gotoSchedule(page);
     const gutter = page.getByRole('region', { name: 'Unscheduled tasks' });
     await expect(gutter.getByText('In Progress No Dates')).toHaveCount(0);
+  });
+
+  test('the flagged row keeps its name readable beside the badges (#5355)', async ({ page }) => {
+    await gotoSchedule(page);
+    const row = page.getByRole('row').filter({ hasText: 'In Progress No Dates' });
+    // `toBeVisible` passes on a clipped element, so assert it is really on screen.
+    await expect(row.getByTestId('missing-dates-chip')).toBeInViewport({ ratio: 0.9 });
+    const box = await row.getByTestId('row-task-name').boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(90);
+  });
+
+  test('shell v2 keeps the flagged row name readable (#5355)', async ({ page }) => {
+    // Depth 2 with a mode chip and two assignees, so something competes with the name.
+    const phase = { is_summary: true, status: 'IN_PROGRESS', planned_start: '2026-04-05' };
+    const dates = { early_start: '2026-04-05', early_finish: '2026-04-10' };
+    await gotoSchedule(page, '?ff=shell_v2', [
+      task({ ...phase, ...dates, id: 't-p1', wbs_path: '1', name: 'Phase' }),
+      task({
+        ...dates,
+        id: 't-broken',
+        wbs_path: '1.1',
+        parent_id: 't-p1',
+        name: 'In Progress No Dates',
+        status: 'IN_PROGRESS',
+        delivery_mode: 'scrum',
+        sprint: 'sprint-uuid-1',
+        assignments: [
+          { resource_id: 'r1', resource_name: 'Ada Lovelace', units: '1.00' },
+          { resource_id: 'r2', resource_name: 'Grace Hopper', units: '1.00' },
+        ],
+      }),
+    ]);
+    const name = page
+      .getByRole('row')
+      .filter({ hasText: 'In Progress No Dates' })
+      .getByTestId('row-task-name');
+    await expect(page.getByTestId('mode-chip').first()).toBeAttached();
+    // In the viewport as well as wide: a clipped name keeps its full layout box.
+    await expect(name).toBeInViewport({ ratio: 0.9 });
+    await expect
+      .poll(async () => (await name.boundingBox())?.width ?? 0)
+      .toBeGreaterThanOrEqual(90);
+  });
+
+  test('a completed task is not flagged, on the row or in the drawer (#5355, #5356)', async ({
+    page,
+  }) => {
+    await gotoSchedule(page);
+    const row = page.getByRole('row').filter({ hasText: 'Finished Without Commit' });
+    await expect(row).toBeVisible();
+    await expect(row.getByTestId('missing-dates-chip')).toHaveCount(0);
+
+    await row.getByRole('button', { name: 'Open Finished Without Commit' }).click();
+    const drawer = page.getByRole('dialog').filter({ hasText: 'Finished Without Commit' });
+    await expect(drawer.getByRole('group', { name: 'Schedule', exact: true })).toBeVisible();
+    await expect(drawer.getByText('No committed start')).toHaveCount(0);
+    await expect(drawer.getByText('Finished without a committed start.')).toBeVisible();
+    await expect(drawer.getByRole('button', { name: /Set committed start/ })).toHaveCount(0);
+    await expect(drawer.getByRole('button', { name: 'Move to To Do' })).toHaveCount(0);
   });
 
   test('scheduled task does not render the missing-dates chip', async ({ page }) => {

@@ -11,8 +11,8 @@ import type { Task } from '@/types';
  *     #332 reclassifies backlog ideas as work that needs scheduling — they
  *     have CPM-derived dates and silently rendered as scheduled bars,
  *     misleading the PM. IN_PROGRESS / REVIEW / COMPLETE without committed
- *     dates are a data-integrity bug, not "needs scheduling" (surfaced via
- *     the warning chip in TaskListRow).
+ *     dates are not "needs scheduling" (IN_PROGRESS / REVIEW are surfaced
+ *     via the warning chip in TaskListRow; COMPLETE is not flagged, #5355).
  *   - no PM-committed start (`!t.plannedStart`). We deliberately do NOT check
  *     `!t.start` here: CPM populates `early_start` for every task it processes
  *     (defaulting to project start when no predecessors), so `start` is rarely
