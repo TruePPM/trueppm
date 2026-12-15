@@ -294,3 +294,13 @@ describe('EntitySelectCombobox — panel lifecycle', () => {
     expect(onChange).toHaveBeenCalledWith('u3');
   });
 });
+
+describe('EntitySelectCombobox — aria-controls (#2209)', () => {
+  it('points at the listbox only while open', async () => {
+    setup();
+    const trigger = screen.getByRole('button', { name: /project lead/i });
+    expect(trigger).not.toHaveAttribute('aria-controls');
+    await userEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-controls', screen.getByRole('listbox').id);
+  });
+});

@@ -508,10 +508,13 @@ export function ScheduleAriaOverlay({
   // The single roving tab stop: the focused row, or the first task before any
   // focus (#779). Under virtualization that row may not be mounted (a long
   // pointer scroll, or a filtered-out row), which would leave nothing tabbable,
-  // so fall back to the first rendered row (#2210).
+  // so fall back to a row that is in view (#2210).
   const focusedIndex = focusedTaskId ? tasks.findIndex((t) => t.id === focusedTaskId) : 0;
   const tabStopIndex =
-    focusedIndex >= firstRow && focusedIndex <= lastRow ? focusedIndex : firstRow;
+    focusedIndex >= firstRow && focusedIndex <= lastRow
+      ? focusedIndex
+      : // The first visible row, not the first rendered one: overscan rows are offscreen.
+        Math.max(firstRow, Math.min(scrollRow, lastRow));
 
   // After keyboard navigation re-renders the roving tab stop, move DOM focus
   // to it. Without this the next keydown still fires on the *previous* cell

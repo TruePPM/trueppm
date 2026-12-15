@@ -63,6 +63,7 @@ describe('AuthShell', () => {
     expect(screen.getByText('Do the thing')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/login');
     expect(screen.getByText('body')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'TruePPM' })).toBeInTheDocument();
   });
 
   it('shows the progress dots when a step is given and hides the footer link when disabled', () => {

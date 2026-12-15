@@ -58,3 +58,12 @@ describe('ThemeToggle', () => {
     }
   });
 });
+
+describe('ThemeToggle focus ring (#2209)', () => {
+  it('rings on focus, not focus-visible (rule 214)', () => {
+    render(<ThemeToggle />);
+    const cls = screen.getByRole('button', { name: 'Dark mode' }).className;
+    expect(cls).toContain('focus:ring-2');
+    expect(cls).not.toContain('focus-visible:');
+  });
+});

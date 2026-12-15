@@ -713,6 +713,7 @@ describe('TaskDetailDrawer header chips and permission gate', () => {
     expect(desktop().getByText('1.2')).toBeInTheDocument();
     const cpBadge = desktop().getByText('CP');
     expect(cpBadge).toBeInTheDocument();
+    expect(desktop().getByRole('img', { name: 'On the critical path' })).toBe(cpBadge);
     // No "View only" chip for an editable task.
     expect(desktop().queryByText('View only')).not.toBeInTheDocument();
   });
@@ -734,6 +735,7 @@ describe('TaskDetailDrawer header chips and permission gate', () => {
     renderDrawer(task);
 
     expect(desktop().getByText('View only')).toBeInTheDocument();
+    expect(desktop().getByRole('img', { name: /view|read/i })).toHaveTextContent('View only');
     expect(desktop().getByLabelText('Task name')).toHaveAttribute('readonly');
     // Not on the critical path → no CP chip (the false branch).
     expect(desktop().queryByText('CP')).not.toBeInTheDocument();

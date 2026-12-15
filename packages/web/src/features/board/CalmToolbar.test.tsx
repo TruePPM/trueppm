@@ -526,3 +526,20 @@ describe('CalmToolbar chip popovers (#2209)', () => {
     expect(chip).toHaveFocus();
   });
 });
+
+describe('CalmToolbar More menu overlays (#2209)', () => {
+  it.each([
+    ['onShare', 'Share this board with a public link'],
+    ['onOpenTrash', /^Recently deleted tasks/],
+    ['onOpenCheatsheet', '? Keyboard shortcuts'],
+  ] as const)('collapses More when %s opens an overlay', (prop, name) => {
+    const open = vi.fn();
+    renderToolbar({ [prop]: open });
+    const more = screen.getByRole('button', { name: 'More board controls' });
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveFocus();
+  });
+});

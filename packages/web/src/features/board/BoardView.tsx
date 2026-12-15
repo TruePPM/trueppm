@@ -3481,6 +3481,7 @@ export function BoardView() {
             showReadiness={showReadinessOnCards}
             scopeActions={scopeActions}
             readOnly={readOnly}
+            canCompose={canCompose}
             facetMatchIds={facetMatchIds}
             setBoardScrollEl={setBoardScrollEl}
             isBoardPanArmed={isBoardPanArmed}

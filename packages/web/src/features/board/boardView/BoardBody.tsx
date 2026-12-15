@@ -81,6 +81,8 @@ interface BoardBodyProps {
   showReadiness: boolean;
   scopeActions: BoardCardScopeActions;
   readOnly: boolean;
+  /** Gates the mobile empty-column "tap Add task" copy. */
+  canCompose: boolean;
   facetMatchIds: Set<string> | null;
 
   // Desktop grid chrome
@@ -165,6 +167,7 @@ export function BoardBody(props: BoardBodyProps) {
     showReadiness,
     scopeActions,
     readOnly,
+    canCompose,
     facetMatchIds,
     setBoardScrollEl,
     isBoardPanArmed,
@@ -265,6 +268,7 @@ export function BoardBody(props: BoardBodyProps) {
           showReadiness={showReadiness}
           scopeActions={scopeActions}
           readOnly={readOnly}
+          canCompose={canCompose}
           wipTrendSeriesByStatus={wipTrendSeriesByStatus}
           onActiveStatusChange={onActiveStatusChange}
           facetMatchIds={facetMatchIds}
@@ -340,6 +344,7 @@ type BoardDesktopGridProps = Omit<
   | 'scopeActions'
   | 'facetMatchIds'
   | 'focusedCardId'
+  | 'canCompose'
 > & { showBacklogRail: boolean };
 
 /**

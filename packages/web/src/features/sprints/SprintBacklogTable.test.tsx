@@ -72,7 +72,7 @@ describe('SprintBacklogTable', () => {
         ]}
       />,
     );
-    const cpFlags = screen.getAllByLabelText(/Critical path task/i);
+    const cpFlags = screen.getAllByRole('img', { name: 'Critical path task' });
     expect(cpFlags).toHaveLength(1);
   });
 
@@ -231,7 +231,8 @@ describe('SprintBacklogTable', () => {
     expect(screen.getByText('AK')).toBeInTheDocument();
     expect(screen.getByText('BL')).toBeInTheDocument();
     expect(screen.getByText('CN')).toBeInTheDocument();
-    expect(screen.getByLabelText(/1 more owners/i)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Aisha Khan' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '1 more owners' })).toBeInTheDocument();
   });
 
   it('renders the Pull from backlog header button that opens the story picker when onOpenPicker is set (#2670)', async () => {

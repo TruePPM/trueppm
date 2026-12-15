@@ -1912,3 +1912,15 @@ describe('Sidebar — project member outside the program', () => {
     expect(screen.getByText(/Artemis/)).toBeInTheDocument();
   });
 });
+
+describe('Sidebar collapse motion (#2209)', () => {
+  it('animates width only when motion is allowed, and never in the drawer', () => {
+    const { container, unmount } = renderRail();
+    expect(container.querySelector('aside')).toHaveClass('motion-safe:transition-[width]');
+    unmount();
+    const drawer = renderRail({ isDrawer: true });
+    expect(drawer.container.querySelector('aside')).not.toHaveClass(
+      'motion-safe:transition-[width]',
+    );
+  });
+});

@@ -91,7 +91,7 @@ describe('LoginPage', () => {
     renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
 
     // Two-color wordmark splits "True"/"PPM" across spans; assert accessible name.
-    expect(screen.getByLabelText('TruePPM')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'TruePPM' })).toBeInTheDocument();
     expect(screen.getByText('Welcome back')).toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();

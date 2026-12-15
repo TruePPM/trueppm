@@ -843,7 +843,9 @@ describe('ScheduleAriaOverlay ARIA polish (#2210)', () => {
     fireEvent.scroll(host);
     const stops = screen.getAllByRole('option').filter((o) => o.tabIndex === 0);
     expect(stops).toHaveLength(1);
-    expect(stops[0]).toBe(screen.getAllByRole('option')[0]);
+    // The first visible row, not the overscan row above it.
+    expect(stops[0]).toBe(cellFor(`Task ${Math.floor(1000 / ROW_HEIGHT)},`));
+    expect(stops[0]).not.toBe(screen.getAllByRole('option')[0]);
   });
 
   it('keeps the help outside the listbox and the dependency text inside its option', () => {

@@ -1906,3 +1906,23 @@ describe('BoardCard additional branch coverage', () => {
     expect(screen.getByLabelText(/CPI 0\.98 — on budget/)).toBeInTheDocument();
   });
 });
+
+describe('BoardCard assignee names (#2209)', () => {
+  it('names each chip and enumerates the ones behind +N', () => {
+    renderCard({
+      task: {
+        ...baseTask,
+        assignees: ['Alice Chen', 'Bob Martinez', 'Carol Park', 'David Lee', 'Eve Ng'].map(
+          (name, i) => ({ resourceId: `r${i}`, name, units: 1 }),
+        ),
+      },
+    });
+    expect(screen.getByRole('img', { name: 'Alice Chen' })).toBeInTheDocument();
+    expect(screen.getByText('2 more: David Lee, Eve Ng')).toHaveClass('sr-only');
+  });
+
+  it('names the unassigned placeholder on an idea card', () => {
+    renderCard({ task: { ...baseTask, readiness: 'idea', assignees: [] } });
+    expect(screen.getByRole('img', { name: 'Unassigned' })).toBeInTheDocument();
+  });
+});

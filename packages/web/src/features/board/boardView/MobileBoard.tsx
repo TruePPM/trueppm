@@ -36,6 +36,8 @@ interface MobileBoardProps {
   showReadiness: boolean;
   scopeActions: BoardCardScopeActions;
   readOnly: boolean;
+  /** Whether "Add task" is offered; false in the read-only demo, where moves still work. */
+  canCompose: boolean;
   /** Facet-filter match set (issue 1091) — null when no facet active. */
   facetMatchIds: Set<string> | null;
   /** Per-status CFD daily-count series for the WIP-creep trend arrow (issue 1213). */
@@ -80,6 +82,7 @@ export function MobileBoard({
   showReadiness,
   scopeActions,
   readOnly,
+  canCompose,
   wipTrendSeriesByStatus,
   onActiveStatusChange,
   facetMatchIds,
@@ -219,7 +222,9 @@ export function MobileBoard({
                 >
                   {readOnly
                     ? 'Nothing here yet.'
-                    : 'Nothing here yet — tap Add task, or move a card here from its ··· menu.'}
+                    : canCompose
+                      ? 'Nothing here yet — tap Add task, or move a card here from its ··· menu.'
+                      : 'Nothing here yet — move a card here from its ··· menu.'}
                 </div>
               ) : (
                 win.visible.map((task) => (

@@ -61,3 +61,12 @@ describe('MobileColumnStrip', () => {
     expect(screen.getByRole('group', { name: 'Board columns' })).toBeInTheDocument();
   });
 });
+
+describe('MobileColumnStrip focus ring (#2209)', () => {
+  it('rings on focus, not focus-visible (rule 214)', () => {
+    render(<MobileColumnStrip segments={SEGMENTS} activeIndex={0} onJump={() => {}} />);
+    const cls = screen.getAllByRole('button')[0].className;
+    expect(cls).toContain('focus:ring-2');
+    expect(cls).not.toContain('focus-visible:');
+  });
+});

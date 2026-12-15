@@ -1010,6 +1010,9 @@ describe('<SettingsShell> route-departure affordance & scope hiding', () => {
     const program = screen.getByRole('button', { name: 'Program' });
     expect(program).toBeDisabled();
     expect(program).toHaveAttribute('title', 'Scoped settings appear once you create a program');
+    expect(program).toHaveAccessibleDescription(
+      'Scoped settings appear once you create a program',
+    );
     // Three visible segments still render (workspace static-active, program disabled, project enabled).
     expect(screen.getByRole('button', { name: 'Project' })).toBeEnabled();
   });
