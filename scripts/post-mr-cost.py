@@ -5950,7 +5950,7 @@ def golden_sweep(check):
                 '#!/bin/sh\nexec "%s" "%s" "$@"\n'
                 % (sys.executable, os.path.join(GOLDEN, "fake-glab.py"))
             )
-        os.chmod(shim, 0o755)
+        os.chmod(shim, 0o700)
         repo = os.path.join(tmp, "wt-sweep")
         subprocess.run(["git", "init", "-q", repo], check=True)
         subprocess.run(
@@ -6784,7 +6784,7 @@ def golden_sweep(check):
                 "#!/bin/sh\nexec %s -c 'import time; time.sleep(600)'\n"
                 % sys.executable
             )
-        os.chmod(os.path.join(hang, "glab"), 0o755)
+        os.chmod(os.path.join(hang, "glab"), 0o700)
         import time
 
         t0 = time.time()

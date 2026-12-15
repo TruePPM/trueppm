@@ -1287,7 +1287,8 @@ def comment_main(argv, enabled, stdout, stderr, api):
             if err:
                 return err_rc(err), err
             latest = max(own, key=lambda o: o["k"] or 0) if own else None
-            ptr = (latest or {}).get("rec") and latest["rec"].get("pointer")
+            rec = (latest or {}).get("rec") or {}
+            ptr = rec.get("pointer")
             if ptr and ptr.get("end"):
                 # A pointer record has no window of its own; it names the end of the record (or the
                 # watermark) that holds its tokens, which is where the next record may start (#5352).
