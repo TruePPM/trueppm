@@ -20,8 +20,8 @@ wait_for_tag() { # repo tag sha
   local waited=0 err ref obj_type obj_sha
 
   if ! err="$(gh api "repos/${repo}" --jq .full_name 2>&1)"; then
-    echo "ERROR: GITHUB_RELEASE_TOKEN cannot read ${repo}: ${err}" >&2
-    echo "It must be a fine-grained PAT for ${repo} with Contents: read and write, and not expired." >&2
+    echo "ERROR: GHCR_TOKEN cannot read ${repo}: ${err}" >&2
+    echo "It must be able to write ${repo} contents (classic PAT: repo; fine-grained: Contents read and write), and not be expired." >&2
     return 1
   fi
 
@@ -102,7 +102,7 @@ STUB
   run never 2;     [ "$rc" -ne 0 ] || fail "persistent 404 must time out"
   case "$out" in *"push mirror"*) ;; *) fail "timeout must name the mirror" ;; esac
   run badtoken 5;  [ "$rc" -ne 0 ] || fail "401 on the probe must fail"
-  case "$out" in *GITHUB_RELEASE_TOKEN*"HTTP 401"*) ;; *) fail "401 must name the token and the real error" ;; esac
+  case "$out" in *GHCR_TOKEN*"HTTP 401"*) ;; *) fail "401 must name the token and the real error" ;; esac
   case "$out" in *"not on GitHub yet"*) fail "401 must not enter the wait loop" ;; *) ;; esac
   run forbidden 5; [ "$rc" -ne 0 ] || fail "403 in the loop must fail hard"
   case "$out" in *"HTTP 403"*) ;; *) fail "403 must surface gh's message" ;; esac
