@@ -101464,7 +101464,7 @@
                             "$ref": "#/components/schemas/TaskAssignment"
                         },
                         "readOnly": true,
-                        "description": "The task's resource assignments, ordered by resource name, then by assignment id. The first entry is the task's owner, the person assignee_is_overallocated describes."
+                        "description": "The task's resource assignments: the assignee's first, then by resource name, then by assignment id. The first entry is the task's owner, the person assignee_is_overallocated describes."
                     },
                     "labels": {
                         "type": "array",
@@ -101598,7 +101598,7 @@
                         "type": "boolean",
                         "readOnly": true,
                         "default": false,
-                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`, which is ordered by resource name, then by assignment id; it is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all."
+                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all."
                     },
                     "assignee_load_includes_estimate": {
                         "type": "boolean",
@@ -105966,7 +105966,7 @@
                             "$ref": "#/components/schemas/TaskAssignment"
                         },
                         "readOnly": true,
-                        "description": "The task's resource assignments, ordered by resource name, then by assignment id. The first entry is the task's owner, the person assignee_is_overallocated describes."
+                        "description": "The task's resource assignments: the assignee's first, then by resource name, then by assignment id. The first entry is the task's owner, the person assignee_is_overallocated describes."
                     },
                     "labels": {
                         "type": "array",
@@ -106100,7 +106100,7 @@
                         "type": "boolean",
                         "readOnly": true,
                         "default": false,
-                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`, which is ordered by resource name, then by assignment id; it is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all."
+                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all."
                     },
                     "assignee_load_includes_estimate": {
                         "type": "boolean",

@@ -6048,6 +6048,15 @@ def annotate_tasks_queryset(
     _first_assignment = _TR.objects.filter(task_id=OuterRef("pk")).order_by(*TASK_ASSIGNMENT_ORDER)
     qs = qs.alias(
         _overalloc_subject=Case(
+            # The assignee's own assignment is listed first (#5366).
+            When(
+                Exists(
+                    _TR.objects.filter(
+                        task_id=OuterRef("pk"), resource__user_id=OuterRef("assignee_id")
+                    )
+                ),
+                then=F("assignee_id"),
+            ),
             When(
                 Exists(_first_assignment),
                 then=Subquery(_first_assignment.values("resource__user_id")[:1]),
@@ -7116,7 +7125,8 @@ SCHEDULE_BOOTSTRAP_MAX_TASKS = 20_000
 
 #: Columns the bootstrap loads. ``sprint`` loads the FK id only (the serializer emits
 #: the pk without fetching the row). Everything else ``Task`` holds stays deferred.
-_SCHEDULE_ROW_LOAD_FIELDS: tuple[str, ...] = (*TASK_SCHEDULE_ROW_COLUMNS, "project")
+# ``assignee`` orders the nested assignments (#5366); deferred, it costs one query per row.
+_SCHEDULE_ROW_LOAD_FIELDS: tuple[str, ...] = (*TASK_SCHEDULE_ROW_COLUMNS, "project", "assignee")
 
 
 def _attach_schedule_hierarchy(tasks: list[Task], project_id: uuid.UUID) -> None:

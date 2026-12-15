@@ -244,11 +244,10 @@ say so in their `detail`.
 
 From 0.5 `Task.assignee_is_overallocated` will describe the task's owner as the web app
 shows it: the person linked through `Resource.user` to the first entry of the task's
-`assignments`, which will be ordered by resource name, then by assignment id. It will read
-`Task.assignee` only for a task with no assignment at all, and it will be `false` when the
-first assignment's resource links to no user. A reassignment made through
-`/task-resources/` leaves `Task.assignee` on the previous person, so a flag keyed on it
-reported the previous owner's load next to the new owner's name.
+`assignments`: the assignee's own assignment when there is one, else the first by resource
+name, then by assignment id. It will read `Task.assignee` only for a task with no
+assignment at all, and it will be `false` when the first assignment's resource links to no
+user.
 
 The same estimate will reach the utilization engine in 0.5, so every per-person load read
 counts it: `GET /projects/{id}/utilization/`, `/resources/heatmap/`, `/resources/summary/`,

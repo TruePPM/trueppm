@@ -257,7 +257,7 @@ rule, #5003). On a summary or phase task a stale assignee is only cleared, never
 moved, so this path cannot do what a `PATCH` refuses (`assignee_on_phase`). An assignee
 with no assignment behind it is left alone. Inline `owners` writes (the `@owner` token)
 deliberately leave `Task.assignee` alone (§1). Nested `assignments` on a task list the
-assignee's rows first, then by the same order.
+assignee's rows first, then by `(resource name, assignment id)`.
 
 The sync runs on assignment writes only and no field is derived from the other (consistent
 with ADR-1552's rejected alternatives); it also removes the leftover full-time estimate a

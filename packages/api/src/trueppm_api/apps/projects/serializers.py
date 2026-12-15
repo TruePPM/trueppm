@@ -173,7 +173,7 @@ from trueppm_api.apps.projects.task_bulk import (
     TASK_BULK_MAX_OPERATIONS,
     TASK_BULK_MAX_OWNERS,
 )
-from trueppm_api.apps.resources.models import Resource, TaskResource
+from trueppm_api.apps.resources.models import TASK_ASSIGNMENT_ORDER, Resource, TaskResource
 from trueppm_api.apps.resources.services import (
     MAX_ASSIGNMENT_UNITS,
     MIN_ASSIGNMENT_UNITS,
@@ -4610,25 +4610,27 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
 
 
 class _OwnerFirstAssignmentList(serializers.ListSerializer[Any]):
-    """Nested assignments in a defined order, the task's assignee first (#5366).
+    """Nested assignments with the task's assignee first (#5366).
 
     Clients name the first entry as the task's owner, so it must agree with
-    ``Task.assignee``; the rest follow by ``(resource name, resource pk)``. Sorted
-    in Python so the list endpoint's ``assignments__resource`` prefetch is reused.
+    ``Task.assignee``; the rest keep ``TASK_ASSIGNMENT_ORDER``. That order is
+    applied by the database (the same collation the over-allocation subquery
+    uses), so only the assignee is moved here, with a stable sort over the
+    ``ordered_assignments_prefetch()`` rows.
     """
 
     def to_representation(self, data: Any) -> Any:
-        assignee_id = getattr(getattr(data, "instance", None), "assignee_id", None)
-        rows = data.all() if isinstance(data, models.Manager) else data
-        ordered = sorted(
-            rows,
-            key=lambda row: (
-                assignee_id is None or row.resource.user_id != assignee_id,
-                row.resource.name,
-                str(row.resource_id),
-            ),
-        )
-        return super().to_representation(ordered)
+        task = getattr(data, "instance", None)
+        rows = data
+        if isinstance(data, models.Manager):
+            if "assignments" in getattr(task, "_prefetched_objects_cache", {}):
+                rows = data.all()
+            else:
+                rows = data.select_related("resource").order_by(*TASK_ASSIGNMENT_ORDER)
+        assignee_id = getattr(task, "assignee_id", None)
+        if assignee_id is not None:
+            rows = sorted(rows, key=lambda row: row.resource.user_id != assignee_id)
+        return super().to_representation(rows)
 
 
 class TaskAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
@@ -5173,9 +5175,9 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         many=True,
         read_only=True,
         help_text=(
-            "The task's resource assignments, ordered by resource name, then by "
-            "assignment id. The first entry is the task's owner, the person "
-            "assignee_is_overallocated describes."
+            "The task's resource assignments: the assignee's first, then by "
+            "resource name, then by assignment id. The first entry is the task's "
+            "owner, the person assignee_is_overallocated describes."
         ),
     )
 
@@ -5331,9 +5333,10 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "active tasks in this project exceed their capacity ON THIS PROJECT "
             "(tasks with no schedule dates count on every day). The owner is the "
             "user linked (Resource.user) to the task's FIRST assignment, the first "
-            "entry of `assignments`, which is ordered by resource name, then by "
-            "assignment id; it is the `assignee` field only when the task has no "
-            "assignment at all, and the flag is false when the first assignment's "
+            "entry of `assignments`: the `assignee`'s own assignment when there is one, "
+            "else the first by resource name, then by assignment id. It is the "
+            "`assignee` field only when the task has no assignment at all, and the "
+            "flag is false when the first assignment's "
             "resource links to no user. The load is the TaskResource.units of "
             "resources linked to the owner via Resource.user; a task assigned to them "
             "(`assignee`) with no such row counts as full-time (1.0), see "
