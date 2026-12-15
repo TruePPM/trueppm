@@ -166,18 +166,11 @@ The enterprise script pins `TRUEPPM_OSS_TAG` to the OSS release and bumps the en
 
 ## Hotfix procedure
 
-For a critical fix on an already-released version:
-
-```bash
-# Branch from the release tag
-git checkout -b fix/critical-bug v0.1.0
-
-# Apply the fix, commit, open an MR back to main
-# After the MR merges to main, cherry-pick or re-cut as a patch release:
-git checkout main && git pull origin main
-./scripts/release.sh patch          # 0.1.0 → 0.1.1
-git push origin main v0.1.1
-```
+A critical fix for an already-released version merges to `main` and ships in the next
+release of the line under development. `scripts/release.sh` has no from-tag mode, so it
+cannot cut a patch release from an older tag. A requested 0.4.x patch, or the first
+maintenance release, would need that mode built first. The policy is in
+[`SECURITY.md`](https://gitlab.com/trueppm/trueppm/-/blob/main/SECURITY.md#supported-versions).
 
 ## What the script modifies
 

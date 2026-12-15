@@ -1321,6 +1321,9 @@ If you discover a security vulnerability in TruePPM, please report it privately 
   [GitLab repository](https://gitlab.com/trueppm/trueppm/-/issues/new) and tick
   **"This issue is confidential"** so it is visible only to project members.
 
+Before 1.0, we advise running the latest 0.5 alpha; maintenance releases may start
+with 0.5.0 if there is demand, and will start with 0.8 at the latest.
+
 Our full policy — supported versions, response SLAs (2 business days to
 acknowledge), coordinated-disclosure process, and **safe-harbor terms** for
 good-faith research — lives in
