@@ -129,10 +129,15 @@ the `changelog.d/` fragment names.
 - **4193** — Every successful write made with an API token now appends a row to the
   hash-chained agent-action log.
 - **5254** — A write sent after a token refresh is no longer sent as a different user
-  when a sibling tab has signed in as someone else.
+  when a sibling tab has signed in as someone else. Limits: a token minted on page load
+  is not checked unless a 401 was waiting on that refresh, and WebSocket messages are not
+  covered.
 - **5276** — Task reads by a controlled agent now omit three fields that leaked
   Dependencies or Baselines information it was not granted.
-- **5303** — Program exports now require project Admin on each member project.
+- **5303** — A program export (JSON seed or bundle) includes a member project's
+  schedule, time entries, change history and attachments only where the requester holds
+  project Admin on that project. Deleted time entries are no longer written to project
+  or program bundles.
 - **5305** — Invite-link redemption no longer reveals through response time which
   addresses exist.
 - **5306** — Template publish preview no longer reaches across programs.
@@ -159,8 +164,10 @@ a code search, not a proof:
 
 - There is no use of `django.contrib.gis` or `RasterField`.
 - Every `__in`/`__range` lookup uses a field name or alias that is a fixed literal in
-  code. The one JSON key transform, in `apps/workspace/capabilities.py`, uses the constant
-  key `"key"`. No alias or key containing `%` comes from user input.
+  code. The JSON key lookups used in `range`/`in` filters (in
+  `apps/integrations/tasks.py`, and from the 0.5 alpha in
+  `apps/workspace/capabilities.py`) use constant keys. No alias or key containing `%`
+  comes from user input.
 
 Upgrading is still recommended.
 
@@ -195,7 +202,10 @@ is not a certification.
   write path in 0.6 (ADR-0362). Until then the engine refuses nothing on an agent's
   behalf, because an agent cannot write.
 * **The `AgentAction` chain (shipped).** Each agent read or refusal that the guards
-  record is appended as one row. Each row stores a gap-free `sequence` and
+  record is appended as one row. From 0.5.0-alpha.2 (not in earlier tags), each
+  successful write made with an API token also appends one row, in the same database
+  transaction as the write; a bulk request is one row naming every object it touched.
+  Human session writes stay out of the log. Each row stores a gap-free `sequence` and
   `record_hash = sha256(prev_hash || canonical(record))`
   (`apps/agents/canonical.py`, `services.py`). Appends are serialized under a lock on
   a singleton chain head and are fail-closed: if the append fails, the request rolls
@@ -234,8 +244,9 @@ is not a certification.
   checkpoint is an unauthenticated continuity anchor, not a signature. Third-party
   proof that history was not truncated is an Enterprise capability
   (trueppm/trueppm-enterprise#189).
-* **Coverage of every credential.** Token-authenticated writes are not yet in the
-  chain (#4193). A full-scope personal token (`api:full`, and `legacy:full` on tokens
+* **Coverage of every credential.** Successful API-token writes are in the chain from
+  0.5.0-alpha.2; earlier tags do not record them, and human session writes are never
+  recorded. A full-scope personal token (`api:full`, and `legacy:full` on tokens
   minted earlier) acts as its owner with that owner's full permissions, is not governed
   by the capability scope, and is not an agent for the pause control. Mint `mcp:read`
   tokens for agents.
@@ -256,8 +267,8 @@ machine, and denial of service by a token holder who is within their rate limits
 
 ### Review
 
-Review this section when #4193 lands, when the gated write path (0.6) ships its
-scheduling refusals, and whenever the chain's canonical fields change.
+Review this section when the gated write path (0.6) ships its scheduling refusals,
+and whenever the chain's canonical fields change.
 
 ## Automated security checks
 
