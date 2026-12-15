@@ -59,7 +59,7 @@ has no defect.
 | Project working-week mask and calendar exceptions | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py), [`tests/test_calendar_exception_jump.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_calendar_exception_jump.py) | 0.4, 0.5 |
 | Per-task calendars for duration; lag consumed on the successor's calendar (FS and SS) | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py) | 0.4, 0.5 |
 | FF or SF link between tasks on two different calendars | Not independently verified | [#4639](https://gitlab.com/trueppm/trueppm/-/issues/4639) | 0.4, 0.5 |
-| Durations and lags are whole working days; a sub-day value is rejected | Deliberate limitation | [#826](https://gitlab.com/trueppm/trueppm/-/issues/826), [`tests/test_reject_in_both_engines.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_reject_in_both_engines.py) | 0.4, 0.5 |
+| Durations are whole working days and lags whole calendar days; a sub-day value is rejected | Deliberate limitation | [#826](https://gitlab.com/trueppm/trueppm/-/issues/826), [`tests/test_reject_in_both_engines.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_reject_in_both_engines.py) | 0.4, 0.5 |
 | `hours_per_day` and `timezone` round-trip and change no date | Deliberate limitation | [#4131](https://gitlab.com/trueppm/trueppm/-/issues/4131), [`tests/test_reserved_fields_inert.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_reserved_fields_inert.py) | 0.5 |
 
 ## Progress, actuals and the data date

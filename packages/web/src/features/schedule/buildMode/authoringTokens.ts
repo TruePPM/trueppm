@@ -313,7 +313,7 @@ export interface ResolvedPredecessor {
   taskId: string;
   /** The matched task's display name — used for the confirmation chip. */
   name: string;
-  /** Working days of lag; negative is lead. */
+  /** Calendar days of lag; negative is lead. */
   lag: number;
   depType: DependencyType;
 }
