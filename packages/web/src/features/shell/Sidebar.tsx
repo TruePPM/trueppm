@@ -330,9 +330,10 @@ function railLayout(isDrawer: boolean, sidebarWidth: number) {
   return {
     asideStyle: isDrawer
       ? undefined
-      : { width: sidebarWidth, transition: 'width 200ms ease-out' },
+      : { width: sidebarWidth },
     asideClass: [
       'flex flex-col h-full bg-chrome-surface overflow-hidden flex-shrink-0',
+      isDrawer ? '' : 'motion-safe:transition-[width] duration-200 ease-out',
       'border-r border-chrome-border/8',
       isDrawer ? 'w-[248px]' : '',
     ].join(' '),

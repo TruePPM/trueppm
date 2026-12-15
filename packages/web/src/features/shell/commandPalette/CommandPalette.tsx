@@ -316,7 +316,11 @@ function PaletteGroup({
       aria-label={GROUP_LABEL[group]}
       data-testid={`cmdk-group-${group}`}
     >
-      <p className="tppm-mono px-3 py-1 text-xs uppercase tracking-wider text-neutral-text-secondary">
+      {/* The group's aria-label already names it; hide the visible twin (rule 171). */}
+      <p
+        aria-hidden="true"
+        className="tppm-mono px-3 py-1 text-xs uppercase tracking-wider text-neutral-text-secondary"
+      >
         {GROUP_LABEL[group]}
       </p>
       <GroupOverflowHint group={group} {...cues} />

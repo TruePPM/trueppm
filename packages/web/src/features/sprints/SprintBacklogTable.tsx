@@ -350,6 +350,7 @@ function BacklogGroup({ sprintId, group, onRemoveTask, onOpenTask, iterationLowe
                   <span
                     className="tppm-mono text-xs border border-semantic-critical/40 text-semantic-critical bg-transparent rounded px-1 py-0.5"
                     title="This task is on the critical path — delays here delay the project end date"
+                    role="img"
                     aria-label="Critical path task"
                   >
                     CP
@@ -425,6 +426,7 @@ function OwnerAvatars({ assignments }: { assignments: { resource_name: string }[
       {assignments.slice(0, 3).map((a, idx) => (
         <span
           key={`${a.resource_name}-${idx}`}
+          role="img"
           aria-label={a.resource_name}
           title={a.resource_name}
           className="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-medium tppm-mono bg-neutral-surface-sunken text-neutral-text-secondary border border-neutral-surface"
@@ -435,6 +437,7 @@ function OwnerAvatars({ assignments }: { assignments: { resource_name: string }[
       {assignments.length > 3 && (
         <span
           className="tppm-mono text-xs text-neutral-text-disabled pl-2"
+          role="img"
           aria-label={`${assignments.length - 3} more owners`}
         >
           +{assignments.length - 3}

@@ -919,3 +919,18 @@ describe('QueueLayout in-flight reordering', () => {
     expect(screen.getByText('idea')).toBeInTheDocument();
   });
 });
+
+describe('QueueLayout badge names (#2209)', () => {
+  it('exposes the milestone, critical-path and group-count labels as images', () => {
+    render(
+      <QueueLayout
+        {...BASE_PROPS}
+        now={new Date('2026-05-09T00:00:00Z')}
+        tasks={[makeTask({ status: 'NOT_STARTED', isMilestone: true, isCritical: true })]}
+      />,
+    );
+    expect(screen.getByRole('img', { name: 'Milestone' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'On the critical path' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '1 task' })).toBeInTheDocument();
+  });
+});

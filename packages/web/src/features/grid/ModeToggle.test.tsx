@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { ModeToggle } from './ModeToggle';
@@ -14,8 +14,14 @@ describe('ModeToggle', () => {
   it('marks the active mode with aria-pressed=true', () => {
     render(<ModeToggle mode="grouped" onChange={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Grouped' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Flat list' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: 'Outline tree' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Flat list' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.getByRole('button', { name: 'Outline tree' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
   });
 
   it('calls onChange when a button is clicked', async () => {
@@ -61,5 +67,15 @@ describe('ModeToggle', () => {
     render(<ModeToggle mode="flat" onChange={vi.fn()} />);
     expect(screen.getByRole('group', { name: /display mode/i })).toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+});
+
+describe('ModeToggle arrow focus (#2209)', () => {
+  it('moves focus along with the selected mode', () => {
+    render(<ModeToggle mode="flat" onChange={vi.fn()} />);
+    const flat = screen.getByRole('button', { name: 'Flat list' });
+    flat.focus();
+    fireEvent.keyDown(flat, { key: 'ArrowRight' });
+    expect(screen.getByRole('button', { name: 'Outline tree' })).toHaveFocus();
   });
 });

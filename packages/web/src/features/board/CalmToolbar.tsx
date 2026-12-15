@@ -69,6 +69,8 @@ interface ToolbarChipProps {
   children: ReactNode;
   /** Anchor edge for the popover. 'right' keeps the rightmost chip inside the viewport. */
   align?: 'left' | 'right';
+  /** Lets the owner send focus back to the chip when it closes the popover itself. */
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /** Primary toolbar chip — rounded-full pill that opens a popover. */
@@ -80,11 +82,13 @@ export function ToolbarChip({
   onToggle,
   children,
   align = 'left',
+  triggerRef,
 }: ToolbarChipProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const ownRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = triggerRef ?? ownRef;
 
-  // Click outside closes the popover. Pointerdown on the button is excluded so
+  // Click outside or Escape closes the popover. Pointerdown on the button is excluded so
   // the toggle flow (open → click button again) works without a double-fire.
   useEffect(() => {
     if (!isOpen) return;
@@ -94,9 +98,19 @@ export function ToolbarChip({
       if (buttonRef.current?.contains(target)) return;
       onToggle();
     }
+    function onKey(e: globalThis.KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onToggle();
+      buttonRef.current?.focus();
+    }
     document.addEventListener('pointerdown', onPointer);
-    return () => document.removeEventListener('pointerdown', onPointer);
-  }, [isOpen, onToggle]);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onToggle, buttonRef]);
 
   return (
     <div className="relative">
@@ -522,6 +536,14 @@ const BACKLOG_DENSITY_OPTIONS = [
 export function CalmToolbar(props: CalmToolbarProps) {
   const [openChip, setOpenChip] = useState<'group' | 'sort' | 'density' | 'more' | null>(null);
   const toggle = (chip: typeof openChip) => setOpenChip((prev) => (prev === chip ? null : chip));
+  const moreRef = useRef<HTMLButtonElement>(null);
+  // An overlay opened from More must not leave the popover's Escape listener live
+  // under it. Focus the chip first so the overlay records a mounted opener.
+  const closeMoreThen = (open: () => void) => () => {
+    moreRef.current?.focus();
+    setOpenChip(null);
+    open();
+  };
 
   // #568 rules 110–112: My tasks / At-risk / Cost are secondary. Icon-only at
   // md, collapse into ToolbarOverflowMenu at sm. Group / Sort / Density and
@@ -805,6 +827,7 @@ export function CalmToolbar(props: CalmToolbarProps) {
           isOpen={openChip === 'more'}
           onToggle={() => toggle('more')}
           align="right"
+          triggerRef={moreRef}
         >
           <div className="flex flex-col gap-1 min-w-[240px]">
             <MoreItem onClick={props.onCollapseAll}>Collapse all lanes</MoreItem>
@@ -849,20 +872,26 @@ export function CalmToolbar(props: CalmToolbarProps) {
               </select>
             </label>
             {props.onShare && (
-              <MoreItem onClick={props.onShare} ariaLabel="Share this board with a public link">
-                <ExternalLinkIcon aria-hidden="true" className="mr-1 inline-block h-3 w-3 align-[-0.125em]" />
+              <MoreItem
+                onClick={closeMoreThen(props.onShare)}
+                ariaLabel="Share this board with a public link"
+              >
+                <ExternalLinkIcon
+                  aria-hidden="true"
+                  className="mr-1 inline-block h-3 w-3 align-[-0.125em]"
+                />
                 Share this board…
               </MoreItem>
             )}
             {props.onOpenTrash && (
               <MoreItem
-                onClick={props.onOpenTrash}
+                onClick={closeMoreThen(props.onOpenTrash)}
                 ariaLabel="Recently deleted tasks — restore a task deleted from this project"
               >
                 🗑 Recently deleted…
               </MoreItem>
             )}
-            <MoreItem onClick={props.onOpenCheatsheet}>? Keyboard shortcuts</MoreItem>
+            <MoreItem onClick={closeMoreThen(props.onOpenCheatsheet)}>? Keyboard shortcuts</MoreItem>
             {showQuietTogglesInline && (
               <MoreItem
                 onClick={props.onExportPdf}
@@ -873,7 +902,10 @@ export function CalmToolbar(props: CalmToolbarProps) {
                 {/* The icon is constant and the label carries the state — the busy
                     hourglass was a second, redundant channel that `ariaBusy` already
                     covers, and no house SVG means "waiting". */}
-                <DownloadIcon aria-hidden="true" className="mr-1 inline-block h-3 w-3 align-[-0.125em]" />
+                <DownloadIcon
+                  aria-hidden="true"
+                  className="mr-1 inline-block h-3 w-3 align-[-0.125em]"
+                />
                 {props.exportingPdf ? 'Generating PDF…' : 'Export PDF'}
               </MoreItem>
             )}

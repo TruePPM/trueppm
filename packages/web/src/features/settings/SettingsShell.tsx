@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useSettingsSaveStore, DEFAULT_SECTION_KEY } from './hooks/useSettingsSaveStore';
 import { useScrollSpy } from './hooks/useScrollSpy';
@@ -1072,6 +1081,7 @@ function ScopeSwitcher({
   // collapses the switcher to a single scope, render a static identity label
   // rather than a lone segmented "tab" (which reads as a broken control and, as
   // a one-item tablist, confuses screen readers).
+  const reasonIdBase = useId();
   const visibleLinks = scopeLinks.filter((sl) => !sl.hidden);
   // Shell v2 puts Personal first. It is a segment, not a scope of this shell:
   // /me/settings/* are flat pages with their own subnav, so it only navigates.
@@ -1102,31 +1112,42 @@ function ScopeSwitcher({
           {visible.map((sl) => {
             const isActive = scope === sl.scope;
             const isDisabled = !isActive && sl.to == null;
+            const reasonId =
+              isDisabled && sl.disabledReason ? `${reasonIdBase}-${sl.scope}` : undefined;
             return (
-              <button
-                key={sl.scope}
-                type="button"
-                disabled={isDisabled}
-                aria-disabled={isDisabled || undefined}
-                title={isDisabled ? sl.disabledReason : undefined}
-                onClick={() => {
-                  if (sl.to == null) return;
-                  onNavigate(sl.to);
-                }}
-                className={[
-                  'py-1.5 px-1 rounded-control text-xs font-medium text-center transition-colors',
-                  v2
-                    ? `[@media(pointer:coarse)]:min-h-11 max-md:min-h-11 ${FOCUS_RING}`
-                    : 'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
-                  isActive
-                    ? 'bg-neutral-surface text-neutral-text-primary'
-                    : isDisabled
-                      ? 'text-neutral-text-disabled cursor-not-allowed'
-                      : 'text-neutral-text-secondary hover:text-neutral-text-primary',
-                ].join(' ')}
-              >
-                {sl.label}
-              </button>
+              <Fragment key={sl.scope}>
+                <button
+                  aria-describedby={reasonId}
+                  type="button"
+                  disabled={isDisabled}
+                  aria-disabled={isDisabled || undefined}
+                  title={isDisabled ? sl.disabledReason : undefined}
+                  onClick={() => {
+                    if (sl.to == null) return;
+                    onNavigate(sl.to);
+                  }}
+                  className={[
+                    'py-1.5 px-1 rounded-control text-xs font-medium text-center transition-colors',
+                    v2
+                      ? `[@media(pointer:coarse)]:min-h-11 max-md:min-h-11 ${FOCUS_RING}`
+                      : 'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
+                    isActive
+                      ? 'bg-neutral-surface text-neutral-text-primary'
+                      : isDisabled
+                        ? 'text-neutral-text-disabled cursor-not-allowed'
+                        : 'text-neutral-text-secondary hover:text-neutral-text-primary',
+                  ].join(' ')}
+                >
+                  {sl.label}
+                </button>
+                {/* The reason was title-only (rule 265). sr-only is absolute, so
+                  it takes no grid cell. */}
+                {reasonId && (
+                  <span id={reasonId} className="sr-only">
+                    {sl.disabledReason}
+                  </span>
+                )}
+              </Fragment>
             );
           })}
         </div>

@@ -162,3 +162,27 @@ describe('<BottomSheet>', () => {
     expect(dialog.className).not.toContain('md:hidden');
   });
 });
+
+describe('<BottomSheet> focus restore (#2209)', () => {
+  function Harness({ isOpen }: { isOpen: boolean }) {
+    return (
+      <>
+        <button type="button">Opener</button>
+        <BottomSheet isOpen={isOpen} onClose={vi.fn()} ariaLabel="Test">
+          {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+          <input aria-label="Field" autoFocus />
+        </BottomSheet>
+      </>
+    );
+  }
+
+  it('returns focus to the opener, even when a child autofocused', () => {
+    const { rerender } = render(<Harness isOpen={false} />);
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    rerender(<Harness isOpen />);
+    expect(screen.getByLabelText('Field')).toHaveFocus();
+    rerender(<Harness isOpen={false} />);
+    expect(opener).toHaveFocus();
+  });
+});

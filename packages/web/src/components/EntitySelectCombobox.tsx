@@ -226,6 +226,7 @@ export function EntitySelectCombobox({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? listboxId : undefined}
         aria-describedby={describedBy}
         aria-label={triggerAriaLabel}
         onClick={() => setOpen((o) => !o)}

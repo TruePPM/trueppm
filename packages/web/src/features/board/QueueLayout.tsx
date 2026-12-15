@@ -494,6 +494,7 @@ export function QueueRow({
           </span>
           {isMilestone && (
             <span
+              role="img"
               aria-label="Milestone"
               title="Milestone"
               className="text-xs text-brand-accent-dark"
@@ -515,6 +516,7 @@ export function QueueRow({
           )}
           {isCp && (
             <span
+              role="img"
               aria-label="On the critical path"
               title="On the critical path — a delay here delays the project end date"
               className="inline-flex items-center rounded-chip border border-semantic-critical/40 px-1 text-xs font-bold uppercase tracking-wider text-semantic-critical"
@@ -673,6 +675,7 @@ export function QueueLayout({
               className="inline-flex items-center justify-center rounded-full bg-neutral-surface-sunken
                 text-xs font-semibold text-neutral-text-secondary tppm-mono"
               style={{ minWidth: 18, height: 16, padding: '0 6px' }}
+              role="img"
               aria-label={`${group.tasks.length} ${group.tasks.length === 1 ? 'task' : 'tasks'}`}
               data-testid={`queue-group-count-${group.key}`}
             >

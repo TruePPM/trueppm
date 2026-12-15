@@ -23,6 +23,7 @@ function AssigneeChip({ assignee, overFactor, isDetailed }: AssigneeChipProps) {
     <span className="relative inline-block" title={tooltip}>
       <span
         className={AVATAR_CLASS}
+        role="img"
         aria-label={overFactor ? `${assignee.name}, overallocated` : assignee.name}
       >
         {initials(assignee.name)}
@@ -58,6 +59,7 @@ export function CardAssignees({
   if (isIdea) {
     return (
       <span
+        role="img"
         className="inline-block w-5 h-5 rounded-full border border-dashed border-neutral-border
                   flex items-center justify-center text-xs text-neutral-text-secondary"
         aria-label="Unassigned"
@@ -79,9 +81,18 @@ export function CardAssignees({
         />
       ))}
       {hiddenCount > 0 && (
-        <span className={AVATAR_CLASS} aria-hidden="true">
-          +{hiddenCount}
-        </span>
+        <>
+          <span className={AVATAR_CLASS} aria-hidden="true">
+            +{hiddenCount}
+          </span>
+          <span className="sr-only">
+            {hiddenCount} more:{' '}
+            {task.assignees
+              .slice(visible.length)
+              .map((a) => a.name)
+              .join(', ')}
+          </span>
+        </>
       )}
     </>
   );

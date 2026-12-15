@@ -833,3 +833,36 @@ describe('the chart description carries the empty-sprint sentence (#3060)', () =
     );
   });
 });
+
+describe('ScheduleAriaOverlay ARIA polish (#2210)', () => {
+  const MANY = Array.from({ length: 40 }, (_, i) => makeTask(`t${i}`, `Task ${i}`));
+
+  it('keeps one tab stop on a rendered row after a long pointer scroll', () => {
+    const { host } = mount({ tasks: MANY, clientHeight: 300 });
+    host.scrollTop = 1000;
+    fireEvent.scroll(host);
+    const stops = screen.getAllByRole('option').filter((o) => o.tabIndex === 0);
+    expect(stops).toHaveLength(1);
+    // The first visible row, not the overscan row above it.
+    expect(stops[0]).toBe(cellFor(`Task ${Math.floor(1000 / ROW_HEIGHT)},`));
+    expect(stops[0]).not.toBe(screen.getAllByRole('option')[0]);
+  });
+
+  it('keeps the help outside the listbox and the dependency text inside its option', () => {
+    mount({ links: [makeLink('t1', 't2')] });
+    const list = screen.getByRole('listbox', { name: 'Schedule chart' });
+    expect(list.querySelector('#schedule-grid-help')).toBeNull();
+    expect(document.getElementById('schedule-grid-help')).not.toBeNull();
+    const option = cellFor('Build');
+    expect(option.contains(document.getElementById('schedule-deps-t2'))).toBe(true);
+  });
+
+  it('names milestone and summary kind and progress', () => {
+    expect(buildTaskAriaLabel(makeTask('a', 'Ship', { isMilestone: true }))).toMatch(
+      /, milestone$/,
+    );
+    expect(buildTaskAriaLabel(makeTask('b', 'Phase', { isSummary: true, progress: 40 }))).toMatch(
+      /, summary, 40% complete$/,
+    );
+  });
+});

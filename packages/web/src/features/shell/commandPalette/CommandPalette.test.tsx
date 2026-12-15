@@ -104,7 +104,9 @@ describe('CommandPalette', () => {
     open();
     render(<CommandPalette />);
     expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
-    expect(screen.getByText('Jump to')).toBeInTheDocument();
+    // The visible header is hidden from AT; the group's aria-label names it (rule 171).
+    expect(screen.getByText('Jump to')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('group', { name: 'Jump to' })).toBeInTheDocument();
     expect(screen.getByText('Actions')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /My Work/ })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /Switch theme/ })).toBeInTheDocument();

@@ -46,7 +46,6 @@ const BASE_PROPS = {
   isDragActive: false,
   isOver: false,
   phaseColorFor: () => '#3E8C6D',
-  focusedCardId: null,
   onCardFocus: vi.fn(),
   onCardClick: vi.fn(),
 };
@@ -81,16 +80,18 @@ describe('BacklogBand (rail)', () => {
 
   it('shows count and singular "idea" copy for one card', () => {
     renderBand({ tasks: [makeTask({ name: 'A' })] });
-    // The rail header marks the count as the heading; readiness chips share
-    // the word "idea" so disambiguate via the heading aria-label.
-    expect(screen.getByLabelText(/^1 idea in backlog$/i)).toBeInTheDocument();
+    // The sr-only count names the rail; readiness chips share the word "idea",
+    // so disambiguate via the landmark's accessible name.
+    const rail = screen.getByRole('complementary', { name: '1 idea in backlog' });
+    expect(rail).toBeInTheDocument();
+    expect(screen.getByText('1 idea in backlog')).not.toHaveAttribute('aria-label');
   });
 
   it('shows plural "ideas" copy for multiple cards', () => {
     renderBand({
       tasks: [makeTask({ id: '1', name: 'A' }), makeTask({ id: '2', name: 'B' })],
     });
-    expect(screen.getByLabelText(/^2 ideas in backlog$/i)).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: '2 ideas in backlog' })).toBeInTheDocument();
   });
 
   // #2207: PriorityDot is aria-hidden (color-only), so the rank is folded into
@@ -172,16 +173,18 @@ describe('BacklogBand (rail)', () => {
       isDragActive: true,
       isOver: true,
     });
-    expect(container.querySelector('[data-testid="backlog-band"]')?.className)
-      .toContain('bg-brand-primary/5');
+    expect(container.querySelector('[data-testid="backlog-band"]')?.className).toContain(
+      'bg-brand-primary/5',
+    );
 
     rerender(
       <DndContext>
         <BacklogBand {...BASE_PROPS} tasks={[makeTask()]} isDragActive={false} isOver={false} />
       </DndContext>,
     );
-    expect(container.querySelector('[data-testid="backlog-band"]')?.className)
-      .not.toContain('bg-brand-primary/5');
+    expect(container.querySelector('[data-testid="backlog-band"]')?.className).not.toContain(
+      'bg-brand-primary/5',
+    );
   });
 
   it('sorts cards by statusEnteredAt descending (most recent first)', () => {
@@ -422,7 +425,6 @@ describe('BacklogBand (rail)', () => {
         density="comfortable"
         phaseColor="#3E8C6D"
         ageDays={null}
-        isFocused={false}
         onFocus={vi.fn()}
         onClick={vi.fn()}
         onSchedule={vi.fn()}
@@ -628,7 +630,11 @@ describe('filterBacklogTasks (issue 1609)', () => {
 
   it('matches on assignee name', () => {
     const tasks = [
-      makeTask({ id: 'a', name: 'Untitled', assignees: [{ resourceId: 'r1', name: 'Marcus Chen', units: 1 }] }),
+      makeTask({
+        id: 'a',
+        name: 'Untitled',
+        assignees: [{ resourceId: 'r1', name: 'Marcus Chen', units: 1 }],
+      }),
       makeTask({ id: 'b', name: 'Untitled', assignees: [] }),
     ];
     expect(filterBacklogTasks(tasks, 'marcus').map((t) => t.id)).toEqual(['a']);
@@ -768,20 +774,15 @@ describe('BacklogBand — priority histogram tone', () => {
 });
 
 describe('BacklogBand — focus ring', () => {
-  it('rings the focused card and leaves the others unringed', () => {
-    renderBand({
-      tasks: [
-        makeTask({ id: 'a', name: 'Focused idea' }),
-        makeTask({ id: 'b', name: 'Other idea' }),
-      ],
-      focusedCardId: 'a',
-    });
-    expect(
-      screen.getByRole('button', { name: /Focused idea, backlog idea/ }).className,
-    ).toContain('ring-2');
-    expect(
-      screen.getByRole('button', { name: /Other idea, backlog idea/ }).className,
-    ).not.toContain('ring-2');
+  // :focus-visible never matches in jsdom, so assert the classes: the ring must
+  // be keyboard-focus driven, with no state-driven ring left to stick (#2209).
+  it('rings cards from focus-visible only', () => {
+    renderBand({ tasks: [makeTask({ id: 'a', name: 'Focused idea' })] });
+    const classes = screen
+      .getByRole('button', { name: /Focused idea, backlog idea/ })
+      .className.split(' ');
+    expect(classes).toContain('focus-visible:ring-2');
+    expect(classes).not.toContain('ring-2');
   });
 });
 
@@ -820,7 +821,6 @@ describe('BacklogCard — the ··· schedule action (#318)', () => {
             density="comfortable"
             phaseColor="#3E8C6D"
             ageDays={null}
-            isFocused={false}
             onFocus={vi.fn()}
             onClick={vi.fn()}
             onSchedule={vi.fn()}
@@ -847,7 +847,6 @@ describe('BacklogCard — drag feedback', () => {
           density={density}
           phaseColor="#3E8C6D"
           ageDays={null}
-          isFocused={false}
           onFocus={vi.fn()}
           onClick={vi.fn()}
         />
@@ -1087,7 +1086,9 @@ describe('BacklogBand — collapsed strip', () => {
   it('pluralizes the rotated count for multiple ideas', () => {
     localStorage.setItem('trueppm.board.backlogBand.collapsed', '1');
     renderBand({ tasks: [makeTask({ id: 'a' }), makeTask({ id: 'b' }), makeTask({ id: 'c' })] });
-    expect(screen.getByRole('button', { name: 'Expand backlog rail, 3 ideas' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Expand backlog rail, 3 ideas' }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Backlog · 3/)).toBeInTheDocument();
   });
 

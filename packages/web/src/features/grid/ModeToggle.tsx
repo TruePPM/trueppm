@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import type { GridMode } from './persistence';
 
 const MODE_ORDER: readonly GridMode[] = ['flat', 'outline', 'grouped'] as const;
@@ -24,6 +24,8 @@ interface ModeToggleProps {
  * because the modes re-shape the same data — they aren't independent tab panels.
  */
 export function ModeToggle({ mode, onChange }: ModeToggleProps) {
+  const buttonRefs = useRef<Partial<Record<GridMode, HTMLButtonElement | null>>>({});
+
   const handleKeyDown = (e: KeyboardEvent, current: GridMode) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
@@ -32,7 +34,10 @@ export function ModeToggle({ mode, onChange }: ModeToggleProps) {
       e.key === 'ArrowRight'
         ? MODE_ORDER[(idx + 1) % MODE_ORDER.length]
         : MODE_ORDER[(idx - 1 + MODE_ORDER.length) % MODE_ORDER.length];
-    if (next) onChange(next);
+    if (!next) return;
+    onChange(next);
+    // Focus roves with the selection (web rule 167).
+    buttonRefs.current[next]?.focus();
   };
 
   return (
@@ -46,6 +51,9 @@ export function ModeToggle({ mode, onChange }: ModeToggleProps) {
         return (
           <button
             key={m}
+            ref={(el) => {
+              buttonRefs.current[m] = el;
+            }}
             type="button"
             aria-pressed={isActive}
             aria-label={MODE_LABEL[m]}

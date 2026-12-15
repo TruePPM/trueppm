@@ -43,7 +43,6 @@ const BASE_PROPS = {
   isDragActive: false,
   isOver: false,
   phaseColorFor: () => '#3E8C6D',
-  focusedCardId: null,
   onCardFocus: vi.fn(),
   onCardClick: vi.fn(),
 };
@@ -118,6 +117,18 @@ describe('BacklogDrawer (top strip)', () => {
       ],
     });
     expect(screen.getByText('1 stalled')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '1 stalled idea' })).toBeInTheDocument();
+  });
+
+  it('names the stalled count in the plural', () => {
+    const stale = new Date(Date.now() - 20 * 86_400_000).toISOString();
+    renderDrawer({
+      tasks: [
+        makeTask({ id: '1', name: 'Old', statusEnteredAt: stale }),
+        makeTask({ id: '2', name: 'Older', statusEnteredAt: stale }),
+      ],
+    });
+    expect(screen.getByRole('img', { name: '2 stalled ideas' })).toBeInTheDocument();
   });
 
   it('collapses on header click and re-opens on a second click', () => {

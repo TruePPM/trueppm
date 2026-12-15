@@ -670,8 +670,9 @@
   /* Disabled-form-control styling for a settings form the viewer cannot edit
      (`<ReadOnlyFieldset disabled={!canEdit}>`). Every descendant input / select /
      textarea / button is forced into the same visual state.
-     text-neutral-text-secondary on bg-neutral-surface-sunken
-     is 3.12:1 — passes WCAG 1.4.3 at 12px+ per design rule 50. */
+     text-neutral-text-secondary on bg-neutral-surface-sunken is 4.85:1 light and
+     7.3:1 dark, above the 4.5:1 WCAG 1.4.3 floor for normal text. There is no
+     12px exemption: the lower 3:1 floor starts at 18pt, or 14pt bold. */
   .settings-readonly :disabled {
     background-color: rgb(var(--neutral-surface-sunken));
     color: rgb(var(--neutral-text-secondary));

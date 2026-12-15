@@ -81,6 +81,8 @@ interface BoardBodyProps {
   showReadiness: boolean;
   scopeActions: BoardCardScopeActions;
   readOnly: boolean;
+  /** Gates the mobile empty-column "tap Add task" copy. */
+  canCompose: boolean;
   facetMatchIds: Set<string> | null;
 
   // Desktop grid chrome
@@ -165,6 +167,7 @@ export function BoardBody(props: BoardBodyProps) {
     showReadiness,
     scopeActions,
     readOnly,
+    canCompose,
     facetMatchIds,
     setBoardScrollEl,
     isBoardPanArmed,
@@ -230,7 +233,6 @@ export function BoardBody(props: BoardBodyProps) {
           isOver={isBacklogOver}
           density={backlogDensity}
           phaseColorFor={phaseColorFor}
-          focusedCardId={focusedCardId}
           onCardFocus={onCardFocus}
           onCardClick={onCardClick}
           readOnly={readOnly}
@@ -266,6 +268,7 @@ export function BoardBody(props: BoardBodyProps) {
           showReadiness={showReadiness}
           scopeActions={scopeActions}
           readOnly={readOnly}
+          canCompose={canCompose}
           wipTrendSeriesByStatus={wipTrendSeriesByStatus}
           onActiveStatusChange={onActiveStatusChange}
           facetMatchIds={facetMatchIds}
@@ -279,7 +282,6 @@ export function BoardBody(props: BoardBodyProps) {
           isBacklogOver={isBacklogOver}
           backlogDensity={backlogDensity}
           phaseColorFor={phaseColorFor}
-          focusedCardId={focusedCardId}
           onCardFocus={onCardFocus}
           onCardClick={onCardClick}
           onSchedule={projectId && !readOnly ? onSchedule : undefined}
@@ -341,6 +343,8 @@ type BoardDesktopGridProps = Omit<
   | 'showReadiness'
   | 'scopeActions'
   | 'facetMatchIds'
+  | 'focusedCardId'
+  | 'canCompose'
 > & { showBacklogRail: boolean };
 
 /**
@@ -357,7 +361,6 @@ function BoardDesktopGrid({
   isBacklogOver,
   backlogDensity,
   phaseColorFor,
-  focusedCardId,
   onCardFocus,
   onCardClick,
   onSchedule,
@@ -401,7 +404,6 @@ function BoardDesktopGrid({
           isOver={isBacklogOver}
           density={backlogDensity}
           phaseColorFor={phaseColorFor}
-          focusedCardId={focusedCardId}
           onCardFocus={onCardFocus}
           onCardClick={onCardClick}
           onSchedule={projectId && !readOnly ? onSchedule : undefined}

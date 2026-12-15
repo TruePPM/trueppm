@@ -175,7 +175,6 @@ export interface BacklogCardProps {
   phaseColor: string;
   /** Computed once per task by the rail — days since `statusEnteredAt`. */
   ageDays: number | null;
-  isFocused: boolean;
   onFocus: () => void;
   onClick: (anchor: HTMLElement) => void;
   /** Keyboard alternative for promotion (#318, rule 135) — opens the shared
@@ -463,7 +462,6 @@ export function BacklogCard({
   density,
   phaseColor,
   ageDays,
-  isFocused,
   onFocus,
   onClick,
   onSchedule,
@@ -479,7 +477,9 @@ export function BacklogCard({
   const hasMenu = backlogCardHasMenu(onSchedule, onFileUnder, fileUnderTargets);
   const readiness: TaskReadiness = task.readiness ?? 'idea';
   const isIdeaTone = readiness === 'idea';
-  const focusRing = isFocused ? 'ring-2 ring-brand-primary' : '';
+  // The ring follows real keyboard focus, never stored state: a state-driven ring
+  // stayed on the last card focused after focus had left the band (#2209).
+  const focusRing = 'focus-visible:ring-2 focus-visible:ring-brand-primary';
 
   // Drag source — the card is grabbable into a phase column (BoardView's
   // handleDragEnd reads active.id == task.id). The pointer activation here
@@ -553,6 +553,7 @@ export function BacklogCard({
           <ReadinessChip readiness={readiness} variant="compact" />
           {(task.predecessorCount ?? 0) > 0 && (
             <span
+              role="img"
               aria-label="Linked dependency"
               title="Linked dependency"
               className="text-neutral-text-disabled leading-none"
@@ -631,7 +632,6 @@ export interface BacklogBandProps {
   /** Phase color resolver — keyed by `parentId` (or 'root' for ungrouped).
    * Falls back to a neutral grey when the parent isn't in the project's WBS. */
   phaseColorFor: (parentId: string | null) => string;
-  focusedCardId: string | null;
   onCardFocus: (taskId: string, status: TaskStatus, phaseId: string) => void;
   onCardClick: (task: Task, anchor: HTMLElement) => void;
   /** Keyboard alternative for promotion (#318, rule 135) — opens the shared
@@ -763,7 +763,6 @@ export function BacklogBand({
   isDragActive,
   isOver,
   phaseColorFor,
-  focusedCardId,
   onCardFocus,
   onCardClick,
   onSchedule,
@@ -896,14 +895,14 @@ export function BacklogBand({
             Inbox · backlog
           </div>
           <div className="mt-1 flex items-baseline gap-2">
-            <span
-              id="backlog-rail-heading"
-              className="text-lg font-semibold text-neutral-text-primary"
-              aria-label={`${ideaCount(tasks.length)} in backlog`}
-            >
+            <span aria-hidden="true" className="text-lg font-semibold text-neutral-text-primary">
               {tasks.length}
             </span>
-            <span className="text-xs text-neutral-text-secondary">
+            {/* Names the rail via aria-labelledby; aria-label is prohibited on a roleless span. */}
+            <span id="backlog-rail-heading" className="sr-only">
+              {`${ideaCount(tasks.length)} in backlog`}
+            </span>
+            <span aria-hidden="true" className="text-xs text-neutral-text-secondary">
               {tasks.length === 1 ? 'idea' : 'ideas'}
             </span>
           </div>
@@ -1091,7 +1090,6 @@ export function BacklogBand({
                   density={density}
                   phaseColor={phaseColor}
                   ageDays={ageInDays(task.statusEnteredAt)}
-                  isFocused={focusedCardId === task.id}
                   onFocus={() => onCardFocus(task.id, task.status, task.parentId ?? 'root')}
                   onClick={(anchor) => onCardClick(task, anchor)}
                   // Both write, so both are dropped read-only here as well as

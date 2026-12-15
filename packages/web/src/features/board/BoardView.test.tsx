@@ -2338,7 +2338,9 @@ describe('mobile snap-scroll board', () => {
 
   it('renders the per-column empty prompt for a status with no cards', () => {
     renderBoard(); // REVIEW holds 0 fixture cards
-    expect(screen.getByText('Nothing here yet — drag a card in.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Nothing here yet — tap Add task, or move a card here from its ··· menu.'),
+    ).toBeInTheDocument();
   });
 
   it('surfaces each column as a labeled region with its task count', () => {
