@@ -324,12 +324,15 @@ class TestStatusSetAndGuard:
                 walk(child)
 
         walk(plan[0]["Plan"])
-        # Tracked half: Resource.user_id = <the row's assignee> is applied as an index
+        # Tracked half: Resource.user_id = <the subject user> is applied as an index
         # condition or a filter (the planner picks; either is fine, the OR is not).
-        assert any("user_id = projects_task.assignee_id" in c for c in conds + filters), (
-            conds,
-            filters,
-        )
+        # Since #5354 the subject is one ``auth_user`` row the state subquery selects
+        # (the first assignment's user, else the assignee), so the comparison is to
+        # that row's ``id`` column -- a plain column, not an inlined subquery.
+        tracked = re.compile(r"\buser_id = \w+\.id\)")
+        assert any(tracked.search(c) for c in conds + filters), (conds, filters)
+        # The subject row itself is reached by its primary key.
+        assert any(re.search(r"\bid = CASE WHEN ", c) for c in conds), conds
         # Bare half: the assignee test is never one arm of an OR whose other arm is a
         # subplan -- the shape that cannot use any index for either arm.
         arm = r"\(assignee_id = [\w.]+\)"

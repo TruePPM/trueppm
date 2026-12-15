@@ -341,6 +341,16 @@ class TaskSkillRequirement(VersionedModel):
         return self.task.project_id
 
 
+#: The order a task's assignments are read in wherever "the first assignment" means
+#: something. The web client treats ``assignments[0]`` as the task's Owner (the At a
+#: glance strip, the Schedule's Owner column), and ``assignee_is_overallocated`` is
+#: computed for that same first assignment's person, so the nested ``assignments``
+#: prefetch and that annotation must pick the same row. The table has no timestamp or
+#: position column, so "first assigned" is not recoverable; resource name is stable
+#: and readable, and ``id`` breaks a tie between two resources that share a name.
+TASK_ASSIGNMENT_ORDER: tuple[str, ...] = ("resource__name", "id")
+
+
 class TaskResource(models.Model):
     """Many-to-many through table for task–resource assignments."""
 

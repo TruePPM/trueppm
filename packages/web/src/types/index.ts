@@ -449,10 +449,12 @@ export interface Task {
   /** Actual cost incurred to date. Null until cost data is available (board batch 4). */
   actualCost?: number | null;
   /**
-   * True when the assignee's total units across active tasks for this project exceed
-   * their capacity on this project — the roster's `units_override` when one is set,
-   * else the resource's `max_units`, else 1.0 when nothing links the assignee to a
-   * resource. Server-owned; never re-derive it client-side.
+   * True when the owner's units on any one day across active tasks for this project
+   * exceed their capacity on this project — the roster's `units_override` when one is
+   * set, else the resource's `max_units`, else 1.0 when nothing links the owner to a
+   * resource. The owner is the person linked to `assignees[0]` (the server orders
+   * assignments so its first row is this one); only a task with no assignment falls
+   * back to the `Task.assignee` FK. Server-owned; never re-derive it client-side.
    */
   assigneeIsOverallocated?: boolean;
   /**

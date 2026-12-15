@@ -5142,8 +5142,18 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         )
     )
 
-    # Nested resource assignments — read-only, used for Gantt assignee chips.
-    assignments = TaskAssignmentSerializer(many=True, read_only=True)
+    # Nested resource assignments — read-only, used for Gantt assignee chips. The
+    # order is a contract: the client's Owner is the first entry, and
+    # assignee_is_overallocated is computed for that entry's person.
+    assignments = TaskAssignmentSerializer(
+        many=True,
+        read_only=True,
+        help_text=(
+            "The task's resource assignments, ordered by resource name, then by "
+            "assignment id. The first entry is the task's owner, the person "
+            "assignee_is_overallocated describes."
+        ),
+    )
 
     # Write-only companion to ``assignments`` (ADR-0774, #2718). The inline-authoring
     # path: the Project Designer's ``@ana`` token, the import Owner column, and the
@@ -5281,8 +5291,9 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     # chips that read these never-populated fields are removed in the #992 web
     # closer. See ADR-0035 § Q5.
 
-    # Wave 3 (#210) — passive overalloc indicator in the task detail drawer.
-    # Annotated by TaskViewSet.get_queryset(); defaults to False so the drawer never
+    # Wave 3 (#210) — passive overalloc indicator in the task detail drawer, beside
+    # the Owner it shows (the first assignment, #5354). Annotated by
+    # TaskViewSet.get_queryset(); defaults to False so the drawer never
     # shows a stale warning when called outside the viewset (e.g. in tests or nested
     # serializers). The comparison basis is published in help_text because it changed
     # meaning without changing type (#3574) — it was a hardcoded 1.0.
@@ -5292,15 +5303,20 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         read_only=True,
         default=False,
         help_text=(
-            "True when the units the assignee holds on any single day across active "
-            "tasks in this project exceed their capacity ON THIS PROJECT (tasks "
-            "with no schedule dates count on every day). The load is the "
-            "TaskResource.units of resources linked to the assignee via Resource.user; "
-            "a task assigned to them with no such row counts as full-time (1.0), see "
+            "True when the units the task's owner holds on any single day across "
+            "active tasks in this project exceed their capacity ON THIS PROJECT "
+            "(tasks with no schedule dates count on every day). The owner is the "
+            "user linked (Resource.user) to the task's FIRST assignment, the first "
+            "entry of `assignments`, which is ordered by resource name, then by "
+            "assignment id; it is the `assignee` field only when the task has no "
+            "assignment at all, and the flag is false when the first assignment's "
+            "resource links to no user. The load is the TaskResource.units of "
+            "resources linked to the owner via Resource.user; a task assigned to them "
+            "(`assignee`) with no such row counts as full-time (1.0), see "
             "assignee_load_includes_estimate. Capacity is resolved in "
             "three steps: the roster units_override for the Resource that "
-            "Resource.user links to this assignee (0 included), else that Resource's "
-            "max_units, else 1.0 for an assignee with no Resource row at all."
+            "Resource.user links to the owner (0 included), else that Resource's "
+            "max_units, else 1.0 for an owner with no Resource row at all."
         ),
     )
     assignee_load_includes_estimate = _OverallocStateField(
@@ -5310,7 +5326,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         default=False,
         help_text=(
             "True only when assignee_is_overallocated is true AND an open task in "
-            "this project assigned to them with no TaskResource row of theirs (counted "
+            "this project assigned to that owner with no TaskResource row of theirs (counted "
             "at an assumed full-time 1.0 instead of a tracked figure) covers an "
             "over-capacity day. An estimated task on some other date does not set it. "
             "Always false for a row that is not overallocated (#3059)."

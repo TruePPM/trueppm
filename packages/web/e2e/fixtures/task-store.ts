@@ -69,6 +69,13 @@ export interface TaskStoreHandle {
   rows: () => TaskRow[];
   /** Classification-cascade bodies the app sent, in order (#2736). */
   classifications: Record<string, unknown>[];
+  /**
+   * Rewrite one stored row, so the next `GET /tasks/` serves the change. For a
+   * write that reaches the task's read projection through ANOTHER endpoint — a
+   * `/task-resources/` create or delete changes the row's `assignments` (#5354) —
+   * which this store's own routes never see.
+   */
+  updateRow: (id: string, update: (row: TaskRow) => TaskRow) => void;
 }
 
 /** A row's WBS path, narrowed off the `unknown`-valued `TaskRow` map. */
@@ -501,5 +508,17 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
     },
   );
 
-  return { patches, creates, classifications, rows: () => rows.map((r) => ({ ...r })) };
+  const updateRow = (id: string, update: (row: TaskRow) => TaskRow) => {
+    const index = rows.findIndex((r) => r.id === id);
+    if (index === -1) throw new Error(`task-store: no row ${id}`);
+    rows[index] = update(rows[index]);
+  };
+
+  return {
+    patches,
+    creates,
+    classifications,
+    rows: () => rows.map((r) => ({ ...r })),
+    updateRow,
+  };
 }
