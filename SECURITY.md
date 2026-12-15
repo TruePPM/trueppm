@@ -25,10 +25,11 @@ Include:
 | Fix merged to `main` | Within 30 days for Critical/High; 90 days for Medium/Low |
 | Fix released | In the next release of the line under development — see [Release cadence](#release-cadence) |
 
-The two are deliberately separate rows. Before `1.0.0` there is no backport path, so a
-merged fix reaches you when the next release is cut, not on its own clock. If you need
-the fix sooner than that, `main` carries it and is buildable — say so in the report
-thread and we will tell you the commit.
+The two are deliberately separate rows. Until maintenance releases begin (see
+[Supported Versions](#supported-versions)), a merged fix reaches you when the next
+release of the line under development is cut, not on its own clock. If you need the fix
+sooner than that, `main` carries it and is buildable — say so in the report thread and
+we will tell you the commit.
 
 We will credit reporters in the release notes unless anonymity is requested.
 
@@ -54,22 +55,30 @@ third parties who are not party to this policy.
 
 ## Supported Versions
 
+TruePPM is under active development. **Run the latest 0.5.0 alpha** (0.5.0-alpha.2 as
+of 2026-12-14), not 0.4.0.
+
 | Version | Security patches |
 |---------|-----------------|
 | `main` (unreleased) | ✅ Fixes land here first |
-| Latest tag | ⚠️ Fixed forward — patched by the next release, not by backport |
-| Any earlier tag | ❌ No support |
+| Latest 0.5.0 alpha | ⚠️ Fixed forward — patched by the next release, not by backport |
+| 0.4.x | ❌ No patch release by default; considered only on request (see below) |
+| Any other earlier tag | ❌ No support |
 
-**Pre-`1.0.0`, "supported" means fixed forward.** TruePPM is pre-1.0, and the only
-maintained line is the one under development. A security fix is merged to `main` and
-ships in the next release; nothing is cherry-picked back onto an existing tag, and
-`scripts/release.sh` has no from-tag mode to do it with. Running the latest tag means
-running a build that does not yet carry the fixes merged since it was cut — check
+**Today, "supported" means fixed forward.** A security fix is merged to `main` and ships
+in the next release of the line under development. Running the latest tag means running
+a build that does not yet carry the fixes merged since it was cut — check
 [`docs/maintainers/security-release-cadence.md`](docs/maintainers/security-release-cadence.md)
 or `changelog.d/*.security.md` on `main` for what is outstanding, or build from `main`.
 
-Once `1.0.0` is released, the two most recent minor versions will receive security
-backports, and this table changes accordingly.
+**0.4.x.** We do not cut a 0.4.x patch release by default. A 0.4.x patch is considered
+only when a user files a bug report and specifically asks for it.
+
+**Maintenance releases.** Starting with 0.5.0, maintenance releases may begin if there is
+demand. At the latest, they will begin with 0.8. We will state how many release lines are
+maintained, and for how long, when maintenance releases begin. This replaces the earlier
+statement that the two most recent minor versions would receive security backports once
+`1.0.0` is released.
 
 ## Disclosure Policy
 
@@ -79,13 +88,17 @@ TruePPM follows **coordinated disclosure**:
 2. We confirm, investigate, and develop a fix.
 3. We agree on a disclosure date — typically 90 days from report, sooner if a fix is ready.
 4. We publish a GitLab Security Advisory naming the fixing commit. The fix ships in the
-   next release of the line under development; before `1.0.0` we do not cut a patch
-   release against an older tag (see [Release cadence](#release-cadence)).
+   next release of the line under development. By default we do not cut a patch release
+   against an older tag (see [Supported Versions](#supported-versions)).
 5. Reporter may publish their own write-up after the advisory is public.
 
 ## Release cadence
 
 **We cut an out-of-band release when a fix changes the artifact you are running.**
+
+That release belongs to the line under development. A 0.4.x patch is considered only when
+a user files a bug report and specifically asks for it. Maintenance releases may begin
+with 0.5.0 if there is demand, and will begin with 0.8 at the latest.
 
 Severity is not the trigger, and this catches people out, so it is worth being explicit:
 
@@ -103,6 +116,60 @@ If you are unsure which side a given advisory falls on, ask at **security@truepp
 and we will tell you. The maintainer-side rule, the worked edge cases, and the triage of
 every pending fix are in
 [`docs/maintainers/security-release-cadence.md`](docs/maintainers/security-release-cadence.md).
+
+## Security fixes in 0.5.0-alpha.2
+
+0.5.0-alpha.2 carries these security fixes made since `v0.5.0-alpha.1`. The numbers are
+the `changelog.d/` fragment names.
+
+- **2748** — Role floors on task-creating paths (CSV/Excel import, program backlog pull,
+  Enterprise custom roles) now agree with the plan-authoring rule.
+- **3784** — API responses send `X-Frame-Options: DENY`, HSTS `preload` can be enabled,
+  and `helm install` warns about exposure without an Ingress and without HSTS.
+- **4193** — Every successful write made with an API token now appends a row to the
+  hash-chained agent-action log.
+- **5254** — A write sent after a token refresh is no longer sent as a different user
+  when a sibling tab has signed in as someone else. Limits: a token minted on page load
+  is not checked unless a 401 was waiting on that refresh, and WebSocket messages are not
+  covered.
+- **5276** — Task reads by a controlled agent now omit three fields that leaked
+  Dependencies or Baselines information it was not granted.
+- **5303** — A program export (JSON seed or bundle) includes a member project's
+  schedule, time entries, change history and attachments only where the requester holds
+  project Admin on that project. Deleted time entries are no longer written to project
+  or program bundles.
+- **5305** — Invite-link redemption no longer reveals through response time which
+  addresses exist.
+- **5306** — Template publish preview no longer reaches across programs.
+- **5307** — Webhook URLs are reduced to scheme and host for anyone below Admin and for
+  `mcp:read` tokens.
+- **5308** — `/api/v1/resolve/` and `/api/v1/keys/` now apply the same token checks as
+  other token-readable routes.
+- **5311** — Program decisions in a project status update are shown only to program
+  members.
+- **5330** — Django is updated from 5.2.17 to 5.2.20, and the minimum supported version
+  is raised to match.
+
+### Django advisories
+
+`v0.4.0` and `v0.5.0-alpha.1` both lock Django 5.2.17. 5.2.20 fixes:
+
+- **GHSA-c7wh-8726-4mmj** (critical, CVE-2026-132092) — SQL injection in `range`/`in`
+  lookups whose aliases or key transforms contain `%`.
+- **GHSA-fh3p-824r-m74q** (high, CVE-2026-124827) — arbitrary file creation through the
+  GIS `RasterField`.
+
+We searched the code of `v0.4.0` and `v0.5.0-alpha.1` and found neither reachable. This is
+a code search, not a proof:
+
+- There is no use of `django.contrib.gis` or `RasterField`.
+- Every `__in`/`__range` lookup uses a field name or alias that is a fixed literal in
+  code. The JSON key lookups used in `range`/`in` filters (in
+  `apps/integrations/tasks.py`, and from the 0.5 alpha in
+  `apps/workspace/capabilities.py`) use constant keys. No alias or key containing `%`
+  comes from user input.
+
+Upgrading is still recommended.
 
 ## Scope
 
@@ -123,8 +190,8 @@ is not a certification.
   API token that carries `mcp:read` and not a full scope. Its calls pass guards that
   refuse with a typed envelope: a paused agent (`agent_paused`), a read outside the
   agent's capability scope (`capability_scope`), and a token that fails identity checks
-  (`token_identity`). The pause and per-area scope guards are on `main` and in no
-  release tag yet (the latest is v0.4.0); they ship in 0.5. The scope is a per-area
+  (`token_identity`). The pause and per-area scope guards are on `main` and in the
+  0.5.0 alpha tags, not in v0.4.0; they ship in 0.5. The scope is a per-area
   grant (schedule, dependencies, resources, baselines); the effective scope is the grant
   intersected with the principal's *current* roles, evaluated on every call and never
   cached (`apps/projects/agent_scope.py`). `write` will not be grantable in 0.5, and
@@ -135,7 +202,10 @@ is not a certification.
   write path in 0.6 (ADR-0362). Until then the engine refuses nothing on an agent's
   behalf, because an agent cannot write.
 * **The `AgentAction` chain (shipped).** Each agent read or refusal that the guards
-  record is appended as one row. Each row stores a gap-free `sequence` and
+  record is appended as one row. From 0.5.0-alpha.2 (not in earlier tags), each
+  successful write made with an API token also appends one row, in the same database
+  transaction as the write; a bulk request is one row naming every object it touched.
+  Human session writes stay out of the log. Each row stores a gap-free `sequence` and
   `record_hash = sha256(prev_hash || canonical(record))`
   (`apps/agents/canonical.py`, `services.py`). Appends are serialized under a lock on
   a singleton chain head and are fail-closed: if the append fails, the request rolls
@@ -174,8 +244,9 @@ is not a certification.
   checkpoint is an unauthenticated continuity anchor, not a signature. Third-party
   proof that history was not truncated is an Enterprise capability
   (trueppm/trueppm-enterprise#189).
-* **Coverage of every credential.** Token-authenticated writes are not yet in the
-  chain (#4193). A full-scope personal token (`api:full`, and `legacy:full` on tokens
+* **Coverage of every credential.** Successful API-token writes are in the chain from
+  0.5.0-alpha.2; earlier tags do not record them, and human session writes are never
+  recorded. A full-scope personal token (`api:full`, and `legacy:full` on tokens
   minted earlier) acts as its owner with that owner's full permissions, is not governed
   by the capability scope, and is not an agent for the pause control. Mint `mcp:read`
   tokens for agents.
@@ -196,8 +267,8 @@ machine, and denial of service by a token holder who is within their rate limits
 
 ### Review
 
-Review this section when #4193 lands, when the gated write path (0.6) ships its
-scheduling refusals, and whenever the chain's canonical fields change.
+Review this section when the gated write path (0.6) ships its scheduling refusals,
+and whenever the chain's canonical fields change.
 
 ## Automated security checks
 

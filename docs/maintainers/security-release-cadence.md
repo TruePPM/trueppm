@@ -45,23 +45,32 @@ nothing else costs a fresh investigation.
 
 ## What this repo does NOT do, and why
 
-There is **no backport path**. `scripts/release.sh` bumps from the current `main`
+There is **no from-tag release mode**. `scripts/release.sh` bumps from the current `main`
 (`major|minor|patch|alpha|beta|rc|release|<explicit>`, all computed off the current
-version); there is no from-tag mode, and #3318 deliberately did not add one.
+version), and #3318 deliberately did not add one. Building it is the work that a requested
+0.4.x patch, or the first maintenance release, would need.
 
-Adding one would not have helped. As of 2026-09-01 `main` is **3,507 commits** past
-`v0.3.0-alpha.3` (2026-06-29), and **80 of the 99 pending security fragments are
+The pre-1.0 policy, as `SECURITY.md` states it (decided 2026-12-14, #5369):
+
+- TruePPM is under active development. Operators are advised to run the latest 0.5.0
+  alpha, not 0.4.0.
+- **Security fixes ship in the next release of the line under development.**
+- There is no 0.4.x patch release by default. One is considered only when a user files a
+  bug report and specifically asks for it.
+- Starting with 0.5.0, maintenance releases may begin if there is demand. At the latest,
+  they will begin with 0.8. How many lines are maintained, and for how long, will be
+  stated when they begin.
+
+This supersedes the earlier promise of backports for the two most recent minors once
+`1.0.0` is released.
+
+Why the default is fix-forward: as of 2026-09-01 `main` was **3,507 commits** past
+`v0.3.0-alpha.3` (2026-06-29), and **80 of the 99 pending security fragments were
 artifact-affecting**. Cherry-picking eighty fixes — permission gates, serializer field
 removals, Helm template changes, a Django minor bump — onto a 64-day-old alpha tag is not
 a backport; it is a re-implementation with none of the CI history that made each one
-safe. A `0.3.1` claiming to carry them would be a worse artifact than the alpha it
-replaced.
-
-So the pre-1.0 policy is: **security fixes ship in the next release of the line under
-development.** The way to shorten a self-hoster's exposure window is to cut releases more
-often, not to invent a backport lane. `SECURITY.md`'s Supported Versions table promises
-backports for the two most recent minors **once `1.0.0` is released** — that is when a
-from-tag mode in `release.sh` becomes necessary, and that is the right time to build it.
+safe. A `0.3.1` claiming to carry them would have been a worse artifact than the alpha it
+replaced. Cutting releases more often is what shortens a self-hoster's exposure window.
 
 ## Triage of the pending fragments (2026-09-01)
 

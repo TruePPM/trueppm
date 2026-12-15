@@ -32,11 +32,11 @@
 #   RELEASE_ASSUME_YES=1) to accept the computed version non-interactively;
 #   without it, a non-TTY run fails closed rather than auto-cutting a tag.
 #
-# No backport path, on purpose (#3318):
+# No from-tag mode, on purpose (#3318):
 #   Every bump above is computed off the CURRENT version on main. There is no
 #   from-tag mode, so there is no way to cut 0.3.1 from v0.3.0-alpha.3 with a
 #   cherry-picked fix — and if you are here during a security incident looking
-#   for one, that is the answer, not a gap to work around. Pre-1.0, security
+#   for one, that is the answer, not a gap to work around. By default security
 #   fixes are FIXED FORWARD: merged to main, shipped by the next release.
 #
 #   The trigger for cutting one out of band is whether the fix changes the
@@ -47,8 +47,9 @@
 #   states this publicly; docs/maintainers/security-release-cadence.md carries
 #   the rule, the edge cases, and the triage behind it.
 #
-#   A from-tag mode becomes necessary at 1.0.0, when SECURITY.md starts
-#   promising backports for the two most recent minors. Build it then.
+#   A from-tag mode is the work that a requested 0.4.x patch, or the first
+#   maintenance release, would need. SECURITY.md: maintenance releases may begin
+#   with 0.5.0 if there is demand, and will begin with 0.8 at the latest.
 #
 # Early-promotion guard (#2824):
 #   Cutting a tag runs scripts/remove-ships-in-callouts.sh --apply, which
