@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted (2026-12-16, #4639), by the project owner.
+Proposed (2026-12-16, #4639): zero-lag/lead refinement awaiting owner confirmation on #4639.
+The project owner's comment on #4639 decided points 1, 2 and the positive-lag rule of
+point 3; the zero-lag and lead rules of point 3 are the implementer's refinement and are
+not yet confirmed.
 
 ## Context
 
