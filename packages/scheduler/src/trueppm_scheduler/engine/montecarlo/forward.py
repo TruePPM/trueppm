@@ -1303,9 +1303,10 @@ def _mc_edge_constraints(
     A live milestone predecessor (#4079) is read from its per-run instant —
     ``milestones`` is ``(milestone_ids, instants, index, this_col)``: FS/SS
     measure from the instant, an FF or SF with a positive lag from the day it closes
-    (#4273, #4333), and an FF or SF with no lag or a lead from the last working day
-    before it (:func:`_edge_anchor`), then ``next_wd(anchor + lag)`` on this task's
-    calendar.
+    (#4273, #4333), then ``next_wd(anchor + lag)`` on this task's calendar. With no
+    lag or a lead an FF anchors on that day and an SF on the predecessor's last
+    working day before it (:func:`_edge_anchor`), and this task's calendar reads the
+    anchor in working time before the lead counts back (:func:`_edge_bound`, #4639).
 
     An SS or SF link from started work measures from the recorded ``actual_start``
     (:func:`_link_start`, #4523), a run-invariant date, so it arrives in
