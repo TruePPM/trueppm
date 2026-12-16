@@ -11,7 +11,9 @@ drives its successor keeps zero float rather than going negative.
 The reference oracle (``tests/oracle/reference_cpm.py``) states the same rule and
 ``tests/test_cpm_oracle.py`` compares it across random networks with progress,
 milestones and per-task calendars with exceptions; these cases pin each shape by
-hand. All dates are in January 2026: Mon 01-05 is the project start, Sat 01-10
+hand, and each also asserts that zero-variance Monte Carlo forecasts the
+successor's finish on the same day (its vectorised forward pass carries its own
+copy of the rule). All dates are in January 2026: Mon 01-05 is the project start, Sat 01-10
 and Sun 01-11 the first weekend.
 """
 
@@ -22,7 +24,7 @@ from datetime import date, timedelta
 import pytest
 
 from trueppm_scheduler import Quantity, derive_value
-from trueppm_scheduler.engine import schedule
+from trueppm_scheduler.engine import monte_carlo, schedule
 from trueppm_scheduler.models import (
     Calendar,
     DateRange,
@@ -63,6 +65,13 @@ def _by_id(project: Project) -> dict[str, Task]:
     return {t.id: t for t in schedule(project).tasks}
 
 
+def _assert_mc_finish(project: Project, tid: str, expected: date) -> None:
+    """Zero-variance Monte Carlo forecasts ``tid`` finishing on ``expected`` at every level."""
+    forecast = monte_carlo(project, runs=8, seed=3, targets=[tid]).targets
+    assert forecast is not None
+    assert forecast[tid].p50 == forecast[tid].p80 == forecast[tid].p95 == expected
+
+
 def test_the_issue_example_sf_reads_back_on_the_successors_calendar() -> None:
     """#4639's example: ``T0 (project calendar) -SF+0-> T2 (five-day, Thu/Fri off)``.
 
@@ -82,6 +91,7 @@ def test_the_issue_example_sf_reads_back_on_the_successors_calendar() -> None:
     assert derivation.binding is not None
     assert derivation.binding.source_task_id == "T0"
     assert derivation.binding.imposed_date == date(2026, 1, 7)
+    _assert_mc_finish(project, "T2", date(2026, 1, 7))
 
 
 @pytest.mark.parametrize(
@@ -112,6 +122,7 @@ def test_ff_out_of_a_saturday_finish_into_a_five_day_week(lag: int, finish: date
     if lag == 0:
         assert tasks["A"].total_float == timedelta(0)
         assert tasks["B"].total_float == timedelta(0)
+    _assert_mc_finish(project, "B", finish)
 
 
 def test_a_completed_predecessor_is_read_on_its_own_calendar() -> None:
@@ -131,6 +142,7 @@ def test_a_completed_predecessor_is_read_on_its_own_calendar() -> None:
         [_dep("A", "B", DependencyType.FF)],
     )
     assert _by_id(project)["B"].early_finish == date(2026, 1, 9)
+    _assert_mc_finish(project, "B", date(2026, 1, 9))
 
 
 @pytest.mark.parametrize("kind", [DependencyType.FF, DependencyType.SF])
@@ -149,6 +161,7 @@ def test_a_milestone_predecessor_on_another_calendar(kind: DependencyType) -> No
     assert tasks["B"].early_finish == date(2026, 1, 9)
     assert tasks["B"].late_finish is not None
     assert tasks["B"].late_finish >= date(2026, 1, 9)
+    _assert_mc_finish(project, "B", date(2026, 1, 9))
 
 
 @pytest.mark.parametrize(

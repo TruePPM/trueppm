@@ -1257,7 +1257,15 @@ def _mc_instant_edge_bound(
         # (#4273, #4333); a lead counts back from the zero-lag anchor below.
         anchor_ord = instant - 1
     else:
-        anchor_ord = index.prev_wd_ordinal(p, instant - 1)
+        # :func:`_edge_anchor` then :func:`_edge_bound` (#4639): an FF anchors on
+        # the day the instant closes, an SF on the predecessor's last working day
+        # before it, and the successor's finish reaches that anchor in working
+        # time on its own calendar. On one calendar both ``prev_wd`` steps are the
+        # pre-#4639 single one.
+        closes = instant - 1
+        if dep.dep_type == DependencyType.SF:
+            closes = index.prev_wd_ordinal(p, closes)
+        anchor_ord = index.prev_wd_ordinal(col, closes)
     landing = anchor_ord + dep.lag.days
     bound = index.next_wd_offset(col, landing).astype(np.float64)
     if dep.dep_type not in _START_ANCHORED:
