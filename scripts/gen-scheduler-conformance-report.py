@@ -221,7 +221,7 @@ def mutation_floors(ci: str | None = None) -> dict[str, str]:
     shard = _job_body(ci, "scheduler:mutation:engine")
 
     def find(body: str, key: str) -> str | None:
-        v = re.search(rf'^\s+{key}:\s*"([^"]*)"', body, re.M)
+        v = re.search(rf'^\s+{key}:[ \t]*"?([^"\n#]*?)"?[ \t]*(?:#.*)?$', body, re.M)
         return v.group(1) if v else None
 
     out = {"MUTATION_MIN": find(parent, "MUTATION_MIN") or "not set"}
@@ -621,6 +621,16 @@ def self_test() -> int:
         "scheduler:mutation:engine" in mutation_floor_line(ci2)
         and "2027-01-02" in mutation_floor_line(ci2),
         "floor line must name the engine shard and use its override",
+    )
+    ci3 = (
+        'scheduler:mutation:\n  variables:\n    MUTATION_MIN: "0.95"\n'
+        '    MUTATION_ENGINE_MIN: "0"\n'
+        "scheduler:mutation:engine:\n  variables:\n    MUTATION_ENGINE_MIN: 0.8  # unquoted\n"
+    )
+    f3 = mutation_floors(ci3)
+    check(
+        f3["MUTATION_ENGINE_MIN"] == "0.8",
+        f"an unquoted shard scalar must be read, not skipped for the parent's: {f3}",
     )
     check(engine_scope_line() in lenient, "mutation scope line missing")
     check(mutation_floor_line() in lenient, "mutation floor line missing")

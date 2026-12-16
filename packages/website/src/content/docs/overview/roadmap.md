@@ -231,7 +231,7 @@ memory (#3831), and a first measurement of the browser at scale (#3832).
   regression (the web nginx upstream mismatch, #2283); an OIDC handshake against a live
   Keycloak (#2274) on any change to the SSO app; and deployable images built from the
   commit under test (#2284), so the Helm drill runs HEAD's chart against HEAD's code
-  rather than the last released tag. **Reporting nightly, not blocking:** API fuzzing
+  rather than the last released tag. **Nightly:** API fuzzing
   against the live OpenAPI schema (#2121) runs on the nightly schedule with
   `allow_failure: true`. That is deliberate — a fuzz case is a triage signal, and letting
   one red a schedule shared with dependency and coverage runs would train everyone to

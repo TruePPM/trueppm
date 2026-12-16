@@ -3799,8 +3799,10 @@ scheduler:mutation:
     MUTATION_MIN: "0.95"
     # Engine-core floor and the date it was measured; see "WHERE
     # MUTATION_ENGINE_MIN COMES FROM" above. 0 means report-only: nothing is
-    # gated on the engine score yet. scripts/gen-scheduler-conformance-report.py
-    # publishes both lines from here, so change them together.
+    # gated on the engine score yet. The floor is set in the
+    # scheduler:mutation:engine shard's variables: block, which takes
+    # precedence: scripts/gen-scheduler-conformance-report.py reads the shard
+    # first and falls back to these parent values. Change both keys together.
     MUTATION_ENGINE_MIN: "0"
     MUTATION_ENGINE_MIN_MEASURED: "not yet measured"
     # SHARDED (#2468). This job mutates and gates the beachhead only;
@@ -3887,13 +3889,13 @@ scheduler:mutation:engine:
   # mutant (stats pass killed by -x, a MUTMUT_FILTER matching nothing, empty
   # results), and that must red the nightly (#3216). The same choice means a
   # timeout reds it too; accepted, because a shard that cannot finish inside 3h
-  # is not measuring. (2) Every MR rule has `allow_failure: true`: the
-  # instrument-change rule (pyproject.toml, check_mutation_score.py) and the
-  # engine/ rule (any file under engine/, including unmutated modules, whose
-  # tests are the kill suite for the mutated ones) are both informational,
-  # unlike the parent's instrument rule, which gates. The change that sets
-  # MUTATION_ENGINE_MIN removes both MR allow_failures; see "WHY THE ENGINE RULE
-  # IS MEANT TO GATE" above. A beachhead-only MR does not run this shard.
+  # is not measuring. (2) The single MR rule has `allow_failure: true`: it
+  # fires on the instrument files (pyproject.toml, check_mutation_score.py) or
+  # any file under engine/ (including unmutated modules, whose tests are the
+  # kill suite for the mutated ones), and is informational, unlike the parent's
+  # instrument rule, which gates. The change that sets MUTATION_ENGINE_MIN
+  # removes that allow_failure; see "WHY THE ENGINE RULE IS MEANT TO GATE"
+  # above. A beachhead-only MR does not run this shard.
   #
   # fetch-conformance-inputs.py reads scheduler:mutation's artifact, so the
   # release report's score line is the beachhead's; the engine floor reaches the
