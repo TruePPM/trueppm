@@ -28,6 +28,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "task",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only the criteria of this task (story)."
                     }
                 ],
                 "tags": [
@@ -1453,6 +1462,14 @@
                 "description": "Read-only, membership-scoped list/retrieve of audited agent actions.\n\nOrdering is by ``sequence`` (chain order); filtering by ``verdict``, ``project``,\n``program``, ``since``, and ``constraint`` is supported for the common \"show me\nrefusals\" / \"show me this project\" / \"show me this program's agents (last 7d)\" /\n\"show me every graph_validation refusal\" (ADR-0421, #1850) triage queries. The\n``program`` filter (#2020) powers the per-program agent-oversight panel: a program\ngroups projects, so a program's agent log is the union of the chain across the\nprogram's member projects — always intersected with the caller's own membership\nscope below, so the filter narrows what the caller may already see and never widens it.",
                 "parameters": [
                     {
+                        "in": "query",
+                        "name": "constraint",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Only refusals recorded against this constraint (e.g. graph_validation)."
+                    },
+                    {
                         "name": "ordering",
                         "required": false,
                         "in": "query",
@@ -1469,6 +1486,47 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "program",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only actions on this program's member projects; a malformed id returns an empty list."
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only actions on this project; a malformed id returns an empty list."
+                    },
+                    {
+                        "in": "query",
+                        "name": "since",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        },
+                        "description": "Only actions that occurred at or after this ISO-8601 instant; a malformed value is ignored."
+                    },
+                    {
+                        "in": "query",
+                        "name": "verdict",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "allowed",
+                                "refused",
+                                "requires_approval"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Filter by verdict. Exact; an unknown value is a 400."
                     }
                 ],
                 "tags": [
@@ -4828,6 +4886,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "pending_for_project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Pending cross-project edges incoming to this project."
                     },
                     {
                         "in": "query",
@@ -10011,6 +10078,16 @@
                 "operationId": "v1_me_recent_projects_list",
                 "description": "``GET /api/v1/me/recent-projects/`` — the ⌘K \"Recent\" group (ADR-0508, #1557).\n\nReturns the caller's most recently *visited* projects (from the\n:class:`~trueppm_api.apps.profiles.models.ProjectVisit` telemetry, ADR-0150),\nnewest-first, as a fixed navigation strip — default 5, hard max 10 via\n``?limit``. Not a search surface and not paginated.\n\n**RBAC contract**: hard-scoped to ``request.user``'s own visit rows, and each\nrow is re-joined to live project membership in\n``services.recent_projects`` so a project the user lost access to (revoked\nmembership, archive, delete) never leaks its name from a stale visit. There is\nno ``?user=`` escape hatch — the endpoint is per-user private telemetry, never\na cross-user surveillance surface (mirrors ``MeWorkView``).",
                 "summary": "The current user's recently-visited projects",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "How many recent projects to return (default 5, hard max 10)."
+                    }
+                ],
                 "tags": [
                     "me"
                 ],
@@ -15976,6 +16053,24 @@
                 "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
                 "parameters": [
                     {
+                        "in": "query",
+                        "name": "item_type",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "bug",
+                                "chore",
+                                "epic",
+                                "feature",
+                                "spike",
+                                "story",
+                                "task"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Filter by item type. Exact; an unknown value is a 400."
+                    },
+                    {
                         "name": "ordering",
                         "required": false,
                         "in": "query",
@@ -16001,6 +16096,39 @@
                             "format": "uuid"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Trigram fuzzy search on the title; closest match first."
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "archived",
+                                "proposed",
+                                "pulled"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Filter by status. Exact; an unknown value is a 400. Absent means the default pool (proposed); present-but-empty means all."
+                    },
+                    {
+                        "in": "query",
+                        "name": "tags",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "description": "Repeatable (?tags=a&tags=b); items carrying ALL given tags."
                     }
                 ],
                 "tags": [
@@ -18548,6 +18676,14 @@
                             "format": "uuid"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "self",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "When `true`, return only the caller's own membership row."
                     }
                 ],
                 "tags": [
@@ -28164,7 +28300,20 @@
                         "in": "query",
                         "name": "quantity",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "early_finish",
+                                "early_start",
+                                "free_float",
+                                "late_finish",
+                                "late_start",
+                                "p50",
+                                "p80",
+                                "p95",
+                                "scheduled_start",
+                                "total_float"
+                            ],
+                            "x-trueppm-enum": "open"
                         },
                         "description": "Which computed value to explain: a CPM quantity (early_start, early_finish, late_start, late_finish, total_float, free_float, scheduled_start) or a Monte Carlo percentile (p50, p80, p95). CPM quantities return {task_id, task_name, quantity, value, pass, is_critical, binding, contributions[]}, each contribution carrying its source task, dep_type, lag_days, imposed_date, calendar_days_added, slack_days, and is_binding. Percentiles return {quantity, value, value_at_day_start, cpm_finish, cpm_finish_at_day_start, delta_vs_cpm_days (measured in working time, #4204), drivers[]} from the latest simulation.",
                         "required": true
@@ -36168,6 +36317,14 @@
                             "format": "uuid"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "self",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "When `true`, return only the caller's own membership row."
                     }
                 ],
                 "tags": [
@@ -38402,6 +38559,39 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "short_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Exact risk short id (case-insensitive), e.g. R-12."
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "ACCEPTED",
+                                "CLOSED",
+                                "MITIGATING",
+                                "OPEN",
+                                "RESOLVED"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Filter by risk status. Exact and case-sensitive; an unknown value is a 400."
+                    },
+                    {
+                        "in": "query",
+                        "name": "task",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Only risks linked to this task."
                     }
                 ],
                 "tags": [
@@ -39485,6 +39675,43 @@
                             "format": "uuid"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "started_after",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        },
+                        "description": "Only runs with started_at at or after this ISO-8601 instant."
+                    },
+                    {
+                        "in": "query",
+                        "name": "started_before",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        },
+                        "description": "Only runs with started_at at or before this ISO-8601 instant."
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "cancelled",
+                                    "failed",
+                                    "pending",
+                                    "running",
+                                    "success"
+                                ],
+                                "x-trueppm-enum": "open"
+                            }
+                        },
+                        "description": "Filter by run status; repeatable (?status=success&status=failed). An unknown value is a 400."
                     }
                 ],
                 "tags": [
@@ -41957,6 +42184,14 @@
                             "format": "uuid"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "ttl",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Lifetime of the URL in seconds (default 900, max 3600)."
                     }
                 ],
                 "tags": [
@@ -46241,6 +46476,16 @@
                 "operationId": "v1_projects_health_summary_list",
                 "description": "Compact \"my projects\" health triage for the My Work page (ADR-0401).\n\nReturns one row per project the caller is a member of (excluding archived),\neach carrying a derived ``health_band`` plus the same at-risk / critical task\ncounts the single-project status-summary uses, so a PM overseeing many\nprojects can see \"which of mine is on fire?\" without opening each.\n\nScope is the caller's OWN member projects (adoption lens, OSS) — it is NOT a\ncross-program or portfolio rollup (that governance surface stays Enterprise,\nADR-0030/0088). The membership filter lives in ProjectScopedViewSet.get_queryset.\n\nAt-risk / critical use the status_summary semantics: incomplete tasks with\ntotal_float <= 5 working days → at_risk_count; incomplete is_critical=True →\ncritical_count. Leaf rows only (#4250) — a phase's total_float/is_critical\nare rollups of its children, not facts about the phase row itself\n(ADR-0024/ADR-0293). Drawer subtasks are excluded too, since the CPM rolls\nthem into their parent leaf (#4277); see :func:`task_is_cpm_rollup_expr`.\n\nThe two counts come from :func:`program_rollup.risk_counts_by_project`, a\ngrouped query over ``Task`` keyed by ``project_id``, rather than a\nreverse-FK ``Count(\"tasks\", filter=...)`` annotation on this queryset —\nthe phase exclusion's RawSQL names its own FROM table literally and\ncannot safely ride a join whose alias this query does not control. See\nthat function's docstring for why.\n\nhealth_band comes from :func:`compute_health_band` — the same rule the\nsingle-project status-summary calls, so the two cannot disagree about one\nproject (#3501). health_band_source rides along for the same reason: the\nprovenance is published on both endpoints or on neither, or the two\ndisagree one level up about whether a band is a person's call (#3525).",
                 "summary": "Health summary across the caller's own projects (ADR-0401, #1941)",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "program__isnull",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "When truthy (true/1/yes), restrict the summary to ungrouped projects (no program); the shared project queryset applies it."
+                    }
+                ],
                 "tags": [
                     "projects"
                 ],
@@ -55550,6 +55795,38 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "project",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Relations owned by this project (source-task side)."
+                    },
+                    {
+                        "in": "query",
+                        "name": "relation_type",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "blocks",
+                                "duplicates",
+                                "relates_to"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Filter by relation type. Exact; an unknown value is a 400."
+                    },
+                    {
+                        "in": "query",
+                        "name": "task",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Relations where this task is either endpoint (source or target)."
                     }
                 ],
                 "tags": [

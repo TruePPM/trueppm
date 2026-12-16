@@ -59,7 +59,7 @@ different scopes:
 | `GET /api/v1/task-runs/{id}/` | A single run by id, from anywhere. |
 | `GET /api/v1/task-runs/active/` | Every pending/running run across the projects you belong to — the personal in-flight view this badge summarizes into one count. Not a PMO rollup. |
 | `GET /api/v1/projects/{project_id}/task-runs/` | A project's own run history; `POST .../task-runs/{id}/cancel/` (Project Manager or above) requests cancellation of one still in flight. |
-| `GET /api/v1/projects/{project_id}/scheduler-runs/` | The scheduler-recalculation subset of a project's run history, filterable by status and date range — the audit trail behind the Schedule view's "last recalculated" indicator. |
+| `GET /api/v1/projects/{project_id}/scheduler-runs/` | The scheduler-recalculation subset of a project's run history, filterable by status and date range (an unknown `status` value returns `400` naming the valid values; an empty value is ignored) — the audit trail behind the Schedule view's "last recalculated" indicator. |
 
 ## The command palette (⌘K)
 

@@ -18,7 +18,14 @@ from django.contrib.postgres.search import TrigramSimilarity
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_view,
+    inline_serializer,
+)
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission, IsAuthenticated
@@ -46,14 +53,56 @@ from trueppm_api.apps.projects.backlog_services import (
 from trueppm_api.apps.projects.models import (
     BacklogItem,
     BacklogItemStatus,
+    BacklogItemType,
     Program,
     Project,
     Task,
 )
 from trueppm_api.apps.projects.serializers import BacklogItemSerializer, TaskSerializer
+from trueppm_api.core.query_params import require_known_value
 from trueppm_api.core.request_body import object_body
 
 
+@extend_schema_view(
+    list=extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="item_type",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=BacklogItemType.values,
+                description="Filter by item type. Exact; an unknown value is a 400.",
+            ),
+            OpenApiParameter(
+                name="status",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=BacklogItemStatus.values,
+                description=(
+                    "Filter by status. Exact; an unknown value is a 400. Absent means the "
+                    "default pool (proposed); present-but-empty means all."
+                ),
+            ),
+            OpenApiParameter(
+                name="tags",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                many=True,
+                description="Repeatable (?tags=a&tags=b); items carrying ALL given tags.",
+            ),
+            OpenApiParameter(
+                name="q",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Trigram fuzzy search on the title; closest match first.",
+            ),
+        ],
+    ),
+)
 class BacklogItemViewSet(
     McpReadableViewMixin,
     IdempotencyMixin,
@@ -122,6 +171,7 @@ class BacklogItemViewSet(
 
         item_type = self.request.query_params.get("item_type")
         if item_type:
+            require_known_value("item_type", item_type, BacklogItemType.values)
             qs = qs.filter(item_type=item_type)
 
         # status: explicit value filters; a present-but-empty value means "all";
@@ -129,6 +179,7 @@ class BacklogItemViewSet(
         if "status" in self.request.query_params:
             status_filter = self.request.query_params.get("status")
             if status_filter:
+                require_known_value("status", status_filter, BacklogItemStatus.values)
                 qs = qs.filter(status=status_filter)
         else:
             qs = qs.filter(status=BacklogItemStatus.PROPOSED)

@@ -22,6 +22,11 @@ carries its own higher gate at Resource Manager+. List and retrieve
 Viewer+. Destroy is Project Manager+ and only permitted while the sprint is
 still `PLANNED`.
 
+The sprint list takes an optional `?state=` filter. The accepted values are the
+sprint states `PLANNED`, `ACTIVE`, `COMPLETED` and `CANCELLED`, matched exactly and
+case-sensitively; any other value (for example `CLOSED` or `planned`) is a `400`
+naming the valid values rather than an empty list.
+
 ## Sprint cadence generator
 
 | Method | Path | Description |

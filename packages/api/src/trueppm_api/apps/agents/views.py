@@ -13,18 +13,71 @@ import uuid
 from typing import TYPE_CHECKING
 
 from django.db.models import Q
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import permissions, viewsets
 
 from trueppm_api.apps.access.models import ProjectMembership
-from trueppm_api.apps.agents.models import AgentAction
+from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
 from trueppm_api.apps.agents.serializers import AgentActionSerializer
 from trueppm_api.apps.projects.models import Project
 from trueppm_api.core.dateparse import parse_datetime
+from trueppm_api.core.query_params import require_known_value
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
 
 
+@extend_schema_view(
+    list=extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="verdict",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=AgentActionVerdict.values,
+                description="Filter by verdict. Exact; an unknown value is a 400.",
+            ),
+            OpenApiParameter(
+                name="constraint",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Only refusals recorded against this constraint (e.g. graph_validation)."
+                ),
+            ),
+            OpenApiParameter(
+                name="project",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Only actions on this project; a malformed id returns an empty list.",
+            ),
+            OpenApiParameter(
+                name="program",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Only actions on this program's member projects; "
+                    "a malformed id returns an empty list."
+                ),
+            ),
+            OpenApiParameter(
+                name="since",
+                type=OpenApiTypes.DATETIME,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Only actions that occurred at or after this ISO-8601 instant; "
+                    "a malformed value is ignored."
+                ),
+            ),
+        ],
+    ),
+)
 class AgentActionViewSet(viewsets.ReadOnlyModelViewSet):  # type: ignore[type-arg]
     """Read-only, membership-scoped list/retrieve of audited agent actions.
 
@@ -63,6 +116,7 @@ class AgentActionViewSet(viewsets.ReadOnlyModelViewSet):  # type: ignore[type-ar
 
         verdict = self.request.query_params.get("verdict")
         if verdict:
+            require_known_value("verdict", verdict, AgentActionVerdict.values)
             qs = qs.filter(verdict=verdict)
         constraint = self.request.query_params.get("constraint")
         if constraint:

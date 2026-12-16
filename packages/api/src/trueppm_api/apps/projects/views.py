@@ -172,6 +172,7 @@ from trueppm_api.apps.projects.models import (
     ProjectCalendarLayer,
     ProjectCustomField,
     ProjectExportJob,
+    RelationType,
     RetroBoardItem,
     Risk,
     RiskComment,
@@ -415,6 +416,7 @@ from trueppm_api.core.openapi import (
     validation_envelope_400,
 )
 from trueppm_api.core.protect_conflict import describe_reference, protected_error_response
+from trueppm_api.core.query_params import require_known_value as _require_known_value
 from trueppm_api.core.request_body import object_body
 from trueppm_api.core.throttling import resolve_client_ip
 from trueppm_api.core.url_redaction import redact_webhook_url
@@ -4797,7 +4799,19 @@ class ProjectViewSet(
         )
 
     @extend_schema(
-        parameters=UNDECLARE_FILTER_PARAMS,
+        parameters=[
+            *UNDECLARE_FILTER_PARAMS,
+            OpenApiParameter(
+                name="program__isnull",
+                type=OpenApiTypes.BOOL,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "When truthy (true/1/yes), restrict the summary to ungrouped "
+                    "projects (no program); the shared project queryset applies it."
+                ),
+            ),
+        ],
         summary="Health summary across the caller's own projects (ADR-0401, #1941)",
         responses={
             200: inline_serializer(
@@ -6108,12 +6122,6 @@ def annotate_tasks_queryset(
 def _is_truthy(raw: str) -> bool:
     """The query-string truthiness this API has always accepted: ``true`` or ``1``."""
     return raw.lower() in ("true", "1")
-
-
-def _require_known_value(name: str, value: str, allowed: list[str]) -> None:
-    """Refuse an exact vocabulary filter value that could only ever match nothing."""
-    if value not in allowed:
-        raise DRFValidationError({name: f"Unknown value. Valid values: {', '.join(allowed)}."})
 
 
 def _filter_task_scalars(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
@@ -9483,6 +9491,19 @@ class TaskViewSet(
         )
 
 
+@extend_schema_view(
+    list=extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="task",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Only the criteria of this task (story).",
+            ),
+        ],
+    ),
+)
 class AcceptanceCriterionViewSet(
     McpReadableViewMixin, IdempotencyMixin, viewsets.ModelViewSet[AcceptanceCriterion]
 ):
@@ -10145,6 +10166,13 @@ DEADLOCK_CONFLICT_RESPONSE = OpenApiResponse(
                 ),
             ),
             OpenApiParameter(
+                name="pending_for_project",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Pending cross-project edges incoming to this project.",
+            ),
+            OpenApiParameter(
                 name="dep_type",
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
@@ -10647,6 +10675,30 @@ class TaskRelationViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskRelati
         return [IsAuthenticated(), IsProjectMemberWriteOrOwn(), IsProjectNotArchived()]
 
     @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="task",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Relations where this task is either endpoint (source or target).",
+            ),
+            OpenApiParameter(
+                name="project",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Relations owned by this project (source-task side).",
+            ),
+            OpenApiParameter(
+                name="relation_type",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=RelationType.values,
+                description="Filter by relation type. Exact; an unknown value is a 400.",
+            ),
+        ],
         # A method docstring replaces the class docstring as the operation
         # description, so restate the ADR-0455 permission model here.
         description=(
@@ -10714,6 +10766,7 @@ class TaskRelationViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskRelati
             qs = qs.filter(source__project_id=project_id)
         relation_type = self.request.query_params.get("relation_type")
         if relation_type:
+            _require_known_value("relation_type", relation_type, RelationType.values)
             qs = qs.filter(relation_type=relation_type)
         # ?task=<uuid> — every relation where the task is either endpoint (the task
         # detail "Relations" panel click-through), covering the derived inverse.
@@ -13111,6 +13164,36 @@ def _record_risk_link_events(
         TaskActivityEvent.objects.bulk_create(rows)
 
 
+@extend_schema_view(
+    list=extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="short_id",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Exact risk short id (case-insensitive), e.g. R-12.",
+            ),
+            OpenApiParameter(
+                name="status",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=RiskStatus.values,
+                description=(
+                    "Filter by risk status. Exact and case-sensitive; an unknown value is a 400."
+                ),
+            ),
+            OpenApiParameter(
+                name="task",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Only risks linked to this task.",
+            ),
+        ],
+    ),
+)
 class RiskViewSet(
     DetailLookupIgnoresSearchMixin[Risk],
     FieldLevelMergeMixin,
@@ -13177,6 +13260,7 @@ class RiskViewSet(
             qs = qs.filter(short_id=short_id.upper())
         status_filter = self.request.query_params.get("status")
         if status_filter:
+            _require_known_value("status", status_filter, RiskStatus.values)
             qs = qs.filter(status=status_filter)
         # ?task=<uuid> — return only risks linked to that task (for board RiskPopover
         # click-through; ADR-0035 b3). Uses the RiskTask through-table reverse path.
@@ -20549,6 +20633,15 @@ class SprintScopeChangeViewSet(IdempotencyMixin, viewsets.GenericViewSet[Any]):
 @extend_schema_view(
     get=extend_schema(
         summary="The current user's recently-visited projects",
+        parameters=[
+            OpenApiParameter(
+                name="limit",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="How many recent projects to return (default 5, hard max 10).",
+            ),
+        ],
         responses={200: RecentProjectSerializer(many=True)},
     )
 )
@@ -23920,6 +24013,15 @@ class TaskAttachmentViewSet(
 
     @extend_schema(
         summary="Issue a signed download URL for an attachment",
+        parameters=[
+            OpenApiParameter(
+                name="ttl",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Lifetime of the URL in seconds (default 900, max 3600).",
+            ),
+        ],
         responses={200: SignedDownloadUrlSerializer},
     )
     @action(detail=True, methods=["get"], url_path="signed-url")
