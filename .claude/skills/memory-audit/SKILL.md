@@ -35,7 +35,7 @@ INDEXES = ("MEMORY.md", "MEMORY-archive.md")
 files = sorted(p for p in store.glob("*.md") if p.name not in INDEXES)
 if not files:
     sys.exit("no memory files in %s" % store)
-stems = {p.stem for p in files}
+stems = {p.stem.replace("-", "_") for p in files}  # links are written with either separator
 out = {k: [] for k in ("no description", "no name", "no metadata.type", "over 8 KB",
                        "several headings", "wiki-link with no target", "path not in the repo")}
 for p in files:
@@ -50,7 +50,7 @@ for p in files:
     if len(re.findall(r"^##\s", body, re.M)) > 1:
         out["several headings"].append(p.name)
     for target in re.findall(r"\[\[([A-Za-z0-9_.-]+)\]\]", body):
-        if target.removesuffix(".md") not in stems:
+        if target.removesuffix(".md").replace("-", "_") not in stems:
             out["wiki-link with no target"].append("%s -> %s" % (p.name, target))
     for ref in set(re.findall(r"`((?:packages|scripts|docs|\.claude)/[A-Za-z0-9_./-]+)`", body)):
         if not (repo / ref.rstrip("/.")).exists():
@@ -82,7 +82,8 @@ other finding, and the fix is the demotions in Step 2, not a larger budget.
   fails it and belongs in `MEMORY-archive.md`. Judge by the hook text, not the filename.
 - **Several facts in one file.** Open the files the scan listed for size or headings; separate
   findings under sub-headings are separate memories.
-- **Decayed grounding.** A path the scan did not find may have moved or may name another repo.
+- **Decayed grounding.** A path the scan did not find may have moved, may name another repo, or
+  may be a branch name such as `docs/1234-foo` (not a file).
   Also check the flags, env vars, functions, skills and personas a memory names against the
   repo. Say what each names and whether it exists.
 - **Broken links.** A link to a memory worth writing later is deliberate; a link to a renamed
