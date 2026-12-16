@@ -448,5 +448,12 @@ def test_engine_submodules_import_each_other_without_a_cycle() -> None:
 def test_no_engine_module_is_over_the_size_budget() -> None:
     """The split exists to keep modules reviewable; one regrowing to 7k lines undoes it."""
     for path in _ENGINE_DIR.rglob("*.py"):
-        lines = len(path.read_text(encoding="utf-8").splitlines())
+        text = path.read_text(encoding="utf-8")
+        # Inside scheduler:mutation's sandbox a mutated module carries every mutant as
+        # its own function (digraph.py reads ~6,200 lines there), and the stats pass
+        # runs with -x: failing here killed the whole measurement (#2468, the #3216
+        # shape). The budget is about the source a reviewer reads, not that copy.
+        if "__mutmut_" in text:
+            continue
+        lines = len(text.splitlines())
         assert lines <= 1_500, f"{path.relative_to(_ENGINE_DIR)} is {lines} lines"
