@@ -151,6 +151,10 @@ export function useDeleteTaskLink() {
  * Resolves to the updated link on success. On 422 the axios error carries
  * `response.data.code === 'credential_required'` (plus `provider`) so the row
  * can show a Connect affordance; the component inspects the rejection.
+ *
+ * The returned link goes straight into the list cache. A refetch would replace it
+ * with the stored row, which the server leaves unchanged for a caller who may not
+ * save it.
  */
 export function useRefreshTaskLink() {
   const queryClient = useQueryClient();
@@ -161,8 +165,10 @@ export function useRefreshTaskLink() {
       );
       return res.data;
     },
-    onSuccess: (_data, { taskId }) => {
-      void queryClient.invalidateQueries({ queryKey: linksKey(taskId) });
+    onSuccess: (data, { taskId }) => {
+      queryClient.setQueryData<TaskExternalLink[]>(linksKey(taskId), (links) =>
+        links?.map((l) => (l.id === data.id ? data : l)),
+      );
     },
   });
 }
