@@ -76,8 +76,10 @@ from trueppm_scheduler.engine import (
     _working_days_between,
     schedule,
 )
+from trueppm_scheduler.engine.backward import _ff_latest_finish
 from trueppm_scheduler.engine.calendar_math import _elapsed_working_days
 from trueppm_scheduler.engine.forward import _data_date_floor
+from trueppm_scheduler.engine.milestones import _edge_bound
 from trueppm_scheduler.engine.results import _scheduled_from
 from trueppm_scheduler.engine.validate import _validate_project
 from trueppm_scheduler.models import (
@@ -590,18 +592,16 @@ def _pred_forward_contribution(
     assert pred.early_start is not None and pred.early_finish is not None
     ctx = link or _LinkContext()
     pred_instant = ctx.pred_instant
-    raw = _safe_offset(
-        _edge_anchor(
-            dep_type,
-            _link_start(pred),
-            pred.early_finish,
-            None if pred_instant is None else pred_instant[0],
-            ctx.pred_cal,
-            lag,
-        ),
+    anchor = _edge_anchor(
+        dep_type,
+        _link_start(pred),
+        pred.early_finish,
+        None if pred_instant is None else pred_instant[0],
+        ctx.pred_cal,
         lag,
     )
-    imposed = _next_working_day(raw, cal)
+    raw = _safe_offset(anchor, lag)
+    imposed = _edge_bound(dep_type, anchor, lag, cal)
     key: tuple[date, bool] | None = None
     if ctx.to_milestone:
         # engine._place_milestone's own proposal (#4079, #4272): the link's anchor
@@ -882,6 +882,7 @@ def _derive_backward(
     finish_instant: date | None = None,
     early_instant: date | None = None,
     milestone_ids: frozenset[str] = frozenset(),
+    succ_cal_of: Callable[[str], Calendar] | None = None,
 ) -> tuple[str | int | None, list[DerivationContribution]]:
     """Replay :func:`engine._backward_pass` for one node, recording provenance.
 
@@ -922,6 +923,7 @@ def _derive_backward(
         finish_instant=finish_instant,
         bounds_out=bounds,
         milestone_ids=milestone_ids,
+        succ_cal_of=succ_cal_of,
     )
     contribs = [*lf_terms, *ls_terms]
 
@@ -1021,6 +1023,7 @@ def _backward_successor_terms(
     finish_instant: date | None = None,
     bounds_out: dict[int, date] | None = None,
     milestone_ids: frozenset[str] = frozenset(),
+    succ_cal_of: Callable[[str], Calendar] | None = None,
 ) -> tuple[list[DerivationContribution], list[DerivationContribution]]:
     """Split the outgoing edges into late-finish and late-start candidate terms.
 
@@ -1067,6 +1070,13 @@ def _backward_successor_terms(
         link_type = dep_type
         dep_type = _as_seen_by(succ, dep_type, milestone_ids)
         succ_start, succ_finish = (refs or _late_dates)(succ, dep_type, lag)
+        # A work successor's own calendar reads an FF/SF link with no lag or a lead
+        # (engine._edge_bound, #4639); a milestone takes its proposal unsnapped.
+        link_cal = (
+            None
+            if succ.id in milestone_ids
+            else (cal if succ_cal_of is None else succ_cal_of(succ.id))
+        )
 
         if dep_type == DependencyType.FS:
             raw = _safe_offset(succ_start, -timedelta(days=1) - lag)
@@ -1076,6 +1086,8 @@ def _backward_successor_terms(
             raw = _safe_offset(succ_finish, -lag)
 
         imposed = _prev_working_day(raw, cal)
+        if dep_type == DependencyType.FF:
+            imposed = _ff_latest_finish(succ_finish, lag, cal, link_cal)
         if dep_type == DependencyType.SF:
             # An SF link anchors on the working day *before* this task's start
             # (#4145), so the latest start it allows is one working day past the
@@ -1084,13 +1096,13 @@ def _backward_successor_terms(
             # the raw bound is ``W + 1 - lag`` and only the snap back is added.
             if lag > timedelta(0):
                 raw = _safe_offset(succ_finish, timedelta(days=1) - lag)
-            imposed = _sf_latest_start(succ_finish, lag, cal)
+            imposed = _sf_latest_start(succ_finish, lag, cal, link_cal)
         if milestone_day is not None:
             # This task is a milestone (#4079): the bound is on its instant, and
             # every bound lands in the one LF list.
             terms = lf_terms
             raw = _safe_offset(succ_start if dep_type in _START_ANCHORED else succ_finish, -lag)
-            bound = _milestone_latest(dep_type, lag, succ_start, succ_finish, cal)
+            bound = _milestone_latest(dep_type, lag, succ_start, succ_finish, cal, link_cal)
             imposed = milestone_day(bound)
         contribution = DerivationContribution(
             kind=kind,
@@ -1288,6 +1300,7 @@ def _inverse_link_constraint(
     cal: Calendar,
     succ_refs: tuple[date, date] | None = None,
     milestone: tuple[date, _DayFn] | None = None,
+    succ_cal: Calendar | None = None,
 ) -> tuple[date, int]:
     """Latest date this link permits, and the working-day slip to it.
 
@@ -1299,6 +1312,8 @@ def _inverse_link_constraint(
     ``succ_refs`` replaces the successor's early dates with a milestone successor's
     late-instant references, and ``milestone`` is this task's own ``(early_instant,
     day_fn)`` when it is a milestone (#4079): its slip is measured between instants.
+    ``succ_cal`` is a work successor's calendar, which reads an FF/SF link with no
+    lag or a lead (engine._edge_bound, #4639); ``None`` for a milestone successor.
 
     Returns ``(latest, slack)``.
     """
@@ -1308,7 +1323,7 @@ def _inverse_link_constraint(
 
     if milestone is not None:
         early, day_fn = milestone
-        latest = _milestone_latest(dep_type, lag, succ_start, succ_finish, cal)
+        latest = _milestone_latest(dep_type, lag, succ_start, succ_finish, cal, succ_cal)
         slack = (
             -_working_days_between(latest, early, cal)
             if latest < early
@@ -1325,11 +1340,11 @@ def _inverse_link_constraint(
         latest = _retreat_calendar_days(succ_start, lag, cal)
         return latest, _working_days_between(_link_start(task), latest, cal)
     if dep_type == DependencyType.FF:
-        latest = _retreat_calendar_days(succ_finish, lag, cal)
+        latest = _ff_latest_finish(succ_finish, lag, cal, succ_cal)
         return latest, _working_days_between(task.early_finish, latest, cal)
     # SF: the successor's finish is bounded by the working day before this task's
     # start, so the latest start is one working day past the retreat (#4145).
-    latest = _sf_latest_start(succ_finish, lag, cal)
+    latest = _sf_latest_start(succ_finish, lag, cal, succ_cal)
     return latest, _working_days_between(_link_start(task), latest, cal)
 
 
@@ -1345,6 +1360,7 @@ def _derive_free_float(
     early_refs: _RefsFn | None = None,
     milestone: tuple[date, _DayFn] | None = None,
     milestone_ids: frozenset[str] = frozenset(),
+    succ_cal_of: Callable[[str], Calendar] | None = None,
 ) -> tuple[int, list[DerivationContribution]]:
     """Replay :func:`engine._compute_floats` free-float slack, recording provenance.
 
@@ -1396,6 +1412,9 @@ def _derive_free_float(
             cal,
             early_refs(succ, seen, lag) if early_refs is not None else None,
             milestone,
+            None
+            if succ.id in milestone_ids
+            else (cal if succ_cal_of is None else succ_cal_of(succ.id)),
         )
         slack = max(0, slack)
         c = DerivationContribution(
@@ -1755,6 +1774,7 @@ def derive_value(
             finish_instant=mctx.finish_instant,
             early_instant=milestone[0] if milestone is not None else None,
             milestone_ids=mctx.milestone_ids,
+            succ_cal_of=lambda tid: _cal_for(tid, default_cal, task_calendars),
         )
     elif q is Quantity.SCHEDULED_START:
         value, contribs = _derive_scheduled_start(task, cal)
@@ -1764,7 +1784,14 @@ def derive_value(
             value, contribs = tf_days, tf_contribs
         else:
             value, contribs = _derive_free_float(
-                task, succs, cal, tf_days, early_refs, milestone, mctx.milestone_ids
+                task,
+                succs,
+                cal,
+                tf_days,
+                early_refs,
+                milestone,
+                mctx.milestone_ids,
+                lambda tid: _cal_for(tid, default_cal, task_calendars),
             )
 
     binding = next((c for c in contribs if c.is_binding), None)

@@ -26,6 +26,10 @@ fn fixtures_dir() -> PathBuf {
 /// be a deliberate, reviewed entry here, never a silently-loosened assertion.
 const KNOWN_DIVERGENT: &[(&str, &str)] = &[
     // ("fixture_stem", "#NNNN"),
+    // ADR-1574: a zero-lag FF/SF link across two calendars is read on the
+    // successor's calendar. This crate retires after the 0.5 tag (ADR-1573) and
+    // takes no new semantics, so it keeps the pre-#4639 forward snap here.
+    ("driving_edge_cross_calendar_ff", "#4639"),
 ];
 
 /// Every top-level `*.json` under `fixtures/` (excludes the `expected/`,

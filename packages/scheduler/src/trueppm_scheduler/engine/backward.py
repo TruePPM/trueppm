@@ -11,7 +11,6 @@ from datetime import (
 )
 
 from trueppm_scheduler.engine.calendar_math import (
-    _advance_calendar_days,
     _effective_duration_days,
     _finish_from_start,
     _is_complete,
@@ -30,7 +29,9 @@ from trueppm_scheduler.engine.milestones import (
     _ONE_DAY,
     _START_ANCHORED,
     _edge_anchor,
+    _edge_bound,
     _finish_instant,
+    _finish_link_latest_anchor,
     _float_late_instant,
     _free_start_ref,
     _inheriting_paths,
@@ -305,7 +306,16 @@ def _apply_milestone_late_date(
         start_ref, finish_ref = _late_refs(
             succ_id, succ, late_instants, cal_for, (dep, True, project_finish), inherited
         )
-        bounds.append(_milestone_latest(dep.dep_type, dep.lag, start_ref, finish_ref, node_cal))
+        bounds.append(
+            _milestone_latest(
+                dep.dep_type,
+                dep.lag,
+                start_ref,
+                finish_ref,
+                node_cal,
+                None if succ_id in late_instants else cal_for(succ_id),
+            )
+        )
     late = max(min(bounds), link[0])
     own_float_late = _float_late_instant(
         late, early, node_cal, project_finish, (inherited or {}).get(node_id)
@@ -379,7 +389,11 @@ def _collect_backward_constraints(
             succ_id, succ, late_instants, cal_for, (dep, False, project_finish), inherited
         )
         _append_successor_constraint(
-            dep, start_ref, finish_ref, node_cal, lf_constraints, ls_constraints
+            dep,
+            (start_ref, finish_ref),
+            (node_cal, None if succ_id in late_instants else cal_for(succ_id)),
+            lf_constraints,
+            ls_constraints,
         )
 
     return lf_constraints, ls_constraints
@@ -387,9 +401,8 @@ def _collect_backward_constraints(
 
 def _append_successor_constraint(
     dep: Dependency,
-    succ_start: date,
-    succ_finish: date,
-    node_cal: Calendar,
+    succ_refs: tuple[date, date],
+    cals: tuple[Calendar, Calendar | None],
     lf_constraints: list[date],
     ls_constraints: list[date],
 ) -> None:
@@ -407,7 +420,13 @@ def _append_successor_constraint(
     ``succ_start``/``succ_finish`` are the successor's late start and late finish,
     or — for a milestone successor — the working-day positions of its late instant
     (:func:`_milestone_refs`, #4079).
+
+    ``cals`` is ``(node_cal, succ_cal)``: an FF/SF link with no lag or a lead is
+    read on the successor's calendar before its bound lands on this task's own
+    (:func:`_finish_link_latest_anchor`, #4639).
     """
+    succ_start, succ_finish = succ_refs
+    node_cal, succ_cal = cals
     lag = dep.lag
 
     if dep.dep_type == DependencyType.FS:
@@ -420,13 +439,31 @@ def _append_successor_constraint(
         ls_constraints.append(_retreat_calendar_days(succ_start, lag, node_cal))
     elif dep.dep_type == DependencyType.FF:
         # Predecessor must finish no later than successor's late finish minus lag.
-        lf_constraints.append(_retreat_calendar_days(succ_finish, lag, node_cal))
+        lf_constraints.append(_ff_latest_finish(succ_finish, lag, node_cal, succ_cal))
     elif dep.dep_type == DependencyType.SF:
         # Predecessor must start no later than the first working day after the
         # successor's late finish minus lag: its SF anchor is the working day
         # *before* its start, so it may start one working day beyond that bound
         # (#4145). A positive lag anchors on ``start - 1`` itself (#4333).
-        ls_constraints.append(_sf_latest_start(succ_finish, lag, node_cal))
+        ls_constraints.append(_sf_latest_start(succ_finish, lag, node_cal, succ_cal))
+
+
+def _ff_latest_finish(
+    succ_finish: date, lag: timedelta, node_cal: Calendar, succ_cal: Calendar | None
+) -> date:
+    """Latest finish day an FF link allows this task, on its own calendar.
+
+    The inverse of the forward FF bound (:func:`_edge_bound`). A positive lag
+    retreats the successor's finish by the lag; with no lag or a lead the
+    successor's calendar reads the anchor first (#4639), so a seven-day task
+    feeding a Monday-to-Friday successor that must finish Friday may itself finish
+    on Sunday, the same working-time position on the successor's week.
+    ``succ_cal`` is ``None`` for a milestone successor (FF into one is FS, so
+    only a caller that has not converted it gets here).
+    """
+    if lag > timedelta(0) or succ_cal is None:
+        return _retreat_calendar_days(succ_finish, lag, node_cal)
+    return _prev_working_day(_finish_link_latest_anchor(succ_finish, lag, succ_cal), node_cal)
 
 
 def _apply_late_dates(
@@ -733,6 +770,9 @@ def _free_float_days(
         )
         if succ_free is not None:
             dep = _milestone_link(dep)
+        # A milestone successor takes its proposal unsnapped: only work reads a
+        # finish link on its own calendar (#4639).
+        link_cal = None if succ_free is not None else succ_cal
         # An SS/SF link out of work with nothing left measures from its start, like
         # a link out of work (ADR-1474, _reads_instant).
         own = instants.get(node_id) if reads else None
@@ -778,7 +818,9 @@ def _free_float_days(
                 (succ_free, succ_instant[1]), dep.dep_type, dep.lag, own, succ_cal
             )
             refs = (start_ref, raw_refs[1])
-        slack = _link_slack(dep, task, refs, own_instant, node_cal, wd_counter, calendar)
+        slack = _link_slack(
+            dep, task, refs, own_instant, (node_cal, link_cal), wd_counter, calendar
+        )
         if not _start_fixed_link(task, dep):
             # A link measured from a recorded start (#4523) limits nothing this
             # task's remaining work can do; it is still checked for driving below.
@@ -788,7 +830,9 @@ def _free_float_days(
         # milestone's instant, another link does, so it is not the milestone's
         # driving predecessor even at zero free float.
         if refs != raw_refs:
-            slack = _link_slack(dep, task, raw_refs, own_instant, node_cal, wd_counter, calendar)
+            slack = _link_slack(
+                dep, task, raw_refs, own_instant, (node_cal, link_cal), wd_counter, calendar
+            )
         if slack == 0 or binds:
             driving_edges.append(DrivingEdge(node_id, succ_id, label))
     return ff_days
@@ -845,7 +889,7 @@ def _link_binds(
         node_cal,
         dep.lag,
     )
-    bound = _advance_calendar_days(anchor, dep.lag, succ_cal)
+    bound = _edge_bound(dep.dep_type, anchor, dep.lag, succ_cal)
     target = succ.early_start if dep.dep_type in _START_ANCHORED else succ.early_finish
     return bound == target
 
@@ -855,7 +899,7 @@ def _link_slack(
     task: Task,
     succ_refs: tuple[date, date],
     instant: date | None,
-    node_cal: Calendar,
+    cals: tuple[Calendar, Calendar | None],
     wd_counter: _WorkingDayCounter | None,
     calendar: Calendar,
 ) -> int:
@@ -877,14 +921,15 @@ def _link_slack(
     successor's references at its free-float instant (:func:`_milestone_refs` of
     :func:`_milestone_free_instants`); ``instant`` is
     this task's own early instant when it is a milestone (#4079), whose slip is
-    measured between instants.
+    measured between instants. ``cals`` is ``(node_cal, succ_cal)`` (#4639).
     """
     assert task.early_start is not None and task.early_finish is not None
     succ_start, succ_finish = succ_refs
+    node_cal, succ_cal = cals
     lag = dep.lag
 
     if instant is not None:
-        latest = _milestone_latest(dep.dep_type, lag, succ_start, succ_finish, node_cal)
+        latest = _milestone_latest(dep.dep_type, lag, succ_start, succ_finish, node_cal, succ_cal)
         if latest < instant:
             return -_wd_span(latest, instant, node_cal, wd_counter, calendar)
         return _wd_span(instant, latest, node_cal, wd_counter, calendar)
@@ -902,10 +947,10 @@ def _link_slack(
         latest = _retreat_calendar_days(succ_start, lag, node_cal)
         return _wd_span(_link_start(task), latest, node_cal, wd_counter, calendar)
     if dep.dep_type == DependencyType.FF:
-        latest = _retreat_calendar_days(succ_finish, lag, node_cal)
+        latest = _ff_latest_finish(succ_finish, lag, node_cal, succ_cal)
         return _wd_span(task.early_finish, latest, node_cal, wd_counter, calendar)
     # SF: the successor's finish is bounded by the working day before this task's
     # start, so the latest start is one working day past the retreated bound (#4145);
     # with a positive lag, by the day before it (#4333, :func:`_sf_latest_start`).
-    latest = _sf_latest_start(succ_finish, lag, node_cal)
+    latest = _sf_latest_start(succ_finish, lag, node_cal, succ_cal)
     return _wd_span(_link_start(task), latest, node_cal, wd_counter, calendar)

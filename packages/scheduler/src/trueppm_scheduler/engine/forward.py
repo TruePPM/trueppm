@@ -11,7 +11,6 @@ from datetime import (
 )
 
 from trueppm_scheduler.engine.calendar_math import (
-    _advance_calendar_days,
     _effective_duration_days,
     _elapsed_working_days,
     _finish_from_start,
@@ -30,6 +29,7 @@ from trueppm_scheduler.engine.milestones import (
     _closed_milestone_link,
     _earliest_equivalent_midnight,
     _edge_anchor,
+    _edge_bound,
     _Instant,
     _link_start,
     _place_milestone,
@@ -725,7 +725,7 @@ def _forward_edge_constraints(
             cal_for(pred_id),
             dep.lag,
         )
-        bound = _advance_calendar_days(anchor, dep.lag, cal)
+        bound = _edge_bound(dep.dep_type, anchor, dep.lag, cal)
         if dep.dep_type in _START_ANCHORED:
             es_constraints.append(bound)
         else:

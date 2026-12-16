@@ -1100,9 +1100,7 @@ release it is scheduled for:
   previous run's `milestone_link_on` back as `live_link_on` and it cannot (the
   same hand-back keeps the live link of a milestone closed ahead of an open
   predecessor, which without it links from the start of its recorded day);
-  which calendar anchors and snaps an FF/SF link across
-  different calendars is still undecided
-  ([#4639](https://gitlab.com/trueppm/trueppm/-/issues/4639)); and several
+  and several
   MS-Project-parity cases — SF out of a milestone, mixed SF+FS/SS/FF at the
   project-start floor — remain unverified against a real MS Project export
   ([#4327](https://gitlab.com/trueppm/trueppm/-/issues/4327),

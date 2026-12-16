@@ -23,7 +23,6 @@ from trueppm_scheduler.engine.calendar_math import (
     _next_working_day,
     _prev_working_day,
     _safe_fromordinal,
-    _safe_offset,
 )
 from trueppm_scheduler.engine.digraph import _DiGraph
 from trueppm_scheduler.engine.forward import (
@@ -33,6 +32,7 @@ from trueppm_scheduler.engine.milestones import (
     _START_ANCHORED,
     _earliest_equivalent_midnight,
     _edge_anchor,
+    _edge_bound,
     _Instant,
     _milestone_link,
     _milestone_proposal,
@@ -289,7 +289,7 @@ def _completed_edge_constraints(
             cal_of[u],
             dep.lag,
         )
-        imposed = _next_working_day(_safe_offset(anchor, dep.lag), succ_cal)
+        imposed = _edge_bound(dep.dep_type, anchor, dep.lag, succ_cal)
         # What the same link proposes to a milestone successor: engine
         # _place_milestone's own rule (#4079, #4272), not re-derived here.
         proposal, start_display = _milestone_proposal(
