@@ -201,7 +201,7 @@ glab mr list -R trueppm/trueppm -M -P 50 -F json 2>/dev/null \
   | python3 -c "
 import json, re, sys
 from collections import defaultdict
-stats = defaultdict(lambda: {'ran': 0, 'found': 0, 'findings': 0, 'na': 0, 'skipped': 0})
+stats = defaultdict(lambda: {'ran': 0, 'found': 0, 'findings': 0, 'na': 0, 'skipped': 0, 'inc': 0})
 for mr in json.load(sys.stdin):
     for name, outcome in re.findall(r'^\s*(?:[-*]\s*)?gate:\s*([a-zA-Z0-9_/-]+)\s+[—-]\s*(.+)$',
                                     mr.get('description') or '', re.M):
@@ -211,15 +211,19 @@ for mr in json.load(sys.stdin):
         s = stats[name]
         if o.startswith('n/a'):     s['na'] += 1
         elif o.startswith('skip'):  s['skipped'] += 1
+        elif o.startswith('incomplete') or 'budget-stopped' in o: s['inc'] += 1
         else:
             n = int(m.group(1)) if (m := re.match(r'(\d+)', o)) else 0
             s['ran'] += 1; s['findings'] += n; s['found'] += 1 if n else 0
-print(f\"{'gate':<24}{'ran':>5}{'found>0':>9}{'yield':>8}{'total':>7}{'n/a':>6}{'skip':>6}\")
+print(f\"{'gate':<24}{'ran':>5}{'found>0':>9}{'yield':>8}{'total':>7}{'n/a':>6}{'skip':>6}{'inc':>6}\")
 for name, s in sorted(stats.items(), key=lambda kv: -kv[1]['ran']):
     y = f\"{100*s['found']/s['ran']:.0f}%\" if s['ran'] else '—'
-    print(f\"{name:<24}{s['ran']:>5}{s['found']:>9}{y:>8}{s['findings']:>7}{s['na']:>6}{s['skipped']:>6}\")
+    print(f\"{name:<24}{s['ran']:>5}{s['found']:>9}{y:>8}{s['findings']:>7}{s['na']:>6}{s['skipped']:>6}{s['inc']:>6}\")
 "
 ```
+
+An `incomplete` line (a gate stopped at its budget) is not a run: it counts under `inc` and
+never as a zero-finding run.
 
 Read it against these thresholds, applied only to gates with **≥ 10 runs** (below that
 the sample says nothing and the correct finding is "not enough data yet"):

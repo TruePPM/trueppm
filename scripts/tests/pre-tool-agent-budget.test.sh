@@ -211,6 +211,9 @@ check "every subagent_type: value written in /wave is wave-harness-worker" \
 check "the agent definition is named wave-harness-worker" \
   "$(ok grep -qx 'name: wave-harness-worker' <<<"$FRONT")"
 check "the agent definition sets maxTurns: 121" "$(ok grep -qx 'maxTurns: 121' <<<"$FRONT")"
+# The completeness-check auditor has its own turn ceiling (#4871).
+AUDITOR="$(awk '/^---$/ {n++; next} n==1' "$ROOT/.claude/agents/completeness-check.md")"
+check "the completeness-check agent sets maxTurns: 61" "$(ok grep -qx 'maxTurns: 61' <<<"$AUDITOR")"
 check "the agent definition lists no tools, so it keeps general-purpose's set" \
   "$(grep -q '^tools:' <<<"$FRONT" && echo 1 || echo 0)"
 

@@ -7,8 +7,8 @@ description: >
   every member of the bug class and not just the reported instance, without breaking
   another consumer of what it changed — and do its tests and docs actually prove that?
   Run on every source-touching branch after the other pre-MR gates, by an agent that
-  did not write the code. Produces BLOCKERS / GAPS / clean plus the `## Requirements`
-  table the MR description carries.
+  did not write the code. Produces BLOCKERS / GAPS / clean (or INCOMPLETE, when the pass hit
+  its budget) plus the `## Requirements` table the MR description carries.
 ---
 
 # Completeness Check
@@ -58,9 +58,9 @@ What it caught, by class — use these as the checklist, they are the ones that 
 
 ## How to run
 
-Spawn **one agent that did not write the branch** (a fresh `general-purpose` agent; never
-the implementing agent, never via `SendMessage` to it). The frontmatter model does not
-reach a spawned agent, so pass `model` explicitly:
+Spawn **one agent that did not write the branch**: a fresh `completeness-check` agent
+(`.claude/agents/completeness-check.md`; never the implementing agent, never via
+`SendMessage` to it). Pass `model` explicitly:
 
 - **`opus`** when the branch meets one of `wave`'s escalation criteria — it spans three
   or more packages or changes an API↔web contract, changes scheduling semantics or the
@@ -74,6 +74,20 @@ commits, no pushes, no tracker changes, do not spawn subagents, avoid commands o
 minutes. Give it the worktree path, the issue number(s), the original MR if this is a
 follow-up, and any user decisions the branch implements — then let it find things. Do
 not hand it your own list of what you checked; that is how an audit turns into an echo.
+
+### Turn bound and budget
+
+Each pass (round 1, round 2, the fix-diff re-check) has a budget of **40 tool calls and 30
+minutes** (provisional, `/wave` § *Per-agent budget*), stated in the brief. The agent file also
+sets `maxTurns: 61`, a backstop one past that budget expanded by half: a harness stop there
+returns no report. A turn can batch several tool calls, so the brief's budget is the real
+limit. A stopped pass is **never resumed and never expanded**: `completeness-check` is exempt
+from every expansion rule.
+
+**A pass that did not finish is incomplete, never CLEAN.** Two signs: the `INCOMPLETE` result
+below, or no report at all (a turn-limit NOTE only). Record it on the ledger (§ Recording it),
+then spawn one fresh pass of the same model under the same label, briefed with what the stopped
+pass listed as not audited. A second incomplete result goes to the user.
 
 The brief asks it to be **the reviewer who must block a bad merge**, and to check, in order:
 
@@ -120,12 +134,21 @@ The brief asks it to be **the reviewer who must block a bad merge**, and to chec
 
 ## Output
 
-The agent returns, under ~500 words:
+A finished pass returns, under ~500 words:
 
 ```
 BLOCKERS: <must fix before push — [cause] evidence file:line, minimal fix>
 GAPS:     <should fix before push — [cause] evidence, minimal fix>
 CLEAN:    <what it checked and found sound, briefly — so the next reader knows the denominator>
+```
+
+A pass that hits its budget returns this instead, with no `CLEAN` section and no
+`## Requirements` table:
+
+```
+INCOMPLETE: stopped at <40 tool calls | 30 minutes> after <n> calls, <m> minutes. This is not CLEAN.
+FOUND SO FAR:  <any BLOCKERS and GAPS already confirmed, same form as above>
+NOT AUDITED:   <the checklist steps, files or class members not reached>
 ```
 
 Every BLOCKER and GAP opens with exactly one **cause tag** — why the gap exists, not
@@ -229,6 +252,12 @@ branch for the same round-1 result.
 ## Recording it
 
 - The MR description carries a `## Requirements` table (see `/mr`) built from step 1.
+- **A stopped pass is recorded as incomplete, never as `0 findings`**:
+  `- gate: completeness-check — incomplete (<model>; budget-stopped; <k> findings before the stop)`.
+  It keeps the label of the pass it was: `incomplete (round 2; opus; budget-stopped; …)`, or
+  `completeness-check/fix-diff — incomplete (…)`. `<k>` is what it confirmed, or `no report`.
+  Each stopped pass also counts in `budget-exceeded:` as `completeness-check`. The replacement
+  pass gets its own line under the same label.
 - The `## Gates` ledger carries `- gate: completeness-check — <N> findings (<model>; causes: <tally>; <one-line gist>)`,
   where N counts BLOCKERS + GAPS that changed the branch or were consciously deferred,
   and the tally lists each cause tag used with its count (`causes: class-missed 2,

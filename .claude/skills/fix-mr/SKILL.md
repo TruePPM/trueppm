@@ -426,9 +426,9 @@ header filter drops it). It narrows the agent's job; it does not replace reading
 
 #### Tier 2 / 3 — one narrow fix-diff re-check
 
-Run the guard, then spawn **one** fresh agent that did not write the fix: a
-`general-purpose` agent told to read `.claude/skills/completeness-check/SKILL.md`
-(`completeness-check` is a skill here, not an agent type), spawned the way `/wave`
+Run the guard, then spawn **one** fresh agent that did not write the fix: the
+`completeness-check` agent (`.claude/agents/completeness-check.md`, which reads the skill of
+the same name and carries `maxTurns: 61`), spawned the way `/wave`
 spawns its audit (`.claude/skills/wave/SKILL.md`, the completeness-check step) with
 `model` passed explicitly (`sonnet` for Tier 2, `opus` for Tier 3) and `/wave`'s
 `completeness-check` budget (40 tool calls, 30 minutes; *Per-agent budget*). The rule it
@@ -453,8 +453,8 @@ so it is not read as a `completeness-check` rework cycle. This is an exception t
 name: the ledger regex in `.claude/skills/kaizen/SKILL.md` accepts the `fix-mr` field in
 the parenthetical, but it splits out only `round 2`, so a `/fix-mr` line is counted with
 the other `completeness-check/fix-diff` rows until `/kaizen` learns the marker. A
-re-check that did not finish (no report) is recorded
-`completeness-check/fix-diff — <N> findings (<model>; fix-mr; budget-stopped)`. If it
+re-check that did not finish (`INCOMPLETE`, or no report) is recorded
+`completeness-check/fix-diff — incomplete (<model>; fix-mr; budget-stopped; …)`. If it
 reports a **BLOCKER**, stop and put the choice to the user (as `/wave` does); do not fix
 and re-run it. A Tier 0 or Tier 1 fix writes no gate line: add it to the MR's `## Notes`
 ("conflict resolved in place; checks: …") so it is visible without inflating the gate
