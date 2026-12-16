@@ -3850,8 +3850,10 @@ scheduler:mutation:
     - mutmut results || true
     - mutmut export-cicd-stats
     # Per-mutant verdicts, so the beachhead and the engine core are scored
-    # separately (#4687). If this file is missing or empty, the engine floor
-    # reads NOT MEASURED (exit 2), never a pass.
+    # separately (#4687). The `>` creates the file even when mutmut printed
+    # nothing, so an empty file is the failure shape, not a missing one: at a
+    # real engine floor it reads NOT MEASURED (exit 2), and the engine shard
+    # passes --require-engine-measured so it does so at floor 0 as well.
     - mutmut results --all true > mutants/mutmut-results.txt || true
     # Self-test FIRST — same image, same interpreter, before the real invocation
     # decides anything (#3195). Unlike before, it is no longer the only thing in
@@ -3879,11 +3881,19 @@ scheduler:mutation:engine:
   # pass, which is the cost #4793 named; each scope still gates in its own shard,
   # so no merge job is needed.
   #
-  # Rules. The nightly and an instrument change run it, as above. An MR touching
-  # anything under engine/ runs it too, including unmutated engine modules, whose
-  # tests are the kill suite for the mutated ones, but REPORT-ONLY
-  # (`allow_failure: true`) until MUTATION_ENGINE_MIN is set; see "WHY THE ENGINE
-  # RULE IS MEANT TO GATE" above. A beachhead-only MR does not run this shard.
+  # Rules, exactly. (1) The nightly schedule rule has NO allow_failure: it gates,
+  # on purpose. With the floor at 0 the score blocks nothing, but
+  # --require-engine-measured (below) exits 2 when the run measured no engine
+  # mutant (stats pass killed by -x, a MUTMUT_FILTER matching nothing, empty
+  # results), and that must red the nightly (#3216). The same choice means a
+  # timeout reds it too; accepted, because a shard that cannot finish inside 3h
+  # is not measuring. (2) Every MR rule has `allow_failure: true`: the
+  # instrument-change rule (pyproject.toml, check_mutation_score.py) and the
+  # engine/ rule (any file under engine/, including unmutated modules, whose
+  # tests are the kill suite for the mutated ones) are both informational,
+  # unlike the parent's instrument rule, which gates. The change that sets
+  # MUTATION_ENGINE_MIN removes both MR allow_failures; see "WHY THE ENGINE RULE
+  # IS MEANT TO GATE" above. A beachhead-only MR does not run this shard.
   #
   # fetch-conformance-inputs.py reads scheduler:mutation's artifact, so the
   # release report's score line is the beachhead's; the engine floor reaches the
@@ -3899,7 +3909,10 @@ scheduler:mutation:engine:
       allow_failure: true
   variables:
     MUTMUT_FILTER: "trueppm_scheduler.engine.*"
-    MUTATION_SCORE_ARGS: "--min 0"
+    # The engine floor is applied HERE, not by the parent (which passes
+    # --engine-min 0): set MUTATION_ENGINE_MIN / _MEASURED in this block, where
+    # scripts/gen-scheduler-conformance-report.py reads them first.
+    MUTATION_SCORE_ARGS: "--min 0 --require-engine-measured"
 
 api:mutation:
   # Mutation testing for the API's own high-risk beachhead module (#4266),

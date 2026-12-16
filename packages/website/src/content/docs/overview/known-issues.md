@@ -437,7 +437,8 @@ the [conformance page](/architecture/scheduler-conformance/) lists the exact set
   Monte Carlo. For those, rely on the conformance suite and the reproducible README
   values described above, and run the published package against your own schedules.
 - **Tracked:** the remaining `engine/` modules are phase-2 scope on
-  [#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468).
+  [#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468) and
+  [#5377](https://gitlab.com/trueppm/trueppm/-/issues/5377).
 
 ## Reporting a new one
 

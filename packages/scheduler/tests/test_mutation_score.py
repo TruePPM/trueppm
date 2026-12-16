@@ -234,6 +234,21 @@ class TestPerScopeFloors:
         argv = [str(stats), "--min", "0.8", "--results", str(results), "--engine-min", "0.9"]
         assert cms.main(argv) == 2
 
+    def test_require_engine_measured_fails_at_floor_zero(self, tmp_path: Path) -> None:
+        flags = ["--min", "0", "--engine-min", "0", "--require-engine-measured"]
+        stats, results = self._write(tmp_path, self._lines(90, "trueppm_scheduler.cli", "killed"))
+        assert cms.main([str(stats), "--results", str(results), *flags]) == 2
+        stats, results = self._write(tmp_path, "")
+        assert cms.main([str(stats), "--results", str(results), *flags]) == 2
+        assert cms.main([str(stats), *flags]) == 2
+
+    def test_require_engine_measured_passes_when_engine_scored(self, tmp_path: Path) -> None:
+        flags = ["--min", "0", "--engine-min", "0", "--require-engine-measured"]
+        stats, results = self._write(
+            tmp_path, self._lines(5, "trueppm_scheduler.engine.digraph", "survived")
+        )
+        assert cms.main([str(stats), "--results", str(results), *flags]) == 0
+
     def test_engine_floor_reads_the_job_variable(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -409,7 +409,40 @@ def _self_test() -> int:
             if actual != 2:
                 print(f"SELF-TEST FAILED: {name} exited {actual}, expected 2", file=sys.stderr)
                 rc = 1
-        cases_run = len(cases) + len(scoped) + 4
+        # A report-only engine shard (floors 0) must still fail when it measured
+        # nothing: results holding only beachhead lines, and an empty results file.
+        for name, body in {
+            "--require-engine-measured with only beachhead results": lines(90, beach, "killed"),
+            "--require-engine-measured with an empty results file": "",
+        }.items():
+            results_path.write_text(body, "utf-8")
+            actual = _run_real_script(
+                stats_path,
+                "0",
+                (
+                    "--results",
+                    str(results_path),
+                    "--engine-min",
+                    "0",
+                    "--require-engine-measured",
+                ),
+            )
+            if actual != 2:
+                print(f"SELF-TEST FAILED: {name} exited {actual}, expected 2", file=sys.stderr)
+                rc = 1
+        results_path.write_text(lines(90, beach, "killed") + lines(5, eng, "killed"), "utf-8")
+        actual = _run_real_script(
+            stats_path,
+            "0",
+            ("--results", str(results_path), "--engine-min", "0", "--require-engine-measured"),
+        )
+        if actual != 0:
+            print(
+                f"SELF-TEST FAILED: a measured engine at floor 0 exited {actual}, expected 0",
+                file=sys.stderr,
+            )
+            rc = 1
+        cases_run = len(cases) + len(scoped) + 7
 
         missing = _run_real_script(Path(tmp) / "nope.json", "0.8")
         if missing != 2:
@@ -479,6 +512,15 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--require-engine-measured",
+        action="store_true",
+        help=(
+            "Exit 2 when the engine/ split has no scoreable mutant, whatever the floor. "
+            "Keeps a report-only engine shard (floor 0) from going green on a run that "
+            "measured nothing (#3216)."
+        ),
+    )
+    parser.add_argument(
         "--self-test",
         action="store_true",
         help="prove this check can still fail, then exit (reads no real stats file)",
@@ -518,6 +560,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.results is None:
+        if args.require_engine_measured:
+            print(
+                "NOT MEASURED: --require-engine-measured needs a --results file.",
+                file=sys.stderr,
+            )
+            return 2
         if args.engine_min > 0:
             print(
                 f"NOT MEASURED: an engine floor of {args.engine_min:.1%} was requested "
@@ -537,12 +585,20 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     beachhead, engine = split_results(args.results.read_text("utf-8"))
     print(_format_summary(stats, compute_score(stats), "aggregate, as exported"))
+    engine_unmeasured = args.require_engine_measured and compute_score(engine) is None
+    if engine_unmeasured:
+        print(
+            "NOT MEASURED: --require-engine-measured, but the results hold no scoreable "
+            f"{ENGINE_PREFIX}* mutant (stats pass killed, filter matched nothing, or "
+            "empty results). A floor of 0 does not excuse a run that measured nothing.",
+            file=sys.stderr,
+        )
     rcs = [
         _gate(beachhead, args.min, args.max_no_tests_share, BEACHHEAD_LABEL),
         _gate(engine, args.engine_min, args.max_no_tests_share, f"engine core: {ENGINE_PREFIX}*"),
     ]
     # "Not measured" outranks "below the floor": it is the instruction to fix first.
-    return 2 if 2 in rcs else max(rcs)
+    return 2 if (2 in rcs or engine_unmeasured) else max(rcs)
 
 
 def _gate(stats: dict[str, int], floor: float, max_share: float, label: str) -> int:
