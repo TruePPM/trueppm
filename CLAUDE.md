@@ -569,3 +569,5 @@ and can only be started by the user typing them. Their contract has to live here
 - `/fix-mr` — Watch and fix a failing MR pipeline until green. **User-invoked only** — an agent runs the equivalent `glab pipeline` / log-reading loop directly.
 
 The same applies to `/release` and `/mass_merge`.
+
+`/memory-audit [--report-only]` (also user-invoked only) sweeps this project's Claude Code memory store for files that cannot be recalled (no `description:`, several facts, bare-pointer index lines, dead links and claims) and applies safe repairs on confirmation; it never deletes a memory to save space. `/pre-release` names it.
