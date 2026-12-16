@@ -111,7 +111,11 @@ scheduler because it is the core IP:
 Mutation testing runs against the `trueppm-scheduler` package. It is scoped (via
 `[tool.mutmut]` in `packages/scheduler/pyproject.toml`) to the pure-logic
 modules — `models.py`, `derive.py`, `cli.py` — where a weak assertion is most
-dangerous; the CPM/Monte-Carlo `engine/` package is the tracked next expansion.
+dangerous, plus the first two `engine/` modules, `engine/calendar_math.py` and
+`engine/digraph.py`. The rest of the CPM/Monte-Carlo `engine/` package is the
+tracked next expansion (#2468); add a module by its package path
+(`*/engine/forward.py`), since a bare `*/forward.py` also matches
+`engine/montecarlo/forward.py`.
 
 ```bash
 cd packages/scheduler
@@ -147,9 +151,20 @@ code itself (`models.py`, `derive.py`, `cli.py`) also runs the full suite, but
 score is reported and attributed to the diff that moved it without blocking an
 ordinary scheduler change on a full mutation re-triage. This closed the gap
 that let two 2026-09-25 merge requests each drop the nightly score by a few
-points with nothing catching it pre-merge (#4147). An MR that does not touch
-any of these five files does not run this job at all and still waits for the
-nightly.
+points with nothing catching it pre-merge (#4147). An MR that changes any file
+under `engine/` **gates** (#4687): the engine core is the code mutation testing
+exists to prove, and an unmutated engine module's tests are the kill suite for the
+mutated ones. An MR that touches none of these paths does not run this job at all
+and still waits for the nightly.
+
+The two scopes carry separate floors. `MUTATION_MIN` gates the beachhead
+(`models.py`, `derive.py`, `cli.py`) and `MUTATION_ENGINE_MIN` gates the mutated
+`engine/` modules; the job scores each from `mutmut results --all true`
+(`check_mutation_score.py --results`). A blended number would let a few dozen new
+engine survivors hide among the beachhead's ~3,300 mutants, and would silently
+change what the beachhead floor means. Both values, and the date the engine floor
+was measured, are published on the
+[scheduler conformance page](/architecture/scheduler-conformance/).
 
 `check_mutation_score.py` exits `0` when the score meets the floor and the share of
 untested mutants is within its ceiling, `1` when it is measured and either below the
@@ -178,7 +193,10 @@ merge request, so you see the new score before it merges. Two consequences of
 mutmut's sandbox are worth knowing when you write a test: mutated methods gain
 sibling attributes such as `xǁTaskǁto_dict__mutmut_orig` on their class, so a test
 that walks `vars(cls)` must skip them, and the stats pass stops at the first failing
-test — one such failure means no mutant runs at all.
+test — one such failure means no mutant runs at all. A test that reads a mutated
+module's source text sees mutmut's copy, which carries every mutant as its own
+function (`engine/digraph.py` reads about 6,000 lines there), so a size or text
+check must skip files containing `__mutmut_`.
 
 ### Mutation testing on the API
 

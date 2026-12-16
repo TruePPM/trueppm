@@ -199,6 +199,40 @@ def mutation_scope() -> list[str]:
     return [re.sub(r"^\*/", "", m) for m in cfg["only_mutate"]]
 
 
+def mutation_floors(ci: str | None = None) -> dict[str, str]:
+    """Read the ``scheduler:mutation`` floors and the engine floor's measurement date.
+
+    Read from ``.gitlab-ci.yml`` rather than restated here, so the page cannot keep
+    quoting a floor the job no longer enforces (#4687). A key the job does not set
+    is reported as ``not set``, never guessed.
+    """
+    if ci is None:
+        ci = read(".gitlab-ci.yml")
+    m = re.search(r"^scheduler:mutation:\n(.*?)(?=^\S)", ci, re.S | re.M)
+    body = m.group(1) if m else ""
+    out = {}
+    for key in ("MUTATION_MIN", "MUTATION_ENGINE_MIN", "MUTATION_ENGINE_MIN_MEASURED"):
+        v = re.search(rf'^\s+{key}:\s*"([^"]*)"', body, re.M)
+        out[key] = v.group(1) if v else "not set"
+    return out
+
+
+def mutation_floor_line(ci: str | None = None) -> str:
+    """The published floors sentence; a floor not yet measured says so, not a date."""
+    f = mutation_floors(ci)
+    when = f["MUTATION_ENGINE_MIN_MEASURED"]
+    source = (
+        f"set from a measurement on {when}"
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", when)
+        else "not yet set from a measurement, so it reports and does not gate"
+    )
+    return (
+        f"Score floors enforced by `scheduler:mutation`: `MUTATION_MIN` {f['MUTATION_MIN']} "
+        "over the non-engine modules, and `MUTATION_ENGINE_MIN` "
+        f"{f['MUTATION_ENGINE_MIN']} over the mutated `engine/` modules, {source}."
+    )
+
+
 ENGINE_DIR = f"{SCHED}/src/trueppm_scheduler/engine"
 
 
@@ -385,6 +419,8 @@ def static_block() -> str:
         + ", ".join(f"`{m}`" for m in mutation_scope())
         + ". "
         + engine_scope_line(),
+        "",
+        mutation_floor_line(),
     ]
     return "\n".join(lines)
 
@@ -454,6 +490,8 @@ def release_report(
         out.append(f"{NA}: no mutation stats artifact was supplied.")
     out.append("")
     out.append(engine_scope_line())
+    out.append("")
+    out.append(mutation_floor_line())
     out += ["", "### Benchmarks", ""]
     if benchmark and benchmark.is_file():
         data = json.loads(benchmark.read_text())
@@ -540,6 +578,32 @@ def self_test() -> int:
     lenient = release_report(None, None, None, "abc", strict=False)
     check(NA + ": no mutation stats" in lenient, "lenient lacks explicit not-available")
     check(engine_scope_line() in lenient, "mutation scope line missing")
+    check(mutation_floor_line() in lenient, "mutation floor line missing")
+    ci = (
+        'a:\n  variables:\n    MUTATION_ENGINE_MIN: "0.5"\n'
+        'scheduler:mutation:\n  variables:\n    MUTATION_MIN: "0.95"\n'
+        '    MUTATION_ENGINE_MIN: "0.9"\n    MUTATION_ENGINE_MIN_MEASURED: "2026-12-16"\n'
+        'api:mutation:\n  variables:\n    MUTATION_MIN: "0.1"\n'
+    )
+    check(
+        mutation_floors(ci)
+        == {
+            "MUTATION_MIN": "0.95",
+            "MUTATION_ENGINE_MIN": "0.9",
+            "MUTATION_ENGINE_MIN_MEASURED": "2026-12-16",
+        },
+        f"floors must be read from the scheduler:mutation job only: {mutation_floors(ci)}",
+    )
+    check(
+        mutation_floors("scheduler:mutation:\n  stage: test\n")["MUTATION_ENGINE_MIN"]
+        == "not set",
+        "an absent floor must read 'not set'",
+    )
+    live = mutation_floors()
+    check(
+        all(v != "not set" for v in live.values()),
+        f"scheduler:mutation must set every floor key: {live}",
+    )
     files = ["cpm.py", "forward.py", "montecarlo/sampling.py", "montecarlo/run.py"]
     none = engine_scope_line(["*/models.py"], files)
     check(

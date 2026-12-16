@@ -3616,11 +3616,12 @@ scheduler:mutation:
   # score falls below MUTATION_MIN goes RED and stays red until someone kills
   # the mutant or moves the floor (#3215). An MR that changes the measuring
   # instrument itself GATES too, for the same reason as the nightly: measured
-  # before it merges, not the night after. An MR that changes the MEASURED
-  # code (the only_mutate beachhead — models.py, derive.py, cli.py) also runs
-  # this job now, but per-rule `allow_failure: true` — informational, not
-  # blocking (#4147; see "WHY allow_failure IS PER-RULE" below). See the
-  # rules below for exactly which MR shape hits which posture.
+  # before it merges, not the night after. An MR that changes the engine core
+  # (anything under engine/) GATES too (#4687). An MR that changes the
+  # beachhead code (models.py, derive.py, cli.py) also runs this job, but
+  # per-rule `allow_failure: true` — informational, not blocking (#4147; see
+  # "WHY allow_failure IS PER-RULE" below). See the rules below for exactly
+  # which MR shape hits which posture.
   #
   # Read "report first, gate later" as done, not as ongoing. Three mechanisms used
   # to stack here — MUTATION_MIN: "0", an early `if args.min <= 0: return 0` in the
@@ -3691,14 +3692,40 @@ scheduler:mutation:
   # MUTATION_MAX_NO_TESTS_SHARE (--max-no-tests-share). Like MUTATION_MIN it only
   # gates when MUTATION_MIN is above 0; at 0 the job reports and never fails.
   #
-  # Scope is the beachhead in [tool.mutmut]: models.py, derive.py, cli.py. The
-  # engine expansion is tracked as phase 2; #4550 split engine.py into the
-  # engine/ package so phase 2 can add it one module at a time. Name those
-  # modules by package path (`*/engine/cpm.py`): a bare `*/forward.py` matches
-  # both engine/forward.py and engine/montecarlo/forward.py. (The matching note
-  # in [tool.mutmut] still says engine.py: scheduler pyproject.toml is an input
-  # of the CI_API_TAG / CI_SCHEDULER_TAG digests, so a comment edit there forces
-  # both CI images to rebuild.)
+  # SCOPE AND TWO FLOORS (#2468, #4687). [tool.mutmut] only_mutate is the
+  # beachhead (models.py, derive.py, cli.py) plus, since phase 2, the first
+  # engine/ modules: engine/calendar_math.py and engine/digraph.py, the two every
+  # date and ordering error runs through. The rest of engine/ (forward.py,
+  # backward.py, milestones.py, validate.py, cpm.py, montecarlo/, ...) is NOT
+  # mutated yet. Name engine modules by package path (`*/engine/cpm.py`): a bare
+  # `*/forward.py` matches both engine/forward.py and engine/montecarlo/forward.py.
+  #
+  # The two scopes are scored separately, from `mutmut results --all true`
+  # (check_mutation_score.py --results): MUTATION_MIN gates the beachhead and
+  # MUTATION_ENGINE_MIN gates the engine/ mutants. One blended floor was rejected
+  # both ways. Judged blended, the beachhead's floor would silently change meaning
+  # (it was calibrated on a beachhead-only record, #3721), and ~20 new engine
+  # survivors would hide inside ~3,300 beachhead mutants without moving the
+  # number past one point. Two floors keep each a ratchet on its own code.
+  #
+  # WHERE MUTATION_ENGINE_MIN COMES FROM. Not measured yet: the engine scope
+  # was 722 mutants on 2026-12-16 (engine/calendar_math.py 584, engine/digraph.py
+  # 138), and the first local run over them had not finished when this was
+  # committed. Until a reading exists the floor is 0, which scores and prints the
+  # engine core but gates nothing on it; the beachhead floor still gates. Set it
+  # from the measured score minus jitter, with the date below, and never lower it
+  # to quiet a red (#2468, #4687).
+  #
+  # WHY THE ENGINE RULE GATES WHEN THE BEACHHEAD RULE DOES NOT (#4687). The
+  # #4147 argument below keeps the beachhead MR rule informational so an ordinary
+  # scheduler change does not wait on the full run. For engine/ that trade is
+  # reversed on purpose: the engine core is the code this job exists to prove,
+  # and an informational number on it is what let #4079/#4130 merge a score drop
+  # green. So an MR touching any file under engine/ GATES on both floors. That
+  # includes engine modules that are not mutated: their tests are the kill suite
+  # for calendar_math.py and digraph.py, so a forward.py change can stop a
+  # calendar mutant from reaching an assertion. The beachhead rule keeps its
+  # per-rule allow_failure, as the informational run on non-engine paths.
   extends: .scheduler
   stage: test
   needs:
@@ -3716,6 +3743,12 @@ scheduler:mutation:
       changes:
         - packages/scheduler/pyproject.toml
         - packages/scheduler/scripts/check_mutation_score.py
+    # An MR that changes the engine core GATES (#4687; see "WHY THE ENGINE RULE
+    # GATES" above). Listed before the informational rule for the same
+    # first-match reason: an MR touching engine/ and models.py must gate.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - packages/scheduler/src/trueppm_scheduler/engine/**/*
     # An MR that changes the MEASURED code itself — the only_mutate beachhead
     # in [tool.mutmut]: models.py, derive.py, cli.py — now runs this job too
     # (#4147), so a score drop is caught and attributed to the diff that moved
@@ -3760,7 +3793,14 @@ scheduler:mutation:
   # if a run passes ~2h30m.
   timeout: 3h
   variables:
+    # Beachhead floor (models.py, derive.py, cli.py); see "WHERE MUTATION_MIN
+    # COMES FROM" above.
     MUTATION_MIN: "0.95"
+    # Engine-core floor and the date it was measured; see "WHERE
+    # MUTATION_ENGINE_MIN COMES FROM" above. scripts/gen-scheduler-conformance-report.py
+    # publishes both lines from here, so change them together.
+    MUTATION_ENGINE_MIN: "0"
+    MUTATION_ENGINE_MIN_MEASURED: "not yet measured"
     # mutmut's stats pass runs the whole suite with `-x`, including
     # test_result_stability's merge-base rule, which FAILS (not skips) in CI when
     # origin/main is unreachable. A shallow clone therefore killed the stats pass
@@ -3799,14 +3839,19 @@ scheduler:mutation:
     - mutmut run || true
     - mutmut results || true
     - mutmut export-cicd-stats
+    # Per-mutant verdicts, so the beachhead and the engine core are scored
+    # separately (#4687). If this file is missing or empty, the engine floor
+    # reads NOT MEASURED (exit 2), never a pass.
+    - mutmut results --all true > mutants/mutmut-results.txt || true
     # Self-test FIRST — same image, same interpreter, before the real invocation
     # decides anything (#3195). Unlike before, it is no longer the only thing in
     # this job capable of failing; the line under it can now fail too.
     - python scripts/check_mutation_score.py --self-test
-    - python scripts/check_mutation_score.py mutants/mutmut-cicd-stats.json
+    - python scripts/check_mutation_score.py mutants/mutmut-cicd-stats.json --results mutants/mutmut-results.txt
   artifacts:
     paths:
       - packages/scheduler/mutants/mutmut-cicd-stats.json
+      - packages/scheduler/mutants/mutmut-results.txt
     expire_in: 30 days
     when: always
 

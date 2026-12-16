@@ -413,23 +413,31 @@ answer comes from the server.
 
 ## Test and quality gates
 
-### Mutation testing does not cover the engine core — planned for 0.5
+### Mutation testing covers only part of the engine core
 
 Mutation testing proves the suite's assertions catch regressions rather than merely
-executing lines. Its scope is `models.py`, `derive.py`, and `cli.py`. **The `engine/`
-package — the CPM and Monte Carlo core — is out of scope.** The score floor within that
-scope does gate: `MUTATION_MIN` is 0.95 against observed nightly scores of
+executing lines. In 0.4 its scope is `models.py`, `derive.py`, and `cli.py`, and **the
+`engine/` package — the CPM and Monte Carlo core — is out of scope.** The score floor
+within that scope does gate: `MUTATION_MIN` is 0.95 against observed nightly scores of
 96.1–97.2%, and a nightly below it reds.
 
-- **Impact:** the strongest available evidence of assertion strength deliberately
-  excludes the code that matters most. Where the roadmap describes "mutation testing
-  on the scheduler", read it as covering the models/serialization layer, not the
-  engine.
-- **What to do:** do not cite the mutation score as evidence about the CPM or Monte
-  Carlo core. For the engine, rely on the conformance suite and the reproducible
-  README values described above, and run the published package against your own
-  schedules.
-- **Fix planned for 0.5** — [#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468).
+Mutation testing lands on the first two engine modules in 0.5, `engine/calendar_math.py`
+and `engine/digraph.py`, which every date and ordering computation runs through, scored
+under a separate engine floor that gates the nightly and every merge request touching
+`engine/` ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468),
+[#4687](https://gitlab.com/trueppm/trueppm/-/issues/4687)). The forward and backward
+passes, milestones, validation, and Monte Carlo will stay outside the mutated set in 0.5;
+the [conformance page](/architecture/scheduler-conformance/) lists the exact set.
+
+- **Impact:** the strongest available evidence of assertion strength does not yet
+  reach the CPM passes or Monte Carlo. Where the roadmap describes "mutation testing
+  on the scheduler", read it as covering the models/serialization layer (and, once 0.5
+  ships, the calendar arithmetic and dependency graph) — not the whole engine.
+- **What to do:** do not cite the mutation score as evidence about the CPM passes or
+  Monte Carlo. For those, rely on the conformance suite and the reproducible README
+  values described above, and run the published package against your own schedules.
+- **Tracked:** the remaining `engine/` modules are phase-2 scope on
+  [#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468).
 
 ## Reporting a new one
 
