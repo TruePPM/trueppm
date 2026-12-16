@@ -1124,8 +1124,8 @@ rollout:
     minReadySeconds: null
     progressDeadlineSeconds: null
 
-# Health probes (#1904, #1894). The API uses HTTP probes; the Celery worker and
-# worker uses a `celery inspect ping` exec probe for liveness (a control-plane
+# Health probes (#1904, #1894). The API uses HTTP probes; the Celery worker
+# uses a `celery inspect ping` exec probe for liveness (a control-plane
 # round-trip catches a wedged event loop that a bare process-alive check would
 # miss); beat checks that its schedule shelve exists (#5375). Every field is
 # tunable so operators can loosen timings on constrained clusters.
