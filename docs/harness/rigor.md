@@ -15,7 +15,11 @@ blueprint (#4874) with one level instead of three.
 - `content`: under `packages/helm/**`, only a changed line naming a security-context key.
 
 An added, edited, renamed-away or deleted path counts. The config is read from the MR's base
-version, so removing an entry takes effect after that MR merges.
+version (`git show <base>:.claude/rigor.json`), so removing or narrowing an entry takes effect
+after that MR merges. A base with no `rigor.json` at all is the MR that introduces the floor: it
+is judged by the file it adds, so it cannot deadlock itself. A base file that exists but does not
+parse, or carries an unknown key, exits 2 and fails the job. The self-test asserts that every
+seeded glob matches a tracked file, so a renamed script cannot leave its entry guarding nothing.
 
 ## What strict requires
 
@@ -35,6 +39,15 @@ rigor: strict (floor: <path>)
 - Every `completeness-check` and `/fix-diff` run is on Opus (a `fix-mr` re-check is exempt).
 - The rest of the pre-MR batch needs a line each; `n/a (<why>)` is a normal answer.
 - `skipped (<reason>)`, the user's call, satisfies a slot and is printed by the job.
+
+## Why it is a standalone job
+
+The job reads the MR description from the API, so it cannot fold into an aggregate such as
+`lint:repo-static` (#5090: tracker-reading gates stay out). It reads through the hardened opener
+in `scripts/lib/forge_http.py`, retries 429 and 5xx with `Retry-After` (bounded), and fails
+closed (exit 2) on any other read failure. With the API in reach, a failed read never falls back
+to the frozen `CI_MERGE_REQUEST_DESCRIPTION`; that variable is used only where there is no API.
+The ledger lines are read by `scripts/lib/ledger_lines.py`, the same reader the cost scripts use.
 
 ## Running it
 

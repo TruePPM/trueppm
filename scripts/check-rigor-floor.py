@@ -22,11 +22,13 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "lib"))
 sys.dont_write_bytecode = True
+import forge_http  # noqa: E402
 import ledger_lines  # noqa: E402
 
 CONFIG = ".claude/rigor.json"
@@ -251,25 +253,57 @@ def check(body):
     return problems, skipped
 
 
-def description():
-    env = os.environ
+def fetch(url, token, attempts=4, sleep=None):
+    """GET url as JSON through the hardened opener, retrying 429 / 5xx / network errors.
+
+    Tracker-reading gates were 429'd on main (#4452), so a throttle is retried (Retry-After
+    honored, bounded) before it fails the job; anything else fails closed at once.
+    """
+    import time
+
+    sleep = sleep or time.sleep
+    headers = {"PRIVATE-TOKEN": token} if token else {}
+    for n in range(1, attempts + 1):
+        try:
+            with forge_http.open_url(
+                urllib.request.Request(url, headers=headers), timeout=30
+            ) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as e:
+            code, wait = e.code, e.headers.get("Retry-After", "")
+            if code != 429 and code < 500:
+                raise Undecidable("the MR description read returned HTTP %d" % code)
+        except (OSError, ValueError) as e:
+            code, wait = 0, ""
+            if n == attempts:
+                raise Undecidable("the MR description read failed: %s" % e)
+        if n == attempts:
+            raise Undecidable(
+                "the MR description read returned HTTP %d after %d attempts"
+                % (code, attempts)
+            )
+        sleep(min(int(wait), 30) if wait.isdigit() else 2**n)
+
+
+def description(env=None, get=None):
+    """The MR description. With an API in reach a failed read is fatal: a frozen pipeline
+    variable could hold a ledger the author has since edited, so it is only the fallback
+    for a run that has no API at all."""
+    env = os.environ if env is None else env
     api, project, iid = (
         env.get(k) for k in ("CI_API_V4_URL", "CI_PROJECT_ID", "CI_MERGE_REQUEST_IID")
     )
     if api and project and iid:
-        token = env.get("ISSUES_API_TOKEN")
-        req = urllib.request.Request(
-            "%s/projects/%s/merge_requests/%s" % (api, project, iid),
-            headers={"PRIVATE-TOKEN": token} if token else {},
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.load(resp).get("description") or ""
-        except (OSError, ValueError) as e:
-            print(
-                "WARN: could not read the MR description from the API (%s)" % e,
-                file=sys.stderr,
-            )
+        token = env.get("ISSUES_API_TOKEN", "")
+        base, why = forge_http.checked_api(env, "rigor-floor")
+        why = why or forge_http.token_problem("ISSUES_API_TOKEN", token)
+        if why:
+            raise Undecidable("not reading the MR description (%s)" % why)
+        url = "%s/projects/%s/merge_requests/%s" % (base, project, iid)
+        data = (get or fetch)(url, token)
+        if not isinstance(data, dict):
+            raise Undecidable("the MR read did not return an object")
+        return data.get("description") or ""
     # The variable is frozen at pipeline creation and capped at 2700 characters.
     if (
         "CI_MERGE_REQUEST_DESCRIPTION" in env
@@ -368,6 +402,10 @@ def self_test():
         ),
         ("batch gate missing", swap("- gate: perf", None)),
         (
+            "sonnet audit with causes",
+            swap(cc, cc + "— 2 findings (round 1; sonnet; causes: class-missed 2)"),
+        ),
+        (
             "sonnet fix-diff",
             strict + ["- gate: completeness-check/fix-diff — 0 findings (sonnet)"],
         ),
@@ -375,12 +413,72 @@ def self_test():
     ):
         text = body(lines) if lines else "\n".join(strict)
         expect(label + " fails", check(text)[0])
+    expect(
+        "opus audit with causes passes",
+        check(
+            body(
+                swap(
+                    cc, cc + "— 2 findings (opus; causes: class-missed 2; overlap 1/3)"
+                )
+            )
+        )
+        == ([], []),
+    )
     got = check(
         body(
             swap("- gate: security", "- gate: security-review — skipped (user said so)")
         )
     )
     expect("a reasoned skip passes and is reported", got == ([], ["security-review"]))
+
+    # Every seeded glob must still match a tracked file, or it guards nothing.
+    root = os.path.normpath(os.path.join(HERE, ".."))
+    with open(os.path.join(root, CONFIG), encoding="utf-8") as f:
+        cfg = json.load(f)
+    tracked = git(root, "ls-files").splitlines()
+    for g in (
+        cfg["strict"] + cfg.get("tag_jobs", []) + [c["paths"] for c in cfg["content"]]
+    ):
+        rx = glob_re(g)
+        expect(
+            "seed glob %s matches a tracked file" % g, any(rx.match(t) for t in tracked)
+        )
+
+    env = {
+        "CI_API_V4_URL": "https://gitlab.example/api/v4",
+        "CI_PROJECT_ID": "7",
+        "CI_MERGE_REQUEST_IID": "9",
+        "CI_SERVER_HOST": "gitlab.example",
+    }
+    try:
+        description(env, lambda url, tok: (_ for _ in ()).throw(Undecidable("429")))
+        expect("an API read error fails closed", False)
+    except Undecidable:
+        pass
+    expect(
+        "the API description is returned",
+        description(env, lambda url, tok: {"description": "d"}) == "d",
+    )
+    stale = dict(env, CI_MERGE_REQUEST_DESCRIPTION="stale")
+    try:
+        description(stale, lambda url, tok: (_ for _ in ()).throw(Undecidable("x")))
+        expect("a frozen variable never stands in for a failed API read", False)
+    except Undecidable:
+        pass
+    expect(
+        "no API: the untruncated variable is used",
+        description({"CI_MERGE_REQUEST_DESCRIPTION": "v"}) == "v",
+    )
+    try:
+        description(
+            {
+                "CI_MERGE_REQUEST_DESCRIPTION": "v",
+                "CI_MERGE_REQUEST_DESCRIPTION_IS_TRUNCATED": "true",
+            }
+        )
+        expect("a truncated variable is undecidable", False)
+    except Undecidable:
+        pass
 
     ci = (
         ".rel:\n  rules:\n    - if: '$CI_COMMIT_TAG'\n"
