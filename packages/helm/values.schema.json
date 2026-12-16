@@ -1966,10 +1966,15 @@
       }
     },
     "celeryBeatProbe": {
-      "description": "`celery inspect ping` exec probe for the beat deployment. Liveness only \u2014 beat is a pinned singleton behind no Service, so there is deliberately no `readiness` key rather than one nothing reads.",
+      "description": "Liveness exec probe for the beat deployment: a schedule-shelve existence check (#5375), not `celery inspect ping`. Liveness only \u2014 beat is a pinned singleton behind no Service, so there is deliberately no `readiness` key rather than one nothing reads.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "scheduleFile": {
+          "description": "Path beat persists its schedule shelve to (`celery beat --schedule`) and that the liveness probe tests for existence, with a trailing glob for dbm suffixes (#5375). Plain absolute path, no shell metacharacters.",
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9_./-]+$"
+        },
         "enabled": {
           "type": "boolean"
         },

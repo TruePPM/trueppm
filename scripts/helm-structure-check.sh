@@ -1864,6 +1864,36 @@ cp_beat="$(helm template trueppm "$CHART" --set image.tag=latest \
 helm template trueppm "$CHART" --set image.tag=latest --set probes.beat.readiness.periodSeconds=10 >/dev/null 2>&1 \
   && fail "values.schema.json accepts probes.beat.readiness — beat renders no readiness probe, so the key would be a control that writes and is never read (#3230)"
 
+# N+5.k — beat's liveness must fork NO Python (#5375). The fleet `celery -A ...
+#         inspect ping` imported Django into beat's own cgroup every period: on
+#         the demo (192Mi limit) that OOM-killed beat 175 times in 45 days, and
+#         the kubelet-killed timed-out probes left zombie children under beat
+#         (PID 1, never wait()s). The probe must be a filesystem test on the
+#         schedule shelve, suffix-tolerant, and the same path beat is started with.
+cp_beat_cmd="$(echo "$cp_beat" | yq '.spec.template.spec.containers[0].livenessProbe.exec.command[-1]')"
+case "$cp_beat_cmd" in
+  *"celery -A"*|*python*|*inspect*|*ping*) fail "celery beat liveness still forks celery/Python (#5375): $cp_beat_cmd" ;;
+  *"/tmp/celerybeat-schedule'*"*"test -e"*) ;;
+  *) fail "celery beat liveness does not look like the schedule-shelve existence check (#5375): $cp_beat_cmd" ;;
+esac
+echo "$cp_beat" | yq '.spec.template.spec.containers[0].command | join(" ")' | grep -q -- '--schedule=/tmp/celerybeat-schedule' \
+  || fail "celery beat is no longer started with --schedule=/tmp/celerybeat-schedule, the path its liveness probe tests (#5375)"
+cp_beat_tuned="$(helm template trueppm "$CHART" --set image.tag=latest \
+  --set probes.beat.scheduleFile=/tmp/beat/sched --set probes.beat.liveness.periodSeconds=90 \
+  --set probes.beat.liveness.failureThreshold=7 --show-only templates/celery-beat/deployment.yaml)"
+[ "$(cp_get "$cp_beat_tuned" liveness periodSeconds)" = "90" ] && [ "$(cp_get "$cp_beat_tuned" liveness failureThreshold)" = "7" ] \
+  || fail "probes.beat.liveness.{periodSeconds,failureThreshold} did not render through to the beat livenessProbe (#5375)"
+case "$(echo "$cp_beat_tuned" | yq '.spec.template.spec.containers[0].livenessProbe.exec.command[-1]')" in
+  *"/tmp/beat/sched'*"*) ;;
+  *) fail "probes.beat.scheduleFile did not reach the beat livenessProbe command (#5375)" ;;
+esac
+echo "$cp_beat_tuned" | yq '.spec.template.spec.containers[0].command | join(" ")' | grep -q -- '--schedule=/tmp/beat/sched' \
+  || fail "probes.beat.scheduleFile did not reach beat's --schedule argument (#5375)"
+# the worker's liveness is unchanged by #5375 (N+5.j asserts it); the worker's
+# other two probes must still be file checks — beat's change reached nothing else.
+[ "$(cp_get "$cp_worker" liveness periodSeconds)" = "60" ] \
+  || fail "celery worker liveness periodSeconds changed — #5375 only touches beat"
+
 # N+6. The API tier's uvicorn worker count must be a chart value, not a fixed
 #      single process baked into the image's CMD (#3833). The shipped image's
 #      CMD carries no --workers flag, so uvicorn runs one process per pod and
