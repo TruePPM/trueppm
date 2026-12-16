@@ -1296,6 +1296,18 @@ class Project:
             ``calendar_id`` with no entry is refused with
             :class:`InvalidScheduleInput`, never silently scheduled on
             ``calendar``. Lag on an edge is consumed on the successor's calendar.
+        children_map: Optional WBS structure: summary task id to the ids of its
+            direct children (ADR-0599, #4171). ``None`` (the default) or empty
+            means every task is a leaf. When set, ``tasks`` must be the
+            *un-expanded* graph: every key names a summary task in ``tasks`` and
+            dependencies may name summaries. :func:`~trueppm_scheduler.schedule`
+            and :func:`~trueppm_scheduler.monte_carlo` apply it through
+            :func:`~trueppm_scheduler.expand_summary_dependencies` before their
+            passes, so their results carry leaf tasks only; derive a summary's
+            row with :func:`~trueppm_scheduler.roll_up_summary`. A key naming no
+            task in ``tasks`` (a project that was already expanded) is refused
+            with :class:`InvalidScheduleInput`, as is any other public function
+            that takes a ``Project`` and does not apply the map.
 
     Note:
         Concurrency: :func:`~trueppm_scheduler.schedule` and
@@ -1315,6 +1327,8 @@ class Project:
     sprint_length_days: int | None = None
     status_date: date | None = None
     calendars: dict[str, Calendar] | None = None
+    # Appended last: field order is part of the public surface (#2836).
+    children_map: dict[str, list[str]] | None = None
 
     def __repr__(self) -> str:
         """Summarize the project: counts and the first few ids, never every task.
@@ -1353,7 +1367,7 @@ class Project:
                 wrong-typed task/dependency field (#4517).
         """
         _validate_project_scalar_fields(self)
-        return {
+        doc: dict[str, Any] = {
             "id": self.id,
             "name": self.name,
             "start_date": self.start_date.isoformat(),
@@ -1371,6 +1385,13 @@ class Project:
                 else None
             ),
         }
+        # Emitted only when set, so a flat project's document is unchanged: the
+        # retiring Rust engine parses with ``deny_unknown_fields`` and cannot apply
+        # summaries, so it keeps accepting every flat document and refuses a WBS one
+        # rather than scheduling summaries as leaves (ADR-0599, ADR-1573).
+        if self.children_map is not None:
+            doc["children_map"] = {sid: list(kids) for sid, kids in self.children_map.items()}
+        return doc
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
@@ -1379,7 +1400,8 @@ class Project:
         Args:
             data: A project mapping with ``id``, ``name``, ``start_date`` and
                 optional ``tasks``, ``dependencies``, ``calendar``, velocity
-                inputs, ``status_date``, and per-task ``calendars`` registry.
+                inputs, ``status_date``, per-task ``calendars`` registry, and
+                the ``children_map`` WBS structure (absent or ``null`` means flat).
 
         Returns:
             The reconstructed :class:`Project`.
@@ -1416,6 +1438,13 @@ class Project:
             # survive to_json (#4517).
             if calendars is not None and any(not isinstance(cid, str) for cid in calendars):
                 raise ValueError("calendars keys must be string calendar ids.")
+            # WBS structure (#4171). Shape only here; empty child lists, cycles and
+            # the summary-link rules are schedule()'s to refuse, as for a cycle in
+            # ``dependencies``.
+            children_map = data.get("children_map")
+            shape_error = _children_map_shape_error(children_map)
+            if shape_error is not None:
+                raise ValueError(shape_error)
             _require_str(data, "id", "project")
             _require_str(data, "name", "project")
             return cls(
@@ -1433,6 +1462,11 @@ class Project:
                     else None
                 ),
                 calendars=calendars,
+                children_map=(
+                    {sid: list(kids) for sid, kids in children_map.items()}
+                    if children_map is not None
+                    else None
+                ),
             )
         except (KeyError, ValueError, TypeError, AttributeError) as err:
             # AttributeError covers a non-dict top-level document (``[1,2,3]``,
@@ -1897,6 +1931,41 @@ def _validate_project_scalar_fields(p: Project) -> None:
         _invalid(f"sprint_length_days must be an integer (got {_short_repr(sld)}).")
     if isinstance(sld, int) and not isinstance(sld, bool) and sld <= 0:
         _invalid(f"sprint_length_days must be a positive integer (got {sld}).")
+    shape_error = _children_map_shape_error(p.children_map)
+    if shape_error is not None:
+        _invalid(shape_error)
+
+
+def _children_map_shape_error(value: Any) -> str | None:
+    """Describe why ``value`` is not a ``Project.children_map``, or ``None`` if it is.
+
+    ``None`` or a dict of string summary id to a list of string child ids. Shape
+    only: the same check on the object and JSON paths, so a map one accepts the
+    other loads back (#4517). Semantics (empty lists, cycles, unknown ids) belong to
+    ``schedule()``, which applies the map through ``expand_summary_dependencies``.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        return (
+            f"children_map must be a dict of summary id -> child ids or None "
+            f"(got {type(value).__name__})."
+        )
+    for sid, kids in value.items():
+        if not isinstance(sid, str):
+            return f"children_map contains a non-string summary id {_short_repr(sid)}."
+        if not isinstance(kids, list):
+            return (
+                f"children_map[{_short_repr(sid)}] must be a list of child ids "
+                f"(got {type(kids).__name__})."
+            )
+        for kid in kids:
+            if not isinstance(kid, str):
+                return (
+                    f"children_map[{_short_repr(sid)}] contains a non-string child id "
+                    f"{_short_repr(kid)}."
+                )
+    return None
 
 
 def _validate_project_fields(p: Project) -> None:

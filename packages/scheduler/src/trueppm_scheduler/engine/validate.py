@@ -1059,6 +1059,23 @@ def _derives_span_backward(task: Task) -> bool:
     )
 
 
+def _reject_children_map(project: Project) -> None:
+    """Refuse a populated ``children_map`` where it would be ignored (#4171).
+
+    :func:`schedule` and :func:`monte_carlo` expand the WBS before their passes, so
+    the project they validate never carries one. Any other entry point
+    (``derive_value``, the milestone replay) would run on summaries as if they were
+    leaves and return a value that silently disagrees with ``schedule()``. A
+    non-dict value is left to the shape check in ``_validate_project_fields``.
+    """
+    children_map = project.children_map
+    if isinstance(children_map, dict) and children_map:
+        raise InvalidScheduleInput(
+            "children_map is applied only by schedule() and monte_carlo(); pass this "
+            "function the leaf-level project (see expand_summary_dependencies())."
+        )
+
+
 def _validate_project(project: Project) -> None:
     """Reject degenerate input before any calendar walk runs.
 
@@ -1076,6 +1093,7 @@ def _validate_project(project: Project) -> None:
     # dependency edges, and finally the cumulative span / date-range bounds (which
     # read fields the earlier guards have already type-checked).
     _validate_project_shape(project)
+    _reject_children_map(project)
     _validate_unique_task_ids(project)
     _validate_project_calendar(project)
     _validate_task_calendars(project)

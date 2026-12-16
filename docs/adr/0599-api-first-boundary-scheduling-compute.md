@@ -105,6 +105,29 @@ word.**
    exception 1 (ADR-1465), the server reconciling on reconnect. Until that merge
    request the crate and its CI conformance exist, no client calls it, and this
    exception stands as written.)*
+   *(Correction 2026-12-16, #4171, rescoped by ADR-1573: the contract half of the
+   2026-11 correction is closed in the Python engine. `Project` carries an optional
+   `children_map` (summary id to direct child ids), appended as its last field
+   (append-only order, #2836), round-tripped by `to_dict`/`from_dict` and emitted
+   only when set. `schedule()` and `monte_carlo()` apply it through
+   `expand_summary_dependencies` before their passes, so a project document with a
+   WBS now schedules in the library exactly as the API schedules it after expanding
+   it itself. The carrier is option (a), a first-class field, over (b), a document
+   declared already leaf-level with a rollup sidecar, because (a) keeps one
+   expansion implementation and its guards (empty child list, map cycle, ADR-0370
+   summary-link refusals, `MAX_EXPANDED_EDGES`) on every route, where (b) would
+   make each client re-derive them. The field and caller-side expansion are
+   exclusive: a key that names no task (a pre-expanded project with the map left
+   attached) raises `InvalidScheduleInput`, and so does any entry point that takes
+   a `Project` without applying the map (`derive_value`), rather than one
+   description silently winning. Results carry leaf rows only; summary rows remain
+   a rollup step (`roll_up_summary`, the API's `apply_summary_rollups`). Not done,
+   and not to be done: the Rust crate does not mirror the field and gets no WBS
+   fixture, because it retires after the 0.5 tag (ADR-1573); emitting the key only
+   when set keeps every flat document parseable under its `deny_unknown_fields`, and
+   a WBS document is refused there rather than scheduled with summaries as leaves.
+   The API still expands before calling the engine and does not set the field yet;
+   adopting it waits until a released `trueppm-scheduler` carries it.)*
 
 3. **The scheduling engine as a separable library.**
    `trueppm-scheduler` (PyPI) and the Rust crate are usable with no API — embedded

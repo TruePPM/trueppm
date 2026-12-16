@@ -79,7 +79,7 @@ from trueppm_scheduler.engine import (
 from trueppm_scheduler.engine.calendar_math import _elapsed_working_days
 from trueppm_scheduler.engine.forward import _data_date_floor
 from trueppm_scheduler.engine.results import _scheduled_from
-from trueppm_scheduler.engine.validate import _validate_project
+from trueppm_scheduler.engine.validate import _reject_children_map, _validate_project
 from trueppm_scheduler.models import (
     Calendar,
     Dependency,
@@ -1669,6 +1669,7 @@ def derive_value(
             matches ``project``.
     """
     _require_project(project)
+    _reject_children_map(project)
     if isinstance(quantity, Quantity):
         q = quantity
     else:
