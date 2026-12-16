@@ -1876,7 +1876,7 @@ case "$cp_beat_cmd" in
   *"/tmp/celerybeat-schedule'*"*"test -e"*) ;;
   *) fail "celery beat liveness does not look like the schedule-shelve existence check (#5375): $cp_beat_cmd" ;;
 esac
-echo "$cp_beat" | yq '.spec.template.spec.containers[0].command | join(" ")' | grep -q -- '--schedule=/tmp/celerybeat-schedule' \
+grep -q -- '--schedule=/tmp/celerybeat-schedule' <<<"$(echo "$cp_beat" | yq '.spec.template.spec.containers[0].command | join(" ")')" \
   || fail "celery beat is no longer started with --schedule=/tmp/celerybeat-schedule, the path its liveness probe tests (#5375)"
 cp_beat_tuned="$(helm template trueppm "$CHART" --set image.tag=latest \
   --set probes.beat.scheduleFile=/tmp/beat/sched --set probes.beat.liveness.periodSeconds=90 \
@@ -1887,7 +1887,7 @@ case "$(echo "$cp_beat_tuned" | yq '.spec.template.spec.containers[0].livenessPr
   *"/tmp/beat/sched'*"*) ;;
   *) fail "probes.beat.scheduleFile did not reach the beat livenessProbe command (#5375)" ;;
 esac
-echo "$cp_beat_tuned" | yq '.spec.template.spec.containers[0].command | join(" ")' | grep -q -- '--schedule=/tmp/beat/sched' \
+grep -q -- '--schedule=/tmp/beat/sched' <<<"$(echo "$cp_beat_tuned" | yq '.spec.template.spec.containers[0].command | join(" ")')" \
   || fail "probes.beat.scheduleFile did not reach beat's --schedule argument (#5375)"
 # the worker's liveness is unchanged by #5375 (N+5.j asserts it); the worker's
 # other two probes must still be file checks — beat's change reached nothing else.
