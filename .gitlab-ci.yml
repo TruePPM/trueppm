@@ -686,6 +686,9 @@ scripts:test:
   #     (.claude/hooks/pre-tool-agent-budget.sh, #5001, ported from blueprint#352) and its
   #     reader scripts/wave-agent-budget.py. Synthetic PreToolUse events, throwaway git
   #     repos; python3 + bash + git only.
+  #   - on-stop / context-nudge: the Stop hooks (.claude/hooks/on-stop.sh,
+  #     context-nudge.sh, #4870, ported from blueprint#99 / #347). Fabricated Stop events
+  #     and transcripts; python3 + bash only.
   # There is no other test harness for these scripts, so guard the logic
   # directly. Pinned python image (bash + python3), ~5s. The wt-reserve test
   # stages real throwaway git repos and runs scripts/wt against them, so this
@@ -755,8 +758,8 @@ scripts:test:
         - scripts/tests/check-release-images.test.sh
         # Brace-merged: GitLab caps a rules:changes list at 50 entries, and this one sat
         # at exactly 50 before the schema-breaking gate joined it.
-        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh,lib/pipeline-job-warnings.sh,wait-for-main-pipeline.sh,helm-valkey-failover-drill.sh,tests/helm-valkey-failover-drill.test.sh,helm-cnpg-failover-drill.sh,tests/helm-cnpg-failover-drill.test.sh,tests/helm-prev-admin-delivery.test.sh,released-migrations.txt,heavy-lock.py,tests/heavy-lock.test.sh}
-        - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh}
+        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,tests/on-stop.test.sh,tests/context-nudge.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh,lib/pipeline-job-warnings.sh,wait-for-main-pipeline.sh,helm-valkey-failover-drill.sh,tests/helm-valkey-failover-drill.test.sh,helm-cnpg-failover-drill.sh,tests/helm-cnpg-failover-drill.test.sh,tests/helm-prev-admin-delivery.test.sh,released-migrations.txt,heavy-lock.py,tests/heavy-lock.test.sh}
+        - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh,on-stop.sh,context-nudge.sh}
         # pre-tool-agent-budget.test.sh also reads the /wave skill and its agent file (#5001).
         - ".claude/{settings.json,skills/wave/SKILL.md,agents/wave-harness-worker.md}"
         - .gitlab-ci.yml
@@ -810,8 +813,8 @@ scripts:test:
         - scripts/tests/check-release-images.test.sh
         # Brace-merged: GitLab caps a rules:changes list at 50 entries, and this one sat
         # at exactly 50 before the schema-breaking gate joined it.
-        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh,lib/pipeline-job-warnings.sh,wait-for-main-pipeline.sh,helm-valkey-failover-drill.sh,tests/helm-valkey-failover-drill.test.sh,helm-cnpg-failover-drill.sh,tests/helm-cnpg-failover-drill.test.sh,tests/helm-prev-admin-delivery.test.sh,released-migrations.txt,heavy-lock.py,tests/heavy-lock.test.sh}
-        - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh}
+        - scripts/{check-migration-constraint-safety.py,tests/check-migration-constraint-safety.test.sh,check-bulk-create-server-version.py,tests/check-bulk-create-server-version.test.sh,check-app-layering.py,tests/check-app-layering.test.sh,check-settings-contract.py,tests/check-settings-contract.test.sh,check-schema-breaking.py,tests/check-schema-breaking.test.sh,ci/pip-floor.sh,tests/pip-floor.test.sh,scorecard-report.sh,tests/scorecard-report.test.sh,mcp-registry-publish.sh,tests/mcp-registry-publish.test.sh,tests/pre-bash-deny.test.sh,tests/on-stop.test.sh,tests/context-nudge.test.sh,demo-init-secrets.sh,tests/demo-init-secrets.test.sh,lib/dockerhub-auth.sh,tests/dockerhub-auth.test.sh,ci/step.sh,tests/ci-step.test.sh,check-mr-followups.sh,tests/pre-mr-followups.test.sh,wave-agent-budget.py,tests/pre-tool-agent-budget.test.sh,mr-pipeline-status.sh,tests/mr-pipeline-status.test.sh,lib/pipeline-job-warnings.sh,wait-for-main-pipeline.sh,helm-valkey-failover-drill.sh,tests/helm-valkey-failover-drill.test.sh,helm-cnpg-failover-drill.sh,tests/helm-cnpg-failover-drill.test.sh,tests/helm-prev-admin-delivery.test.sh,released-migrations.txt,heavy-lock.py,tests/heavy-lock.test.sh}
+        - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh,on-stop.sh,context-nudge.sh}
         # pre-tool-agent-budget.test.sh also reads the /wave skill and its agent file (#5001).
         - ".claude/{settings.json,skills/wave/SKILL.md,agents/wave-harness-worker.md}"
         - .gitlab-ci.yml
@@ -839,6 +842,8 @@ scripts:test:
     - bash scripts/tests/pre-bash-deny.test.sh
     - bash scripts/tests/pre-mr-followups.test.sh
     - bash scripts/tests/pre-tool-agent-budget.test.sh
+    - bash scripts/tests/on-stop.test.sh
+    - bash scripts/tests/context-nudge.test.sh
     - bash scripts/tests/backup-s3.test.sh
     - bash scripts/tests/backup-media.test.sh
     - bash scripts/tests/check-enterprise-imports.test.sh
