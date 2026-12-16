@@ -8,11 +8,27 @@ blueprint (#4874) with one level instead of three.
 ## What counts as a floor path
 
 - `strict`: globs. Release scripts and the `/release` and `/pre-release` skills,
-  `resolve-prev-web-image.sh`, security gates, SBOM attestation, `.gitlab/ci-images/**`, Claude
-  Code settings and hooks, and the checker itself with its config and ledger reader.
+  `resolve-prev-web-image.sh`, the scripts a tag-pipeline job executes (publish, image push and
+  signing helpers, registry and Docker Hub auth, wheel and asset smoke checks) and the scripts
+  `release.sh` calls, security-gate inputs (`osv-scanner.toml`, `.trivyignore.yaml`,
+  `.semgrep/**`, `.gitleaks.toml`, the license and suppression checks), SBOM attestation,
+  `.gitlab/ci-images/**`, Claude Code settings and hooks, and the checker with its config and
+  its two libraries (`ledger_lines.py`, `forge_http.py`).
 - `tag_jobs`: in a CI file, only a change to a job a tag pipeline runs, or to a block it
   inherits from.
-- `content`: under `packages/helm/**`, only a changed line naming a security-context key.
+- `ci_jobs`: jobs in those files whose own block counts when it changes: `lint:rigor-floor`,
+  the floor's own job.
+- `content`: under `packages/helm/**`, only a changed line naming a security-context key
+  (matched case-insensitively, so `podSecurityContext` counts); in `.gitlab-ci.yml`, any
+  changed line that names the checker or its job.
+
+The script list is kept honest by the self-test: every `scripts/*.sh|py|json` a tag-pipeline
+block references must match a `strict` glob, so a script newly wired into a tag job fails the
+self-test until it is added. Three are exempt in `TAG_SCRIPT_EXEMPT` (in the checker), each with
+a reason: `check-mermaid-rendered.sh`, `ci/fetch-conformance-inputs.py` and
+`gen-scheduler-conformance-report.py` run on a tag but publish nothing. Package metadata a tag
+job reads (`pyproject.toml`, `server.json`, `package-lock.json`) is not covered; version bumps
+there are the normal release flow.
 
 An added, edited, renamed-away or deleted path counts. The config is read from the MR's base
 version (`git show <base>:.claude/rigor.json`), so removing or narrowing an entry takes effect
@@ -36,14 +52,25 @@ rigor: strict (floor: <path>)
 
 - `completeness-check`, `regression-check` and `security-review` must have run. `n/a` and
   `incomplete` do not count, and a round-2 line does not stand in for round 1.
-- Every `completeness-check` and `/fix-diff` run is on Opus (a `fix-mr` re-check is exempt). The check cannot infer a model, so the fix-diff line must
-  say it: `gate: completeness-check/fix-diff — <N> findings (opus)`; a bare line fails as
-  "ran below opus". The parenthetical parses fine; only a parenthesized gate *name* is dropped.
+- Every `completeness-check` and `/fix-diff` run is on Opus. The check cannot infer a model, so
+  the line must say it, and it reads the model from the first field of the parenthetical (a
+  leading `round N` is skipped): `gate: completeness-check/fix-diff — <N> findings (opus)`. A bare
+  line, `(sonnet; opus unavailable)` and `(sonnet; opus)` all fail as "ran below opus". The
+  parenthetical parses fine; only a parenthesized gate *name* is dropped.
+- The one exemption is by design: a `/fix-mr` Tier-2 re-check on Sonnet. It applies only to a
+  `completeness-check/fix-diff` line whose parenthetical has `fix-mr` as a whole `;`- or
+  `,`-separated field, as `/fix-mr` writes it: `… — <N> findings (sonnet; fix-mr; …)`. `fix-mr`
+  on a round-1 line, inside another word (`no fix-mr needed`) or outside the parenthetical gets
+  no exemption.
 - `security-review` and `regression-check` cannot be `n/a` on a floor MR; only the four batch
   gates may.
 - The rest of the pre-MR batch needs a line each; `n/a (<why>)` is a normal answer.
 - `skipped (<reason>)`, the user's call, satisfies a slot and is printed by the job. It is the
   author's or user's assertion; the check does not verify it.
+- Every `gate: … ran` line, model claim and `rigor: strict` is an author attestation. The job
+  proves a ledger of the right shape exists, not that the gates ran or on which model.
+- A ledger line after an unterminated `<!--` (GitLab hides the rest) or indented four spaces
+  (rendered as code) does not count, so a nested bullet indented that far is not read either.
 
 ## Why it is a standalone job
 
@@ -59,12 +86,28 @@ The ledger lines are read by `scripts/lib/ledger_lines.py`, the same reader the 
 `python3 scripts/check-rigor-floor.py --list` shows the floor paths the branch touches;
 `--file <draft.md>` checks a drafted description. After editing the description, retry the job.
 
+In CI the job runs the check from the BASE copy of the checker and its two libraries
+(`git show $CI_MERGE_REQUEST_DIFF_BASE_SHA:<file>` into a temp directory, with the working tree
+as the repo), so an MR cannot edit the judge that is judging it. When the base has no checker
+(the MR that introduces it) the branch copy runs. `--self-test` always runs the branch copy.
+
 ## Limits
 
 The floor is read at the merge base of the MR (`CI_MERGE_REQUEST_DIFF_BASE_SHA`), not the
 target tip, so a long-lived branch is held to the older, possibly narrower floor.
 
-The CI job lives in `.gitlab-ci.yml`, outside the tag-job rule, so an MR can edit or remove the
-job itself; a reviewer has to see that. The Helm rule matches key names, so editing only a list
+The checker, its two libraries and the job definition are judged by the MR's own copy unless the
+job runs them from base: the job does that for the checker and libraries when the base has them,
+but the job definition itself is read from the branch's `.gitlab-ci.yml`. A change to the job
+block is a floor hit, so it needs a strict ledger, and a reviewer has to read it. The Helm rule matches key names, so editing only a list
 item under one (a dropped capability's name) is missed. Tag-job detection reads the YAML as
 text, not as GitLab merges it.
+
+Tag-job detection is a line-regex heuristic. It misses:
+
+- `only: [tags]` and flow-style `rules: [{if: ...}]`;
+- an `if:` that reaches the tag through another variable instead of naming `CI_COMMIT_TAG`;
+- top-level `variables:`, `default:` and `include:` (for example `HELM_VERSION` and
+  `HELM_SHA256`, which a tag job consumes);
+- `extends` that cross files;
+- `.gitlab/ci/**` subdirectories (only `.gitlab/ci/*.yml` is read).

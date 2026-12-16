@@ -1,5 +1,5 @@
 {
-  "_doc": "The rigor floor (macrodream/blueprint#234, ported in #4874): docs/harness/rigor.md. An MR whose diff adds, changes, renames away or deletes a floor path must record `rigor: strict` and the strict gate lines in its `## Gates` ledger; scripts/check-rigor-floor.py fails it otherwise. `strict` is a list of globs (`*` stays inside one directory, `**` crosses them). `tag_jobs` lists CI files where only a change to a tag-triggered job (or a block it extends) counts. `content` counts a path only when a changed line matches `pattern`. This file is read from the MR's BASE version, so removing an entry takes effect only after that MR merges.",
+  "_doc": "The rigor floor (macrodream/blueprint#234, ported in #4874): docs/harness/rigor.md. An MR whose diff adds, changes, renames away or deletes a floor path must record `rigor: strict` and the strict gate lines in its `## Gates` ledger; scripts/check-rigor-floor.py fails it otherwise. `strict` is a list of globs (`*` stays inside one directory, `**` crosses them). `tag_jobs` lists CI files where only a change to a tag-triggered job (or a block it extends) counts. `ci_jobs` names CI jobs (in the `tag_jobs` files) whose own block counts when it changes: the floor's job. `content` counts a path only when a changed line matches `pattern`. This file is read from the MR's BASE version, so removing an entry takes effect only after that MR merges.",
   "strict": [
     "scripts/release*.sh",
     "scripts/release-*.py",
@@ -26,13 +26,41 @@
     ".claude/hooks/**",
     ".claude/rigor.json",
     "scripts/check-rigor-floor.py",
-    "scripts/lib/ledger_lines.py"
+    "scripts/lib/ledger_lines.py",
+    "scripts/lib/dockerhub-auth.sh",
+    "scripts/lib/forge_http.py",
+    "scripts/docker-push-retry.sh",
+    "scripts/ci/upload_generic_package.py",
+    "scripts/ci/pip-floor.sh",
+    "scripts/ci/check-python-licenses.sh",
+    "scripts/mcp-registry-publish.sh",
+    "scripts/wait-github-tag.sh",
+    "scripts/check-served-assets.sh",
+    "scripts/web-image-asset-smoke.sh",
+    "scripts/ci-assert-artifacts.sh",
+    "scripts/bump-api-scheduler-floor.sh",
+    "scripts/bump-readme-pins.sh",
+    "scripts/rotate-scheduler-changelog.sh",
+    "scripts/remove-ships-in-callouts.sh",
+    "scripts/check-early-promotion.sh",
+    "scripts/pypi-project-ids.json",
+    "**/osv-scanner.toml",
+    ".trivyignore.yaml",
+    ".semgrep/**",
+    "scripts/scorecard-report.sh",
+    "scripts/package-conformance-corpus.sh",
+    "scripts/check-scheduler-wheel-smoke.sh"
   ],
   "tag_jobs": [".gitlab-ci.yml", ".gitlab/ci/*.yml"],
+  "ci_jobs": ["lint:rigor-floor"],
   "content": [
     {
+      "paths": ".gitlab-ci.yml",
+      "pattern": "check-rigor-floor|lint:rigor-floor"
+    },
+    {
       "paths": "packages/helm/**",
-      "pattern": "securityContext|runAsNonRoot|runAsUser|runAsGroup|fsGroup|allowPrivilegeEscalation|readOnlyRootFilesystem|privileged|capabilities|seccompProfile|appArmorProfile|automountServiceAccountToken|hostNetwork|hostPID|hostPath"
+      "pattern": "(?i)securityContext|runAsNonRoot|runAsUser|runAsGroup|fsGroup|allowPrivilegeEscalation|readOnlyRootFilesystem|privileged|capabilities|seccompProfile|appArmorProfile|automountServiceAccountToken|hostNetwork|hostPID|hostPath|hostIPC|seLinuxOptions|sysctls"
     }
   ]
 }

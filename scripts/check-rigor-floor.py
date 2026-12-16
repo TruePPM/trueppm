@@ -16,6 +16,9 @@ Usage:  check-rigor-floor.py [--base <rev>] [--file <description.md>]
 Exit:   0 clean or not applicable, 1 ledger below the floor, 2 cannot decide
 """
 
+import contextlib
+import email.message
+import io
 import json
 import os
 import re
@@ -34,11 +37,22 @@ import ledger_lines  # noqa: E402
 CONFIG = ".claude/rigor.json"
 GATE_RE = re.compile(r"^\s*(?:[-*]\s*)?gate:\s*([A-Za-z0-9_/-]+)\s+[—-]\s*(.+)$")
 RIGOR_RE = re.compile(r"^\s*(?:[-*]\s*)?rigor:\s*strict\b", re.I)
-OPUS_RE = re.compile(r"[(;,]\s*opus\b", re.I)
+MODEL_RE = re.compile(r"opus\b")
+FIELD_SPLIT = re.compile(r"[;,]")
 # Must have run (a user's skip with a reason aside): no diff on the floor is out of their scope.
 MUST_RUN = ("completeness-check", "regression-check", "security-review")
 # The rest of the pre-MR batch: each needs a line, and n/a with a reason is a normal answer.
 BATCH = ("rbac-check", "perf-check", "broadcast-check", "migration-check")
+
+
+# Repo scripts a tag-pipeline block runs that are deliberately NOT on the floor, with why. The
+# self-test fails on any other script a tag block references that no `strict` glob covers.
+TAG_SCRIPT_EXEMPT = {
+    "scripts/check-mermaid-rendered.sh": "docs build assertion; publishes nothing",
+    "scripts/ci/fetch-conformance-inputs.py": "conformance report input; publishes nothing",
+    "scripts/gen-scheduler-conformance-report.py": "conformance report; publishes nothing",
+}
+SCRIPT_REF_RE = re.compile(r"(?<![\w.-])(scripts/[\w./-]+\.(?:sh|py|json))")
 
 
 class Undecidable(Exception):
@@ -80,24 +94,32 @@ def parse_config(text):
     try:
         data = json.loads(text)
         strict, tag_jobs = data["strict"], data.get("tag_jobs", [])
+        ci_jobs = data.get("ci_jobs", [])
         content = [
             (glob_re(c["paths"]), re.compile(c["pattern"]))
             for c in data.get("content", [])
         ]
-        if not strict or not all(isinstance(g, str) and g for g in strict + tag_jobs):
+        if not strict or not all(
+            isinstance(g, str) and g for g in strict + tag_jobs + ci_jobs
+        ):
             raise ValueError(
                 "`strict` and `tag_jobs` are lists of globs, `strict` not empty"
             )
     except (ValueError, KeyError, TypeError, re.error) as e:
         raise Undecidable("%s is not valid: %s" % (CONFIG, e))
-    unknown = sorted(set(data) - {"_doc", "strict", "tag_jobs", "content"})
+    unknown = sorted(set(data) - {"_doc", "strict", "tag_jobs", "ci_jobs", "content"})
     if unknown:  # A misspelled key would silently drop its entries.
         raise Undecidable("%s: unknown key(s) %s" % (CONFIG, ", ".join(unknown)))
-    return [glob_re(g) for g in strict], [glob_re(g) for g in tag_jobs], content
+    return (
+        [glob_re(g) for g in strict],
+        [glob_re(g) for g in tag_jobs],
+        ci_jobs,
+        content,
+    )
 
 
-def tag_blocks(text):
-    """{name: block} for every top-level CI block a tag pipeline runs or inherits from."""
+def split_blocks(text):
+    """{name: lines} for every top-level CI block, comments and blank lines dropped."""
     blocks = {}
     name = None
     for line in text.splitlines():
@@ -107,6 +129,18 @@ def tag_blocks(text):
             blocks[name] = []
         if name and line.strip() and not line.lstrip().startswith("#"):
             blocks[name].append(line)
+    return blocks
+
+
+def named_blocks(text, names):
+    """The blocks called `names`: the floor guards its own job like a tag job."""
+    blocks = split_blocks(text)
+    return {n: blocks.get(n) for n in names}
+
+
+def tag_blocks(text):
+    """{name: block} for every top-level CI block a tag pipeline runs or inherits from."""
+    blocks = split_blocks(text)
 
     def on_tags(lines):
         for i, line in enumerate(lines):
@@ -174,7 +208,7 @@ def floor_hits(cwd, base):
             raise Undecidable(
                 "%s exists neither at base %s nor in the tree" % (CONFIG, sha[:12])
             )
-    strict, tag_files, content = parse_config(text)
+    strict, tag_files, ci_jobs, content = parse_config(text)
     mb = git(cwd, "merge-base", sha, "HEAD").strip()
     # -z: git otherwise quotes unusual paths, and the quoted form matches no glob.
     changed = [
@@ -190,6 +224,8 @@ def floor_hits(cwd, base):
             hits.append(path)
         elif any(g.match(path) for g in tag_files) and (
             tag_blocks(show(cwd, mb, path)) != tag_blocks(show(cwd, "HEAD", path))
+            or named_blocks(show(cwd, mb, path), ci_jobs)
+            != named_blocks(show(cwd, "HEAD", path), ci_jobs)
         ):
             hits.append(path)
         elif any(
@@ -212,11 +248,20 @@ def classify(outcome):
     return "ran" if re.match(r"\d", o) else "unknown"
 
 
+def outcome_fields(outcome):
+    """The `;`/`,`-separated fields of an outcome's first parenthetical, lowercased."""
+    m = re.search(r"\(([^)]*)\)", outcome)
+    return [f.strip().lower() for f in FIELD_SPLIT.split(m.group(1))] if m else []
+
+
 def check(body):
     """(problems, skipped gate names) for a description whose diff touches the floor."""
-    lines = list(
-        ledger_lines.ledger_lines(re.sub(r"<!--.*?-->", "", body or "", flags=re.S))
-    )
+    # GitLab hides everything after an unterminated `<!--`, and renders a 4-space-indented
+    # line as code: neither is a ledger line.
+    text = re.sub(r"<!--.*?-->", "", body or "", flags=re.S).split("<!--")[0]
+    lines = [
+        ln for ln in ledger_lines.ledger_lines(text) if not re.match(r"(?: {4}|\t)", ln)
+    ]
     gates = [
         (m.group(1), classify(m.group(2)), m.group(2))
         for m in map(GATE_RE.match, lines)
@@ -243,11 +288,15 @@ def check(body):
         )
         problems.append("`gate: %s` needs %s" % (name, allowed))
     for name, state, outcome in gates:
+        fields = outcome_fields(outcome)
+        # Only the Tier-2 re-check `/fix-mr` writes is exempt, and only by its own field.
+        exempt = name == "completeness-check/fix-diff" and "fix-mr" in fields
+        model = next((f for f in fields if not re.match(r"round \d+$", f)), "")
         if (
             name.split("/")[0] == "completeness-check"
             and state == "ran"
-            and "fix-mr" not in outcome
-            and not OPUS_RE.search(outcome)
+            and not exempt
+            and not MODEL_RE.match(model)
         ):
             problems.append("`gate: %s` ran below opus: %s" % (name, outcome.strip()))
     return problems, skipped
@@ -282,7 +331,7 @@ def fetch(url, token, attempts=4, sleep=None):
                 "the MR description read returned HTTP %d after %d attempts"
                 % (code, attempts)
             )
-        sleep(min(int(wait), 30) if wait.isdigit() else 2**n)
+        sleep(min(int(wait), 30) if wait.isascii() and wait.isdigit() else 2**n)
 
 
 def description(env=None, get=None):
@@ -413,6 +462,37 @@ def self_test():
             "bare fix-diff",
             strict + ["- gate: completeness-check/fix-diff — 0 findings"],
         ),
+        (
+            "fix-mr on a round-1 line",
+            swap(cc, cc + "— 0 findings (sonnet; fix-mr)"),
+        ),
+        (
+            "fix-mr as a substring of a field",
+            strict
+            + [
+                "- gate: completeness-check/fix-diff — 0 findings (sonnet; no fix-mr needed)"
+            ],
+        ),
+        (
+            "fix-mr outside the parenthetical",
+            strict
+            + ["- gate: completeness-check/fix-diff — 0 findings fix-mr (sonnet)"],
+        ),
+        (
+            "opus named but not the model",
+            swap(cc, cc + "— 0 findings (sonnet; opus unavailable)"),
+        ),
+        ("opus in a later field", swap(cc, cc + "— 0 findings (sonnet; opus)")),
+        (
+            "round-1 line hidden after an unterminated comment",
+            ["<!--"]
+            + swap("- gate: completeness", None)
+            + [cc + "— 0 findings (opus)"],
+        ),
+        (
+            "round-1 line in an indented code block",
+            swap(cc, "    " + cc + "— 0 findings (opus)"),
+        ),
         ("ledger outside ## Gates", None),
     ):
         text = body(lines) if lines else "\n".join(strict)
@@ -427,6 +507,16 @@ def self_test():
             )
         )
         == ([], []),
+    )
+    fd = "- gate: completeness-check/fix-diff — "
+    expect(
+        "a fix-mr Tier-2 re-check on sonnet is exempt by design",
+        check(body(strict + [fd + "0 findings (sonnet; fix-mr; causes: none)"]))[0]
+        == [],
+    )
+    expect(
+        "a round-1 model field after `round N` is read",
+        check(body(swap(cc, cc + "— 0 findings (round 1; opus)"))) == ([], []),
     )
     expect(
         "opus fix-diff passes",
@@ -454,6 +544,42 @@ def self_test():
         expect(
             "seed glob %s matches a tracked file" % g, any(rx.match(t) for t in tracked)
         )
+
+    hdr = email.message.Message()
+    hdr["Retry-After"] = "\u00b2"  # str.isdigit() is true for it, int() raises
+
+    def throttled(*a, **k):
+        raise urllib.error.HTTPError("http://x", 429, "x", hdr, None)
+
+    real_open, forge_http.open_url = forge_http.open_url, throttled
+    try:
+        fetch("http://x", "t", attempts=2, sleep=lambda s: None)
+        expect("a persistent 429 is undecidable", False)
+    except Undecidable:
+        pass
+    except ValueError:
+        expect("a non-ASCII Retry-After does not raise ValueError", False)
+    finally:
+        forge_http.open_url = real_open
+
+    # Self-maintaining: a script a tag-pipeline block runs must be on the floor, or be listed
+    # in TAG_SCRIPT_EXEMPT with a reason. A new script wired into a tag job fails here.
+    stricts = [glob_re(g) for g in cfg["strict"]]
+    tracked_set = set(tracked)
+    ci_files = [".gitlab-ci.yml"] + sorted(
+        t for t in tracked if re.match(r"\.gitlab/ci/[^/]+\.yml\Z", t)
+    )
+    for ci_file in ci_files:
+        with open(os.path.join(root, ci_file), encoding="utf-8") as f:
+            for name, block in tag_blocks(f.read()).items():
+                for ref in set(SCRIPT_REF_RE.findall("\n".join(block))):
+                    if ref in tracked_set and ref not in TAG_SCRIPT_EXEMPT:
+                        expect(
+                            "%s (tag block %s) is on the strict floor" % (ref, name),
+                            any(g.match(ref) for g in stricts),
+                        )
+    for ref in TAG_SCRIPT_EXEMPT:
+        expect("exempt script %s exists" % ref, ref in tracked_set)
 
     env = {
         "CI_API_V4_URL": "https://gitlab.example/api/v4",
@@ -500,6 +626,7 @@ def self_test():
         ".t: &t-rules\n  rules:\n    - if: '$CI_COMMIT_TAG'\n"
         "aliased:\n  <<: *t-rules\n  script: [d]\n"
         "lint:\n  rules:\n    - if: '$CI_COMMIT_TAG'\n      when: never\n  script: [b]\n"
+        "lint:rigor-floor:\n  script: [r1]\n"
     )
     expect(
         "tag blocks: tag jobs, jobs using their rules, and what they extend",
@@ -594,6 +721,29 @@ def self_test():
             )
             == ["packages/helm/values.yaml"],
         )
+        expect(
+            "a helm podSecurityContext line is a hit (case-insensitive)",
+            branch(
+                {
+                    "packages/helm/values.yaml": "replicas: 1\nsecurityContext:\n  runAsUser: 1\npodSecurityContext: {}\n"
+                }
+            )
+            == ["packages/helm/values.yaml"],
+        )
+        expect(
+            "a helm hostIPC line is a hit",
+            branch(
+                {
+                    "packages/helm/values.yaml": "replicas: 1\nsecurityContext:\n  runAsUser: 1\nhostIPC: true\n"
+                }
+            )
+            == ["packages/helm/values.yaml"],
+        )
+        expect(
+            "an edit to the floor's own CI job is a hit",
+            branch({".gitlab-ci.yml": ci.replace("[r1]", "[r2]")})
+            == [".gitlab-ci.yml"],
+        )
         lowered = json.loads(config)
         lowered["strict"] = ["nothing"]
         hits = branch({CONFIG: json.dumps(lowered), "scripts/release.sh": "b\n"})
@@ -602,20 +752,22 @@ def self_test():
             hits == [CONFIG, "scripts/release.sh"],
         )
         write("bad.md", "## Gates\n- gate: regression-check — 0 findings\n")
-        expect(
-            "release.sh without a strict ledger exits 1",
-            run(["--base", base, "--file", os.path.join(d, "bad.md")], d) == 1,
-        )
-        write("good.md", body(strict))
-        expect(
-            "with a strict ledger it exits 0",
-            run(["--base", base, "--file", os.path.join(d, "good.md")], d) == 0,
-        )
-        try:
-            run(["--base", base], d)
-            expect("an unreadable description is undecidable", False)
-        except Undecidable:
-            pass
+        # run() prints the failure it exists to print; keep that out of a passing self-test.
+        quiet = io.StringIO()
+        with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
+            bad = run(["--base", base, "--file", os.path.join(d, "bad.md")], d)
+            write("good.md", body(strict))
+            good = run(["--base", base, "--file", os.path.join(d, "good.md")], d)
+            try:
+                run(["--base", base], d)
+                undecided = False
+            except Undecidable:
+                undecided = True
+        if bad != 1 or good != 0 or not undecided:
+            sys.stderr.write(quiet.getvalue())
+        expect("release.sh without a strict ledger exits 1", bad == 1)
+        expect("with a strict ledger it exits 0", good == 0)
+        expect("an unreadable description is undecidable", undecided)
 
     for f in fails:
         print("self-test FAIL: " + f, file=sys.stderr)
