@@ -28,6 +28,22 @@ async function entryScript(page: Page): Promise<string> {
   return `**${match[1]}`;
 }
 
+/**
+ * Glob of an eager dependency chunk the entry depends on before main.tsx runs,
+ * read from the served index.html's modulepreload links (never the entry, never
+ * a guessed name). Returns null when the build bundles everything eager into
+ * the entry, so no such chunk exists to fail.
+ */
+async function eagerChunk(page: Page): Promise<string | null> {
+  const html = await (await page.request.get('/')).text();
+  const entry = /<script type="module"[^>]*\ssrc="([^"]+)"/.exec(html)?.[1];
+  const links = [...html.matchAll(/<link rel="modulepreload"[^>]*\shref="([^"]+)"/g)].map(
+    (m) => m[1],
+  );
+  const chunk = links.find((href) => href !== entry);
+  return chunk ? `**${chunk}` : null;
+}
+
 /** 404s the first `failures` requests matching `pattern`, then serves normally. */
 async function failFirst(page: Page, pattern: string, failures: number): Promise<() => number> {
   let seen = 0;
@@ -63,9 +79,13 @@ test.describe('Boot guard — rollout skew on boot assets', () => {
   });
 
   test('a 404 on an eager dependency chunk (not the entry) is recovered too', async ({ page }) => {
-    // jsx-runtime is a static import of the entry and is modulepreloaded by
-    // index.html, so its failure breaks the entry graph before main.tsx runs.
-    const chunkRequests = await failFirst(page, '**/assets/jsx-runtime-*.js', 1);
+    // A modulepreloaded chunk is a static import of the entry, so its failure
+    // breaks the entry graph before main.tsx runs. Some bundler versions fold
+    // every eager module into the entry, leaving no such chunk to fail; the
+    // entry-script test above covers that shape.
+    const chunk = await eagerChunk(page);
+    test.skip(chunk === null, 'build has no eager dependency chunk beside the entry');
+    const chunkRequests = await failFirst(page, chunk as string, 1);
 
     await page.goto('/login');
 
