@@ -428,7 +428,8 @@ header filter drops it). It narrows the agent's job; it does not replace reading
 
 Run the guard, then spawn **one** fresh agent that did not write the fix: the
 `completeness-check` agent (`.claude/agents/completeness-check.md`, which reads the skill of
-the same name and carries `maxTurns: 61`), spawned the way `/wave`
+the same name and carries `maxTurns: 61`), spawned as `completeness-check/SKILL.md` § How to run says (spawn form and the
+unregistered-type fallback live there), the way `/wave`
 spawns its audit (`.claude/skills/wave/SKILL.md`, the completeness-check step) with
 `model` passed explicitly (`sonnet` for Tier 2, `opus` for Tier 3) and `/wave`'s
 `completeness-check` budget (40 tool calls, 30 minutes; *Per-agent budget*). The rule it

@@ -327,8 +327,8 @@ counted once, as `implementer`); each gate agent you spawned that hit the gate b
 under `gate`.
 
 **A gate that stopped at its budget has a partial finding count**, so never record it as a
-`N findings` line. Record it `gate: <name> — incomplete (<model>; budget-stopped; <k> findings
-before the stop)`, or re-run it under the expanded budget and record that run. A stopped gate
+`N findings` line. Record it `gate: <name> — incomplete (<model>; budget-stopped; <k>)`, where `<k>` is
+`N findings` or `no report`, or re-run it under the expanded budget and record that run. A stopped gate
 is never `0 findings` and never a clean result. A `completeness-check` that returns no report,
 or an `INCOMPLETE` one, is an unfinished pass, never `CLEAN`; it is never expanded (a fresh
 pass replaces it, `completeness-check/SKILL.md` § Turn bound and budget).
@@ -457,7 +457,8 @@ and chore branches with no behavior change** are exempt from items 1–6 only. A
 exempt branch still resumes the Step 5 agent for items 7–11, because the push and
 MR happen regardless of the audit. Otherwise run items 1–6 first:
 
-1. Spawn **one fresh `completeness-check` agent**. Give it the worktree path, the
+1. Spawn **one fresh `completeness-check` agent** (spawn form and the unregistered-type
+   fallback: `completeness-check/SKILL.md` § How to run). Give it the worktree path, the
    issue number(s) with comments, and any user decisions the branch implements —
    not your own notes on what Step 5 already checked; a list of known findings
    anchors the audit on them. Tell it explicitly that it is **read-only: no
@@ -472,8 +473,7 @@ MR happen regardless of the audit. Otherwise run items 1–6 first:
    - **`sonnet`** otherwise.
 2. Read its `BLOCKERS` / `GAPS` / `CLEAN` report.
 3. **`INCOMPLETE`, or no report with only a turn-limit NOTE, is not clean.** Record
-   `gate: completeness-check — incomplete (<model>; budget-stopped; <k> findings before the
-   stop)`, count it in `budget-exceeded:`, and spawn one fresh pass of the same model, briefed
+   `gate: completeness-check — incomplete (<model>; budget-stopped; <k>)`, count it in `budget-exceeded:`, and spawn one fresh pass of the same model, briefed
    with what the stopped pass listed as not audited. A second incomplete result goes to the
    user. Fix what the stopped pass confirmed, as in item 4.
 

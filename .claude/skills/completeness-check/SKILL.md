@@ -60,7 +60,10 @@ What it caught, by class — use these as the checklist, they are the ones that 
 
 Spawn **one agent that did not write the branch**: a fresh `completeness-check` agent
 (`.claude/agents/completeness-check.md`; never the implementing agent, never via
-`SendMessage` to it). Pass `model` explicitly:
+`SendMessage` to it), literally `Agent(subagent_type: "completeness-check", model: "<sonnet|opus>")`.
+If the type is not registered (the session started before it merged, so the spawn fails with
+"unknown agent type"), fall back to a `general-purpose` agent told to read
+`.claude/agents/completeness-check.md` and keep the same budget in the brief. Pass `model` explicitly:
 
 - **`opus`** when the branch meets one of `wave`'s escalation criteria — it spans three
   or more packages or changes an API↔web contract, changes scheduling semantics or the
@@ -253,7 +256,7 @@ branch for the same round-1 result.
 
 - The MR description carries a `## Requirements` table (see `/mr`) built from step 1.
 - **A stopped pass is recorded as incomplete, never as `0 findings`**:
-  `- gate: completeness-check — incomplete (<model>; budget-stopped; <k> findings before the stop)`.
+  `- gate: completeness-check — incomplete (<model>; budget-stopped; <k>)`.
   It keeps the label of the pass it was: `incomplete (round 2; opus; budget-stopped; …)`, or
   `completeness-check/fix-diff — incomplete (…)`. `<k>` is what it confirmed, or `no report`.
   Each stopped pass also counts in `budget-exceeded:` as `completeness-check`. The replacement

@@ -1,6 +1,7 @@
 ---
 name: completeness-check
 model: sonnet
+tools: Read, Grep, Glob, Bash
 description: The fresh, read-only auditor that runs one completeness-check pass (round 1, round 2 or the fix-diff re-check) with a hard turn ceiling (ported from macrodream/blueprint#345 in #4871). Spawn it from /wave, /fix-mr or a main session before git push, passing model explicitly. Never the agent that wrote the branch, and never for any other task.
 maxTurns: 61
 ---
