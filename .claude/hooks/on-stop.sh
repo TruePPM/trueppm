@@ -53,7 +53,7 @@ EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 SRC = re.compile(r"^packages/[^/]+/src/.+\.(py|ts|tsx|js|jsx|rs)$")
 NOT_PROD = re.compile(
-    r"(^|/)(tests?|__tests__|__mocks__|migrations|fixtures|stories)/"
+    r"(^|/)(tests?|__tests__|__mocks__|__fixtures__|migrations|fixtures|stories)/"
     r"|(^|/)(test_[^/]*\.py|conftest\.py|[^/]*_test\.py)$"
     r"|\.(test|spec|stories)\.[^/]*$"
 )

@@ -15,7 +15,7 @@ source file was edited and no test run followed it.
 - **Production source** is a file under `packages/<pkg>/src/` ending `.py .ts .tsx .js .jsx .rs`
   (so `packages/api/src`, `packages/scheduler/src`, `packages/web/src`, ...), excluding tests
   (`tests/`, `__tests__/`, `test_*.py`, `conftest.py`, `*_test.py`, `*.test.*`, `*.spec.*`),
-  stories, migrations, fixtures, and non-code files (docs, JSON, CSS). Docs-only and test-only
+  stories, migrations, `fixtures/`, `__fixtures__/`, `__mocks__/`, and non-code files (docs, JSON, CSS). Docs-only and test-only
   edits never trigger it.
 - **`scripts/**` and `.claude/hooks/**` are not production source.** They are executable but
   have no pytest/vitest suite; their shell self-tests and the parity/lint gates run in
@@ -24,6 +24,15 @@ source file was edited and no test run followed it.
   `uv run`, `python -m pytest`, `PYTHONPATH=src`, `.venv/bin/pytest`), `vitest` (`npx vitest run`),
   `npx playwright test`, `npm test` / `npm run test`, `cargo test`, or `make pre-push|test`.
   A command that only mentions a runner (`grep pytest`) does not count.
+- **What it cannot see:**
+  - Edits made through Bash (`sed -i`, `git apply`, `cat >`); only Edit, Write, MultiEdit and
+    NotebookEdit calls count.
+  - Edits made inside a subagent; sidechain records are skipped and subagents have their own
+    transcripts.
+  - Dry or no-op runs count as a test run (`pytest --collect-only`, `pytest -h`, `make -n pre-push`).
+  - Two edits and a test run in parallel `tool_use` blocks of one message are ordered by block
+    position.
+  - Whether the run passed (see next item).
 - **Not checked:** whether the run passed, whether it covered the edited file, and edits from
   earlier turns. Committed work is not exempt; the transcript, not git, is the record. It is a
   nudge, not a gate, and `touch`-style spoofing (running any test command) defeats it.

@@ -64,6 +64,7 @@ done
 for f in "$PROJ/docs/harness/x.md" "$PROJ/packages/api/tests/test_x.py" "$PROJ/packages/api/src/trueppm_api/test_y.py" \
          "$PROJ/packages/web/src/a.test.tsx" "$PROJ/packages/web/src/a.stories.tsx" "$PROJ/packages/web/src/__tests__/a.ts" \
          "$PROJ/packages/web/e2e/a.spec.ts" "$PROJ/packages/api/src/x/migrations/0001_a.py" "$PROJ/packages/web/src/x.css" \
+         "$PROJ/packages/web/src/__fixtures__/a.ts" "$PROJ/packages/web/src/__mocks__/a.ts" "$PROJ/packages/api/src/x/fixtures/a.py" \
          "$PROJ/scripts/foo.py" "$PROJ/.claude/hooks/lib/x.py" "$PROJ/packages/website/src/content/docs/a.md"; do
   { prompt; edit Edit "$f"; } > "$T"
   expect_allow "(e) not production source: ${f#"$PROJ"/}"
