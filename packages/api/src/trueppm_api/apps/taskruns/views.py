@@ -236,7 +236,8 @@ class ProjectSchedulerRunViewSet(ListModelMixin, RetrieveModelMixin, GenericView
             project_id=project_pk, task_name=SCHEDULER_TASK_NAME
         ).select_related("initiated_by")
 
-        statuses = self.request.query_params.getlist("status")
+        # An empty value is ignored (unfiltered), as before the vocabulary check.
+        statuses = [s for s in self.request.query_params.getlist("status") if s]
         for s in statuses:
             require_known_value("status", s, TaskRunStatus.values)
         if statuses:

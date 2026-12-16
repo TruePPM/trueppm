@@ -343,7 +343,7 @@ a deactivated account, or the kill switch. All three support
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/agent-actions/` | List the append-only, hash-chained log of MCP/agent decisions |
+| GET | `/api/v1/agent-actions/` | List the append-only, hash-chained log of MCP/agent decisions. An unknown `?verdict=` value returns `400` naming the valid values; an empty value is ignored |
 | GET | `/api/v1/agent-actions/{id}/` | Retrieve one action record |
 
 Read-only team-visible audit trail (ADR-0112). See
