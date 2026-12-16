@@ -876,8 +876,8 @@ Health probes ship on every tier and are value-tunable under `probes.*`:
   verifies the database and cache are reachable), so a pod only joins the `Service`
   once it can actually serve; liveness stays on the shallow `/api/v1/health/` so a
   transient dependency blip cannot restart-loop the pod.
-- The **worker**'s liveness and **beat**'s only probe use a `celery inspect ping`
-  exec probe — a control-plane round-trip that catches a wedged event loop a bare
+- The **worker**'s liveness uses a `celery inspect ping`
+  exec probe (**beat**'s liveness, from 0.5, is a schedule-file existence check instead) — a control-plane round-trip that catches a wedged event loop a bare
   process-alive check would miss. The **worker**'s startup and readiness probes do
   not: from 0.4 they stat a heartbeat file a Celery signal handler touches on its
   own load-independent timer, specifically because an exec probe that does real

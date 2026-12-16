@@ -1124,9 +1124,10 @@ rollout:
     minReadySeconds: null
     progressDeadlineSeconds: null
 
-# Health probes (#1904, #1894). The API uses HTTP probes; the Celery worker and
-# beat use a `celery inspect ping` exec probe (a control-plane round-trip catches a
-# wedged event loop that a bare process-alive check would miss). Every field is
+# Health probes (#1904, #1894). The API uses HTTP probes; the Celery worker
+# uses a `celery inspect ping` exec probe for liveness (a control-plane
+# round-trip catches a wedged event loop that a bare process-alive check would
+# miss); beat checks that its schedule shelve exists (#5375). Every field is
 # tunable so operators can loosen timings on constrained clusters.
 # https://docs.trueppm.com/administration/helm-values/#health-probes
 probes:
@@ -1283,11 +1284,18 @@ probes:
     timeoutSeconds: null
     failureThreshold: null
     kubeletTimeoutSeconds: null
-    # Beat has no worker control plane, so its ping targets the fleet (broker
-    # reachability). A generous failureThreshold avoids restarting beat over a
-    # brief worker blip. Unchanged by #3230: beat's grace is 30s, so a kill is
-    # cheap, and its threshold is set by fleet-ping semantics rather than by the
-    # grace. There is no `readiness` block — beat renders a livenessProbe only.
+    # Beat's liveness is a filesystem check on its persistent schedule shelve
+    # (#5375): `set -- <scheduleFile>*; test -e "$1"`. It forks no Python, so it
+    # cannot OOM beat's cgroup or leave zombie probe children (the old fleet
+    # `inspect ping` did both on the 192Mi demo). It is an existence check, not
+    # mtime freshness: celery syncs the shelve only after a task fires or every
+    # sync_every (3 min), and an unchanged sync need not touch the file's mtime
+    # on every dbm backend, so no stale window is safe. Whether beat is still
+    # ticking is answered by /api/v1/health/beat/. There is no `readiness`
+    # block — beat renders a livenessProbe only.
+    #
+    # Shelve path passed to `celery beat --schedule` and probed (suffix-tolerant).
+    scheduleFile: /tmp/celerybeat-schedule
     liveness:
       enabled: null # null = inherit probes.beat.enabled
       initialDelaySeconds: 30

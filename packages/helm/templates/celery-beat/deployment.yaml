@@ -57,7 +57,7 @@ spec:
             - --loglevel=info
             # Persistent schedule + pidfile under the writable /tmp mount so beat
             # can run with readOnlyRootFilesystem enabled.
-            - --schedule=/tmp/celerybeat-schedule
+            - --schedule={{ .Values.probes.beat.scheduleFile }}
             - --pidfile=/tmp/celerybeat.pid
           {{- with (include "trueppm.envFromList" . | fromYamlArray) }}
           envFrom:
@@ -72,10 +72,12 @@ spec:
             {{- . | nindent 12 }}
             {{- end }}
           {{- if include "trueppm.celeryProbeEnabled" (dict "probe" .Values.probes.beat "kind" "liveness") }}
-          # Beat runs no worker control plane of its own, so the ping targets the
-          # fleet: it asserts the beat pod can reach the broker and that at least
-          # one worker answers. A generous failureThreshold keeps a brief worker
-          # outage from restarting beat.
+          # A filesystem check on beat's persistent schedule shelve (#5375), NOT
+          # `celery inspect ping`: that forked a Django import into beat's own
+          # cgroup every period, OOM-killing it at the demo's 192Mi limit and
+          # leaving timed-out probe children as zombies under PID 1 (beat). The
+          # shelve exists once beat has booted and loaded its schedule; "is it
+          # still ticking" is answered by /api/v1/health/beat/ instead.
           #
           # Beat renders a livenessProbe ONLY, and `probes.beat` therefore carries no
           # `readiness` block (#3230): beat is a pinned singleton behind no Service,
@@ -83,7 +85,7 @@ spec:
           # import into the chart's tightest cgroup (250m CPU / 256Mi). A knob that
           # nothing reads is worse than a missing one.
           livenessProbe:
-            {{- include "trueppm.celeryProbe" (dict "probe" .Values.probes.beat "kind" "liveness" "app" "trueppm_api.celery" "destination" "") | nindent 12 }}
+            {{- include "trueppm.celeryProbe" (dict "probe" .Values.probes.beat "kind" "liveness" "mode" "schedule-exists" "file" .Values.probes.beat.scheduleFile) | nindent 12 }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources.beat | nindent 12 }}

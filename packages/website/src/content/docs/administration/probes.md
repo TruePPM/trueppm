@@ -1,7 +1,16 @@
 ---
 title: Startup, Readiness, and Liveness Probes
 description: What each TruePPM component's health probe actually checks, why it is shaped that way, and what to do when it fails.
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+The Kubernetes celery beat liveness probe described below (a schedule-file
+existence check) ships in 0.5. Releases through 0.4 run `celery inspect ping`
+against the fleet from inside the beat container, which imports Django into beat's
+own cgroup on every probe; on a tightly limited install that can OOM-kill beat.
+Everything else on this page describes the current release.
+:::
 
 Every TruePPM component ships with a probe that answers one of three questions,
 and getting them confused is the single most common cause of a self-hosted
@@ -39,7 +48,7 @@ is ready, not to give it more time to do that work.
 | api (Django / ASGI) | off by default; `/health/` when enabled | `/readyz` — DB, cache, and migration state | `/health/` — process only |
 | channels / websockets | — (same process as api) | — (same process as api) | — (same process as api) |
 | celery worker | heartbeat file **exists** | heartbeat file **fresh** | `celery inspect ping` |
-| celery beat | — | — (see [why beat has no readiness probe](#celery-beat)) | `celery inspect ping` (fleet) |
+| celery beat | — | — (see [why beat has no readiness probe](#celery-beat)) | schedule file **exists** (no Python forked) |
 | valkey / postgres (bundled subcharts) | vendor default | vendor default | vendor default |
 | web (nginx) | — (no boot-time dependency) | `GET /asset-manifest.json` — 200, build-specific | `GET /` — 200 |
 
@@ -178,10 +187,18 @@ the specific reason it did.
 
 ## celery beat
 
-**Liveness — `celery inspect ping` against the whole fleet**, not a specific
-node — beat runs no worker control plane of its own, so this asserts "beat can
-reach the broker, and at least one worker answers." A generous threshold keeps
-a brief worker restart from taking beat down with it.
+**Liveness — beat's schedule shelve exists** (`set -- /tmp/celerybeat-schedule*;
+test -e "$1"`; ships in 0.5). Beat opens the file on boot, so the probe confirms
+the process started and loaded its schedule, and it forks no Python: the
+earlier fleet `celery inspect ping` imported Django inside beat's own cgroup
+every period, which OOM-killed beat on a 192Mi limit and left the children of
+timed-out probes as zombie processes under beat. The trailing `*` tolerates the
+suffix some `dbm` backends append (`.db`, `.dat`). It is an existence check, not
+a freshness check, because celery syncs the shelve only after a task fires or
+every 3 minutes and an unchanged sync need not move the file's modification
+time on every backend. A beat that is running but no longer ticking is caught by
+[Beat Liveness](/administration/beat-liveness/), not by this probe. Tune it with
+`probes.beat.liveness.*`; `probes.beat.scheduleFile` sets the path.
 
 **No readiness probe, on purpose.** Beat is a pinned singleton behind no
 Service (`replicas: 1`, `strategy: Recreate`) — a readiness probe would gate

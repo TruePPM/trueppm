@@ -166,6 +166,27 @@ else
   echo "  NOTE: jq not on PATH — skipping the values.schema.json key check."
 fi
 
+# --- 4. Beat's liveness must fork no Python (#5375) -------------------------
+# The drills' overrides tune celery probes; beat's liveness is a filesystem test
+# on its schedule shelve, not `celery inspect ping` (which imported Django into
+# beat's cgroup and OOM-killed it). Asserted here as well as in
+# helm-structure-check.sh so this fast suite catches a regression of it.
+if command -v helm >/dev/null 2>&1 && command -v yq >/dev/null 2>&1; then
+  beat_cmd="$(helm template trueppm "$REPO_ROOT/packages/helm" --set image.tag=latest \
+    --show-only templates/celery-beat/deployment.yaml 2>/dev/null \
+    | yq '.spec.template.spec.containers[0].livenessProbe.exec.command[-1]')"
+  case "$beat_cmd" in
+    *"inspect ping"*|*"celery -A"*) check "beat liveness forks no celery/Python" clean forks ;;
+    *) check "beat liveness forks no celery/Python" clean clean ;;
+  esac
+  case "$beat_cmd" in
+    *"/tmp/celerybeat-schedule'*"*"test -e"*) check "beat liveness is the schedule-shelve existence test" yes yes ;;
+    *) check "beat liveness is the schedule-shelve existence test" yes "no: $beat_cmd" ;;
+  esac
+else
+  echo "  NOTE: helm/yq not on PATH — skipping the beat liveness check."
+fi
+
 if [ "$fail_count" -gt 0 ]; then
   echo "helm-celery-probe-overrides: ${fail_count} failed, ${pass} passed"
   exit 1

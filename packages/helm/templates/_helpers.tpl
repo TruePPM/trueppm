@@ -561,8 +561,8 @@ Usage: include "trueppm.celeryProbe" (dict "probe" .Values.probes.worker "kind" 
 --- mode (#3346) ---------------------------------------------------------
 
 `mode` selects the exec command this renders, and defaults to "ping" (the
-`celery inspect ping` body above) so every existing caller (worker liveness,
-beat liveness) is unaffected. Two more modes back the worker's startup and
+`celery inspect ping` body above) so the worker liveness caller is
+unaffected. More modes back the worker's startup and
 readiness probes, both reading a file a Celery signal handler touches
 (`trueppm_api.core.worker_heartbeat`) instead of round-tripping the broker:
 
@@ -582,7 +582,21 @@ readiness probes, both reading a file a Celery signal handler touches
     starve under load and fail a worker that is doing its job, and readiness
     has no failure budget to widen around that.
 
-Both heartbeat modes skip the ping-specific kubelet-timeout derivation above
+A third mode, "schedule-exists" (#5375), backs BEAT's liveness probe. It renders
+`set -- '<file>'*; test -e "$1"`: true once beat has opened its persistent
+schedule shelve, forking no Python, no Django import and no broker round trip.
+The trailing glob is deliberate: `shelve` hands the name to whichever `dbm`
+backend the image's Python has, and the dumb/ndbm/sqlite backends append a suffix
+(`.db`, `.dat`, ...) while gdbm does not. It is an EXISTENCE check, not a
+freshness check, on purpose: celery syncs the shelve only after a task fires or
+every `sync_every` (3 min) when the loop wakes, and a sync of unchanged entries is
+not guaranteed to move the file's mtime on every dbm backend, so any stale window
+would risk killing a healthy beat. The previous fleet `inspect ping` forked a
+Django import into beat's own cgroup every period, which OOM-killed it on the
+demo (192Mi limit) and left the timed-out probe's children as zombies under
+beat (PID 1 never wait()s). The Docker Compose stacks use the same check (#3346).
+
+All non-ping modes skip the ping-specific kubelet-timeout derivation above
 (there is no celery ping budget to add headroom to) and use `timeoutSeconds`
 directly — the check is a filesystem stat, so the pre-existing default of 10s
 is generous, not tight.
@@ -639,6 +653,8 @@ exec:
     - -c
     {{- if eq $mode "heartbeat-exists" }}
     - {{ printf "test -e '%s'" $safeFile | quote }}
+    {{- else if eq $mode "schedule-exists" }}
+    - {{ printf "set -- '%s'*; test -e \"$1\"" $safeFile | quote }}
     {{- else }}
     - {{ printf "test -n \"$(find '%s' -newermt '-%v seconds' 2>/dev/null)\"" $safeFile $stale | quote }}
     {{- end }}
