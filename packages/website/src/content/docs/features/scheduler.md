@@ -813,9 +813,9 @@ The limit is an upper bound that counts links expanding onto the same leaf pair 
 :::
 
 :::note[Ships in 0.5]
-In 0.4 the expansion is always the caller's step, as above. In 0.5 `Project` will
-also carry the WBS as an optional `children_map` field, with the summary tasks
-left in `tasks`; `schedule()` and `monte_carlo()` will apply it through this same
+In 0.4 the expansion is always the caller's step, as above. The 0.5 release will
+add an optional `children_map` field to `Project` that carries the WBS, with the
+summary tasks left in `tasks`; `schedule()` and `monte_carlo()` will apply it through this same
 function before they run, with the same errors, and return leaf rows only. The
 project's JSON form will include `children_map` only when it is set. A project that
 carries the field must not also be expanded beforehand: a `children_map` key that
