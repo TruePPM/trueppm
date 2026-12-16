@@ -4799,7 +4799,19 @@ class ProjectViewSet(
         )
 
     @extend_schema(
-        parameters=UNDECLARE_FILTER_PARAMS,
+        parameters=[
+            *UNDECLARE_FILTER_PARAMS,
+            OpenApiParameter(
+                name="program__isnull",
+                type=OpenApiTypes.BOOL,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "When truthy (true/1/yes), restrict the summary to ungrouped "
+                    "projects (no program); the shared project queryset applies it."
+                ),
+            ),
+        ],
         summary="Health summary across the caller's own projects (ADR-0401, #1941)",
         responses={
             200: inline_serializer(

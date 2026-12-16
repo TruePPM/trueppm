@@ -46476,6 +46476,16 @@
                 "operationId": "v1_projects_health_summary_list",
                 "description": "Compact \"my projects\" health triage for the My Work page (ADR-0401).\n\nReturns one row per project the caller is a member of (excluding archived),\neach carrying a derived ``health_band`` plus the same at-risk / critical task\ncounts the single-project status-summary uses, so a PM overseeing many\nprojects can see \"which of mine is on fire?\" without opening each.\n\nScope is the caller's OWN member projects (adoption lens, OSS) — it is NOT a\ncross-program or portfolio rollup (that governance surface stays Enterprise,\nADR-0030/0088). The membership filter lives in ProjectScopedViewSet.get_queryset.\n\nAt-risk / critical use the status_summary semantics: incomplete tasks with\ntotal_float <= 5 working days → at_risk_count; incomplete is_critical=True →\ncritical_count. Leaf rows only (#4250) — a phase's total_float/is_critical\nare rollups of its children, not facts about the phase row itself\n(ADR-0024/ADR-0293). Drawer subtasks are excluded too, since the CPM rolls\nthem into their parent leaf (#4277); see :func:`task_is_cpm_rollup_expr`.\n\nThe two counts come from :func:`program_rollup.risk_counts_by_project`, a\ngrouped query over ``Task`` keyed by ``project_id``, rather than a\nreverse-FK ``Count(\"tasks\", filter=...)`` annotation on this queryset —\nthe phase exclusion's RawSQL names its own FROM table literally and\ncannot safely ride a join whose alias this query does not control. See\nthat function's docstring for why.\n\nhealth_band comes from :func:`compute_health_band` — the same rule the\nsingle-project status-summary calls, so the two cannot disagree about one\nproject (#3501). health_band_source rides along for the same reason: the\nprovenance is published on both endpoints or on neither, or the two\ndisagree one level up about whether a band is a person's call (#3525).",
                 "summary": "Health summary across the caller's own projects (ADR-0401, #1941)",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "program__isnull",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "When truthy (true/1/yes), restrict the summary to ungrouped projects (no program); the shared project queryset applies it."
+                    }
+                ],
                 "tags": [
                     "projects"
                 ],
