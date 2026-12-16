@@ -246,6 +246,14 @@ named. Include:
     hit, so a helper's other callers' tests run too.
 
   `scripts/affected-tests` (#4931) replaces this hand-built list once it exists.
+- **The class sweep, before it reports** (macrodream/blueprint#366). Fix every member of the bug
+  class, not only the reported instance: every call site of the shape, every sibling page,
+  export or write path, every consumer of a shared rule it moved, and the docs that state the
+  old behavior. Grep the whole tree for it. The report states the denominator: what the class
+  is, the exact commands run, how many members each found, and for each member fixed, left as
+  is (why) or out of scope. "I fixed the line the issue named" is not a report.
+  `completeness-check` looks for exactly the members this sweep misses, and each one costs a
+  fix round.
 - That each fix commit carries `Closes #N` **in its commit body**, not only in the
   MR description. The known-limitations gates (`tracker-refs-check` in `make
   pre-push`; `lint:scheduler-readme-limitations` and `docs:known-issues-freshness` in
@@ -426,10 +434,11 @@ Every agent finishes the code itself by, in order:
 3. `make pre-push` green. Log it to a **file** — piping it through `tail` loses
    the diagnostic and an OOM kill reads as a bare `exit 144`.
 4. **Stop and report back** — commit SHA, worktree path, which gates from the
-   `CLAUDE.md` fast-path table it ran inline and their findings, and any gate it left
-   unfinished because it reached its budget. **It does not push and
-   does not open the MR.** Step 6 runs against the not-yet-pushed branch; pushing
-   first would just mean redoing the push after completeness-check's fixes.
+   `CLAUDE.md` fast-path table it ran inline and their findings, the class sweep's
+   denominator (Step 4), and any gate it left unfinished because it reached its
+   budget. **It does not push and does not open the MR.** Step 6 runs against the
+   not-yet-pushed branch; pushing first would just mean redoing the push after
+   completeness-check's fixes.
 
 ## Step 6 — Completeness-check, run by you, before push
 
@@ -494,8 +503,12 @@ MR happen regardless of the audit. Otherwise run items 1–6 first:
    either gets a fresh agent instead. State the calls left in the resume message. The
    fresh agent's brief, nothing more: issue number and title; branch and worktree path; each
    finding with `file:line`, the auditor's minimal fix and its test; the scoped checks to
-   run; "`source .envrc` first; commit in a new commit, never amend; stop before push; do not
-   widen the fix"; and the implementer budget (80 calls, 45 minutes). It counts as role
+   run; "`source .envrc` first; commit in a new commit, never amend; stop before push; fix
+   the other members of the same class as each finding, but do not touch unrelated code.
+   Sweep the class: grep the whole tree for the finding's pattern and for every consumer
+   of any shared rule you change, and report the denominator: the exact commands run, how
+   many members each found, and for each member fixed, left as is (why) or out of scope";
+   and the implementer budget (80 calls, 45 minutes). It counts as role
    `implementer` in `budget-exceeded:`. Mark each fix round `fresh` or `resumed` in the Step 8
    report. To resume instead, `SendMessage` the **same Step 5 agent** (it is stalled, not
    gone) with the exact BLOCKER/GAP text. It fixes, re-runs

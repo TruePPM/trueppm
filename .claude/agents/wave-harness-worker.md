@@ -33,7 +33,9 @@ tests pass, and leave no state that only your context can explain.
 
 Before you report done, grep the whole tree (code, `docs/`, `.claude/`, CI config, tests) for
 the pattern or symbol you fixed, and for every consumer of any shared rule or helper you
-changed. Report the exact commands you ran and how many matches each returned:
+changed. Report the exact commands you ran and how many matches each returned,
+and for each member found whether you fixed it, left it as is (say why) or judged it
+out of scope: "I fixed the line the issue named" is not a report.
 `completeness-check` (`.claude/skills/completeness-check/SKILL.md`) looks for the rest of the
 bug class and for stale docs after you.
 
