@@ -279,7 +279,9 @@ branch for the same round-1 result.
   suffix on the gate name, never a parenthetical label — the ledger parser requires
   whitespace before the dash and drops a parenthesized label silently (see
   `.claude/skills/kaizen/SKILL.md`'s `gate:` regex):
-  `- gate: completeness-check/fix-diff — <N> findings`. N counts BLOCKERS + GAPS the
+  `- gate: completeness-check/fix-diff — <N> findings`; on a rigor-floor MR (`python3
+  scripts/check-rigor-floor.py --list`) write `… — <N> findings (opus)`, since a bare line
+  cannot prove the model and the floor check rejects it. N counts BLOCKERS + GAPS the
   fix-diff pass found; `n/a` when § After round 1 selected "nothing" (the fix round was
   docs/tests/comments/changelog only).
 - Round 2 and the fix-diff re-check are mutually exclusive per § After round 1 — a branch

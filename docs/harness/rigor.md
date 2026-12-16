@@ -36,9 +36,14 @@ rigor: strict (floor: <path>)
 
 - `completeness-check`, `regression-check` and `security-review` must have run. `n/a` and
   `incomplete` do not count, and a round-2 line does not stand in for round 1.
-- Every `completeness-check` and `/fix-diff` run is on Opus (a `fix-mr` re-check is exempt).
+- Every `completeness-check` and `/fix-diff` run is on Opus (a `fix-mr` re-check is exempt). The check cannot infer a model, so the fix-diff line must
+  say it: `gate: completeness-check/fix-diff — <N> findings (opus)`; a bare line fails as
+  "ran below opus". The parenthetical parses fine; only a parenthesized gate *name* is dropped.
+- `security-review` and `regression-check` cannot be `n/a` on a floor MR; only the four batch
+  gates may.
 - The rest of the pre-MR batch needs a line each; `n/a (<why>)` is a normal answer.
-- `skipped (<reason>)`, the user's call, satisfies a slot and is printed by the job.
+- `skipped (<reason>)`, the user's call, satisfies a slot and is printed by the job. It is the
+  author's or user's assertion; the check does not verify it.
 
 ## Why it is a standalone job
 
@@ -55,6 +60,9 @@ The ledger lines are read by `scripts/lib/ledger_lines.py`, the same reader the 
 `--file <draft.md>` checks a drafted description. After editing the description, retry the job.
 
 ## Limits
+
+The floor is read at the merge base of the MR (`CI_MERGE_REQUEST_DIFF_BASE_SHA`), not the
+target tip, so a long-lived branch is held to the older, possibly narrower floor.
 
 The CI job lives in `.gitlab-ci.yml`, outside the tag-job rule, so an MR can edit or remove the
 job itself; a reviewer has to see that. The Helm rule matches key names, so editing only a list

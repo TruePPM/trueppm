@@ -409,6 +409,10 @@ def self_test():
             "sonnet fix-diff",
             strict + ["- gate: completeness-check/fix-diff — 0 findings (sonnet)"],
         ),
+        (
+            "bare fix-diff",
+            strict + ["- gate: completeness-check/fix-diff — 0 findings"],
+        ),
         ("ledger outside ## Gates", None),
     ):
         text = body(lines) if lines else "\n".join(strict)
@@ -423,6 +427,13 @@ def self_test():
             )
         )
         == ([], []),
+    )
+    expect(
+        "opus fix-diff passes",
+        check(
+            body(strict + ["- gate: completeness-check/fix-diff — 0 findings (opus)"])
+        )[0]
+        == [],
     )
     got = check(
         body(
