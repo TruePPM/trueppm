@@ -27,17 +27,20 @@ Run from anywhere inside the repo:
 
 ```bash
 python3 -I - "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" <<'PY'
-import pathlib, re, sys
+import os, pathlib, re, sys
 
+LIMIT = int(os.environ.get("MEMORY_AUDIT_LIMIT", "25"))  # hits listed per category
 repo = pathlib.Path(sys.argv[1])
 store = pathlib.Path.home() / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(repo)) / "memory"
 INDEXES = ("MEMORY.md", "MEMORY-archive.md")
 files = sorted(p for p in store.glob("*.md") if p.name not in INDEXES)
 if not files:
     sys.exit("no memory files in %s" % store)
-stems = {p.stem.replace("-", "_") for p in files}  # links are written with either separator
+exact = {p.stem for p in files}
+stems = {p.stem.replace("-", "_") for p in files}  # lenient match: ignore - vs _
 out = {k: [] for k in ("no description", "no name", "no metadata.type", "over 8 KB",
-                       "several headings", "wiki-link with no target", "path not in the repo")}
+                       "several headings", "wiki-link with no target", "wiki-link resolving only via -/_ normalization",
+                       "path not in the repo")}
 for p in files:
     text = p.read_text(errors="replace")
     m = re.match(r"---\n(.*?)\n---\n", text, re.S)
@@ -50,8 +53,11 @@ for p in files:
     if len(re.findall(r"^##\s", body, re.M)) > 1:
         out["several headings"].append(p.name)
     for target in re.findall(r"\[\[([A-Za-z0-9_.-]+)\]\]", body):
-        if target.removesuffix(".md").replace("-", "_") not in stems:
+        bare = target.removesuffix(".md")
+        if bare.replace("-", "_") not in stems:
             out["wiki-link with no target"].append("%s -> %s" % (p.name, target))
+        elif bare not in exact:
+            out["wiki-link resolving only via -/_ normalization"].append("%s -> %s" % (p.name, target))
     for ref in set(re.findall(r"`((?:packages|scripts|docs|\.claude)/[A-Za-z0-9_./-]+)`", body)):
         if not (repo / ref.rstrip("/.")).exists():
             out["path not in the repo"].append("%s -> %s" % (p.name, ref))
@@ -67,10 +73,17 @@ for name in INDEXES:
                 out.setdefault("index link with no file", []).append("%s -> %s" % (name, link))
 for key, hits in out.items():
     print("\n%s: %d" % (key, len(hits)))
-    for hit in hits[:25]:
+    for hit in hits[:LIMIT]:
         print("  " + hit)
+    if len(hits) > LIMIT:
+        print("  ... %d more not shown (set MEMORY_AUDIT_LIMIT)" % (len(hits) - LIMIT))
 PY
 ```
+
+Each category lists at most `MEMORY_AUDIT_LIMIT` hits (default 25); the count line is always the
+true total. **Before Step 3, for any category whose count exceeds the cap, re-run the scan with a
+higher limit** (`MEMORY_AUDIT_LIMIT=500` in front of the `python3` command) so the ranked list
+sees every hit, not the first 25.
 
 `MEMORY.md` is truncated past roughly 24.4 KB, silently. If it is over, that outranks every
 other finding, and the fix is the demotions in Step 2, not a larger budget.
@@ -87,13 +100,18 @@ other finding, and the fix is the demotions in Step 2, not a larger budget.
   Also check the flags, env vars, functions, skills and personas a memory names against the
   repo. Say what each names and whether it exists.
 - **Broken links.** A link to a memory worth writing later is deliberate; a link to a renamed
-  one is a defect.
+  one is a defect. The scan matches `-` and `_` as equal so the "no target" count stays
+  meaningful, but links that resolve *only* that way (e.g. `[[feedback-api-first-contract]]` vs
+  `feedback_api_first_contract.md`) may be dangling: the store's own convention is that links
+  resolve by exact filename stem, and nothing shows the harness accepts a hyphen form. List them
+  as a lower-priority finding; do not claim either behavior.
 
 ## Step 3: Rank and report
 
 Rank by recall damage: (0) index over budget, (1) no `description:`, (2) decayed grounding,
 (3) several facts in one file, (4) bare-pointer index lines, (5) broken links and missing
-`name:` / `metadata.type`. Print the store size, then one table: file, issue, proposed repair.
+`name:` / `metadata.type`, (6) links resolving only via `-`/`_` normalization (possibly
+dangling if the harness matches by exact stem). Print the store size, then one table: file, issue, proposed repair.
 Say what passed too. With `--report-only`, stop here.
 
 ## Step 4: Apply (on confirmation)
