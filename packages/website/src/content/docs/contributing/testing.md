@@ -152,14 +152,15 @@ score is reported and attributed to the diff that moved it without blocking an
 ordinary scheduler change on a full mutation re-triage. This closed the gap
 that let two 2026-09-25 merge requests each drop the nightly score by a few
 points with nothing catching it pre-merge (#4147). An MR that changes any file
-under `engine/` **gates** (#4687): the engine core is the code mutation testing
-exists to prove, and an unmutated engine module's tests are the kill suite for the
-mutated ones. An MR that touches none of these paths does not run this job at all
+under `engine/` runs the engine shard, `scheduler:mutation:engine` (#4687), because an
+unmutated engine module's tests are the kill suite for the mutated ones. That shard
+is **report-only today**: `MUTATION_ENGINE_MIN` is still 0, so it blocks nothing until
+the floor is set from its first CI run, and the intent is for it to gate then. An MR that touches none of these paths does not run this job at all
 and still waits for the nightly.
 
 The two scopes carry separate floors. `MUTATION_MIN` gates the beachhead
-(`models.py`, `derive.py`, `cli.py`) and `MUTATION_ENGINE_MIN` gates the mutated
-`engine/` modules; the job scores each from `mutmut results --all true`
+(`models.py`, `derive.py`, `cli.py`) and `MUTATION_ENGINE_MIN` is the floor for the mutated
+`engine/` modules (0, report-only, until it is measured); the job scores each from `mutmut results --all true`
 (`check_mutation_score.py --results`). A blended number would let a few dozen new
 engine survivors hide among the beachhead's ~3,300 mutants, and would silently
 change what the beachhead floor means. Both values, and the date the engine floor

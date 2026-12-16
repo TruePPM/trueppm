@@ -423,8 +423,8 @@ within that scope does gate: `MUTATION_MIN` is 0.95 against observed nightly sco
 
 Mutation testing lands on the first two engine modules in 0.5, `engine/calendar_math.py`
 and `engine/digraph.py`, which every date and ordering computation runs through, scored
-under a separate engine floor that gates the nightly and every merge request touching
-`engine/` ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468),
+under a separate engine floor that is not set yet, so the engine shard reports its score
+and gates nothing until a later change sets it ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468),
 [#4687](https://gitlab.com/trueppm/trueppm/-/issues/4687)). The forward and backward
 passes, milestones, validation, and Monte Carlo will stay outside the mutated set in 0.5;
 the [conformance page](/architecture/scheduler-conformance/) lists the exact set.
