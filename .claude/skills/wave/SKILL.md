@@ -306,7 +306,7 @@ implementer does not spawn gate agents: it runs the fast-path gates inline, unde
 80-call budget. The gate row applies to a gate run as its own agent, and only you spawn
 one (for example a gate batch you run on a fix round); put that budget in that gate agent's
 brief. A gate the implementer left unfinished because it hit the implementer budget is
-reported as such in Step 5.4 and recorded `budget-stopped`.
+reported as such in Step 5.4 and recorded `incomplete (…; budget-stopped; …)`.
 
 - **Strike one**: it stopped with real progress (a commit, a passing test, a narrowed root
   cause). Expand once, by half of the original budget, and say so in the resume message. If
@@ -327,10 +327,11 @@ counted once, as `implementer`); each gate agent you spawned that hit the gate b
 under `gate`.
 
 **A gate that stopped at its budget has a partial finding count**, so never record it as a
-plain `N findings` line. Record it `gate: <name> — <N> findings (<model>; budget-stopped)`, or
-re-run it under the expanded budget and record that run. Never present a stopped gate's
-`0 findings` as a clean result. A `completeness-check` that returns no report, or an
-incomplete one, is an unfinished pass, never `CLEAN`.
+`N findings` line. Record it `gate: <name> — incomplete (<model>; budget-stopped; <k>)`, where `<k>` is
+`N findings` or `no report`, or re-run it under the expanded budget and record that run. A stopped gate
+is never `0 findings` and never a clean result. A `completeness-check` that returns no report,
+or an `INCOMPLETE` one, is an unfinished pass, never `CLEAN`; it is never expanded (a fresh
+pass replaces it, `completeness-check/SKILL.md` § Turn bound and budget).
 
 **The harness bounds each implementer run (macrodream/blueprint#344, ported in #5001).**
 `.claude/agents/wave-harness-worker.md` sets `maxTurns: 121`: the expanded budget is 120, so a
@@ -353,9 +354,10 @@ not a tool-call one: a turn can batch several tool calls
 agent that batches can pass 120 tool calls first, and the 80, the 120 and the 45 minutes stay
 its own count; the hook's 120 is in tool calls. Nothing below the two ceilings is
 harness-enforced: the first stop at 80 and the expansion stay the brief's and yours, so verify
-the stop in the agent's report rather than assuming it. Gates and `completeness-check` are
-skills spawned as `general-purpose` agents here, so they have no `maxTurns` and the hook does
-not count them (blueprint's owner decision: implementers only); their budget is the brief's.
+the stop in the agent's report rather than assuming it. `completeness-check` runs as its own
+agent type with `maxTurns: 61` (`.claude/agents/completeness-check.md`, #4871); other gates are
+skills spawned as `general-purpose` agents with no `maxTurns`. The hook counts neither
+(blueprint's owner decision: implementers only), so their budget is the brief's.
 Why this shape and what is still unknown: `docs/harness/wave-budget-stop.md`.
 
 **Slow commands expire a subagent's cache (macrodream/blueprint#367).** A subagent's cache lives
@@ -455,7 +457,8 @@ and chore branches with no behavior change** are exempt from items 1–6 only. A
 exempt branch still resumes the Step 5 agent for items 7–11, because the push and
 MR happen regardless of the audit. Otherwise run items 1–6 first:
 
-1. Spawn **one fresh `general-purpose` agent**. Give it the worktree path, the
+1. Spawn **one fresh `completeness-check` agent** (spawn form and the unregistered-type
+   fallback: `completeness-check/SKILL.md` § How to run). Give it the worktree path, the
    issue number(s) with comments, and any user decisions the branch implements —
    not your own notes on what Step 5 already checked; a list of known findings
    anchors the audit on them. Tell it explicitly that it is **read-only: no
@@ -469,7 +472,12 @@ MR happen regardless of the audit. Otherwise run items 1–6 first:
      rule adds.
    - **`sonnet`** otherwise.
 2. Read its `BLOCKERS` / `GAPS` / `CLEAN` report.
-3. Clean → record `gate: completeness-check — 0 findings (<model>)`, resume the
+3. **`INCOMPLETE`, or no report with only a turn-limit NOTE, is not clean.** Record
+   `gate: completeness-check — incomplete (<model>; budget-stopped; <k>)`, count it in `budget-exceeded:`, and spawn one fresh pass of the same model, briefed
+   with what the stopped pass listed as not audited. A second incomplete result goes to the
+   user. Fix what the stopped pass confirmed, as in item 4.
+
+   Clean → record `gate: completeness-check — 0 findings (<model>)`, resume the
    Step 5 agent by `SendMessage` to do items 7–11 below, and stop — you do not
    push or open the MR yourself. If that `SendMessage` is refused, use the same
    fallback as item 4: give items 7–11 to a fresh `wave-harness-worker`, briefed as in *Check the

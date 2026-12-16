@@ -91,6 +91,7 @@ Using the research results from Step 1, analyse the commits and diff to produce:
 - gate: <name> — <N> findings
 - gate: <name> — 0 findings
 - gate: <name> — n/a (<why this gate does not apply to this diff>)
+- gate: <name> — incomplete (<model>; budget-stopped; <k>)
 - gate: <name> — skipped (<user's reason>)
 
 ## Notes
@@ -287,8 +288,10 @@ Rules:
   whole line is silently dropped from the yield table. Always use `/<mode>`, never
   `(<mode>)`. Round 2 and the fix-diff re-check are mutually exclusive per that skill's
   § After round 1 — a branch carries at most one of the two extra lines beyond round 1's.
-- **A gate that stopped at its `/wave` budget carries a `budget-stopped` field**, never a
-  plain count: `- gate: <name> — <N> findings (<model>; budget-stopped)`. Its count is partial.
+- **A gate that stopped at its budget or turn limit is `incomplete`**, never a count and
+  above all never `0 findings`:
+  `- gate: <name> — incomplete (<model>; budget-stopped; <k>)`.
+  `<k>` is what it confirmed, or `no report`. `/kaizen` counts these apart from completed runs.
   Each such agent also counts in the `budget-exceeded:` line (`.claude/skills/wave/SKILL.md`
   § Per-agent budget).
 - **`n/a` and `skipped` are different.** `n/a` means the fast-path table or the gate's own

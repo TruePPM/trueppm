@@ -116,7 +116,10 @@ and the agent definition (its `name`, `maxTurns: 121`, no `tools:` line); it run
   file mode.
 - TruePPM has no `load-bearing.declarations`; the test's wiring check holds the one
   `settings.json` registration instead.
-- Gates and `completeness-check` are skills spawned as `general-purpose` agents, so they have no
+- `completeness-check` passes run as the `completeness-check` agent type with `maxTurns: 61`
+  and `tools: Read, Grep, Glob, Bash` (no Write/Edit; Bash stays prompt-bound read-only)
+  (#4871, blueprint#345). A stopped pass is recorded `incomplete`, never `0 findings`, and is
+  replaced, not expanded. Other gates are skills spawned as `general-purpose` agents with no
   `maxTurns`; their budget is the brief's alone.
 - Step 6 also reads `--count` before the go-ahead resume that has an implementer push and open
   the MR (as visiban#2564), and gives those steps to a fresh worker when fewer than about 20

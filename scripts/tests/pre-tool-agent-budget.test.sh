@@ -211,6 +211,17 @@ check "every subagent_type: value written in /wave is wave-harness-worker" \
 check "the agent definition is named wave-harness-worker" \
   "$(ok grep -qx 'name: wave-harness-worker' <<<"$FRONT")"
 check "the agent definition sets maxTurns: 121" "$(ok grep -qx 'maxTurns: 121' <<<"$FRONT")"
+# The completeness-check auditor has its own turn ceiling (#4871).
+AUDITOR="$(awk '/^---$/ {n++; next} n==1' "$ROOT/.claude/agents/completeness-check.md")"
+check "the completeness-check agent sets maxTurns: 61" "$(ok grep -qx 'maxTurns: 61' <<<"$AUDITOR")"
+auditor_tools="$(grep -E '^tools:' <<<"$AUDITOR")"
+check "the completeness-check agent declares tools without Write or Edit" \
+  "$(grep -vqE 'Write|Edit' <<<"$auditor_tools" && grep -q '^tools:' <<<"$AUDITOR" && echo 0 || echo 1)"
+# Negative control: the same predicate must reject a tools line that grants Write.
+neg="$(printf 'tools: Read, Write, Bash\n')"
+neg_tools="$(grep -E '^tools:' <<<"$neg")"
+check "negative control: a tools line with Write is rejected" \
+  "$(grep -vqE 'Write|Edit' <<<"$neg_tools" && echo 1 || echo 0)"
 check "the agent definition lists no tools, so it keeps general-purpose's set" \
   "$(grep -q '^tools:' <<<"$FRONT" && echo 1 || echo 0)"
 
