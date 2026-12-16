@@ -37,7 +37,7 @@ import ledger_lines  # noqa: E402
 CONFIG = ".claude/rigor.json"
 GATE_RE = re.compile(r"^\s*(?:[-*]\s*)?gate:\s*([A-Za-z0-9_/-]+)\s+[—-]\s*(.+)$")
 RIGOR_RE = re.compile(r"^\s*(?:[-*]\s*)?rigor:\s*strict\b", re.I)
-MODEL_RE = re.compile(r"opus\b")
+MODEL_RE = re.compile(r"opus(?:[ -]?[\d.]+)?")
 FIELD_SPLIT = re.compile(r"[;,]")
 # Must have run (a user's skip with a reason aside): no diff on the floor is out of their scope.
 MUST_RUN = ("completeness-check", "regression-check", "security-review")
@@ -296,7 +296,7 @@ def check(body):
             name.split("/")[0] == "completeness-check"
             and state == "ran"
             and not exempt
-            and not MODEL_RE.match(model)
+            and not MODEL_RE.fullmatch(model)
         ):
             problems.append("`gate: %s` ran below opus: %s" % (name, outcome.strip()))
     return problems, skipped
@@ -483,6 +483,13 @@ def self_test():
             swap(cc, cc + "— 0 findings (sonnet; opus unavailable)"),
         ),
         ("opus in a later field", swap(cc, cc + "— 0 findings (sonnet; opus)")),
+        ("opus-not is no model", swap(cc, cc + "— 0 findings (opus-not)")),
+        ("opus? is no model", swap(cc, cc + "— 0 findings (opus?)")),
+        ("opus-lite is no model", swap(cc, cc + "— 0 findings (opus-lite)")),
+        (
+            "opus unavailable is no model",
+            swap(cc, cc + "— 0 findings (opus unavailable; sonnet)"),
+        ),
         (
             "round-1 line hidden after an unterminated comment",
             ["<!--"]
@@ -729,6 +736,25 @@ def self_test():
                 }
             )
             == ["packages/helm/values.yaml"],
+        )
+        expect(
+            "a helm .Capabilities.APIVersions.Has line is no hit",
+            branch(
+                {
+                    "packages/helm/templates/route.yaml": '{{- if .Capabilities.APIVersions.Has "route.openshift.io/v1" }}\n'
+                }
+            )
+            == [],
+        )
+        expect(
+            "a CI_MERGE_REQUEST_DIFF_BASE_SHA variables edit is a hit",
+            branch(
+                {
+                    ".gitlab-ci.yml": ci
+                    + 'variables:\n  CI_MERGE_REQUEST_DIFF_BASE_SHA: ""\n'
+                }
+            )
+            == [".gitlab-ci.yml"],
         )
         expect(
             "a helm hostIPC line is a hit",

@@ -1270,21 +1270,32 @@ lint:rigor-floor:
     - apk add --no-cache git python3
   script:
     # The self-test runs the branch's copy; the check itself runs the BASE copy of the
-    # checker and its two libraries when the base has them, so an MR cannot edit the judge
-    # that is judging it. Only the MR that introduces the checker falls back to its own copy.
+    # checker and its two libraries when the base has them, so an edit to the checker or its
+    # libraries alone cannot change its own verdict. Only the MR that introduces the checker
+    # falls back to its own copy. An empty or unresolvable base fails closed (exit 2): it
+    # must never select the branch copy. -I plus an inline PYTHONPATH keep a global
+    # PYTHONPATH from shadowing the stdlib.
     - python3 scripts/check-rigor-floor.py --self-test
     - |
       set -eu
       chk=scripts/check-rigor-floor.py
       libs="scripts/lib/forge_http.py scripts/lib/ledger_lines.py"
       base="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
-      if [ -n "$base" ] && git cat-file -e "$base:$chk" 2>/dev/null; then
+      if [ -z "$base" ]; then
+        echo "lint:rigor-floor: CI_MERGE_REQUEST_DIFF_BASE_SHA is empty" >&2
+        exit 2
+      fi
+      if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+        echo "lint:rigor-floor: base $base is not a commit" >&2
+        exit 2
+      fi
+      if git cat-file -e "$base:$chk" 2>/dev/null; then
         tmp="$(mktemp -d)"
         mkdir -p "$tmp/scripts/lib"
         for f in $chk $libs; do
           git show "$base:$f" > "$tmp/$f"
         done
-        python3 "$tmp/$chk"
+        env PYTHONPATH="$tmp/scripts:$tmp/scripts/lib" python3 -I "$tmp/$chk"
       else
         python3 "$chk"
       fi

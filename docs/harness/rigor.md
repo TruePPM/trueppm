@@ -88,7 +88,7 @@ The ledger lines are read by `scripts/lib/ledger_lines.py`, the same reader the 
 
 In CI the job runs the check from the BASE copy of the checker and its two libraries
 (`git show $CI_MERGE_REQUEST_DIFF_BASE_SHA:<file>` into a temp directory, with the working tree
-as the repo), so an MR cannot edit the judge that is judging it. When the base has no checker
+as the repo), so an edit to the checker or its libraries alone cannot change its own verdict. The job fails closed (exit 2) on an empty or unresolvable base, and runs the base copy with `python3 -I` and an inline `PYTHONPATH`. When the base has no checker
 (the MR that introduces it) the branch copy runs. `--self-test` always runs the branch copy.
 
 ## Limits
@@ -102,6 +102,8 @@ but the job definition itself is read from the branch's `.gitlab-ci.yml`. A chan
 block is a floor hit, so it needs a strict ledger, and a reviewer has to read it. The Helm rule matches key names, so editing only a list
 item under one (a dropped capability's name) is missed. Tag-job detection reads the YAML as
 text, not as GitLab merges it.
+
+Judge inputs that are still NOT guarded, because they come from the MR's own pipeline definition: the job's `extends` parent (`.fast-job`), top-level `variables:` and `default:` (a global `PYTHONPATH` or `PATH` change can bend the run; `python3 -I` plus the inline `PYTHONPATH` only covers `PYTHONPATH`), and the pipeline definition as a whole. Only a reviewer reading the diff covers those; a line naming `CI_MERGE_REQUEST_DIFF_BASE_SHA` is a floor hit so the ledger is at least strict.
 
 Tag-job detection is a line-regex heuristic. It misses:
 

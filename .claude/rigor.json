@@ -49,18 +49,20 @@
     ".semgrep/**",
     "scripts/scorecard-report.sh",
     "scripts/package-conformance-corpus.sh",
-    "scripts/check-scheduler-wheel-smoke.sh"
+    "scripts/check-scheduler-wheel-smoke.sh",
+    "scripts/check-ci-api-tag.sh",
+    "scripts/export-openapi.sh"
   ],
   "tag_jobs": [".gitlab-ci.yml", ".gitlab/ci/*.yml"],
   "ci_jobs": ["lint:rigor-floor"],
   "content": [
     {
       "paths": ".gitlab-ci.yml",
-      "pattern": "check-rigor-floor|lint:rigor-floor"
+      "pattern": "check-rigor-floor|lint:rigor-floor|CI_MERGE_REQUEST_DIFF_BASE_SHA"
     },
     {
       "paths": "packages/helm/**",
-      "pattern": "(?i)securityContext|runAsNonRoot|runAsUser|runAsGroup|fsGroup|allowPrivilegeEscalation|readOnlyRootFilesystem|privileged|capabilities|seccompProfile|appArmorProfile|automountServiceAccountToken|hostNetwork|hostPID|hostPath|hostIPC|seLinuxOptions|sysctls"
+      "pattern": "[sS]ecurityContext|runAsNonRoot|runAsUser|runAsGroup|fsGroup|allowPrivilegeEscalation|readOnlyRootFilesystem|privileged|capabilities|seccompProfile|appArmorProfile|automountServiceAccountToken|hostNetwork|hostPID|hostPath|hostIPC|seLinuxOptions|sysctls"
     }
   ]
 }
