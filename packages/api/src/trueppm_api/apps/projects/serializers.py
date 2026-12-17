@@ -15,7 +15,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema_field, inline_serializer
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import APIException
 from trueppm_scheduler import InvalidScheduleInput, find_cycle
@@ -182,6 +182,7 @@ from trueppm_api.apps.resources.services import (
     rostered_resource_ids,
     task_is_summary,
 )
+from trueppm_api.core.schema_fields import ArbitraryValueMapField
 
 User = get_user_model()
 
@@ -232,10 +233,10 @@ class SyncConflictSerializer(serializers.Serializer[dict[str, Any]]):
     conflict_fields = serializers.ListField(
         child=serializers.CharField(), help_text="The fields both writers changed."
     )
-    server_value = serializers.DictField(
+    server_value = ArbitraryValueMapField(
         help_text="Current server value for each conflicting field, as the caller may read it."
     )
-    client_value = serializers.DictField(
+    client_value = ArbitraryValueMapField(
         help_text="The value this request submitted for each conflicting field."
     )
     server_version = serializers.IntegerField(
@@ -8841,7 +8842,7 @@ class TaskBulkItemSerializer(serializers.Serializer[Any]):
     # which also keeps it ahead of any ORM query — an unparseable id reaching
     # `filter(pk__in=…)` is a Django-core error DRF does not catch, i.e. a 500 (#1730).
     id = serializers.CharField(required=False, allow_null=True, allow_blank=True)
-    data = serializers.DictField(required=False, default=dict)  # type: ignore[assignment]
+    data = ArbitraryValueMapField(required=False, default=dict)  # type: ignore[assignment]
 
 
 class TaskBulkDependencySerializer(serializers.Serializer[Any]):
@@ -9877,6 +9878,7 @@ class CrossProjectSlipConflictSerializer(serializers.ModelSerializer[CrossProjec
         ]
         read_only_fields = fields
 
+    @extend_schema_field(ExternalTaskCardSerializer(allow_null=True))
     def get_upstream_task(self, obj: CrossProjectSlipConflict) -> dict[str, Any] | None:
         """The cross-edge predecessor as the D5 ExternalTaskCard, or ``None`` if the
         edge was deleted (the conflict auto-resolves on the next pass).
@@ -12609,6 +12611,99 @@ class MilestoneSlipSerializer(serializers.Serializer[dict[str, Any]]):
     basis = serializers.ChoiceField(choices=["actual", "forecast"])
 
 
+class SprintCommitmentSerializer(serializers.Serializer[dict[str, Any]]):
+    """Commitment aggregates of ``SprintOutcome.commitment`` (``_commitment_block``)."""
+
+    committed_points = serializers.IntegerField(allow_null=True)
+    committed_task_count = serializers.IntegerField(allow_null=True)
+    completed_points = serializers.IntegerField(allow_null=True)
+    completed_task_count = serializers.IntegerField(allow_null=True)
+    completion_ratio_points = serializers.FloatField(allow_null=True)
+    completion_ratio_tasks = serializers.FloatField(allow_null=True)
+
+
+class SprintOutcomeVelocitySerializer(serializers.Serializer[dict[str, Any]]):
+    """Velocity delta + burn status of ``SprintOutcome.velocity`` (``_velocity_block``)."""
+
+    completed_points = serializers.IntegerField(allow_null=True)
+    velocity_delta_points = serializers.IntegerField(allow_null=True)
+    rolling_avg_points = serializers.FloatField(allow_null=True)
+    burn_status = serializers.CharField()
+    burn_status_reason = serializers.CharField(allow_null=True)
+    trend_points = serializers.IntegerField(allow_null=True)
+    projected_finish_date = serializers.CharField(allow_null=True)
+    definitions = definitions_field(
+        "SprintOutcomeVelocityDefinitions",
+        ["burn_status", "trend_points", "projected_finish_date"],
+    )
+
+
+class SprintDidntShipSummarySerializer(serializers.Serializer[dict[str, Any]]):
+    """Carried/dropped counts and gated point totals (``_didnt_ship_summary``)."""
+
+    carried_count = serializers.IntegerField()
+    carried_points = serializers.IntegerField(allow_null=True)
+    dropped_count = serializers.IntegerField()
+    dropped_points = serializers.IntegerField(allow_null=True)
+
+
+class SprintRetroSummarySerializer(serializers.Serializer[dict[str, Any]]):
+    """Retro counts of ``SprintOutcome.retro_summary`` (``_retro_summary_block``)."""
+
+    retro_id = serializers.UUIDField()
+    action_item_count = serializers.IntegerField()
+    has_notes = serializers.BooleanField()
+
+
+class SprintReviewAcceptanceSerializer(serializers.Serializer[dict[str, Any]]):
+    """Met/total acceptance criteria of a shipped story."""
+
+    met = serializers.IntegerField()
+    total = serializers.IntegerField()
+
+
+class SprintReviewShippedSerializer(serializers.Serializer[dict[str, Any]]):
+    """One shipped/demo-candidate row of the sprint review (``_shipped_entry``)."""
+
+    outcome_id = serializers.UUIDField(allow_null=True)
+    task_id = serializers.UUIDField(allow_null=True)
+    task_short_id = serializers.CharField()
+    task_qualified_id = serializers.CharField()
+    task_title = serializers.CharField()
+    story_points = serializers.IntegerField(allow_null=True)
+    acceptance = SprintReviewAcceptanceSerializer()
+    unmet_criteria = serializers.ListField(
+        child=serializers.DictField(child=serializers.CharField(allow_null=True)),
+        help_text="The unmet acceptance criteria (names only); empty when fully accepted.",
+    )
+    review_note = serializers.CharField(allow_null=True, allow_blank=True)
+    flagged_to_backlog = serializers.BooleanField()
+    demo_ready = serializers.BooleanField()
+    demo_order = serializers.IntegerField(allow_null=True)
+    presenter = serializers.CharField(allow_null=True, allow_blank=True)
+
+
+class SprintReviewCommitmentSerializer(serializers.Serializer[dict[str, Any]]):
+    """Committed-at-planning -> shipped count delta of the sprint review."""
+
+    committed_count = serializers.IntegerField(allow_null=True)
+    shipped_count = serializers.IntegerField()
+    carried_count = serializers.IntegerField(allow_null=True)
+
+
+class SprintReviewSerializer(serializers.Serializer[dict[str, Any]]):
+    """Accepted-vs-not breakdown and demo list (``_sprint_review_block``, ADR-0118)."""
+
+    accepted_count = serializers.IntegerField()
+    not_accepted_count = serializers.IntegerField()
+    no_criteria_count = serializers.IntegerField()
+    accepted_points = serializers.IntegerField(allow_null=True)
+    not_accepted_points = serializers.IntegerField(allow_null=True)
+    shipped = SprintReviewShippedSerializer(many=True)
+    demo_list = serializers.ListField(child=serializers.CharField())
+    commitment = SprintReviewCommitmentSerializer()
+
+
 class SprintOutcomeSerializer(serializers.Serializer[dict[str, Any]]):
     """Consolidated sprint-review read (#985, ADR-0176 §3) for
     ``GET /api/sprints/{id}/outcome/``.
@@ -12631,16 +12726,52 @@ class SprintOutcomeSerializer(serializers.Serializer[dict[str, Any]]):
     closed_at = serializers.DateTimeField(allow_null=True)
     goal = serializers.CharField(allow_blank=True)
     goal_outcome = serializers.CharField(allow_null=True)
-    commitment = serializers.DictField()
-    velocity = serializers.DictField(allow_null=True)
+    commitment = SprintCommitmentSerializer()
+    velocity = SprintOutcomeVelocitySerializer(allow_null=True)
     didnt_ship = DidntShipItemSerializer(many=True)
-    didnt_ship_summary = serializers.DictField()
-    retro_summary = serializers.DictField(allow_null=True)
+    didnt_ship_summary = SprintDidntShipSummarySerializer()
+    retro_summary = SprintRetroSummarySerializer(allow_null=True)
     # ADR-0118 (#924): accepted-vs-not breakdown (counts always; *_points ADR-0104
     # gated), the shipped stories with acceptance + demo flag, and the team's demo
     # list. DictField (like commitment/velocity) — shape per ``_sprint_review_block``.
-    review = serializers.DictField()
+    review = SprintReviewSerializer()
     milestone_slip = MilestoneSlipSerializer(allow_null=True)
+
+
+class SprintBlockerSummarySerializer(serializers.Serializer[dict[str, Any]]):
+    """New-blocker counts split by kind (ADR-0124)."""
+
+    impediment = serializers.IntegerField()
+    paused = serializers.IntegerField()
+
+
+class SprintBurndownDeltaSerializer(serializers.Serializer[dict[str, Any]]):
+    """Burndown swing between the two most recent daily snapshots (``_burndown_delta``)."""
+
+    prior_date = serializers.CharField()
+    prior_remaining = serializers.IntegerField()
+    current_date = serializers.CharField()
+    current_remaining = serializers.IntegerField()
+    remaining_delta = serializers.IntegerField()
+    completed_delta = serializers.IntegerField()
+
+
+class SprintActorAggregateSerializer(serializers.Serializer[dict[str, Any]]):
+    """Team totals across active actors; counts only, never durations."""
+
+    moved = serializers.IntegerField()
+    completed = serializers.IntegerField()
+    added = serializers.IntegerField()
+    blocked = serializers.IntegerField()
+
+
+class SprintLoadSerializer(serializers.Serializer[dict[str, Any]]):
+    """Committed vs current load (``_sprint_load``); points null below the velocity audience."""
+
+    committed_points = serializers.IntegerField(allow_null=True)
+    current_points = serializers.IntegerField(allow_null=True)
+    delta_points = serializers.IntegerField(allow_null=True)
+    pct_loaded = serializers.FloatField(allow_null=True)
 
 
 class SprintDailyDeltaSerializer(serializers.Serializer[dict[str, Any]]):
@@ -12664,15 +12795,15 @@ class SprintDailyDeltaSerializer(serializers.Serializer[dict[str, Any]]):
     # ("impediment" | "paused") — ADR-0124 #1125 — and NEVER the free-text reason.
     new_blockers = serializers.ListField(child=serializers.DictField())
     # ADR-0124 (#1125): {"impediment": n, "paused": m} count headline for the split.
-    blocker_summary = serializers.DictField()
-    burndown_delta = serializers.DictField(allow_null=True)
+    blocker_summary = SprintBlockerSummarySerializer()
+    burndown_delta = SprintBurndownDeltaSerializer(allow_null=True)
     # per_actor is empty for a Viewer-role reader (#1126, ADR-0119) — they get
     # actor_aggregate team totals only. Member+ get both.
     per_actor = serializers.ListField(child=serializers.DictField())
-    actor_aggregate = serializers.DictField()
+    actor_aggregate = SprintActorAggregateSerializer()
     # sprint_load point figures are velocity-gated (#1127, ADR-0104): null for a
     # below-audience reader.
-    sprint_load = serializers.DictField()
+    sprint_load = SprintLoadSerializer()
 
 
 class SprintCloseRequestSerializer(serializers.Serializer[dict[str, Any]]):
@@ -13219,6 +13350,36 @@ class ForecastSnapshotSerializer(serializers.ModelSerializer[ForecastSnapshot]):
         read_only_fields = fields
 
 
+class VelocitySprintEntrySerializer(serializers.Serializer[dict[str, Any]]):
+    """One closed sprint of the velocity series (``_velocity_sprint_entries``)."""
+
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    start_date = serializers.CharField()
+    finish_date = serializers.CharField()
+    committed_points = serializers.IntegerField(allow_null=True)
+    completed_points = serializers.IntegerField(allow_null=True)
+    committed_task_count = serializers.IntegerField(allow_null=True)
+    completed_task_count = serializers.IntegerField(allow_null=True)
+    delta_vs_prior_points = serializers.IntegerField(allow_null=True)
+    delta_vs_prior_tasks = serializers.IntegerField(allow_null=True)
+    exclude_from_velocity = serializers.BooleanField()
+
+
+class VelocitySummarySerializer(serializers.Serializer[dict[str, Any]]):
+    """Rolling velocity stats + the series (``velocity_summary_unfiltered``)."""
+
+    sprints = VelocitySprintEntrySerializer(many=True)
+    rolling_avg_points = serializers.FloatField(allow_null=True)
+    rolling_stdev_points = serializers.FloatField(allow_null=True)
+    forecast_range_low = serializers.IntegerField(allow_null=True)
+    forecast_range_high = serializers.IntegerField(allow_null=True)
+    rolling_avg_tasks = serializers.FloatField(allow_null=True)
+    rolling_stdev_tasks = serializers.FloatField(allow_null=True)
+    team_velocity_per_day = serializers.FloatField(allow_null=True)
+    excluded_count = serializers.IntegerField()
+
+
 class ProjectForecastSerializer(serializers.Serializer[dict[str, Any]]):
     """Project forecast read response (ADR-0106 §5, #487/#860).
 
@@ -13231,7 +13392,7 @@ class ProjectForecastSerializer(serializers.Serializer[dict[str, Any]]):
     is the latest snapshot per bound milestone.
     """
 
-    velocity = serializers.DictField()
+    velocity = VelocitySummarySerializer()
     # Nulled (with sprints_to_complete_*) for below-velocity-audience readers by
     # the ADR-0104 gate (#981) — declared nullable so schema-driven clients (the
     # MCP/SDK contract class of #997) see the suppressed shape.
@@ -15198,6 +15359,7 @@ class TaskNoteSerializer(serializers.ModelSerializer[TaskNote]):
         return super().update(instance, validated_data)
 
 
+@extend_schema_serializer(component_name="DecisionTaskContext")
 class _DecisionTaskContextSerializer(serializers.Serializer[Any]):
     """Minimal task context for a Decisions-view row — the click-through target."""
 
@@ -15205,6 +15367,7 @@ class _DecisionTaskContextSerializer(serializers.Serializer[Any]):
     name = serializers.CharField(source="task.name", read_only=True)
 
 
+@extend_schema_serializer(component_name="DecisionSprintContext")
 class _DecisionSprintContextSerializer(serializers.Serializer[Any]):
     """Minimal sprint context for grouping a Decisions-view row (null = backlog)."""
 
@@ -15240,9 +15403,11 @@ class DecisionNoteSerializer(serializers.ModelSerializer[TaskNote]):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(_DecisionTaskContextSerializer())
     def get_task(self, obj: TaskNote) -> dict[str, Any]:
         return _DecisionTaskContextSerializer(obj).data
 
+    @extend_schema_field(_DecisionSprintContextSerializer(allow_null=True))
     def get_sprint(self, obj: TaskNote) -> dict[str, Any] | None:
         # Backlog notes have no sprint — return null so the client buckets them into
         # the "(No sprint)" group rather than rendering an empty sprint header.

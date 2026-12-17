@@ -28,6 +28,7 @@ from rest_framework.exceptions import PermissionDenied
 from trueppm_api.apps.projects.methodology import methodology_override_locked
 from trueppm_api.apps.projects.models import Program, Project
 from trueppm_api.apps.workspace.models import Workspace
+from trueppm_api.core.schema_fields import ArbitraryValueMapField
 
 # Cap on the rows a single bulk call may touch. Generous for a real workspace (programs) or
 # program (projects) selection, but bounds the per-row ``select_for_update`` + ``save`` loop
@@ -132,7 +133,7 @@ class BulkFieldsRequestSerializer(serializers.Serializer[Any]):
     # shadows DRF's base ``Serializer.fields`` property for the type checker only — at
     # runtime declared fields live in ``_declared_fields`` and the ``.fields`` property
     # still returns the BindingDict (verified by the endpoint tests).
-    fields = serializers.DictField(allow_empty=False)  # type: ignore[assignment]
+    fields = ArbitraryValueMapField(allow_empty=False)  # type: ignore[assignment]
 
 
 def apply_bulk_fields(

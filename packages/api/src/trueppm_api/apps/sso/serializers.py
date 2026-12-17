@@ -414,6 +414,14 @@ class SsoDiscoverResponseSerializer(serializers.Serializer[Any]):
     providers = serializers.ListField(child=serializers.DictField(), required=False)
 
 
+class SsoDiscoveredEndpointsSerializer(serializers.Serializer[Any]):
+    """The IdP endpoints the probe discovered; ``jwks_uri`` is empty for GitHub."""
+
+    authorization_endpoint = serializers.CharField(allow_blank=True)
+    token_endpoint = serializers.CharField(allow_blank=True)
+    jwks_uri = serializers.CharField(allow_blank=True)
+
+
 class SsoTestConnectionResponseSerializer(serializers.Serializer[Any]):
     """Structured result of the admin "Test connection" probe.
 
@@ -427,7 +435,7 @@ class SsoTestConnectionResponseSerializer(serializers.Serializer[Any]):
 
     ok = serializers.BooleanField()
     issuer = serializers.CharField(required=False, allow_blank=True)
-    endpoints = serializers.DictField(required=False)
+    endpoints = SsoDiscoveredEndpointsSerializer(required=False)
     error = serializers.CharField(required=False, allow_blank=True)
     reason = serializers.CharField(required=False, allow_blank=True)
     detail = serializers.CharField(required=False, allow_blank=True)

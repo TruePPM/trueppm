@@ -44,6 +44,7 @@ from trueppm_api.apps.csvimport.template import CSV_TEMPLATE, TEMPLATE_FILENAME
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.ledger_undoability import IS_UNDOABLE_HELP
 from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
+from trueppm_api.core.schema_fields import ArbitraryValueMapField
 
 logger = logging.getLogger(__name__)
 
@@ -318,7 +319,7 @@ class CsvImportStatusResponseSerializer(serializers.Serializer[Any]):
         help_text="Outbox lifecycle: `pending` → `dispatched` → `done` | `dead`."
     )
     filename = serializers.CharField()
-    summary = serializers.DictField(
+    summary = ArbitraryValueMapField(
         help_text=(
             "The importer's own result summary — counts, parked rows, row errors. "
             "**Empty (`{}`), never null**, until the job has run: `result_summary` is a "

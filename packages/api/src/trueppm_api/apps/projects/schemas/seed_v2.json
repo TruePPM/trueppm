@@ -264,7 +264,7 @@
             "engine_referee"
           ]
         },
-        "projected_impact": { "type": "object", "maxProperties": 20 },
+        "projected_impact": { "type": "object", "maxProperties": 20, "additionalProperties": true },
         "summary": { "type": "string", "maxLength": 2000 }
       }
     },

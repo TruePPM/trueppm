@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from trueppm_api.apps.workflow_engine.models import (
@@ -73,6 +74,7 @@ class WorkflowInstanceSerializer(serializers.ModelSerializer[WorkflowInstance]):
         row = self._latest_row(obj)
         return bool(row is not None and row.next_attempt_at is not None)
 
+    @extend_schema_field(WorkflowStepSerializer(allow_null=True))
     def get_current_step(self, obj: WorkflowInstance) -> dict[str, Any] | None:
         row = self._latest_row(obj)
         return None if row is None else dict(WorkflowStepSerializer(row).data)

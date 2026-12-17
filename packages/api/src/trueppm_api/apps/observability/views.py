@@ -42,6 +42,7 @@ from trueppm_api.apps.observability.services import (
     start_purge_run,
 )
 from trueppm_api.apps.scheduling.models import FailedTask, FailedTaskStatus
+from trueppm_api.core.schema_fields import ArbitraryValueMapField
 from trueppm_api.core.throttling import ReadyzRateThrottle
 
 # Matches trueppm_api.apps.observability.tasks._SINGLETON_KEY — the single row.
@@ -350,13 +351,63 @@ def email_metrics(_request: Request) -> HttpResponse:
             {
                 "generated_at": serializers.DateTimeField(),
                 "components": serializers.ListField(child=serializers.DictField()),
-                "beat": serializers.DictField(),
+                "beat": inline_serializer(
+                    "SystemHealthBeat",
+                    {
+                        "last_heartbeat": serializers.DateTimeField(allow_null=True),
+                        "seconds_since": serializers.IntegerField(allow_null=True),
+                        "stale": serializers.BooleanField(),
+                        "stale_threshold_seconds": serializers.IntegerField(),
+                    },
+                ),
                 "scheduled_tasks": serializers.ListField(child=serializers.DictField()),
-                "dead_letter": serializers.DictField(),
+                "dead_letter": inline_serializer(
+                    "SystemHealthDeadLetter",
+                    {
+                        "parked": serializers.IntegerField(),
+                        "oldest_age_seconds": serializers.IntegerField(allow_null=True),
+                        "top_cause": serializers.CharField(allow_null=True),
+                        "by_status": serializers.DictField(child=serializers.IntegerField()),
+                    },
+                ),
                 "retention": serializers.ListField(child=serializers.DictField()),
-                "telemetry": serializers.DictField(),
-                "security": serializers.DictField(),
-                "board_events": serializers.DictField(),
+                "telemetry": inline_serializer(
+                    "SystemHealthTelemetry",
+                    {
+                        "enabled": serializers.BooleanField(),
+                        "endpoint": serializers.CharField(allow_blank=True),
+                        "endpoint_configured": serializers.BooleanField(),
+                        "protocol": serializers.CharField(),
+                        "service_name": serializers.CharField(),
+                        "service_version": serializers.CharField(),
+                        "edition": serializers.CharField(),
+                        "traces_enabled": serializers.BooleanField(),
+                        "metrics_enabled": serializers.BooleanField(),
+                        "sampler": serializers.CharField(),
+                        "sampler_arg": serializers.CharField(allow_blank=True),
+                        "live": ArbitraryValueMapField(
+                            help_text="Live OTLP export health; `{available: false}` when off."
+                        ),
+                    },
+                ),
+                "security": inline_serializer(
+                    "SystemHealthSecurity",
+                    {
+                        "rate_limiting_enabled": serializers.BooleanField(),
+                        "client_address": ArbitraryValueMapField(
+                            required=False,
+                            help_text="How the calling request's address resolved (#4020).",
+                        ),
+                    },
+                ),
+                "board_events": inline_serializer(
+                    "SystemHealthBoardEvents",
+                    {
+                        "table": serializers.CharField(),
+                        "estimated_rows": serializers.IntegerField(allow_null=True),
+                        "total_bytes": serializers.IntegerField(allow_null=True),
+                    },
+                ),
             },
         ),
     },

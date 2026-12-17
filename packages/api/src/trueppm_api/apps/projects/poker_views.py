@@ -22,7 +22,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import (
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_field,
+    extend_schema_serializer,
+)
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import get_object_or_404
@@ -54,11 +59,13 @@ from trueppm_api.apps.teams.services import is_team_member, team_member_user_ids
 # ---------------------------------------------------------------------------
 
 
+@extend_schema_serializer(component_name="PokerTask")
 class _PokerTaskSerializer(serializers.Serializer[Any]):
     id = serializers.UUIDField(source="task_id", read_only=True)
     name = serializers.CharField(source="task.name", read_only=True)
 
 
+@extend_schema_serializer(component_name="PokerMyVote")
 class _PokerMyVoteSerializer(serializers.Serializer[Any]):
     value = serializers.IntegerField(allow_null=True)
     comment = serializers.CharField()
@@ -90,6 +97,7 @@ class PokerSessionSerializer(serializers.Serializer[Any]):
     participant_count = serializers.SerializerMethodField()
     votes = serializers.SerializerMethodField()
 
+    @extend_schema_field(_PokerTaskSerializer())
     def get_task(self, obj: PokerSession) -> dict[str, Any]:
         return _PokerTaskSerializer(obj).data
 
@@ -100,6 +108,7 @@ class PokerSessionSerializer(serializers.Serializer[Any]):
             return None
         return user.pk
 
+    @extend_schema_field(_PokerMyVoteSerializer(allow_null=True))
     def get_my_vote(self, obj: PokerSession) -> dict[str, Any] | None:
         uid = self._uid()
         if uid is None:

@@ -48,6 +48,7 @@ from trueppm_api.apps.projects.agent_scope import (
 )
 from trueppm_api.apps.projects.models import Project, StatusUpdate, StatusUpdateRag
 from trueppm_api.apps.workspace.serializers import display_name_for
+from trueppm_api.core.schema_fields import ArbitraryValueMapField
 
 
 class StatusUpdatePostThrottle(UserRateThrottle):
@@ -147,7 +148,7 @@ class StatusUpdateSerializer(serializers.ModelSerializer[StatusUpdate]):
     def get_snapshot_verified(self, obj: StatusUpdate) -> bool:
         return status_update_services.snapshot_verified(obj)
 
-    @extend_schema_field(serializers.DictField())
+    @extend_schema_field(ArbitraryValueMapField())
     def get_live_diff(self, obj: StatusUpdate) -> dict[str, Any]:
         current = self.context.get("current")
         if current is None:

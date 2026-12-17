@@ -71,6 +71,7 @@ class HistoryRecordSerializer(serializers.Serializer[Any]):
     def get_id(self, obj: Any) -> str:
         return str(obj.history_id)
 
+    @extend_schema_field(HistoryUserSerializer(allow_null=True))
     def get_history_user(self, obj: Any) -> dict[str, Any] | None:
         if self.context.get("hide_user"):
             return None
@@ -114,6 +115,7 @@ class ChangelogEntrySerializer(serializers.Serializer[Any]):
     user = serializers.SerializerMethodField()
     changes = FieldDiffSerializer(many=True)
 
+    @extend_schema_field(HistoryUserSerializer(allow_null=True))
     def get_user(self, obj: dict[str, Any]) -> dict[str, Any] | None:
         if self.context.get("hide_user"):
             return None
