@@ -604,6 +604,7 @@ class MeTimerView(APIView):
                     "id": serializers.UUIDField(required=False),
                     "task": serializers.UUIDField(required=False),
                     "task_short_id": serializers.CharField(required=False),
+                    "task_qualified_id": serializers.CharField(required=False),
                     "task_name": serializers.CharField(required=False),
                     "project": serializers.UUIDField(required=False),
                     "started_at": serializers.DateTimeField(required=False),

@@ -1807,6 +1807,9 @@ def test_incoming_carryover_lists_prior_unfinished_with_pulled_flag(
     assert by_id["T-2"]["qualified_id"] == format_qualified_ref(
         code, by_id["T-2"]["short_id_display"]
     )
+    # The stored "T-<hex>" is decoded, not prefixed a second time ("T-T-2").
+    assert by_id["T-2"]["short_id_display"] == "T-2"
+    assert by_id["T-2"]["qualified_id"] == (f"{code}-T-2" if code else "T-2")
 
 
 def test_incoming_carryover_empty_when_no_prior_sprint(
@@ -2244,3 +2247,105 @@ def test_actor_sort_key_orders_case_insensitively_and_puts_missing_usernames_las
     ]
     ordered = [a["actor_username"] for a in sorted(actors, key=_actor_sort_key)]
     assert ordered == ["Alice", "bob", "carol", None, ""]
+
+
+# ---------------------------------------------------------------------------
+# #3888 — sprint review and standup rows carry the citable qualified id
+# ---------------------------------------------------------------------------
+
+
+def _keyed(project: Project) -> Project:
+    """Give the fixture project a key (fixtures leave ``code`` blank)."""
+    Project.objects.filter(pk=project.pk).update(code="PLAT")
+    project.refresh_from_db()
+    return project
+
+
+def test_outcome_snapshot_rows_carry_decoded_qualified_id(
+    member_client: APIClient, project: Project
+) -> None:
+    """A snapshot row stores ``T-<hex>``; the read decodes and qualifies it.
+
+    Rows written before this field existed are covered the same way: the
+    qualified id is derived at read time, never stored.
+    """
+    _keyed(project)
+    s = _make_sprint(project, state=SprintState.COMPLETED, committed_points=5)
+    SprintTaskOutcome.objects.create(
+        sprint=s,
+        task=None,
+        task_short_id="T-0000000A",
+        task_title="Carried",
+        story_points=3,
+        final_status="IN_PROGRESS",
+        disposition="carried",
+    )
+    SprintTaskOutcome.objects.create(
+        sprint=s,
+        task=None,
+        task_short_id="T-0000000B",
+        task_title="Shipped",
+        story_points=2,
+        final_status="COMPLETE",
+        disposition="completed",
+    )
+    body = member_client.get(f"/api/v1/sprints/{s.pk}/outcome/").json()
+    code = project.code
+    assert code == "PLAT"
+    row = body["didnt_ship"][0]
+    assert row["task_short_id"] == "T-0000000A"  # unchanged for existing clients
+    assert row["task_qualified_id"] == f"{code}-T-10"
+    shipped = body["review"]["shipped"]
+    assert [e["task_qualified_id"] for e in shipped] == [f"{code}-T-11"]
+
+
+def test_outcome_provisional_rows_carry_qualified_id(
+    member_client: APIClient, project: Project
+) -> None:
+    _keyed(project)
+    from trueppm_api.apps.projects.models import format_qualified_task_ref
+
+    s = _make_sprint(project, state=SprintState.ACTIVE, committed_points=10)
+    t = Task.objects.create(
+        project=project, name="Open", duration=1, sprint=s, status=TaskStatus.IN_PROGRESS
+    )
+    body = member_client.get(f"/api/v1/sprints/{s.pk}/outcome/").json()
+    assert body["didnt_ship"][0]["task_qualified_id"] == format_qualified_task_ref(t)
+    assert body["didnt_ship"][0]["task_qualified_id"].startswith(f"{project.code}-T-")
+    shipped_or_open = body["review"]["shipped"]
+    assert all(e["task_qualified_id"].startswith(f"{project.code}-T-") for e in shipped_or_open)
+
+
+def test_outcome_milestone_slip_carries_qualified_id(
+    member_client: APIClient, project: Project
+) -> None:
+    _keyed(project)
+    s = _closed_with_outcomes(project)
+    _bind_milestone_with_baseline(
+        project, s, early_finish=date(2026, 5, 13), baseline_finish=date(2026, 5, 1)
+    )
+    slip = member_client.get(f"/api/v1/sprints/{s.pk}/outcome/").json()["milestone_slip"]
+    assert slip["milestone_qualified_id"].startswith(f"{project.code}-T-")
+
+
+def test_daily_delta_rows_carry_qualified_id(
+    member_client: APIClient, project: Project, member_user: object
+) -> None:
+    _keyed(project)
+    from trueppm_api.apps.projects.models import format_qualified_task_ref
+
+    s, t = _active_with_history(project, member_user)
+    injected = Task.objects.create(project=project, name="Injected", duration=1, sprint=s)
+    SprintScopeChange.objects.create(
+        sprint=s,
+        task=injected,
+        subtask_name="Injected",
+        added_by=member_user,
+        status=ScopeChangeStatus.PENDING,
+    )
+    body = member_client.get(f"/api/v1/sprints/{s.pk}/daily-delta/").json()
+    expected = format_qualified_task_ref(t)
+    assert expected.startswith(f"{project.code}-T-")
+    assert {c["task_qualified_id"] for c in body["task_changes"]} == {expected}
+    assert body["new_blockers"][0]["task_qualified_id"] == expected
+    assert body["scope_added"][0]["task_qualified_id"] == format_qualified_task_ref(injected)

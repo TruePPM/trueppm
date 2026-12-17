@@ -33,8 +33,10 @@ from trueppm_api.apps.projects.models import (
     Sprint,
     SprintRetro,
     SprintState,
+    SuggestionState,
     Task,
     TaskStatus,
+    TaskSuggestedAssignee,
 )
 
 User = get_user_model()
@@ -739,6 +741,7 @@ def test_me_work_retro_items_scoped_to_member_projects(
     """
     # Alice's project + sprint + retro + action item.
     alice_proj = _project(calendar, "Alice Project")
+    Project.objects.filter(pk=alice_proj.pk).update(code="ALICE")  # #3888
     _member(alice_proj, alice, role=Role.MEMBER)
     alice_sprint = Sprint.objects.create(
         project=alice_proj,
@@ -796,6 +799,9 @@ def test_me_work_retro_items_scoped_to_member_projects(
                 "Retro action item text should come from alice's project retro, "
                 "not bob's unrelated retro."
             )
+            # #3888: qualified with alice's project key — never bob's.
+            assert item["task_qualified_id"].startswith("ALICE-T-")
+            assert item["from_sprint_qualified_id"].startswith("ALICE-SP-")
 
 
 @pytest.mark.django_db
@@ -849,6 +855,55 @@ def test_me_work_retro_items_query_count_bounded_by_membership(
         "after adding 50 non-member retro action items. "
         "_me_work_retro_action_items is not properly scoped to member projects."
     )
+
+
+@pytest.mark.django_db
+def test_me_work_retro_rows_query_count_flat_in_row_count(
+    calendar: Calendar, alice: object, bob: object
+) -> None:
+    """#3888: qualifying retro rows reads no project or sprint per row.
+
+    Both row sources (suggested and owned) cite the task and sprint by qualified
+    id; the key must come off the joined project, so N rows cost what 1 row does.
+    """
+    proj = _project(calendar, "Retro Rows")
+    Project.objects.filter(pk=proj.pk).update(code="ROWS")
+    _member(proj, alice)
+    _member(proj, bob, role=Role.SCHEDULER)
+    sprint = Sprint.objects.create(
+        project=proj,
+        name="S1",
+        start_date=date(2026, 4, 1),
+        finish_date=date(2026, 4, 14),
+        state=SprintState.COMPLETED,
+    )
+    retro = SprintRetro.objects.create(sprint=sprint)
+
+    def add_rows(n: int, start: int) -> None:
+        for i in range(start, start + n):
+            owned = Task.objects.create(project=proj, name=f"O{i}", duration=1, assignee=alice)
+            RetroActionItem.objects.create(retro=retro, text=f"own {i}", promoted_task_id=owned.pk)
+            sug = Task.objects.create(project=proj, name=f"S{i}", duration=1)
+            RetroActionItem.objects.create(retro=retro, text=f"sug {i}", promoted_task_id=sug.pk)
+            TaskSuggestedAssignee.objects.create(
+                task=sug, suggested_user=alice, suggested_by=bob, state=SuggestionState.PENDING
+            )
+
+    def measure() -> tuple[int, int]:
+        with CaptureQueriesContext(connection) as ctx:
+            resp = _client(alice).get("/api/v1/me/work/")
+        assert resp.status_code == 200
+        rows = resp.data["retro_action_items"]
+        assert all(r["task_qualified_id"].startswith("ROWS-T-") for r in rows), rows
+        assert all(r["from_sprint_qualified_id"].startswith("ROWS-SP-") for r in rows), rows
+        return len(rows), len(ctx.captured_queries)
+
+    add_rows(1, 0)
+    few_rows, few_q = measure()
+    add_rows(4, 1)
+    many_rows, many_q = measure()
+    assert (few_rows, many_rows) == (2, 10)
+    assert many_q == few_q, f"{few_q} queries for {few_rows} rows, {many_q} for {many_rows}"
 
 
 # ---------------------------------------------------------------------------

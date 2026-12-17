@@ -714,4 +714,12 @@ describe('SprintDailyDeltaPanel — row rendering edges', () => {
     fireEvent.click(screen.getByText('Login flow'));
     expect(setSelectedTaskIdMock).toHaveBeenCalledWith('t1');
   });
+
+  it('cites a moved card by its qualified id when the server sends one (#3888)', () => {
+    useDeltaMock.mockReturnValue(
+      ok(delta({ task_changes: [{ ...ONE_MOVE, task_qualified_id: 'PLAT-T-1' }] })),
+    );
+    render(<SprintDailyDeltaPanel sprintId="s1" />);
+    expect(screen.getByText('PLAT-T-1')).toBeInTheDocument();
+  });
 });

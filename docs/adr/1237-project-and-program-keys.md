@@ -26,12 +26,17 @@ Accepted (2026-09-26)
 > dependency rows (`predecessor_qualified_id` / `successor_qualified_id`), the schedule
 > derivation, baseline variance, schedule what-if and Monte Carlo what-if payloads, and
 > the incoming-carryover, blocked-task and active-sprints rows, so the MCP tools over
-> them can cite tasks without a UUID. **Still open:** some surfaces still show a compact
-> or stored short id with no key: the sprint close outcome, daily delta and carry-over
-> lane; the retro rows on My Work; the timer chip and timesheet; the risk board popover,
-> risk task picker and backlog epic header; and decision links. Public anonymous share
-> pages keep the short form on purpose. Not every MCP payload that names a task was
-> audited.
+> them can cite tasks without a UUID. **2026-12-16:** the sprint close outcome
+> (`didnt_ship`, review rows, `milestone_slip`), the daily delta, the retro carry-over
+> lane, the My Work retro rows, the timer chip and the timesheet rows now carry and show
+> `task_qualified_id` / `…_qualified_id`. A snapshotted outcome row stores `T-<hex>`; the
+> qualified form is derived at read time (`format_stored_task_display`), so rows closed
+> before this change read correctly too. The Monte Carlo `latest` sensitivity rows and the
+> sprint commitment-status rows carry it, so `get_monte_carlo_forecast` and
+> `get_sprint_commitment_status` cite tasks without a UUID. **Still open:** the risk board
+> popover, risk task picker, backlog epic header and program decision links show an id
+> with no key. Public anonymous share pages keep the short form on purpose. Not every MCP
+> payload that names a task was audited.
 >
 > **Rename UX:** the Settings → General key field *is* the rename flow for 0.5.
 > It keeps the project `PATCH`'s existing gate (Threat model, T / E), keeps old keys as

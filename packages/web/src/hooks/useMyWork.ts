@@ -137,10 +137,14 @@ export interface MyWorkRetroActionItem {
   task_id: string;
   task_status: TaskStatus;
   task_short_id: string | null;
+  /** Citable `PLAT-T-10` form (#3888). */
+  task_qualified_id?: string;
   text: string;
   from_retro_id: string;
   from_sprint_id: string;
   from_sprint_short_id: string | null;
+  /** Citable `PLAT-SP-4` form (#3888). */
+  from_sprint_qualified_id?: string;
   suggested_by_id: number | null;
   suggested_by_username: string | null;
   reason: string;
